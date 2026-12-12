@@ -1,6 +1,6 @@
 # PostgreSQL workspace policies · staging preview
 
-SQLite stays the default. Standard PostgreSQL deployments keep working with the existing application checks. The [optional SQL profile](../deploy/postgres/workspace.sql) is a separate installation after Django migrations. Test it on an isolated staging database with synthetic data.
+SQLite stays the default. Standard PostgreSQL deployments keep working with the existing application checks. The optional SQL profile has two stages after Django migrations. [Workspace policies](../deploy/postgres/workspace.sql) protect shared resources. [Research policies](../deploy/postgres/research.sql) protect conversations, runs and lab activity. Test it on an isolated staging database with synthetic data.
 
 ## What it covers
 
@@ -10,10 +10,16 @@ SQLite stays the default. Standard PostgreSQL deployments keep working with the 
 | Lab project | Active account and matching lab. The owner always has access. Other members need a current role and, for a restricted project, a grant on that membership. Editors can create and edit. Only the owner can delete. |
 | Library record | Requires access to its parent project. Only project editors and owners can add or remove records. |
 | Bookmark | Private to the account and selected workspace. Lab bookmarks require current membership or ownership. |
+| Chat and turns | Only the author in the selected workspace, subject to membership and access to every project used in the chat. The check covers moved chats and retained restrictions for deleted projects. |
+| Lab activity | Members can record actions under their own username. Only the lab owner can read the lab event log. |
 
-The web service binds the authenticated account and checked workspace inside a short database transaction using [transaction-local settings](https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADMIN-SET). Missing scope returns no protected rows. The term suggestion endpoint closes the database transaction before calling the model. Connections must start without session-level `solvio.actor` or `solvio.workspace` values. Use a session or transaction pool, never statement pooling. Verify the actual pooler during staging.
+The web service binds the authenticated account and checked workspace inside a short database transaction using [transaction-local settings](https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADMIN-SET). Missing scope returns no protected rows. The term suggestion endpoint closes the database transaction before calling the model. Connections must start without session-level `solvio.actor`, `solvio.workspace` or `solvio.lease` values. Use a session or transaction pool, never statement pooling. Verify the actual pooler during staging.
 
-The independent worker reads queued turns, including copied research content and history across workspaces. It can update job state and output. It has no direct access to original project libraries, bookmarks, passwords or web sessions. The web role still controls lab membership and policy, sessions and authentication. Chat and run authorization stays in the application. This release guards against accidental omissions of filters on the protected tables. A compromised web login can change its transaction settings. It is a trusted service credential and must never be issued to researchers.
+The worker claims a queued job with [row locking and SKIP LOCKED](https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE). The database issues a random four-minute lease. Each short worker transaction binds that lease to read the claimed run, completed turns in its chat and the conversation identifiers. Only the assigned run accepts output updates. Completion, cancellation, expiry and revocation end access. Never log the lease or SQL parameters. Network calls run outside transactions.
+
+The worker reads lab policy, membership and grant records to authorize jobs. It cannot directly read original libraries, bookmarks, account credentials, sessions, the lease table or lab event logs. Treat the worker as trusted to claim queued jobs across labs. The web role still manages membership, grants and accounts. Django's unscoped run administration list is empty with this profile. The owner activity panel provides lab-scoped operational metadata.
+
+This release guards against accidental omissions of filters on the protected tables. A compromised web login can change its transaction settings. It is a trusted service credential and must never be issued to researchers.
 
 ## Verify without an existing database
 
@@ -23,16 +29,22 @@ From the repository root, run the following on a host supported by the temporary
 uv run --no-project --python 3.12 --with pgserver deploy/postgres/verify.py
 ```
 
-The launcher uses a disposable cluster and runs the probes with the project's uv environment. It checks the cluster directory before creating roles or migrating. The probes use synthetic data, direct service logins and simulated generation. They cover missing scope, connection reuse after commit and rollback, forbidden writes, membership removal, restricted projects, guest cleanup, reader access, a worker job and project deletion. No model or organizational identity provider is required.
+The launcher uses a disposable cluster and runs the probes with the project's uv environment. It checks the cluster directory before creating roles or migrating. The probes use synthetic data, direct service logins and simulated generation. They cover missing scope, connection reuse after commit and rollback, forbidden writes, membership removal, restricted projects, guest cleanup, reader access, an upgrade with an existing chat, two simultaneous claims, stream reads, expired leases, late writes, model policy changes and project deletion. No model or organizational identity provider is required.
 
-## Install once in a dedicated staging database
+## Install or upgrade a dedicated staging database
 
-1. Take a restorable backup and stop both services. Use a dedicated database with the Solvio tables in `public`. Keep the migration owner separate from both service logins. With the owner's `DATABASE_URL`, run `uv run manage.py migrate --noinput`.
+For an existing installation of `workspace.sql`, skip that script and apply only `research.sql`. Use the same migration owner. Keep application code, worker and database profile on the same release.
+
+1. Pause submissions, drain the queue, stop both services and take a restorable backup. The second script refuses to run if any turn is still running, including unclaimed jobs. Use a dedicated database with the Solvio tables in `public`. Use a dedicated, unprivileged migration owner with schema creation rights in `public`. Keep the schema writable only by trusted administrators. The installer rejects a migration owner with superuser, row security bypass, replication, role creation or database creation privileges. With the owner's `DATABASE_URL`, run `uv run manage.py migrate --noinput`.
 2. Have the database administrator provision fresh login roles named `solvio_web` and `solvio_worker`. Use managed credentials and distinct secrets. Neither role should own objects, belong to other roles, have database or schema creation rights, or have existing grants on application tables. Allow connection to this database only. Check inherited PUBLIC grants. The installer rejects privileged roles, schema creation rights and existing policies on the protected tables.
-3. As the migration owner, apply the reviewed script through a configured libpq service. Replace the example service name with your own. The script runs in one transaction.
+3. As the migration owner, apply each required script in order through a configured libpq service. Replace the example service name with your own. Each script runs in its own transaction.
 
 ```sh
+# First installation only
 PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/workspace.sql
+
+# First installation or upgrade from workspace.sql
+PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/research.sql
 ```
 
 4. Set `SOLVIO_INLINE_WORKER=0` in both services. Supply each process its own `DATABASE_URL` for the same database. Keep credentials separate. Run the appropriate check as a startup condition in each service environment.
@@ -45,7 +57,11 @@ uv run manage.py check_db_role web && uv run uvicorn solvio.asgi:application --h
 uv run manage.py check_db_role worker && uv run manage.py worker
 ```
 
-The checks inspect the login, selected privileges, policy names, target role and active forced row security. They do not verify SQL expression equivalence. Review the policy definitions and test the deployment with separate accounts. Follow the [HTTPS deployment guidance](architecture.md) and keep the profile limited to public data.
+The checks inspect the login, selected privileges, policy names, target role, active forced row security, queue permissions and lifecycle triggers. They do not verify SQL expression equivalence. Review the policy definitions and test the deployment with separate accounts. Follow the [HTTPS deployment guidance](architecture.md) and keep the profile limited to public data.
+
+## Cross-account maintenance
+
+A lab revision triggers a database check of running jobs against current memberships, project access and model policy. Removing a project clears its chat links while retaining historical project IDs. These operations need access to rows hidden from the lab owner. The migration owner has explicit policies on conversations and turns for these operations and queue functions. The [security definer functions](https://www.postgresql.org/docs/current/sql-createfunction.html#SQL-CREATEFUNCTION-SECURITY) use a fixed search path with temporary objects last and revoke default public execution. Protect the migration credentials accordingly.
 
 ## Maintenance
 

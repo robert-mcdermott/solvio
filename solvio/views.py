@@ -345,6 +345,7 @@ def chat(request):
 
 
 @require_POST
+@workspace_transaction
 def stop(request, pk):
     turn = get_object_or_404(Turn, pk=pk, thread__in=owned(request))
     Turn.objects.filter(pk=turn.pk, status="running").update(

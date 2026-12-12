@@ -62,7 +62,7 @@ Under **Members**, the lab owner can add a registered researcher by exact userna
 
 **Access changes.** Removing a member blocks new access and stops their pending lab runs. Previous exports and data already sent to providers cannot be recalled. Removing a member keeps their workspace history in the database. Re-adding that account restores access to unrestricted history. Restricted projects need a new grant. Removing project access stops affected runs and hides private chats that used that project, including moved chats. This protection persists after project deletion. Previously saved bookmarks are independent copies.
 
-This is a public-data preview. The optional [PostgreSQL profile](docs/postgres.md) adds database row policies for projects, papers and bookmarks with separate web and worker logins. Chats, run snapshots and administrative records still rely on application access checks. Live Entra validation, broader database isolation, cost controls and retention enforcement remain on the [roadmap](docs/product.md).
+This is a public-data preview. The optional [PostgreSQL profile](docs/postgres.md) adds database row policies for projects, papers, bookmarks, chats, runs and lab activity. Workers receive short-lived access to claimed jobs. Authentication, membership and grant administration still rely on application checks. Live Entra validation, broader database isolation, cost controls and retention enforcement remain on the [roadmap](docs/product.md).
 
 ### Accounts and data
 
@@ -70,7 +70,7 @@ Each guest session gets a private history after creating a project or asking the
 
 **Local accounts are the default for every deployment.** Development allows self-registration. Production defaults to administrator-created accounts with guests and registration disabled. Small organizations can run entirely with usernames and passwords. An administrator can optionally enable [Microsoft Entra ID sign-in](docs/entra.md) for approved accounts. The integration has offline test coverage and still needs a live tenant pilot.
 
-Create an administrator with `uv run manage.py createsuperuser` and visit [Django admin](http://127.0.0.1:8430/admin/). Use lowercase usernames for researcher accounts. The admin includes users, groups and read-only run metadata. Research content is stored in the database and accessible to its operators.
+Create an administrator with `uv run manage.py createsuperuser` and visit [Django admin](http://127.0.0.1:8430/admin/). Use lowercase usernames for researcher accounts. The admin includes users and groups. It also shows read-only run metadata on installations without the optional PostgreSQL policies. Research content is stored in the database and accessible to its operators.
 
 ## Configuration
 

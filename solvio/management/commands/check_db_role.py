@@ -8,6 +8,17 @@ POLICIES = {
     "solvio_project": {"project_read", "project_create", "project_edit", "project_delete"},
     "solvio_paper": {"paper_read", "paper_add", "paper_remove"},
     "solvio_bookmark": {"bookmark_private"},
+    "solvio_labevent": {"event_owner", "event_record"},
+    "solvio_conversation": {"conversation_private", "conversation_internal", "conversation_job"},
+    "solvio_turn": {
+        "turn_read",
+        "turn_create",
+        "turn_stop",
+        "turn_delete",
+        "turn_internal",
+        "turn_job_read",
+        "turn_job_write",
+    },
 }
 
 
@@ -43,7 +54,10 @@ class Command(BaseCommand):
                         has_any_column_privilege(c.oid, 'SELECT'),
                         has_table_privilege(c.oid, 'TRUNCATE'),
                         array_agg(p.polname),
-                        bool_and(p.polroles = ARRAY['solvio_web'::regrole::oid])
+                        bool_and(p.polroles = ARRAY[CASE
+                            WHEN p.polname IN ('conversation_internal','turn_internal') THEN c.relowner
+                            WHEN p.polname IN ('conversation_job','turn_job_read','turn_job_write') THEN 'solvio_worker'::regrole::oid
+                            ELSE 'solvio_web'::regrole::oid END])
                     FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
                     WHERE c.relnamespace = 'public'::regnamespace AND c.relname = %s
                         AND pg_table_is_visible(c.oid)
@@ -52,13 +66,36 @@ class Command(BaseCommand):
                     [table],
                 )
                 row = cursor.fetchone()
+                readable = service == "web" or table in ("solvio_turn", "solvio_conversation")
                 if (
                     not row
-                    or row[:3] != (True, service == "web", False)
+                    or row[:3] != (True, readable, False)
                     or set(row[3]) != policies
                     or not row[4]
                 ):
                     raise CommandError(f"Unexpected privileges or row policies on {table}.")
+            cursor.execute("""
+                SELECT has_any_column_privilege('public.solvio_job_lease','SELECT,UPDATE,INSERT'),
+                       has_table_privilege('public.solvio_job_lease','DELETE,TRUNCATE'),
+                       has_function_privilege('public.solvio_claim()','EXECUTE'),
+                       has_function_privilege('public.solvio_expire_jobs()','EXECUTE'),
+                       has_column_privilege('solvio_turn','started','UPDATE')
+            """)
+            if cursor.fetchone() != (False, False, service == "worker", service == "worker", False):
+                raise CommandError("Unexpected queue privileges.")
+            cursor.execute("""
+                SELECT count(*) FROM pg_trigger t
+                JOIN pg_class c ON c.oid=t.tgrelid
+                JOIN pg_proc p ON p.oid=t.tgfoid
+                WHERE c.relnamespace='public'::regnamespace AND t.tgenabled IN ('O','A')
+                AND p.prosecdef AND p.proowner=c.relowner
+                AND (c.relname,t.tgname,p.proname) IN (
+                  ('solvio_project','detach_chats','solvio_detach_project'),
+                  ('solvio_lab','review_runs','solvio_review_runs'),
+                  ('solvio_turn','finish_job','solvio_finish_job'))
+            """)
+            if cursor.fetchone()[0] != 3:
+                raise CommandError("Missing or disabled research lifecycle triggers.")
             if service == "worker":
                 cursor.execute("""
                     SELECT has_column_privilege('auth_user','password','SELECT')

@@ -3,8 +3,10 @@
 import os
 from pathlib import Path
 from unittest.mock import patch
+from uuid import uuid4
 
 from asgiref.sync import async_to_sync
+from django.conf import settings as config
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -14,16 +16,22 @@ from django.test import Client
 from solvio import worker
 from solvio.catalog import routes
 from solvio.db_scope import bind_workspace
-from solvio.models import Bookmark, Lab, Membership, Paper, Project, Turn
+from solvio.models import Bookmark, Conversation, Lab, LabEvent, Membership, Paper, Project, Turn
+from solvio.runtime import snapshot
 
 
-def connect(role):
+def login(role):
     connection.close()
     connection.settings_dict["USER"] = role
     with connection.cursor() as cursor:
         cursor.execute("select current_user")
         assert cursor.fetchone()[0] == role
-    call_command("check_db_role", role.removeprefix("solvio_"))
+
+
+def connect(role):
+    login(role)
+    if role != "solvio_migrator":
+        call_command("check_db_role", role.removeprefix("solvio_"))
 
 
 def rejected_login(service):
@@ -59,6 +67,148 @@ def empty():
     assert not Project.objects.exists()
     assert not Paper.objects.exists()
     assert not Bookmark.objects.exists()
+    assert not Conversation.objects.exists()
+    assert not Turn.objects.exists()
+    assert not LabEvent.objects.exists()
+
+
+def check_runs(reader, owner, lab, project, first, settings, people):
+    thread = first["thread"]
+    url = "conversations/" + thread
+    session = reader.cookies[config.SESSION_COOKIE_NAME].value
+    read = async_to_sync(snapshot)
+    claim = async_to_sync(worker.claim)
+    assert read(session, first["id"], True, lab)["answer"] == "Synthetic output"
+    assert read(owner.cookies[config.SESSION_COOKIE_NAME].value, first["id"], True, lab) is None
+    assert not read(session, first["id"], True)
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        assert not Conversation.objects.exists() and not Turn.objects.exists()
+        assert LabEvent.objects.exists() and not LabEvent.objects.exclude(lab_id=lab).exists()
+        denied(
+            lambda: Conversation.objects.create(
+                owner_id=people["reader"], lab_id=lab, title="Wrong"
+            )
+        )
+        denied(lambda: Turn.objects.create(thread_id=thread, question="Denied", mode="chat"))
+    with transaction.atomic():
+        bind_workspace(people["reader"], lab)
+        assert str(Conversation.objects.get().pk) == thread and Turn.objects.count() == 1
+        assert not LabEvent.objects.exists()
+        denied(lambda: Turn.objects.update(question="Changed"))
+        denied(lambda: LabEvent.objects.create(lab_id=lab, actor="owner", action="Denied"))
+        denied(lambda: Conversation.objects.update(owner_id=people["owner"]))
+    request(reader, url, "patch", project=None)
+    next_run = request(reader, "chat", mode="chat", question="Second", thread=thread)
+    other_run = request(owner, "chat", mode="chat", question="Other")
+    connect("solvio_worker")
+    assert not Turn.objects.exists() and not Conversation.objects.exists()
+    with connection.cursor() as cur:
+        denied(lambda: cur.execute("SELECT token FROM solvio_job_lease"))
+    one = claim()
+    two = claim()
+    assert claim() is None
+    assert str(one.pk) == next_run["id"] and str(two.pk) == other_run["id"]
+    assert one._lease != two._lease
+    assert not Turn.objects.exists()
+    with worker.job_scope(one):
+        assert set(str(key) for key in Turn.objects.values_list("id", flat=True)) == {
+            first["id"],
+            next_run["id"],
+        }
+        assert Turn.objects.filter(pk=two.pk).update(answer="Wrong") == 0
+        assert Turn.objects.filter(pk=first["id"]).update(answer="Wrong") == 0
+    with worker.job_scope(two):
+        assert Turn.objects.get().pk == two.pk
+    with transaction.atomic(), connection.cursor() as cur:
+        cur.execute("SELECT set_config('solvio.lease', %s, true)", [str(uuid4())])
+        assert not Turn.objects.exists()
+    assert async_to_sync(worker.active_jobs)({one.pk: one, two.pk: two}) == {one.pk, two.pk}
+    connect("solvio_web")
+    request(owner, "runs/" + other_run["id"] + "/stop")
+    settings(action="project", project=project, visibility="selected", members=[])
+    assert not read(session, next_run["id"], True, lab)
+    assert reader.get("/api/" + url).status_code == 404
+    with transaction.atomic():
+        bind_workspace(people["reader"], lab)
+        assert not Conversation.objects.exists() and not Turn.objects.exists()
+    connect("solvio_worker")
+    for job in [one, two]:
+        with worker.job_scope(job):
+            assert not Turn.objects.exists()
+        assert not async_to_sync(worker.update_job)(job, answer="Late result")
+    connect("solvio_web")
+    settings(action="project", project=project, visibility="lab", members=[])
+    assert read(session, next_run["id"], True, lab)["status"] == "stopped"
+    print(
+        "Chat privacy, lab events, isolated claims, SSE, stop and moved history revocation passed"
+    )
+
+    timed = request(reader, "chat", mode="chat", question="Expiry", project=project)
+    connect("solvio_worker")
+    job = claim()
+    assert str(job.pk) == timed["id"]
+    connect("solvio_migrator")
+    with connection.cursor() as cur:
+        cur.execute(
+            "UPDATE solvio_job_lease SET deadline=now()-interval '1 second' WHERE run_id=%s",
+            [job.pk],
+        )
+        cur.execute(
+            "UPDATE solvio_turn SET started=now()-interval '5 minutes' WHERE id=%s", [job.pk]
+        )
+    connect("solvio_worker")
+    with worker.job_scope(job):
+        assert not Turn.objects.exists()
+    async_to_sync(worker.expire)()
+    connect("solvio_web")
+    assert read(session, timed["id"], True, lab)["status"] == "failed"
+    policy_run = request(reader, "chat", mode="chat", question="Policy", project=project)
+    settings(
+        action="policy", models={}, catalogVersion=owner.get("/api/lab").json()["catalogVersion"]
+    )
+    assert read(session, policy_run["id"], True, lab)["status"] == "stopped"
+    settings(
+        action="policy",
+        models={"default": []},
+        catalogVersion=owner.get("/api/lab").json()["catalogVersion"],
+    )
+    revoked = request(reader, "chat", mode="chat", question="Membership", project=project)
+    settings(action="remove", username="reader")
+    assert not read(session, revoked["id"], True, lab)
+    settings(action="member", username="reader", role="reader")
+    assert read(session, revoked["id"], True, lab)["status"] == "stopped"
+    print("Lease expiry, model policy and membership changes passed")
+
+
+def upgrade():
+    research = Path("deploy/postgres/research.sql").read_text()
+    login("solvio_web")
+    rejected_login("web")
+    guest = Client()
+    prior = request(guest, "chat", mode="chat", question="Before upgrade")
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        try:
+            cursor.execute(research)
+        except DatabaseError as exc:
+            if getattr(exc.__cause__, "sqlstate", None) != "P0001":
+                raise
+            cursor.execute("ROLLBACK")
+        else:
+            raise AssertionError("Upgrade accepted a running job")
+    login("solvio_web")
+    request(guest, "runs/" + prior["id"] + "/stop")
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        cursor.execute(research)
+    connect("solvio_web")
+    assert workspace(guest)["threads"][0]["id"] == prior["thread"]
+    assert (
+        guest.get("/api/conversations/" + prior["thread"]).json()["turns"][0]["status"] == "stopped"
+    )
+    request(guest, "account/logout")
+    print("Upgrade refused an active queue and preserved an existing chat")
 
 
 def main():
@@ -68,13 +218,17 @@ def main():
         cursor.execute("SHOW data_directory")
         if not Path(cursor.fetchone()[0]).samefile(os.environ["SOLVIO_TEMP_CLUSTER"]):
             raise RuntimeError("Refusing to run outside the temporary cluster.")
-    call_command("migrate", interactive=False, verbosity=0)
     with connection.cursor() as cursor:
         cursor.execute("CREATE ROLE solvio_web LOGIN")
         cursor.execute("CREATE ROLE solvio_worker LOGIN")
+        cursor.execute("CREATE ROLE solvio_migrator LOGIN")
+        cursor.execute("ALTER SCHEMA public OWNER TO solvio_migrator")
+    connect("solvio_migrator")
+    call_command("migrate", interactive=False, verbosity=0)
+    with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/workspace.sql").read_text())
-
     rejected_login("web")
+    upgrade()
     connect("solvio_web")
     rejected_login("worker")
     guest = Client()
@@ -205,11 +359,13 @@ def main():
 
     with patch.object(worker, "run", simulated_run):
         async_to_sync(worker.execute)(claimed)
-    assert Turn.objects.get(pk=claimed.pk).answer == "Synthetic output"
+    with worker.job_scope(claimed):
+        assert not Turn.objects.exists()
     print(
         "Worker role passed job claim and authorization without access to passwords or original libraries"
     )
     connect("solvio_web")
+    check_runs(reader, owner, lab, project, run, settings, people)
     settings(action="remove", username="reader")
     with transaction.atomic():
         bind_workspace(people["reader"], lab)

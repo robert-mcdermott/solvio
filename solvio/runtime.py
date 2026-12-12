@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .access import owned
+from .access import owned, workspace_transaction
 from .entra import session_valid
 from .models import Turn
 from .worker import serve
@@ -49,13 +49,18 @@ def snapshot(session_key, run_id, evidence, lab=None):
         return None
     if lab is not None:
         request.META["HTTP_X_SOLVIO_LAB"] = lab
+    try:
+        return read_snapshot(request, run_id, evidence)
+    except Http404:
+        return None
+
+
+@workspace_transaction
+def read_snapshot(request, run_id, evidence):
     fields = ["stage", "answer", "notice", "status", "plan", "review"]
     if evidence:
         fields.extend(["sources", "searches"])
-    try:
-        return Turn.objects.filter(pk=run_id, thread__in=owned(request)).values(*fields).first()
-    except Http404:
-        return None
+    return Turn.objects.filter(pk=run_id, thread__in=owned(request)).values(*fields).first()
 
 
 @runtime.get("/api/runs/{run_id}/events")

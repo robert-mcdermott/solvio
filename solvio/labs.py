@@ -4,9 +4,10 @@ from hashlib import sha256
 from uuid import UUID
 
 from django.contrib.auth.models import User
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.http import Http404, JsonResponse
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .access import body, error, is_guest, limited, scope, writable
@@ -20,8 +21,23 @@ def describe(lab):
 
 
 def record(lab, user, action, **detail):
-    if lab:
-        lab.events.create(actor=user.username, action=action, detail=detail)
+    if not lab:
+        return
+    if connection.vendor == "postgresql":
+        # INSERT ... RETURNING would require the writer to have owner-only read access.
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO solvio_labevent (lab_id,created,actor,action,detail) VALUES (%s,%s,%s,%s,%s)",
+                [
+                    lab.pk,
+                    timezone.now(),
+                    user.username,
+                    action,
+                    connection.ops.adapt_json_value(detail, None),
+                ],
+            )
+        return
+    lab.events.create(actor=user.username, action=action, detail=detail)
 
 
 def allowed_levels(lab, route):
@@ -84,6 +100,7 @@ def create_lab(request):
         owner=request.user, name=name.strip(), policy=policy_for({"default": []})
     )
     lab.role = "owner"
+    bind_workspace(request.user.pk, lab.pk)
     record(lab, request.user, "Lab created", policy=lab.policy)
     return JsonResponse(describe(lab), status=201)
 

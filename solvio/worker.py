@@ -2,13 +2,13 @@
 
 import asyncio
 import logging
-from contextlib import aclosing
+from contextlib import aclosing, contextmanager
 from datetime import timedelta
 from time import monotonic
 
 from asgiref.sync import sync_to_async
 from django.conf import settings
-from django.db import DatabaseError, close_old_connections
+from django.db import DatabaseError, close_old_connections, connection, transaction
 from django.utils import timezone
 
 from .access import role_for, visible_threads
@@ -20,9 +20,42 @@ from .models import Conversation, Turn
 log = logging.getLogger(__name__)
 
 
+def leased_queue():
+    if connection.vendor != "postgresql":
+        return False
+    # A login name alone does not identify an installed policy profile.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT to_regprocedure('public.solvio_claim()') IS NOT NULL")
+        installed = cursor.fetchone()[0]
+    if installed and connection.settings_dict["USER"] != "solvio_worker":
+        raise DatabaseError("The research profile requires an independent worker login.")
+    return installed
+
+
+@contextmanager
+def job_scope(turn):
+    if not hasattr(turn, "_lease"):
+        yield
+        return
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SELECT set_config('solvio.lease', %s, true)", [str(turn._lease)])
+        yield
+
+
 @sync_to_async
 def claim():
     close_old_connections()
+    if leased_queue():
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("SELECT job, secret FROM public.solvio_claim()")
+            if not (row := cursor.fetchone()):
+                return None
+            job, secret = row
+            cursor.execute("SELECT set_config('solvio.lease', %s, true)", [str(secret)])
+            turn = Turn.objects.filter(pk=job, status="running").first()
+            if turn is not None:
+                turn._lease = secret
+            return turn
     waiting = Turn.objects.filter(status="running", started=None)
     candidate = waiting.values_list("pk", flat=True).first()
     if not candidate or not waiting.filter(pk=candidate).update(started=timezone.now()):
@@ -30,17 +63,25 @@ def claim():
     return Turn.objects.filter(pk=candidate, status="running").first()
 
 
-async def expire():
+@sync_to_async
+def expire():
+    if leased_queue():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT public.solvio_expire_jobs()")
+        return
     # Never silently replay a billed request whose outcome is unknown.
-    await Turn.objects.filter(
-        status="running", started__lt=timezone.now() - timedelta(minutes=4)
-    ).aupdate(
+    Turn.objects.filter(status="running", started__lt=timezone.now() - timedelta(minutes=4)).update(
         status="failed", notice="The worker was interrupted. Review the partial output and retry."
     )
 
 
 @sync_to_async
 def authorized(turn, route):
+    with job_scope(turn):
+        return permitted(turn, route)
+
+
+def permitted(turn, route):
     thread = (
         Conversation.objects.select_related("lab", "owner")
         .only("id", "owner__is_active", "lab__owner_id", "lab__policy")
@@ -59,8 +100,38 @@ def authorized(turn, route):
     return True
 
 
+@sync_to_async
+def update_job(turn, **fields):
+    with job_scope(turn):
+        return Turn.objects.filter(pk=turn.pk, status="running").update(**fields)
+
+
+@sync_to_async
+def active_jobs(jobs):
+    if not any(hasattr(job, "_lease") for job in jobs.values()):
+        return set(Turn.objects.filter(pk__in=jobs, status="running").values_list("pk", flat=True))
+    active = set()
+    for turn in jobs.values():
+        with job_scope(turn):
+            if Turn.objects.filter(pk=turn.pk, status="running").exists():
+                active.add(turn.pk)
+    return active
+
+
+@sync_to_async
+def previous_turns(turn):
+    with job_scope(turn):
+        return list(
+            Turn.objects.filter(
+                thread_id=turn.thread_id,
+                status="complete",
+                route=turn.route,
+                route_fingerprint=turn.route_fingerprint,
+            ).order_by("-created")[:5]
+        )
+
+
 async def execute(turn):
-    active = Turn.objects.filter(pk=turn.pk, status="running")
     route = routes().get(turn.route)
     if (
         not route
@@ -68,24 +139,18 @@ async def execute(turn):
         or (turn.route_fingerprint and turn.route_fingerprint != route.fingerprint)
         or not route.accepts(turn.reasoning)
     ):
-        await active.aupdate(
-            status="failed", notice="The configured model changed. Please submit again."
+        await update_job(
+            turn, status="failed", notice="The configured model changed. Please submit again."
         )
         return
-    if not await authorized(turn, route) or not await active.aexists():
-        await active.aupdate(status="stopped", notice="Workspace access changed.")
+    if not await authorized(turn, route) or not await active_jobs({turn.pk: turn}):
+        await update_job(turn, status="stopped", notice="Workspace access changed.")
         return
     # A one-turn selection is a boundary. Skipping across it could make a reference
     # to "study 2" silently resolve to an older, unrelated public search.
     history = []
     if turn.mode != "collection" and not turn.project_context:
-        previous = Turn.objects.filter(
-            thread_id=turn.thread_id,
-            status="complete",
-            route=turn.route,
-            route_fingerprint=turn.route_fingerprint,
-        ).order_by("-created")[:5]
-        async for item in previous:
+        for item in await previous_turns(turn):
             if (
                 item.project_origin != turn.project_origin
                 or item.project_context
@@ -117,7 +182,7 @@ async def execute(turn):
                     plan=snapshot.plan,
                     review=snapshot.review,
                 )
-            if not await active.aupdate(**update):
+            if not await update_job(turn, **update):
                 return
             last_write, last_stage = now, snapshot.stage
 
@@ -133,13 +198,8 @@ async def serve():
                     await expire()
                     last_sweep = monotonic()
                 if workers:
-                    active = {
-                        key
-                        async for key in Turn.objects.filter(
-                            pk__in=list(workers), status="running"
-                        ).values_list("pk", flat=True)
-                    }
-                    for key, task in list(workers.items()):
+                    active = await active_jobs({key: job for key, (job, _) in workers.items()})
+                    for key, (_, task) in list(workers.items()):
                         if task.done() or key not in active:
                             if not task.done():
                                 task.cancel()
@@ -148,16 +208,14 @@ async def serve():
                                 log.error("Worker task failed (%s)", type(result).__name__)
                             del workers[key]
                 while len(workers) < settings.CONCURRENCY and (turn := await claim()):
-                    workers[turn.pk] = asyncio.create_task(execute(turn))
+                    workers[turn.pk] = (turn, asyncio.create_task(execute(turn)))
             except DatabaseError as exc:
                 log.error("Queue unavailable (%s)", type(exc).__name__)
                 await asyncio.sleep(2)
             await asyncio.sleep(0.4)
     finally:
-        for task in workers.values():
+        for _, task in workers.values():
             task.cancel()
-        await asyncio.gather(*workers.values(), return_exceptions=True)
-        if workers:
-            await Turn.objects.filter(pk__in=list(workers), status="running").aupdate(
-                status="stopped", notice="The worker shut down. Please retry."
-            )
+        await asyncio.gather(*(task for _, task in workers.values()), return_exceptions=True)
+        for job, _ in workers.values():
+            await update_job(job, status="stopped", notice="The worker shut down. Please retry.")
