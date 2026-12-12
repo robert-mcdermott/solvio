@@ -60,8 +60,8 @@ const labels: Record<Panel, string> = {
 const empty: Workspace = {
   name: '',
   signups: false,
-  entra: false,
-  entraSession: false,
+  signInProviders: [],
+  signInProvider: null,
   guests: true,
   guest: false,
   model: '',
@@ -134,7 +134,7 @@ function App() {
         }
         if (location.search === '?signin=failed') {
           history.replaceState(null, '', '/')
-          if (data.entra && !data.name) {
+          if (data.signInProviders.length && !data.name) {
             setSigninFailed(true)
             show('account')
           }

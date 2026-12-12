@@ -74,15 +74,19 @@ export function Account({ ws, failed }: { ws: Workspace; failed: boolean }) {
   const [signup, setSignup] = useState(ws.signups && ws.guest && !failed)
   const [error, setError] = useState(
     failed
-      ? 'Microsoft sign-in didn’t finish. Try again or ask your Solvio administrator to check your account link.'
+      ? 'Organization sign-in didn’t finish. Try again or ask your Solvio administrator to check your account link.'
       : '',
   )
   const [working, setWorking] = useState(false)
-  async function signInWithMicrosoft() {
+  const provider = ws.signInProviders.find((item) => item.id === ws.signInProvider)
+  async function signInWith(id: string) {
     setWorking(true)
     setError('')
     try {
-      const { url } = await api<{ url: string }>('auth/entra/start', 'POST')
+      const { url } = await api<{ url: string }>(
+        'auth/' + encodeURIComponent(id) + '/start',
+        'POST',
+      )
       window.location.assign(url)
     } catch (err) {
       setError((err as Error).message)
@@ -105,7 +109,11 @@ export function Account({ ws, failed }: { ws: Workspace; failed: boolean }) {
         <p>
           Signed in as <b>{ws.name}</b>. Your chats and saved sources are private to this account.
         </p>
-        {ws.entraSession && <p>Signing out of Solvio leaves your Microsoft account signed in.</p>}
+        {provider && (
+          <p>
+            You signed in with {provider.label}. Signing out of Solvio leaves that session open.
+          </p>
+        )}
         <button className="primary" disabled={working} onClick={() => submit('logout')}>
           <LogOut />
           Sign out
@@ -129,16 +137,19 @@ export function Account({ ws, failed }: { ws: Workspace; failed: boolean }) {
               (ws.signups ? ' Register to keep your work.' : '')}
         </div>
       )}
-      {ws.entra && !signup && (
+      {ws.signInProviders.length > 0 && !signup && (
         <>
-          <button
-            type="button"
-            className="entra-login"
-            onClick={signInWithMicrosoft}
-            disabled={working}
-          >
-            <Building2 size={18} aria-hidden="true" /> Sign in with Microsoft
-          </button>
+          {ws.signInProviders.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              className="provider-login"
+              onClick={() => signInWith(id)}
+              disabled={working}
+            >
+              <Building2 size={18} aria-hidden="true" /> Sign in with {label}
+            </button>
+          ))}
           <span className="login-divider">or use a local account</span>
         </>
       )}

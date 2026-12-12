@@ -17,8 +17,8 @@ from fastapi.responses import StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .access import owned, workspace_transaction
-from .entra import session_valid
 from .models import Turn
+from .oidc import session_valid
 from .worker import serve
 
 

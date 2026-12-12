@@ -84,8 +84,8 @@ export type Workspace = {
   guest: boolean
   guests: boolean
   signups: boolean
-  entra: boolean
-  entraSession: boolean
+  signInProviders: { id: string; label: string }[]
+  signInProvider: string | null
   model: string
   provider: string
   cloud: boolean

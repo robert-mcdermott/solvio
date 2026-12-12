@@ -1,0 +1,17 @@
+# Copy to .solvio/oidc.toml. Each provider ID is part of its unique callback URL.
+# Store secret values in the deployment environment only.
+[providers.university]
+label = "University SSO"
+issuer = "https://login.example.edu/realms/research"
+client_id = "solvio-research"
+client_secret_env = "UNIVERSITY_OIDC_SECRET"
+redirect_uri = "https://research.example.org/api/auth/university/callback"
+
+[providers.network]
+label = "Research Network"
+issuer = "https://identity.example.org"
+client_id = "solvio-network"
+client_secret_env = "NETWORK_OIDC_SECRET"
+redirect_uri = "https://research.example.org/api/auth/network/callback"
+# Optional additional origins for this issuer's endpoints, verified by the administrator.
+endpoint_origins = ["https://keys.example.org"]

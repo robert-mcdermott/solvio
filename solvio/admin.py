@@ -2,7 +2,8 @@ from django import forms
 from django.conf import settings
 from django.contrib import admin
 
-from .models import EntraIdentity, Turn
+from .models import EntraIdentity, OIDCIdentity, Turn
+from .oidc_config import valid_subject
 
 admin.site.site_header = "Solvio administration"
 
@@ -41,17 +42,12 @@ class EntraLinkForm(forms.ModelForm):
         return oid
 
 
-@admin.register(EntraIdentity)
-class EntraAdmin(admin.ModelAdmin):
-    form = EntraLinkForm
-    list_display = ("user", "tenant_id", "object_id", "created")
-    search_fields = ("user__username", "object_id")
-    fields = ("user", "object_id", "tenant_id", "created")
-    readonly_fields = ("tenant_id", "created")
+class IdentityAdmin(admin.ModelAdmin):
     list_select_related = ("user",)
+    setting = ""
 
     def has_module_permission(self, request):
-        return bool(settings.ENTRA and request.user.is_superuser)
+        return bool(getattr(settings, self.setting) and request.user.is_superuser)
 
     def has_view_permission(self, request, obj=None):
         return self.has_module_permission(request)
@@ -65,6 +61,16 @@ class EntraAdmin(admin.ModelAdmin):
     def has_change_permission(self, request, obj=None):
         return False
 
+
+@admin.register(EntraIdentity)
+class EntraAdmin(IdentityAdmin):
+    form = EntraLinkForm
+    list_display = ("user", "tenant_id", "object_id", "created")
+    search_fields = ("user__username", "object_id")
+    fields = ("user", "object_id", "tenant_id", "created")
+    readonly_fields = ("tenant_id", "created")
+    setting = "ENTRA"
+
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "user":
             kwargs["queryset"] = db_field.related_model.objects.filter(
@@ -75,3 +81,45 @@ class EntraAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         obj.tenant_id = settings.ENTRA.tenant_id
         super().save_model(request, obj, form, change)
+
+
+class OIDCLinkForm(forms.ModelForm):
+    issuer = forms.ChoiceField()
+    subject = forms.CharField(
+        max_length=255,
+        strip=False,
+        help_text="Exact, case-sensitive sub claim issued for this client.",
+    )
+
+    class Meta:
+        model = OIDCIdentity
+        fields = ("user", "issuer", "subject")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["issuer"].choices = [("", "Choose a provider")] + [
+            (cfg.issuer, f"{cfg.label} ({cfg.issuer})") for cfg in settings.OIDC_PROVIDERS.values()
+        ]
+
+    def clean_subject(self):
+        subject = self.cleaned_data["subject"]
+        if not valid_subject(subject):
+            raise forms.ValidationError("Enter a valid OpenID subject.")
+        return subject
+
+
+@admin.register(OIDCIdentity)
+class OIDCAdmin(IdentityAdmin):
+    setting = "OIDC_PROVIDERS"
+    form = OIDCLinkForm
+    list_display = ("user", "issuer", "subject", "created")
+    search_fields = ("user__username", "issuer", "subject")
+    fields = ("user", "issuer", "subject", "created")
+    readonly_fields = ("created",)
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "user":
+            kwargs["queryset"] = db_field.related_model.objects.filter(is_active=True).exclude(
+                username__startswith="guest-"
+            )
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)

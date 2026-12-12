@@ -884,13 +884,14 @@ input:not([type='file']) {
   font-size: 14px;
   padding: 11px 14px;
 }
-.entra-login {
+.provider-login {
+  overflow-wrap: anywhere;
   border: 1px solid #cddbd9;
   border-radius: 10px;
   padding: 11px;
   font-weight: 550;
 }
-.entra-login:hover {
+.provider-login:hover {
   background: var(--soft);
   border-color: var(--teal);
 }

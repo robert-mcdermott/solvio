@@ -6,6 +6,7 @@ from django.core.cache import cache
 def local(settings):
     cache.clear()
     settings.ENTRA = None
+    settings.OIDC_PROVIDERS = {}
     settings.PROVIDER = "ollama"
     settings.BASE_URL = "http://localhost:11434"
     settings.API_KEY = ""

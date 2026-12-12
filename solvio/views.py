@@ -36,6 +36,7 @@ from .catalog import routes
 from .db_scope import bind_workspace
 from .labs import describe, permits, public_routes, record
 from .models import Bookmark, Conversation, Turn
+from .oidc import providers
 from .sources import TOOLS
 
 
@@ -46,6 +47,7 @@ def identity(user):
         "guests": settings.GUESTS,
         "signups": settings.SIGNUPS,
         "entra": bool(settings.ENTRA),
+        "signInProviders": providers(),
         "provider": settings.PROVIDER,
         "model": settings.MODEL,
         "cloud": routes()["default"].cloud,
@@ -72,6 +74,9 @@ def workspace(request):
         {
             **identity(request.user),
             "entraSession": "entra_binding" in request.session,
+            "signInProvider": "entra"
+            if "entra_binding" in request.session
+            else request.session.get("oidc_binding", {}).get("provider"),
             "labs": list(labs_for(request.user).values("id", "name")),
             "lab": describe(lab) if lab else None,
             "models": public_routes(lab),

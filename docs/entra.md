@@ -1,10 +1,10 @@
 # Optional Microsoft Entra ID sign-in
 
-Local accounts work on SQLite and PostgreSQL without an identity provider. Leave `SOLVIO_ENTRA_ENABLED` unset or set it to `0` to keep password sign-in only. Production mode closes registration and guest access by default. A Solvio administrator can still create local accounts under **Administration → Users**. Use lowercase usernames.
+Local accounts work on SQLite and PostgreSQL without an identity provider. Leave `SOLVIO_ENTRA_ENABLED` and `SOLVIO_OIDC_PROVIDERS_FILE` unset to keep local sign-in only. Production mode closes registration and guest access by default. A Solvio administrator can still create local accounts under **Administration → Users**. Use lowercase usernames.
 
 **Preview status.** Simulated provider responses and signed test tokens exercise the sign-in flow. Live verification in an organizational tenant is still pending. Use synthetic data for staging.
 
-This connector uses [OpenID Connect](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc) with Microsoft-specific endpoints and directory claims. The Microsoft button identifies the only provider currently supported. Configuring an arbitrary OIDC issuer is on the [roadmap](product.md).
+This connector uses [OpenID Connect](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc) with Microsoft-specific endpoints and directory claims. The Microsoft button identifies this connector. [Other OIDC providers](oidc.md) can appear alongside it. Keep the Entra connector for existing directory links.
 
 ## Enable SSO for one directory
 
@@ -38,7 +38,7 @@ uv run manage.py provision_entra existing_researcher "$OBJECT_ID" --link-existin
 
 To revoke Microsoft access, delete the link in Administration. Solvio rechecks it on each authenticated request and stream update. To block both login methods, deactivate the Solvio user. Removing a link leaves local passwords and membership records in place. Review lab access and pending jobs separately.
 
-To return to local-only sign-in, set `SOLVIO_ENTRA_ENABLED=0` and restart all services. Existing links stay in the database. Arrange local passwords for any SSO-only accounts that need continued access. Disabling SSO prevents use of federated sessions while disabled. Delete links before disabling if they need to remain revoked after re-enabling.
+To disable the Microsoft button, set `SOLVIO_ENTRA_ENABLED=0` and restart all services. Existing links stay in the database. Arrange local passwords for any SSO-only accounts that need continued access. Disabling SSO prevents use of federated sessions while disabled. Delete links before disabling if they need to remain revoked after re-enabling.
 
 ## Sessions and staging verification
 

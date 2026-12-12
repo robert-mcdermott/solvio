@@ -64,7 +64,7 @@ The owner sees the latest 50 events covering membership, model policy, project c
 
 ## Identity
 
-Local accounts work with either database, including in production. [Optional Entra sign-in](entra.md) authenticates a researcher against a single configured tenant. An administrator links the tenant and directory object IDs to one Solvio user. Django and the FastAPI stream gateway check this binding on subsequent requests and stream snapshots. The existing Solvio membership and policy checks apply to both login methods. The model runtime receives no directory tokens.
+Local accounts work with either database, including in production. [Optional Entra sign-in](entra.md) authenticates a researcher against a single configured tenant. An administrator links the tenant and directory object IDs to one Solvio user. Django and the FastAPI stream gateway check this binding on subsequent requests and stream snapshots. [Generic OIDC](oidc.md) supports multiple administrator-configured issuers. Each has a distinct callback path and a separate namespace for subject identifiers. The exact issuer and subject must match a provisioned link. The existing Solvio membership and policy checks apply to all login methods. The model runtime receives no directory tokens.
 
 ## Multi-lab design before institutional use
 

@@ -59,6 +59,16 @@ uv run manage.py check_db_role worker && uv run manage.py worker
 
 The checks inspect the login, selected privileges, policy names, target role, active forced row security, queue permissions and lifecycle triggers. They do not verify SQL expression equivalence. Review the policy definitions and test the deployment with separate accounts. Follow the [HTTPS deployment guidance](architecture.md) and keep the profile limited to public data.
 
+## Upgrade existing profiles for OIDC
+
+When upgrading a database that already has workspace policies from before migration `0008_oidc_identities`, first migrate with the migration owner. Then run this grant once as that owner, even for a local-only deployment. Django checks dependent identity records during guest account cleanup. New installations include the grant in `workspace.sql`.
+
+```sql
+GRANT SELECT, INSERT, DELETE ON public.solvio_oidcidentity TO solvio_web;
+```
+
+Run both role checks again. The worker must have no access to this table.
+
 ## Cross-account maintenance
 
 A lab revision triggers a database check of running jobs against current memberships, project access and model policy. Removing a project clears its chat links while retaining historical project IDs. These operations need access to rows hidden from the lab owner. The migration owner has explicit policies on conversations and turns for these operations and queue functions. The [security definer functions](https://www.postgresql.org/docs/current/sql-createfunction.html#SQL-CREATEFUNCTION-SECURITY) use a fixed search path with temporary objects last and revoke default public execution. Protect the migration credentials accordingly.

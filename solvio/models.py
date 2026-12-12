@@ -159,3 +159,26 @@ class EntraIdentity(models.Model):
 
     def __str__(self):
         return f"{self.user.username} · {self.object_id}"
+
+
+class OIDCIdentity(models.Model):
+    """An administrator-verified subject within an exact issuer namespace."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    issuer = models.CharField(max_length=512)
+    subject = models.CharField(
+        max_length=255, help_text="Exact, case-sensitive sub claim issued for this client."
+    )
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "OIDC identity"
+        verbose_name_plural = "OIDC identities"
+        constraints = [
+            models.UniqueConstraint(fields=["issuer", "subject"], name="unique_oidc_subject"),
+            models.UniqueConstraint(fields=["issuer", "user"], name="unique_oidc_account"),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} · {self.issuer}"

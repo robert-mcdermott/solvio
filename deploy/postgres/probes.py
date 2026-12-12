@@ -16,7 +16,17 @@ from django.test import Client
 from solvio import worker
 from solvio.catalog import routes
 from solvio.db_scope import bind_workspace
-from solvio.models import Bookmark, Conversation, Lab, LabEvent, Membership, Paper, Project, Turn
+from solvio.models import (
+    Bookmark,
+    Conversation,
+    Lab,
+    LabEvent,
+    Membership,
+    OIDCIdentity,
+    Paper,
+    Project,
+    Turn,
+)
 from solvio.runtime import snapshot
 
 
@@ -344,7 +354,7 @@ def main():
         empty()
     connect("solvio_worker")
     rejected_login("web")
-    for model in (Project, Paper, Bookmark):
+    for model in (Project, Paper, Bookmark, OIDCIdentity):
         denied(lambda model=model: model.objects.exists())
     denied(lambda: list(User.objects.values("password")))
     denied(lambda: Membership.objects.all().update(role="editor"))

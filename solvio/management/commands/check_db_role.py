@@ -96,6 +96,16 @@ class Command(BaseCommand):
             """)
             if cursor.fetchone()[0] != 3:
                 raise CommandError("Missing or disabled research lifecycle triggers.")
+            cursor.execute("""
+                SELECT has_any_column_privilege('public.solvio_oidcidentity', 'SELECT'),
+                       has_table_privilege('public.solvio_oidcidentity','INSERT'),
+                       has_table_privilege('public.solvio_oidcidentity','DELETE'),
+                       has_any_column_privilege('public.solvio_oidcidentity','UPDATE')
+            """)
+            if cursor.fetchone() != (service == "web",) * 3 + (False,):
+                raise CommandError(
+                    "Unexpected OIDC identity privileges. Check the PostgreSQL upgrade instructions."
+                )
             if service == "worker":
                 cursor.execute("""
                     SELECT has_column_privilege('auth_user','password','SELECT')

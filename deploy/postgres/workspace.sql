@@ -32,6 +32,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   django_session, solvio_entraidentity, solvio_lab, solvio_membership,
   solvio_projectrestriction, solvio_projectrestriction_members,
   solvio_conversation, solvio_turn TO solvio_web;
+GRANT SELECT, INSERT, DELETE ON solvio_oidcidentity TO solvio_web;
 GRANT SELECT ON auth_permission, django_content_type TO solvio_web;
 GRANT SELECT, INSERT ON solvio_labevent TO solvio_web;
 -- Django cascades account removal through its separate admin log, including guest cleanup.
