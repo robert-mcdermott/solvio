@@ -21,7 +21,18 @@ export type ResearchModel = {
   levels: string[]
   cloud: boolean
 }
-export type Tool = { name: string; description: string; service: string; reviewRequired?: boolean }
+type SearchPolicy = {
+  destination?: string
+  limit?: number
+  requestLimit?: number
+  identifiers?: string
+}
+export type Tool = SearchPolicy & {
+  name: string
+  description: string
+  service: string
+  reviewRequired?: boolean
+}
 export type Claim = {
   source: number
   claim: string
@@ -29,6 +40,8 @@ export type Claim = {
   quote: string
 }
 export type Search = {
+  destination?: string
+  requests?: number
   focus?: string
   citations?: number[]
   service?: string
@@ -80,7 +93,13 @@ export type Turn = {
     recovered?: boolean
     retained?: string[]
     checkpoint?: 'requested' | 'ready' | 'approved'
-    queries?: { focus?: string; kind: string; service: string; query: string; retry?: string }[]
+    queries?: (SearchPolicy & {
+      focus?: string
+      kind: string
+      service: string
+      query: string
+      retry?: string
+    })[]
     expires?: string
   }
   usage?: CallUsage[]
@@ -186,6 +205,20 @@ export function searchLabel(s: Pick<Search, 'kind' | 'service' | 'sort' | 'focus
   )
 }
 
+export function searchPolicyLabel(p: SearchPolicy) {
+  if (!p.destination || !p.requestLimit || !p.limit) return ''
+  const records = p.limit === 1 ? '1 record' : p.limit + ' records'
+  const requests = p.requestLimit === 1 ? '1 request' : p.requestLimit + ' requests'
+  const sent = p.identifiers ? 'Query and ' + p.identifiers : 'Query'
+  return sent + ' to ' + p.destination + ' · Up to ' + records + ' and ' + requests + ' per attempt'
+}
+
+export function requestLabel(s: Pick<Search, 'destination' | 'requests'>) {
+  if (!s.destination || s.requests === undefined) return ''
+  if (!s.requests) return 'No request sent'
+  return s.requests + (s.requests === 1 ? ' request to ' : ' requests to ') + s.destination
+}
+
 export function recoveryLabel(plan: Turn['plan']) {
   if (!plan?.recovered || !plan.retained) return ''
   if (!plan.retained.length) return 'Resumed from the saved search plan after an interruption.'
@@ -226,6 +259,7 @@ export function exportChat(title: string, turns: Turn[]) {
           (q) =>
             '- ' +
             searchLabel(q) +
+            (searchPolicyLabel(q) ? ' · ' + searchPolicyLabel(q) : '') +
             ' — ' +
             q.query +
             (q.retry ? ' (if no matches, ' + q.retry + ')' : ''),
@@ -237,6 +271,7 @@ export function exportChat(title: string, turns: Turn[]) {
             s.time +
             ' · ' +
             searchLabel(s) +
+            (requestLabel(s) ? ' · ' + requestLabel(s) : '') +
             ' · ' +
             s.query +
             ' · ' +

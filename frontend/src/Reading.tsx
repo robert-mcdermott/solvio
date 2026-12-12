@@ -21,7 +21,7 @@ import type { Source, Turn } from './api'
 import { providerNames, effortName } from './ResearchOptions'
 import { Mark } from './Art'
 import { callLabel } from './usage'
-import { recoveryLabel, searchLabel } from './api'
+import { recoveryLabel, searchLabel, searchPolicyLabel, requestLabel } from './api'
 import { useVisibleRead, type Receipt } from './Notifications'
 import { modes } from './prompts'
 
@@ -184,6 +184,9 @@ export function Exchange({
                 {q.focus && i + 1 + '. '}
                 {searchLabel(q)}
               </strong>
+              {q.destination && (
+                <small className="search-destination">{searchPolicyLabel(q)}</small>
+              )}
               <code>{q.query}</code>
               {q.retry && (
                 <>
@@ -292,6 +295,12 @@ export function Exchange({
             <p key={i}>
               <b>{searchLabel(s)}</b> · {new Date(s.time).toLocaleString()}
               <br />
+              {requestLabel(s) && (
+                <>
+                  {requestLabel(s)}
+                  <br />
+                </>
+              )}
               {s.query}
               <br />
               {s.count === null

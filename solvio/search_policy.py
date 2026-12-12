@@ -7,6 +7,7 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 from .ncbi import NCBI
+from .search_http import EUROPE, ROUTES, route_for
 from .sources import (
     ALEX,
     CHEMBL,
@@ -23,7 +24,6 @@ from .sources import (
     UNIPROT,
 )
 
-EUROPE = "Europe PMC"
 SERVICES = {
     "ncbi": (NCBI, (GENE, GEO)),
     "europe_pmc": (EUROPE, (PMC,)),
@@ -52,6 +52,8 @@ def load_search(env):
             routes.update(dict.fromkeys(tools, label))
             if key == provider:
                 routes[PUBMED] = label
+    if routes.items() - ROUTES.keys():
+        raise ImproperlyConfigured("A search service has no public request policy.")
     return routes
 
 
@@ -82,8 +84,10 @@ def enabled_services(lab=None):
 
 def signature(lab=None):
     enabled, review = search_access(lab)
-    # Preserve existing plans when no additional review rule applies.
-    policy = sorted(enabled.items())
+    policy = sorted(
+        (name, service, route_for(name, service), TOOLS[name].limit)
+        for name, service in enabled.items()
+    )
     if review:
         policy = (policy, sorted(review))
     return sha256(repr(policy).encode()).hexdigest()
@@ -94,6 +98,7 @@ def public_tools(lab=None):
     return [
         {
             "name": t.name,
+            **route_for(t.name, service).disclosure(t.name),
             "reviewRequired": t.name in review,
             "service": service,
             "description": t.description + (f" via {service}" if t.name in (PMC, PUBMED) else ""),

@@ -89,6 +89,7 @@ def test_resume_same_run_once(client, paused):
     turn, first, calls = paused
     (query,) = turn.plan["queries"]
     assert query["kind"] == "PubMed" and query["service"] == "Europe PMC"
+    assert query["destination"] == "www.ebi.ac.uk" and query["requestLimit"] == 1
     assert "review" in query["query"] and "review" not in query["retry"]
     assert post(client, "chat", thread=str(turn.thread_id), question="Another").status_code == 409
     assert decide(client, turn, terms=["changed"]).status_code == 400
@@ -100,6 +101,7 @@ def test_resume_same_run_once(client, paused):
     execute(resumed)
     turn.refresh_from_db()
     assert calls == ["model", query["query"], query["retry"], "model"]
+    assert [s["requests"] for s in turn.searches] == [1, 1]
     assert [u["stage"] for u in turn.usage] == ["planning", "answer"]
     assert turn.status == "complete" and turn.answer == "Observation [1]"
     assert not client.get("/api/workspace").json()["threads"][0]["awaiting"]
@@ -107,6 +109,15 @@ def test_resume_same_run_once(client, paused):
     assert lab.usage_count == 1
     detail = lab.events.get(action="Search plan approved").detail
     assert "outcomes" not in str(detail) and "Private" not in str(detail)
+
+
+@pytest.mark.parametrize("field", ["destination", "requestLimit", "identifiers", "limit"])
+def test_changed_disclosure_needs_new_plan(client, paused, field):
+    turn, _, calls = paused
+    del turn.plan["queries"][0][field]
+    turn.save(update_fields=["plan"])
+    assert decide(client, turn).status_code == 409
+    assert claim() is None and calls == ["model"]
 
 
 def test_private_cancel(client, paused):

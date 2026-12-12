@@ -7,12 +7,12 @@ from datetime import UTC, datetime
 
 import httpx
 
-from .ncbi import NCBI, pubmed
-from .outbound import before_request, services
+from .ncbi import NCBI
+from .outbound import services
 from .providers import generate
-from .sources import EUROPE_PMC, PMC, PUBMED, TOOLS, TRIALS, fetch_records, plain, query_for
+from .search_http import PublicSearch, route_for
+from .sources import PMC, PUBMED, TOOLS, TRIALS, plain, query_for
 
-REGISTRY = "https://clinicaltrials.gov/api/v2/studies"
 PLANNER = """Extract search concepts from the latest biomedical question, using previous
 questions only to resolve references. Put an exact human gene symbol or compound name first when relevant. Return only JSON with this shape:
 {"terms":["melanoma","immunotherapy","survival"],"trials":false}
@@ -165,30 +165,16 @@ async def search(client, kind, terms):
     if not service:
         trace["error"] = "Disabled by administrator"
         return trace, []
+    lookup = PublicSearch(client, kind, service, query)
+    trace["destination"] = lookup.route.disclosure(kind)["destination"]
+    if kind == PUBMED and service == NCBI:
+        trace["sort"] = "relevance"
     try:
-        if kind == PUBMED and service == NCBI:
-            trace["sort"] = "relevance"
-            count, rows = await pubmed(client, query, limit)
-            records = [publication(row) for row in rows]
-        elif kind == PUBMED:
-            response = await client.get(
-                EUROPE_PMC + "/search",
-                params={"query": query, "resultType": "core", "format": "json", "pageSize": limit},
-            )
-            response.raise_for_status()
-            data = response.json()
-            count = int(data["hitCount"])
-            records = [publication(r) for r in data["resultList"]["result"][:limit]]
+        count, records = await lookup.run()
+        if kind == PUBMED:
+            records = [publication(row) for row in records]
         elif kind == TRIALS:
-            response = await client.get(
-                REGISTRY, params={"query.term": query, "pageSize": limit, "countTotal": "true"}
-            )
-            response.raise_for_status()
-            data = response.json()
-            count = int(data["totalCount"])
-            records = [trial(r) for r in data["studies"][:limit]]
-        else:
-            count, records = await fetch_records(client, kind, query, limit)
+            records = [trial(row) for row in records]
         sources = {s["key"]: s for s in records if s and s["excerpt"] and s["title"]}
         for source in sources.values():
             source["service"] = service
@@ -202,6 +188,8 @@ async def search(client, kind, terms):
         )
     except (httpx.HTTPError, KeyError, IndexError, TypeError, AttributeError, ValueError):
         trace["error"] = "No usable response"
+    finally:
+        trace["requests"] = lookup.requests
     return trace, []
 
 
@@ -227,6 +215,7 @@ def preview_search(plan, available):
             "kind": kind,
             "service": service,
             "query": query_for(kind, terms, service=service),
+            **route_for(kind, service).disclosure(kind),
         }
         if "steps" in plan:
             preview["focus"] = name
@@ -237,9 +226,7 @@ def preview_search(plan, available):
 
 
 async def retrieve(kind, terms):
-    async with httpx.AsyncClient(
-        timeout=25, headers={"User-Agent": "Solvio/0.2"}, event_hooks={"request": [before_request]}
-    ) as client:
+    async with httpx.AsyncClient(timeout=25) as client:
         trace, records = await search(client, kind, terms)
         attempts = [trace]
         if trace["count"] == 0 and can_relax(kind, terms):

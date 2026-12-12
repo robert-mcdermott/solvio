@@ -8,7 +8,7 @@ from django.core.exceptions import ImproperlyConfigured
 from solvio import evidence, ncbi, worker
 from solvio.models import Turn
 from solvio.search_policy import load_search, public_tools, signature
-from solvio.sources import GENE, GEO, PMC, PUBMED, TOOLS, TRIALS, full_text
+from solvio.sources import GENE, GEO, PMC, PUBMED, TOOLS, TRIALS
 
 
 @pytest.fixture
@@ -86,6 +86,10 @@ async def test_direct_ranking_and_filters(direct):
             httpx.Response(200, json={"esearchresult": {"count": "2", "idlist": ["not an id"]}}),
             "No usable response",
         ),
+        (
+            httpx.Response(200, json={"esearchresult": {"count": "1", "idlist": "123"}}),
+            "No usable response",
+        ),
         (httpx.Response(429), "Rate limited"),
         (
             httpx.Response(302, headers={"Location": "https://www.ebi.ac.uk/"}),
@@ -144,7 +148,7 @@ async def test_no_egress_for_disabled_services(settings):
         for kind in TOOLS:
             trace, rows = await evidence.search(client, kind, ["sample"])
             assert trace["error"] == "Disabled by administrator" and not rows
-        assert await full_text(client, {"pmcid": "PMC123"}) is None
+            assert not trace.get("requests")
 
 
 async def test_shared_ncbi_budget(direct, monkeypatch):

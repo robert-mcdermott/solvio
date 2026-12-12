@@ -1,7 +1,5 @@
 """Public, read-only scientific sources. Network destinations and link formats are fixed."""
 
-import asyncio
-import os
 import re
 from dataclasses import dataclass
 from html import unescape
@@ -10,8 +8,8 @@ from xml.etree.ElementTree import ParseError
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring
 
-from .ncbi import NCBI, fetch
-from .outbound import AccessChanged, services
+from .ncbi import NCBI
+from .outbound import services
 
 PMC = "PubMed Central"
 PUBMED = "PubMed"
@@ -25,7 +23,6 @@ ENSEMBL = "Ensembl"
 REACTOME = "Reactome"
 TARGETS = "Open Targets"
 CHEMBL = "ChEMBL"
-EUROPE_PMC = "https://www.ebi.ac.uk/europepmc/webservices/rest"
 
 
 @dataclass(frozen=True)
@@ -75,19 +72,8 @@ def record(kind, key, url, title, excerpt, detail="", authors="", doi="", catego
     )
 
 
-async def full_text(client, article):
-    if PMC not in services():
-        return None
-    pmcid = article.get("pmcid", "")
-    if not re.fullmatch(r"PMC[1-9]\d{0,10}", pmcid):
-        return None
-    async with client.stream("GET", f"{EUROPE_PMC}/{pmcid}/fullTextXML") as response:
-        response.raise_for_status()
-        raw = bytearray()
-        async for chunk in response.aiter_bytes():
-            raw.extend(chunk)
-            if len(raw) > 5_000_000:
-                return None
+def full_text(article, raw):
+    pmcid = article["pmcid"]
     try:
         root = fromstring(bytes(raw))
     except (ParseError, DefusedXmlException):
@@ -115,42 +101,9 @@ async def full_text(client, article):
     )
 
 
-async def literature(client, kind, q, limit):
-    if kind not in services():
-        raise ValueError("Literature service disabled")
-    if kind == PMC:
-        r = await client.get(
-            EUROPE_PMC + "/search",
-            params={"query": q, "resultType": "core", "format": "json", "pageSize": limit},
-        )
-        r.raise_for_status()
-        data = r.json()
-        rows = [
-            a
-            for a in data["resultList"]["result"][:limit]
-            if a.get("isOpenAccess") == "Y"
-            and "retract" not in str(a.get("pubTypeList", "")).lower()
-        ]
-        results = await asyncio.gather(
-            *(full_text(client, a) for a in rows), return_exceptions=True
-        )
-        if any(isinstance(item, AccessChanged) for item in results):
-            raise AccessChanged
-        if results and all(isinstance(item, Exception) for item in results):
-            raise ValueError("No article could be loaded")
-        return int(data["hitCount"]), [r for r in results if isinstance(r, dict)]
+def literature(kind, data, limit):
     items = []
     if kind == ALEX:
-        params = {
-            "search": q,
-            "per_page": limit,
-            "select": "id,title,doi,publication_year,authorships,cited_by_count,is_retracted,abstract_inverted_index",
-        }
-        if key := os.getenv("OPENALEX_API_KEY"):
-            params["api_key"] = key
-        r = await client.get("https://api.openalex.org/works", params=params)
-        r.raise_for_status()
-        data = r.json()
         for row in data["results"][:limit]:
             uid = row["id"].rsplit("/", 1)[-1]
             if not re.fullmatch(r"W\d{1,18}", uid) or row.get("is_retracted"):
@@ -174,18 +127,8 @@ async def literature(client, kind, q, limit):
                 )
             )
         return int(data["meta"]["count"]), items
-    key = os.getenv("SEMANTIC_SCHOLAR_API_KEY")
-    r = await client.get(
-        "https://api.semanticscholar.org/graph/v1/paper/search",
-        params={
-            "query": q,
-            "fields": "title,externalIds,abstract,year,citationCount,authors",
-            "limit": limit,
-        },
-        headers={"x-api-key": key} if key else {},
-    )
-    r.raise_for_status()
-    data = r.json()
+    if kind != SEMANTIC:
+        raise ValueError("Unregistered literature source")
     for row in data.get("data", [])[:limit]:
         uid = row["paperId"]
         if not re.fullmatch("[a-f0-9]{40}", uid):
@@ -206,13 +149,7 @@ async def literature(client, kind, q, limit):
     return int(data.get("total", 0)), items
 
 
-async def ncbi(client, kind, q, limit):
-    db = "gene" if kind == GENE else "gds"
-    found = (await fetch(client, db, "esearch", term=q, retmax=limit))["esearchresult"]
-    ids = [uid for uid in found["idlist"][:limit] if re.fullmatch(r"\d{1,15}", uid)]
-    if not ids:
-        return int(found["count"]), []
-    summaries = (await fetch(client, db, "esummary", id=",".join(ids)))["result"]
+def summaries_for(kind, ids, summaries):
     items = []
     for uid in ids:
         row = summaries[uid]
@@ -241,27 +178,13 @@ async def ncbi(client, kind, q, limit):
                     category="Dataset description",
                 )
             )
-    return int(found["count"]), items
+    return items
 
 
-async def annotation(client, kind, q, limit):
-    async def get(url, **params):
-        response = await client.get(url, params=params)
-        response.raise_for_status()
-        return response.json()
-
+def annotation(kind, data, limit):
     items = []
     if kind == ENSEMBL:
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,45}", q):
-            return 0, []
-        r = await client.get(
-            "https://rest.ensembl.org/lookup/symbol/homo_sapiens/" + q,
-            params={"content-type": "application/json"},
-        )
-        if r.status_code in (400, 404):
-            return 0, []
-        r.raise_for_status()
-        row = r.json()
+        row = data
         uid = row["id"]
         if re.fullmatch(r"ENSG\d+", uid):
             items.append(
@@ -276,13 +199,6 @@ async def annotation(client, kind, q, limit):
                 )
             )
     elif kind == UNIPROT:
-        data = await get(
-            "https://rest.uniprot.org/uniprotkb/search",
-            query=q,
-            format="json",
-            fields="accession,protein_name,gene_names,cc_function",
-            size=limit,
-        )
         for row in data["results"][:limit]:
             uid = row["primaryAccession"]
             if not re.fullmatch(r"[A-Z0-9]{6,10}", uid):
@@ -306,14 +222,6 @@ async def annotation(client, kind, q, limit):
                 )
             )
     elif kind == REACTOME:
-        data = await get(
-            "https://reactome.org/ContentService/search/query",
-            query=q,
-            types="Pathway",
-            species="Homo sapiens",
-            cluster="true",
-            pageSize=limit,
-        )
         for group in data["results"]:
             for row in group["entries"][:limit]:
                 uid = row["stId"]
@@ -330,13 +238,7 @@ async def annotation(client, kind, q, limit):
                         )
                     )
     elif kind == TARGETS:
-        query = """query Find($q:String!){search(queryString:$q,entityNames:["target","disease"],page:{index:0,size:3}){total hits{id name description entity}}}"""
-        r = await client.post(
-            "https://api.platform.opentargets.org/api/v4/graphql",
-            json={"query": query, "variables": {"q": q}},
-        )
-        r.raise_for_status()
-        data = r.json()["data"]["search"]
+        data = data["data"]["search"]
         for row in data["hits"][:limit]:
             uid, entity = row["id"], row["entity"]
             if entity in ("target", "disease") and re.fullmatch("[A-Za-z0-9_]+", uid):
@@ -353,9 +255,6 @@ async def annotation(client, kind, q, limit):
                 )
         return int(data["total"]), items
     elif kind == CHEMBL:
-        data = await get(
-            "https://www.ebi.ac.uk/chembl/api/data/molecule/search.json", q=q, limit=limit
-        )
         for row in data["molecules"][:limit]:
             uid = row["molecule_chembl_id"]
             if re.fullmatch("CHEMBL[0-9]+", uid):
@@ -395,13 +294,3 @@ def query_for(kind, terms, *, service=None):
     if kind == TRIALS:
         return " AND ".join(terms)
     return terms[0] if TOOLS[kind].single else " ".join(terms)
-
-
-async def fetch_records(client, kind, q, limit):
-    if kind not in services():
-        raise ValueError("Search service disabled")
-    if kind in (PMC, ALEX, SEMANTIC):
-        return await literature(client, kind, q, limit)
-    if kind in (GENE, GEO):
-        return await ncbi(client, kind, q, limit)
-    return await annotation(client, kind, q, limit)

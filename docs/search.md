@@ -53,6 +53,24 @@ The plan belongs to the chat author. Return to the saved chat within 24 hours of
 
 API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The event stream closes at `awaiting`. Inspect `plan.queries` and `plan.expires`, then POST only `{"decision":"approve"}` or `{"decision":"cancel"}` to `/api/runs/<id>/decision` in the same workspace. Reload the chat and reconnect to the same event stream for a running turn. A stale decision returns 409. A budget denial leaves the plan pending. A saved plan survives a worker restart. Interrupted model calls still require manual retry because the original provider charge can be unknown.
 
+## Public request limits
+
+**Sources**, **Lab limits** and the review screen show which host receives the generated query, the public identifiers Solvio may send back to retrieve records, and the record and request limits for one attempt. The initial query and an optional shorter query count as separate attempts.
+
+| Search | What the service receives per attempt |
+| --- | --- |
+| PubMed via Europe PMC | One query for up to six abstracts |
+| PubMed via NCBI | One query and, if records match, one request with up to six PubMed IDs |
+| PubMed Central | One query and up to two open-access article requests by PMC ID |
+| NCBI Gene and GEO | One query per source and up to one summary request per source with up to three record IDs |
+| Other public sources | One query each, with the record cap shown in the source picker |
+
+Search history and Markdown exports show how many requests Solvio attempted for each saved search, including failures. For example, a direct PubMed search with no hits followed by a successful fallback shows one request for the first attempt and two for the second. These counts exclude model calls and any attempts interrupted before the worker saved its result. The daily lab limit still counts the whole question once.
+
+The API exposes `destination`, `identifiers`, `limit` and `requestLimit` on catalog entries and proposed queries. Search history entries include `destination` and `requests`. Older history can omit these fields. Configured service credentials and NCBI contact details are separate from the research data shown here. Keep them out of access logs.
+
+**Upgrade note.** Finish pending searches before updating the web service and workers together. The policy fingerprint now includes endpoint templates and retrieval limits. Resubmit unfinished searches created under the previous fingerprint. Completed chats remain readable.
+
 ## Recover an interrupted search
 
 The chat shows which source lookups have finished. If a worker disappears during public retrieval, Solvio can resume the same run once. Leave it open or return to the chat later. The worker checks for abandoned jobs about every 15 seconds. A search becomes eligible four minutes after the worker claimed it and stays eligible until 24 hours after that claim.

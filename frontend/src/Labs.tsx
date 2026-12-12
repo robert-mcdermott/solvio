@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   UserMinus,
 } from 'lucide-react'
-import { api } from './api'
+import { api, searchPolicyLabel } from './api'
 import type { Workspace, Lab, ResearchModel, Tool } from './api'
 import { effortName, providerNames } from './ResearchOptions'
 import { estimatedCost, tokenCounts, usd, type ModelUsage } from './usage'
@@ -518,6 +518,9 @@ function Limits({
                 <span>
                   {t.name}
                   <small>{t.description}</small>
+                  {t.destination && (
+                    <small className="search-destination">{searchPolicyLabel(t)}</small>
+                  )}
                 </span>
                 <select
                   aria-label={t.name + ' access'}

@@ -1,19 +1,14 @@
-"""Shared E-utilities transport and PubMed XML extraction."""
+"""Shared E-utilities pacing and PubMed XML extraction."""
 
 import asyncio
-import json
 import re
 from time import monotonic
 from xml.etree.ElementTree import ParseError
 
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring
-from django.conf import settings
-
-from .outbound import services
 
 NCBI = "NCBI"
-EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 _next_request = 0.0
 
 
@@ -24,26 +19,6 @@ async def pace():
     while (delay := _next_request - monotonic()) > 0:
         await asyncio.sleep(delay)
     _next_request = monotonic() + 0.38
-
-
-async def fetch(client, db, action, **params):
-    if NCBI not in services().values():
-        raise ValueError("NCBI disabled")
-    xml = action == "efetch"
-    params.update(db=db, tool="solvio", retmode="xml" if xml else "json")
-    if settings.NCBI_EMAIL:
-        params["email"] = settings.NCBI_EMAIL
-    await pace()
-    async with client.stream("GET", f"{EUTILS}/{action}.fcgi", params=params) as response:
-        response.raise_for_status()
-        raw = bytearray()
-        async for chunk in response.aiter_bytes():
-            raw.extend(chunk)
-            if len(raw) > 5_000_000:
-                raise ValueError("Oversized NCBI response")
-        if xml:
-            return bytes(raw)
-        return json.loads(raw)
 
 
 def text(node):
@@ -104,20 +79,3 @@ def articles(raw, ids):
         }
     # EFetch response order is not a ranking.
     return [rows[uid] for uid in ids if uid in rows]
-
-
-async def pubmed(client, query, limit):
-    result = await fetch(client, "pubmed", "esearch", term=query, sort="relevance", retmax=limit)
-    found = result["esearchresult"]
-    count = int(found["count"])
-    if not count:
-        return 0, []
-    ids = list(
-        dict.fromkeys(
-            uid for uid in found["idlist"][:limit] if re.fullmatch(r"[1-9][0-9]{0,10}", uid)
-        )
-    )
-    if not ids:
-        raise ValueError("No valid PubMed identifiers")
-    raw = await fetch(client, "pubmed", "efetch", id=",".join(ids))
-    return count, articles(raw, ids)

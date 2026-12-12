@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, Cloud, Monitor } from 'lucide-react'
-import type { ResearchModel, Tool } from './api'
+import { searchPolicyLabel, type ResearchModel, type Tool } from './api'
 
 export const providerNames: Record<string, string> = {
   ollama: 'Ollama',
@@ -113,6 +113,9 @@ export function SourcePicker({
                   {t.description}
                   {t.reviewRequired && ' · Lab review required'}
                 </small>
+                {t.destination && (
+                  <small className="search-destination">{searchPolicyLabel(t)}</small>
+                )}
               </span>
               {on && <Check />}
             </button>

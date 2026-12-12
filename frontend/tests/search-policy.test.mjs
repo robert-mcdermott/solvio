@@ -56,3 +56,18 @@ test('lab review hints follow automatic and explicit source choices', () => {
   tools[0].reviewRequired = true
   assert.deepEqual(labReview(tools, 'papers', []).required, ['PubMed'])
 })
+
+test('distinguishes approved search limits from attempted requests and old chats', async () => {
+  globalThis.window = { location: { search: '' } }
+  const { searchPolicyLabel, requestLabel } = await import('../src/api.ts')
+  const policy = {
+    destination: 'eutils.ncbi.nlm.nih.gov', limit: 6, requestLimit: 2, identifiers: 'PubMed IDs',
+  }
+  assert.equal(searchPolicyLabel(policy),
+    'Query and PubMed IDs to eutils.ncbi.nlm.nih.gov · Up to 6 records and 2 requests per attempt')
+  assert.equal(requestLabel({ ...policy, requests: 1 }), '1 request to eutils.ncbi.nlm.nih.gov')
+  assert.equal(requestLabel({ ...policy, requests: 0 }), 'No request sent')
+  assert.equal(requestLabel({}), '')
+  assert.equal(searchPolicyLabel({}), '')
+  delete globalThis.window
+})

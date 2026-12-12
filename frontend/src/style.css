@@ -1294,6 +1294,12 @@ input:not([type='file']) {
   margin-top: 16px;
   color: var(--dark);
 }
+.search-destination {
+  display: block;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  margin-top: 3px;
+}
 .proposal code {
   display: block;
   margin: 5px 0;

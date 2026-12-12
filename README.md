@@ -90,7 +90,7 @@ Create an administrator with `uv run manage.py createsuperuser` and visit [Djang
 
 ## Configuration
 
-[Configure public search services](docs/search.md) to choose direct NCBI PubMed or the default Europe PMC route. Limit outbound searches by service or disable them altogether. Search history and Markdown exports identify the service used.
+[Configure public search services](docs/search.md) to choose direct NCBI PubMed or the default Europe PMC route. Limit outbound searches by service or disable them altogether. [Review destinations and limits](docs/search.md#public-request-limits) before sending queries. Search history and Markdown exports show the host and attempted request count for each lookup.
 
 Copy [.env.example](.env.example) to `.env` if needed. Restart the web service and workers together after changes. The server defines a list of enabled models. Select one and its supported reasoning setting from the toolbar. See [model configuration and controls](docs/models.md). Use a model that can stream text, follow JSON search instructions and handle the document context.
 

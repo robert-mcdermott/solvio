@@ -56,17 +56,30 @@ async def test_explicit_plan(monkeypatch):
 async def test_pmc_restricts_excerpts():
     import httpx
 
-    from solvio.sources import full_text
+    from solvio.sources import PMC
 
     xml = b"<article><body><sec><title>Methods</title><p>Excluded.</p></sec><sec><title>Results</title><p>Retained.</p></sec></body></article>"
 
     def mock(req):
+        if req.url.path.endswith("/search"):
+            return httpx.Response(
+                200,
+                json={
+                    "hitCount": 2,
+                    "resultList": {
+                        "result": [
+                            {"pmcid": "untrusted/url", "isOpenAccess": "Y"},
+                            {"pmcid": "PMC1234", "title": "Paper", "isOpenAccess": "Y"},
+                        ]
+                    },
+                },
+            )
         assert req.url.path.endswith("/PMC1234/fullTextXML")
         return httpx.Response(200, content=xml)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as client:
-        assert await full_text(client, {"pmcid": "untrusted/url"}) is None
-        row = await full_text(client, {"pmcid": "PMC1234", "title": "Paper"})
+        trace, (row,) = await evidence.search(client, PMC, ["example"])
+        assert trace["requests"] == 2
     assert row["excerpt"] == "Results — Retained."
 
 

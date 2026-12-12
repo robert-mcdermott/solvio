@@ -1,0 +1,278 @@
+"""Fixed public search routes. Source parsers never receive an HTTP client."""
+
+import asyncio
+import json
+import os
+import re
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+import httpx
+from django.conf import settings
+
+from . import ncbi
+from .ncbi import NCBI
+from .outbound import AccessChanged, before_request, services
+from .sources import (
+    ALEX,
+    CHEMBL,
+    ENSEMBL,
+    GENE,
+    GEO,
+    PMC,
+    PUBMED,
+    REACTOME,
+    SEMANTIC,
+    TARGETS,
+    TOOLS,
+    TRIALS,
+    UNIPROT,
+    annotation,
+    full_text,
+    literature,
+    summaries_for,
+)
+
+EUROPE = "Europe PMC"
+EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest"
+EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
+TARGET_QUERY = """query Find($q:String!){search(queryString:$q,entityNames:["target","disease"],page:{index:0,size:3}){total hits{id name description entity}}}"""
+
+
+@dataclass(frozen=True)
+class Route:
+    url: str
+    follow_up: str = ""
+    identifiers: str = ""
+    database: str = ""
+    method: str = "GET"
+
+    def disclosure(self, kind):
+        limit = TOOLS[kind].limit
+        return {
+            "destination": urlsplit(self.url).hostname,
+            "limit": limit,
+            "requestLimit": 1 + (limit if kind == PMC else int(bool(self.follow_up))),
+            "identifiers": self.identifiers,
+        }
+
+
+def ncbi_route(database, identifiers):
+    action = "efetch" if database == "pubmed" else "esummary"
+    return Route(f"{EUTILS}/esearch.fcgi", f"{EUTILS}/{action}.fcgi", identifiers, database)
+
+
+ROUTES = {
+    (PUBMED, EUROPE): Route(f"{EPMC}/search"),
+    (PMC, EUROPE): Route(f"{EPMC}/search", f"{EPMC}/{{id}}/fullTextXML", "PMC IDs"),
+    (PUBMED, NCBI): ncbi_route("pubmed", "PubMed IDs"),
+    (GENE, NCBI): ncbi_route("gene", "Gene IDs"),
+    (GEO, NCBI): ncbi_route("gds", "GEO record IDs"),
+    (TRIALS, TRIALS): Route("https://clinicaltrials.gov/api/v2/studies"),
+    (ALEX, ALEX): Route("https://api.openalex.org/works"),
+    (SEMANTIC, SEMANTIC): Route("https://api.semanticscholar.org/graph/v1/paper/search"),
+    (ENSEMBL, ENSEMBL): Route("https://rest.ensembl.org/lookup/symbol/homo_sapiens/{symbol}"),
+    (UNIPROT, UNIPROT): Route("https://rest.uniprot.org/uniprotkb/search"),
+    (REACTOME, REACTOME): Route("https://reactome.org/ContentService/search/query"),
+    (TARGETS, TARGETS): Route("https://api.platform.opentargets.org/api/v4/graphql", method="POST"),
+    (CHEMBL, CHEMBL): Route("https://www.ebi.ac.uk/chembl/api/data/molecule/search.json"),
+}
+
+
+def route_for(kind, service):
+    route = ROUTES.get((kind, service))
+    if not route:
+        raise AccessChanged
+    return route
+
+
+class PublicSearch:
+    """One attempt, including only follow-ups derived from its own search response."""
+
+    def __init__(self, client, kind, service, query):
+        self.route = route_for(kind, service)
+        self.client = client
+        self.kind = kind
+        self.service = service
+        self.query = query
+        self.limit = TOOLS[kind].limit
+        self.requests = 0
+
+    async def _send(self, *, params=None, headers=None, body=None, identifier=None, xml=False):
+        route = self.route
+        follow_up = identifier is not None
+        url = route.follow_up if follow_up else route.url
+        if follow_up:
+            if self.kind == PMC:
+                url = url.format(id=identifier)
+            else:
+                params = {"id": identifier}
+        if self.kind == ENSEMBL:
+            url = url.format(symbol=self.query)
+        if self.service == NCBI:
+            params.update(db=route.database, tool="solvio", retmode="xml" if xml else "json")
+            if settings.NCBI_EMAIL:
+                params["email"] = settings.NCBI_EMAIL
+            await ncbi.pace()
+
+        # Build a fresh request without cookies, default query strings or ambient credentials.
+        request = httpx.Request(
+            route.method,
+            url,
+            params=params,
+            json=body,
+            headers={"User-Agent": "Solvio/0.2", **(headers or {})},
+        )
+        policy = route.disclosure(self.kind)
+        if (
+            request.url.scheme != "https"
+            or request.url.host != policy["destination"]
+            or request.url.port is not None
+            or request.url.userinfo
+            or services().get(self.kind) != self.service
+        ):
+            raise AccessChanged
+        await before_request(request)
+        if self.requests >= policy["requestLimit"] or bool(self.requests) != follow_up:
+            raise AccessChanged
+        self.requests += 1
+        response = await self.client.send(request, stream=True, auth=None, follow_redirects=False)
+        try:
+            response.raise_for_status()
+            raw = bytearray()
+            cap = 5_000_000 if xml or self.service == NCBI else 10_000_000
+            async for chunk in response.aiter_bytes():
+                if len(raw) + len(chunk) > cap:
+                    raise ValueError("Oversized search response")
+                raw.extend(chunk)
+            return bytes(raw) if xml else json.loads(raw)
+        finally:
+            await response.aclose()
+
+    async def _ncbi(self):
+        params = {"term": self.query, "retmax": self.limit}
+        if self.kind == PUBMED:
+            params["sort"] = "relevance"
+        found = (await self._send(params=params))["esearchresult"]
+        count = int(found["count"])
+        if not count:
+            return 0, []
+        if not isinstance(found["idlist"], list):
+            raise ValueError("Invalid NCBI identifier list")
+        pattern = r"[1-9][0-9]{0,10}" if self.kind == PUBMED else r"[0-9]{1,15}"
+        ids = list(
+            dict.fromkeys(
+                uid
+                for uid in found["idlist"][: self.limit]
+                if isinstance(uid, str) and re.fullmatch(pattern, uid)
+            )
+        )
+        if not ids:
+            raise ValueError("No valid NCBI identifiers")
+        data = await self._send(identifier=",".join(ids), xml=self.kind == PUBMED)
+        if self.kind == PUBMED:
+            return count, ncbi.articles(data, ids)
+        return count, summaries_for(self.kind, ids, data["result"])
+
+    async def _europe(self):
+        data = await self._send(
+            params={
+                "query": self.query,
+                "resultType": "core",
+                "format": "json",
+                "pageSize": self.limit,
+            }
+        )
+        count = int(data["hitCount"])
+        rows = data["resultList"]["result"][: self.limit] if count else []
+        if self.kind == PUBMED:
+            return count, rows
+
+        async def excerpt(uid, row):
+            return full_text(row, await self._send(identifier=uid, xml=True))
+
+        eligible = {}
+        for row in rows:
+            uid = row.get("pmcid")
+            if (
+                isinstance(uid, str)
+                and re.fullmatch(r"PMC[1-9][0-9]{0,10}", uid)
+                and row.get("isOpenAccess") == "Y"
+                and "retract" not in str(row.get("pubTypeList", "")).lower()
+            ):
+                eligible.setdefault(uid, row)
+        results = await asyncio.gather(
+            *(excerpt(uid, row) for uid, row in eligible.items()), return_exceptions=True
+        )
+        if any(isinstance(item, AccessChanged) for item in results):
+            raise AccessChanged
+        if results and all(isinstance(item, Exception) for item in results):
+            raise ValueError("No article could be loaded")
+        return count, [r for r in results if isinstance(r, dict)]
+
+    async def run(self):
+        kind, q, limit = self.kind, self.query, self.limit
+        if self.service == NCBI:
+            return await self._ncbi()
+        if self.service == EUROPE:
+            return await self._europe()
+        if kind == TRIALS:
+            data = await self._send(
+                params={"query.term": q, "pageSize": limit, "countTotal": "true"}
+            )
+            return int(data["totalCount"]), data["studies"][:limit]
+        if kind == ALEX:
+            params = {
+                "search": q,
+                "per_page": limit,
+                "select": "id,title,doi,publication_year,authorships,cited_by_count,is_retracted,abstract_inverted_index",
+            }
+            if key := os.getenv("OPENALEX_API_KEY"):
+                params["api_key"] = key
+            return literature(kind, await self._send(params=params), limit)
+        if kind == SEMANTIC:
+            key = os.getenv("SEMANTIC_SCHOLAR_API_KEY")
+            data = await self._send(
+                params={
+                    "query": q,
+                    "fields": "title,externalIds,abstract,year,citationCount,authors",
+                    "limit": limit,
+                },
+                headers={"x-api-key": key} if key else {},
+            )
+            return literature(kind, data, limit)
+        if kind == ENSEMBL:
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,45}", q):
+                return 0, []
+            try:
+                data = await self._send(params={"content-type": "application/json"})
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code in (400, 404):
+                    return 0, []
+                raise
+        elif kind == UNIPROT:
+            data = await self._send(
+                params={
+                    "query": q,
+                    "format": "json",
+                    "fields": "accession,protein_name,gene_names,cc_function",
+                    "size": limit,
+                }
+            )
+        elif kind == REACTOME:
+            data = await self._send(
+                params={
+                    "query": q,
+                    "types": "Pathway",
+                    "species": "Homo sapiens",
+                    "cluster": "true",
+                    "pageSize": limit,
+                }
+            )
+        elif kind == TARGETS:
+            data = await self._send(body={"query": TARGET_QUERY, "variables": {"q": q}})
+        elif kind == CHEMBL:
+            data = await self._send(params={"q": q, "limit": limit})
+        else:
+            raise AccessChanged
+        return annotation(kind, data, limit)
