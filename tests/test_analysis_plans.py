@@ -54,6 +54,8 @@ def test_reject_unapproved_payloads(client, monkeypatch, settings):
     for patch in (
         {"columns": []},
         {"rows": [[1, 2]]},
+        {"target": "execute"},
+        {"target": "python", "code": "unapproved"},
         {"attachment": "file"},
         {"question": "   "},
         {"columns": DATA["columns"] * 2},
@@ -158,3 +160,33 @@ def test_untrusted_header_and_failed_proposal_leave_no_saved_content(client, mon
     assert response.status_code == 502
     assert header.encode() not in response.content
     assert not Turn.objects.exists() and not Conversation.objects.exists()
+
+
+def test_draft_tool_is_separate_and_schema_only(client, monkeypatch):
+    proposal = PLAN | {"operation": "paired_change"}
+
+    async def fake(system, messages, **options):
+        assert system == analysis_plans.DRAFT_PROMPT
+        assert json.loads(messages[0]["content"]) == {k: DATA[k] for k in ("question", "columns")}
+        yield json.dumps(proposal)
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+    assert send(client, target="python").json()["plan"] == proposal
+    columns = analysis_plans.Request.model_validate(DATA).columns
+    with pytest.raises(ValueError):
+        analysis_plans.parse_proposal(json.dumps(proposal), columns)
+    for op in ("bootstrap_mean", "bootstrap_median"):
+        single = proposal | {"operation": op, "y": None}
+        assert analysis_plans.parse_proposal(json.dumps(single), columns, "python") == single
+    for patch in (
+        {"code": "unapproved"},
+        {"operation": "scatter"},
+        {"x": "c1"},
+        {"x": "c4"},
+        {"y": "c2"},
+        {"y": "c4"},
+        {"y": None},
+        {"operation": "bootstrap_mean"},
+    ):
+        with pytest.raises(ValueError):
+            analysis_plans.parse_proposal(json.dumps(proposal | patch), columns, "python")

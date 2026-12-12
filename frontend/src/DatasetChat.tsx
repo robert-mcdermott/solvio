@@ -38,6 +38,8 @@ import {
   type Plan,
   type Revision,
 } from './dataPlans'
+import { PythonDraft } from './PythonDraftReview'
+import { pythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
@@ -152,7 +154,8 @@ function Conversation({
   const [current, setCurrent] = useState<number | null>(restored ? 1 : null)
   const [draft, setDraft] = useState<Revision>()
   const [notice, setNotice] = useState('')
-  const [panel, setPanel] = useState<'model' | 'artifacts' | 'data' | 'python'>()
+  const [script, setScript] = useState<{ version: number; suggestion?: Suggestion }>({ version: 0 })
+  const [panel, setPanel] = useState<'script' | 'model' | 'artifacts' | 'data' | 'python'>()
   const [error, setError] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -261,6 +264,11 @@ function Conversation({
         <span>
           <MonitorCheck size={16} /> Temporary session
         </span>
+        {fields.some((f) => f.kind === 'number') && (
+          <button className="subtle" onClick={() => setPanel('script')}>
+            Draft Python
+          </button>
+        )}
         <button className="subtle" disabled={!!draft} onClick={() => setPanel('artifacts')}>
           <Layers size={16} />
           Artifacts{versions.length ? ' · ' + versions.length : ''}
@@ -562,6 +570,14 @@ function Conversation({
           close={() => setPanel(undefined)}
         />
       )}
+      <PythonDraft
+        key={script.version}
+        table={table}
+        fields={fields}
+        suggestion={script.suggestion}
+        open={panel === 'script'}
+        close={() => setPanel(undefined)}
+      />
       {panel === 'model' && model && (
         <ModelReview
           fields={fields}
@@ -570,6 +586,10 @@ function Conversation({
           reasoning={reasoning}
           close={() => setPanel(undefined)}
           accept={review}
+          acceptScript={(suggestion) => {
+            setScript({ version: script.version + 1, suggestion })
+            setPanel('script')
+          }}
         />
       )}
     </div>
@@ -759,7 +779,9 @@ function ModelReview({
   reasoning,
   close,
   accept,
+  acceptScript,
 }: {
+  acceptScript: (suggestion: Suggestion) => void
   question: string
   fields: Field[]
   model: ResearchModel
@@ -767,6 +789,7 @@ function ModelReview({
   close: () => void
   accept: (q: string, plan: Plan, source: string, message?: string) => void
 }) {
+  const [python, setPython] = useState(false)
   const [text, setText] = useState(question)
   const [columns, setColumns] = useState(fields)
   const [busy, setBusy] = useState(false)
@@ -781,16 +804,31 @@ function ModelReview({
     setBusy(true)
     setError('')
     try {
-      const body = projection(text.trim(), selected, model, reasoning)
+      const body = {
+        ...projection(text.trim(), selected, model, reasoning),
+        target: python ? 'python' : 'browser',
+      }
       const response = await request('analysis/plan', 'POST', body, controller.signal)
       const result: { plan: unknown; usage: CallUsage[] } = await response.json()
-      if (!controller.signal.aborted)
-        accept(
-          text.trim(),
-          modelPlan(result.plan, selected),
-          model.model + ' proposal',
-          result.usage.map(callLabel).join(' · '),
-        )
+      if (controller.signal.aborted) return
+      if (python) {
+        acceptScript({
+          plan: pythonPlan(result.plan, selected),
+          fields: selected,
+          route: model.id,
+          provider: model.provider,
+          model: model.model,
+          reasoning,
+          usage: result.usage.map(callLabel).join(' · '),
+        })
+        return
+      }
+      accept(
+        text.trim(),
+        modelPlan(result.plan, selected),
+        model.model + ' proposal',
+        result.usage.map(callLabel).join(' · '),
+      )
     } catch (e) {
       if (!controller.signal.aborted) setError((e as Error).message)
     } finally {
@@ -810,6 +848,21 @@ function ModelReview({
           Only the question below and listed column IDs, labels and types go to the model. No rows,
           filename or chat history. This uses one model request. Check for sensitive text.
         </p>
+        <div className="analysis-mode">
+          <button disabled={busy} aria-pressed={!python} onClick={() => setPython(false)}>
+            Browser analysis
+          </button>
+          <button disabled={busy} aria-pressed={python} onClick={() => setPython(true)}>
+            Python draft
+          </button>
+        </div>
+        {python && (
+          <p>
+            Ask for a bootstrap interval on a mean, median or mean paired change. The model picks a
+            template and columns. A successful proposal replaces any existing Python draft,
+            including edits. No code runs.
+          </p>
+        )}
         <label>
           Question
           <textarea

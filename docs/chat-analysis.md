@@ -1,6 +1,6 @@
 # Research analysis in chat
 
-**Preview.** Use [data chat](#1-ask-about-a-table) for four descriptive methods on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. Generated Python, persistent project artifacts and managed execution are future releases.
+**Preview.** Use [data chat](#1-ask-about-a-table) for four descriptive methods on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [draft Python](#python-drafts) for review and download. Running edited code, persistent project artifacts and managed execution are future releases.
 
 ## Design goal
 
@@ -27,6 +27,17 @@ Use public, non-sensitive data only. Choose **Data → Try sample data** or drop
 - The model can propose one operation, column IDs and a missing-value rule. Both the server and browser check the response. Review the result before running it. A rejected proposal or provider failure leaves local analysis available. Lab policy, usage accounting and [daily limits](search.md#lab-limits) apply. A cancellation cannot recall information already sent to a provider.
 - In the optional [local pilot](visit-pilot.md), **Run in Podman** sends the file fingerprint, column positions, units, missing-value rule, approved numeric pairs and temporary participant numbers to the local web service and its runner. This is a separate disclosure from model planning.
 - **Use as a text attachment instead** leaves data chat. Sending the regular chat question then stores and sends the filename and extracted text with the question. The [attachment limits](../README.md) apply.
+
+## Python drafts
+
+Choose **Draft Python** in a data chat for a local template, without a model or a runner. Alternatively, type “Give me a bootstrap interval for the median Survey score. Treat NA as missing.” Choose **Ask model to plan → Python draft**, check the disclosure and select **Send for planning**. The server and browser validate a single choice of method, column IDs and missing rule. The browser builds the script from fixed templates. A successful request replaces your prior draft. Closing and reopening the editor preserves the current draft until you leave data chat or reload.
+
+1. Choose a mean, median or mean paired change. Check the original column names and supply a unit, such as points. For paired change, each row needs the same participant's before and after measurements in the same unit. The statistic is the mean of after minus before. Never pair unrelated columns or treat repeated visits as independent people.
+2. Check the missing rule and preview. On the sample, Survey score has 14 complete rows and two exclusions with the common missing markers enabled. Input is a JSON array of rows in file order, each containing one number or a before and after pair. Missing cells become `null`. The template drops incomplete rows without imputation. It accepts 2 to 2,000 complete rows.
+3. Review the source. The template uses Python 3.12+ and its standard library, reads the JSON array from standard input and writes a JSON object with `included`, `excluded`, `estimate` and `interval95`. It resamples independent observations or within-row differences with replacement 2,000 times using seed 42. The interval uses interpolated 2.5th and 97.5th percentiles and returns `null` when both endpoints coincide. Small, biased or dependent samples can produce misleading intervals. Check the sampling design and exclusions independently.
+4. Edit the script if needed. Changes invalidate review. **Discard edits** restores the template. **Mark reviewed for export** enables separate downloads of the script, a review record and optionally the numeric input. The input includes **all rows** of the selected columns, including incomplete rows. Keep it private. The record contains the template settings, optional model proposal, edit status and SHA-256 fingerprints of the file, numeric input and script. Use localhost or HTTPS for fingerprinting.
+
+Review is a local acknowledgement for download only. Solvio does not upload, verify or execute draft scripts. Edited scripts may no longer match the template's methods, dependencies or output contract. The separate repeated-visits runner accepts only its fixed script.
 
 ## 2. Run reviewed Python
 

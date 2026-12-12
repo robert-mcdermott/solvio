@@ -378,8 +378,8 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         Sidebar analysis and data chat calculate in this tab. Leaving the analysis or reloading
         clears its working copy. Downloads can contain column names and values. In data chat, Send
         for planning shares the reviewed question and selected column IDs, labels and types with the
-        model. Attach as text sends and stores the table text and filename when you submit a regular
-        question.{' '}
+        model. Python drafts and numeric input exports stay in your browser. Attach as text sends
+        and stores the table text and filename when you submit a regular question.{' '}
         {ws.visitPilot &&
           'Run in Podman saves numbered pairs locally until the job ends. Run settings and results are available for 24 hours under Data → Recent runs.'}
       </p>

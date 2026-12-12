@@ -1,8 +1,10 @@
 # Solvio
 
-A biomedical research workspace for exploring literature and registered trials. Start with a question, inspect the underlying records, challenge the answer and take a traceable research note back to your team.
+Solvio is an open-source, self-hosted biomedical research workspace for exploring literature and registered trials. Start with a question, inspect the underlying records, challenge the answer and take a traceable research note back to your team.
 
 **Local research preview.** Use public, non-sensitive material only. The default `ergo:cloud` model uses [Ollama cloud inference](https://docs.ollama.com/cloud) through a local service. Questions, recent chat history, excerpts and attachments can leave your machine. Generated terms go to the selected public databases. Do not enter PHI, confidential or unpublished work. Verify findings independently. Solvio has no clinical validation or institutional approval.
+
+Solvio is available under the [Apache License 2.0](LICENSE). You choose where to host it, which model endpoints to enable and which public sources to query. External models, datasets and optional tools have their own terms. See the [product roadmap](docs/product.md).
 
 ## Run locally
 
@@ -32,7 +34,7 @@ For a [descriptive summary](docs/analysis.md), open **Analyze data** in the side
 
 To [ask about a table](docs/chat-analysis.md#1-ask-about-a-table), drop a public CSV or TSV onto chat or choose **Data → Try sample data**. Ask for a scatter plot, check the axes and missing values, then select **Run analysis**. Revise the result with a follow-up. **Artifacts** keeps the figure, source rows, method and versions in this tab until you leave the data chat or reload. Download results to keep them.
 
-The browser suggests a calculation without sending the file or question. **Ask model to plan** lets you review and send the question and selected column IDs, names and types to the chosen model. The four built-in methods run in the browser. The optional [rootless Podman pilot](docs/visit-pilot.md) compares pooled visits with participant means in two linked plots after a separate review. Reopen a background job under **Data → [Recent runs](docs/visit-pilot.md#recent-runs)** for 24 hours with the original table. [Generated Python and shared jobs](docs/chat-analysis.md#2-run-reviewed-python) are planned.
+The browser suggests a calculation without sending the file or question. **Ask model to plan** lets you review and send the question and selected column IDs, names and types to the chosen model. The four built-in methods run in the browser. The optional [rootless Podman pilot](docs/visit-pilot.md) compares pooled visits with participant means in two linked plots after a separate review. Reopen a background job under **Data → [Recent runs](docs/visit-pilot.md#recent-runs)** for 24 hours with the original table. **[Draft Python](docs/chat-analysis.md#python-drafts)** lets you review, edit and download a bootstrap analysis for a mean, median or paired change. Drafts do not run in Solvio.
 
 In regular chat, the plus button accepts UTF-8 TXT or Markdown up to 40,000 characters, or a public text-based PDF up to 12 MiB. Choosing a CSV or TSV opens the data chat. To send its text with a regular question, choose **Use as a text attachment instead** (40,000 characters maximum). PDF.js extracts up to 80 pages and approximately 40,000 characters in the browser. Only the extracted text and filename are stored and sent with the question. Image-only PDFs require OCR elsewhere. The model reads text. Solvio does not execute code or perform validated statistics.
 

@@ -1,0 +1,49 @@
+.python-draft fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+}
+.python-draft label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.python-draft label > * {
+  min-width: 0;
+  width: 100%;
+}
+.draft-contract {
+  background: #eef8f5;
+  color: var(--dark);
+  padding: 12px 15px;
+  margin: 14px 0;
+  line-height: 1.65;
+  border-radius: 12px;
+}
+.python-draft textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #102d35;
+  color: #e4f7ee;
+  font:
+    13px/1.55 ui-monospace,
+    monospace;
+  resize: vertical;
+  height: min(30dvh, 280px);
+}
+.python-draft .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.python-draft p {
+  line-height: 1.5;
+}

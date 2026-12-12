@@ -1,7 +1,9 @@
 [project]
 name = "solvio"
 version = "0.1.0"
-description = "A private, evidence-linked biomedical research workspace"
+description = "A self-hosted, evidence-linked biomedical research workspace"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.15"
 dependencies = [
     "django[argon2]>=5.2.9,<5.3",
