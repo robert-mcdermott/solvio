@@ -16,6 +16,7 @@ import { references } from './references'
 import { prompts, searchOptions } from './prompts'
 
 export type Panel =
+  | 'analysis'
   | 'runs'
   | 'notifications'
   | 'labs'
@@ -343,6 +344,12 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
             'Investigation always asks you to approve two or three PubMed searches before comparing results and reviewing citations. '}
           Fast chat skips retrieval. Use the plus button to attach a public, text-based PDF.
         </p>
+        <h3>Explore a table</h3>
+        <p>
+          Open Analyze data from the sidebar to review a public CSV or TSV and calculate descriptive
+          statistics in this browser. Attaching the same file to a chat sends its text to the model
+          when you submit the question.
+        </p>
         <h3>Check the evidence</h3>
         <p>
           Select a citation to read the retrieved excerpt. Review search history for terms,
@@ -364,6 +371,12 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         The model receives questions, recent context from this model route, attached text (including
         PDF extracts) and retrieved records. Keep patient data, confidential material and
         unpublished results out of Solvio.
+      </p>
+      <h3>Analyze data</h3>
+      <p>
+        The sidebar analysis tool reads public tables in this tab. It sends no data to Solvio or a
+        model. Closing the tool clears its working copy. Downloaded summaries may contain column
+        names and category values.
       </p>
       <h3>Public search services</h3>
       <p>

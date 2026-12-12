@@ -28,7 +28,9 @@ Workers [share capacity across workspaces](docs/architecture.md#workspace-schedu
 4. In **Research**, ask “What are the limitations of study 2?” to reuse the prior evidence set. A new subject triggers a fresh search. **Stop** ends the run. Closing the tab leaves it running. Open the same chat again to reconnect. If a worker stops mid-search, Solvio can [resume unfinished public lookups](docs/search.md#recover-an-interrupted-search) once and keep saved source responses.
 5. Export a transcript as Markdown with source excerpts and query history. Attachments are omitted from the export. Saved sources survive deleting a chat and can be exported separately as text, RIS or BibTeX. Verify author lists and truncated fields before importing into a manuscript.
 
-The plus button attaches a UTF-8 TXT, Markdown, CSV or TSV file up to 40,000 characters, or a public text-based PDF up to 12 MiB. PDF.js extracts up to 80 pages and approximately 40,000 characters in the browser. Only the extracted text and filename are stored and sent with the question. Image-only PDFs require OCR elsewhere. The model reads text. Solvio does not execute code or perform validated statistics.
+For a [descriptive summary](docs/analysis.md), open **Analyze data** in the sidebar and choose **Try sample data** or a public CSV or TSV. Review the missing values and column type, run the summary and select a bar to inspect its rows. This tool keeps the table in your browser and makes no model calls.
+
+In chat, the plus button attaches a UTF-8 TXT, Markdown, CSV or TSV file up to 40,000 characters, or a public text-based PDF up to 12 MiB. PDF.js extracts up to 80 pages and approximately 40,000 characters in the browser. Only the extracted text and filename are stored and sent with the question. Image-only PDFs require OCR elsewhere. The model reads text. Solvio does not execute code or perform validated statistics.
 
 ### Track work across chats
 

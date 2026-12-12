@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Activity,
+  ChartNoAxesColumn,
   ArrowUpRight,
   Bookmark,
   BookOpenText,
@@ -39,6 +40,7 @@ import { ModelPicker, SourcePicker, effortName } from './ResearchOptions'
 import { AnswerNote, ContextBar, CreateProject, ProjectPage } from './Projects'
 import type { Project, Selection } from './api'
 import { NotificationBell, Notifications, type Receipt } from './Notifications'
+import { DataAnalysis } from './DataAnalysis'
 import { RunCenter } from './RunCenter'
 import { Composer } from './Composer'
 import { Exchange, Records } from './Reading'
@@ -64,6 +66,7 @@ const labels: Record<Panel, string> = {
   library: 'Saved sources',
   search: 'Search chats',
   runs: 'Research activity',
+  analysis: 'Analyze data',
   notifications: 'Notifications',
   edit: 'Manage chat',
   delete: 'Delete chat?',
@@ -722,6 +725,10 @@ function App() {
               </small>
             )}
           </button>
+          <button onClick={() => show('analysis')}>
+            <ChartNoAxesColumn />
+            Analyze data
+          </button>
           <button onClick={() => show('library')}>
             <Bookmark />
             Saved sources{ws.bookmarks.length > 0 && <small>{ws.bookmarks.length}</small>}
@@ -993,6 +1000,8 @@ function App() {
               acknowledge={acknowledge}
               onCount={changeCount}
             />
+          ) : panel === 'analysis' ? (
+            <DataAnalysis />
           ) : panel === 'runs' ? (
             <RunCenter ws={ws} open={openRun} />
           ) : panel === 'labs' ? (

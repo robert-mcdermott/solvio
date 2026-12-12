@@ -1,3 +1,4 @@
+import { csvCell } from './csv.ts'
 import type { Search, Source, Turn } from './api'
 
 const publications = new Set(['PubMed', 'PubMed Central', 'OpenAlex', 'Semantic Scholar'])
@@ -89,13 +90,6 @@ export function selectedRows(data: TimelineData, filter: YearFilter) {
   return data.rows.filter((row) => filter === 'all' || row.year === filter)
 }
 
-function cell(value: string | number) {
-  let text = String(value ?? '')
-  // Preserve untrusted metadata as text when opened in a spreadsheet.
-  if (/^\s*[=+\-@]/u.test(text) || /^[\t\r\n]/.test(text)) text = "'" + text
-  return '"' + text.replaceAll('"', '""') + '"'
-}
-
 function searchMetadata(s: Search, index: number) {
   return {
     attempt: index + 1,
@@ -170,5 +164,5 @@ function recordsCsv(
     metadata,
     ...(scope === 'comparison' ? [source.authors, source.type, source.detail, source.excerpt] : []),
   ])
-  return [header, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n'
+  return [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
 }
