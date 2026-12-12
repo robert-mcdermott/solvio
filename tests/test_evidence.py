@@ -67,3 +67,30 @@ async def test_sources_isolated_and_outage(monkeypatch):
         assert trace["count"] is None and not empty
         trace, items = await evidence.search(client, evidence.TRIALS, ["example"])
         assert trace["kept"] == 1 and items[0]["key"] == "NCT00001234"
+
+
+@pytest.mark.parametrize(
+    ("raw", "year"),
+    [(2024, 2024), (" 1899 ", 1899), ("2021-22", None), ("0000", None), (None, None)],
+)
+def test_publication_year_uses_only_provider_metadata(raw, year):
+    from solvio.sources import ALEX, SEMANTIC, literature
+
+    record = evidence.publication({"pmid": "42", "title": "Results 2009", "pubYear": raw})
+    assert record["publicationYear"] == year
+    _, (work,) = literature(
+        ALEX,
+        {
+            "meta": {"count": 1},
+            "results": [
+                {"id": "W123", "title": "Title", "cited_by_count": 2003, "publication_year": raw}
+            ],
+        },
+        3,
+    )
+    _, (paper,) = literature(
+        SEMANTIC,
+        {"total": 1, "data": [{"paperId": "a" * 40, "year": raw, "citationCount": 2004}]},
+        3,
+    )
+    assert work["publicationYear"] == paper["publicationYear"] == year

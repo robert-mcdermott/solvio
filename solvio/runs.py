@@ -5,7 +5,7 @@ from uuid import UUID
 from django.db import connection, transaction
 from django.db.models import Count, F, Q, Window
 from django.db.models.functions import Substr
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
 from .access import body, error, owned, projects, scope, workspace_transaction
@@ -25,6 +25,21 @@ GROUPS = {
 def visible_runs(request):
     scope(request)  # Reject invalid lab headers even for an anonymous SQLite request.
     return Turn.objects.filter(thread__in=owned(request))
+
+
+@require_GET
+@workspace_transaction
+def evidence(request, pk):
+    """Recheck access to the saved search before exporting the visible table."""
+    result = (
+        visible_runs(request)
+        .filter(pk=pk, status__in=("complete", "stopped", "failed"))
+        .values("sources", "searches")
+        .first()
+    )
+    if not result or not result["searches"]:
+        raise Http404
+    return JsonResponse(result, headers={"Cache-Control": "no-store"})
 
 
 @require_GET

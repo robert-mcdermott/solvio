@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -23,6 +23,7 @@ import { Mark } from './Art'
 import { callLabel } from './usage'
 import { recoveryLabel, searchLabel, searchPolicyLabel, requestLabel } from './api'
 import { useVisibleRead, type Receipt } from './Notifications'
+import { Timeline } from './PublicationTimeline'
 import { modes } from './prompts'
 
 function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => void }) {
@@ -369,6 +370,7 @@ export function Exchange({
           ))}
         </details>
       )}
+      {!running && turn.searches.length > 0 && <Timeline turn={turn} inspect={inspect} />}
       <div className="tools">
         {turn.sources.length > 0 && (
           <button className="subtle" onClick={() => inspect(-1)}>
@@ -417,13 +419,25 @@ export function Records({
   close: () => void
   busy: boolean
 }) {
+  const panel = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const trigger = document.activeElement
+    const target =
+      panel.current?.querySelector<HTMLButtonElement>('.selected .record-title') ??
+      panel.current?.querySelector<HTMLButtonElement>('.close-records')
+    target?.focus({ preventScroll: true })
+    return () => {
+      if (trigger instanceof HTMLElement && trigger.isConnected)
+        trigger.focus({ preventScroll: true })
+    }
+  }, [])
   return (
-    <aside className="records" aria-label="Retrieved records">
+    <aside ref={panel} className="records" aria-label="Retrieved records">
       <div className="row">
         <h2>
           Sources <small>{list.length}</small>
         </h2>
-        <button title="Close sources" className="icon" onClick={close}>
+        <button title="Close sources" className="icon close-records" onClick={close}>
           <X />
         </button>
       </div>

@@ -62,14 +62,15 @@ Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-co
 | v0.5 follow-up preview | [Fair scheduling across labs](architecture.md#workspace-scheduling), optional workspace concurrency cap and separate queued and running filters | Test rotation with one worker, simultaneous claims, approval pauses and restricted leases |
 | v0.5 follow-up preview | [Longer investigations with separate worker claims](architecture.md#investigation-stages) for searches, synthesis and review | Check restart, cancellation, fair scheduling, usage accounting and stale writes between steps |
 | v0.5 follow-up preview | [Public request limits](search.md#public-request-limits), destination review and per-attempt history | Check all 13 routes, record ID follow-ups, denied redirects, policy changes and private credentials |
-| v0.6 | Reviewed statistical jobs, interactive evidence charts and linked data tables | Select a point to inspect its record, reproduce values and check keyboard access |
+| v0.6 preview | [Publication timeline](search.md#publication-timeline) with linked records, year filters and CSV export | Check overlapping identifiers, missing years, original citation numbers, keyboard access and revoked exports |
+| v0.6 remaining | More interactive evidence charts and reviewed statistical jobs | Reproduce plots from exact filtered inputs and validate methods, missingness and unit handling |
 | v0.7 | Multi-panel figures, research reports, versioned project artifacts and reproducible run manifests | Match exported values to inputs, review print proofs, citations and permissions |
 | Visualization pilot after v0.7 | Optional interactive 3D scientific illustrations with labeled structures, guided timelines and source-linked annotations | Expert review of each scene, low-power fallback and explicit distinction between illustration and observation |
 | v1.0 | Institutional release following a public-data pilot | Prospective review of scientific quality, operations and governance |
 
 ### Scientific figures and reports
 
-Today's exports cover transcripts, notes and references. Build the first chart from a saved search before introducing new compute. A researcher could select a year in a publication timeline, inspect the included PMIDs, exclude duplicates and export the exact filtered table. Label counts as records retrieved in this run, with the query, date, retrieval cap, exclusions and missing years. Never infer publication trends from a capped sample.
+The first interactive chart uses saved literature searches. Researchers can select a year, inspect numbered publications and export the filtered table with queries, retrieval dates, caps, exclusions and missing years. Capped search results cannot establish publication trends.
 
 - **Interactive charts.** Start with linked tables, distributions and study timelines. Add scatterplots and forest plots from reviewed, structured inputs. Show units, sample sizes, interval definitions and missingness. Keep every filter reversible. Generate a validated chart specification and render it with trusted code. Reject executable content and require a source for every plotted value.
 - **Publication figures.** Support panel layouts, consistent scales, accessible palettes, editable captions, alt text, vector SVG and PDF, and PNG or TIFF at target print size and resolution. Preview the page at journal column widths. Check fonts, clipping and contrast in actual exports. Require author review before submission.

@@ -58,8 +58,26 @@ def plain(value, limit=3500):
     return clean if len(clean) <= limit else clean[:limit] + "…"
 
 
-def record(kind, key, url, title, excerpt, detail="", authors="", doi="", category="Reference"):
-    return dict(
+def publication_year(value):
+    """Only use the provider's publication date field, never surrounding display text."""
+    year = str(value).strip()
+    return int(year) if re.fullmatch(r"(?:1[0-9]|20)[0-9]{2}", year) else None
+
+
+def record(
+    kind,
+    key,
+    url,
+    title,
+    excerpt,
+    detail="",
+    authors="",
+    doi="",
+    category="Reference",
+    *,
+    year=None,
+):
+    result = dict(
         kind=kind,
         key=key,
         url=url,
@@ -70,6 +88,9 @@ def record(kind, key, url, title, excerpt, detail="", authors="", doi="", catego
         doi=plain(doi, 160),
         type=plain(category, 120),
     )
+    if kind in (PMC, ALEX, SEMANTIC):
+        result["publicationYear"] = publication_year(year)
+    return result
 
 
 def full_text(article, raw):
@@ -88,7 +109,7 @@ def full_text(article, raw):
             excerpts.append(f"{title} — {text}")
     if not excerpts:
         return None
-    return record(
+    result = record(
         PMC,
         pmcid,
         f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/",
@@ -98,7 +119,12 @@ def full_text(article, raw):
         article.get("authorString"),
         article.get("doi"),
         "Article excerpt",
+        year=article.get("pubYear"),
     )
+    pmid = str(article.get("pmid", ""))
+    if re.fullmatch(r"[1-9][0-9]{0,10}", pmid):
+        result["pmid"] = pmid
+    return result
 
 
 def literature(kind, data, limit):
@@ -124,6 +150,7 @@ def literature(kind, data, limit):
                     authors,
                     (row.get("doi") or "").removeprefix("https://doi.org/"),
                     "Abstract",
+                    year=row.get("publication_year"),
                 )
             )
         return int(data["meta"]["count"]), items
@@ -144,6 +171,7 @@ def literature(kind, data, limit):
                 ", ".join(a["name"] for a in row.get("authors", [])[:8]),
                 (row.get("externalIds") or {}).get("DOI"),
                 "Abstract",
+                year=row.get("year"),
             )
         )
     return int(data.get("total", 0)), items

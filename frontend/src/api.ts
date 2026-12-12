@@ -3,6 +3,8 @@ import { callLabel, type CallUsage } from './usage.ts'
 export type Mode = 'research' | 'deep' | 'investigation' | 'papers' | 'trials' | 'chat'
 export type Attachment = { name: string; text: string }
 export type Source = {
+  publicationYear?: number | null
+  pmid?: string
   service?: string
   key: string
   kind: string
@@ -188,9 +190,9 @@ export type Accepted = Pick<Turn, 'id' | 'created' | 'provider' | 'model'> & {
 }
 export type Snapshot = Partial<Turn> & { stage: string; delta?: string; revoked?: boolean }
 
-export function download(name: string, content: string) {
+export function download(name: string, content: string, mime = 'text/plain') {
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }))
+  link.href = URL.createObjectURL(new Blob([content], { type: mime + ';charset=utf-8' }))
   link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)

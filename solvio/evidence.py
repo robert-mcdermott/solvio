@@ -11,7 +11,7 @@ from .ncbi import NCBI
 from .outbound import services
 from .providers import generate
 from .search_http import PublicSearch, route_for
-from .sources import PMC, PUBMED, TOOLS, TRIALS, plain, query_for
+from .sources import PMC, PUBMED, TOOLS, TRIALS, plain, publication_year, query_for
 
 PLANNER = """Extract search concepts from the latest biomedical question, using previous
 questions only to resolve references. Put an exact human gene symbol or compound name first when relevant. Return only JSON with this shape:
@@ -101,8 +101,10 @@ def publication(row):
     if any("retract" in k.lower() for k in kinds):
         return None
     journal = row.get("journalInfo", {}).get("journal", {})
+    year = publication_year(row.get("pubYear"))
     return {
         "key": f"PMID {pmid}",
+        "publicationYear": year,
         "kind": PUBMED,
         "url": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
         "title": plain(row["title"], 500),
@@ -110,7 +112,10 @@ def publication(row):
         "detail": " · ".join(
             filter(
                 None,
-                [journal.get("medlineAbbreviation") or journal.get("title"), row.get("pubYear")],
+                [
+                    journal.get("medlineAbbreviation") or journal.get("title"),
+                    str(year) if year else "",
+                ],
             )
         ),
         "authors": plain(row.get("authorString"), 220),
@@ -284,8 +289,7 @@ def combine(results):
                     seen[doi] = number
             if number not in citations:
                 citations.append(number)
-        if "focus" in last:
-            last["citations"] = citations
+        last["citations"] = citations
         last["duplicates"] = len(records) - kept
         last["kept"] = kept
     return traces, sources, " ".join(warnings)

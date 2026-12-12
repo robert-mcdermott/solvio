@@ -43,6 +43,18 @@ An investigation always starts a fresh plan, even for a numbered follow-up. Swit
 
 API clients send `"mode": "investigation"` to `POST /api/chat`. Approval is mandatory even if `reviewSearch` is false. Use the [decision endpoint](#review-a-search-plan) below. Match `plan.queries[].focus` to `plan.finished` during retrieval. Between stages, the run stays in `running` status and `plan.resumeAt` identifies the queued work as `search`, `synthesis` or `review`. The final attempt for each focus includes `citations`, a list of one-based record numbers.
 
+## Publication timeline
+
+Open **Publication timeline** below an answer with saved literature results. Select a year to filter the table. Select the same year again or choose **All years** to clear the filter. **Unknown** includes papers without a usable year. Use Tab and Enter or Space to operate the filters. Select a title to open the original numbered source. Filtering leaves the saved answer and citations unchanged.
+
+The chart counts publications in the retrieved sample. It covers PubMed, PubMed Central, OpenAlex and Semantic Scholar. Registry updates, database annotations and uploaded files are excluded. Only represented years appear. Bar lengths use the largest displayed group as the scale. Search ranking and record limits make the sample unsuitable for estimating publication trends, the number of independent studies or the strength of evidence.
+
+**Searches and exclusions** shows literature queries, dates, record limits, matches and failures. Search already removes repeated IDs and DOIs across result sets. The timeline also groups records linked by source key, PubMed ID or normalized DOI. The first numbered record supplies the displayed year. Use the additional links to inspect other versions. Records without common identifiers can still refer to the same paper.
+
+New literature records store the provider's four-digit publication year or an explicit missing value. For older chats, Solvio checks the saved year position in publication details. A year may remain unknown. Follow-ups that reuse evidence show the original search dates. Opening and filtering the timeline require no new model or public search calls.
+
+**Export CSV** checks access to the saved search again and downloads only the visible rows. The file includes the original citation number, identifiers, title, year, filter, counts and **literature queries**. Check the contents before sharing. The `search_attempts_json` column lists literature attempts in order with timestamps and retrieval caps. `matched_attempts` links each publication to those attempt numbers where the search recorded them. Older searches can lack this mapping. Blank publication years indicate missing dates. Text that could be interpreted as a spreadsheet formula receives a leading apostrophe.
+
 ## Review a search plan
 
 Turn on **Review plan** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first) and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. This step can incur a model charge. Use only public, non-sensitive material.

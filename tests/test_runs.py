@@ -134,3 +134,21 @@ def test_queue_filters_use_claim_state_and_stay_private(client):
         assert row["id"] == item["id"] and row["queued"] == (group == "queued")
         assert "started" not in row
     assert len(client.get("/api/runs?status=running").json()["runs"]) == 2
+
+
+def test_evidence_export_only_for_visible_finished_search(client):
+    item = submit(client, "Private prompt")
+    path = f"/api/runs/{item['id']}/evidence"
+    snapshot = {"searches": [{"query": "example"}], "sources": [{"key": "PMID 1"}]}
+    Turn.objects.update(**snapshot, attachment={"text": "Private attachment"})
+    assert client.get(path).status_code == 404
+    Turn.objects.update(status="complete")
+    response = client.get(path)
+    assert response.headers["Cache-Control"] == "no-store" and response.json() == snapshot
+    assert Client().get(path).status_code == 404
+    other = Client()
+    submit(other)
+    assert other.get(path).status_code == 404
+    assert client.get(path, HTTP_X_SOLVIO_LAB=str(uuid4())).status_code == 404
+    assert client.delete("/api/conversations/" + item["thread"]).status_code == 200
+    assert client.get(path).status_code == 404

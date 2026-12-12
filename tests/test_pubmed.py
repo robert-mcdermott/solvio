@@ -71,6 +71,7 @@ async def test_direct_ranking_and_filters(direct):
     assert trace["service"] == rows[0]["service"] == "NCBI"
     assert rows[0]["url"] == "https://pubmed.ncbi.nlm.nih.gov/2/"
     assert rows[0]["excerpt"] == "RESULTS: An example result."
+    assert rows[0]["publicationYear"] == 2025
     assert rows[0]["detail"] == "J Example · 2025"
     assert rows[0]["authors"] == "Smith A, Group"
     assert rows[0]["title"] == "Test paper 2"

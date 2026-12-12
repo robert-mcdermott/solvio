@@ -947,3 +947,18 @@ def test_review_change_revokes_queued_and_pending_but_preserves_chat(team, monke
     assert post(editor, f"runs/{pending['id']}/decision", decision="approve").status_code == 409
     assert Turn.objects.get(pk=queued["id"]).status == "stopped"
     assert Turn.objects.get(pk=private["id"]).status == "running"
+
+
+def test_saved_evidence_access_after_move_and_revocation(team):
+    owner, editor, reader, _ = team
+    project = post(owner, "projects", title="Study").json()["id"]
+    saved = chat(editor, project=project).json()
+    Turn.objects.filter(pk=saved["id"]).update(status="complete", searches=[{"query": "test"}])
+    url = "/api/conversations/" + saved["thread"]
+    path = f"/api/runs/{saved['id']}/evidence"
+    assert editor.patch(url, {"project": None}, content_type=JSON).status_code == 200
+    assert editor.get(path).status_code == 200
+    assert editor.get(path, HTTP_X_SOLVIO_LAB=None).status_code == 404
+    assert owner.get(path).status_code == reader.get(path).status_code == 404
+    assert access(owner, project, ["reader"]).status_code == 200
+    assert editor.get(path).status_code == 404

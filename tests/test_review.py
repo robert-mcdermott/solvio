@@ -35,6 +35,7 @@ def test_duplicate_and_failed_sources():
             ([dict(kind="C", count=None, error="Rate limited")], []),
         ]
     )
+    assert [s["citations"] for s in traces] == [[1], [1], []]
     assert records == [item] and traces[1]["duplicates"] == 1 and "Rate limited" in warning
 
 
@@ -69,7 +70,13 @@ async def test_pmc_restricts_excerpts():
                     "resultList": {
                         "result": [
                             {"pmcid": "untrusted/url", "isOpenAccess": "Y"},
-                            {"pmcid": "PMC1234", "title": "Paper", "isOpenAccess": "Y"},
+                            {
+                                "pmcid": "PMC1234",
+                                "pmid": "234",
+                                "pubYear": "2018",
+                                "title": "Paper",
+                                "isOpenAccess": "Y",
+                            },
                         ]
                     },
                 },
@@ -80,6 +87,7 @@ async def test_pmc_restricts_excerpts():
     async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as client:
         trace, (row,) = await evidence.search(client, PMC, ["example"])
         assert trace["requests"] == 2
+    assert row["publicationYear"] == 2018 and row["pmid"] == "234"
     assert row["excerpt"] == "Results — Retained."
 
 
