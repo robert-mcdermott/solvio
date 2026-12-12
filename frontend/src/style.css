@@ -884,6 +884,30 @@ input:not([type='file']) {
   font-size: 14px;
   padding: 11px 14px;
 }
+.entra-login {
+  border: 1px solid #cddbd9;
+  border-radius: 10px;
+  padding: 11px;
+  font-weight: 550;
+}
+.entra-login:hover {
+  background: var(--soft);
+  border-color: var(--teal);
+}
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
 .stack .primary {
   width: 100%;
 }

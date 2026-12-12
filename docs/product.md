@@ -8,7 +8,7 @@ These are design scenarios. Validate them with researchers, librarians and data 
 
 ## Research decisions
 
-- [Fred Hutch's Data Science Accelerator](https://accelerator.fredhutch.org/support/) emphasizes collaborative problem definition and reproducible workflows. [WILDS](https://ocdo.fredhutch.org/programs/wildscp.html) highlights reusable tooling. Start with private, exportable work, then test whether lab groups can actually reproduce each other's findings.
+- Emphasize collaborative problem definition and reproducible workflows and highlights reusable tooling. Start with private, exportable work, then test whether lab groups can actually reproduce each other's findings.
 - General biomedical agents benefit from selecting relevant capabilities, revising a plan after observing results and testing tools separately. A general model's performance varies by task. Keep a small typed set of read-only queries. No model-generated code, shell, unrestricted browsing or protocol automation. Build a validated connector before expanding coverage.
 - [SourceCheckup](https://www.nature.com/articles/s41467-025-58551-6) identifies a gap between citing a real document and supporting a claim. Use stable IDs from source APIs, provide the actual evidence excerpt, flag missing or invalid markers and evaluate entailment separately. A citation link is a navigation aid. It does not verify the claim.
 - Use [Europe PMC](https://europepmc.org/RestfulWebService) with MED records for PubMed abstracts and [ClinicalTrials.gov](https://clinicaltrials.gov/data-api/api) for registry descriptions. Publication type, study status and missing evidence matter. Registration alone establishes no outcome. An abstract cannot substitute for reading full methods. Small, relevance-ranked samples can omit negative findings and foundational work.
@@ -39,8 +39,9 @@ Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-co
 | v0.3.1 | Ranked search, source filters, matching passages and optional, reviewed terminology expansion | [Published judgments and a reproducible comparison](retrieval.md), provider consent and access tests |
 | Retrieval pilot | Evaluate lab reading lists, frozen external embeddings and hybrid retrieval against the ranked baseline | Check top-five recall, ranking quality, latency, cost and isolation before deploying a vector index |
 | v0.4.0 preview | Registered lab workspaces, shared projects, reader and editor roles, private lab chats, model and reasoning policies, activity history | Cross-workspace tests on both databases, revocation during queued work and stream reads, owner and reader browser checks |
-| v0.4.1 | PostgreSQL row security, restricted service roles, organization identity and OIDC, explicit project grants | Independent tenant isolation review with pooled connections and revoked grants |
-| v0.4.2 | External tool policies, quotas, cost attribution, access audit, retention and deletion | Verify policy before every external call, test spend limits, exports and data lifecycle |
+| v0.4.1 preview | Local accounts by default, optional [Microsoft Entra ID](entra.md) for one directory, explicit account links and session revocation | Offline signed-token tests on both databases. Live tenant pilot pending |
+| v0.4.2 | PostgreSQL row security, restricted service roles, organization membership and explicit project grants | Independent tenant isolation review with pooled connections and revoked grants |
+| v0.4.3 | External tool policies, quotas, cost attribution, access audit, retention and deletion | Verify policy before every external call, test spend limits, exports and data lifecycle |
 | v0.5 | Durable workflows, approval checkpoints, policy-controlled tools, queues and notifications | Restart a long run and revoke access between steps |
 | v0.6–0.7 | Reviewed statistical jobs, plots, shared artifacts and reproducible run manifests | Independent reproduction and role checks |
 | v1.0 | Institutional release following a public-data pilot | Prospective review of scientific quality, operations and governance |

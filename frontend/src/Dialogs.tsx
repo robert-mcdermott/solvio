@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowUpRight, Download, ExternalLink, LogOut, Search, Trash2, X } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Building2,
+  Download,
+  ExternalLink,
+  LogOut,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { api, download } from './api'
 import type { Workspace, Source } from './api'
 import { references } from './references'
@@ -61,10 +70,25 @@ export function Modal({
   )
 }
 
-export function Account({ ws }: { ws: Workspace }) {
-  const [signup, setSignup] = useState(ws.signups && ws.guest)
-  const [error, setError] = useState('')
+export function Account({ ws, failed }: { ws: Workspace; failed: boolean }) {
+  const [signup, setSignup] = useState(ws.signups && ws.guest && !failed)
+  const [error, setError] = useState(
+    failed
+      ? 'Microsoft sign-in didn’t finish. Try again or ask your Solvio administrator to check your account link.'
+      : '',
+  )
   const [working, setWorking] = useState(false)
+  async function signInWithMicrosoft() {
+    setWorking(true)
+    setError('')
+    try {
+      const { url } = await api<{ url: string }>('auth/entra/start', 'POST')
+      window.location.assign(url)
+    } catch (err) {
+      setError((err as Error).message)
+      setWorking(false)
+    }
+  }
   async function submit(action: string, data?: unknown) {
     setWorking(true)
     try {
@@ -81,6 +105,7 @@ export function Account({ ws }: { ws: Workspace }) {
         <p>
           Signed in as <b>{ws.name}</b>. Your chats and saved sources are private to this account.
         </p>
+        {ws.entraSession && <p>Signing out of Solvio leaves your Microsoft account signed in.</p>}
         <button className="primary" disabled={working} onClick={() => submit('logout')}>
           <LogOut />
           Sign out
@@ -100,8 +125,22 @@ export function Account({ ws }: { ws: Workspace }) {
         <div className="notice">
           {signup
             ? 'Creating an account keeps your guest projects, chats and sources.'
-            : 'Signing in to another account deletes this guest workspace. Register to keep your work.'}
+            : 'Signing in to another account deletes this guest workspace.' +
+              (ws.signups ? ' Register to keep your work.' : '')}
         </div>
+      )}
+      {ws.entra && !signup && (
+        <>
+          <button
+            type="button"
+            className="entra-login"
+            onClick={signInWithMicrosoft}
+            disabled={working}
+          >
+            <Building2 size={18} aria-hidden="true" /> Sign in with Microsoft
+          </button>
+          <span className="login-divider">or use a local account</span>
+        </>
       )}
       <label>
         Username

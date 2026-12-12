@@ -41,6 +41,7 @@ def identity(user):
         "guest": is_guest(user),
         "guests": settings.GUESTS,
         "signups": settings.SIGNUPS,
+        "entra": bool(settings.ENTRA),
         "provider": settings.PROVIDER,
         "model": settings.MODEL,
         "cloud": routes()["default"].cloud,
@@ -60,6 +61,7 @@ def workspace(request):
     return JsonResponse(
         {
             **identity(request.user),
+            "entraSession": "entra_binding" in request.session,
             "labs": list(labs_for(request.user).values("id", "name")),
             "lab": describe(lab) if lab else None,
             "models": public_routes(lab),

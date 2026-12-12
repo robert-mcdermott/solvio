@@ -5,6 +5,7 @@ from django.core.cache import cache
 @pytest.fixture(autouse=True)
 def local(settings):
     cache.clear()
+    settings.ENTRA = None
     settings.PROVIDER = "ollama"
     settings.BASE_URL = "http://localhost:11434"
     settings.API_KEY = ""

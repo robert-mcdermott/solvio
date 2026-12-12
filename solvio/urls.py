@@ -6,7 +6,8 @@ from django.contrib import admin
 from django.http import Http404, HttpResponse
 from django.urls import path
 
-from . import labs, projects, terms, views
+from . import entra, labs, projects, terms, views
+from .entra_config import CALLBACK_PATH
 
 
 def index(request):
@@ -39,6 +40,8 @@ urlpatterns = [
     path("api/labs", labs.create_lab),
     path("api/lab", labs.manage_lab),
     path("api/workspace", views.workspace),
+    path("api/auth/entra/start", entra.start),
+    path(CALLBACK_PATH.lstrip("/"), entra.callback),
     path("api/account/<str:action>", views.account),
     path("api/conversations/<uuid:pk>", views.conversation),
     path("api/projects", projects.create_project),

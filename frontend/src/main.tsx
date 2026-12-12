@@ -60,6 +60,8 @@ const labels: Record<Panel, string> = {
 const empty: Workspace = {
   name: '',
   signups: false,
+  entra: false,
+  entraSession: false,
   guests: true,
   guest: false,
   model: '',
@@ -110,7 +112,11 @@ function App() {
   const tools = requestMode === 'research' || requestMode === 'deep' ? sources : []
   const selected = turns.find((t) => t.id === reading?.turn)
   const report = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
-  const close = () => setPanel(null)
+  const [signinFailed, setSigninFailed] = useState(false)
+  const close = () => {
+    setSigninFailed(false)
+    setPanel(null)
+  }
   const show = (p: Panel) => {
     setMobile(false)
     setPanel(p)
@@ -125,6 +131,13 @@ function App() {
         if (location.search === '?access=ended') {
           report('This lab is unavailable. You are in your personal workspace.')
           history.replaceState(null, '', '/')
+        }
+        if (location.search === '?signin=failed') {
+          history.replaceState(null, '', '/')
+          if (data.entra && !data.name) {
+            setSigninFailed(true)
+            show('account')
+          }
         }
         if (!data.guests && !data.name) show('account')
         const id = location.hash.slice(1)
@@ -775,7 +788,7 @@ function App() {
               }}
             />
           ) : panel === 'account' ? (
-            <Account ws={ws} />
+            <Account ws={ws} failed={signinFailed} />
           ) : panel === 'edit' ? (
             <form
               className="stack"

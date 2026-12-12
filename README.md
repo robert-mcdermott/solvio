@@ -60,11 +60,13 @@ Under **Members**, the lab owner can add a registered researcher by exact userna
 
 **Access changes.** Removing a member blocks new access and stops their pending lab runs. Previous exports and data already sent to providers cannot be recalled. Removing a member keeps their workspace history in the database. Re-adding that account restores access to its lab history.
 
-This is a public-data preview with application-level access checks. Institutional SSO, database row security, cost controls and retention enforcement remain on the [roadmap](docs/product.md).
+This is a public-data preview with application-level access checks. Live Entra validation, database row security, cost controls and retention enforcement remain on the [roadmap](docs/product.md).
 
 ### Accounts and data
 
-Each guest session gets a private history after creating a project or asking the first question. Register from the sidebar to keep it across devices. Signing into a different account discards guest work. Guest application data can persist after browser session expiry. There is no automatic retention schedule. Registered researchers sign in by username and password. Local registration is open by default. Keep the server on loopback.
+Each guest session gets a private history after creating a project or asking the first question. Register from the sidebar to keep it across devices. Signing into a different account discards guest work. Guest application data can persist after browser session expiry. There is no automatic retention schedule. Keep the development server on loopback.
+
+**Local accounts are the default for every deployment.** Development allows self-registration. Production defaults to administrator-created accounts with guests and registration disabled. Small organizations can run entirely with usernames and passwords. An administrator can optionally enable [Microsoft Entra ID sign-in](docs/entra.md) for approved accounts. The integration has offline test coverage and still needs a live tenant pilot.
 
 Create an administrator with `uv run manage.py createsuperuser` and visit [Django admin](http://127.0.0.1:8430/admin/). Use lowercase usernames for researcher accounts. The admin includes users, groups and read-only run metadata. Research content is stored in the database and accessible to its operators.
 

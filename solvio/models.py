@@ -130,3 +130,24 @@ class Bookmark(LabScoped):
             ),
             models.UniqueConstraint(fields=["owner", "lab", "key"], name="unique_lab_bookmark"),
         ]
+
+
+class EntraIdentity(models.Model):
+    """An administrator-approved directory identity. Re-linking creates a new ID."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    tenant_id = models.UUIDField(editable=False)
+    object_id = models.UUIDField(
+        help_text="Object ID of this user in the configured Microsoft Entra tenant."
+    )
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name_plural = "Entra identities"
+        constraints = [
+            models.UniqueConstraint(fields=["tenant_id", "object_id"], name="unique_entra_identity")
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} · {self.object_id}"

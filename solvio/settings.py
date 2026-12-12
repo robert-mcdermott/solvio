@@ -7,6 +7,7 @@ from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 from .catalog import ENDPOINTS, load_routes
+from .entra_config import load_entra
 
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
@@ -14,6 +15,7 @@ DIST = ROOT / "frontend" / "dist"
 LOCAL = ROOT / ".solvio"
 LOCAL.mkdir(mode=0o700, exist_ok=True)
 PRODUCTION = os.getenv("SOLVIO_PRODUCTION") == "1"
+ENTRA = load_entra(os.environ, PRODUCTION)
 SECRET_KEY = os.getenv("SOLVIO_SECRET_KEY")
 if not SECRET_KEY:
     if PRODUCTION:
@@ -40,6 +42,7 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "solvio.entra.EntraSessionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -52,7 +55,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SESSION_COOKIE_NAME = "solvio_session"
 CSRF_COOKIE_NAME = "solvio_csrf"
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = PRODUCTION
-SESSION_COOKIE_SAMESITE = CSRF_COOKIE_SAMESITE = "Strict"
+# Only the top-level OIDC callback needs a session cookie on cross-site GET.
+SESSION_COOKIE_SAMESITE = "Lax" if ENTRA else "Strict"
+CSRF_COOKIE_SAMESITE = "Strict"
 SECURE_REFERRER_POLICY = "no-referrer"
 DATA_UPLOAD_MAX_MEMORY_SIZE = 256 * 1024
 PASSWORD_HASHERS = [
