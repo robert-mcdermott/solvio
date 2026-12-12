@@ -25,6 +25,19 @@ The bell shows unread updates in the selected workspace. Completed answers, fail
 
 The inbox shows the chat title, which can contain the beginning of the question. Alerts stay in Solvio. There is no email, operating system notification or browser push subscription. The visible inbox refreshes about every six seconds. Other open sessions may take up to 30 seconds to update their badges. On upgrade, existing pending plans appear and previous answers stay in history.
 
+## Investigation
+
+Choose **Investigation** when a question has multiple outcomes or perspectives. For example, ask “How do studies of cancer survivorship measure return to work and quality of life?” The selected model receives your question and up to two earlier questions. It proposes two or three distinct PubMed abstract searches. This mode requires an enabled PubMed route and accepts no extra source selections.
+
+1. Review each focus, destination, exact query and possible fallback. Approval covers the whole plan. Cancel and revise the question if anything looks sensitive or off topic. No public lookup runs before approval.
+2. Follow progress in the chat. Solvio saves each response before starting the next search. A three-term search with zero matches can retry once with its first two terms. Each step retrieves up to six abstracts. The [recovery rules](#recover-an-interrupted-search) apply to unfinished steps.
+3. Open the numbered records beside each focus. A paper found by two searches keeps one number across both. Search history reports how many new records each search contributed. Empty results and service failures remain visible. If all searches yield no usable evidence, the run ends without synthesis.
+4. Compare the answer with the excerpts. Solvio requests one synthesis across the results and a model-assisted review of up to eight claim and citation pairs. Planning, synthesis and review can each incur a charge. This small sample can miss important papers. It cannot establish whether an effect is absent or replace a systematic review.
+
+An investigation always starts a fresh plan, even for a numbered follow-up. Switch to **Research** and reference a record by number to discuss the previous evidence. The Markdown transcript includes the proposed searches, actual queries and record numbers for each focus.
+
+API clients send `"mode": "investigation"` to `POST /api/chat`. Approval is mandatory even if `reviewSearch` is false. Use the [decision endpoint](#review-a-search-plan) below. Match `plan.queries[].focus` to `plan.finished` during retrieval. The final attempt for each focus includes `citations`, a list of one-based record numbers.
+
 ## Review a search plan
 
 Turn on **Review plan** beside the search mode before sending a question. It starts off by default. The selected model receives the question and up to two previous questions to propose search terms. This step can incur a model charge. Use only public, non-sensitive material.

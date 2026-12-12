@@ -495,7 +495,7 @@ function App() {
             : last?.mode || 'research',
         )
         if (last) {
-          if (last.plan.checkpoint) setReviewSearch(true)
+          if (last.plan.checkpoint && last.mode !== 'investigation') setReviewSearch(true)
           setSources(last.tools)
           setRoute(last.route)
           setReasoning(last.reasoning)
@@ -602,7 +602,9 @@ function App() {
         reasoning,
         tools,
         mode: requestMode,
-        reviewSearch: reviewSearch && requestMode !== 'chat' && requestMode !== 'collection',
+        reviewSearch:
+          requestMode === 'investigation' ||
+          (reviewSearch && requestMode !== 'chat' && requestMode !== 'collection'),
         searchPolicy: ws.searchPolicy,
         project: project?.id || null,
         papers: selection?.papers.map((p) => p.id),
@@ -928,7 +930,7 @@ function App() {
                     deciding={!!deciding}
                     inspect={(index) => setReading({ turn: t.id, index })}
                     retry={() => {
-                      if (t.plan.checkpoint) setReviewSearch(true)
+                      if (t.plan.checkpoint && t.mode !== 'investigation') setReviewSearch(true)
                       setText(t.question)
                       setFile(t.attachment)
                       setRoute(t.route)

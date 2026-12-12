@@ -233,7 +233,7 @@ export function Composer({
             {sourceCount || null}
           </button>
         )}
-        {!privateMode && mode !== 'chat' && (
+        {!privateMode && mode !== 'chat' && mode !== 'investigation' && (
           <button
             type="button"
             title="Review plan before public search"
@@ -263,9 +263,11 @@ export function Composer({
           </button>
         )}
       </div>
-      {reviewSearch && !busy && !privateMode && mode !== 'chat' && (
+      {(reviewSearch || mode === 'investigation') && !busy && !privateMode && mode !== 'chat' && (
         <p className="review-hint">
-          The model receives your question first. Public searches wait for your approval.
+          {mode === 'investigation'
+            ? 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
+            : 'The model receives your question first. Public searches wait for your approval.'}
         </p>
       )}
     </form>

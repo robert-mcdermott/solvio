@@ -64,6 +64,12 @@ function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => voi
   )
 }
 
+function stepStatus(turn: Turn, focus: string, active: boolean) {
+  if (turn.plan.finished?.includes(focus)) return 'Saved'
+  if (turn.status !== 'running') return 'Not run'
+  return active ? 'Searching…' : 'Pending'
+}
+
 export function Exchange({
   turn,
   acknowledge,
@@ -138,14 +144,17 @@ export function Exchange({
       )}
       {turn.status === 'awaiting' ? (
         <section className="search-review" aria-label="Review search plan">
-          <h3>Review search plan</h3>
+          <h3>{turn.mode === 'investigation' ? 'Review investigation' : 'Review search plan'}</h3>
           <p>
             The model proposed these queries. Check for sensitive details before sending them to
             public services.
           </p>
-          {turn.plan.queries?.map((q) => (
-            <div className="proposal" key={q.kind}>
-              <strong>{searchLabel(q)}</strong>
+          {turn.plan.queries?.map((q, i) => (
+            <div className="proposal" key={q.focus ?? q.kind}>
+              <strong>
+                {q.focus && i + 1 + '. '}
+                {searchLabel(q)}
+              </strong>
               <code>{q.query}</code>
               {q.retry && (
                 <>
@@ -179,39 +188,70 @@ export function Exchange({
             </button>
           </div>
         </section>
-      ) : (
-        turn.plan.terms && (
-          <div className="plan">
-            <b>{turn.plan.checkpoint === 'approved' ? 'Approved search plan' : 'Search plan'}</b>{' '}
-            {turn.plan.terms.join(' · ')}
-            {searching ? (
-              <ul className="source-progress" aria-label="Search progress">
-                {turn.plan.sources?.map((kind) => {
-                  const done = turn.plan.finished?.includes(kind)
-                  return (
-                    <li key={kind} className={done ? 'finished' : ''}>
-                      {done ? (
-                        <CircleCheck size={14} aria-label="Finished" />
-                      ) : (
-                        <Clock3 size={14} aria-label="Pending" />
-                      )}
-                      {kind}
-                    </li>
-                  )
-                })}
-              </ul>
-            ) : (
-              <small>{turn.plan.sources?.join(' · ')}</small>
-            )}
-            {recovery && (
-              <div className="recovery-note">
-                <History size={14} aria-hidden="true" />
-                {recovery}
-              </div>
-            )}
-          </div>
-        )
-      )}
+      ) : turn.plan.terms || turn.plan.queries?.length ? (
+        <div className="plan">
+          <b>{turn.plan.checkpoint === 'approved' ? 'Approved search plan' : 'Search plan'}</b>{' '}
+          {turn.plan.terms?.join(' · ')}
+          {turn.mode === 'investigation' ? (
+            <ol className="investigation-steps" aria-label="Investigation progress">
+              {turn.plan.queries?.map((q, i) => {
+                const result = turn.searches.find((s) => s.focus === q.focus && s.citations)
+                const active = !!searching && turn.plan.finished?.length === i
+                return (
+                  <li key={q.focus}>
+                    <span>{q.focus}</span>
+                    {result?.citations?.length ? (
+                      <span className="step-records">
+                        {result.citations.map((n) => (
+                          <button
+                            className="cite"
+                            key={n}
+                            title={turn.sources[n - 1]?.title}
+                            aria-label={'Open record ' + n}
+                            onClick={() => inspect(n - 1)}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </span>
+                    ) : (
+                      <span className={active ? 'active-step' : ''}>
+                        {result
+                          ? result.error || 'No usable records'
+                          : stepStatus(turn, q.focus ?? '', active)}
+                      </span>
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+          ) : searching ? (
+            <ul className="source-progress" aria-label="Search progress">
+              {turn.plan.sources?.map((kind) => {
+                const done = turn.plan.finished?.includes(kind)
+                return (
+                  <li key={kind} className={done ? 'finished' : ''}>
+                    {done ? (
+                      <CircleCheck size={14} aria-label="Finished" />
+                    ) : (
+                      <Clock3 size={14} aria-label="Pending" />
+                    )}
+                    {kind}
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <small>{turn.plan.sources?.join(' · ')}</small>
+          )}
+          {recovery && (
+            <div className="recovery-note">
+              <History size={14} aria-hidden="true" />
+              {recovery}
+            </div>
+          )}
+        </div>
+      ) : null}
       {turn.searches.length > 0 && (
         <details className="trace">
           <summary>

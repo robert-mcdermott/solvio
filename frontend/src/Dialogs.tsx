@@ -339,13 +339,16 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
           {automatic}{' '}
           {ws.tools.length > 0 &&
             'Deep research adds a model-assisted review of up to eight cited claims.'}{' '}
+          {pubmed &&
+            'Investigation always asks you to approve two or three PubMed searches before comparing results and reviewing citations. '}
           Fast chat skips retrieval. Use the plus button to attach a public, text-based PDF.
         </p>
         <h3>Check the evidence</h3>
         <p>
           Select a citation to read the retrieved excerpt. Review search history for terms,
-          retrieval services and result counts. Refer to “study 2” or “[2]” in your next message to
-          keep the same evidence set. Download a chat to keep a Markdown copy with its records.
+          retrieval services and result counts. To reuse the same evidence, select Research and
+          refer to “study 2” or “[2]” in your next message. Download a chat to keep a Markdown copy
+          with its records.
         </p>
         <p>
           Solvio can make mistakes. This is exploratory research, never medical advice or a
@@ -365,8 +368,9 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       <h3>Public search services</h3>
       <p>
         Library searches run in your browser. If you choose Related terms and confirm, only your
-        search text goes to the selected model. Research modes send generated terms and public record IDs
-        to selected databases. {automatic} {fullText && 'PubMed Central excerpts come from Europe PMC.'}{' '}
+        search text goes to the selected model. Research modes send generated terms and public
+        record IDs to selected databases. {automatic}{' '}
+        {fullText && 'PubMed Central excerpts come from Europe PMC.'}{' '}
         {trials &&
           'ClinicalTrials.gov provides study descriptions, recruitment status and planned outcomes.'}{' '}
         Fast chat skips those searches. The configured model still processes your request. Selecting
@@ -378,8 +382,8 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         Lab owners choose who can see each project, including its instructions, notes and papers.
         Chats and bookmarks stay private to their author within each workspace. Saving an answer to
         shared notes makes it visible to everyone with project access. Lab owners can see activity
-        metadata and daily usage by model. Deleting a chat keeps the lab’s accounting records,
-        which exclude prompts and answers.
+        metadata and daily usage by model. Deleting a chat keeps the lab’s accounting records, which
+        exclude prompts and answers.
       </p>
       <h3>Workspace storage</h3>
       <p>

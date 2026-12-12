@@ -1,6 +1,6 @@
 import { callLabel, type CallUsage } from './usage.ts'
 
-export type Mode = 'research' | 'deep' | 'papers' | 'trials' | 'chat'
+export type Mode = 'research' | 'deep' | 'investigation' | 'papers' | 'trials' | 'chat'
 export type Attachment = { name: string; text: string }
 export type Source = {
   service?: string
@@ -29,6 +29,8 @@ export type Claim = {
   quote: string
 }
 export type Search = {
+  focus?: string
+  citations?: number[]
   service?: string
   sort?: string
   error?: string
@@ -74,7 +76,7 @@ export type Turn = {
     recovered?: boolean
     retained?: string[]
     checkpoint?: 'requested' | 'ready' | 'approved'
-    queries?: { kind: string; service: string; query: string; retry?: string }[]
+    queries?: { focus?: string; kind: string; service: string; query: string; retry?: string }[]
     expires?: string
   }
   usage?: CallUsage[]
@@ -171,8 +173,9 @@ export function download(name: string, content: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-export function searchLabel(s: Pick<Search, 'kind' | 'service' | 'sort'>) {
+export function searchLabel(s: Pick<Search, 'kind' | 'service' | 'sort' | 'focus'>) {
   return (
+    (s.focus ? s.focus + ' · ' : '') +
     s.kind +
     (s.service && s.service !== s.kind ? ' via ' + s.service : '') +
     (s.sort ? ' · sorted by ' + s.sort : '')
@@ -232,7 +235,8 @@ export function exportChat(title: string, turns: Turn[]) {
             ' · ' +
             (s.count === null
               ? s.error || 'unavailable'
-              : s.kept + ' retained from ' + s.count + ' hits (limit ' + s.limit + ')'),
+              : s.kept + ' retained from ' + s.count + ' hits (limit ' + s.limit + ')') +
+            (s.citations?.length ? ' · records ' + s.citations.map((n) => `[${n}]`).join(' ') : ''),
         ),
         t.sources.length ? '### Retrieved records' : '',
         ...t.sources.map(

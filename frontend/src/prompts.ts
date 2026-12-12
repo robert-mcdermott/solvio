@@ -1,4 +1,12 @@
-import { BookOpen, ChartNoAxesCombined, Dna, FlaskConical, Microscope, Network } from 'lucide-react'
+import {
+  BookOpen,
+  ChartNoAxesCombined,
+  Dna,
+  ListTree,
+  FlaskConical,
+  Microscope,
+  Network,
+} from 'lucide-react'
 import type { Mode, Tool } from './api'
 
 export const modes = {
@@ -11,6 +19,11 @@ export const modes = {
     label: 'Deep research',
     icon: Network,
     detail: 'Compare sources and check cited claims',
+  },
+  investigation: {
+    label: 'Investigation',
+    icon: ListTree,
+    detail: 'Review and compare 2–3 PubMed searches',
   },
   papers: {
     label: 'Literature',
@@ -106,7 +119,7 @@ export function searchOptions(tools: Tool[]) {
   const trials = tools.some((t) => t.name === 'ClinicalTrials.gov')
   const fullText = tools.some((t) => t.name === 'PubMed Central')
   function available(mode: Mode) {
-    if (mode === 'papers') return !!pubmed
+    if (mode === 'papers' || mode === 'investigation') return !!pubmed
     if (mode === 'trials') return trials
     return mode === 'chat' || tools.length > 0
   }

@@ -1358,3 +1358,35 @@ input:not([type='file']) {
   flex: none;
   margin-top: 3px;
 }
+
+.investigation-steps {
+  padding-left: 1.4em;
+  margin: 6px 0;
+}
+.investigation-steps li {
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+.investigation-steps li > span:first-child {
+  margin-right: 12px;
+  color: var(--dark);
+}
+.investigation-steps .active-step,
+.investigation-steps li::marker {
+  font-weight: 600;
+  color: var(--teal);
+}
+.step-records {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  vertical-align: middle;
+}
+.step-records .cite {
+  vertical-align: baseline;
+  min-width: 24px;
+  min-height: 24px;
+}
+.proposal strong {
+  overflow-wrap: anywhere;
+}

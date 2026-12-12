@@ -252,7 +252,9 @@ class Question(BaseModel):
     papers: list[uuid.UUID] = Field(default_factory=list, max_length=5)
     context: list[Literal["instructions", "notes"]] = Field(default_factory=list, max_length=2)
     revision: int | None = None
-    mode: Literal["research", "deep", "papers", "trials", "chat", "collection"] = "research"
+    mode: Literal["research", "deep", "investigation", "papers", "trials", "chat", "collection"] = (
+        "research"
+    )
     attachment: Attachment | None = None
 
 
@@ -347,7 +349,7 @@ def chat(request):
                     title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
             plan = {"policy": signature(lab)} if search else {}
-            if data.review_search:
+            if data.review_search or data.mode == "investigation":
                 plan["checkpoint"] = "requested"
             turn = Turn.objects.create(
                 thread=thread,
