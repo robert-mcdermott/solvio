@@ -8,6 +8,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Exists, OuterRef
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -55,6 +56,11 @@ def identity(user):
 @ensure_csrf_cookie
 def workspace(request):
     lab = scope(request)
+    listed = projects(request).values("id", "title")
+    if lab:
+        listed = listed.annotate(
+            restricted=Exists(lab.restrictions.filter(project_id=OuterRef("pk")))
+        )
     saved = []
     if allowed(request.user):
         saved = list(bookmarks(request).values_list("source", flat=True))
@@ -66,7 +72,7 @@ def workspace(request):
             "lab": describe(lab) if lab else None,
             "models": public_routes(lab),
             "threads": list(owned(request).values("id", "title", "updated", "project_id")),
-            "projects": list(projects(request).values("id", "title")),
+            "projects": list(listed),
             "bookmarks": saved,
         },
         headers={"Cache-Control": "no-store"},

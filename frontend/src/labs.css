@@ -206,3 +206,26 @@
   bottom: 0;
   box-shadow: 0 0 0 7px white;
 }
+
+.project-access select {
+  width: 100%;
+  font-size: 14px;
+}
+.project-access .lab-member,
+.lock-project {
+  cursor: pointer;
+}
+.lock-project {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.project-access .lab-member:first-of-type {
+  margin-top: 12px;
+}
+.project-access .lab-save:disabled {
+  opacity: 0.55;
+}
+.lab-tabs {
+  overflow-x: auto;
+}

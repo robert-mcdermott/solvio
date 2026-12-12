@@ -345,16 +345,19 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       <p>
         Library searches run in your browser. If you choose Related terms and confirm, only your
         search text goes to the selected model. Research modes send generated terms to the selected
-        public databases. Automatic selection uses Europe PMC and, when relevant,
-        ClinicalTrials.gov. Fast chat skips those searches. The configured model still processes
-        your request. Selecting project context turns off public searches for that question. Project
-        materials and the answers that used them are excluded from automatic follow-up context.
+        public databases. Automatic searches send terms to Europe PMC for worldwide PubMed records,
+        including US research. Trial searches send terms to ClinicalTrials.gov for study
+        descriptions, recruitment status and planned outcomes. Fast chat skips those searches. The
+        configured model still processes your request. Selecting project context turns off public
+        searches for that question. Project materials and the answers that used them are excluded
+        from automatic follow-up context.
       </p>
       <h3>Lab workspaces</h3>
       <p>
-        All members can see lab projects, instructions, notes and papers. Chats and bookmarks stay
-        private to their author within each workspace. Saving an answer to shared notes makes it
-        visible to the lab. Lab owners can see activity metadata.
+        Lab owners choose who can see each project, including its instructions, notes and papers.
+        Chats and bookmarks stay private to their author within each workspace. Saving an answer to
+        shared notes makes it visible to everyone with project access. Lab owners can see activity
+        metadata.
       </p>
       <h3>Workspace storage</h3>
       <p>

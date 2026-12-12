@@ -39,6 +39,14 @@ class LabScoped(models.Model):
         abstract = True
 
 
+class ProjectRestriction(models.Model):
+    """Keep the boundary on historical turns when their project is deleted."""
+
+    project_id = models.UUIDField(primary_key=True)
+    lab = models.ForeignKey(Lab, on_delete=models.CASCADE, related_name="restrictions")
+    members = models.ManyToManyField(Membership, blank=True)
+
+
 class Project(LabScoped):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
@@ -86,7 +94,7 @@ class Turn(models.Model):
     question = models.TextField()
     attachment = models.JSONField(null=True)
     # Retain provenance even if the project is removed or the chat is moved.
-    project_origin = models.UUIDField(null=True)
+    project_origin = models.UUIDField(null=True, db_index=True)
     project_context = models.JSONField(default=dict)
     mode = models.CharField(max_length=16)
     provider = models.CharField(max_length=40)

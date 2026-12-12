@@ -23,6 +23,9 @@ type Event = {
   actor: string
   action: string
   detail: {
+    visibility?: string
+    members?: string[]
+    project?: string
     username?: string
     role?: string
     route?: string
@@ -31,6 +34,7 @@ type Event = {
   }
 }
 type Admin = Lab & {
+  restrictions: Record<string, string[]>
   catalogVersion: string
   members: Member[]
   policy: Policy
@@ -133,8 +137,119 @@ function PolicyEditor({
   )
 }
 
+function ProjectAccess({
+  ws,
+  admin,
+  working,
+  save,
+}: {
+  ws: Workspace
+  admin: Admin
+  working: boolean
+  save: (data: unknown) => Promise<boolean>
+}) {
+  const [id, setId] = useState(ws.projects[0]?.id)
+  const [selection, setSelection] = useState<string[] | null | undefined>()
+  if (!ws.projects.length) return <p>Create a lab project to choose who can open it.</p>
+  const project = ws.projects.find((p) => p.id === id)
+  if (!project || (project.restricted && !Object.hasOwn(admin.restrictions, id)))
+    return <p>Project access changed. Reopen the workspace settings to refresh.</p>
+  const saved = admin.restrictions[id] ?? null
+  const members = selection === undefined ? saved : selection
+  const changed =
+    JSON.stringify(members && [...members].sort()) !== JSON.stringify(saved && [...saved].sort())
+  const selected = members !== null
+  return (
+    <div className="stack project-access">
+      <label>
+        Lab project
+        <select
+          value={id}
+          disabled={working}
+          onChange={(e) => {
+            setId(e.target.value)
+            setSelection(undefined)
+          }}
+        >
+          {ws.projects.map((p) => (
+            <option value={p.id} key={p.id}>
+              {p.title} · {p.id.slice(0, 8)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Who can open this project?
+        <select
+          value={selected ? 'selected' : 'lab'}
+          disabled={working}
+          onChange={(e) => setSelection(e.target.value === 'lab' ? null : (saved ?? []))}
+        >
+          <option value="lab">Everyone in the lab</option>
+          <option value="selected">Owner and selected members</option>
+        </select>
+      </label>
+      {members ? (
+        <div>
+          <small>You always have access as owner. Members keep their lab roles.</small>
+          {admin.members.map(({ username, role }) => (
+            <label className="lab-member" key={username}>
+              <input
+                type="checkbox"
+                checked={members.includes(username)}
+                disabled={working}
+                onChange={(e) =>
+                  setSelection(
+                    e.target.checked
+                      ? [...members, username]
+                      : members.filter((name) => name !== username),
+                  )
+                }
+              />
+              <strong>{username}</strong>
+              <small>{role}</small>
+            </label>
+          ))}
+          {!members.length && <small>Only you can open this project.</small>}
+        </div>
+      ) : (
+        <small>Current and future lab members can see the library, notes and instructions.</small>
+      )}
+      {changed && (
+        <small className="notice">
+          {selected
+            ? 'Removing access stops affected runs and hides chats that used this project. Existing bookmarks and exports remain.'
+            : 'Sharing with everyone restores access to previous project chats for their authors.'}
+        </small>
+      )}
+      <button
+        className="primary lab-save"
+        disabled={working || !changed}
+        onClick={async () => {
+          if (
+            await save({
+              action: 'project',
+              project: id,
+              visibility: selected ? 'selected' : 'lab',
+              members: members ?? [],
+            })
+          )
+            setSelection(undefined)
+        }}
+      >
+        Save project access
+      </button>
+    </div>
+  )
+}
+
 function describe(event: Event) {
   const d = event.detail
+  if (d.visibility)
+    return [
+      d.project?.slice(0, 8),
+      d.visibility === 'lab' ? 'Everyone in the lab' : ['Owner', ...(d.members || [])].join(', '),
+    ].join(' · ')
   if (d.policy)
     return (
       Object.entries(d.policy)
@@ -194,7 +309,7 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
       )}
       {owner && (
         <div className="lab-tabs">
-          {['Workspaces', 'Members', 'Models', 'Activity'].map((t) => (
+          {['Workspaces', 'Members', 'Projects', 'Models', 'Activity'].map((t) => (
             <button
               key={t}
               aria-pressed={tab === t}
@@ -226,8 +341,8 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
         <>
           {ws.lab && (
             <p>
-              Projects, libraries, notes and instructions are shared. Your lab chats and bookmarks
-              are private to you.{' '}
+              People with project access share libraries, notes and instructions. Your lab chats and
+              bookmarks are private to you.{' '}
               {ws.lab.role === 'reader'
                 ? 'Readers can inspect projects and ask questions.'
                 : 'You can edit shared projects.'}
@@ -291,8 +406,9 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
       ) : tab === 'Members' ? (
         <>
           <p>
-            Readers can view lab projects and use approved models. Editors can also create projects
-            and change shared materials. Only the owner can delete projects or manage access.
+            Readers can view permitted projects and use approved models. Editors can also create
+            projects and change shared materials. Only the owner can delete projects or manage
+            access.
           </p>
           <form
             className="lab-add"
@@ -367,6 +483,8 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
             </div>
           ))}
         </>
+      ) : tab === 'Projects' ? (
+        <ProjectAccess {...{ ws, admin, working, save }} />
       ) : tab === 'Models' ? (
         <PolicyEditor key={admin.revision} {...{ admin, working, save }} />
       ) : (

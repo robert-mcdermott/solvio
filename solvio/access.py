@@ -10,7 +10,7 @@ from django.db.models import Q
 from django.http import Http404, JsonResponse
 from pydantic import BaseModel, Field
 
-from .models import Bookmark, Conversation, Lab, Project
+from .models import Bookmark, Conversation, Lab, Membership, Project
 
 
 def error(message, status=400):
@@ -114,10 +114,24 @@ def bookmarks(request):
     return Bookmark.objects.filter(owner=request.user, lab=scope(request))
 
 
+def denied_projects(lab, user_id):
+    membership = Membership.objects.filter(lab=lab, user_id=user_id)
+    return lab.restrictions.exclude(members__in=membership).values("project_id")
+
+
+def visible_threads(user, lab):
+    threads = Conversation.objects.filter(owner=user, lab=lab)
+    if lab and lab.owner_id != user.pk:
+        denied = denied_projects(lab, user.pk)
+        # A moved chat may still contain notes or excerpts from its original project.
+        threads = threads.exclude(project_id__in=denied).exclude(turns__project_origin__in=denied)
+    return threads
+
+
 def owned(request):
     if not allowed(request.user):
         return Conversation.objects.none()
-    return Conversation.objects.filter(owner=request.user, lab=scope(request))
+    return visible_threads(request.user, scope(request))
 
 
 def projects(request):
@@ -125,7 +139,10 @@ def projects(request):
         return Project.objects.none()
     lab = scope(request)
     if lab:
-        return Project.objects.filter(lab=lab)
+        shared = Project.objects.filter(lab=lab)
+        if lab.owner_id != request.user.pk:
+            shared = shared.exclude(pk__in=denied_projects(lab, request.user.pk))
+        return shared
     return Project.objects.filter(owner=request.user, lab=None)
 
 

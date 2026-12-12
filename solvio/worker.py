@@ -11,7 +11,7 @@ from django.conf import settings
 from django.db import DatabaseError, close_old_connections
 from django.utils import timezone
 
-from .access import role_for
+from .access import role_for, visible_threads
 from .agent import run
 from .catalog import routes
 from .labs import permits
@@ -45,8 +45,10 @@ def authorized(turn, route):
     if not thread or not thread.owner.is_active:
         return False
     if thread.lab_id:
-        return bool(role_for(thread.lab, thread.owner_id)) and permits(
-            thread.lab, route, turn.reasoning
+        return (
+            bool(role_for(thread.lab, thread.owner_id))
+            and permits(thread.lab, route, turn.reasoning)
+            and visible_threads(thread.owner, thread.lab).filter(pk=thread.pk).exists()
         )
     return True
 

@@ -25,7 +25,13 @@ def create_project(request):
     lab = writable(request)
     if limited(request, "projects", 20):
         return error("Please wait a minute before creating another project.", 429)
-    title = body(request).get("title")
+    data = body(request)
+    restricted = data.get("restricted", False)
+    if not isinstance(restricted, bool):
+        return error("Choose a valid project visibility.")
+    if restricted and (not lab or lab.role != "owner"):
+        return error("Only a lab owner can restrict a project.", 403)
+    title = data.get("title")
     if not valid_title(title):
         return error("Give the project a name of up to 100 characters.")
     if not ensure_user(request, True):
@@ -33,8 +39,12 @@ def create_project(request):
     project = Project.objects.create(
         owner=lab.owner if lab else request.user, lab=lab, title=title.strip()
     )
-    record(lab, request.user, "Project created", project=str(project.pk))
-    return JsonResponse(summary(project), status=201)
+    if restricted:
+        lab.restrictions.create(project_id=project.pk)
+        lab.revision += 1
+        lab.save(update_fields=["revision"])
+    record(lab, request.user, "Project created", project=str(project.pk), restricted=restricted)
+    return JsonResponse({**summary(project), "restricted": restricted}, status=201)
 
 
 @require_http_methods(["GET", "PATCH", "DELETE"])

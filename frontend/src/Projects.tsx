@@ -27,10 +27,11 @@ export function CreateProject({
   guest,
   lab,
 }: {
-  lab?: string
+  lab: Workspace['lab']
   created: (p: Project) => void
   guest: boolean
 }) {
+  const [restricted, setRestricted] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   return (
@@ -41,7 +42,7 @@ export function CreateProject({
         const title = new FormData(e.currentTarget).get('title')
         setPending(true)
         try {
-          created(await api<Project>('projects', 'POST', { title }))
+          created(await api<Project>('projects', 'POST', { title, restricted }))
         } catch (e) {
           setError((e as Error).message)
           setPending(false)
@@ -52,10 +53,24 @@ export function CreateProject({
         Project name
         <input name="title" placeholder="e.g. Immunotherapy review" required maxLength={100} />
       </label>
+      {lab?.role === 'owner' && (
+        <label className="lock-project">
+          <input
+            type="checkbox"
+            checked={restricted}
+            onChange={(e) => setRestricted(e.target.checked)}
+          />
+          Start with owner access only
+        </label>
+      )}
       <div className="project-description">
         <LockKeyhole size={16} />
         <span>
-          {lab ? 'Shared with all members of ' + lab + '. ' : 'Private to your workspace. '}
+          {restricted
+            ? 'Add members later under Workspaces → Projects. '
+            : lab
+              ? 'Shared with all members of ' + lab.name + '. '
+              : 'Private to your workspace. '}
           {guest
             ? 'Create an account to keep guest projects across devices.'
             : lab
@@ -290,9 +305,9 @@ function ProjectEditor({
       >
         {isDelete ? (
           <p>
-            Delete “{project.title}”, its library, instructions and notes permanently? Each
-            researcher keeps their own chats, including any materials already sent. Saved sources
-            will remain.
+            Delete “{project.title}”, its library, instructions and notes permanently? Existing chat
+            copies and saved sources will remain. Access restrictions on those chats will stay in
+            effect.
           </p>
         ) : notes ? (
           <label>
@@ -331,7 +346,7 @@ function ProjectEditor({
         {!isDelete && (
           <small className="project-hint">
             {new URLSearchParams(location.search).has('lab')
-              ? 'All lab members can read these changes.'
+              ? 'Everyone with project access can read these changes.'
               : 'Saved privately.'}{' '}
             Use Add project context to include {notes ? 'notes' : 'instructions'} in a question.
           </small>
@@ -446,7 +461,12 @@ export function ProjectPage({
           <div>
             <small>
               <LockKeyhole size={12} />
-              {ws.lab ? ws.lab.name + ' · Shared project' : 'Private project'}
+              {ws.lab
+                ? ws.lab.name +
+                  (ws.projects.find((p) => p.id === id)?.restricted
+                    ? ' · Restricted project'
+                    : ' · Shared with the lab')
+                : 'Private project'}
             </small>
             <h1>{project.title}</h1>
           </div>
@@ -534,7 +554,7 @@ export function ProjectPage({
                 <b>Keep a research notebook</b>
                 <p>
                   {ws.lab
-                    ? 'All lab members can read notes saved here.'
+                    ? 'Everyone with project access can read these notes.'
                     : 'Save findings and open questions here. You choose when to share them with the model.'}
                 </p>
               </div>

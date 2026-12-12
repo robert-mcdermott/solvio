@@ -236,3 +236,122 @@ def test_worker_blocks_out_of_band_policy_change(team, monkeypatch):
     monkeypatch.setattr(worker, "run", fail)
     async_to_sync(worker.execute)(claimed)
     assert Turn.objects.get().status == "stopped"
+
+
+def access(owner, project, members, visibility="selected"):
+    return update(owner, action="project", project=project, visibility=visibility, members=members)
+
+
+def test_project_access_rules(team):
+    owner, editor, reader, outsider = team
+    project = post(owner, "projects", title="Restricted", restricted=True).json()["id"]
+    path = "/api/projects/" + project
+    assert post(editor, "projects", title="Test", restricted=True).status_code == 403
+    assert post(outsider, "projects", title="Test", restricted=True).status_code == 404
+    assert owner.get(path).status_code == 200
+    assert not workspace(reader)["projects"]
+    assert not workspace(editor)["projects"]
+    assert editor.get(path).status_code == 404
+    assert (
+        editor.patch(path, {"title": "changed", "revision": 1}, content_type=JSON).status_code
+        == 404
+    )
+    assert (
+        editor.post(
+            path + "/papers", {"items": [{"title": "paper"}]}, content_type=JSON
+        ).status_code
+        == 404
+    )
+    assert (
+        post(
+            editor,
+            f"projects/{project}/terms",
+            query="test",
+            route="default",
+            model="ergo:cloud",
+            provider="ollama",
+            reasoning="default",
+        ).status_code
+        == 404
+    )
+    assert chat(editor, project=project).status_code == 404
+    assert access(editor, project, [], "lab").status_code == 403
+    assert access(owner, str(uuid4()), [], "lab").status_code == 404
+    for invalid in [["other"], ["reader", "reader"], [{}], None, "reader"]:
+        assert access(owner, project, invalid).status_code == 400
+    assert access(owner, project, ["reader"], "lab").status_code == 400
+    assert access(owner, project, [], None).status_code == 400
+    before = owner.get("/api/lab").json()["revision"]
+    result = access(owner, project, ["reader"]).json()
+    assert result["restrictions"] == {project: ["reader"]}
+    assert result["events"][0]["detail"]["members"] == ["reader"]
+    assert "restrictions" not in reader.get("/api/lab").json()
+    assert (
+        update(
+            owner, action="project", project=project, visibility="lab", members=[], revision=before
+        ).status_code
+        == 409
+    )
+    assert reader.get(path).status_code == 200
+    assert (
+        reader.patch(path, {"title": "changed", "revision": 1}, content_type=JSON).status_code
+        == 403
+    )
+    assert editor.get(path).status_code == 404
+    assert access(owner, project, [], "lab").json()["restrictions"] == {}
+    assert (
+        editor.patch(path, {"title": "changed", "revision": 1}, content_type=JSON).status_code
+        == 200
+    )
+
+
+def test_project_grant_does_not_survive_membership_removal(team):
+    owner, editor, *_ = team
+    pid = post(owner, "projects", title="Lab project").json()["id"]
+    assert access(owner, pid, ["editor"]).status_code == 200
+    assert workspace(editor)["projects"]
+    assert update(owner, action="remove", username="editor").status_code == 200
+    assert update(owner, action="member", username="editor", role="editor").status_code == 200
+    assert not workspace(editor)["projects"]
+    assert access(owner, pid, ["editor"]).status_code == 200
+    assert workspace(editor)["projects"]
+
+
+def test_project_restriction_stops_moved_chats_and_streams(team, settings):
+    owner, editor, reader, _ = team
+    pid = post(owner, "projects", title="Study").json()["id"]
+    moved = chat(editor, project=pid).json()
+    url = "/api/conversations/" + moved["thread"]
+    assert editor.patch(url, {"project": None}, content_type=JSON).status_code == 200
+    kept = chat(reader, project=pid).json()
+    unrelated = chat(editor).json()
+    key = editor.cookies[settings.SESSION_COOKIE_NAME].value
+    read = async_to_sync(snapshot)
+    lab = owner.defaults["HTTP_X_SOLVIO_LAB"]
+    assert read(key, moved["id"], True, lab)
+    assert access(owner, pid, ["reader"]).status_code == 200
+    assert not read(key, moved["id"], True, lab)
+    assert editor.get(url).status_code == 404
+    assert chat(editor, thread=moved["thread"]).status_code == 404
+    assert [t["id"] for t in workspace(editor)["threads"]] == [unrelated["thread"]]
+    assert Turn.objects.get(pk=moved["id"]).status == "stopped"
+    for run in [kept, unrelated]:
+        assert Turn.objects.get(pk=run["id"]).status == "running"
+    assert owner.delete("/api/projects/" + pid).status_code == 200
+    assert editor.get(url).status_code == 404
+    assert reader.get("/api/conversations/" + kept["thread"]).status_code == 200
+
+
+def test_worker_rechecks_project_grants(team, monkeypatch):
+    owner, editor, *_ = team
+    pid = post(owner, "projects", title="Study").json()["id"]
+    chat(editor, project=pid)
+    claimed = async_to_sync(worker.claim)()
+    Lab.objects.get().restrictions.create(project_id=pid)
+
+    def fail(*args):
+        pytest.fail("Sent a model request after project access ended")
+
+    monkeypatch.setattr(worker, "run", fail)
+    async_to_sync(worker.execute)(claimed)
+    assert Turn.objects.get().status == "stopped"

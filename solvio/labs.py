@@ -1,15 +1,17 @@
 """Registered lab workspaces, membership management and model policy."""
 
 from hashlib import sha256
+from uuid import UUID
 
 from django.contrib.auth.models import User
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .access import body, error, is_guest, limited, scope, writable
 from .catalog import routes
-from .models import Lab, Membership, Turn
+from .models import Lab, Membership, Project, Turn
 
 
 def describe(lab):
@@ -102,6 +104,47 @@ def stop_runs(lab, *, user=None):
     active.update(status="stopped", notice="Lab access or model policy changed.")
 
 
+def change_project_access(lab, actor, data):
+    try:
+        project = UUID(str(data.get("project")))
+    except ValueError:
+        return error("Choose a lab project.")
+    if not Project.objects.filter(lab=lab, pk=project).exists():
+        raise Http404
+    # Explicitly require a mode so malformed requests cannot open a project.
+    names = data.get("members")
+    if data.get("visibility") == "lab" and names == []:
+        lab.restrictions.filter(project_id=project).delete()
+    elif data.get("visibility") == "selected" and isinstance(names, list):
+        if not all(isinstance(name, str) for name in names):
+            return error("Choose current lab members.")
+        members = list(lab.members.filter(user__username__in=names).select_related("user"))
+        if len(members) != len(names) or any(not m.user.is_active for m in members):
+            return error("Choose active members of this lab once each.")
+        restriction, _ = lab.restrictions.get_or_create(project_id=project)
+        restriction.members.set(members)
+        allowed = [lab.owner_id, *(m.user_id for m in members)]
+        affected = Turn.objects.filter(project_origin=project).values("thread_id")
+        Turn.objects.filter(
+            Q(thread__project_id=project) | Q(thread_id__in=affected),
+            status="running",
+            thread__lab=lab,
+        ).exclude(thread__owner_id__in=allowed).update(
+            status="stopped", notice="Project access changed."
+        )
+    else:
+        return error("Choose a project audience and member list.")
+    record(
+        lab,
+        actor,
+        "Project access updated",
+        project=str(project),
+        visibility=data["visibility"],
+        members=sorted(names),
+    )
+    return None
+
+
 @require_http_methods(["GET", "PATCH"])
 @transaction.atomic
 def manage_lab(request):
@@ -125,6 +168,9 @@ def manage_lab(request):
                 return error("Choose available models and reasoning levels.")
             stop_runs(lab)
             record(lab, request.user, "Model policy updated", policy=lab.policy)
+        elif action == "project":
+            if failure := change_project_access(lab, request.user, data):
+                return failure
         elif action in ("member", "remove"):
             if limited(request, "membership", 30):
                 return error("Wait a minute before changing more members.", 429)
@@ -156,6 +202,12 @@ def manage_lab(request):
                 {"username": m.user.username, "role": m.role}
                 for m in lab.members.select_related("user").order_by("user__username")
             ],
+            restrictions={
+                str(rule.pk): sorted(m.user.username for m in rule.members.all())
+                for rule in lab.restrictions.filter(
+                    project_id__in=Project.objects.filter(lab=lab).values("pk")
+                ).prefetch_related("members__user")
+            },
             catalogVersion=catalog_version(),
             catalog=[r.public() for r in routes().values()],
             policy={r["id"]: r["levels"] for r in public_routes(lab)},

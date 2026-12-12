@@ -4,6 +4,8 @@ Local accounts work on SQLite and PostgreSQL without an identity provider. Leave
 
 **Preview status.** Simulated provider responses and signed test tokens exercise the sign-in flow. Live verification in an organizational tenant is still pending. Use synthetic data for staging.
 
+This connector uses [OpenID Connect](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc) with Microsoft-specific endpoints and directory claims. The Microsoft button identifies the only provider currently supported. Configuring an arbitrary OIDC issuer is on the [roadmap](product.md).
+
 ## Enable SSO for one directory
 
 1. Prepare an [HTTPS staging deployment](architecture.md) with an explicit public hostname. Run `uv run manage.py migrate`. Create a local administrator with `uv run manage.py createsuperuser` and verify password access to `/admin/` before enabling SSO. Keep a separate local recovery administrator.

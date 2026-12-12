@@ -286,7 +286,10 @@ function App() {
     setWs((w) => ({
       ...w,
       guest: !w.name,
-      projects: [p, ...w.projects.filter((project) => project.id !== p.id)],
+      projects: [
+        { ...w.projects.find((item) => item.id === p.id), ...p },
+        ...w.projects.filter((project) => project.id !== p.id),
+      ],
     }))
   }
   function deleteProject(id: string) {
@@ -759,7 +762,7 @@ function App() {
           ) : panel === 'createProject' ? (
             <CreateProject
               guest={!ws.name}
-              lab={ws.lab?.name}
+              lab={ws.lab}
               created={(p) => {
                 updateProject(p)
                 openProject(p.id)

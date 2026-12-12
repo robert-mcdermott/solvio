@@ -35,7 +35,7 @@ export type Search = {
   kept: number
   limit: number
 }
-export type Project = { id: string; title: string }
+export type Project = { id: string; title: string; restricted?: boolean }
 export type Paper = { id: string; source: Source }
 export type ProjectNotes = { instructions: string; notes: string }
 export type ProjectDetail = Project & ProjectNotes & { revision: number; papers: Paper[] }
