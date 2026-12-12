@@ -59,6 +59,7 @@ export type Thread = {
   project_id: string | null
 }
 export type Turn = {
+  unread?: boolean
   id: string
   question: string
   mode: Mode | 'collection'
@@ -101,6 +102,7 @@ export type Lab = {
   revision: number
 }
 export type Workspace = {
+  unread: number
   lab: Lab | null
   labs: Pick<Lab, 'id' | 'name'>[]
   cloudOnly?: boolean

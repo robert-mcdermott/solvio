@@ -95,6 +95,7 @@ def expire():
         # Never silently replay a billed request whose outcome is unknown.
         abandoned.update(
             status="failed",
+            unread_since=now,
             notice="The worker was interrupted. Review the partial output and retry.",
         )
         Turn.objects.filter(retrieval__isnull=False).exclude(status="running").update(
@@ -153,6 +154,8 @@ def update_job(turn, *, pending=None, holds=None, **fields):
         active = Turn.objects.filter(pk=turn.pk, status="running", started=turn.started)
         if fields.get("status", "running") != "running":
             fields["retrieval"] = None
+            if fields["status"] in Turn.NOTIFIABLE:
+                fields["unread_since"] = timezone.now()
         if not pending:
             return active.update(**fields)
         # Terminal writes release the PostgreSQL lease. Record usage in the

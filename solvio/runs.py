@@ -2,12 +2,13 @@
 
 from uuid import UUID
 
-from django.db.models import Count, F, Q
+from django.db import connection, transaction
+from django.db.models import Count, F, Q, Window
 from django.db.models.functions import Substr
 from django.http import JsonResponse
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 
-from .access import error, owned, projects, scope, workspace_transaction
+from .access import body, error, owned, projects, scope, workspace_transaction
 from .models import Turn
 
 PAGE_SIZE = 20
@@ -28,14 +29,18 @@ def visible_runs(request):
 @workspace_transaction
 def open_runs(request):
     # At most one open turn per thread. No prompts or results in sidebar polling.
+    runs = visible_runs(request)
     rows = (
-        visible_runs(request)
-        .filter(status__in=("running", "awaiting"))
+        runs.filter(status__in=("running", "awaiting"))
         .order_by()
         .values_list("thread_id", "status")
     )
     return JsonResponse(
-        {"open": {str(key): state for key, state in rows}}, headers={"Cache-Control": "no-store"}
+        {
+            "open": {str(key): state for key, state in rows},
+            "unread": runs.filter(Turn.UNREAD).count(),
+        },
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -115,4 +120,80 @@ def history(request):
             "next": rows[PAGE_SIZE - 1]["id"] if len(rows) > PAGE_SIZE else None,
         },
         headers={"Cache-Control": "no-store"},
+    )
+
+
+@require_GET
+@workspace_transaction
+def notifications(request):
+    # Leave the underlying questions, plan and provider messages in the chat.
+    rows = list(
+        visible_runs(request)
+        .filter(Turn.UNREAD)
+        .order_by("-unread_since", "-pk")
+        .values(
+            "id",
+            "thread_id",
+            "status",
+            "unread_since",
+            title=F("thread__title"),
+            total=Window(Count("pk")),
+        )[:PAGE_SIZE]
+    )
+    total = rows[0]["total"] if rows else 0
+    for row in rows:
+        del row["total"]
+    return JsonResponse({"items": rows, "unread": total}, headers={"Cache-Control": "no-store"})
+
+
+def clear_unread(runs, items):
+    # The web role may only acknowledge matching states in its own workspace.
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT to_regprocedure('public.solvio_claim()') IS NOT NULL")
+            if cursor.fetchone()[0]:
+                cursor.execute(
+                    "SELECT public.solvio_acknowledge(%s::uuid[],%s::text[])",
+                    [list(items), list(items.values())],
+                )
+                return
+    matches = Q()
+    for key, state in items.items():
+        matches |= Q(pk=key, status=state)
+    runs.filter(matches, Turn.UNREAD).update(unread_since=None)
+
+
+@require_POST
+@transaction.atomic
+@workspace_transaction
+def acknowledge(request):
+    runs = visible_runs(request)
+    data = body(request)
+    pending = data.get("items")
+    if (
+        set(data) != {"items"}
+        or not isinstance(pending, list)
+        or not 1 <= len(pending) <= PAGE_SIZE
+    ):
+        return error("Choose one page of notifications or fewer.")
+    items = {}
+    for item in pending:
+        if (
+            not isinstance(item, dict)
+            or set(item) != {"id", "status"}
+            or not isinstance(item["id"], str)
+            or item["status"] not in Turn.NOTIFIABLE
+        ):
+            return error("Invalid notification.")
+        try:
+            key = UUID(item["id"])
+        except ValueError:
+            return error("Invalid notification ID.")
+        if key in items:
+            return error("Choose each notification once.")
+        items[key] = item["status"]
+    # A delayed read of a plan must never clear a newer answer on the same run.
+    clear_unread(runs, items)
+    return JsonResponse(
+        {"unread": runs.filter(Turn.UNREAD).count()}, headers={"Cache-Control": "no-store"}
     )

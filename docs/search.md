@@ -14,6 +14,17 @@ The list shows 20 questions at a time, newest submission first. **Older**, **New
 
 A chat that you delete or lose permission to read also leaves your activity list. Changing workspaces changes the list. While you work in another chat, the sidebar badge counts queued runs, active runs and pending plans together. Updates appear in the app while it is open.
 
+## Notifications
+
+The bell shows unread updates in the selected workspace. Completed answers, failures and plans waiting for your decision appear here. A stopped run or expired plan leaves the inbox. Use **Research activity** for the full history.
+
+- Select an alert to open the exact turn. Solvio marks it read after the turn has been in view in a focused tab for about a second. Opening the inbox alone leaves alerts unread.
+- Use the checkmark on one alert, or **Mark shown as read** for the displayed batch of up to 20. Older items appear as you clear newer ones. A new arrival outside that batch stays unread.
+- Reading an approval request leaves the plan pending. Open **Research activity → Review** to find it again. If you approve, the answer or failure gets its own unread update.
+- Read status follows the signed-in account. Guests keep the state for their guest session. Deleting a chat removes its alerts. Losing access hides them, including alerts from a chat moved out of a restricted project.
+
+The inbox shows the chat title, which can contain the beginning of the question. Alerts stay in Solvio. There is no email, operating system notification or browser push subscription. The visible inbox refreshes about every six seconds. Other open sessions may take up to 30 seconds to update their badges. On upgrade, existing pending plans appear and previous answers stay in history.
+
 ## Review a search plan
 
 Turn on **Review plan** beside the search mode before sending a question. It starts off by default. The selected model receives the question and up to two previous questions to propose search terms. This step can incur a model charge. Use only public, non-sensitive material.

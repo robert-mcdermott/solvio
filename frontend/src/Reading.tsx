@@ -22,6 +22,7 @@ import { providerNames, effortName } from './ResearchOptions'
 import { Mark } from './Art'
 import { callLabel } from './usage'
 import { recoveryLabel, searchLabel } from './api'
+import { useVisibleRead, type Receipt } from './Notifications'
 import { modes } from './prompts'
 
 function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => void }) {
@@ -65,6 +66,8 @@ function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => voi
 
 export function Exchange({
   turn,
+  acknowledge,
+  visible,
   progress,
   inspect,
   retry,
@@ -73,6 +76,8 @@ export function Exchange({
   decide,
   deciding,
 }: {
+  acknowledge: (items: Receipt[]) => Promise<void>
+  visible: boolean
   decide: (action: 'approve' | 'cancel') => void
   deciding: boolean
   turn: Turn
@@ -82,6 +87,7 @@ export function Exchange({
   saveNote?: () => void
   busy: boolean
 }) {
+  useVisibleRead(turn, visible && !!turn.unread, acknowledge)
   const [copied, setCopied] = useState(false)
   const running = turn.status === 'running'
   const searching = running && turn.plan.finished && !turn.searches.length

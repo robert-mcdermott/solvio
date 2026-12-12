@@ -134,6 +134,9 @@ def guard_held_account(sender, instance, using, **kwargs):
 
 
 class Turn(models.Model):
+    NOTIFIABLE = ("awaiting", "complete", "failed")
+    UNREAD = models.Q(status__in=NOTIFIABLE, unread_since__isnull=False)
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     thread = models.ForeignKey(Conversation, related_name="turns", on_delete=models.CASCADE)
     created = models.DateTimeField(auto_now_add=True)
@@ -156,6 +159,7 @@ class Turn(models.Model):
     usage = models.JSONField(default=list)
     status = models.CharField(max_length=16, default="running")
     started = models.DateTimeField(null=True)
+    unread_since = models.DateTimeField(null=True, editable=False)
     stage = models.CharField(max_length=100, default="Queued")
     answer = models.TextField(blank=True)
     sources = models.JSONField(default=list)
@@ -166,10 +170,15 @@ class Turn(models.Model):
         ordering = ["created"]
         indexes = [
             models.Index(
+                fields=["thread", "-unread_since"],
+                condition=models.Q(unread_since__isnull=False),
+                name="unread_turns",
+            ),
+            models.Index(
                 fields=["started"],
                 condition=models.Q(retrieval__isnull=False),
                 name="active_retrieval",
-            )
+            ),
         ]
         constraints = [
             models.UniqueConstraint(

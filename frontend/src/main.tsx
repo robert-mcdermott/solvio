@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Activity,
@@ -38,6 +38,7 @@ import type { Panel } from './Dialogs'
 import { ModelPicker, SourcePicker, effortName } from './ResearchOptions'
 import { AnswerNote, ContextBar, CreateProject, ProjectPage } from './Projects'
 import type { Project, Selection } from './api'
+import { NotificationBell, Notifications, type Receipt } from './Notifications'
 import { RunCenter } from './RunCenter'
 import { Composer } from './Composer'
 import { Exchange, Records } from './Reading'
@@ -58,10 +59,12 @@ const labels: Record<Panel, string> = {
   library: 'Saved sources',
   search: 'Search chats',
   runs: 'Research activity',
+  notifications: 'Notifications',
   edit: 'Manage chat',
   delete: 'Delete chat?',
 }
 const empty: Workspace = {
+  unread: 0,
   name: '',
   signups: false,
   signInProviders: [],
@@ -82,6 +85,28 @@ const empty: Workspace = {
 
 function App() {
   const [ws, setWs] = useState(empty)
+  const [sync, refreshCounts] = useState(0)
+  const changeCount = useCallback((unread: number) => {
+    setWs((w) => (w.unread === unread ? w : { ...w, unread }))
+  }, [])
+  const acknowledge = useCallback(
+    async (items: Receipt[]) => {
+      const receipts = items.map(({ id, status }) => ({ id, status }))
+      const result = await api<{ unread: number }>('notifications/read', 'POST', {
+        items: receipts,
+      })
+      setTurns((list) =>
+        list.map((t) =>
+          t.unread && receipts.some((r) => r.id === t.id && r.status === t.status)
+            ? { ...t, unread: false }
+            : t,
+        ),
+      )
+      changeCount(result.unread)
+      refreshCounts((n) => n + 1)
+    },
+    [changeCount],
+  )
   const [panel, setPanel] = useState<Panel | null>(null)
   const [collapsed, setCollapsed] = useState(false)
   const [mobile, setMobile] = useState(false)
@@ -261,7 +286,10 @@ function App() {
               },
         ),
       )
-      if (data.status !== 'running') connection.close()
+      if (data.status !== 'running') {
+        connection.close()
+        refreshCounts((n) => n + 1)
+      }
     }
     connection.onerror = () => {
       if (connection.readyState === EventSource.CLOSED) {
@@ -289,16 +317,18 @@ function App() {
   }, [thread, turns.length, current?.awaiting, current?.running, awaiting, busy])
 
   useEffect(() => {
-    // The active chat already has an event stream. Poll only while other
-    // chats have open work, or a saved review could expire in this tab.
-    if ((!background && !awaiting) || deciding) return
+    // Sync unread counts across sessions. Open background jobs need faster updates.
+    if ((!ws.name && !ws.guest) || deciding || panel === 'notifications') return
+    const delay = background || awaiting ? 6000 : 30000
     let disposed = false
     let timer: number
     async function monitor() {
       if (!document.hidden) {
         const serial = generation.current
         try {
-          const { open } = await api<{ open: Record<string, string> }>('runs/open')
+          const { open, unread } = await api<{ open: Record<string, string>; unread: number }>(
+            'runs/open',
+          )
           if (disposed || serial !== generation.current) return
           if (awaiting && open[thread] !== 'awaiting') {
             const detail = await api<{ turns: Turn[] }>('conversations/' + thread)
@@ -308,6 +338,7 @@ function App() {
           }
           setWs((w) => ({
             ...w,
+            unread,
             threads: w.threads.map((t) =>
               t.id === thread
                 ? t
@@ -318,14 +349,14 @@ function App() {
           // Visibility refresh and explicit navigation revalidate the workspace.
         }
       }
-      if (!disposed) timer = window.setTimeout(monitor, 6000)
+      if (!disposed) timer = window.setTimeout(monitor, delay)
     }
-    timer = window.setTimeout(monitor, 6000)
+    timer = window.setTimeout(monitor, 350)
     return () => {
       disposed = true
       window.clearTimeout(timer)
     }
-  }, [thread, background, awaiting, active?.id, deciding])
+  }, [thread, background, awaiting, active?.id, deciding, ws.name, ws.guest, sync, panel])
 
   async function decide(decision: 'approve' | 'cancel') {
     if (!pending || deciding) return
@@ -814,6 +845,7 @@ function App() {
               <Download />
             </button>
           )}
+          <NotificationBell count={ws.unread} open={() => show('notifications')} />
           <button className="privacy" title="Data privacy" onClick={() => show('privacy')}>
             <ShieldCheck size={17} />
             <span>Data privacy</span>
@@ -883,6 +915,8 @@ function App() {
                   <Exchange
                     key={t.id}
                     turn={t}
+                    acknowledge={acknowledge}
+                    visible={!panel && !mobile && !note && !reading}
                     saveNote={
                       editable && project
                         ? () => setNote({ turn: t, project: project.id })
@@ -944,7 +978,15 @@ function App() {
       )}
       {panel && (
         <Modal title={labels[panel]} close={close}>
-          {panel === 'runs' ? (
+          {panel === 'notifications' ? (
+            <Notifications
+              workspace={ws.lab?.name || 'Personal'}
+              open={openRun}
+              activity={() => show('runs')}
+              acknowledge={acknowledge}
+              onCount={changeCount}
+            />
+          ) : panel === 'runs' ? (
             <RunCenter ws={ws} open={openRun} />
           ) : panel === 'labs' ? (
             <Labs

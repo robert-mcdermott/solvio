@@ -60,7 +60,11 @@ def read_snapshot(request, run_id, evidence):
     fields = ["stage", "answer", "notice", "status", "plan", "review", "usage"]
     if evidence:
         fields.extend(["sources", "searches"])
-    return Turn.objects.filter(pk=run_id, thread__in=owned(request)).values(*fields).first()
+    return (
+        Turn.objects.filter(pk=run_id, thread__in=owned(request))
+        .values(*fields, unread=Turn.UNREAD)
+        .first()
+    )
 
 
 @runtime.get("/api/runs/{run_id}/events")

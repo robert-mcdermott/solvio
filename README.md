@@ -32,6 +32,8 @@ The plus button attaches a UTF-8 TXT, Markdown, CSV or TSV file up to 40,000 cha
 
 Open **Research activity** in the sidebar. The badge counts runs in progress and plans awaiting review in your current workspace. Filter by status or project and select a question to open that exact turn. **Review** takes you to the saved plan so you can check the destinations and queries before approving. These [private run details](docs/search.md#research-activity) are visible only to the chat author in Solvio.
 
+Use the **Notifications** bell for unread answers, failed runs and [plans awaiting review](docs/search.md#notifications). Select an alert to open the exact turn. Read status follows your account across devices within the same workspace. Marking an alert as read leaves the approval decision to you.
+
 ### Start a research project
 
 1. Choose **New project** in the sidebar. Ask a question in **Chats**, or open **Manage chat** beside an existing chat to move it into the project.
@@ -97,7 +99,7 @@ Copy [.env.example](.env.example) to `.env` if needed. Restart the web service a
 | `anthropic` | Set `SOLVIO_MODEL` and `SOLVIO_API_KEY`. Uses streaming Messages under `https://api.anthropic.com/v1`. |
 | `bedrock` | Set `SOLVIO_MODEL` to a ConverseStream-compatible model or inference profile ID and `AWS_REGION`. Uses the AWS SDK credential chain. |
 
-For PostgreSQL, set `DATABASE_URL=postgresql://user:password@host:5432/solvio` and run `uv run manage.py migrate` against an existing database. For restricted database roles, follow the [profile upgrade instructions](docs/postgres.md#upgrade-existing-profiles-for-search-recovery) before restarting either service. Changing the URL does not transfer records. SQLite is intended for local development. See the [architecture guide](docs/architecture.md) before any network deployment.
+For PostgreSQL, set `DATABASE_URL=postgresql://user:password@host:5432/solvio` and run `uv run manage.py migrate` against an existing database. For restricted database roles, follow the [profile upgrade instructions](docs/postgres.md#upgrade-existing-profiles-for-notifications) before restarting either service. Changing the URL does not transfer records. SQLite is intended for local development. See the [architecture guide](docs/architecture.md) before any network deployment.
 
 ## Verification
 

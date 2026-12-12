@@ -53,6 +53,8 @@ urlpatterns = [
     path("api/projects/<uuid:pk>/papers/<uuid:paper_id>", projects.remove_paper),
     path("api/bookmarks", views.bookmark),
     path("api/chat", views.chat),
+    path("api/notifications", runs.notifications),
+    path("api/notifications/read", runs.acknowledge),
     path("api/runs", runs.history),
     path("api/runs/open", runs.open_runs),
     path("api/runs/<uuid:pk>/decision", checkpoints.decision),

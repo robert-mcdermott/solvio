@@ -17,6 +17,7 @@ import { prompts, searchOptions } from './prompts'
 
 export type Panel =
   | 'runs'
+  | 'notifications'
   | 'labs'
   | 'createProject'
   | 'account'

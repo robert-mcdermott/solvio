@@ -20,7 +20,7 @@ def submit(client, question="Example", **options):
 
 def test_private_run_listing_and_open_summary(client):
     assert client.get("/api/runs").json()["counts"]["all"] == 0
-    assert client.get("/api/runs/open").json() == {"open": {}}
+    assert client.get("/api/runs/open").json() == {"open": {}, "unread": 0}
     item = submit(client, "x" * 120 + "PRIVATE")
     assert client.get("/api/workspace").json()["threads"][0]["running"]
     other = Client()
@@ -41,7 +41,7 @@ def test_private_run_listing_and_open_summary(client):
         review=[{"claim": "PRIVATE"}],
     )
     summary = client.get("/api/runs/open")
-    assert summary.json() == {"open": {item["thread"]: "running"}}
+    assert summary.json() == {"open": {item["thread"]: "running"}, "unread": 0}
     assert summary.headers["Cache-Control"] == "no-store"
     response = client.get("/api/runs")
     assert response.headers["Cache-Control"] == "no-store"

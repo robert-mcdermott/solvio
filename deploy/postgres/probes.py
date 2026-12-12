@@ -101,6 +101,13 @@ def check_runs(reader, owner, lab, project, first, settings, people):
     listing = reader.get("/api/runs", {"project": project}).json()
     assert listing["runs"][0]["id"] == first["id"] and listing["counts"]["complete"] == 1
     assert owner.get("/api/runs").json()["runs"] == []
+    read_items = [{"id": first["id"], "status": "complete"}]
+    assert request(owner, "notifications/read", items=read_items)["unread"] == 0
+    assert reader.get("/api/notifications").json()["items"][0]["id"] == first["id"]
+    assert request(reader, "notifications/read", items=read_items)["unread"] == 0
+    with transaction.atomic():
+        bind_workspace(people["reader"], lab)
+        denied(lambda: Turn.objects.update(unread_since=None))
     with transaction.atomic():
         bind_workspace(people["owner"], lab)
         assert not Conversation.objects.exists() and not Turn.objects.exists()
@@ -274,6 +281,11 @@ def upgrade():
     connect("solvio_migrator")
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/recovery.sql").read_text())
+    login("solvio_web")
+    rejected_login("web")
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        cursor.execute(Path("deploy/postgres/notifications.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -623,6 +635,10 @@ def main():
         connect("solvio_web")
         final = owner.get(path).json()["turns"][0]
         assert final["status"] == "failed" and "retrieval" not in final
+        assert final["unread"]
+        request(owner, "notifications/read", items=[{"id": queued["id"], "status": "awaiting"}])
+        assert owner.get("/api/notifications").json()["items"][0]["id"] == queued["id"]
+        print("Notification reads respected the chat owner and current run state")
         print(
             "Expired read-only searches received one fresh lease without granting access to the prior worker"
         )

@@ -203,3 +203,22 @@ def test_multi_source_preview_uses_selected_services():
     assert registry["query"] == "example AND review AND study"
     assert registry["retry"] == "example AND review"
     assert single["query"] == "example" and "retry" not in single
+
+
+def test_read_plan_does_not_approve_or_dismiss_next_answer(client, paused):
+    turn, _, calls = paused
+
+    def seen(status):
+        data = {"items": [{"id": str(turn.id), "status": status}]}
+        return client.post("/api/notifications/read", data, content_type="application/json").json()[
+            "unread"
+        ]
+
+    assert client.get("/api/notifications").json()["items"][0]["status"] == "awaiting"
+    assert seen("awaiting") == 0
+    assert claim() is None and calls == ["model"]
+    assert client.get("/api/runs/open").json()["open"][str(turn.thread_id)] == "awaiting"
+    assert decide(client, turn).status_code == 200
+    execute(claim())
+    assert seen("awaiting") == 1
+    assert seen("complete") == 0

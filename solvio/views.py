@@ -82,6 +82,7 @@ def workspace(request):
             "labs": list(labs_for(request.user).values("id", "name")),
             "lab": describe(lab) if lab else None,
             "models": public_routes(lab),
+            "unread": Turn.objects.filter(Turn.UNREAD, thread__in=owned(request)).count(),
             "threads": list(
                 owned(request)
                 .annotate(
@@ -203,8 +204,9 @@ def conversation_detail(request, pk):
                     *[
                         f.attname
                         for f in Turn._meta.fields
-                        if f.name not in ("route_fingerprint", "retrieval")
-                    ]
+                        if f.name not in ("route_fingerprint", "retrieval", "unread_since")
+                    ],
+                    unread=Turn.UNREAD,
                 )
             )
         },

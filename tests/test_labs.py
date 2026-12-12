@@ -825,3 +825,22 @@ def test_lab_activity_cursor_is_scoped_and_stable(team):
         "unknown=1",
     ]:
         assert owner.get(url + "?" + query).status_code == 400
+
+
+def test_notification_access_after_project_move_and_revocation(team):
+    owner, editor, reader, _ = team
+    project = post(owner, "projects", title="Study").json()["id"]
+    moved = chat(editor, project=project).json()
+    Turn.objects.filter(pk=moved["id"]).update(status="failed", unread_since=timezone.now())
+    url = "/api/conversations/" + moved["thread"]
+    assert editor.patch(url, {"project": None}, content_type=JSON).status_code == 200
+    assert editor.get("/api/notifications").json()["unread"] == 1
+    assert not editor.get("/api/notifications", HTTP_X_SOLVIO_LAB=None).json()["items"]
+    assert not owner.get("/api/notifications").json()["items"]
+    assert not reader.get("/api/notifications").json()["items"]
+    assert access(owner, project, ["reader"]).status_code == 200
+    assert editor.get("/api/notifications").json()["unread"] == 0
+    post(editor, "notifications/read", items=[{"id": moved["id"], "status": "failed"}])
+    assert Turn.objects.get(pk=moved["id"]).unread_since
+    assert update(owner, action="remove", username="editor").status_code == 200
+    assert editor.get("/api/notifications").status_code == 404
