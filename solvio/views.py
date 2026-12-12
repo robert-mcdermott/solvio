@@ -17,7 +17,9 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as InputError
 
+from .catalog import routes
 from .models import Bookmark, Conversation, Turn
+from .sources import TOOLS
 
 
 def error(message, status=400):
@@ -53,7 +55,10 @@ def identity(user):
         "signups": settings.SIGNUPS,
         "provider": settings.PROVIDER,
         "model": settings.MODEL,
-        "cloud": settings.PROVIDER != "ollama" or "cloud" in settings.MODEL,
+        "cloud": routes()["default"].cloud,
+        "cloudOnly": settings.CLOUD_ONLY,
+        "models": [r.public() for r in routes().values()],
+        "tools": [{"name": t.name, "description": t.description} for t in TOOLS.values()],
     }
 
 
@@ -152,7 +157,14 @@ def conversation(request, pk):
         thread.save()
         return JsonResponse({"title": thread.title})
     return JsonResponse(
-        {"turns": list(thread.turns.values())}, headers={"Cache-Control": "no-store"}
+        {
+            "turns": list(
+                thread.turns.values(
+                    *[f.attname for f in Turn._meta.fields if f.name != "route_fingerprint"]
+                )
+            )
+        },
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -181,14 +193,18 @@ def bookmark(request):
 
 
 class Attachment(BaseModel):
-    name: str = Field(min_length=1, max_length=160, pattern=r"(?i)^.+\.(txt|md|csv|tsv)$")
+    name: str = Field(min_length=1, max_length=160, pattern=r"(?i)^.+\.(txt|md|csv|tsv|pdf)$")
     text: str = Field(min_length=1, max_length=40000)
 
 
 class Question(BaseModel):
+    model_config = {"extra": "forbid"}
     question: str = Field(min_length=1, max_length=6000)
+    route: str = "default"
+    reasoning: str = "default"
+    tools: list[str] = Field(default_factory=list, max_length=5)
     thread: uuid.UUID | None = None
-    mode: Literal["research", "papers", "trials", "chat"] = "research"
+    mode: Literal["research", "deep", "papers", "trials", "chat"] = "research"
     attachment: Attachment | None = None
 
 
@@ -206,6 +222,15 @@ def chat(request):
         or (data.attachment and ("\0" in data.attachment.name or "\0" in data.attachment.text))
     ):
         return error("Use a nonempty question and plain text only.")
+    target = routes().get(data.route)
+    if not target or not target.accepts(data.reasoning):
+        return error("Select an available model and supported reasoning setting.")
+    if data.tools and (
+        data.mode not in ("research", "deep")
+        or not set(data.tools) <= TOOLS.keys()
+        or len(data.tools) != len(set(data.tools))
+    ):
+        return error("Choose up to five different research sources.")
     if not request.user.is_authenticated:
         if not settings.GUESTS or data.thread:
             return error("Please sign in to continue.", 401)
@@ -228,8 +253,12 @@ def chat(request):
                 question=data.question.strip(),
                 attachment=data.attachment.model_dump() if data.attachment else None,
                 mode=data.mode,
-                provider=settings.PROVIDER,
-                model=settings.MODEL,
+                provider=target.provider,
+                model=target.model,
+                route=target.id,
+                route_fingerprint=target.fingerprint,
+                reasoning=data.reasoning,
+                tools=data.tools,
             )
     except IntegrityError:
         return error("A response is already in progress. Reload the chat in a moment.", 409)
@@ -242,6 +271,8 @@ def chat(request):
             "created": turn.created,
             "provider": turn.provider,
             "model": turn.model,
+            "route": turn.route,
+            "reasoning": turn.reasoning,
         },
         status=202,
     )

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { ArrowUp, Check, ChevronDown, FileText, Plus, Square, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, FileText, Plus, Database, Square, X } from 'lucide-react'
 import type { Attachment, Mode } from './api'
 import { modes } from './prompts'
 
@@ -16,7 +16,11 @@ export function Composer({
   send,
   stop,
   report,
+  sourceCount,
+  chooseSources,
 }: {
+  sourceCount: number
+  chooseSources: () => void
   input: RefObject<HTMLTextAreaElement | null>
   text: string
   setText: (t: string) => void
@@ -31,6 +35,7 @@ export function Composer({
 }) {
   const picker = useRef<HTMLInputElement>(null)
   const menu = useRef<HTMLDivElement>(null)
+  const [parsing, setParsing] = useState(false)
   const [open, setOpen] = useState(false)
   const Icon = modes[mode].icon
   useEffect(() => {
@@ -54,6 +59,25 @@ export function Composer({
   }, [])
   async function attach(f?: File) {
     if (!f) return
+    if (f.name.toLowerCase().endsWith('.pdf')) {
+      if (f.size > 12 * 1024 * 1024 || f.name.length > 160)
+        return report('Choose a public PDF under 12 MB with a shorter name.')
+      setParsing(true)
+      try {
+        const { extractPDF } = await import('./pdf')
+        const content = await extractPDF(f)
+        setFile({ name: f.name, text: content })
+        if (!text.trim()) setMode('chat')
+        input.current?.focus()
+      } catch {
+        report(
+          'Unable to read this PDF. Use a text-based PDF without a password. Scans require OCR.',
+        )
+      } finally {
+        setParsing(false)
+      }
+      return
+    }
     if (!/\.(txt|md|csv|tsv)$/i.test(f.name) || f.size > 160000 || f.name.length > 160)
       return report('Choose a small public TXT, MD, CSV or TSV file.')
     const content = await f.text()
@@ -67,13 +91,20 @@ export function Composer({
       className="composer"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!busy && text.trim()) send()
+        if (!busy && !parsing && text.trim()) send()
       }}
     >
+      {parsing && <small role="status">Extracting PDF text locally…</small>}
       {file && (
         <div className="file">
           <FileText />
           {file.name}
+          {file.name.toLowerCase().endsWith('.pdf') && (
+            <small>
+              {file.text.includes('Remaining text omitted.') ? 'Excerpt only · ' : ''}
+              {file.text.length.toLocaleString()} characters
+            </small>
+          )}
           <button type="button" title="Remove file" onClick={() => setFile(null)}>
             <X />
           </button>
@@ -90,7 +121,7 @@ export function Composer({
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault()
-            if (!busy && text.trim()) send()
+            if (!busy && !parsing && text.trim()) send()
           }
         }}
       />
@@ -99,7 +130,7 @@ export function Composer({
           type="file"
           hidden
           ref={picker}
-          accept=".txt,.md,.csv,.tsv"
+          accept=".txt,.md,.csv,.tsv,.pdf"
           onChange={(e) => {
             attach(e.target.files?.[0])
             e.target.value = ''
@@ -108,7 +139,8 @@ export function Composer({
         <button
           type="button"
           className="attach"
-          title="Attach public text, Markdown, CSV or TSV"
+          title="Attach a public PDF, text, Markdown, CSV or TSV"
+          disabled={parsing}
           onClick={() => picker.current?.click()}
         >
           <Plus size={20} />
@@ -150,6 +182,18 @@ export function Composer({
             </div>
           )}
         </div>
+        {(mode === 'research' || mode === 'deep') && (
+          <button
+            className="source-button"
+            title="Choose research sources"
+            type="button"
+            onClick={chooseSources}
+          >
+            <Database size={16} />
+            <span>Sources</span>
+            {sourceCount || null}
+          </button>
+        )}
         {busy ? (
           <button key="stop" className="send" type="button" title="Stop generating" onClick={stop}>
             <Square size={15} fill="currentColor" />
@@ -160,7 +204,7 @@ export function Composer({
             className="send"
             type="submit"
             title="Send message"
-            disabled={!text.trim()}
+            disabled={!text.trim() || parsing}
           >
             <ArrowUp size={22} strokeWidth={2.3} />
           </button>

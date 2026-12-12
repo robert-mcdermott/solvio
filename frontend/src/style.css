@@ -1075,3 +1075,167 @@ input:not([type='file']) {
     transition: none !important;
   }
 }
+.model span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model {
+  max-width: 48%;
+}
+.model small {
+  color: var(--teal);
+  font-size: 12px;
+}
+.options {
+  display: grid;
+  gap: 6px;
+  max-height: 38dvh;
+  overflow: auto;
+  padding: 2px;
+}
+.options button {
+  padding: 12px;
+  justify-content: flex-start;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-weight: 570;
+  overflow-wrap: anywhere;
+}
+.options button:hover:not(:disabled),
+.effort button:hover {
+  background: var(--soft);
+}
+.options button[aria-pressed='true'],
+.effort button[aria-pressed='true'] {
+  background: #eaf6f3;
+  border-color: #7cbbb5;
+  color: var(--dark);
+}
+.options button:disabled {
+  opacity: 0.5;
+}
+.options svg {
+  width: 18px;
+  color: var(--teal);
+}
+.options svg:last-child {
+  margin-left: auto;
+}
+.options small,
+.effort small,
+.plan small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.source-choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-height: 45dvh;
+  margin: 14px 0;
+  font-size: 14px;
+}
+.effort {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.effort legend {
+  font-size: 14px;
+  font-weight: 620;
+}
+.effort button {
+  font-size: 13px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 10px 6px 5px 0;
+}
+.source-button {
+  height: 36px;
+  color: #576e70;
+  padding: 0 10px;
+  border-radius: 20px;
+  font-weight: 520;
+  font-size: 13px;
+}
+.source-button:hover {
+  background: var(--soft);
+}
+.plan {
+  font-size: 13px;
+  color: #53696d;
+  line-height: 1.6;
+  border-left: 2px solid #93c4bf;
+  padding-left: 12px;
+  margin-top: 14px;
+}
+.plan b {
+  color: var(--dark);
+  margin-right: 5px;
+}
+.claim-review {
+  font-size: 14px;
+  line-height: 1.6;
+  background: #f6f9f9;
+  padding: 14px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.claim-review summary {
+  cursor: pointer;
+  color: var(--dark);
+  font-weight: 600;
+}
+.claim-review section {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.claim-review blockquote {
+  margin: 7px 0;
+  padding-left: 12px;
+  border-left: 3px solid #adcac6;
+}
+.support {
+  color: var(--dark);
+}
+.conflict {
+  color: #9c412b;
+}
+.export-options {
+  display: flex;
+  gap: 8px;
+}
+.mode-menu {
+  max-height: min(360px, 55dvh);
+  overflow: auto;
+}
+.file {
+  flex-wrap: wrap;
+}
+@media (max-width: 680px) {
+  .source-button span,
+  .model small {
+    display: none;
+  }
+  .model span {
+    max-width: 24vw;
+  }
+  .source-button {
+    padding: 0 5px;
+  }
+  .compose-actions {
+    gap: 6px;
+  }
+  .mode {
+    padding: 0 9px;
+    gap: 4px;
+  }
+  .byline span {
+    overflow-wrap: anywhere;
+  }
+  .source-choices {
+    grid-template-columns: 1fr;
+  }
+}

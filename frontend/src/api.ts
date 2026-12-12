@@ -1,4 +1,4 @@
-export type Mode = 'research' | 'papers' | 'trials' | 'chat'
+export type Mode = 'research' | 'deep' | 'papers' | 'trials' | 'chat'
 export type Attachment = { name: string; text: string }
 export type Source = {
   key: string
@@ -11,7 +11,23 @@ export type Source = {
   type: string
   doi: string
 }
+export type ResearchModel = {
+  id: string
+  model: string
+  provider: string
+  levels: string[]
+  cloud: boolean
+}
+export type Tool = { name: string; description: string }
+export type Claim = {
+  source: number
+  claim: string
+  verdict: 'support' | 'conflict' | 'unclear'
+  quote: string
+}
 export type Search = {
+  error?: string
+  duplicates?: number
   kind: string
   query: string
   time: string
@@ -24,6 +40,11 @@ export type Turn = {
   id: string
   question: string
   mode: Mode
+  route: string
+  reasoning: string
+  tools: string[]
+  plan: { terms?: string[]; sources?: string[] }
+  review: Claim[]
   answer: string
   created: string
   status: string
@@ -35,6 +56,9 @@ export type Turn = {
   attachment: Attachment | null
 }
 export type Workspace = {
+  cloudOnly?:boolean
+  models: ResearchModel[]
+  tools: Tool[]
   name: string
   guest: boolean
   guests: boolean
@@ -92,9 +116,15 @@ export function exportChat(title: string, turns: Turn[]) {
       [
         '## ' + t.question,
         t.created + ' · ' + t.provider + ' / ' + t.model + ' · ' + t.mode + ' · ' + t.status,
+        'Model route ' + t.route + ' · Reasoning ' + t.reasoning,
         t.attachment ? 'Attached context: ' + t.attachment.name + ' (contents omitted)' : '',
         t.answer,
         t.notice,
+        t.review.length ? '### Model-assisted citation review' : '',
+        ...t.review.map(
+          (r) =>
+            r.claim + ' — [' + r.source + '] ' + r.verdict + ' (requires human review) ' + r.quote,
+        ),
         t.searches.length ? '### Searches' : '',
         ...t.searches.map(
           (s) =>

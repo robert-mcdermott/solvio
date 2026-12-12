@@ -2,7 +2,7 @@
 
 A biomedical research workspace for exploring literature and registered trials. Start with a question, inspect the underlying records, challenge the answer and take a traceable research note back to your team.
 
-**Local research preview.** Use public, non-sensitive material only. The default `ergo:cloud` model uses [Ollama cloud inference](https://docs.ollama.com/cloud) through a local service. Questions, recent chat history, excerpts and attachments can leave your machine. Generated searches go to Europe PMC and/or ClinicalTrials.gov. Do not enter PHI, confidential or unpublished work. Verify findings independently. Solvio has no clinical validation or institutional approval.
+**Local research preview.** Use public, non-sensitive material only. The default `ergo:cloud` model uses [Ollama cloud inference](https://docs.ollama.com/cloud) through a local service. Questions, recent chat history, excerpts and attachments can leave your machine. Generated terms go to the selected public databases. Do not enter PHI, confidential or unpublished work. Verify findings independently. Solvio has no clinical validation or institutional approval.
 
 ## Run locally
 
@@ -21,12 +21,12 @@ Open [Solvio](http://127.0.0.1:8430). SQLite, a development secret and session d
 ### Try an evidence review
 
 1. Choose a prompt or ask “What does postoperative ctDNA predict about colorectal cancer recurrence?” Review the text before sending. Shift + Enter adds a line.
-2. Select **Research** to search PubMed records and add trials when relevant. **Literature** or **Clinical trials** restricts the search. **Chat only** skips search and still uses the configured model.
+2. Select **Research** to search PubMed records and add trials when relevant. **Literature** or **Clinical trials** restricts the search. **Fast chat** skips search. **Deep research** includes open-access article excerpts and an additional citation review. In either research mode, use **Sources** to choose up to five databases.
 3. Open **Search history** to inspect search terms, timestamps, limits and match counts. Select a numbered citation for the exact excerpt, stable identifier, original link and bookmark.
 4. Ask “What are the limitations of study 2?” to reuse the prior evidence set. A new subject triggers a fresh search. **Stop** ends the run. Closing the tab leaves it running. Open the same chat again to reconnect.
-5. Export a transcript as Markdown with source excerpts and query history. Attachments are omitted from the export. Saved sources survive deleting a chat and can be exported separately.
+5. Export a transcript as Markdown with source excerpts and query history. Attachments are omitted from the export. Saved sources survive deleting a chat and can be exported separately as text, RIS or BibTeX. Verify author lists and truncated fields before importing into a manuscript.
 
-The plus button attaches one UTF-8 TXT, Markdown, CSV or TSV file up to 40,000 characters for discussion. The model reads text. Solvio does not execute code or perform validated statistics.
+The plus button attaches a UTF-8 TXT, Markdown, CSV or TSV file up to 40,000 characters, or a public text-based PDF up to 12 MiB. PDF.js extracts up to 80 pages and approximately 40,000 characters in the browser. Only the extracted text and filename are stored and sent with the question. Image-only PDFs require OCR elsewhere. The model reads text. Solvio does not execute code or perform validated statistics.
 
 ### Accounts and data
 
@@ -36,11 +36,11 @@ Create an administrator with `uv run manage.py createsuperuser` and visit [Djang
 
 ## Configuration
 
-Copy [.env.example](.env.example) to `.env` if needed. Restart the web service and workers together after changes. Only the server selects a provider. Use a model that can stream text, follow JSON search instructions and handle the document context.
+Copy [.env.example](.env.example) to `.env` if needed. Restart the web service and workers together after changes. The server defines a list of enabled models. Select one and its supported reasoning setting from the toolbar. See [model configuration and controls](docs/models.md). Use a model that can stream text, follow JSON search instructions and handle the document context.
 
 | SOLVIO_PROVIDER | Configuration |
 | --- | --- |
-| `ollama` | Defaults to `SOLVIO_MODEL=ergo:cloud` and `SOLVIO_BASE_URL=http://localhost:11434`. Override the model to use an installed local one. |
+| `ollama` | Defaults to `SOLVIO_MODEL=ergo:cloud` and `SOLVIO_BASE_URL=http://localhost:11434`. Local inference is available for capable hosts with cloud-only mode disabled. |
 | `openai` | Set `SOLVIO_MODEL`, `SOLVIO_BASE_URL` including a version path such as `https://api.openai.com/v1`, and `SOLVIO_API_KEY` where needed. Uses streaming Chat Completions with optional bearer authentication. |
 | `anthropic` | Set `SOLVIO_MODEL` and `SOLVIO_API_KEY`. Uses streaming Messages under `https://api.anthropic.com/v1`. |
 | `bedrock` | Set `SOLVIO_MODEL` to a ConverseStream-compatible model or inference profile ID and `AWS_REGION`. Uses the AWS SDK credential chain. |
@@ -60,6 +60,6 @@ npm run build --prefix frontend
 
 Tests use a separate Django test database, simulated model responses and synthetic records. To repeat against PostgreSQL, point `DATABASE_URL` at an isolated development server with permission to create a test database. Keep live credentials out of tests.
 
-In the initial preview check, all 25 tests passed on both SQLite and disposable PostgreSQL. Browser checks covered desktop and mobile layouts, trial retrieval, a page reload, citation inspection and bookmark management. A separate worker completed a live literature search after disconnect, kept its source set for a follow-up and accepted a stop request on a new job. Ollama served native chat and both [OpenAI](https://docs.ollama.com/api/openai-compatibility) and [Anthropic](https://docs.ollama.com/api/anthropic-compatibility) compatibility routes. Hosted OpenAI, Anthropic and Bedrock still need deployment-specific checks. None of these tests establishes scientific accuracy.
+The offline suite tests authorization, evidence handling, provider request formats, worker behavior and deployment policy. To score a configured model on six synthetic citation cases, run `uv run manage.py benchmark_review`. This optional command makes a live inference request and may incur charges. The examples test a few expected behaviors. Human evaluation is still required before scientific use.
 
 See [product design, research and release waves](docs/product.md) and [service boundaries and operations](docs/architecture.md).

@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Source, Turn } from './api'
+import { providerNames, effortName } from './ResearchOptions'
 import { Mark } from './Art'
 import { modes } from './prompts'
 
@@ -95,9 +96,16 @@ export function Exchange({
         <Mark size={23} />
         Solvio{' '}
         <span>
-          {modes[turn.mode].label} · {turn.model}
+          {modes[turn.mode].label} · {providerNames[turn.provider]} / {turn.model}{' '}
+          {turn.reasoning !== 'default' && ' · Reasoning ' + effortName(turn.reasoning)}
         </span>
       </div>
+      {turn.plan.terms && (
+        <div className="plan">
+          <b>Search plan</b> {turn.plan.terms.join(' · ')}
+          <small>{turn.plan.sources?.join(' · ')}</small>
+        </div>
+      )}
       {turn.searches.length > 0 && (
         <details className="trace">
           <summary>
@@ -110,23 +118,56 @@ export function Exchange({
               {s.query}
               <br />
               {s.count === null
-                ? 'Unavailable'
+                ? s.error || 'Unavailable'
                 : s.kept +
                   ' retained from ' +
                   s.count.toLocaleString() +
                   ' matches · limit ' +
                   s.limit}
+              {!!s.duplicates && ' · ' + s.duplicates + ' duplicate(s) removed'}
             </p>
           ))}
         </details>
       )}
       {turn.notice && <p className="notice">{turn.notice}</p>}
-      {running && !turn.answer && (
+      {running && (
         <div role="status" className="loading">
           {progress || 'Response in progress'}
         </div>
       )}
       <Answer turn={turn} inspect={inspect} />
+      {turn.review.length > 0 && (
+        <details className="claim-review">
+          <summary>
+            Review {turn.review.length} citations ·{' '}
+            {turn.review.filter((c) => c.verdict === 'conflict').length} potential conflicts
+          </summary>
+          <p className="fine">
+            The same model compared each claim with an excerpt. Quoted passages are matched to
+            source text. Check interpretation independently.
+          </p>
+          {turn.review.map((c, i) => (
+            <section key={i}>
+              <b className={c.verdict}>
+                {
+                  {
+                    support: 'Possible support',
+                    conflict: 'Potential conflict',
+                    unclear: 'Needs review',
+                  }[c.verdict]
+                }
+              </b>
+              <p>{c.claim}</p>
+              {c.quote && <blockquote>{c.quote}</blockquote>}
+              {turn.sources[c.source - 1] && (
+                <button className="link" onClick={() => inspect(c.source - 1)}>
+                  Inspect source {c.source}
+                </button>
+              )}
+            </section>
+          ))}
+        </details>
+      )}
       <div className="tools">
         {turn.sources.length > 0 && (
           <button className="subtle" onClick={() => inspect(-1)}>

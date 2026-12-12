@@ -7,9 +7,9 @@ admin.site.site_header = "Solvio administration"
 
 @admin.register(Turn)
 class RunAdmin(admin.ModelAdmin):
-    list_display = ("id", "created", "provider", "model", "mode", "status")
+    list_display = ("id", "created", "provider", "model", "reasoning", "mode", "status")
     list_filter = ("provider", "mode", "status")
-    fields = ("id", "created", "started", "provider", "model", "mode", "status")
+    fields = ("id", "created", "started", "provider", "model", "reasoning", "mode", "status")
     readonly_fields = fields
 
     def has_add_permission(self, request):

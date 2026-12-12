@@ -30,8 +30,7 @@ async def test_invalid_planner_output(monkeypatch, response):
         yield response
 
     monkeypatch.setattr(evidence, "generate", generate)
-    traces, items, warning = await evidence.collect("research", "never forward this", [])
-    assert not traces and not items and warning
+    assert not await evidence.prepare("research", "never forward this", [], [], None)
 
 
 async def test_relax_once_and_trace(monkeypatch):

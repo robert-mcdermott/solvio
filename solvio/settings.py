@@ -6,6 +6,8 @@ import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
+from .catalog import ENDPOINTS, load_routes
+
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 DIST = ROOT / "frontend" / "dist"
@@ -71,17 +73,17 @@ PROVIDER = os.getenv("SOLVIO_PROVIDER", "ollama").lower()
 MODEL = os.getenv("SOLVIO_MODEL", "ergo:cloud" if PROVIDER == "ollama" else "")
 if PROVIDER not in {"ollama", "openai", "anthropic", "bedrock"} or not MODEL:
     raise ImproperlyConfigured("Choose a supported SOLVIO_PROVIDER and set SOLVIO_MODEL.")
-BASE_URL = os.getenv(
-    "SOLVIO_BASE_URL",
-    {
-        "ollama": "http://localhost:11434",
-        "openai": "https://api.openai.com/v1",
-        "anthropic": "https://api.anthropic.com/v1",
-    }.get(PROVIDER, ""),
-).rstrip("/")
+BASE_URL = os.getenv("SOLVIO_BASE_URL", ENDPOINTS[PROVIDER]).rstrip("/")
 API_KEY = os.getenv("SOLVIO_API_KEY", "")
 AWS_REGION = os.getenv("AWS_REGION", os.getenv("AWS_DEFAULT_REGION", "us-west-2"))
 
+CLOUD_ONLY = os.getenv("SOLVIO_CLOUD_ONLY", "0") == "1"
+EXTRA_MODELS = load_routes(os.getenv("SOLVIO_MODELS_FILE"), AWS_REGION)
+REASONING_LEVELS = None
+if "SOLVIO_REASONING_LEVELS" in os.environ:
+    REASONING_LEVELS = [
+        s.strip() for s in os.environ["SOLVIO_REASONING_LEVELS"].split(",") if s.strip()
+    ]
 STATIC_URL = "/static/"
 TEMPLATES = [
     {

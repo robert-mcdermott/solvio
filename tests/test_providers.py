@@ -2,6 +2,7 @@ import httpx
 import pytest
 
 from solvio import providers
+from solvio.catalog import ENDPOINTS
 
 
 @pytest.mark.parametrize(
@@ -22,6 +23,7 @@ from solvio import providers
 )
 async def test_adapters(settings, provider, path, wire):
     settings.PROVIDER = provider
+    settings.BASE_URL = ENDPOINTS[provider]
     settings.API_KEY = "test"
     endpoint, headers, body = providers.request_data(
         "System", [{"role": "user", "content": "hello"}], False

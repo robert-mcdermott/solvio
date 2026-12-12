@@ -44,7 +44,7 @@ def snapshot(session_key, run_id, evidence):
     request = HttpRequest()
     request.session = SessionStore(session_key)
     request.user = get_user(request)
-    fields = ["stage", "answer", "notice", "status"]
+    fields = ["stage", "answer", "notice", "status", "plan", "review"]
     if evidence:
         fields.extend(["sources", "searches"])
     return Turn.objects.filter(pk=run_id, thread__in=owned(request)).values(*fields).first()

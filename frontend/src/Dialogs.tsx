@@ -3,10 +3,20 @@ import type { ReactNode } from 'react'
 import { ArrowUpRight, Download, ExternalLink, LogOut, Search, Trash2, X } from 'lucide-react'
 import { api, download } from './api'
 import type { Workspace, Source } from './api'
+import { references } from './references'
 import { prompts } from './prompts'
 
 export type Panel =
-  'account' | 'model' | 'privacy' | 'help' | 'prompts' | 'library' | 'search' | 'edit' | 'delete'
+  | 'account'
+  | 'sources'
+  | 'model'
+  | 'privacy'
+  | 'help'
+  | 'prompts'
+  | 'library'
+  | 'search'
+  | 'edit'
+  | 'delete'
 
 export function Modal({
   title,
@@ -183,20 +193,28 @@ export function Catalog({
       ) : (
         <>
           {!!saved.length && (
-            <button
-              className="subtle"
-              onClick={() =>
-                download(
-                  'solvio-sources.txt',
-                  saved
-                    .map((s) => [s.title, s.authors, s.detail, s.key, s.url].join('\n'))
-                    .join('\n\n'),
-                )
-              }
-            >
-              <Download />
-              Export references
-            </button>
+            <div className="export-options">
+              <button
+                className="subtle"
+                onClick={() =>
+                  download(
+                    'solvio-sources.txt',
+                    saved
+                      .map((s) => [s.title, s.authors, s.detail, s.key, s.url].join('\n'))
+                      .join('\n\n'),
+                  )
+                }
+              >
+                <Download />
+                Text
+              </button>
+              <button className="subtle" onClick={() => references(saved, 'ris')}>
+                RIS
+              </button>
+              <button className="subtle" onClick={() => references(saved, 'bib')}>
+                BibTeX
+              </button>
+            </div>
           )}
           {saved.map((s) => (
             <section className="saved" key={s.key}>
@@ -246,7 +264,9 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         <h3>Choose your evidence</h3>
         <p>
           Research searches PubMed via Europe PMC and adds trial records when relevant. Literature
-          and Clinical trials restrict the search. Chat only skips retrieval.
+          and Clinical trials restrict the search. Deep research adds a model-assisted review of up
+          to eight cited claims. Fast chat skips retrieval. Use the plus button to attach a public,
+          text-based PDF.
         </p>
         <h3>Check the evidence</h3>
         <p>
@@ -262,29 +282,18 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
     )
   return (
     <>
-      {panel === 'model' && (
-        <>
-          <h3>
-            {ws.provider} · {ws.model}
-          </h3>
-          <p>
-            The server administrator sets the model for this workspace. Each response records which
-            model generated it.
-          </p>
-        </>
-      )}
       <h3>{ws.cloud ? 'Cloud inference' : 'Configured model endpoint'}</h3>
       <p>
-        {ws.provider === 'ollama' && ws.cloud
-          ? 'Ollama forwards requests to its cloud service. '
-          : ''}
-        The model receives questions, recent chat context, attached text and retrieved records. Keep
-        patient data, confidential material and unpublished results out of Solvio.
+        {ws.provider === 'ollama' && ws.cloud ? 'This Ollama route uses a remote model. ' : ''}
+        The model receives questions, recent context from this model route, attached text (including
+        PDF extracts) and retrieved records. Keep patient data, confidential material and
+        unpublished results out of Solvio.
       </p>
       <h3>Public search services</h3>
       <p>
-        Search modes send generated terms to Europe PMC or ClinicalTrials.gov. Chat only skips those
-        searches. The configured model still processes your request.
+        Search modes send generated terms to the selected public databases. Automatic selection uses
+        Europe PMC and, when relevant, ClinicalTrials.gov. Fast chat skips those searches. The
+        configured model still processes your request.
       </p>
       <h3>Workspace storage</h3>
       <p>

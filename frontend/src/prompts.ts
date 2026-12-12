@@ -7,6 +7,7 @@ export const modes = {
     icon: Microscope,
     detail: 'Search PubMed and add trials when relevant',
   },
+  deep: { label: 'Deep research', icon: Network, detail: 'Compare sources and check cited claims' },
   papers: { label: 'Literature', icon: BookOpen, detail: 'Search PubMed abstracts via Europe PMC' },
   trials: {
     label: 'Clinical trials',
@@ -14,7 +15,7 @@ export const modes = {
     detail: 'Search the ClinicalTrials.gov registry',
   },
   chat: {
-    label: 'Chat only',
+    label: 'Fast chat',
     icon: ChartNoAxesCombined,
     detail: 'Discuss without an external search',
   },

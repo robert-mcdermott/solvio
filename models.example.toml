@@ -1,0 +1,43 @@
+# Optional additional model routes. Copy to .solvio/models.toml and remove
+# sections that your deployment does not offer. The default route remains
+# controlled by SOLVIO_PROVIDER, SOLVIO_MODEL and SOLVIO_BASE_URL.
+[[models]]
+id = "additional-cloud"
+provider = "ollama"
+model = "kimi-k3.1-pro:cloud"
+levels = []
+
+[[models]]
+id = "openai"
+provider = "openai"
+model = "gpt-5.4"
+api_key_env = "OPENAI_API_KEY"
+levels = ["none", "low", "medium", "high", "xhigh"]
+
+[[models]]
+id = "compatible"
+provider = "openai"
+base_url = "https://inference.example.org/v1"
+model = "your-model-id"
+levels = []
+
+[[models]]
+id = "anthropic"
+provider = "anthropic"
+model = "claude-sonnet-4-6"
+api_key_env = "ANTHROPIC_API_KEY"
+levels = ["low", "medium", "high"]
+
+[[models]]
+id = "bedrock-claude"
+provider = "bedrock"
+model = "us.anthropic.claude-sonnet-4-6"
+region = "us-west-2"
+levels = ["low", "medium", "high"]
+
+[[models]]
+id = "bedrock-nova"
+provider = "bedrock"
+model = "us.amazon.nova-2-lite-v1:0"
+region = "us-west-2"
+levels = ["low", "medium", "high"]

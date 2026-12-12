@@ -1,0 +1,149 @@
+import httpx
+import pytest
+from asgiref.sync import async_to_sync
+from django.core.exceptions import ImproperlyConfigured
+
+from solvio import providers, worker
+from solvio.catalog import load_routes, make_route, routes
+from solvio.models import Turn
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "level", "fields"),
+    [
+        ("openai", "gpt-5.4", "xhigh", {"reasoning_effort": "xhigh"}),
+        (
+            "anthropic",
+            "claude-sonnet-4-6",
+            "low",
+            {"thinking": {"type": "adaptive"}, "output_config": {"effort": "low"}},
+        ),
+        (
+            "bedrock",
+            "us.anthropic.claude-sonnet-4-6",
+            "medium",
+            {"thinking": {"type": "adaptive"}, "output_config": {"effort": "medium"}},
+        ),
+        (
+            "bedrock",
+            "us.amazon.nova-2-lite-v1:0",
+            "high",
+            {"reasoningConfig": {"type": "enabled", "maxReasoningEffort": "high"}},
+        ),
+        ("ollama", "ergo:cloud", "off", {"think": False}),
+        ("ollama", "gpt-oss:120b-cloud", "high", {"think": "high"}),
+    ],
+)
+def test_effort(provider, model, level, fields):
+    route = make_route(id="option", provider=provider, model=model)
+    assert providers.reasoning_fields(route, level) == fields
+    assert providers.reasoning_fields(route, "default") == {}
+    with pytest.raises(providers.ProviderError):
+        providers.reasoning_fields(route, "invented")
+
+
+def test_private_configuration(tmp_path, monkeypatch):
+    config = tmp_path / "models.toml"
+    config.write_text(
+        '[[models]]\nid="gateway"\nprovider="openai"\nmodel="trial"\napi_key_env="MY_KEY"\nbase_url="https://gateway.example.org/v1"\nlevels=["high"]'
+    )
+    monkeypatch.delenv("MY_KEY", raising=False)
+    with pytest.raises(ImproperlyConfigured):
+        load_routes(config, "us-west-2")
+    monkeypatch.setenv("MY_KEY", "secret-token")
+    model = load_routes(config, "us-west-2")["gateway"]
+    assert "secret-token" not in repr(model)
+    assert "gateway.example.org" not in repr(model.public())
+    assert "secret-token" not in repr(model.public())
+    assert providers.request_data("system", [], False, model, "high")[1] == {
+        "Authorization": "Bearer secret-token"
+    }
+
+
+async def test_machine_policy(settings):
+    local = make_route(id="local", provider="ollama", model="example:small", levels=["off", "on"])
+    compat = make_route(
+        id="private", provider="openai", model="example", base_url="http://127.0.0.1:8000/v1"
+    )
+    settings.EXTRA_MODELS = {"local": local, "private": compat}
+    settings.CLOUD_ONLY = True
+    assert set(routes()) == {"default"}
+    with pytest.raises(providers.ProviderError):
+        await providers.require_cloud(None, local)
+    settings.MODEL = "example:small"
+    with pytest.raises(ImproperlyConfigured):
+        routes()
+    # In-memory request construction only. No local inference.
+    settings.CLOUD_ONLY = False
+    assert not routes()["default"].cloud
+    assert set(routes()) == {"default", "private", "local"}
+    assert providers.request_data("system", [], False, local, "on")[2]["think"] is True
+
+
+@pytest.mark.parametrize("host", ["", "https://invalid.example", "https://ollama.com"])
+async def test_ollama_manifest(host):
+    def respond(request):
+        assert request.method == "GET" and request.url.path == "/api/tags"
+        return httpx.Response(
+            200,
+            json={"models": [{"name": "ergo:cloud", "remote_host": host, "remote_model": "ergo"}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        if host == "https://ollama.com":
+            await providers.require_cloud(client, routes()["default"])
+        else:
+            with pytest.raises(providers.ProviderError):
+                await providers.require_cloud(client, routes()["default"])
+
+
+@pytest.mark.django_db(transaction=True)
+def test_selection_validation_and_worker_drift(settings, client):
+    settings.EXTRA_MODELS = {
+        "external": make_route(
+            id="external", provider="openai", model="gpt-5.4", api_key="never-in-ui"
+        )
+    }
+    assert b"never-in-ui" not in client.get("/api/workspace").content
+
+    def submit(**data):
+        return client.post(
+            "/api/chat", {"question": "Example", **data}, content_type="application/json"
+        )
+
+    for invalid in [
+        {"route": "unknown"},
+        {"reasoning": "high"},
+        {"base_url": "arbitrary"},
+        {"tools": ["other"]},
+        {"mode": "chat", "tools": ["PubMed"]},
+    ]:
+        assert submit(**invalid).status_code == 400
+    result = submit(route="external", reasoning="high", tools=["PubMed", "OpenAlex"])
+    assert result.status_code == 202
+    turn = Turn.objects.get()
+    assert turn.provider == "openai" and turn.reasoning == "high"
+    assert turn.tools == ["PubMed", "OpenAlex"]
+    settings.EXTRA_MODELS = {}
+    async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+    turn.refresh_from_db()
+    assert turn.status == "failed" and "changed" in turn.notice
+
+
+def test_bedrock_envelope(monkeypatch):
+    import boto3
+
+    calls = []
+
+    class FakeBedrock:
+        def converse_stream(self, **kwargs):
+            calls.append(kwargs)
+            return {"stream": []}
+
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: FakeBedrock())
+    route = make_route(id="aws", model="us.amazon.nova-2-lite-v1:0", provider="bedrock")
+    providers.open_bedrock("system", [], False, route, "high")
+    assert "inferenceConfig" not in calls[0]
+    assert (
+        calls[0]["additionalModelRequestFields"]["reasoningConfig"]["maxReasoningEffort"] == "high"
+    )

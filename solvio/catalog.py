@@ -1,0 +1,176 @@
+"""Operator-controlled model catalog. No network destinations or keys from the browser."""
+
+import hashlib
+import ipaddress
+import os
+import re
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
+
+ENDPOINTS = {
+    "ollama": "http://localhost:11434",
+    "openai": "https://api.openai.com/v1",
+    "anthropic": "https://api.anthropic.com/v1",
+    "bedrock": "",
+}
+STANDARD = ("low", "medium", "high")
+
+
+def capabilities(provider, model):
+    """Conservative defaults. Other deployments declare their own supported subset."""
+    if provider == "ollama":
+        if model.startswith("gpt-oss:"):
+            return STANDARD
+        if model == "ergo:cloud":
+            return ("off", "on")
+    if provider == "openai":
+        if re.fullmatch(r"(?:o3(?:-mini)?|o4-mini)(?:-\d{4}-\d\d-\d\d)?", model):
+            return STANDARD
+        if re.fullmatch(r"gpt-5(?:-mini|-nano)?(?:-\d{4}-\d\d-\d\d)?", model):
+            return ("minimal", *STANDARD)
+        if model in ("gpt-5.2", "gpt-5.4", "gpt-5.5"):
+            return ("none", *STANDARD, "xhigh")
+    if provider in ("anthropic", "bedrock"):
+        if re.search(r"claude-(opus|sonnet)-4-6\b", model):
+            return (*STANDARD, "max") if "opus" in model or provider == "anthropic" else STANDARD
+        if re.search(r"claude-opus-4-[78]\b", model):
+            return (*STANDARD, "xhigh", "max")
+    if provider == "bedrock" and "amazon.nova-2-lite" in model:
+        return STANDARD
+    return ()
+
+
+@dataclass(frozen=True)
+class Route:
+    id: str
+    provider: str
+    model: str
+    base_url: str
+    api_key: str = field(repr=False)
+    region: str
+    levels: tuple[str, ...]
+
+    @property
+    def cloud(self):
+        if self.provider == "bedrock":
+            return True
+        if self.provider == "ollama":
+            return self.model.endswith((":cloud", "-cloud"))
+        parts = urlsplit(self.base_url)
+        host = parts.hostname.rstrip(".")
+        try:
+            public = ipaddress.ip_address(host).is_global
+        except ValueError:
+            public = "." in host and not host.endswith((".localhost", ".local", ".internal"))
+        return parts.scheme == "https" and public
+
+    @property
+    def fingerprint(self):
+        identity = (
+            self.id,
+            self.provider,
+            self.model,
+            self.base_url,
+            self.region if self.provider == "bedrock" else "",
+        )
+        return hashlib.sha256(repr(identity).encode()).hexdigest()
+
+    def public(self):
+        return {
+            "id": self.id,
+            "provider": self.provider,
+            "model": self.model,
+            "levels": self.levels,
+            "cloud": self.cloud,
+        }
+
+    def accepts(self, level):
+        return level == "default" or level in self.levels
+
+
+def make_route(*, id, provider, model, base_url=None, api_key="", region="", levels=None):
+    if (
+        not re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", id)
+        or provider not in ENDPOINTS
+        or not 0 < len(model) <= 256
+    ):
+        raise ImproperlyConfigured("Invalid model route.")
+    url = (base_url if base_url is not None else ENDPOINTS[provider]).rstrip("/")
+    parts = urlsplit(url)
+    if provider != "bedrock" and (
+        not parts.hostname
+        or parts.scheme not in ("http", "https")
+        or parts.username
+        or parts.query
+        or parts.fragment
+    ):
+        raise ImproperlyConfigured(f"Invalid inference endpoint for {id}.")
+    supported = capabilities(provider, model)
+    if levels is None:
+        levels = supported
+    if not isinstance(levels, (list, tuple)) or len(levels) != len(set(levels)):
+        raise ImproperlyConfigured(f"Invalid reasoning settings for {id}.")
+    allowed = set(supported or STANDARD)
+    if not supported and provider == "openai":
+        allowed.update(["minimal", "none", "xhigh", "max"])
+    elif not supported and provider == "ollama":
+        allowed.update(["on", "off", "xhigh", "max"])
+    elif not supported and (
+        provider == "anthropic" or (provider == "bedrock" and "claude" in model)
+    ):
+        allowed.update(["xhigh", "max"])
+    elif not supported and provider == "bedrock":
+        allowed.clear()
+    if not set(levels) <= allowed or (
+        set(levels) & {"on", "off"} and not set(levels) <= {"on", "off"}
+    ):
+        raise ImproperlyConfigured(f"Unsupported reasoning levels for {id}.")
+    return Route(id, provider, model, url, api_key, region, tuple(levels))
+
+
+def load_routes(path, region):
+    if not path:
+        return {}
+    with Path(path).open("rb") as f:
+        data = tomllib.load(f)
+    routes = {}
+    for item in data["models"]:
+        key_name = item.pop("api_key_env", None)
+        if "api_key" in item:
+            raise ImproperlyConfigured("Supply api_key_env instead of an inline secret.")
+        key = os.getenv(key_name, "") if key_name else ""
+        if key_name and not key:
+            raise ImproperlyConfigured(f"Missing environment variable {key_name}.")
+        item.setdefault("region", region)
+        route = make_route(**item, api_key=key)
+        if route.id == "default" or route.id in routes:
+            raise ImproperlyConfigured("Model identifiers must be unique. 'default' is reserved.")
+        routes[route.id] = route
+    return routes
+
+
+def routes():
+    primary = make_route(
+        id="default",
+        provider=settings.PROVIDER,
+        model=settings.MODEL,
+        base_url=settings.BASE_URL,
+        api_key=settings.API_KEY,
+        region=settings.AWS_REGION,
+        levels=settings.REASONING_LEVELS,
+    )
+    if settings.CLOUD_ONLY and not primary.cloud:
+        raise ImproperlyConfigured("The default model must be remote with SOLVIO_CLOUD_ONLY=1.")
+    return {
+        "default": primary,
+        **{
+            key: route
+            for key, route in settings.EXTRA_MODELS.items()
+            if not settings.CLOUD_ONLY or route.cloud
+        },
+    }

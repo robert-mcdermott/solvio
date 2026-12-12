@@ -12,6 +12,7 @@ from django.db import DatabaseError, close_old_connections
 from django.utils import timezone
 
 from .agent import run
+from .catalog import routes
 from .models import Turn
 
 log = logging.getLogger(__name__)
@@ -38,20 +39,29 @@ async def expire():
 
 async def execute(turn):
     active = Turn.objects.filter(pk=turn.pk, status="running")
-    if (turn.provider, turn.model) != (settings.PROVIDER, settings.MODEL):
+    route = routes().get(turn.route)
+    if (
+        not route
+        or (turn.provider, turn.model) != (route.provider, route.model)
+        or (turn.route_fingerprint and turn.route_fingerprint != route.fingerprint)
+        or not route.accepts(turn.reasoning)
+    ):
         await active.aupdate(
             status="failed", notice="The configured model changed. Please submit again."
         )
         return
     history = [
         t
-        async for t in Turn.objects.filter(thread_id=turn.thread_id, status="complete").order_by(
-            "-created"
-        )[:5]
+        async for t in Turn.objects.filter(
+            thread_id=turn.thread_id,
+            status="complete",
+            route=turn.route,
+            route_fingerprint=turn.route_fingerprint,
+        ).order_by("-created")[:5]
     ]
     last_write = 0
     last_stage = None
-    async with aclosing(run(turn, history)) as steps:
+    async with aclosing(run(turn, history, route)) as steps:
         async for snapshot in steps:
             now = monotonic()
             if (
@@ -62,12 +72,17 @@ async def execute(turn):
                 continue
             update = dict(
                 status=snapshot.status,
-                stage=snapshot.stage,
+                stage=snapshot.stage[:100],
                 answer=snapshot.answer,
                 notice=snapshot.notice,
             )
             if last_stage != snapshot.stage or snapshot.status != "running":
-                update.update(searches=snapshot.searches, sources=snapshot.sources)
+                update.update(
+                    searches=snapshot.searches,
+                    sources=snapshot.sources,
+                    plan=snapshot.plan,
+                    review=snapshot.review,
+                )
             if not await active.aupdate(**update):
                 return
             last_write, last_stage = now, snapshot.stage

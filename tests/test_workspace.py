@@ -150,11 +150,15 @@ def test_worker_replay_and_isolation(client, monkeypatch):
     async def records(*args):
         return [{"kind": "PubMed"}], [{"key": "PMID 42"}], ""
 
-    async def fake(system, messages):
+    async def fake(system, messages, **kwargs):
         assert "PMID 42" in messages[-1]["content"]
         yield "Observation"
         yield " [1]"
 
+    async def prepare(*args):
+        return {"terms": ["test"], "sources": ["PubMed"]}
+
+    monkeypatch.setattr(agent, "prepare", prepare)
     monkeypatch.setattr(agent, "collect", records)
     monkeypatch.setattr(agent, "generate", fake)
     data = submit(client).json()
@@ -183,6 +187,10 @@ def test_no_records_never_synthesized(client, monkeypatch):
     async def unavailable(*args):
         return [], [], "No records."
 
+    async def prepare(*args):
+        return {"terms": ["test"], "sources": ["PubMed"]}
+
+    monkeypatch.setattr(agent, "prepare", prepare)
     monkeypatch.setattr(agent, "collect", unavailable)
     submit(client)
     async_to_sync(worker.execute)(async_to_sync(worker.claim)())
@@ -196,7 +204,7 @@ def test_followup_keeps_citation_numbers(client, monkeypatch):
     Turn.objects.update(status="complete", answer="See [1]", sources=[record])
     submit(client, "What limits study 1?", thread=data["thread"])
 
-    async def fake(system, messages):
+    async def fake(system, messages, **kwargs):
         assert json.loads(messages[-1]["content"])["records"] == [{"number": 1, **record}]
         yield "Limitations [1]"
 

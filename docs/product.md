@@ -27,6 +27,26 @@ A private conversation belongs to one user. A turn binds question, optional cont
 
 Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-compatible Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events), [Anthropic Messages](https://platform.claude.com/docs/en/build-with-claude/streaming) and [Bedrock Converse](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html). The browser cannot set API hosts or credentials. Provider-specific token, streaming and error semantics belong in adapters.
 
+## Versioned roadmap
+
+| Release | Deliverables | Gate |
+| --- | --- | --- |
+| v0.2.0 | A read-only scientific tool registry, literature discovery, trial search, human gene, pathway and dataset metadata | Validate IDs, bound requests, test public endpoints and handle individual outages |
+| v0.2.1 | Editable source selection, visible research plans, parallel retrieval, a deeper review mode and progress after reconnect | Check isolation, deduplication, timeouts and partial results |
+| v0.2.2 | Inspectable evidence tables, claim review against exact retrieved text, conflict flags and a repeatable benchmark | Evaluate coverage and false support against human review |
+| v0.2.3 | Browser PDF text extraction, RIS and BibTeX exports, model picker across Ollama, OpenAI, OpenAI-compatible endpoints, Anthropic and AWS Bedrock. Per-model reasoning controls, validated on the server and recorded per answer | Contract tests for each provider and effort setting, credentialed smoke tests before each hosted rollout |
+| v0.3 | Projects, private paper collections, Zotero import and persistent research notes | Project access tests and measured search quality before adding vector retrieval |
+| v0.4 | Lab memberships, roles, SSO, tenant isolation, per-lab model and reasoning policies, spend limits, audit and retention | Multi-lab security review with PostgreSQL row security tests |
+| v0.5 | Durable workflows, approval checkpoints, policy-controlled tools, queues and notifications | Restart a long run and revoke access between steps |
+| v0.6–0.7 | Reviewed statistical jobs, plots, shared artifacts and reproducible run manifests | Independent reproduction and role checks |
+| v1.0 | Institutional release following a public-data pilot | Prospective review of scientific quality, operations and governance |
+
+**Provider policy.** Maintain explicit model identities per deployment. A user chooses a configured route and, where supported, an effort level. Default leaves the provider’s own behavior intact. Separate reasoning effort from search depth. Hide unsupported controls, reject invalid combinations, preserve attribution in the history and exports, and keep provider credentials and private thinking out of the UI. Compare accuracy, latency and cost by provider, model and reasoning level before lab rollout.
+
+### Server model evaluation
+
+Keep development on low-memory laptops cloud-only. On appropriately sized servers, evaluate [MedGemma 2](https://developers.google.com/health-ai-developer-foundations/medgemma/) as a candidate for local inference through an approved Ollama or OpenAI-compatible deployment. Confirm the model license, supported chat template and hardware requirements first. Measure peak memory, context capacity, throughput under concurrent sessions, quality of search plans, citation support and abstention against the same held-out questions used for cloud models. Choose by task after blinded review. Local model access alone does not authorize patient data. Keep image and clinical workflows out of the initial pilot.
+
 ## Release waves and exit criteria
 
 This preview implements the first two waves and the adapters for wave 3. The scientific review, institutional controls and compute environments are future work. The pilot starts with public data only.

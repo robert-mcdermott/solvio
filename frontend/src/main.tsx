@@ -8,6 +8,7 @@ import {
   ChevronsUpDown,
   CircleHelp,
   Cloud,
+  Monitor,
   Download,
   Ellipsis,
   History,
@@ -29,6 +30,7 @@ import { prompts } from './prompts'
 import { Mark, Helix } from './Art'
 import { Account, Catalog, Info, Modal } from './Dialogs'
 import type { Panel } from './Dialogs'
+import { ModelPicker, SourcePicker, effortName } from './ResearchOptions'
 import { Composer } from './Composer'
 import { Exchange, Records } from './Reading'
 import '@fontsource-variable/dm-sans'
@@ -37,7 +39,8 @@ import './style.css'
 
 const labels: Record<Panel, string> = {
   account: 'Researcher account',
-  model: 'Research model',
+  model: 'Model and reasoning',
+  sources: 'Research sources',
   privacy: 'Data privacy',
   help: 'Using Solvio',
   prompts: 'Prompt library',
@@ -55,6 +58,8 @@ const empty: Workspace = {
   provider: '',
   cloud: false,
   threads: [],
+  models: [],
+  tools: [],
   bookmarks: [],
 }
 
@@ -65,6 +70,11 @@ function App() {
   const [mobile, setMobile] = useState(false)
   const [text, setText] = useState('')
   const [mode, setMode] = useState<Mode>('research')
+  const [route, setRoute] = useState('default')
+  const [reasoning, setReasoning] = useState('default')
+  const [sources, setSources] = useState<string[]>([])
+  const target = ws.models.find((m) => m.id === route)
+  const tools = mode === 'research' || mode === 'deep' ? sources : []
   const [file, setFile] = useState<Attachment | null>(null)
   const [group, setGroup] = useState(0)
   const [thread, setThread] = useState('')
@@ -202,6 +212,7 @@ function App() {
     setFile(null)
     setText('')
     setMode('research')
+    setSources([])
     setReading(null)
     setMobile(false)
     close()
@@ -221,7 +232,13 @@ function App() {
       const data = await api<{ turns: Turn[] }>('conversations/' + id)
       if (serial === generation.current) {
         setTurns(data.turns)
-        setMode(data.turns.at(-1)?.mode || 'research')
+        const last = data.turns.at(-1)
+        setMode(last?.mode || 'research')
+        if (last) {
+          setSources(last.tools)
+          setRoute(last.route)
+          setReasoning(last.reasoning)
+        }
       }
     } catch (e) {
       if (serial === generation.current) {
@@ -268,6 +285,8 @@ function App() {
   }
   async function send() {
     if (!ws.model) return report('Workspace unavailable. Refresh and try again.')
+    if (!target || (reasoning !== 'default' && !target.levels.includes(reasoning)))
+      return show('model')
     if (!ws.name && !ws.guests) return show('account')
     const question = text.trim()
     if (!question || busy) return
@@ -275,8 +294,13 @@ function App() {
     const blank: Turn = {
       id: '',
       created: '',
-      provider: ws.provider,
-      model: ws.model,
+      provider: target.provider,
+      model: target.model,
+      route,
+      reasoning,
+      tools,
+      plan: {},
+      review: [],
       question,
       answer: '',
       status: 'running',
@@ -298,6 +322,9 @@ function App() {
         question,
         attachment: file,
         thread: thread || null,
+        route,
+        reasoning,
+        tools,
         mode,
       })
       const target = { id: accepted.thread, title: accepted.title, updated: accepted.created }
@@ -323,6 +350,8 @@ function App() {
     <Composer
       {...{ input, text, setText, mode, setMode, file, setFile, busy, send, report }}
       stop={stop}
+      sourceCount={tools.length}
+      chooseSources={() => show('sources')}
     />
   )
   const home = !thread && !turns.length
@@ -432,9 +461,10 @@ function App() {
               <PanelLeft />
             </button>
           )}
-          <button className="model" onClick={() => show('model')}>
-            <Cloud size={18} />
-            {ws.model || 'Connecting…'}
+          <button className="model" title="Model and reasoning" onClick={() => show('model')}>
+            {target?.cloud ? <Cloud size={18} /> : <Monitor size={18} />}
+            <span>{target?.model || (ws.model ? 'Select model' : 'Connecting…')}</span>
+            {reasoning !== 'default' && <small>{effortName(reasoning)}</small>}
             <ChevronDown size={15} />
           </button>
           <div className="spacer" />
@@ -509,6 +539,9 @@ function App() {
                     retry={() => {
                       setText(t.question)
                       setFile(t.attachment)
+                      setRoute(t.route)
+                      setReasoning(t.reasoning)
+                      setSources(t.tools)
                       setMode(t.mode)
                       focus()
                     }}
@@ -520,8 +553,8 @@ function App() {
           </>
         )}
         <footer>
-          {ws.cloud ? 'Cloud inference · ' : ''}Research only. Verify findings and exclude sensitive
-          data.
+          {ws.cloudOnly ? 'Cloud only · ' : target?.cloud ? 'Remote inference · ' : ''}Research
+          only. Verify findings and exclude sensitive data.
         </footer>
       </main>
       {selected && reading && (
@@ -537,7 +570,27 @@ function App() {
       )}
       {panel && (
         <Modal title={labels[panel]} close={close}>
-          {panel === 'account' ? (
+          {panel === 'model' && ws.models.length ? (
+            <ModelPicker
+              models={ws.models}
+              current={target || ws.models[0]}
+              reasoning={target?.levels.includes(reasoning) ? reasoning : 'default'}
+              apply={(id, level) => {
+                setRoute(id)
+                setReasoning(level)
+                close()
+              }}
+            />
+          ) : panel === 'sources' ? (
+            <SourcePicker
+              tools={ws.tools}
+              selected={sources}
+              apply={(items) => {
+                setSources(items)
+                close()
+              }}
+            />
+          ) : panel === 'account' ? (
             <Account ws={ws} />
           ) : panel === 'edit' ? (
             <form
@@ -574,7 +627,7 @@ function App() {
           ) : ['prompts', 'search', 'library'].includes(panel) ? (
             <Catalog {...{ ws, panel, pick, toggle }} open={loadChat} />
           ) : (
-            <Info {...{ ws, panel }} />
+            <Info panel={panel} ws={target ? { ...ws, ...target } : ws} />
           )}
           {error && <p className="notice">{error}</p>}
         </Modal>

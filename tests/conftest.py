@@ -6,6 +6,10 @@ from django.core.cache import cache
 def local(settings):
     cache.clear()
     settings.PROVIDER = "ollama"
+    settings.BASE_URL = "http://localhost:11434"
+    settings.API_KEY = ""
+    settings.EXTRA_MODELS = {}
+    settings.REASONING_LEVELS = None
     settings.MODEL = "ergo:cloud"
     settings.GUESTS = settings.SIGNUPS = True
     settings.INLINE_WORKER = False
