@@ -8,6 +8,7 @@ import {
   FileText,
   Library,
   Plus,
+  Table2,
   Database,
   Square,
   X,
@@ -24,6 +25,7 @@ export function Composer({
   setMode,
   file,
   setFile,
+  startData,
   busy,
   send,
   stop,
@@ -46,6 +48,7 @@ export function Composer({
   setText: (t: string) => void
   mode: Mode
   setMode: (m: Mode) => void
+  startData: (file?: File) => void
   file: Attachment | null
   setFile: (a: Attachment | null) => void
   busy: boolean
@@ -105,6 +108,10 @@ export function Composer({
   }, [])
   async function attach(f?: File) {
     if (!f) return
+    if (/\.(csv|tsv)$/i.test(f.name)) {
+      startData(f)
+      return
+    }
     setParsing(true)
     try {
       const result = await readDocument(f)
@@ -176,6 +183,16 @@ export function Composer({
           onClick={() => picker.current?.click()}
         >
           <Plus size={20} />
+        </button>
+        <button
+          type="button"
+          className="source-button data-trigger"
+          disabled={busy || parsing || !!file}
+          title="Analyze a table in chat"
+          onClick={() => startData()}
+        >
+          <Table2 size={17} />
+          <span>Data</span>
         </button>
         {privateMode ? (
           <span className="mode fixed-mode">

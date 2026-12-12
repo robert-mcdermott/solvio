@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Download, Settings2 } from 'lucide-react'
 import { download } from './api'
+import type { FigureProps } from './PlotTools'
 import { ScatterView } from './ScatterView'
 import { correlationCsv } from './correlation'
 import { analysisJson, type FigureSettings, type Result } from './replay'
@@ -22,26 +23,33 @@ function label(group: Group) {
 
 const pageSize = 8
 
+export function defaultFigure(): FigureSettings {
+  return {
+    width: window.matchMedia('(max-width: 580px)').matches ? 85 : 175,
+    palette: 'teal',
+  }
+}
+
 export function AnalysisResults({
   table,
   analysis,
   back,
   verification,
   savedFigure,
+  controls,
 }: {
+  controls?: FigureProps
   verification?: { matched: boolean; field?: string }
   savedFigure?: FigureSettings
   table: Dataset
   analysis: Result
   back: () => void
 }) {
-  const [figure, setFigure] = useState<FigureSettings>(
-    () =>
-      savedFigure ?? {
-        width: window.matchMedia('(max-width: 580px)').matches ? 85 : 175,
-        palette: 'teal',
-      },
-  )
+  const [localFigure, setLocalFigure] = useState(savedFigure ?? defaultFigure)
+  const { figure, onFigure: setFigure } = controls ?? {
+    figure: localFigure,
+    onFigure: setLocalFigure,
+  }
   const [active, setActive] = useState<Group>()
   const [page, setPage] = useState(0)
   const { report } = analysis

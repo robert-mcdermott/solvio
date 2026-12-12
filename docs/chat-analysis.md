@@ -1,8 +1,8 @@
 # Research analysis in chat
 
-**Design and release plan.** Today's [Analyze data](analysis.md) runs fixed calculations in the browser. Chat attachments currently send extracted text to the selected model when a question is submitted. The workflow below is planned. It needs a separate dataset path, a trusted chart renderer and a job runner before it can execute generated Python.
+**Preview.** Use [data chat](#1-ask-about-a-table) for four descriptive methods on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. Generated Python, persistent project artifacts and managed execution are future releases.
 
-## The experience
+## Design goal
 
 A researcher drops a public survey table into a chat and asks “How do scores change with follow-up? Show the missing visits and make a figure I can take to lab meeting.”
 
@@ -12,15 +12,20 @@ Solvio shows a dataset card with the columns, types, dimensions and missingness.
 
 ## 1. Ask about a table
 
-**Next vertical slice.** Start with one CSV or TSV and the current summary, group and correlation engines. No new Python runtime is needed to prove the interaction.
+Use public, non-sensitive data only. Choose **Data → Try sample data** or drop one UTF-8 CSV or TSV on the chat. The plus button also opens this workflow for tables. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. [File rules and methods](analysis.md) are the same as in the sidebar.
 
-1. Add a drop target and keyboard file picker to the composer. A table defaults to an **Analyze dataset** card, separate from **Attach text to chat**. Show a local preview and fingerprint. A drop never sends a message or uploads a file. Protect the existing attachment path from accidental conversion or truncation.
-2. Let the user type the question immediately. Before dispatch, show the exact data projection and provider. By default the planner receives the question, opaque column IDs and approved names/types. No rows, filenames, examples, rare labels or raw attachments enter the prompt by default. Allow renaming sensitive headers or choosing the manual browser tool. Treat all metadata as untrusted text.
-3. Request a typed proposal with an operation, column IDs, units, missing-value rule, proposed transforms, chart type and ambiguities. Validate it against the actual local schema and lab capabilities. Reject unknown operations, invented columns, invalid types and unsupported transforms. Clarify consequential choices, including repeated measures and censoring. Avoid a confirmation for cosmetic changes.
-4. Present a concise review in the conversation. Run approved calculations against the original in-memory data. Render actual results from the existing engines. Bind every numeric statement to a computed result field. A model explanation sees only approved aggregate outputs. The chart and table are usable without further model access.
-5. Add an **Artifacts** panel with a mobile sheet equivalent. Each answer links to **Figure**, **Data**, **Methods** and **History**. Offer **Code** when available. Keep browser-only results ephemeral unless explicitly saved. Persist no raw values in ordinary chat text. After reload, ask for the matching file before rebuilding a local artifact.
+1. Choose **Plot Survey score versus Follow-up (months). Treat NA as missing.** or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison or scatter plot with correlation. Unrecognized questions may need manual choices. The browser does no filtering, regression or statistical testing.
+2. Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 visits.
+3. Select **Run analysis**. Explore the scatter plot and its three excluded visits. Inspect the coefficients and source rows. Change the palette or print width without rerunning the calculation. Download the figure as SVG, the summary as CSV or the analysis as JSON.
+4. Ask **Compare by Group**. The browser suggests comparing the previous Y measurement across groups. Check that Survey score and Group are selected and run it. In **Artifacts**, open **History** to restore the first result or branch from it. **Figure** displays the active result and exports, **Data** pages through the original table and **Methods** shows the settings and input fingerprint when available.
+5. Download any results you need before leaving the data chat or reloading. This clears the table and its version history. To [replay a calculation](analysis.md#replay-an-analysis) later, use the original table and that version's Analysis JSON in the sidebar. The JSON does not restore the conversation.
 
-**Acceptance demo.** Drop the built-in survey file and ask for a scatter plot of score versus follow-up with NA treated as missing. Review the two axes, see 13 of 16 complete pairs, inspect three excluded visits, and export the same figure and JSON as the manual tool. Change the palette without recomputing. Revise the method and retain the first result. Test cancellation, malformed proposals, a simulated provider outage and a file with instructions embedded in headers. Capture network requests to check the disclosure preview.
+### What leaves the tab
+
+- Dropping a file, using the default question button, reviewing, calculating and exploring results send no table or question to a model or the Solvio server.
+- **Ask model to plan** shows a separate review with the provider, model, reasoning choice, question and each column's ID, editable label and inferred type. Clear a label to omit the column. Check the question too, since a suggested question can include original column names. **Send for planning** sends the reviewed question and remaining column metadata. Rows, example values, filename, chat history and project context are excluded. Never paste sensitive data into the request.
+- The model can propose one operation, column IDs and a missing-value rule. Both the server and browser check the response. Review the result before running it. A rejected proposal or provider failure leaves local analysis available. Lab policy, usage accounting and [daily limits](search.md#lab-limits) apply. A cancellation cannot recall information already sent to a provider.
+- **Use as a text attachment instead** leaves data chat. Sending the regular chat question then stores and sends the filename and extracted text with the question. The [attachment limits](../README.md) apply.
 
 ## 2. Run reviewed Python
 

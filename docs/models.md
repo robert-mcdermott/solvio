@@ -40,7 +40,7 @@ The selected effort applies to answer synthesis. Planning and citation checks us
 
 ## Usage and cost estimates
 
-Open **Model usage** in a chat to inspect the provider's reported input and output tokens for search planning, the answer and citation review. These details also appear in the Markdown export. Related terms shows its own call on the results screen. Historical turns without usage data have no panel.
+Open **Model usage** in a chat to inspect the provider's reported input and output tokens for search planning, the answer and citation review. These details also appear in the Markdown export. Related terms shows its own call on the results screen. [Data chat](chat-analysis.md#1-ask-about-a-table) shows usage for an optional model plan during review. Browser suggestions and calculations use no model calls. Historical turns without usage data have no panel.
 
 Lab owners can open **Workspaces → Limits → Model usage today**. Each row groups calls by configured route, provider and model since midnight UTC. Reopen the panel to refresh. One accepted question can make several calls. The daily request limit still counts the question once. The panel shows how many calls reported both counts and how many lack an estimate. Partial token totals include only reported values.
 
@@ -66,7 +66,7 @@ The budget starts off. A lab owner can open **Workspaces → Limits → Daily mo
 For example, with a $10 allowance and a $0.50 reserve, two simultaneous calls hold $1. If one finishes with an estimated cost of $0.08, the lab has $9.42 available while the other call runs. A call can cost more than its reserve. **Provider charges can exceed the allowance.** Use provider billing controls for a hard spending limit.
 
 - Solvio checks the remaining balance when accepting a request. A refusal at this step leaves the request count unchanged. A queued question does not reserve funds. It can still stop later if another call uses the remaining balance.
-- Planning, synthesis, citation review and related terms each require a separate reservation. An unaffordable citation check leaves the answer available with a warning. A budget change applies to subsequent calls. It does not stop an inference already in progress.
+- Search planning, synthesis, citation review, model analysis plans and related terms each require a separate reservation. An unaffordable citation check leaves the answer available with a warning. A budget change applies to subsequent calls. It does not stop an inference already in progress.
 - Each known cost replaces its hold, rounded up to the nearest millionth of a dollar. A missing usage report or interrupted call can leave the full reserve held until midnight UTC. A late report for a prior day's hold stays in the usage ledger without drawing on the new allowance.
 - Initial activation includes today's previously recorded estimates. Changing settings, deleting chats or disabling and re-enabling the budget does not clear today's spend or holds. The counters reset at midnight UTC. Reopen the panel to refresh the balance.
 

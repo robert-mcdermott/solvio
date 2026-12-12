@@ -130,7 +130,6 @@ function ScatterFigure({
         <div
           className="scatter-surface"
           style={{
-            minWidth: figure.width === 85 ? 260 : 490,
             maxWidth: figure.width === 85 ? 418 : undefined,
           }}
           tabIndex={0}

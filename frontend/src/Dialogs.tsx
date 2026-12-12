@@ -346,11 +346,10 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         </p>
         <h3>Explore a table</h3>
         <p>
-          Open Analyze data from the sidebar to review a public CSV or TSV and calculate descriptive
-          statistics in this browser. Choose Scatter &amp; correlation to inspect paired
-          measurements and missing rows. Use Replay analysis with an Analysis JSON export and the
-          original table to recalculate and compare results. Attaching a table to a chat sends its
-          text to the model when you submit the question.
+          Drop a public CSV or TSV into chat or choose Data to try the sample table. Ask for a
+          summary, group comparison or scatter plot. Check the columns and missing values before
+          running. Revisit versions in Artifacts. Download Analysis JSON before leaving and use
+          Replay analysis in the sidebar with the original table to recalculate a result.
         </p>
         <h3>Check the evidence</h3>
         <p>
@@ -376,9 +375,11 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       </p>
       <h3>Analyze data</h3>
       <p>
-        The sidebar analysis tool reads public tables in this tab. It sends no data to Solvio or a
-        model. Closing the tool clears its working copy. Downloaded summaries may contain column
-        names and category values.
+        Sidebar analysis and data chat calculate in this tab. Leaving the analysis or reloading
+        clears its working copy. Downloads can contain column names and values. In data chat, Send
+        for planning shares the reviewed question and selected column IDs, labels and types with the
+        model. Attach as text sends and stores the table text and filename when you submit a regular
+        question.
       </p>
       <h3>Public search services</h3>
       <p>

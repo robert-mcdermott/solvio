@@ -453,8 +453,8 @@ function Limits({
         </label>
       </section>
       <small>
-        Each accepted question or related terms request counts once, even if it fails or stops.
-        Leave blank for unlimited use. Zero pauses new requests.
+        Each accepted question, model analysis plan or related terms request counts once, even if it
+        fails or stops. Leave blank for unlimited use. Zero pauses new requests.
       </small>
       <ModelTotals rows={admin.modelUsage} />
       <label>

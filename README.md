@@ -30,9 +30,11 @@ Workers [share capacity across workspaces](docs/architecture.md#workspace-schedu
 
 For a [descriptive summary](docs/analysis.md), open **Analyze data** in the sidebar and choose **Try sample data** or a public CSV or TSV. Review the missing values and column type, run the summary and select a bar to inspect its rows. For numeric measurements, [compare groups](docs/analysis.md#compare-groups) or [explore correlations](docs/analysis.md#scatter-plots-and-correlation) and export a vector box plot or scatter plot. Save **Analysis JSON** and keep the original file to [replay the analysis](docs/analysis.md#replay-an-analysis) and check the results later. This tool keeps the table in your browser and makes no model calls.
 
-The [chat analysis roadmap](docs/chat-analysis.md) describes the planned dataset drop target, generated Python, isolated execution and versioned artifacts.
+To [ask about a table](docs/chat-analysis.md#1-ask-about-a-table), drop a public CSV or TSV onto chat or choose **Data → Try sample data**. Ask for a scatter plot, check the axes and missing values, then select **Run analysis**. Revise the result with a follow-up. **Artifacts** keeps the figure, source rows, method and versions in this tab until you leave the data chat or reload. Download results to keep them.
 
-In chat, the plus button attaches a UTF-8 TXT, Markdown, CSV or TSV file up to 40,000 characters, or a public text-based PDF up to 12 MiB. PDF.js extracts up to 80 pages and approximately 40,000 characters in the browser. Only the extracted text and filename are stored and sent with the question. Image-only PDFs require OCR elsewhere. The model reads text. Solvio does not execute code or perform validated statistics.
+The browser suggests a calculation without sending the file or question. **Ask model to plan** lets you review and send the question and selected column IDs, names and types to the chosen model. Calculations run in the browser. [Reviewed Python in isolated jobs](docs/chat-analysis.md#2-run-reviewed-python) is planned.
+
+In regular chat, the plus button accepts UTF-8 TXT or Markdown up to 40,000 characters, or a public text-based PDF up to 12 MiB. Choosing a CSV or TSV opens the data chat. To send its text with a regular question, choose **Use as a text attachment instead** (40,000 characters maximum). PDF.js extracts up to 80 pages and approximately 40,000 characters in the browser. Only the extracted text and filename are stored and sent with the question. Image-only PDFs require OCR elsewhere. The model reads text. Solvio does not execute code or perform validated statistics.
 
 ### Track work across chats
 

@@ -1,5 +1,5 @@
 export type CallUsage = {
-  stage: 'planning' | 'answer' | 'review' | 'terms'
+  stage: 'planning' | 'answer' | 'review' | 'terms' | 'analysis'
   input: number | null
   output: number | null
   usd: string | null
@@ -22,6 +22,7 @@ const labels = {
   answer: 'Answer',
   review: 'Citation review',
   terms: 'Related terms',
+  analysis: 'Analysis planning',
 }
 
 export function estimatedCost(usdAmount: string | null) {

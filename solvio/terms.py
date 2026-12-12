@@ -64,7 +64,7 @@ def authorize(request, pk, route, level, holds):
         return error("Wait a minute before requesting more terms.", 429)
     if not permits(lab, route, level):
         return error("Model disabled for this lab.", 403)
-    if failure := reserve_request(lab, route, term_holds=holds):
+    if failure := reserve_request(lab, route, holds=holds, stage="terms"):
         return failure
     record(lab, request.user, "Related terms requested", route=route.id, reasoning=level)
     return None

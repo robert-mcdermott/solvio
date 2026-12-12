@@ -453,6 +453,9 @@ dialog:has(.data-analysis) {
   user-select: none;
   overflow: hidden;
 }
+.box-proof .scatter-surface svg {
+  min-width: 0;
+}
 .scatter-surface:focus-visible {
   outline-offset: -3px;
 }

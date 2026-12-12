@@ -40,6 +40,9 @@ import { ModelPicker, SourcePicker, effortName } from './ResearchOptions'
 import { AnswerNote, ContextBar, CreateProject, ProjectPage } from './Projects'
 import type { Project, Selection } from './api'
 import { NotificationBell, Notifications, type Receipt } from './Notifications'
+import { DatasetChat } from './DatasetChat'
+import { sampleTable } from './dataset'
+import { readDocument } from './documents'
 import { DataAnalysis } from './DataAnalysis'
 import { RunCenter } from './RunCenter'
 import { Composer } from './Composer'
@@ -131,6 +134,9 @@ function App() {
   )
   const editable = ws.lab?.role !== 'reader'
   const target = ws.models.find((m) => m.id === route)
+  const [dataset, setDataset] = useState<{ file: File; initial: string; sample: boolean }>()
+  const [choosingData, setChoosingData] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const [file, setFile] = useState<Attachment | null>(null)
   const [thread, setThread] = useState('')
   const [projectHome, setProjectHome] = useState('')
@@ -401,6 +407,9 @@ function App() {
   }
 
   function navigate(id: string, projectId = '') {
+    setDataset(undefined)
+    setChoosingData(false)
+    setDragging(false)
     setJump('')
     setProjectHome(projectId)
     setDraft(undefined)
@@ -517,6 +526,7 @@ function App() {
     }
   }
   function pick(p: (typeof prompts)[number]) {
+    setDataset(undefined)
     close()
     setDraft(undefined)
     setText(p.question)
@@ -652,6 +662,35 @@ function App() {
     setDraft(value)
     focus()
   }
+  function startData(source?: File, sample = false) {
+    setDragging(false)
+    if (dataset || busy || pending || file)
+      return report('Finish the current request or remove the active file before opening a table.')
+    if (!source) {
+      setChoosingData(true)
+      return
+    }
+    if (!/\.(csv|tsv)$/i.test(source.name))
+      return report('Choose a CSV or TSV file to analyze. Use the plus button for documents.')
+    setChoosingData(false)
+    setError('')
+    setDataset({ file: source, initial: text, sample })
+    setText('')
+  }
+  async function useText(question: string) {
+    if (!dataset) return
+    const serial = generation.current
+    try {
+      const value = await readDocument(dataset.file)
+      if (serial !== generation.current) return
+      setFile(value)
+      setText(question)
+      setDataset(undefined)
+      focus()
+    } catch (e) {
+      report(e)
+    }
+  }
   const composer = (
     <>
       {project && (
@@ -665,6 +704,7 @@ function App() {
         />
       )}
       <Composer
+        startData={startData}
         privateMode={selection ? 'No public search' : undefined}
         {...{ input, text, setText, mode, setMode, file, setFile, busy, send, report }}
         reviewSearch={reviewSearch}
@@ -813,7 +853,29 @@ function App() {
           <ChevronsUpDown size={16} />
         </button>
       </aside>
-      <main>
+      <main
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = dataset || busy || pending || file ? 'none' : 'copy'
+          setDragging(!dataset && !busy && !pending && !file)
+        }}
+        onDragLeave={(e) => {
+          if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))
+            setDragging(false)
+        }}
+        onDrop={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          setDragging(false)
+          if (e.dataTransfer.files.length !== 1)
+            return report('Drop one CSV or TSV file at a time.')
+          startData(e.dataTransfer.files[0])
+        }}
+      >
+        {dragging && (
+          <div className="dataset-drop">Drop a public CSV or TSV to analyze in this tab</div>
+        )}
         <header className="toolbar">
           <button className="icon mobile" title="Open navigation" onClick={() => setMobile(true)}>
             <Menu />
@@ -849,7 +911,7 @@ function App() {
             <ChevronDown size={15} />
           </button>
           <div className="spacer" />
-          {current && (
+          {current && !dataset && (
             <button
               title="Export chat"
               className="icon"
@@ -868,7 +930,19 @@ function App() {
             <CircleHelp />
           </button>
         </header>
-        {home && project ? (
+        {dataset ? (
+          <DatasetChat
+            {...dataset}
+            model={target}
+            reasoning={reasoning}
+            exit={() => {
+              setText(dataset.initial)
+              setDataset(undefined)
+              focus()
+            }}
+            attachText={dataset.sample ? undefined : useText}
+          />
+        ) : home && project ? (
           <ProjectPage
             searchRoute={target ? { project: project.id, model: target, reasoning } : undefined}
             key={project.id}
@@ -971,6 +1045,37 @@ function App() {
           only. Verify findings and exclude sensitive data.
         </footer>
       </main>
+      {choosingData && (
+        <Modal title="Analyze a table in chat" close={() => setChoosingData(false)}>
+          <div className="data-analysis">
+            <p>
+              Drop one public CSV or TSV onto the chat, or choose a file. Your table stays in this
+              tab. Model planning is optional.
+            </p>
+            <div className="analysis-picker">
+              <ChartNoAxesColumn size={34} />
+              <label className="primary">
+                Choose file
+                <input
+                  type="file"
+                  accept=".csv,.tsv"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) startData(f)
+                  }}
+                />
+              </label>
+              <small>UTF-8 with a header · Up to 1 MiB and 10,000 rows</small>
+            </div>
+            <button
+              className="sample-data"
+              onClick={() => startData(new File([sampleTable], 'synthetic-visits.csv'), true)}
+            >
+              Try sample data<small>16 synthetic visits</small>
+            </button>
+          </div>
+        </Modal>
+      )}
       {note && (
         <AnswerNote
           id={note.project}

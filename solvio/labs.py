@@ -26,7 +26,7 @@ def usage(lab):
     return lab.usage_count if lab.usage_day == timezone.now().date() else 0
 
 
-def reserve_request(lab, route, *, term_holds=None):
+def reserve_request(lab, route, *, holds=None, stage=None):
     """Caller holds the lab row lock until the request and event commit."""
     if not lab:
         return None
@@ -35,9 +35,9 @@ def reserve_request(lab, route, *, term_holds=None):
     if lab.daily_limit is not None and used >= lab.daily_limit:
         return error("The lab has reached its daily request limit. It resets at midnight UTC.", 429)
     try:
-        ticket = admit(lab.pk, route, reserve=term_holds is not None)
-        if term_holds is not None:
-            term_holds["terms"] = ticket
+        ticket = admit(lab.pk, route, reserve=holds is not None)
+        if holds is not None:
+            holds[stage] = ticket
     except BudgetDenied as exc:
         return error(str(exc), 429)
     lab.usage_day, lab.usage_count = today, used + 1

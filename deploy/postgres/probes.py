@@ -296,6 +296,7 @@ def upgrade():
     connect("solvio_migrator")
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/investigations.sql").read_text())
+        cursor.execute(Path("deploy/postgres/analysis.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -491,7 +492,7 @@ def main():
         bind_workspace(people["reader"], lab)
         assert not LabUsage.objects.exists()
         denied(lambda: record_calls(lab, route, [probe], claimed.pk))
-        record_calls(lab, route, [Meter(route, "terms").entry])
+        record_calls(lab, route, [Meter(route, "terms").entry, Meter(route, "analysis").entry])
     with transaction.atomic():
         bind_workspace(people["owner"], second_lab)
         assert not LabUsage.objects.exists()
@@ -499,7 +500,7 @@ def main():
     assert balance["spentUsd"] == "0.000224" and balance["heldUsd"] == "0"
     print("Budget reservation settled within the lease and rejected cross-lab and policy writes")
     summary = owner.get("/api/lab").json()["modelUsage"][0]
-    assert summary["input"] == 152 and summary["calls"] == 2 and summary["measured"] == 1
+    assert summary["input"] == 152 and summary["calls"] == 3 and summary["measured"] == 1
     print("Lab usage is owner-only, scoped to the leased run and independent of chat access")
     check_runs(reader, owner, lab, project, run, settings, people)
     settings(action="remove", username="reader")

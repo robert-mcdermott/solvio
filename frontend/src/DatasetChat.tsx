@@ -1,0 +1,751 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowRight,
+  ArrowUp,
+  ChartNoAxesCombined,
+  ChevronLeft,
+  FileSpreadsheet,
+  Layers,
+  MonitorCheck,
+  Settings2,
+  Sparkles,
+  X,
+} from 'lucide-react'
+import { request, type ResearchModel } from './api'
+import { callLabel, type CallUsage } from './usage'
+import { Modal } from './Dialogs'
+import type { ReactNode } from 'react'
+import type { FigureSettings, Result } from './replay'
+import { AnalysisResults, defaultFigure } from './AnalysisResults'
+import { readDataset, type Dataset } from './dataset'
+import { profile } from './descriptive'
+import {
+  calculate,
+  checkPlan,
+  columnKind,
+  coverage,
+  index,
+  localPlan,
+  modelPlan,
+  operations,
+  paired,
+  projection,
+  schema,
+  type Field,
+  type Plan,
+  type Revision,
+} from './dataPlans'
+import './dataset-chat.css'
+
+type Props = {
+  file: File
+  initial: string
+  model?: ResearchModel
+  reasoning: string
+  exit: () => void
+  attachText?: (question: string) => void
+}
+
+export function DatasetChat(props: Props) {
+  const [table, setTable] = useState<Dataset>()
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let live = true
+    readDataset(props.file)
+      .then((data) => {
+        if (live) setTable(data)
+      })
+      .catch((e) => {
+        if (live) setError(e.message)
+      })
+    return () => {
+      live = false
+    }
+  }, [props.file])
+  if (!table)
+    return (
+      <div className="line-length dataset-loading">
+        <p role={error ? 'alert' : 'status'}>{error || 'Reading table in this browser…'}</p>
+        <button className="link" onClick={props.exit}>
+          Back to chat
+        </button>
+        {error && props.attachText && (
+          <button className="subtle" onClick={() => props.attachText?.(props.initial)}>
+            Attach as text to send with a question
+          </button>
+        )}
+      </div>
+    )
+  return <Conversation {...props} table={table} />
+}
+
+function promptExamples(fields: Field[]) {
+  const numbers = fields.filter(
+    (f) => f.kind === 'number' && !/^(id|visit|row|index)$/i.test(f.label),
+  )
+  const group = fields.find((f) => f.kind === 'label')
+  const a = numbers[0],
+    b = numbers[1]
+  const examples = []
+  if (a && b) examples.push('Plot ' + b.label + ' versus ' + a.label + '. Treat NA as missing.')
+  if (a && group)
+    examples.push('Compare ' + (b || a).label + ' by ' + group.label + '. Treat NA as missing.')
+  if (a) examples.push('Summarize ' + a.label + '. Treat NA as missing.')
+  if (group) examples.push('Count categories in ' + group.label)
+  return examples.slice(0, 3)
+}
+
+type Version = Revision & { figure: FigureSettings; coverage: string }
+
+function Conversation({
+  table,
+  initial,
+  exit,
+  attachText,
+  model,
+  reasoning,
+}: Props & { table: Dataset }) {
+  const fields = useMemo(() => schema(table), [table])
+  const [question, setQuestion] = useState(initial)
+  const [versions, setVersions] = useState<Version[]>([])
+  const [current, setCurrent] = useState<number | null>(null)
+  const [draft, setDraft] = useState<Revision>()
+  const [notice, setNotice] = useState('')
+  const [panel, setPanel] = useState<'model' | 'artifacts' | 'data'>()
+  const [error, setError] = useState('')
+  const input = useRef<HTMLTextAreaElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
+  const revision = current === null ? undefined : versions[current]
+  const [result, setResult] = useState<Result>()
+  const missing = draft?.plan.missing ?? revision?.plan.missing ?? 'blank'
+  const columns = useMemo(() => profile(table, missing), [table, missing])
+  const problem = draft ? checkPlan(table, draft.plan, columns) : ''
+  useEffect(() => {
+    scroll.current?.scrollTo(0, 0)
+    if (!draft && !revision) input.current?.focus()
+  }, [draft?.question, current])
+  function review(text: string, plan: Plan, source: string, message = '') {
+    setDraft({ question: text, plan, source, parent: current })
+    setError('')
+    setNotice(message)
+    setPanel(undefined)
+    setQuestion('')
+  }
+  function propose() {
+    const text = question.trim()
+    if (!text) return
+    const { plan, notice } = localPlan(text, fields, revision?.plan)
+    review(text, plan, 'Browser suggestion', notice)
+  }
+  function change(patch: Partial<Plan>) {
+    if (!draft) return
+    setNotice('')
+    setError('')
+    setDraft({ ...draft, plan: { ...draft.plan, ...patch } })
+  }
+  function run() {
+    if (!draft || problem) return
+    try {
+      setResult(calculate(table, draft.plan))
+      setVersions([
+        ...versions,
+        {
+          ...draft,
+          coverage: coverage(table, draft.plan),
+          figure: revision?.figure ?? defaultFigure(),
+        },
+      ])
+      setCurrent(versions.length)
+      setDraft(undefined)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  function openVersion(i: number) {
+    if (i !== current) setResult(calculate(table, versions[i].plan))
+    setCurrent(i)
+    setDraft(undefined)
+    setPanel(undefined)
+    scroll.current?.scrollTo(0, 0)
+  }
+  const view = result && revision && current !== null && (
+    <AnalysisResults
+      key={current}
+      table={table}
+      analysis={result}
+      controls={{
+        figure: revision.figure,
+        onFigure: (figure) =>
+          setVersions((all) => all.map((v, i) => (i === current ? { ...v, figure } : v))),
+      }}
+      back={() => review(revision.question, revision.plan, 'Revising v' + (current + 1))}
+    />
+  )
+  const plan = draft?.plan
+  const pair = plan && paired(plan.operation)
+  const questionShown = draft?.question ?? revision?.question
+  const intro = !draft && !revision
+  return (
+    <div className="dataset-chat">
+      <div className="dataset-bar">
+        <button className="link" onClick={exit}>
+          <ChevronLeft size={16} />
+          Back to chat
+        </button>
+        <span>
+          <MonitorCheck size={16} /> This tab only
+        </span>
+        <button className="subtle" disabled={!!draft} onClick={() => setPanel('artifacts')}>
+          <Layers size={16} />
+          Artifacts{versions.length ? ' · ' + versions.length : ''}
+        </button>
+      </div>
+      <div className="transcript" ref={scroll}>
+        <div className="line-length dataset-body">
+          <div className="dataset-badge">
+            <span>
+              <FileSpreadsheet size={22} />
+            </span>
+            <div>
+              <strong>{table.name}</strong>
+              <small>
+                {table.rows.length.toLocaleString()} rows · {fields.length} columns ·{' '}
+                {table.delimiter === ',' ? 'CSV' : 'TSV'}
+              </small>
+            </div>
+            <button className="link" onClick={() => setPanel('data')}>
+              View data
+            </button>
+          </div>
+          {intro && (
+            <>
+              <h2>What would you like to explore?</h2>
+              <p>
+                Ask for a summary, group comparison or scatter plot. You’ll review the columns and
+                missing values before anything runs.
+              </p>
+              <div className="dataset-columns">
+                {fields.slice(0, 8).map((f) => (
+                  <span key={f.id}>{f.label}</span>
+                ))}
+                {fields.length > 8 && <span>+{fields.length - 8} more</span>}
+              </div>
+              <div className="dataset-examples">
+                {promptExamples(fields).map((q, i) => (
+                  <button
+                    key={i}
+                    onClick={() => {
+                      setQuestion(q)
+                      input.current?.focus()
+                    }}
+                  >
+                    <ChartNoAxesCombined size={17} />
+                    <span>{q}</span>
+                    <ArrowUp size={16} />
+                  </button>
+                ))}
+              </div>
+              <small>
+                The table and artifacts are cleared when you leave this data chat or reload.
+                Download results to keep them. Use public, non-sensitive data only.
+              </small>
+              {attachText && (
+                <details>
+                  <summary>Use as a text attachment instead</summary>
+                  <p>
+                    This sends the table text and filename to the model when you submit a regular
+                    chat. The text is stored with the question.
+                  </p>
+                  <button className="subtle" onClick={() => attachText(question)}>
+                    Attach as text
+                  </button>
+                </details>
+              )}
+            </>
+          )}
+          {questionShown && <div className="question">{questionShown}</div>}
+          {draft && plan && (
+            <section className="plan-card data-analysis">
+              <div className="row">
+                <h3>Review analysis</h3>
+                <Settings2 size={18} />
+              </div>
+              <small>{draft.source} · Calculation in this browser</small>
+              {notice && <p role="status">{notice}</p>}
+              <div className="analysis-options">
+                <label>
+                  Analysis
+                  <select
+                    value={plan.operation}
+                    onChange={(e) =>
+                      change({ operation: e.target.value as Plan['operation'], y: null, yUnit: '' })
+                    }
+                  >
+                    {Object.entries(operations).map(([key, value]) => (
+                      <option key={key} value={key}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Missing values
+                  <select
+                    value={plan.missing}
+                    onChange={(e) => change({ missing: e.target.value as Plan['missing'] })}
+                  >
+                    <option value="blank">Blanks only</option>
+                    <option value="common">Blanks, NA, N/A and NULL</option>
+                  </select>
+                </label>
+              </div>
+              <div className="analysis-options">
+                <label>
+                  {plan.operation === 'scatter' ? 'X axis' : 'Column'}
+                  <select value={plan.x} onChange={(e) => change({ x: e.target.value, unit: '' })}>
+                    <option value="">Choose a column</option>
+                    {fields.map((f) => (
+                      <option value={f.id} key={f.id}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {pair && (
+                  <label>
+                    {plan.operation === 'scatter' ? 'Y axis' : 'Group by'}
+                    <select
+                      value={plan.y ?? ''}
+                      onChange={(e) => change({ y: e.target.value || null, yUnit: '' })}
+                    >
+                      <option value="">Choose a column</option>
+                      {fields.map((f) => (
+                        <option value={f.id} key={f.id}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+              {plan.operation !== 'counts' && (
+                <div className="analysis-options">
+                  <label>
+                    {plan.operation === 'scatter' ? 'X unit' : 'Unit'} (optional)
+                    <input
+                      maxLength={40}
+                      value={plan.unit}
+                      onChange={(e) => change({ unit: e.target.value })}
+                    />
+                  </label>
+                  {plan.operation === 'scatter' && (
+                    <label>
+                      Y unit (optional)
+                      <input
+                        maxLength={40}
+                        value={plan.yUnit}
+                        onChange={(e) => change({ yUnit: e.target.value })}
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
+              {problem || error ? (
+                <p role="alert" className="notice">
+                  {problem || error}
+                </p>
+              ) : (
+                <p>
+                  <strong>{coverage(table, plan)}</strong>. Each row counts once. Check for repeated
+                  visits, coded identifiers and mixed units.
+                </p>
+              )}
+              <div className="analysis-actions">
+                <button
+                  className="link"
+                  onClick={() => {
+                    setQuestion(draft.question)
+                    setDraft(undefined)
+                  }}
+                >
+                  Edit question
+                </button>
+                <button className="primary" disabled={!!problem} onClick={run}>
+                  Run analysis
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            </section>
+          )}
+          {!draft && result && revision && current !== null && (
+            <>
+              <div className="artifact-caption">
+                <Layers size={16} />
+                Version {current + 1} · {operations[revision.plan.operation]}
+                {revision.parent !== null ? ' · from v' + (revision.parent + 1) : ''}
+              </div>
+              <div className="data-analysis inline-analysis">{view}</div>
+            </>
+          )}
+        </div>
+      </div>
+      {!draft && (
+        <div className="dock line-length">
+          <form
+            className="composer"
+            onSubmit={(e) => {
+              e.preventDefault()
+              propose()
+            }}
+          >
+            <textarea
+              aria-label="Ask about this table"
+              value={question}
+              ref={input}
+              rows={2}
+              maxLength={2000}
+              placeholder={
+                revision ? 'Ask a follow-up about this table…' : 'Describe the analysis you need…'
+              }
+              onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  propose()
+                }
+              }}
+            />
+            <div className="compose-actions">
+              <span className="dataset-local">
+                <MonitorCheck size={16} />
+                In browser
+              </span>
+              {model && (
+                <button
+                  className="source-button"
+                  type="button"
+                  disabled={!question.trim()}
+                  onClick={() => setPanel('model')}
+                >
+                  <Sparkles size={16} />
+                  Ask model to plan
+                </button>
+              )}
+              <button
+                type="submit"
+                className="send"
+                disabled={!question.trim()}
+                title="Review analysis"
+              >
+                <ArrowUp size={20} />
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {(panel === 'artifacts' || panel === 'data') && (
+        <Artifacts
+          view={view}
+          columns={columns}
+          missing={missing}
+          dataOnly={!!draft}
+          startData={panel === 'data'}
+          table={table}
+          versions={versions}
+          current={current}
+          open={openVersion}
+          close={() => setPanel(undefined)}
+        />
+      )}
+      {panel === 'model' && model && (
+        <ModelReview
+          fields={fields}
+          question={question.trim()}
+          model={model}
+          reasoning={reasoning}
+          close={() => setPanel(undefined)}
+          accept={review}
+        />
+      )}
+    </div>
+  )
+}
+
+function Artifacts({
+  table,
+  view,
+  columns,
+  missing,
+  dataOnly,
+  startData,
+  versions,
+  current,
+  open,
+  close,
+}: {
+  table: Dataset
+  view: ReactNode
+  columns: ReturnType<typeof profile>
+  missing: Plan['missing']
+  dataOnly: boolean
+  startData: boolean
+  versions: Version[]
+  current: number | null
+  open: (i: number) => void
+  close: () => void
+}) {
+  const [tab, setTab] = useState(startData || current === null ? 'Data' : 'History')
+  const [page, setPage] = useState(0)
+  const item = current === null ? undefined : versions[current]
+  return (
+    <Modal title="Artifacts" close={close}>
+      <div className="artifact-drawer">
+        <strong>{table.name}</strong>
+        <p>Only in this tab. Save each result from its version before leaving.</p>
+        {!dataOnly && (
+          <div className="analysis-mode">
+            {['History', 'Figure', 'Data', 'Methods'].map((label) => (
+              <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {tab === 'Figure' &&
+          (view ? (
+            <div className="data-analysis">{view}</div>
+          ) : (
+            <p>Run an analysis to see its figure.</p>
+          ))}
+        {tab === 'History' &&
+          (!versions.length ? (
+            <p>Your first analysis will appear here.</p>
+          ) : (
+            versions
+              .map((v, i) => (
+                <button
+                  key={i}
+                  className="artifact-entry"
+                  aria-pressed={current === i}
+                  onClick={() => open(i)}
+                >
+                  <strong>
+                    v{i + 1} · {operations[v.plan.operation]}
+                  </strong>
+                  <span>{v.question}</span>
+                  <small>
+                    {v.coverage}
+                    {v.parent !== null ? ' · from v' + (v.parent + 1) : ''}
+                  </small>
+                </button>
+              ))
+              .reverse()
+          ))}
+        {tab === 'Data' && (
+          <>
+            <div className="row">
+              <p>
+                Rows {page * 10 + 1}–{Math.min((page + 1) * 10, table.rows.length)} of{' '}
+                {table.rows.length}
+              </p>
+              <div>
+                <button
+                  className="icon"
+                  title="Previous rows"
+                  disabled={!page}
+                  onClick={() => setPage(page - 1)}
+                >
+                  <ChevronLeft />
+                </button>
+                <button
+                  className="icon"
+                  title="Next rows"
+                  disabled={(page + 1) * 10 >= table.rows.length}
+                  onClick={() => setPage(page + 1)}
+                >
+                  <ArrowRight />
+                </button>
+              </div>
+            </div>
+            <small>
+              Column types are inferred. Missing values include{' '}
+              {missing === 'blank' ? 'only blanks' : 'blanks, NA, N/A and NULL'}.
+            </small>
+            <div className="table-wrap" tabIndex={0}>
+              <table aria-label="Dataset preview">
+                <thead>
+                  <tr>
+                    <th>Row</th>
+                    {columns.map((col) => (
+                      <th key={col.name}>
+                        {col.name}
+                        <small>
+                          {columnKind(col)} · {col.missing} missing
+                        </small>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {table.rows.slice(page * 10, page * 10 + 10).map((r, i) => (
+                    <tr key={i}>
+                      <th scope="row">{page * 10 + i + 1}</th>
+                      {r.map((cell, j) => (
+                        <td key={j}>{cell || <i>Blank</i>}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        {tab === 'Methods' && (
+          <>
+            {item ? (
+              <>
+                <h3>
+                  v{current! + 1} · {operations[item.plan.operation]}
+                </h3>
+                <p>{item.source}</p>
+                <p>
+                  {table.columns[index(item.plan.x)]}
+                  {item.plan.unit && ' (' + item.plan.unit + ')'}
+                  {item.plan.y && ' · ' + table.columns[index(item.plan.y)]}
+                  {item.plan.yUnit && ' (' + item.plan.yUnit + ')'}
+                </p>
+                <p>
+                  {item.coverage}. Missing values include{' '}
+                  {item.plan.missing === 'blank' ? 'only blanks' : 'blanks, NA, N/A and NULL'}. No
+                  imputation.
+                </p>
+                <button className="subtle" onClick={close}>
+                  View result and downloads
+                </button>
+              </>
+            ) : (
+              <p>Run an analysis to see its method.</p>
+            )}
+            <p>Input SHA-256</p>
+            <code>{table.sha256 ?? 'Unavailable'}</code>
+          </>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+function ModelReview({
+  question,
+  fields,
+  model,
+  reasoning,
+  close,
+  accept,
+}: {
+  question: string
+  fields: Field[]
+  model: ResearchModel
+  reasoning: string
+  close: () => void
+  accept: (q: string, plan: Plan, source: string, message?: string) => void
+}) {
+  const [text, setText] = useState(question)
+  const [columns, setColumns] = useState(fields)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const abort = useRef<AbortController | null>(null)
+  useEffect(() => () => abort.current?.abort(), [])
+  const selected = columns.filter((f) => f.label.trim())
+  async function submit() {
+    if (!text.trim() || !selected.length || busy) return
+    const controller = new AbortController()
+    abort.current = controller
+    setBusy(true)
+    setError('')
+    try {
+      const body = projection(text.trim(), selected, model, reasoning)
+      const response = await request('analysis/plan', 'POST', body, controller.signal)
+      const result: { plan: unknown; usage: CallUsage[] } = await response.json()
+      if (!controller.signal.aborted)
+        accept(
+          text.trim(),
+          modelPlan(result.plan, selected),
+          model.model + ' proposal',
+          result.usage.map(callLabel).join(' · '),
+        )
+    } catch (e) {
+      if (!controller.signal.aborted) setError((e as Error).message)
+    } finally {
+      if (!controller.signal.aborted) setBusy(false)
+    }
+  }
+  return (
+    <Modal title="Review model request" close={close}>
+      <div className="data-analysis model-disclosure">
+        <p>
+          <strong>
+            {model.provider} · {model.model}
+          </strong>{' '}
+          · {reasoning} reasoning
+        </p>
+        <p>
+          Only the question below and listed column IDs, labels and types go to the model. No rows,
+          filename or chat history. This uses one model request. Check for sensitive text.
+        </p>
+        <label>
+          Question
+          <textarea
+            disabled={busy}
+            rows={3}
+            maxLength={2000}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </label>
+        {text.length > 2000 && (
+          <p role="alert">Shorten the question to 2,000 characters for model planning.</p>
+        )}
+        <p>
+          Rename a label or clear it to omit that column. Check the question for the original names
+          too.
+        </p>
+        <div className="field-projection">
+          {columns.map((f, i) => (
+            <label key={f.id}>
+              {f.id}
+              <input
+                disabled={busy}
+                aria-label={'Label for ' + f.id}
+                maxLength={120}
+                value={f.label}
+                onChange={(e) =>
+                  setColumns(columns.map((c, j) => (j === i ? { ...c, label: e.target.value } : c)))
+                }
+              />
+              <small>{f.label.trim() ? f.kind : 'omitted'}</small>
+            </label>
+          ))}
+        </div>
+        {error && (
+          <p className="notice" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="analysis-actions">
+          <button className="link" onClick={close}>
+            <X size={15} />
+            {busy ? 'Cancel' : 'Keep in browser'}
+          </button>
+          <button
+            className="primary"
+            disabled={!text.trim() || text.length > 2000 || !selected.length || busy}
+            onClick={submit}
+          >
+            {busy ? 'Planning…' : 'Send for planning'}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}

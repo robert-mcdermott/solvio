@@ -9,7 +9,7 @@ POLICIES = {
     "solvio_paper": {"paper_read", "paper_add", "paper_remove"},
     "solvio_bookmark": {"bookmark_private"},
     "solvio_labbudget": {"budget_workspace", "budget_job"},
-    "solvio_labusage": {"usage_owner", "usage_terms", "usage_job"},
+    "solvio_labusage": {"usage_owner", "usage_terms", "usage_analysis", "usage_job"},
     "solvio_labevent": {"event_owner", "event_record"},
     "solvio_conversation": {"conversation_private", "conversation_internal", "conversation_job"},
     "solvio_turn": {
