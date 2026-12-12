@@ -14,13 +14,16 @@ from django.db import DatabaseError, connection, transaction
 from django.test import Client
 
 from solvio import worker
+from solvio.accounting import record_calls
 from solvio.catalog import routes
 from solvio.db_scope import bind_workspace
+from solvio.meter import Meter
 from solvio.models import (
     Bookmark,
     Conversation,
     Lab,
     LabEvent,
+    LabUsage,
     Membership,
     OIDCIdentity,
     Paper,
@@ -230,6 +233,11 @@ def upgrade():
     connect("solvio_migrator")
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/search.sql").read_text())
+    login("solvio_web")
+    rejected_login("web")
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        cursor.execute(Path("deploy/postgres/usage.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -380,7 +388,15 @@ def main():
     assert claimed and str(claimed.pk) == run["id"]
     assert async_to_sync(worker.job_services)(claimed, routes()["default"], None) is not None
 
+    route = routes()["default"]
+    probe = Meter(route, "planning").entry
+    with worker.job_scope(claimed):
+        denied(lambda: LabUsage.objects.exists())
+        denied(lambda: record_calls(second_lab, route, [probe], claimed.pk))
+        denied(lambda: record_calls(lab, route, [probe], uuid4()))
+
     async def simulated_run(turn, history, route):
+        Meter(route, "answer").report(152, 36)
         turn.status = "complete"
         turn.answer = "Synthetic output"
         yield turn
@@ -393,6 +409,17 @@ def main():
         "Worker role passed job claim and authorization without access to passwords or original libraries"
     )
     connect("solvio_web")
+    with transaction.atomic():
+        bind_workspace(people["reader"], lab)
+        assert not LabUsage.objects.exists()
+        denied(lambda: record_calls(lab, route, [probe], claimed.pk))
+        record_calls(lab, route, [Meter(route, "terms").entry])
+    with transaction.atomic():
+        bind_workspace(people["owner"], second_lab)
+        assert not LabUsage.objects.exists()
+    summary = owner.get("/api/lab").json()["modelUsage"][0]
+    assert summary["input"] == 152 and summary["calls"] == 2 and summary["measured"] == 1
+    print("Lab usage is owner-only, scoped to the leased run and independent of chat access")
     check_runs(reader, owner, lab, project, run, settings, people)
     settings(action="remove", username="reader")
     with transaction.atomic():

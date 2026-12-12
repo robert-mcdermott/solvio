@@ -8,6 +8,7 @@ POLICIES = {
     "solvio_project": {"project_read", "project_create", "project_edit", "project_delete"},
     "solvio_paper": {"paper_read", "paper_add", "paper_remove"},
     "solvio_bookmark": {"bookmark_private"},
+    "solvio_labusage": {"usage_owner", "usage_terms", "usage_job"},
     "solvio_labevent": {"event_owner", "event_record"},
     "solvio_conversation": {"conversation_private", "conversation_internal", "conversation_job"},
     "solvio_turn": {
@@ -56,7 +57,7 @@ class Command(BaseCommand):
                         array_agg(p.polname),
                         bool_and(p.polroles = ARRAY[CASE
                             WHEN p.polname IN ('conversation_internal','turn_internal') THEN c.relowner
-                            WHEN p.polname IN ('conversation_job','turn_job_read','turn_job_write') THEN 'solvio_worker'::regrole::oid
+                            WHEN p.polname IN ('conversation_job','turn_job_read','turn_job_write','usage_job') THEN 'solvio_worker'::regrole::oid
                             ELSE 'solvio_web'::regrole::oid END])
                     FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
                     WHERE c.relnamespace = 'public'::regnamespace AND c.relname = %s
@@ -83,6 +84,14 @@ class Command(BaseCommand):
             """)
             if cursor.fetchone() != (False, False, service == "worker", service == "worker", False):
                 raise CommandError("Unexpected queue privileges.")
+            cursor.execute("""
+                SELECT has_column_privilege('solvio_turn','usage','UPDATE'),
+                       has_table_privilege('solvio_labusage','INSERT'),
+                       has_any_column_privilege('solvio_labusage','UPDATE'),
+                       has_table_privilege('solvio_labusage','DELETE')
+            """)
+            if cursor.fetchone() != (service == "worker", True, False, False):
+                raise CommandError("Unexpected usage accounting privileges.")
             cursor.execute("""
                 SELECT count(*) FROM pg_trigger t
                 JOIN pg_class c ON c.oid=t.tgrelid

@@ -17,6 +17,7 @@ import {
 import type { Source, Turn } from './api'
 import { providerNames, effortName } from './ResearchOptions'
 import { Mark } from './Art'
+import { callLabel } from './usage'
 import { searchLabel } from './api'
 import { modes } from './prompts'
 
@@ -147,6 +148,21 @@ export function Exchange({
               {!!s.duplicates && ' · ' + s.duplicates + ' duplicate(s) removed'}
             </p>
           ))}
+        </details>
+      )}
+      {!!turn.usage?.length && (
+        <details className="trace">
+          <summary>
+            <ChevronDown size={15} /> Model usage · {turn.usage.length}{' '}
+            {turn.usage.length === 1 ? 'call' : 'calls'}
+          </summary>
+          {turn.usage.map((call) => (
+            <p key={call.stage}>{callLabel(call)}</p>
+          ))}
+          <p>
+            Token counts come from the provider. Estimates use configured USD rates. Interrupted
+            calls may be missing.
+          </p>
         </details>
       )}
       {turn.notice && <p className="notice">{turn.notice}</p>}

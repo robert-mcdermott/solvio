@@ -6,7 +6,7 @@ import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
-from .catalog import ENDPOINTS, load_routes
+from .catalog import ENDPOINTS, load_routes, rates_for
 from .entra_config import load_entra
 from .oidc_config import load_providers
 from .search_policy import load_search
@@ -86,6 +86,17 @@ if PROVIDER not in {"ollama", "openai", "anthropic", "bedrock"} or not MODEL:
 BASE_URL = os.getenv("SOLVIO_BASE_URL", ENDPOINTS[PROVIDER]).rstrip("/")
 API_KEY = os.getenv("SOLVIO_API_KEY", "")
 AWS_REGION = os.getenv("AWS_REGION", os.getenv("AWS_DEFAULT_REGION", "us-west-2"))
+
+INPUT_USD_PER_MILLION = os.getenv("SOLVIO_INPUT_USD_PER_MILLION")
+OUTPUT_USD_PER_MILLION = os.getenv("SOLVIO_OUTPUT_USD_PER_MILLION")
+rates_for(INPUT_USD_PER_MILLION, OUTPUT_USD_PER_MILLION)
+STREAM_USAGE = None
+if "SOLVIO_STREAM_USAGE" in os.environ:
+    if PROVIDER != "openai":
+        raise ImproperlyConfigured("SOLVIO_STREAM_USAGE applies only to OpenAI protocol routes.")
+    if os.environ["SOLVIO_STREAM_USAGE"] not in {"0", "1"}:
+        raise ImproperlyConfigured("Set SOLVIO_STREAM_USAGE to 0 or 1.")
+    STREAM_USAGE = os.environ["SOLVIO_STREAM_USAGE"] == "1"
 
 CLOUD_ONLY = os.getenv("SOLVIO_CLOUD_ONLY", "0") == "1"
 EXTRA_MODELS = load_routes(os.getenv("SOLVIO_MODELS_FILE"), AWS_REGION)

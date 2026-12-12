@@ -12,9 +12,11 @@ from django.db import DatabaseError, close_old_connections, connection, transact
 from django.utils import timezone
 
 from .access import role_for, visible_threads
+from .accounting import record_calls
 from .agent import run
 from .catalog import routes
 from .labs import permits
+from .meter import collect_calls
 from .models import Conversation, Turn
 from .outbound import run_access
 from .search_policy import enabled_services, permitted_search, signature
@@ -111,9 +113,19 @@ def job_services(turn, route, expected):
 
 
 @sync_to_async
-def update_job(turn, **fields):
+def update_job(turn, *, pending=None, **fields):
     with job_scope(turn):
-        return Turn.objects.filter(pk=turn.pk, status="running").update(**fields)
+        active = Turn.objects.filter(pk=turn.pk, status="running")
+        if not pending:
+            return active.update(**fields)
+        # Terminal writes release the PostgreSQL lease. Record usage in the
+        # same transaction while this worker still owns the active run.
+        with transaction.atomic():
+            if not active.select_for_update().only("id").first():
+                return 0
+            lab_id = Conversation.objects.values_list("lab_id", flat=True).get(pk=turn.thread_id)
+            record_calls(lab_id, routes()[turn.route], pending, turn.pk)
+            return active.update(**fields)
 
 
 @sync_to_async
@@ -171,7 +183,7 @@ async def execute(turn):
         except SearchChanged:
             return False
 
-    with run_access(services, recheck):
+    with run_access(services, recheck), collect_calls(turn.usage):
         await stream_job(turn, route)
 
 
@@ -190,6 +202,7 @@ async def stream_job(turn, route):
             history.append(item)
     last_write = 0
     last_stage = None
+    saved = len(turn.usage)
     async with aclosing(run(turn, history, route)) as steps:
         async for snapshot in steps:
             now = monotonic()
@@ -205,15 +218,19 @@ async def stream_job(turn, route):
                 answer=snapshot.answer,
                 notice=snapshot.notice,
             )
+            pending = []
             if last_stage != snapshot.stage or snapshot.status != "running":
+                pending = turn.usage[saved:]
                 update.update(
                     searches=snapshot.searches,
                     sources=snapshot.sources,
                     plan=snapshot.plan,
                     review=snapshot.review,
+                    usage=turn.usage,
                 )
-            if not await update_job(turn, **update):
+            if not await update_job(turn, pending=pending, **update):
                 return
+            saved += len(pending)
             last_write, last_stage = now, snapshot.stage
 
 

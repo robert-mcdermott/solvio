@@ -38,6 +38,27 @@ Retain the default route in `.env`. Copy [models.example.toml](../models.example
 
 The selected effort applies to answer synthesis. Planning and citation checks use separate budgets. Default omits the effort field for synthesis. Higher effort may increase latency and cost. The interface and Markdown transcript report the requested setting. No private reasoning tokens are rendered or saved. Set `levels=[]` on an extra model or an empty `SOLVIO_REASONING_LEVELS` on the primary route to hide controls. For unrecognized deployments, declare supported values explicitly. Treat this list as an operator assertion and verify it before rollout.
 
+## Usage and cost estimates
+
+Open **Model usage** in a chat to inspect the provider's reported input and output tokens for search planning, the answer and citation review. These details also appear in the Markdown export. Related terms shows its own call on the results screen. Historical turns without usage data have no panel.
+
+Lab owners can open **Workspaces → Limits → Model usage today**. Each row groups calls by configured route, provider and model since midnight UTC. Reopen the panel to refresh. One accepted question can make several calls. The daily request limit still counts the question once. The panel shows how many calls reported both counts and how many lack an estimate. Partial token totals include only reported values.
+
+### Configure prices
+
+By default no prices are assumed. For the default route, supply both `SOLVIO_INPUT_USD_PER_MILLION` and `SOLVIO_OUTPUT_USD_PER_MILLION`. For additional routes, set `input_usd_per_million` and `output_usd_per_million` inside each model entry as shown in [models.example.toml](../models.example.toml). Use nonnegative decimal values with up to six decimal places. Use quoted strings in TOML for small rates. An explicit zero means a zero rate. Restart both services with matching settings.
+
+Each estimate is the sum of input and output token counts multiplied by their respective rates, divided by one million. Solvio stores the resulting USD estimate at call time. Later rate edits leave earlier estimates unchanged. The flat-rate calculation ignores cache discounts, batch pricing, service tiers, subscription charges, taxes and other adjustments. Interrupted runs can lack final counts or whole calls. Compare against your provider's billing data before using estimates for budgeting. Solvio does not enforce a dollar cap.
+
+| Provider | Counts used |
+| --- | --- |
+| [Ollama](https://docs.ollama.com/api/chat) | The final chat event supplies `prompt_eval_count` and `eval_count`. |
+| [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) | Solvio requests the optional final usage chunk at the standard endpoint. It reads prompt and completion counts without adding reasoning tokens again. For a compatible gateway, opt in only if supported using `SOLVIO_STREAM_USAGE=1` or `stream_usage = true`. |
+| [Anthropic Messages](https://platform.claude.com/docs/en/build-with-claude/streaming) | Solvio uses cumulative output counts and includes [cache reads and writes](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) in the input total. |
+| [AWS Bedrock](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStreamMetadataEvent.html) | Solvio reads input and output counts from ConverseStream metadata following the answer. |
+
+The lab ledger retains a timestamp, lab, route, provider, model, stage, counts, optional estimate and run ID when applicable. It excludes prompts, text, credentials and reasoning content. Deleting a chat removes its private per-turn records while preserving the lab ledger. The current preview has no automatic ledger expiration. Personal chats never contribute to lab totals.
+
 ## Evidence and review
 
 The [search configuration](search.md) controls the PubMed route and permitted services. The registry includes PubMed abstracts via NCBI or Europe PMC, open-access PubMed Central excerpts via [Europe PMC](https://europepmc.org/RestfulWebService), [ClinicalTrials.gov](https://clinicaltrials.gov/data-api/api), [OpenAlex](https://help.openalex.org/api/), [Semantic Scholar](https://www.semanticscholar.org/product/api), [NCBI Gene](https://www.ncbi.nlm.nih.gov/gene/), [GEO](https://www.ncbi.nlm.nih.gov/geo/info/geo_paccess.html), [UniProt](https://www.uniprot.org/help/advanced_search), [Ensembl](https://rest.ensembl.org/documentation/info/symbol_lookup), [Reactome](https://reactome.org/ContentService/), [Open Targets](https://platform-docs.opentargets.org/data-access/graphql-api) and [ChEMBL](https://www.ebi.ac.uk/chembl/api/data/docs). Optional API keys for OpenAlex and Semantic Scholar are named in the environment example. Some services enforce shared rate limits. Search history records outages and the subset retained for review. Several annotation services return a bounded page count only.

@@ -57,7 +57,7 @@ def snapshot(session_key, run_id, evidence, lab=None):
 
 @workspace_transaction
 def read_snapshot(request, run_id, evidence):
-    fields = ["stage", "answer", "notice", "status", "plan", "review"]
+    fields = ["stage", "answer", "notice", "status", "plan", "review", "usage"]
     if evidence:
         fields.extend(["sources", "searches"])
     return Turn.objects.filter(pk=run_id, thread__in=owned(request)).values(*fields).first()

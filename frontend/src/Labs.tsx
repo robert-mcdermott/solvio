@@ -13,6 +13,7 @@ import {
 import { api } from './api'
 import type { Workspace, Lab, ResearchModel, Tool } from './api'
 import { effortName, providerNames } from './ResearchOptions'
+import { estimatedCost, tokenCounts, type ModelUsage } from './usage'
 import './labs.css'
 
 type Policy = Record<string, string[]>
@@ -46,6 +47,7 @@ type Admin = Lab & {
   unavailableSources: string[]
   dailyLimit: number | null
   usedToday: number
+  modelUsage: ModelUsage[]
   catalogVersion: string
   members: Member[]
   policy: Policy
@@ -254,6 +256,40 @@ function ProjectAccess({
   )
 }
 
+function ModelTotals({ rows }: { rows: ModelUsage[] }) {
+  const calls = rows.reduce((sum, row) => sum + row.calls, 0)
+  return (
+    <details className="model-totals">
+      <summary>
+        Model usage today · {calls} {calls === 1 ? 'call' : 'calls'}
+      </summary>
+      {rows.map((row) => (
+        <div key={JSON.stringify([row.route, row.provider, row.model])}>
+          <strong>{row.model}</strong>
+          <small>
+            {providerNames[row.provider]} · {row.route}
+          </small>
+          <small>{tokenCounts(row)}</small>
+          <small>
+            {row.measured} of {row.calls} {row.calls === 1 ? 'call' : 'calls'} reported both counts
+          </small>
+          <b>{estimatedCost(row.estimatedUsd)}</b>
+          {row.priced < row.calls && (
+            <small>
+              {row.calls - row.priced} {row.calls - row.priced === 1 ? 'call' : 'calls'} excluded
+              from cost
+            </small>
+          )}
+        </div>
+      ))}
+      <small>
+        Planning, answers, citation checks and related terms are counted separately. Estimates use
+        configured USD rates. Interrupted calls may be missing. Totals start at midnight UTC.
+      </small>
+    </details>
+  )
+}
+
 function Limits({
   admin,
   working,
@@ -316,6 +352,7 @@ function Limits({
         Each accepted question or related terms request counts once, even if it fails or stops.
         Leave blank for unlimited use. Zero pauses new requests.
       </small>
+      <ModelTotals rows={admin.modelUsage} />
       <label>
         Public search access
         <select

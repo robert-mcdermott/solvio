@@ -1,3 +1,5 @@
+import { callLabel, type CallUsage } from './usage.ts'
+
 export type Mode = 'research' | 'deep' | 'papers' | 'trials' | 'chat'
 export type Attachment = { name: string; text: string }
 export type Source = {
@@ -58,6 +60,7 @@ export type Turn = {
   reasoning: string
   tools: string[]
   plan: { terms?: string[]; sources?: string[] }
+  usage?: CallUsage[]
   review: Claim[]
   answer: string
   created: string
@@ -167,6 +170,8 @@ export function exportChat(title: string, turns: Turn[]) {
         ),
         t.answer,
         t.notice,
+        t.usage?.length ? '### Model usage (estimated USD)' : '',
+        ...(t.usage || []).map((call) => '- ' + callLabel(call)),
         t.review.length ? '### Model-assisted citation review' : '',
         ...t.review.map(
           (r) =>

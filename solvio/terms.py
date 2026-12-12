@@ -13,8 +13,10 @@ from django.views.decorators.http import require_POST
 from pydantic import BaseModel, Field, ValidationError
 
 from .access import body, error, limited, projects, scope, workspace_transaction
+from .accounting import record_calls
 from .catalog import routes
 from .labs import permits, record, reserve_request
+from .meter import collect_calls
 from .providers import ProviderError, generate
 
 PROMPT = """Suggest up to five biomedical library search terms for the supplied query.
@@ -66,6 +68,14 @@ def authorize(request, pk, route, level):
     return None
 
 
+@sync_to_async
+@transaction.atomic
+@workspace_transaction
+def record_terms(request, route, calls):
+    if lab := scope(request, lock=True):
+        record_calls(lab.pk, route, calls)
+
+
 @require_POST
 async def suggest_terms(request, pk):
     try:
@@ -83,18 +93,33 @@ async def suggest_terms(request, pk):
         return denied
     messages = [{"role": "user", "content": json.dumps({"query": data.query}, ensure_ascii=False)}]
     raw = ""
+    calls = []
     try:
-        async with (
-            asyncio.timeout(30),
-            aclosing(
-                generate(PROMPT, messages, planning=True, route=route, effort=data.reasoning)
-            ) as chunks,
-        ):
-            async for chunk in chunks:
-                raw += chunk
-                if len(raw) > 1600:
-                    raise ValueError
+        with collect_calls(calls):
+            async with (
+                asyncio.timeout(30),
+                aclosing(
+                    generate(
+                        PROMPT,
+                        messages,
+                        planning=True,
+                        route=route,
+                        effort=data.reasoning,
+                        stage="terms",
+                    )
+                ) as chunks,
+            ):
+                async for chunk in chunks:
+                    raw += chunk
+                    if len(raw) > 1600:
+                        raise ValueError
         terms = parse_terms(raw, data.query)
     except (ProviderError, TimeoutError, ValueError, RecursionError):
         return error("Could not suggest terms. You can still search in this browser.", 502)
-    return JsonResponse({"terms": terms}, headers={"Cache-Control": "no-store"})
+    finally:
+        if calls:
+            await record_terms(request, route, calls)
+    return JsonResponse(
+        {"terms": terms, **({"usage": calls} if calls else {})},
+        headers={"Cache-Control": "no-store"},
+    )

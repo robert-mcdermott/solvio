@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Check, Search, Sparkles, X } from 'lucide-react'
+import { callLabel, type CallUsage } from './usage'
 import { api } from './api'
 import type { Paper, ResearchModel } from './api'
 import { Modal } from './Dialogs'
@@ -23,6 +24,7 @@ function Suggestions({
   close: () => void
 }) {
   const [result, setResult] = useState<string[]>()
+  const [usage, setUsage] = useState<CallUsage>()
   const [selected, setSelected] = useState(initial)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -31,13 +33,18 @@ function Suggestions({
     setPending(true)
     setError('')
     try {
-      const data = await api<{ terms: string[] }>('projects/' + route.project + '/terms', 'POST', {
-        query,
-        provider: model.provider,
-        model: model.model,
-        route: model.id,
-        reasoning: route.reasoning,
-      })
+      const data = await api<{ terms: string[]; usage?: CallUsage[] }>(
+        'projects/' + route.project + '/terms',
+        'POST',
+        {
+          query,
+          provider: model.provider,
+          model: model.model,
+          route: model.id,
+          reasoning: route.reasoning,
+        },
+      )
+      setUsage(data.usage?.[0])
       setResult(data.terms)
     } catch (e) {
       setError((e as Error).message)
@@ -79,6 +86,7 @@ function Suggestions({
               ? 'Choose terms to include in ranked search. Check for ambiguous abbreviations and differences in meaning.'
               : 'The model returned no additional terms.'}
           </p>
+          {usage && <p className="fine">{callLabel(usage)}</p>}
           <div className="term-options">
             {Array.from(new Set([...initial, ...result])).map((term) => (
               <button

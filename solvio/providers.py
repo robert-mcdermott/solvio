@@ -11,6 +11,7 @@ import httpx
 from django.conf import settings
 
 from .catalog import Route, routes
+from .meter import Meter
 from .outbound import before_request
 
 
@@ -84,11 +85,32 @@ def request_data(system, messages, planning, route=None, effort="default"):
             body["think"] = False
         body["options"] = {"num_predict": output_limit(route, planning, effort)}
         return "/api/chat", headers, body
+    if route.stream_usage:
+        body["stream_options"] = {"include_usage": True}
     return "/chat/completions", headers, body
 
 
-async def read_stream(response, provider):
-    async for line in response.aiter_lines():
+async def read_openai_usage(lines, meter):
+    # Optional accounting after the answer finished must not lose a valid response.
+    try:
+        async with asyncio.timeout(3):
+            async for line in lines:
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    return
+                event = json.loads(data)
+                if isinstance(event, dict) and isinstance(event.get("usage"), dict):
+                    meter.observe(event)
+                    return
+    except (TimeoutError, httpx.HTTPError, ValueError):
+        return
+
+
+async def read_stream(response, provider, meter=None):
+    lines = response.aiter_lines()
+    async for line in lines:
         if provider != "ollama":
             if not line.startswith("data:"):
                 continue
@@ -100,6 +122,8 @@ async def read_stream(response, provider):
         event = json.loads(line)
         if "error" in event:
             raise ProviderError("The provider reported an error during generation.")
+        if meter:
+            meter.observe(event)
         if provider == "ollama":
             if content := event.get("message", {}).get("content"):
                 yield content
@@ -121,9 +145,11 @@ async def read_stream(response, provider):
             choice = choices[0]
             if content := choice.get("delta", {}).get("content"):
                 yield content
-            if choice.get("finish_reason") == "length":
-                raise ProviderError("The model reached its output limit.")
-            if choice.get("finish_reason") == "stop":
+            if choice.get("finish_reason") in ("stop", "length"):
+                if meter and meter.route.stream_usage:
+                    await read_openai_usage(lines, meter)
+                if choice["finish_reason"] == "length":
+                    raise ProviderError("The model reached its output limit.")
                 return
     raise ProviderError("The model stream ended unexpectedly.")
 
@@ -154,19 +180,23 @@ def open_bedrock(system, messages, planning, route, effort):
     )["stream"]
 
 
-async def bedrock(system, messages, planning, route, effort):
+async def bedrock(system, messages, planning, route, effort, stage):
     await before_request()
+    meter = Meter(route, stage)
     stream = await asyncio.to_thread(open_bedrock, system, messages, planning, route, effort)
     try:
         events = iter(stream)
+        stop = None
         while event := await asyncio.to_thread(next, events, None):
+            meter.observe(event)
             if "messageStop" in event:
-                if event["messageStop"].get("stopReason") not in ("end_turn", "stop_sequence"):
-                    raise ProviderError("Bedrock stopped the response early.")
-                return
+                stop = event["messageStop"].get("stopReason")
+            if stop:
+                continue
             if text := event.get("contentBlockDelta", {}).get("delta", {}).get("text"):
                 yield text
-        raise ProviderError("Bedrock ended the stream unexpectedly.")
+        if stop not in ("end_turn", "stop_sequence"):
+            raise ProviderError("Bedrock stopped the response early.")
     finally:
         stream.close()
 
@@ -178,13 +208,14 @@ async def generate(
     planning=False,
     route: Route | None = None,
     effort="default",
+    stage="answer",
 ) -> AsyncIterator[str]:
     route = route or routes()["default"]
     if route.provider == "bedrock":
         from botocore.exceptions import BotoCoreError, ClientError
 
         try:
-            async for chunk in bedrock(system, messages, planning, route, effort):
+            async for chunk in bedrock(system, messages, planning, route, effort, stage):
                 yield chunk
         except (BotoCoreError, ClientError) as exc:
             raise ProviderError("Check Bedrock access, model ID and region.") from exc
@@ -199,6 +230,7 @@ async def generate(
         ) as client:
             if settings.CLOUD_ONLY:
                 await require_cloud(client, route)
+            meter = Meter(route, stage)
             async with client.stream(
                 "POST", route.base_url + path, headers=headers, json=body
             ) as response:
@@ -217,7 +249,7 @@ async def generate(
                         "The model rejected this request. Check context size and reasoning settings."
                     )
                 response.raise_for_status()
-                async for chunk in read_stream(response, route.provider):
+                async for chunk in read_stream(response, route.provider, meter):
                     yield chunk
     except httpx.HTTPError as exc:
         raise ProviderError(

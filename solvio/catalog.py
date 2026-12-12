@@ -6,6 +6,7 @@ import os
 import re
 import tomllib
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -54,6 +55,8 @@ class Route:
     api_key: str = field(repr=False)
     region: str
     levels: tuple[str, ...]
+    rates: tuple[Decimal, Decimal] | None
+    stream_usage: bool
 
     @property
     def cloud(self):
@@ -93,7 +96,32 @@ class Route:
         return level == "default" or level in self.levels
 
 
-def make_route(*, id, provider, model, base_url=None, api_key="", region="", levels=None):
+def rates_for(input_usd, output_usd):
+    if input_usd is None and output_usd is None:
+        return None
+    if any(
+        not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6})?", str(value))
+        for value in (input_usd, output_usd)
+    ):
+        raise ImproperlyConfigured(
+            "Provide both nonnegative USD rates per million tokens with up to six decimal places."
+        )
+    return Decimal(str(input_usd)), Decimal(str(output_usd))
+
+
+def make_route(
+    *,
+    id,
+    provider,
+    model,
+    base_url=None,
+    api_key="",
+    region="",
+    levels=None,
+    input_usd_per_million=None,
+    output_usd_per_million=None,
+    stream_usage=None,
+):
     if (
         not re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", id)
         or provider not in ENDPOINTS
@@ -130,7 +158,21 @@ def make_route(*, id, provider, model, base_url=None, api_key="", region="", lev
         set(levels) & {"on", "off"} and not set(levels) <= {"on", "off"}
     ):
         raise ImproperlyConfigured(f"Unsupported reasoning levels for {id}.")
-    return Route(id, provider, model, url, api_key, region, tuple(levels))
+    if stream_usage is None:
+        stream_usage = provider == "openai" and url == ENDPOINTS["openai"]
+    elif provider != "openai" or type(stream_usage) is not bool:
+        raise ImproperlyConfigured("stream_usage must be a boolean on an OpenAI protocol route.")
+    return Route(
+        id,
+        provider,
+        model,
+        url,
+        api_key,
+        region,
+        tuple(levels),
+        rates_for(input_usd_per_million, output_usd_per_million),
+        stream_usage,
+    )
 
 
 def load_routes(path, region):
@@ -163,6 +205,9 @@ def routes():
         api_key=settings.API_KEY,
         region=settings.AWS_REGION,
         levels=settings.REASONING_LEVELS,
+        input_usd_per_million=settings.INPUT_USD_PER_MILLION,
+        output_usd_per_million=settings.OUTPUT_USD_PER_MILLION,
+        stream_usage=settings.STREAM_USAGE,
     )
     if settings.CLOUD_ONLY and not primary.cloud:
         raise ImproperlyConfigured("The default model must be remote with SOLVIO_CLOUD_ONLY=1.")

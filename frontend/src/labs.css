@@ -280,3 +280,26 @@
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+.model-totals {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 15px;
+  font-size: 14px;
+}
+.model-totals summary {
+  color: var(--teal);
+  cursor: pointer;
+  font-weight: 600;
+}
+.model-totals > div {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.model-totals b {
+  display: block;
+  margin-top: 5px;
+}

@@ -110,6 +110,7 @@ class Turn(models.Model):
     tools = models.JSONField(default=list)
     plan = models.JSONField(default=dict)
     review = models.JSONField(default=list)
+    usage = models.JSONField(default=list)
     status = models.CharField(max_length=16, default="running")
     started = models.DateTimeField(null=True)
     stage = models.CharField(max_length=100, default="Queued")
@@ -124,6 +125,28 @@ class Turn(models.Model):
             models.UniqueConstraint(
                 fields=["thread"], condition=models.Q(status="running"), name="one_running_turn"
             )
+        ]
+
+
+class LabUsage(models.Model):
+    """Content-free lab accounting survives deletion of the originating conversation."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    lab = models.ForeignKey(Lab, related_name="model_usage", on_delete=models.CASCADE)
+    recorded = models.DateTimeField(auto_now_add=True)
+    run_id = models.UUIDField(null=True)
+    route = models.CharField(max_length=64)
+    provider = models.CharField(max_length=40)
+    model = models.CharField(max_length=256)
+    stage = models.CharField(max_length=16)
+    input_tokens = models.PositiveIntegerField(null=True)
+    output_tokens = models.PositiveIntegerField(null=True)
+    usd = models.DecimalField(max_digits=24, decimal_places=12, null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["lab", "recorded"])]
+        constraints = [
+            models.UniqueConstraint(fields=["run_id", "stage"], name="one_usage_per_run_stage")
         ]
 
 

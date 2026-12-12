@@ -1,6 +1,7 @@
 # Optional additional model routes. Copy to .solvio/models.toml and remove
 # sections that your deployment does not offer. The default route remains
 # controlled by SOLVIO_PROVIDER, SOLVIO_MODEL and SOLVIO_BASE_URL.
+# Optional rates per route in USD per million tokens. See docs/models.md.
 [[models]]
 id = "additional-cloud"
 provider = "ollama"
@@ -20,6 +21,11 @@ provider = "openai"
 base_url = "https://inference.example.org/v1"
 model = "your-model-id"
 levels = []
+# Set only for gateways supporting stream_options.include_usage
+# stream_usage = true
+# Example rates only. Replace both with your contract rates.
+# input_usd_per_million = "1.25"
+# output_usd_per_million = "5.00"
 
 [[models]]
 id = "anthropic"

@@ -97,6 +97,7 @@ async def assess(turn, route):
                         }
                     ],
                     route=route,
+                    stage="review",
                     effort="off" if "off" in route.levels else "default",
                 ):
                     raw += chunk

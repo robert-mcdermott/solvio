@@ -14,6 +14,8 @@ def local(settings):
     settings.PROVIDER = "ollama"
     settings.BASE_URL = "http://localhost:11434"
     settings.API_KEY = ""
+    settings.INPUT_USD_PER_MILLION = settings.OUTPUT_USD_PER_MILLION = None
+    settings.STREAM_USAGE = None
     settings.EXTRA_MODELS = {}
     settings.REASONING_LEVELS = None
     settings.MODEL = "ergo:cloud"

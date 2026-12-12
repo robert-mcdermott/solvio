@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .access import body, error, is_guest, limited, scope, writable
+from .accounting import today_by_model
 from .catalog import routes
 from .db_scope import bind_workspace
 from .models import Lab, Membership, Project, Turn
@@ -288,6 +289,7 @@ def manage_lab(request):
             ),
             dailyLimit=lab.daily_limit,
             usedToday=usage(lab),
+            modelUsage=today_by_model(lab),
             catalogVersion=catalog_version(),
             catalog=[r.public() for r in routes().values()],
             policy={r["id"]: r["levels"] for r in public_routes(lab)},

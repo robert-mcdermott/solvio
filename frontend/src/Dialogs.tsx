@@ -376,7 +376,8 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         Lab owners choose who can see each project, including its instructions, notes and papers.
         Chats and bookmarks stay private to their author within each workspace. Saving an answer to
         shared notes makes it visible to everyone with project access. Lab owners can see activity
-        metadata.
+        metadata and daily usage by model. Deleting a chat keeps the lab’s accounting records,
+        which exclude prompts and answers.
       </p>
       <h3>Workspace storage</h3>
       <p>
