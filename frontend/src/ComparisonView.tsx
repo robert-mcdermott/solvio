@@ -1,27 +1,11 @@
-import { useRef, useState } from 'react'
-import { Download } from 'lucide-react'
-import { download } from './api'
+import { useRef } from 'react'
+import { PlotTools, fit, type FigureProps } from './PlotTools'
 import { boxPlot, displayNumber } from './boxPlot'
 import type { Comparison, GroupReport } from './comparison'
-import type { ColumnWidth } from './figure'
 
-// Fit long labels in the proof. The accompanying table and SVG description retain full labels.
-function fit(text: string, points: number, fontSize: number) {
-  let result = ''
-  let remaining = points / fontSize
-  for (const ch of text) {
-    remaining -= /[a-z0-9 .,()]/.test(ch) ? 0.62 : 1
-    if (remaining < 1) return result + '…'
-    result += ch
-  }
-  return result
-}
-
-function BoxFigure({ report }: { report: GroupReport }) {
-  const [mm, setWidth] = useState<ColumnWidth>(() =>
-    window.matchMedia('(max-width: 580px)').matches ? 85 : 175,
-  )
-  const [mono, setMono] = useState(false)
+function BoxFigure({ report, figure, onFigure }: { report: GroupReport } & FigureProps) {
+  const mm = figure.width
+  const mono = figure.palette === 'mono'
   const ref = useRef<SVGSVGElement>(null)
   const fig = boxPlot(report, mm)
   const ink = mono ? '#171717' : '#172e36'
@@ -29,16 +13,6 @@ function BoxFigure({ report }: { report: GroupReport }) {
   const height = ((fig.height * 25.4) / 72).toFixed(2)
   const title = fit(fig.title, fig.width - 20, 11)
   const names = fig.rows.map((r, i) => fit(i + 1 + '  ' + r.name, fig.left - 15, 8))
-  function save() {
-    if (!ref.current) return
-    const svg = new XMLSerializer().serializeToString(ref.current)
-    // A UTF-8 cell may contain control characters forbidden by XML 1.0.
-    download(
-      'solvio-box-plot-' + mm + 'mm.svg',
-      svg.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/gu, '�'),
-      'image/svg+xml',
-    )
-  }
   return (
     <>
       <div className="box-proof" role="region" aria-label="Figure preview" tabIndex={0}>
@@ -136,29 +110,7 @@ function BoxFigure({ report }: { report: GroupReport }) {
           </text>
         </svg>
       </div>
-      <div className="plot-tools">
-        <label>
-          Print width
-          <select value={mm} onChange={(e) => setWidth(e.target.value === '85' ? 85 : 175)}>
-            <option value="85">85 mm</option>
-            <option value="175">175 mm</option>
-          </select>
-        </label>
-        <label>
-          Palette
-          <select
-            value={mono ? 'mono' : 'teal'}
-            onChange={(e) => setMono(e.target.value === 'mono')}
-          >
-            <option value="teal">Teal</option>
-            <option value="mono">Monochrome</option>
-          </select>
-        </label>
-        <button className="subtle" onClick={save}>
-          <Download aria-hidden="true" />
-          Figure SVG
-        </button>
-      </div>
+      <PlotTools svgRef={ref} figure={figure} onFigure={onFigure} filename="solvio-box-plot" />
       {(title !== fig.title || names.some((n) => n.endsWith('…'))) && (
         <small>
           Some labels are shortened in the figure. Review the full labels below before sharing.
@@ -180,16 +132,18 @@ const metrics = [
 
 export function ComparisonView({
   comparison,
+  figure,
+  onFigure,
   active,
   inspect,
 }: {
   comparison: Comparison
   active: number
   inspect: (group: Comparison['series'][number]) => void
-}) {
+} & FigureProps) {
   return (
     <>
-      <BoxFigure report={comparison.report} />
+      <BoxFigure report={comparison.report} figure={figure} onFigure={onFigure} />
       <h3>Group summaries</h3>
       <p className="chart-instructions">
         Select a group to inspect its rows. Counts include repeated visits.

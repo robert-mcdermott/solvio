@@ -62,7 +62,7 @@ export function profile(table: Dataset, rule: MissingRule) {
 }
 
 // Neumaier compensated sum reduces cancellation for observations of differing magnitude.
-function sum(values: number[]) {
+export function sum(values: number[]) {
   let result = 0
   let correction = 0
   for (const value of values) {

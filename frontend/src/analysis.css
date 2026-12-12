@@ -362,3 +362,136 @@ dialog:has(.data-analysis) {
 .comparison-table button[aria-pressed='true'] {
   background: #e5f5f1;
 }
+
+.replay-status {
+  background: #e5f5f1;
+  color: var(--dark);
+  margin: 14px 0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.replay-status svg {
+  flex: none;
+  color: var(--teal);
+}
+.replay-review dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px 22px;
+  margin: 14px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.replay-review dt {
+  color: #53666a;
+}
+.replay-review dd {
+  margin: 0;
+  font-weight: 550;
+}
+
+.analysis-mode,
+.pair-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--soft);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  margin: 14px 0 8px;
+}
+.pair-filters {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: white;
+  padding: 0;
+  gap: 8px;
+}
+.analysis-mode button,
+.pair-filters button {
+  justify-content: center;
+  border-radius: 9px;
+  padding: 9px 5px;
+  font-size: 13px;
+  font-weight: 550;
+  text-align: center;
+}
+.pair-filters button {
+  border: 1px solid var(--line);
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pair-filters button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.pair-filters b {
+  color: var(--teal);
+}
+.analysis-mode button[aria-pressed='true'] {
+  background: white;
+  color: var(--teal);
+  box-shadow: 0 1px 4px #142f3521;
+}
+.pair-filters button[aria-pressed='true'],
+.pair-filters button:enabled:hover {
+  background: #e5f5f1;
+  border-color: var(--teal);
+}
+.pair-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 8px 0;
+}
+.scatter-surface {
+  position: relative;
+  margin: auto;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  overflow: hidden;
+}
+.scatter-surface:focus-visible {
+  outline-offset: -3px;
+}
+.scatter-focus,
+.scatter-brush {
+  position: absolute;
+  pointer-events: none;
+  border: 2px solid #bb560c;
+}
+.scatter-focus {
+  width: 20px;
+  height: 20px;
+  border-radius: 100%;
+  transform: translate(-50%, -50%);
+}
+.scatter-brush {
+  background: #ffc45833;
+  border-width: 1px;
+}
+@media (max-width: 600px) {
+  .pair-filters,
+  .pair-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .analysis-mode button {
+    font-size: 12px;
+  }
+}
+
+.scatter-surface .scatter-highlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.scatter-surface:has(.scatter-highlight) .scatter-focus {
+  border-color: #112b35;
+}
+.chart-instructions button.link {
+  font-size: inherit;
+  font-weight: 600;
+  padding: 0 4px 0 0;
+}

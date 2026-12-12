@@ -347,8 +347,10 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         <h3>Explore a table</h3>
         <p>
           Open Analyze data from the sidebar to review a public CSV or TSV and calculate descriptive
-          statistics in this browser. Attaching the same file to a chat sends its text to the model
-          when you submit the question.
+          statistics in this browser. Choose Scatter &amp; correlation to inspect paired
+          measurements and missing rows. Use Replay analysis with an Analysis JSON export and the
+          original table to recalculate and compare results. Attaching a table to a chat sends its
+          text to the model when you submit the question.
         </p>
         <h3>Check the evidence</h3>
         <p>

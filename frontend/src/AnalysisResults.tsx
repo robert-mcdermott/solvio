@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Download, Settings2 } from 'lucide-react'
 import { download } from './api'
+import { ScatterView } from './ScatterView'
+import { correlationCsv } from './correlation'
+import { analysisJson, type FigureSettings, type Result } from './replay'
 import { displayNumber } from './boxPlot'
 import type { Dataset } from './dataset'
 import { comparisonCsv, type Comparison } from './comparison'
@@ -23,15 +26,27 @@ export function AnalysisResults({
   table,
   analysis,
   back,
+  verification,
+  savedFigure,
 }: {
+  verification?: { matched: boolean; field?: string }
+  savedFigure?: FigureSettings
   table: Dataset
-  analysis: Analysis | Comparison
+  analysis: Result
   back: () => void
 }) {
+  const [figure, setFigure] = useState<FigureSettings>(
+    () =>
+      savedFigure ?? {
+        width: window.matchMedia('(max-width: 580px)').matches ? 85 : 175,
+        palette: 'teal',
+      },
+  )
   const [active, setActive] = useState<Group>()
   const [page, setPage] = useState(0)
   const { report } = analysis
   const { column, observed, missing } = report
+  const paired = 'points' in analysis ? analysis : undefined
   const grouped = 'series' in analysis ? analysis : undefined
   const groups = 'groups' in analysis ? analysis.groups : []
   const stats = 'statistics' in report ? report.statistics : null
@@ -58,8 +73,13 @@ export function AnalysisResults({
     <>
       <div className="data-review-heading" tabIndex={-1} ref={focusHeading}>
         <h3>
+          {paired && 'X · '}
           {column.name}
           {column.unit && ' (' + column.unit + ')'}
+          {paired &&
+            '  /  Y · ' +
+              paired.report.yColumn.name +
+              (paired.report.yColumn.unit ? ' (' + paired.report.yColumn.unit + ')' : '')}
           {grouped && ' by ' + grouped.report.groupBy.name}
         </h3>
         <button className="link" onClick={back}>
@@ -67,13 +87,30 @@ export function AnalysisResults({
           Edit analysis
         </button>
       </div>
-      <div className="analysis-counts">
-        {observed.toLocaleString()} observed · {missing.toLocaleString()} missing (
-        {((100 * missing) / table.rows.length).toFixed(1)}%)
-      </div>
-      {grouped ? (
+      {!paired && (
+        <div className="analysis-counts">
+          {observed.toLocaleString()} observed · {missing.toLocaleString()} missing (
+          {((100 * missing) / table.rows.length).toFixed(1)}%)
+        </div>
+      )}
+      {verification?.matched === true && (
+        <div role="status" className="replay-status">
+          Table fingerprint and recalculated results match the saved analysis.
+        </div>
+      )}
+      {verification?.matched === false && (
+        <p className="notice" role="alert">
+          The table fingerprint matches. The first difference in the saved report is at{' '}
+          <code>{verification.field}</code>. Solvio shows and exports only the recalculated results.
+        </p>
+      )}
+      {paired ? (
+        <ScatterView data={paired} table={table} figure={figure} onFigure={setFigure} />
+      ) : grouped ? (
         <ComparisonView
           comparison={grouped}
+          figure={figure}
+          onFigure={setFigure}
           active={active ? allGroups.indexOf(active) : -1}
           inspect={inspect}
         />
@@ -179,7 +216,14 @@ export function AnalysisResults({
             : 'Blanks, NA, N/A and NULL count as missing, ignoring case.'}{' '}
           No values are imputed.
         </p>
-        {stats || grouped ? (
+        {paired ? (
+          <p>
+            Both coefficients use the same complete pairs. Pearson r measures linear association.
+            Spearman ρ measures monotonic association using average ranks for ties after excluding
+            incomplete rows. Each row counts once. Repeated visits, outliers and missing data may
+            affect the results. No causal or significance test is implied.
+          </p>
+        ) : stats || grouped ? (
           <p>
             Statistics use observed values only. Quartiles use linear interpolation at (n − 1)p.
             Sample SD uses n − 1 and requires two observations.{' '}
@@ -202,16 +246,22 @@ export function AnalysisResults({
         </p>
       </details>
       <small>
-        Downloads include the column name and any category labels. Keep the original file to
-        reproduce the summary.
+        {paired
+          ? 'The SVG reveals individual observations. CSV and JSON contain summaries and axis labels.'
+          : 'Downloads include the column name and any category labels.'}{' '}
+        Keep the original file to reproduce the summary.
       </small>
       <div className="analysis-actions">
         <button
           className="subtle"
           onClick={() =>
             download(
-              grouped ? 'solvio-grouped-summary.json' : 'solvio-analysis.json',
-              JSON.stringify(report, null, 2) + '\n',
+              paired
+                ? 'solvio-correlation.json'
+                : grouped
+                  ? 'solvio-grouped-summary.json'
+                  : 'solvio-analysis.json',
+              analysisJson(analysis, figure),
               'application/json',
             )
           }
@@ -222,9 +272,11 @@ export function AnalysisResults({
         <button
           className="primary"
           onClick={() =>
-            'series' in analysis
-              ? download('solvio-grouped-summary.csv', comparisonCsv(analysis.report), 'text/csv')
-              : download('solvio-summary.csv', summaryCsv(analysis), 'text/csv')
+            'points' in analysis
+              ? download('solvio-correlation.csv', correlationCsv(analysis.report), 'text/csv')
+              : 'series' in analysis
+                ? download('solvio-grouped-summary.csv', comparisonCsv(analysis.report), 'text/csv')
+                : download('solvio-summary.csv', summaryCsv(analysis), 'text/csv')
           }
         >
           <Download aria-hidden="true" />

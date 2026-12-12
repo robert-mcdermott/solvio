@@ -1,6 +1,6 @@
 # Explore a CSV or TSV
 
-Open **Analyze data** in the sidebar. Use public, non-sensitive tables only. This preview summarizes one column or compares a numeric measurement across groups. It makes no model calls, uploads no table and saves no analysis in chat history. **Change file** and closing the dialog discard the working table. Attaching a file in chat is a separate action that sends its contents with your question.
+Open **Analyze data** in the sidebar. Use public, non-sensitive tables only. This preview summarizes a column, compares groups or plots two numeric measurements. It makes no model calls, uploads no table and saves no analysis in chat history. **Change file** and closing the dialog discard the working table. Attaching a file in chat is a separate action that sends its contents with your question.
 
 ## Try a reproducible example
 
@@ -26,6 +26,16 @@ Select **B** in the summary table to see all eight rows, including the two witho
 - All boxes share one linear axis. The box spans Q1 to Q3, the dark line marks the median and whiskers extend to the observed minimum and maximum. No extreme values are removed. These summaries do not test differences between groups.
 - Use **Figure SVG** to save the preview with editable text at 85 or 175 mm in teal or monochrome. The figure includes observed and total counts, an accessible description of each range, the missing-value rule and the input digest when available. Check long labels against the numbered table. Labels may be shortened visually and retained in full in the SVG description.
 
+## Scatter plots and correlation
+
+Open **Analyze data** and **Try sample data**. Choose **Scatter & correlation**, select **Follow-up (months)** for X and **Survey score** for Y, and include NA in the missing-value rule. Select **Plot pairs**. Of 16 visits, 13 have both values. Row 4 lacks X and rows 5 and 14 lack Y. The sample gives Pearson r ≈ 0.500031 and Spearman ρ ≈ 0.397242.
+
+- Select a point to inspect its data row, including all rows at the same coordinates. Drag a rectangle over the plot to select multiple points. With the plot focused, use the left and right arrows to step through complete pairs in file order, then press Enter. The **Complete pairs** and missing-value buttons expose the same records in paged tables.
+- Each row contributes at most one pair. Both axes use the same missing-value rule. Solvio reports rows missing X only, Y only or both separately. Invalid numeric text blocks analysis even if the other field is missing. Check that measurements from the same observation are aligned and that identifiers have not been mistaken for measurements.
+- [Pearson r](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.pearsonr.html) summarizes linear association. [Spearman ρ](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.spearmanr.html) summarizes monotonic association. Solvio calculates Pearson correlation on ranks for Spearman, assigning [average ranks to ties](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.rankdata.html) after excluding incomplete pairs. Fewer than two complete pairs or a constant axis makes both coefficients unavailable. Two nonconstant pairs always give an absolute correlation of one.
+- Selections are for inspection only. The coefficients and figure include every complete pair. Overlapping points, repeated visits, outliers, subsets with different trends and systematic missingness can make one coefficient misleading. This view provides no hypothesis test, adjustment for repeated measurements or causal inference.
+- **Figure SVG** includes individual point positions, axis labels, units and a summary at up to four significant digits. Review the preview for shortened labels. Choose 85 or 175 mm and teal or monochrome. **Summary CSV** and **Analysis JSON** include both coefficients at the computed precision, missing counts and any reason a coefficient is unavailable. Neither includes individual coordinates or source row lists. The JSON records both axis settings and the figure style for replay.
+
 ## Prepare a table
 
 Use UTF-8, a header of unique nonempty names up to 120 characters each, and the same number of fields in each record. The filename extension selects commas (`.csv`) or tabs (`.tsv`). Double quotes protect delimiters and newlines. Double a quote inside a quoted field. Solvio normalizes line endings and trims whitespace at cell edges. Empty cells remain in the table.
@@ -47,6 +57,18 @@ Check identifiers, coded categories, missing markers and units before running. T
 
 For grouped analyses, **Summary CSV** and **Analysis JSON** contain a separate summary for each group. The grouped CSV uses `missing_label` to distinguish missing labels from literal category names. The JSON records both column positions, with `null` for a missing label or an unavailable statistic. Sum the group row counts to recover the input row total. Exports use the underlying floating-point values. Prefer JSON for exact label text because CSV prefixes potential spreadsheet formulas with an apostrophe and spreadsheet programs may reinterpret codes.
 
-Keep the original file with the export. When browser cryptography is available, the SHA-256 digest identifies the original bytes, including line endings. Otherwise the JSON hash is null. To repeat the calculation, reopen the original file, apply the recorded settings and compare the digest and results.
+Keep the original file with the export. When browser cryptography is available, the SHA-256 digest identifies the original bytes, including line endings. Otherwise the JSON hash is null.
 
 Exports omit the filename and row lists. Column names, unit labels, category values, small counts and extreme values can still disclose information. Review downloads before sharing. This exploratory preview provides no statistical inference or clinical validation.
+
+## Replay an analysis
+
+1. Download **Analysis JSON** from a numeric summary, category count, grouped comparison or scatter plot. Keep the CSV or TSV you started with. A summary CSV or figure cannot replace the input table.
+2. Open **Analyze data** again, select **Replay analysis** and choose the JSON export. Solvio accepts UTF-8 JSON up to 2 MiB from `solvio-descriptive-1`, `solvio-grouped-1` and `solvio-correlation-1`.
+3. Select **Choose file** and open the original table. For a report made with the built-in example, choose **Try sample data**. Solvio checks the SHA-256 fingerprint, delimiter, table dimensions and column names at their saved positions. Renaming a file with the same extension is fine. Changing line endings, reordering rows or resaving in a spreadsheet can change the fingerprint.
+4. Review the column, groups, units and missing-value rule. Select **Recalculate** to compare the new results with the saved report. **Edit settings** starts a separate analysis using the restored choices.
+5. For grouped results or scatter plots, select **Figure SVG** to regenerate the figure. New figure-enabled JSON exports preserve the print width and palette at the time of download. Older exports use the current screen's default width and teal. These presentation settings are separate from the numerical comparison.
+
+A match means the table has the recorded fingerprint and the newly computed report agrees with the saved fields, including counts, group order and full-precision numbers. This check cannot establish authorship, verify units or validate the statistical method. If the table matches but the report differs, Solvio identifies the first field that differs in the JSON report. In field paths such as `groups[0].statistics.q3`, the first group is numbered zero. The displayed results, charts and downloads always come from the new calculation.
+
+Replay requires a fingerprint in the saved export and a browser that supports SHA-256 in the current context. Use HTTPS or localhost. If the export lacks a fingerprint, start a fresh analysis and save a new JSON file. Both files stay in the current tab.

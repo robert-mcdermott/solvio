@@ -1,26 +1,45 @@
 import { useMemo, useRef, useState } from 'react'
-import { ArrowRight, Check, FileSpreadsheet, MonitorCheck, Table2, Upload } from 'lucide-react'
+import {
+  ArrowRight,
+  Check,
+  FileSpreadsheet,
+  MonitorCheck,
+  FileJson,
+  Table2,
+  Upload,
+} from 'lucide-react'
 import { download } from './api'
 import { readDataset, sampleTable, type Dataset } from './dataset'
-import { analyze, profile, type Analysis, type Method, type MissingRule } from './descriptive'
-import { compare, groupProblem, type Comparison } from './comparison'
+import { analyze, isMissing, profile, type Method, type MissingRule } from './descriptive'
+import { correlate } from './correlation'
+import type { Result } from './replay'
+import { compare, groupProblem } from './comparison'
 import { AnalysisResults } from './AnalysisResults'
+import { readReplay, checkInput, checkReport, type Replay } from './replay'
 import './analysis.css'
 
 export function DataAnalysis() {
   const picker = useRef<HTMLInputElement>(null)
+  const savedPicker = useRef<HTMLInputElement>(null)
+  const [replay, setReplay] = useState<Replay>()
   const [table, setTable] = useState<Dataset>()
   const [sample, setSample] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  async function open(file: File, example = false) {
-    setSample(example)
+  async function open(file: File, kind: 'table' | 'sample' | 'report' = 'table') {
+    setSample(kind === 'sample')
     setError('')
     setLoading(true)
     setTable(undefined)
     try {
-      setTable(await readDataset(file))
+      if (kind === 'report') {
+        setReplay(await readReplay(file))
+      } else {
+        const data = await readDataset(file)
+        if (replay) checkInput(data, replay)
+        setTable(data)
+      }
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -41,18 +60,60 @@ export function DataAnalysis() {
           if (file) open(file)
         }}
       />
+      <input
+        type="file"
+        hidden
+        ref={savedPicker}
+        accept=".json"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) open(file, 'report')
+        }}
+      />
       <div className="analysis-local">
         <MonitorCheck size={17} aria-hidden="true" /> In this browser only · No model calls
       </div>
       {!table ? (
         <>
-          <p>
-            Explore a public, non-sensitive table. Review missing values, then summarize a
-            measurement, compare groups or count categories.
-          </p>
+          {replay ? (
+            <div className="replay-source">
+              <div className="data-review-heading">
+                <h3>Replay analysis</h3>
+                <button
+                  className="link"
+                  disabled={loading}
+                  onClick={() => {
+                    setReplay(undefined)
+                    setError('')
+                  }}
+                >
+                  Start over
+                </button>
+              </div>
+              <strong>{replay.name}</strong>
+              <small>
+                {replay.input.rows.toLocaleString()} rows · {replay.input.columns} columns ·{' '}
+                {replay.input.delimiter === ',' ? 'CSV' : 'TSV'}
+              </small>
+              <p>
+                Choose the original table so Solvio can check its SHA-256 fingerprint before
+                recalculating.
+              </p>
+            </div>
+          ) : (
+            <p>
+              Explore a public, non-sensitive table. Review missing values, then summarize a
+              measurement, compare groups or explore correlations.
+            </p>
+          )}
           <div className="analysis-picker">
             <FileSpreadsheet size={38} aria-hidden="true" />
-            <h3>Start with a CSV or TSV</h3>
+            <h3>
+              {replay
+                ? 'Original ' + (replay.input.delimiter === ',' ? 'CSV' : 'TSV') + ' file'
+                : 'Start with a CSV or TSV'}
+            </h3>
             <small>UTF-8 with a header · Up to 1 MiB and 10,000 rows</small>
             <button className="primary" disabled={loading} onClick={() => picker.current?.click()}>
               <Upload aria-hidden="true" />
@@ -67,7 +128,7 @@ export function DataAnalysis() {
           <button
             className="sample-data"
             disabled={loading}
-            onClick={() => open(new File([sampleTable], 'synthetic-visits.csv'), true)}
+            onClick={() => open(new File([sampleTable], 'synthetic-visits.csv'), 'sample')}
           >
             <Table2 size={20} aria-hidden="true" />
             <span>
@@ -75,13 +136,32 @@ export function DataAnalysis() {
             </span>
             <ArrowRight size={18} aria-hidden="true" />
           </button>
+          {!replay && (
+            <button
+              className="sample-data"
+              disabled={loading}
+              onClick={() => savedPicker.current?.click()}
+            >
+              <FileJson size={20} aria-hidden="true" />
+              <span>
+                Replay analysis<small>Open Analysis JSON and check the original table</small>
+              </span>
+              <ArrowRight size={18} aria-hidden="true" />
+            </button>
+          )}
           <small>
             Solvio keeps this analysis out of chat history. Closing this window clears the table.
             Use downloads to keep your results.
           </small>
         </>
       ) : (
-        <ReviewTable sample={sample} table={table} reset={() => setTable(undefined)} />
+        <ReviewTable
+          replay={replay}
+          clearReplay={() => setReplay(undefined)}
+          sample={sample}
+          table={table}
+          reset={() => setTable(undefined)}
+        />
       )}
     </div>
   )
@@ -91,47 +171,64 @@ function ReviewTable({
   table,
   reset,
   sample,
+  replay,
+  clearReplay,
 }: {
+  replay?: Replay
+  clearReplay: () => void
   sample: boolean
   table: Dataset
   reset: () => void
 }) {
-  const [rule, setRule] = useState<MissingRule>('blank')
-  const [index, setIndex] = useState<number>()
-  const [override, setOverride] = useState<Method>()
-  const [unit, setUnit] = useState('')
-  const [by, setBy] = useState<number>()
-  const [result, setResult] = useState<Analysis | Comparison>()
+  const [rule, setRule] = useState<MissingRule>(replay?.rule ?? 'blank')
+  const [index, setIndex] = useState<number | undefined>(replay && replay.column.position - 1)
+  const [override, setOverride] = useState<Method | undefined>(replay?.method)
+  const [unit, setUnit] = useState(replay?.unit ?? '')
+  const [by, setBy] = useState<number | undefined>(replay?.groupBy && replay.groupBy.position - 1)
+  const [paired, setPaired] = useState(!!replay?.yColumn)
+  const [yIndex, setYIndex] = useState<number | undefined>(
+    replay?.yColumn && replay.yColumn.position - 1,
+  )
+  const [yUnit, setYUnit] = useState(replay?.yColumn?.unit ?? '')
+  const [result, setResult] = useState<Result>()
   const [error, setError] = useState('')
   const columns = useMemo(() => profile(table, rule), [table, rule])
   const selected = index === undefined ? undefined : columns[index]
   const method =
     override ?? (selected?.invalid || selected?.leadingZero ? 'categorical' : 'numeric')
-  const grouping = method === 'numeric' && by !== undefined ? columns[by] : undefined
+  const y = yIndex === undefined ? undefined : columns[yIndex]
+  const grouping = !paired && method === 'numeric' && by !== undefined ? columns[by] : undefined
   const observed = table.rows.length - (selected?.missing ?? 0)
+  const invalidColumn = selected?.invalid ? selected : paired && y?.invalid ? y : undefined
   const problem = !selected
     ? ''
-    : !observed
+    : !paired && !observed
       ? 'This column has no observed values.'
-      : method === 'numeric' && selected.invalid
-        ? 'Check the numeric format in data ' +
-          (selected.invalid === 1 ? 'row ' : 'rows ') +
-          selected.invalidRows.join(', ') +
-          (selected.invalid > 5 ? ' and others.' : '.') +
+      : (paired || method === 'numeric') && invalidColumn
+        ? 'Check the numeric format in ' +
+          invalidColumn.name +
+          ' at data ' +
+          (invalidColumn.invalid === 1 ? 'row ' : 'rows ') +
+          invalidColumn.invalidRows.join(', ') +
+          (invalidColumn.invalid > 5 ? ' and others.' : '.') +
           ' Review missing markers or count categories.'
-        : method === 'categorical' && selected.distinct > 30
-          ? 'Choose a column with at most 30 categories.'
-          : grouping
-            ? groupProblem(grouping.distinct)
-            : ''
+        : paired
+          ? ''
+          : method === 'categorical' && selected.distinct > 30
+            ? 'Choose a column with at most 30 categories.'
+            : grouping
+              ? groupProblem(grouping.distinct)
+              : ''
 
   function run() {
-    if (!selected || problem) return
+    if (!selected || problem || (paired && !y)) return
     try {
       setResult(
-        grouping
-          ? compare(table, selected.index, grouping.index, rule, unit)
-          : analyze(table, selected.index, method, rule, unit),
+        paired && y
+          ? correlate(table, selected.index, y.index, rule, unit, yUnit)
+          : grouping
+            ? compare(table, selected.index, grouping.index, rule, unit)
+            : analyze(table, selected.index, method, rule, unit),
       )
       setError('')
     } catch (e) {
@@ -155,11 +252,122 @@ function ReviewTable({
         </button>
       </div>
       {result ? (
-        <AnalysisResults table={table} analysis={result} back={() => setResult(undefined)} />
+        <AnalysisResults
+          table={table}
+          analysis={result}
+          verification={replay && checkReport(result, replay)}
+          savedFigure={replay?.figure}
+          back={() => {
+            clearReplay()
+            setResult(undefined)
+          }}
+        />
+      ) : replay ? (
+        <div className="replay-review">
+          <div className="replay-status" role="status">
+            <Check size={18} aria-hidden="true" />
+            Original table matches the saved fingerprint
+          </div>
+          <h3>Review saved settings</h3>
+          <dl>
+            <dt>Analysis</dt>
+            <dd>
+              {replay.yColumn
+                ? 'Scatter plot and correlation'
+                : replay.groupBy
+                  ? 'Group comparison'
+                  : replay.method === 'numeric'
+                    ? 'Numeric summary'
+                    : 'Category counts'}
+            </dd>
+            <dt>{replay.yColumn ? 'X axis' : 'Column'}</dt>
+            <dd>
+              {replay.column.name}
+              {replay.unit && ' (' + replay.unit + ')'}
+            </dd>
+            {replay.yColumn && (
+              <>
+                <dt>Y axis</dt>
+                <dd>
+                  {replay.yColumn.name}
+                  {replay.yColumn.unit && ' (' + replay.yColumn.unit + ')'}
+                </dd>
+              </>
+            )}
+            {replay.groupBy && (
+              <>
+                <dt>Group by</dt>
+                <dd>{replay.groupBy.name}</dd>
+              </>
+            )}
+            <dt>Missing values</dt>
+            <dd>{replay.rule === 'blank' ? 'Blanks only' : 'Blanks, NA, N/A and NULL'}</dd>
+            {replay.figure && (
+              <>
+                <dt>{replay.yColumn ? 'Scatter plot' : 'Box plot'}</dt>
+                <dd>
+                  {replay.figure.width} mm ·{' '}
+                  {replay.figure.palette === 'mono' ? 'Monochrome' : 'Teal'}
+                </dd>
+              </>
+            )}
+            <dt>Saved analysis</dt>
+            <dd>{replay.name}</dd>
+          </dl>
+          <p>
+            Solvio will calculate from the table and compare the new results with the saved report.
+          </p>
+          {(problem || error) && (
+            <p className="notice" role="alert">
+              {problem || error}
+            </p>
+          )}
+          <div className="analysis-actions">
+            <button
+              className="link"
+              onClick={() => {
+                clearReplay()
+                setError('')
+              }}
+            >
+              Edit settings
+            </button>
+            <button
+              className="primary"
+              onClick={run}
+              disabled={!selected || !!problem || (paired && !y)}
+            >
+              Recalculate
+              <ArrowRight aria-hidden="true" />
+            </button>
+          </div>
+        </div>
       ) : (
         <>
+          {columns.length > 1 && (
+            <div className="analysis-mode" role="group" aria-label="Analysis type">
+              <button
+                aria-pressed={!paired}
+                onClick={() => {
+                  setPaired(false)
+                  setError('')
+                }}
+              >
+                Summary &amp; groups
+              </button>
+              <button
+                aria-pressed={paired}
+                onClick={() => {
+                  setPaired(true)
+                  setError('')
+                }}
+              >
+                Scatter &amp; correlation
+              </button>
+            </div>
+          )}
           <div className="data-review-heading">
-            <h3>Choose a column</h3>
+            <h3>{paired ? 'Choose the X axis' : 'Choose a column'}</h3>
             <label>
               Missing values
               <select value={rule} onChange={(e) => setRule(e.target.value as MissingRule)}>
@@ -176,6 +384,10 @@ function ReviewTable({
                 onClick={() => {
                   if (column.index !== index) {
                     setUnit('')
+                    if (column.index === yIndex) {
+                      setYIndex(undefined)
+                      setYUnit('')
+                    }
                     setIndex(column.index)
                     setBy(undefined)
                     setOverride(undefined)
@@ -203,16 +415,39 @@ function ReviewTable({
           </div>
           {selected && (
             <div className="analysis-options">
-              <label>
-                Summarize as
-                <select value={method} onChange={(e) => setOverride(e.target.value as Method)}>
-                  <option value="numeric">Numeric measurement</option>
-                  <option value="categorical">Category counts</option>
-                </select>
-              </label>
-              {method === 'numeric' && (
+              {paired ? (
                 <label>
-                  Unit (optional)
+                  Y axis
+                  <select
+                    value={yIndex ?? ''}
+                    onChange={(e) => {
+                      setYUnit('')
+                      setYIndex(e.target.value === '' ? undefined : Number(e.target.value))
+                      setError('')
+                    }}
+                  >
+                    <option value="">Choose a measurement</option>
+                    {columns
+                      .filter((c) => c.index !== index)
+                      .map((c) => (
+                        <option key={c.index} value={c.index}>
+                          {c.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              ) : (
+                <label>
+                  Summarize as
+                  <select value={method} onChange={(e) => setOverride(e.target.value as Method)}>
+                    <option value="numeric">Numeric measurement</option>
+                    <option value="categorical">Category counts</option>
+                  </select>
+                </label>
+              )}
+              {(paired || method === 'numeric') && (
+                <label>
+                  {paired ? 'X unit (optional)' : 'Unit (optional)'}
                   <input
                     maxLength={40}
                     value={unit}
@@ -221,7 +456,19 @@ function ReviewTable({
                   />
                 </label>
               )}
-              {method === 'numeric' && columns.length > 1 && (
+              {paired && (
+                <label>
+                  Y unit (optional)
+                  <input
+                    maxLength={40}
+                    disabled={!y}
+                    value={yUnit}
+                    placeholder="e.g. points"
+                    onChange={(e) => setYUnit(e.target.value)}
+                  />
+                </label>
+              )}
+              {!paired && method === 'numeric' && columns.length > 1 && (
                 <label>
                   Group by
                   <select
@@ -251,20 +498,43 @@ function ReviewTable({
           ) : (
             selected && (
               <p role="status">
-                <b>{selected.name}</b> · {observed.toLocaleString()} observed,{' '}
-                {selected.missing.toLocaleString()} missing.{' '}
-                {grouping
-                  ? grouping.distinct +
-                    ' labeled groups. ' +
-                    (grouping.missing
-                      ? 'Rows without a group label (' +
-                        grouping.missing +
-                        ') are shown separately. '
-                      : '') +
-                    'Check that units match across groups.'
-                  : method === 'numeric'
-                    ? 'Check for identifiers, coded categories and mixed units. Missing rows are excluded from statistics.'
-                    : 'Labels are case-sensitive. Counts use all rows, including a separate group for missing values.'}
+                {paired ? (
+                  y ? (
+                    <>
+                      <b>
+                        {table.rows
+                          .filter(
+                            (row) =>
+                              !isMissing(row[selected.index], rule) &&
+                              !isMissing(row[y.index], rule),
+                          )
+                          .length.toLocaleString()}{' '}
+                        complete pairs
+                      </b>{' '}
+                      out of {table.rows.length.toLocaleString()} rows. Check for identifiers, coded
+                      categories and repeated visits.
+                    </>
+                  ) : (
+                    'Choose a second numeric measurement. The missing-value rule applies to both axes.'
+                  )
+                ) : (
+                  <>
+                    <b>{selected.name}</b> · {observed.toLocaleString()} observed,{' '}
+                    {selected.missing.toLocaleString()} missing.{' '}
+                    {grouping
+                      ? grouping.distinct +
+                        ' labeled groups. ' +
+                        (grouping.missing
+                          ? 'Rows without a group label (' +
+                            grouping.missing +
+                            ') are shown separately. '
+                          : '') +
+                        'Check that units match across groups.'
+                      : method === 'numeric'
+                        ? 'Check for identifiers, coded categories and mixed units. Missing rows are excluded from statistics.'
+                        : 'Labels are case-sensitive. Counts use all rows, including a separate group for missing values.'}
+                  </>
+                )}
               </p>
             )
           )}
@@ -280,7 +550,7 @@ function ReviewTable({
               <small>Review your choices before calculating.</small>
             )}
             <button className="primary" disabled={!selected || !!problem} onClick={run}>
-              {grouping ? 'Compare groups' : 'Run summary'}
+              {paired ? 'Plot pairs' : grouping ? 'Compare groups' : 'Run summary'}
               <ArrowRight aria-hidden="true" />
             </button>
           </div>
