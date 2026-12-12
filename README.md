@@ -41,6 +41,27 @@ The plus button attaches a UTF-8 TXT, Markdown, CSV or TSV file up to 40,000 cha
 
 **What remains.** Each question keeps a copy of the materials used. Removing a library record leaves those copies intact. Deleting a project removes the library, notes and instructions and keeps its chats under Recent chats. Bookmarks remain independent. Transcript exports include cited excerpts, which may contain uploaded text. Review them before sharing.
 
+### Try a lab workspace
+
+Sign in or register, then open **Personal workspace → New lab** above New chat. Give the lab a name. Use the workspace switcher to return to your own projects or work in another lab. The switcher appears only for registered accounts. Save drafts before switching.
+
+Under **Members**, the lab owner can add a registered researcher by exact username. This grants immediate access to every project in that lab. Solvio sends no email or invitation. Check the username and role before adding someone.
+
+| Capability | Reader | Editor | Owner |
+| --- | --- | --- | --- |
+| Inspect and export shared project materials | Yes | Yes | Yes |
+| Ask questions with approved models in private lab chats | Yes | Yes | Yes |
+| Create projects, edit instructions and notes, add or remove library records | | Yes | Yes |
+| Delete projects, manage members and models, view lab activity | | | Yes |
+
+**Sharing.** Everyone in a lab can read its projects, libraries, notes and instructions. A chat or bookmark stays private to its author in that workspace. Saving an answer to shared notes or adding a bookmark to a lab library shares the copy. The owner can see activity metadata, including who started a run. Switching labs keeps histories and bookmarks separate. Existing personal data remains personal after migration.
+
+**Models.** A new lab starts with the server’s default route and default reasoning. Under **Models**, approve additional models and optional reasoning settings. Deselect every model to pause new model requests. These controls apply to this lab alone. External database searches, downloaded exports and personal workspaces need separate governance.
+
+**Access changes.** Removing a member blocks new access and stops their pending lab runs. Previous exports and data already sent to providers cannot be recalled. Removing a member keeps their workspace history in the database. Re-adding that account restores access to its lab history.
+
+This is a public-data preview with application-level access checks. Institutional SSO, database row security, cost controls and retention enforcement remain on the [roadmap](docs/product.md).
+
 ### Accounts and data
 
 Each guest session gets a private history after creating a project or asking the first question. Register from the sidebar to keep it across devices. Signing into a different account discards guest work. Guest application data can persist after browser session expiry. There is no automatic retention schedule. Registered researchers sign in by username and password. Local registration is open by default. Keep the server on loopback.

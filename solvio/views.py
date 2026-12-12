@@ -19,14 +19,18 @@ from .access import (
     Attachment,
     allowed,
     body,
+    bookmarks,
     ensure_user,
     error,
     is_guest,
+    labs_for,
     limited,
     owned,
     projects,
+    scope,
 )
 from .catalog import routes
+from .labs import describe, permits, public_routes, record
 from .models import Bookmark, Conversation, Turn
 from .sources import TOOLS
 
@@ -49,12 +53,16 @@ def identity(user):
 @require_GET
 @ensure_csrf_cookie
 def workspace(request):
+    lab = scope(request)
     saved = []
     if allowed(request.user):
-        saved = list(Bookmark.objects.filter(owner=request.user).values_list("source", flat=True))
+        saved = list(bookmarks(request).values_list("source", flat=True))
     return JsonResponse(
         {
             **identity(request.user),
+            "labs": list(labs_for(request.user).values("id", "name")),
+            "lab": describe(lab) if lab else None,
+            "models": public_routes(lab),
             "threads": list(owned(request).values("id", "title", "updated", "project_id")),
             "projects": list(projects(request).values("id", "title")),
             "bookmarks": saved,
@@ -168,7 +176,7 @@ def bookmark(request):
     if not isinstance(data.get("key"), str):
         return error("Invalid source.")
     if data.get("remove") is True:
-        Bookmark.objects.filter(owner=request.user, key=data.get("key")).delete()
+        bookmarks(request).filter(key=data.get("key")).delete()
     else:
         try:
             turn_id = uuid.UUID(str(data.get("turn")))
@@ -179,7 +187,7 @@ def bookmark(request):
         if not source:
             return error("Unknown source.", 404)
         Bookmark.objects.get_or_create(
-            owner=request.user, key=source["key"], defaults={"source": source}
+            owner=request.user, lab=scope(request), key=source["key"], defaults={"source": source}
         )
     return JsonResponse({"ok": True})
 
@@ -232,10 +240,14 @@ def chat(request):
         return error(
             "Choose Fast chat or a collection to use project context without public search."
         )
+    scope(request)
     if not ensure_user(request, not data.thread and not data.project):
         return error("Please sign in to continue.", 401)
     try:
         with transaction.atomic():
+            lab = scope(request, lock=True)
+            if not permits(lab, target, data.reasoning):
+                return error("This model or reasoning level is disabled for the lab.", 403)
             project = (
                 get_object_or_404(projects(request).select_for_update(), pk=data.project)
                 if data.project
@@ -269,6 +281,7 @@ def chat(request):
                 title = " ".join(data.question.split())
                 thread = Conversation.objects.create(
                     owner=request.user,
+                    lab=lab,
                     project=project,
                     title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
@@ -286,6 +299,14 @@ def chat(request):
                 route_fingerprint=target.fingerprint,
                 reasoning=data.reasoning,
                 tools=data.tools,
+            )
+            record(
+                lab,
+                request.user,
+                "Run queued",
+                route=target.id,
+                reasoning=data.reasoning,
+                run=str(turn.pk),
             )
     except IntegrityError:
         return error("A response is already in progress. Reload the chat in a moment.", 409)

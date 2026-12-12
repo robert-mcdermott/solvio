@@ -5,9 +5,10 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 from pydantic import ValidationError
 
-from .access import Attachment, body, ensure_user, error, limited, projects
+from .access import Attachment, body, bookmarks, ensure_user, error, limited, projects, writable
+from .labs import record
 from .library import document, fingerprint, zotero
-from .models import Bookmark, Paper, Project
+from .models import Paper, Project
 
 
 def summary(project):
@@ -19,7 +20,9 @@ def valid_title(title):
 
 
 @require_POST
+@transaction.atomic
 def create_project(request):
+    lab = writable(request)
     if limited(request, "projects", 20):
         return error("Please wait a minute before creating another project.", 429)
     title = body(request).get("title")
@@ -27,12 +30,18 @@ def create_project(request):
         return error("Give the project a name of up to 100 characters.")
     if not ensure_user(request, True):
         return error("Please sign in to continue.", 401)
-    project = Project.objects.create(owner=request.user, title=title.strip())
+    project = Project.objects.create(
+        owner=lab.owner if lab else request.user, lab=lab, title=title.strip()
+    )
+    record(lab, request.user, "Project created", project=str(project.pk))
     return JsonResponse(summary(project), status=201)
 
 
 @require_http_methods(["GET", "PATCH", "DELETE"])
+@transaction.atomic
 def project_detail(request, pk):
+    if request.method != "GET":
+        lab = writable(request, owner_only=request.method == "DELETE")
     project = get_object_or_404(projects(request), pk=pk)
     if request.method == "GET":
         return JsonResponse(
@@ -48,6 +57,7 @@ def project_detail(request, pk):
         )
     if request.method == "DELETE":
         project.delete()
+        record(lab, request.user, "Project deleted", project=str(pk))
         return JsonResponse({"ok": True})
     data = body(request)
     if not data or set(data) - {"title", "revision", "notes", "instructions"}:
@@ -76,6 +86,7 @@ def project_detail(request, pk):
     )
     if not changed:
         return conflict()
+    record(lab, request.user, "Project updated", project=str(pk))
     return JsonResponse({"id": pk, "title": title.strip(), "revision": project.revision + 1})
 
 
@@ -88,11 +99,12 @@ def conflict():
 @require_POST
 @transaction.atomic
 def add_papers(request, pk):
+    lab = writable(request)
     project = get_object_or_404(projects(request).select_for_update(), pk=pk)
     data = body(request)
     try:
         if set(data) == {"bookmark"} and isinstance(data["bookmark"], str):
-            saved = get_object_or_404(Bookmark, owner=request.user, key=data["bookmark"])
+            saved = get_object_or_404(bookmarks(request), key=data["bookmark"])
             sources = [saved.source]
         elif set(data) == {"items"}:
             sources = zotero(data["items"])
@@ -116,12 +128,17 @@ def add_papers(request, pk):
     if len(existing) > 200:
         return error("A project holds up to 200 papers and documents.")
     Paper.objects.bulk_create(additions)
+    if additions:
+        record(lab, request.user, "Library updated", project=str(pk), added=len(additions))
     return JsonResponse({"added": len(additions), "duplicates": len(sources) - len(additions)})
 
 
 @require_http_methods(["DELETE"])
+@transaction.atomic
 def remove_paper(request, pk, paper_id):
+    lab = writable(request)
     project = get_object_or_404(projects(request), pk=pk)
     paper = get_object_or_404(project.papers, pk=paper_id)
     paper.delete()
+    record(lab, request.user, "Record removed", project=str(pk), paper=str(paper_id))
     return JsonResponse({"ok": True})

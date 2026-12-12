@@ -1,0 +1,391 @@
+import { useEffect, useState } from 'react'
+import {
+  Building2,
+  Check,
+  ChevronsUpDown,
+  Plus,
+  UserRound,
+  UsersRound,
+  ShieldCheck,
+  History,
+  UserMinus,
+} from 'lucide-react'
+import { api } from './api'
+import type { Workspace, Lab, ResearchModel } from './api'
+import { effortName, providerNames } from './ResearchOptions'
+import './labs.css'
+
+type Policy = Record<string, string[]>
+type Member = { username: string; role: 'reader' | 'editor' }
+type Event = {
+  id: number
+  created: string
+  actor: string
+  action: string
+  detail: {
+    username?: string
+    role?: string
+    route?: string
+    reasoning?: string
+    policy?: Record<string, { levels: string[] }>
+  }
+}
+type Admin = Lab & {
+  catalogVersion: string
+  members: Member[]
+  policy: Policy
+  catalog: ResearchModel[]
+  events: Event[]
+}
+
+export function WorkspaceButton({ ws, open }: { ws: Workspace; open: () => void }) {
+  return (
+    <button className="workspace-button" title="Switch or manage workspaces" onClick={open}>
+      {ws.lab ? <Building2 size={17} /> : <UserRound size={17} />}
+      <span>{ws.lab?.name || 'Personal workspace'}</span>
+      <ChevronsUpDown size={15} />
+    </button>
+  )
+}
+
+function PolicyEditor({
+  admin,
+  working,
+  save,
+}: {
+  admin: Admin
+  working: boolean
+  save: (data: unknown) => Promise<boolean>
+}) {
+  const [policy, setPolicy] = useState(admin.policy)
+  return (
+    <div className="stack">
+      <p>
+        Enable models for chat and related terms. Each enabled model allows its provider default.
+        Choose additional reasoning levels below.
+      </p>
+      {admin.catalog.map((model) => {
+        const id = model.id
+        const enabled = Object.hasOwn(policy, id)
+        return (
+          <section className="lab-model" key={id}>
+            <label>
+              <input
+                type="checkbox"
+                checked={enabled}
+                onChange={() => {
+                  const next = { ...policy }
+                  if (enabled) delete next[id]
+                  else next[id] = []
+                  setPolicy(next)
+                }}
+              />
+              <span>
+                {model.model}
+                <small>
+                  {providerNames[model.provider]} · {id} · {model.cloud ? 'Remote' : 'Local'}
+                </small>
+              </span>
+            </label>
+            {enabled && model.levels.length > 0 && (
+              <div className="level-options">
+                {model.levels.map((level) => {
+                  const checked = policy[id].includes(level)
+                  return (
+                    <button
+                      key={level}
+                      aria-pressed={checked}
+                      onClick={() =>
+                        setPolicy({
+                          ...policy,
+                          [id]: checked
+                            ? policy[id].filter((x) => x !== level)
+                            : [...policy[id], level],
+                        })
+                      }
+                    >
+                      {checked && <Check size={13} />}
+                      {effortName(level)}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+        )
+      })}
+      {!Object.keys(policy).length && (
+        <small>No models selected. Chat and related terms will pause.</small>
+      )}
+      <small>
+        Removing access stops affected runs. Requests already sent may finish at the provider.
+      </small>
+      <button
+        className="primary lab-save"
+        disabled={working}
+        onClick={() =>
+          save({ action: 'policy', models: policy, catalogVersion: admin.catalogVersion })
+        }
+      >
+        Save model policy
+      </button>
+    </div>
+  )
+}
+
+function describe(event: Event) {
+  const d = event.detail
+  if (d.policy)
+    return (
+      Object.entries(d.policy)
+        .map(([key, rule]) => [key, ...rule.levels].join(' · '))
+        .join(', ') || 'All models paused'
+    )
+  return [d.username, d.role, d.route, d.reasoning].filter(Boolean).join(' · ')
+}
+
+export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<void> }) {
+  const [tab, setTab] = useState('Workspaces')
+  const [admin, setAdmin] = useState<Admin>()
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+  const [working, setWorking] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [remove, setRemove] = useState<string>()
+  const owner = ws.lab?.role === 'owner'
+  useEffect(() => {
+    if (owner)
+      api<Admin>('lab')
+        .then(setAdmin)
+        .catch((e) => setError(e.message))
+  }, [owner])
+  async function save(data: unknown) {
+    setWorking(true)
+    setError('')
+    setSuccess('')
+    try {
+      const updated = await api<Admin>('lab', 'PATCH', {
+        ...(data as object),
+        revision: admin?.revision,
+      })
+      setAdmin(updated)
+      setRemove(undefined)
+      await refresh()
+      setSuccess('Lab settings saved.')
+      return true
+    } catch (e) {
+      setError((e as Error).message)
+      return false
+    } finally {
+      setWorking(false)
+    }
+  }
+  function switchTo(id?: string) {
+    window.location.assign(id ? '/?lab=' + encodeURIComponent(id) : '/')
+  }
+  return (
+    <div className="lab-panel">
+      {ws.lab && (
+        <div className="lab-heading">
+          <Building2 size={21} />
+          <strong>{ws.lab.name}</strong>
+          <small>{ws.lab.role}</small>
+        </div>
+      )}
+      {owner && (
+        <div className="lab-tabs">
+          {['Workspaces', 'Members', 'Models', 'Activity'].map((t) => (
+            <button
+              key={t}
+              aria-pressed={tab === t}
+              disabled={working}
+              onClick={() => {
+                setTab(t)
+                setError('')
+                setSuccess('')
+                setRemove(undefined)
+              }}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      )}
+      {error && (
+        <p className="notice" role="alert">
+          {error}
+        </p>
+      )}
+      {success && (
+        <div className="lab-ok" role="status">
+          <Check size={15} />
+          {success}
+        </div>
+      )}
+      {tab === 'Workspaces' ? (
+        <>
+          {ws.lab && (
+            <p>
+              Projects, libraries, notes and instructions are shared. Your lab chats and bookmarks
+              are private to you.{' '}
+              {ws.lab.role === 'reader'
+                ? 'Readers can inspect projects and ask questions.'
+                : 'You can edit shared projects.'}
+            </p>
+          )}
+          <div className="lab-list">
+            <button disabled={!ws.lab} onClick={() => switchTo()}>
+              <UserRound size={18} />
+              Personal workspace{!ws.lab && <Check size={16} />}
+            </button>
+            {ws.labs.map((l) => (
+              <button key={l.id} disabled={ws.lab?.id === l.id} onClick={() => switchTo(l.id)}>
+                <Building2 size={18} />
+                {l.name}
+                {ws.lab?.id === l.id && <Check size={16} />}
+              </button>
+            ))}
+          </div>
+          {creating ? (
+            <form
+              className="stack lab-create"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const name = new FormData(e.currentTarget).get('name')
+                setWorking(true)
+                try {
+                  switchTo((await api<Lab>('labs', 'POST', { name })).id)
+                } catch (e) {
+                  setError((e as Error).message)
+                  setWorking(false)
+                }
+              }}
+            >
+              <label>
+                Lab name
+                <input
+                  autoFocus
+                  required
+                  maxLength={80}
+                  name="name"
+                  placeholder="e.g. Outcomes research"
+                />
+              </label>
+              <small>
+                You’ll be the owner. Only the server’s default model starts enabled. Your personal
+                projects stay private.
+              </small>
+              <button className="primary" disabled={working}>
+                Create lab
+              </button>
+            </form>
+          ) : (
+            <button className="subtle" onClick={() => setCreating(true)}>
+              <Plus size={16} />
+              New lab
+            </button>
+          )}
+        </>
+      ) : !admin ? (
+        <p>Loading lab settings…</p>
+      ) : tab === 'Members' ? (
+        <>
+          <p>
+            Readers can view lab projects and use approved models. Editors can also create projects
+            and change shared materials. Only the owner can delete projects or manage access.
+          </p>
+          <form
+            className="lab-add"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              const form = e.currentTarget
+              if (await save({ action: 'member', ...Object.fromEntries(new FormData(form)) }))
+                form.reset()
+            }}
+          >
+            <label>
+              Registered username
+              <input name="username" maxLength={150} required autoComplete="off" />
+            </label>
+            <label>
+              Role
+              <select name="role">
+                <option value="reader">Reader</option>
+                <option value="editor">Editor</option>
+              </select>
+            </label>
+            <button className="primary" disabled={working}>
+              <Plus size={15} />
+              Add
+            </button>
+          </form>
+          <div className="lab-member">
+            <ShieldCheck size={17} />
+            <strong>{ws.name}</strong>
+            <small>Owner</small>
+          </div>
+          {admin.members.map((member) => (
+            <div key={member.username}>
+              <div className="lab-member">
+                <UsersRound size={17} />
+                <strong>{member.username}</strong>
+                <select
+                  aria-label={'Role for ' + member.username}
+                  value={member.role}
+                  disabled={working}
+                  onChange={(e) =>
+                    save({ action: 'member', username: member.username, role: e.target.value })
+                  }
+                >
+                  <option value="reader">Reader</option>
+                  <option value="editor">Editor</option>
+                </select>
+                <button
+                  className="icon"
+                  title={'Remove ' + member.username}
+                  disabled={working}
+                  onClick={() => setRemove(member.username)}
+                >
+                  <UserMinus size={16} />
+                </button>
+              </div>
+              {remove === member.username && (
+                <div className="notice">
+                  Remove access and stop this researcher’s active lab runs?
+                  <div className="row">
+                    <button
+                      className="danger"
+                      disabled={working}
+                      onClick={() => save({ action: 'remove', username: member.username })}
+                    >
+                      Remove member
+                    </button>
+                    <button onClick={() => setRemove(undefined)}>Cancel</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </>
+      ) : tab === 'Models' ? (
+        <PolicyEditor key={admin.revision} {...{ admin, working, save }} />
+      ) : (
+        <>
+          <p>Last 50 lab events. Questions, answers, notes and document contents are excluded.</p>
+          {admin.events.map((event) => (
+            <div className="lab-event" key={event.id}>
+              <History size={15} />
+              <div>
+                <strong>{event.action}</strong>
+                <small>
+                  {event.actor} · {new Date(event.created).toLocaleString()}
+                </small>
+                {describe(event) && <small>{describe(event)}</small>}
+              </div>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  )
+}

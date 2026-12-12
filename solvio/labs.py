@@ -1,0 +1,164 @@
+"""Registered lab workspaces, membership management and model policy."""
+
+from hashlib import sha256
+
+from django.contrib.auth.models import User
+from django.db import transaction
+from django.http import Http404, JsonResponse
+from django.views.decorators.http import require_http_methods, require_POST
+
+from .access import body, error, is_guest, limited, scope, writable
+from .catalog import routes
+from .models import Lab, Membership, Turn
+
+
+def describe(lab):
+    return {"id": lab.pk, "name": lab.name, "role": lab.role, "revision": lab.revision}
+
+
+def record(lab, user, action, **detail):
+    if lab:
+        lab.events.create(actor=user.username, action=action, detail=detail)
+
+
+def allowed_levels(lab, route):
+    if not lab:
+        return list(route.levels)
+    rule = lab.policy.get(route.id)
+    if not rule or rule.get("fingerprint") != route.fingerprint:
+        return None
+    return [level for level in route.levels if level in rule["levels"]]
+
+
+def permits(lab, route, reasoning):
+    levels = allowed_levels(lab, route)
+    return levels is not None and (reasoning == "default" or reasoning in levels)
+
+
+def public_routes(lab):
+    return [
+        dict(route.public(), levels=levels)
+        for route in routes().values()
+        if (levels := allowed_levels(lab, route)) is not None
+    ]
+
+
+def catalog_version():
+    identities = sorted((item.fingerprint, item.levels) for item in routes().values())
+    return sha256(repr(identities).encode()).hexdigest()
+
+
+def policy_for(selection):
+    available = routes()
+    if not isinstance(selection, dict) or not selection.keys() <= available.keys():
+        raise ValueError
+    result = {}
+    for key, levels in selection.items():
+        route = available[key]
+        if (
+            not isinstance(levels, list)
+            or len(levels) > len(route.levels)
+            or any(level not in route.levels for level in levels)
+            or len(levels) != len(set(levels))
+        ):
+            raise ValueError
+        result[key] = {"fingerprint": route.fingerprint, "levels": levels}
+    return result
+
+
+@require_POST
+@transaction.atomic
+def create_lab(request):
+    if not request.user.is_authenticated or is_guest(request.user):
+        return error("Register or sign in to create a lab.", 403)
+    if limited(request, "create-lab", 5):
+        return error("Wait a minute before creating another lab.", 429)
+    name = body(request).get("name")
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+        return error("Use a lab name of up to 80 characters.")
+    # Only the current default destination is approved initially.
+    lab = Lab.objects.create(
+        owner=request.user, name=name.strip(), policy=policy_for({"default": []})
+    )
+    lab.role = "owner"
+    record(lab, request.user, "Lab created", policy=lab.policy)
+    return JsonResponse(describe(lab), status=201)
+
+
+def stop_runs(lab, *, user=None):
+    active = Turn.objects.filter(status="running", thread__lab=lab)
+    if user:
+        active = active.filter(thread__owner=user)
+    else:
+        available = routes()
+        denied = [
+            t.id
+            for t in active.only("id", "route", "reasoning", "route_fingerprint")
+            if not (route := available.get(t.route))
+            or t.route_fingerprint != route.fingerprint
+            or not permits(lab, route, t.reasoning)
+        ]
+        active = active.filter(pk__in=denied)
+    active.update(status="stopped", notice="Lab access or model policy changed.")
+
+
+@require_http_methods(["GET", "PATCH"])
+@transaction.atomic
+def manage_lab(request):
+    lab = scope(request) if request.method == "GET" else writable(request, owner_only=True)
+    if not lab:
+        raise Http404
+    if request.method == "PATCH":
+        data = body(request)
+        if data.get("revision") != lab.revision:
+            return error("Lab settings changed. Reopen the lab settings and try again.", 409)
+        action = data.get("action")
+        if action == "policy":
+            if data.get("catalogVersion") != catalog_version():
+                return error(
+                    "The model catalog changed. Reopen settings to review the available models.",
+                    409,
+                )
+            try:
+                lab.policy = policy_for(data.get("models"))
+            except ValueError:
+                return error("Choose available models and reasoning levels.")
+            stop_runs(lab)
+            record(lab, request.user, "Model policy updated", policy=lab.policy)
+        elif action in ("member", "remove"):
+            if limited(request, "membership", 30):
+                return error("Wait a minute before changing more members.", 429)
+            name = data.get("username")
+            if not isinstance(name, str) or not 1 <= len(name.strip()) <= 150:
+                return error("Enter the exact username of a registered researcher.")
+            user = User.objects.filter(username=name.strip().lower()).first()
+            if not user or is_guest(user) or user.pk == lab.owner_id:
+                return error("Choose an existing registered account other than the owner.")
+            if action == "remove":
+                if not lab.members.filter(user=user).delete()[0]:
+                    return error("This account is not a member.")
+                stop_runs(lab, user=user)
+                record(lab, request.user, "Member removed", username=user.username)
+            else:
+                role = data.get("role")
+                if role not in ("reader", "editor") or not user.is_active:
+                    return error("Choose an active account and a valid role.")
+                Membership.objects.update_or_create(lab=lab, user=user, defaults={"role": role})
+                record(lab, request.user, "Membership updated", username=user.username, role=role)
+        else:
+            return error("Unknown lab action.")
+        lab.revision += 1
+        lab.save(update_fields=["revision", "policy"])
+    info = describe(lab)
+    if lab.role == "owner":
+        info.update(
+            members=[
+                {"username": m.user.username, "role": m.role}
+                for m in lab.members.select_related("user").order_by("user__username")
+            ],
+            catalogVersion=catalog_version(),
+            catalog=[r.public() for r in routes().values()],
+            policy={r["id"]: r["levels"] for r in public_routes(lab)},
+            events=list(lab.events.values("id", "action", "actor", "created", "detail")[:50]),
+        )
+    return JsonResponse(info, headers={"Cache-Control": "no-store"})

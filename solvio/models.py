@@ -4,7 +4,42 @@ from django.conf import settings
 from django.db import models
 
 
-class Project(models.Model):
+class Lab(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=80)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    policy = models.JSONField(default=dict)
+    revision = models.PositiveIntegerField(default=1)
+
+
+class Membership(models.Model):
+    lab = models.ForeignKey(Lab, related_name="members", on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    role = models.CharField(max_length=12, choices=[("editor", "Editor"), ("reader", "Reader")])
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["lab", "user"], name="one_lab_role")]
+
+
+class LabEvent(models.Model):
+    lab = models.ForeignKey(Lab, related_name="events", on_delete=models.CASCADE)
+    created = models.DateTimeField(auto_now_add=True)
+    actor = models.CharField(max_length=150)
+    action = models.CharField(max_length=64)
+    detail = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ["-id"]
+
+
+class LabScoped(models.Model):
+    lab = models.ForeignKey(Lab, null=True, on_delete=models.CASCADE)
+
+    class Meta:
+        abstract = True
+
+
+class Project(LabScoped):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     title = models.CharField(max_length=100)
@@ -31,7 +66,7 @@ class Paper(models.Model):
         ]
 
 
-class Conversation(models.Model):
+class Conversation(LabScoped):
     project = models.ForeignKey(
         Project, null=True, on_delete=models.SET_NULL, related_name="threads"
     )
@@ -79,7 +114,7 @@ class Turn(models.Model):
         ]
 
 
-class Bookmark(models.Model):
+class Bookmark(LabScoped):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     key = models.CharField(max_length=64)
     source = models.JSONField()
@@ -87,4 +122,11 @@ class Bookmark(models.Model):
 
     class Meta:
         ordering = ["-saved"]
-        constraints = [models.UniqueConstraint(fields=["owner", "key"], name="unique_saved_record")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "key"],
+                condition=models.Q(lab__isnull=True),
+                name="unique_personal_bookmark",
+            ),
+            models.UniqueConstraint(fields=["owner", "lab", "key"], name="unique_lab_bookmark"),
+        ]

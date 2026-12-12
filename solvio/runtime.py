@@ -11,13 +11,13 @@ from django.conf import settings
 from django.contrib.auth import get_user
 from django.contrib.sessions.backends.db import SessionStore
 from django.db import close_old_connections
-from django.http import HttpRequest
+from django.http import Http404, HttpRequest
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .access import owned
 from .models import Turn
-from .views import owned
 from .worker import serve
 
 
@@ -39,21 +39,27 @@ runtime.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.ALLOWED_HOS
 
 
 @sync_to_async
-def snapshot(session_key, run_id, evidence):
+def snapshot(session_key, run_id, evidence, lab=None):
     close_old_connections()
     request = HttpRequest()
     request.session = SessionStore(session_key)
     request.user = get_user(request)
+    if lab is not None:
+        request.META["HTTP_X_SOLVIO_LAB"] = lab
     fields = ["stage", "answer", "notice", "status", "plan", "review"]
     if evidence:
         fields.extend(["sources", "searches"])
-    return Turn.objects.filter(pk=run_id, thread__in=owned(request)).values(*fields).first()
+    try:
+        return Turn.objects.filter(pk=run_id, thread__in=owned(request)).values(*fields).first()
+    except Http404:
+        return None
 
 
 @runtime.get("/api/runs/{run_id}/events")
 async def events(run_id: UUID, request: Request):
     cookie = request.cookies.get(settings.SESSION_COOKIE_NAME)
-    first = await snapshot(cookie, run_id, True)
+    lab = request.query_params.get("lab")
+    first = await snapshot(cookie, run_id, True, lab)
     if first is None:
         raise HTTPException(404)
 
@@ -78,7 +84,7 @@ async def events(run_id: UUID, request: Request):
                 yield ": keep-alive\n\n"
                 last_sent = monotonic()
             await asyncio.sleep(0.25)
-            row = await snapshot(cookie, run_id, not has_records)
+            row = await snapshot(cookie, run_id, not has_records, lab)
         yield 'data: {"revoked":true}\n\n'
 
     return StreamingResponse(

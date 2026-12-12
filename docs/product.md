@@ -38,7 +38,9 @@ Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-co
 | v0.3 | Private projects, Zotero CSL JSON import, library search, selected-record questions, project instructions, persistent research notes and exports | Owner isolation, revision conflicts, explicit context selection, citation preservation and a synthetic search baseline |
 | v0.3.1 | Ranked search, source filters, matching passages and optional, reviewed terminology expansion | [Published judgments and a reproducible comparison](retrieval.md), provider consent and access tests |
 | Retrieval pilot | Evaluate lab reading lists, frozen external embeddings and hybrid retrieval against the ranked baseline | Check top-five recall, ranking quality, latency, cost and isolation before deploying a vector index |
-| v0.4 | Lab memberships, roles, SSO, tenant isolation, per-lab model and reasoning policies, spend limits, audit and retention | Multi-lab security review with PostgreSQL row security tests |
+| v0.4.0 preview | Registered lab workspaces, shared projects, reader and editor roles, private lab chats, model and reasoning policies, activity history | Cross-workspace tests on both databases, revocation during queued work and stream reads, owner and reader browser checks |
+| v0.4.1 | PostgreSQL row security, restricted service roles, organization identity and OIDC, explicit project grants | Independent tenant isolation review with pooled connections and revoked grants |
+| v0.4.2 | External tool policies, quotas, cost attribution, access audit, retention and deletion | Verify policy before every external call, test spend limits, exports and data lifecycle |
 | v0.5 | Durable workflows, approval checkpoints, policy-controlled tools, queues and notifications | Restart a long run and revoke access between steps |
 | v0.6–0.7 | Reviewed statistical jobs, plots, shared artifacts and reproducible run manifests | Independent reproduction and role checks |
 | v1.0 | Institutional release following a public-data pilot | Prospective review of scientific quality, operations and governance |
@@ -53,7 +55,7 @@ Keep development on low-memory laptops cloud-only. On appropriately sized server
 
 ## Release waves and exit criteria
 
-This preview implements the first two waves, the adapters for wave 3, private projects and a retrieval benchmark for wave 4. The scientific review, institutional controls and compute environments are future work. The pilot starts with public data only.
+This preview implements the first two waves, the adapters for wave 3, private projects, a retrieval benchmark for wave 4 and initial lab controls for wave 5. The scientific review, institutional controls and compute environments are future work. The pilot starts with public data only.
 
 | Wave | Scope | Evidence to advance |
 | --- | --- | --- |

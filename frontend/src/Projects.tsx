@@ -25,7 +25,9 @@ import { exceedsContext, PaperList, ProjectLibrary } from './ProjectLibrary'
 export function CreateProject({
   created,
   guest,
+  lab,
 }: {
+  lab?: string
   created: (p: Project) => void
   guest: boolean
 }) {
@@ -53,10 +55,12 @@ export function CreateProject({
       <div className="project-description">
         <LockKeyhole size={16} />
         <span>
-          Private to your workspace.{' '}
+          {lab ? 'Shared with all members of ' + lab + '. ' : 'Private to your workspace. '}
           {guest
             ? 'Create an account to keep guest projects across devices.'
-            : 'Group related chats, papers and notes here.'}
+            : lab
+              ? 'Your chats stay private.'
+              : 'Group related chats, papers and notes here.'}
         </span>
       </div>
       {error && (
@@ -286,9 +290,9 @@ function ProjectEditor({
       >
         {isDelete ? (
           <p>
-            Delete “{project.title}”, its library, instructions and notes permanently? Its chats
-            will stay in Recent chats, including any materials already sent. Saved sources will
-            remain.
+            Delete “{project.title}”, its library, instructions and notes permanently? Each
+            researcher keeps their own chats, including any materials already sent. Saved sources
+            will remain.
           </p>
         ) : notes ? (
           <label>
@@ -326,8 +330,10 @@ function ProjectEditor({
         )}
         {!isDelete && (
           <small className="project-hint">
-            Saved privately. Use Add project context to include {notes ? 'notes' : 'instructions'}{' '}
-            in a question.
+            {new URLSearchParams(location.search).has('lab')
+              ? 'All lab members can read these changes.'
+              : 'Saved privately.'}{' '}
+            Use Add project context to include {notes ? 'notes' : 'instructions'} in a question.
           </small>
         )}
         {error && (
@@ -338,7 +344,7 @@ function ProjectEditor({
         <button disabled={working} className={isDelete ? 'danger' : 'primary'}>
           {isDelete ? 'Delete permanently' : notes ? 'Save notes' : 'Save settings'}
         </button>
-        {action === 'settings' && (
+        {action === 'settings' && deleted && (
           <button
             className="danger"
             disabled={working}
@@ -417,6 +423,7 @@ export function ProjectPage({
   const { project, setProject, refresh, error } = useProject(id)
   const [tab, setTab] = useState('Chats')
   const [edit, setEdit] = useState<Edit>()
+  const editable = ws.lab?.role !== 'reader'
   const threads = ws.threads.filter((t) => t.project_id === id)
   if (!project)
     return (
@@ -439,13 +446,15 @@ export function ProjectPage({
           <div>
             <small>
               <LockKeyhole size={12} />
-              Private project
+              {ws.lab ? ws.lab.name + ' · Shared project' : 'Private project'}
             </small>
             <h1>{project.title}</h1>
           </div>
-          <button className="icon" title="Project settings" onClick={() => setEdit('settings')}>
-            <Settings2 size={20} />
-          </button>
+          {editable && (
+            <button className="icon" title="Project settings" onClick={() => setEdit('settings')}>
+              <Settings2 size={20} />
+            </button>
+          )}
         </div>
         <div className="project-tabs">
           {tabs.map((t) => (
@@ -459,7 +468,9 @@ export function ProjectPage({
         {tab === 'Chats' ? (
           <>
             {composer}
-            <h3 className="project-section">Project chats</h3>
+            <h3 className="project-section">
+              {ws.lab ? 'My private chats in this project' : 'Project chats'}
+            </h3>
             {threads.map((t) => (
               <button key={t.id} className="project-chat" onClick={() => open(t.id)}>
                 <MessageSquare size={17} />
@@ -481,6 +492,7 @@ export function ProjectPage({
           </>
         ) : tab === 'Library' ? (
           <ProjectLibrary
+            editable={editable}
             route={searchRoute}
             project={project}
             saved={ws.bookmarks}
@@ -493,7 +505,7 @@ export function ProjectPage({
         ) : (
           <>
             <div className="row">
-              <h3>Research notes</h3>
+              <h3>{ws.lab ? 'Shared notes' : 'Research notes'}</h3>
               <div className="project-actions">
                 {project.notes && (
                   <button
@@ -506,10 +518,12 @@ export function ProjectPage({
                     <Download size={17} />
                   </button>
                 )}
-                <button className="subtle" onClick={() => setEdit('notes')}>
-                  <FilePenLine />
-                  {project.notes ? 'Edit notes' : 'Add notes'}
-                </button>
+                {editable && (
+                  <button className="subtle" onClick={() => setEdit('notes')}>
+                    <FilePenLine />
+                    {project.notes ? 'Edit notes' : 'Add notes'}
+                  </button>
+                )}
               </div>
             </div>
             {project.notes ? (
@@ -519,14 +533,15 @@ export function ProjectPage({
                 <NotebookPen size={25} />
                 <b>Keep a research notebook</b>
                 <p>
-                  Save findings and open questions here. You choose when to share them with the
-                  model.
+                  {ws.lab
+                    ? 'All lab members can read notes saved here.'
+                    : 'Save findings and open questions here. You choose when to share them with the model.'}
                 </p>
               </div>
             )}
           </>
         )}
-        {edit && (
+        {edit && editable && (
           <ProjectEditor
             project={project}
             edit={edit}
@@ -535,7 +550,7 @@ export function ProjectPage({
               setProject(p)
               update({ id: p.id, title: p.title })
             }}
-            deleted={deleted}
+            deleted={!ws.lab || ws.lab.role === 'owner' ? deleted : undefined}
           />
         )}
       </div>

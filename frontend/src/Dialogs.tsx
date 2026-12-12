@@ -7,6 +7,7 @@ import { references } from './references'
 import { prompts } from './prompts'
 
 export type Panel =
+  | 'labs'
   | 'createProject'
   | 'account'
   | 'sources'
@@ -309,6 +310,12 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         ClinicalTrials.gov. Fast chat skips those searches. The configured model still processes
         your request. Selecting project context turns off public searches for that question. Project
         materials and the answers that used them are excluded from automatic follow-up context.
+      </p>
+      <h3>Lab workspaces</h3>
+      <p>
+        All members can see lab projects, instructions, notes and papers. Chats and bookmarks stay
+        private to their author within each workspace. Saving an answer to shared notes makes it
+        visible to the lab. Lab owners can see activity metadata.
       </p>
       <h3>Workspace storage</h3>
       <p>

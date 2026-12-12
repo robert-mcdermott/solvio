@@ -66,7 +66,17 @@ export type Turn = {
   searches: Search[]
   attachment: Attachment | null
 }
+export const labId = new URLSearchParams(window.location.search).get('lab')
+export const labQuery = labId === null ? '' : '?lab=' + encodeURIComponent(labId)
+export type Lab = {
+  id: string
+  name: string
+  role: 'reader' | 'editor' | 'owner'
+  revision: number
+}
 export type Workspace = {
+  lab: Lab | null
+  labs: Pick<Lab, 'id' | 'name'>[]
   cloudOnly?: boolean
   models: ResearchModel[]
   tools: Tool[]
@@ -90,9 +100,17 @@ export async function request(path: string, method = 'GET', data?: unknown, sign
   const response = await fetch('/api/' + path, {
     method,
     signal,
-    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token || '' },
+    headers: {
+      ...(labId !== null ? { 'X-Solvio-Lab': labId } : {}),
+      'Content-Type': 'application/json',
+      'X-CSRFToken': token || '',
+    },
     body: data === undefined ? undefined : JSON.stringify(data),
   })
+  if (!response.ok && response.status === 404 && labId !== null && path === 'workspace') {
+    window.location.replace('/?access=ended')
+    throw Error('Lab access ended.')
+  }
   if (!response.ok) {
     const failure = await response.json().catch(() => null)
     throw new Error(

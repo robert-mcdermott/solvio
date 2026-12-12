@@ -11,8 +11,9 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from .access import body, error, limited, projects
+from .access import body, error, limited, projects, scope
 from .catalog import routes
+from .labs import permits, record
 from .providers import ProviderError, generate
 
 PROMPT = """Suggest up to five biomedical library search terms for the supplied query.
@@ -49,15 +50,19 @@ def parse_terms(text, query):
 
 
 @sync_to_async
-def authorize(request, pk):
+def authorize(request, pk, route, level):
     get_object_or_404(projects(request).only("id"), pk=pk)
-    return not limited(request, "library-terms", 10)
+    if limited(request, "library-terms", 10):
+        return error("Wait a minute before requesting more terms.", 429)
+    lab = scope(request)
+    if not permits(lab, route, level):
+        return error("Model disabled for this lab.", 403)
+    record(lab, request.user, "Related terms requested", route=route.id, reasoning=level)
+    return None
 
 
 @require_POST
 async def suggest_terms(request, pk):
-    if not await authorize(request, pk):
-        return error("Wait a minute before requesting more terms.", 429)
     try:
         data = TermRequest.model_validate(body(request))
     except ValidationError:
@@ -69,6 +74,8 @@ async def suggest_terms(request, pk):
         or not route.accepts(data.reasoning)
     ):
         return error("Model settings changed. Reload before sending the search.", 409)
+    if denied := await authorize(request, pk, route, data.reasoning):
+        return denied
     messages = [{"role": "user", "content": json.dumps({"query": data.query}, ensure_ascii=False)}]
     raw = ""
     try:

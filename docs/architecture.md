@@ -27,7 +27,7 @@ flowchart LR
 
 ## Private projects
 
-Every project belongs to one account or guest session. A conversation can belong to one of its owner's projects. Paper lookups go through that project. The server resolves a copied bookmark from the same user's saved sources. Client requests identify records by ID and supply notes and instruction choices by field name. The server checks the chat's project, current revision and selected IDs in a transaction before recording a turn. A second edit based on an older note revision gets HTTP 409 and cannot overwrite the first.
+Every personal project belongs to one account or guest session. A conversation can belong to one of its owner's projects. Paper lookups go through that project. The server resolves a copied bookmark from the same user's saved sources. Client requests identify records by ID and supply notes and instruction choices by field name. The server checks the chat's project, current revision and selected IDs in a transaction before recording a turn. A second edit based on an older note revision gets HTTP 409 and cannot overwrite the first.
 
 The worker can finish from that snapshot after changes to the project. A turn with selected project context bypasses the public planner, retrieval and earlier dialogue. The history window stops at a previous turn with project context or a different originating project. Numbered citations keep their original excerpts. Deleting a project detaches conversations and preserves their snapshots. Removing chat copies, bookmarked copies and project copies requires separate actions.
 
@@ -48,6 +48,18 @@ The web process mounts Django behind FastAPI on one origin. For separate deploym
 
 For an HTTPS staging host, set `SOLVIO_PRODUCTION=1`, a persistent high-entropy `SOLVIO_SECRET_KEY`, explicit comma-separated `SOLVIO_HOSTS` and a PostgreSQL `DATABASE_URL`. This enables secure cookies and defaults to closed registration, no guests and a separate worker. Use an authenticated TLS proxy with explicit trusted forwarding settings, preserve the Host header, disable buffering for SSE and restrict admin access. Use a restricted database role, audited backups, secret management, redacted logging and shared rate limits. The current throttle is per process. Do not expose this preview as a public or clinical service.
 
+## Lab preview
+
+An authenticated request selects a workspace through the lab UUID in the page URL. The browser includes it as `X-Solvio-Lab` on JSON requests and as `lab` on the EventSource URL. The server checks membership separately for each request and stream snapshot. Missing scope selects personal records with a null lab. Invalid scope fails closed. A lab selection is local to its tab. The shared session still identifies the user across tabs.
+
+Personal projects filter by account. Lab projects filter by authenticated membership, with ownership assigned to the lab owner. Readers may inspect shared material and use approved routes. Editors can modify shared projects and their contents. Only owners manage membership, delete projects or change policy. Chats and bookmarks always filter by both user and workspace. A conversation retains its lab even if the project is deleted. A turn inherits its scope through its conversation, and a paper through its project.
+
+Lab administration and shared project writes lock the lab row on PostgreSQL. SQLite uses immediate transactions. Policy and membership changes use revision checks. Model approvals bind to a route fingerprint, including its configured destination. A changed route must be approved again. The model catalog is checked at policy submission. Each approved route permits its default behavior and the explicit reasoning levels enabled for the lab. Internal planning can use its own provider-specific settings.
+
+Chat submission checks policy before queueing. Workers recheck membership and policy before starting. Related-term requests also require lab approval. Removing a member or disabling a model stops affected queued and running turns. Polling workers cancel local generation and the stream checks membership again. In-flight provider calls, downloaded data and previously displayed content may persist after revocation.
+
+The owner sees the latest 50 events covering membership, model policy, project changes, library writes, queued runs and related-term requests. The underlying event table retains older entries. It records actor names, timestamps and operational metadata without storing research text. Read access, exports, token usage and cost are outside this log. It is not tamper-evident.
+
 ## Multi-lab design before institutional use
 
 1. **Provision identity and scope.** Map OIDC issuer and subject to a user, then explicit organization, lab and project membership with time-bounded grants. Keep personal chat private. Make sharing an explicit, audited action. Recheck membership when scheduling, reading, streaming and before each tool call. Never choose a tenant from model output.
@@ -56,4 +68,4 @@ For an HTTPS staging host, set `SOLVIO_PRODUCTION=1`, a persistent high-entropy 
 4. **Add durable workflows where needed.** Move hours-long searches, approvals and resumable analyses to [Temporal](https://docs.temporal.io/workflow-execution) with versioned workflows, idempotency keys, bounded activities, checkpoints and human review. Keep the run ID and snapshot interface. Test worker termination between steps and rejection after permission changes.
 5. **Add reviewed capabilities.** Allow only centrally registered, typed MCP tools with per-lab credentials and bounded egress. Keep code execution in isolated, disposable compute with resource limits, denied network by default and project-scoped artifacts. Add tenant-filtered pgvector only after measured retrieval gains over curated keyword baselines. Evaluate self-hosted inference behind the same provider contract.
 
-None of these five institutional controls is complete in the personal-workspace preview. Keep the initial pilot limited to public questions and evidence.
+The lab preview implements a subset of these controls at the application layer. Keep the initial pilot limited to public questions and evidence.

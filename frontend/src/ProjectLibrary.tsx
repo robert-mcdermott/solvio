@@ -102,12 +102,14 @@ const methods = [
 ] as const
 
 export function ProjectLibrary({
+  editable,
   project,
   saved,
   route,
   refresh,
   ask,
 }: {
+  editable: boolean
   project: ProjectDetail
   saved: Source[]
   route?: SearchRoute
@@ -160,12 +162,13 @@ export function ProjectLibrary({
   return (
     <>
       <div className="project-actions">
-        {methods.map((m) => (
-          <button className="subtle" key={m.label} onClick={() => setMethod(m.label)}>
-            <m.icon />
-            {m.label}
-          </button>
-        ))}
+        {editable &&
+          methods.map((m) => (
+            <button className="subtle" key={m.label} onClick={() => setMethod(m.label)}>
+              <m.icon />
+              {m.label}
+            </button>
+          ))}
         {project.papers.length > 0 && (
           <button
             className="subtle"
@@ -209,7 +212,7 @@ export function ProjectLibrary({
         papers={project.papers}
         selected={selected}
         choose={choose}
-        remove={setDeleting}
+        remove={editable ? setDeleting : undefined}
       />
       {(method || deleting) && (
         <Modal

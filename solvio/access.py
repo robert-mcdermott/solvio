@@ -5,11 +5,12 @@ from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.core.exceptions import RequestDataTooBig
-from django.http import JsonResponse
+from django.core.exceptions import PermissionDenied, RequestDataTooBig
+from django.db.models import Q
+from django.http import Http404, JsonResponse
 from pydantic import BaseModel, Field
 
-from .models import Conversation, Project
+from .models import Bookmark, Conversation, Lab, Project
 
 
 def error(message, status=400):
@@ -61,16 +62,71 @@ def ensure_user(request, allow_new):
     return allowed(request.user)
 
 
+def labs_for(user):
+    if not user.is_authenticated or is_guest(user) or not user.is_active:
+        return Lab.objects.none()
+    return (
+        Lab.objects.filter(Q(owner=user) | Q(members__user=user)).distinct().order_by("name", "id")
+    )
+
+
+def role_for(lab, user_id):
+    if lab.owner_id == user_id:
+        return "owner"
+    return (
+        lab.members.filter(user_id=user_id, role__in=["editor", "reader"])
+        .values_list("role", flat=True)
+        .first()
+    )
+
+
+def scope(request, *, lock=False):
+    # Per-request scope keeps two open lab tabs independent. Invalid scope never
+    # falls back to personal access. Lock before evaluating writes and revocations.
+    raw = request.headers.get("X-Solvio-Lab")
+    if raw is None:
+        return None
+    if not lock and hasattr(request, "workspace_lab"):
+        return request.workspace_lab
+    try:
+        key = uuid.UUID(raw)
+    except ValueError as exc:
+        raise Http404 from exc
+    if not allowed(request.user) or is_guest(request.user):
+        raise Http404
+    query = Lab.objects.select_for_update() if lock else Lab.objects
+    lab = query.filter(pk=key).first()
+    if not lab or not (role := role_for(lab, request.user.pk)):
+        raise Http404
+    lab.role = role
+    request.workspace_lab = lab
+    return lab
+
+
+def writable(request, *, owner_only=False):
+    lab = scope(request, lock=True)
+    if lab and lab.role not in ({"owner"} if owner_only else {"owner", "editor"}):
+        raise PermissionDenied
+    return lab
+
+
+def bookmarks(request):
+    return Bookmark.objects.filter(owner=request.user, lab=scope(request))
+
+
 def owned(request):
     if not allowed(request.user):
         return Conversation.objects.none()
-    return Conversation.objects.filter(owner=request.user)
+    return Conversation.objects.filter(owner=request.user, lab=scope(request))
 
 
 def projects(request):
     if not allowed(request.user):
         return Project.objects.none()
-    return Project.objects.filter(owner=request.user)
+    lab = scope(request)
+    if lab:
+        return Project.objects.filter(lab=lab)
+    return Project.objects.filter(owner=request.user, lab=None)
 
 
 class Attachment(BaseModel):

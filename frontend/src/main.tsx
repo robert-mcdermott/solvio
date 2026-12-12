@@ -26,7 +26,8 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { api, exportChat } from './api'
+import { Labs, WorkspaceButton } from './Labs'
+import { api, exportChat, labQuery } from './api'
 import type { Accepted, Snapshot, Mode, Workspace, Thread, Turn, Attachment, Source } from './api'
 import { prompts } from './prompts'
 import { Mark, Helix } from './Art'
@@ -43,6 +44,7 @@ import './style.css'
 import './projects.css'
 
 const labels: Record<Panel, string> = {
+  labs: 'Workspaces',
   createProject: 'New project',
   account: 'Researcher account',
   model: 'Model and reasoning',
@@ -64,6 +66,8 @@ const empty: Workspace = {
   provider: '',
   cloud: false,
   projects: [],
+  lab: null,
+  labs: [],
   threads: [],
   models: [],
   tools: [],
@@ -80,6 +84,7 @@ function App() {
   const [route, setRoute] = useState('default')
   const [reasoning, setReasoning] = useState('default')
   const [sources, setSources] = useState<string[]>([])
+  const editable = ws.lab?.role !== 'reader'
   const target = ws.models.find((m) => m.id === route)
   const [file, setFile] = useState<Attachment | null>(null)
   const [group, setGroup] = useState(0)
@@ -116,6 +121,11 @@ function App() {
     api<Workspace>('workspace')
       .then((data) => {
         setWs(data)
+        if (data.lab && data.models.length) setRoute(data.models[0].id)
+        if (location.search === '?access=ended') {
+          report('This lab is unavailable. You are in your personal workspace.')
+          history.replaceState(null, '', '/')
+        }
         if (!data.guests && !data.name) show('account')
         const id = location.hash.slice(1)
         if (data.threads.some((t) => t.id === id)) loadChat(id)
@@ -194,7 +204,7 @@ function App() {
   useEffect(() => {
     if (!active?.id) return
     const runID = active.id
-    const connection = new EventSource('/api/runs/' + runID + '/events')
+    const connection = new EventSource('/api/runs/' + runID + '/events' + labQuery)
     connection.onmessage = (event) => {
       const data: Snapshot = JSON.parse(event.data)
       if (data.revoked) {
@@ -252,7 +262,7 @@ function App() {
     history.replaceState(
       null,
       '',
-      id ? '#' + id : projectId ? '#project/' + projectId : location.pathname,
+      id ? '#' + id : projectId ? '#project/' + projectId : location.pathname + labQuery,
     )
   }
   function openProject(id: string) {
@@ -347,6 +357,8 @@ function App() {
   }
   async function send() {
     if (!ws.model) return report('Workspace unavailable. Refresh and try again.')
+    if (ws.lab && !ws.models.length)
+      return report('No models are enabled for this lab. Contact the owner.')
     if (!target || (reasoning !== 'default' && !target.levels.includes(reasoning)))
       return show('model')
     if (!ws.name && !ws.guests) return show('account')
@@ -474,6 +486,7 @@ function App() {
             <X />
           </button>
         </div>
+        {ws.name && <WorkspaceButton ws={ws} open={() => show('labs')} />}
         <button className="new" onClick={newChat}>
           <Plus size={20} />
           New chat<kbd>⇧ ⌘ O</kbd>
@@ -494,13 +507,15 @@ function App() {
         </nav>
         <div className="history">
           <div className="project-list">
-            <h3>Projects</h3>
-            <div className="thread">
-              <button onClick={() => show(ws.guests || ws.name ? 'createProject' : 'account')}>
-                <FolderPlus size={16} />
-                New project
-              </button>
-            </div>
+            <h3>{ws.lab ? 'Lab projects' : 'Projects'}</h3>
+            {editable && (
+              <div className="thread">
+                <button onClick={() => show(ws.guests || ws.name ? 'createProject' : 'account')}>
+                  <FolderPlus size={16} />
+                  New project
+                </button>
+              </div>
+            )}
             {ws.projects.map((p) => (
               <div key={p.id} className={'thread ' + (project?.id === p.id ? 'current' : '')}>
                 <button title={p.title} onClick={() => openProject(p.id)}>
@@ -510,7 +525,7 @@ function App() {
               </div>
             ))}
           </div>
-          <h3>Recent chats</h3>
+          <h3>{ws.lab ? 'My lab chats' : 'Recent chats'}</h3>
           {!ws.threads.length && (
             <div className="empty">
               <History size={17} />
@@ -544,7 +559,9 @@ function App() {
             <strong>{ws.name || 'Guest researcher'}</strong>
             <small>
               {ws.name
-                ? 'Personal workspace'
+                ? ws.lab
+                  ? 'Lab ' + ws.lab.role
+                  : 'Personal workspace'
                 : ws.signups
                   ? 'Sign in or create account'
                   : 'Sign in'}
@@ -571,9 +588,20 @@ function App() {
               <PanelLeft />
             </button>
           )}
-          <button className="model" title="Model and reasoning" onClick={() => show('model')}>
+          <button
+            className="model"
+            title="Model and reasoning"
+            onClick={() => show(ws.lab && !ws.models.length ? 'labs' : 'model')}
+          >
             {target?.cloud ? <Cloud size={18} /> : <Monitor size={18} />}
-            <span>{target?.model || (ws.model ? 'Select model' : 'Connecting…')}</span>
+            <span>
+              {target?.model ||
+                (ws.lab && !ws.models.length
+                  ? 'Models paused'
+                  : ws.model
+                    ? 'Select model'
+                    : 'Connecting…')}
+            </span>
             {reasoning !== 'default' && <small>{effortName(reasoning)}</small>}
             <ChevronDown size={15} />
           </button>
@@ -655,7 +683,11 @@ function App() {
                   <Exchange
                     key={t.id}
                     turn={t}
-                    saveNote={project ? () => setNote({ turn: t, project: project.id }) : undefined}
+                    saveNote={
+                      editable && project
+                        ? () => setNote({ turn: t, project: project.id })
+                        : undefined
+                    }
                     progress={progress}
                     busy={busy}
                     inspect={(index) => setReading({ turn: t.id, index })}
@@ -679,6 +711,11 @@ function App() {
           </>
         )}
         <footer>
+          {ws.lab && (
+            <button className="lab-indicator" onClick={() => show('labs')}>
+              {ws.lab.name} · {ws.lab.role}
+            </button>
+          )}
           {ws.cloudOnly ? 'Cloud only · ' : target?.cloud ? 'Remote inference · ' : ''}Research
           only. Verify findings and exclude sensitive data.
         </footer>
@@ -704,14 +741,19 @@ function App() {
       )}
       {panel && (
         <Modal title={labels[panel]} close={close}>
-          {panel === 'createProject' ? (
+          {panel === 'labs' ? (
+            <Labs ws={ws} refresh={async () => setWs(await api<Workspace>('workspace'))} />
+          ) : panel === 'createProject' ? (
             <CreateProject
               guest={!ws.name}
+              lab={ws.lab?.name}
               created={(p) => {
                 updateProject(p)
                 openProject(p.id)
               }}
             />
+          ) : panel === 'model' && !ws.models.length ? (
+            <p>No enabled models. Contact the workspace owner.</p>
           ) : panel === 'model' && ws.models.length ? (
             <ModelPicker
               models={ws.models}

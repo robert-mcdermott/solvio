@@ -11,9 +11,11 @@ from django.conf import settings
 from django.db import DatabaseError, close_old_connections
 from django.utils import timezone
 
+from .access import role_for
 from .agent import run
 from .catalog import routes
-from .models import Turn
+from .labs import permits
+from .models import Conversation, Turn
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +39,18 @@ async def expire():
     )
 
 
+@sync_to_async
+def authorized(turn, route):
+    thread = Conversation.objects.select_related("lab", "owner").filter(pk=turn.thread_id).first()
+    if not thread or not thread.owner.is_active:
+        return False
+    if thread.lab_id:
+        return bool(role_for(thread.lab, thread.owner_id)) and permits(
+            thread.lab, route, turn.reasoning
+        )
+    return True
+
+
 async def execute(turn):
     active = Turn.objects.filter(pk=turn.pk, status="running")
     route = routes().get(turn.route)
@@ -49,6 +63,9 @@ async def execute(turn):
         await active.aupdate(
             status="failed", notice="The configured model changed. Please submit again."
         )
+        return
+    if not await authorized(turn, route) or not await active.aexists():
+        await active.aupdate(status="stopped", notice="Workspace access changed.")
         return
     # A one-turn selection is a boundary. Skipping across it could make a reference
     # to "study 2" silently resolve to an older, unrelated public search.
