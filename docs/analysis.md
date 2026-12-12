@@ -1,6 +1,6 @@
 # Explore a CSV or TSV
 
-Open **Analyze data** in the sidebar. Use public, non-sensitive tables only. This preview calculates descriptive statistics for one column at a time. It makes no model calls, uploads no table and saves no analysis in chat history. **Change file** and closing the dialog discard the working table. Attaching a file in chat is a separate action that sends its contents with your question.
+Open **Analyze data** in the sidebar. Use public, non-sensitive tables only. This preview summarizes one column or compares a numeric measurement across groups. It makes no model calls, uploads no table and saves no analysis in chat history. **Change file** and closing the dialog discard the working table. Attaching a file in chat is a separate action that sends its contents with your question.
 
 ## Try a reproducible example
 
@@ -9,6 +9,22 @@ Open **Analyze data** in the sidebar. Use public, non-sensitive tables only. Thi
 3. Confirm **Numeric measurement** and select **Run summary**. Of 16 visits, 14 have an observed score. The median is 80.5 and the middle 50% of observations span quartiles 75.25 to 86.5.
 4. Select the hatched **Missing** bar to see data rows 5 and 14. Row numbers start at 1 after the header and refer to records, even if a quoted cell spans multiple lines.
 5. Select **Edit analysis** and choose **Group** for category counts. Select a bar to inspect the corresponding values.
+
+## Compare groups
+
+In the synthetic sample, select **Survey score**, count blanks and common missing markers as missing, then set **Group by** to **Group** and choose **Compare groups**. The results should match this table.
+
+| Group | Observed | Missing | Median | Q1 | Q3 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 8 | 0 | 80.5 | 74 | 87 |
+| B | 6 | 2 | 81 | 76 | 84.5 |
+
+Select **B** in the summary table to see all eight rows, including the two without scores. Review missingness before comparing the groups. Even a similar median can describe groups with different ranges or different amounts of missing data.
+
+- Choose a grouping column with 2 to 12 distinct, nonmissing labels. Labels are case-sensitive and appear in input order. The same missing-value rule applies to both columns. Rows with missing labels appear in an additional group at the end.
+- Each group's statistics use its observed measurements. A group without measurements keeps its count and has no plotted values. One observation or a constant range appears as a line. Every row counts once, including repeated visits.
+- All boxes share one linear axis. The box spans Q1 to Q3, the dark line marks the median and whiskers extend to the observed minimum and maximum. No extreme values are removed. These summaries do not test differences between groups.
+- Use **Figure SVG** to save the preview with editable text at 85 or 175 mm in teal or monochrome. The figure includes observed and total counts, an accessible description of each range, the missing-value rule and the input digest when available. Check long labels against the numbered table. Labels may be shortened visually and retained in full in the SVG description.
 
 ## Prepare a table
 
@@ -27,7 +43,9 @@ Check identifiers, coded categories, missing markers and units before running. T
 
 ## Keep a record
 
-**Analysis JSON** records the method version, input dimensions, delimiter, selected column and position, unit, missing-value rule, statistics and group counts. **Summary CSV** has one row per bar and repeats the overall statistics. Sum only the group counts to recover the original row total. Exports use the underlying floating-point values. Prefer JSON for exact label text because CSV prefixes potential spreadsheet formulas with an apostrophe and spreadsheet programs may reinterpret codes.
+**Analysis JSON** records the method version, input dimensions, delimiter, selected column and position, unit, missing-value rule, statistics and group counts. For a single column, **Summary CSV** has one row per bar and repeats the overall statistics. Sum only the bar counts to recover the original row total.
+
+For grouped analyses, **Summary CSV** and **Analysis JSON** contain a separate summary for each group. The grouped CSV uses `missing_label` to distinguish missing labels from literal category names. The JSON records both column positions, with `null` for a missing label or an unavailable statistic. Sum the group row counts to recover the input row total. Exports use the underlying floating-point values. Prefer JSON for exact label text because CSV prefixes potential spreadsheet formulas with an apostrophe and spreadsheet programs may reinterpret codes.
 
 Keep the original file with the export. When browser cryptography is available, the SHA-256 digest identifies the original bytes, including line endings. Otherwise the JSON hash is null. To repeat the calculation, reopen the original file, apply the recorded settings and compare the digest and results.
 

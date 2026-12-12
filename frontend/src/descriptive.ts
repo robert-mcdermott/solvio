@@ -4,12 +4,12 @@ import { csvCell } from './csv.ts'
 export type MissingRule = 'blank' | 'common'
 export type Method = 'numeric' | 'categorical'
 
-function isMissing(value: string, rule: MissingRule) {
+export function isMissing(value: string, rule: MissingRule) {
   return value === '' || (rule === 'common' && /^(na|n\/a|null)$/i.test(value))
 }
 
 // Require unambiguous decimal notation and bound precision and range before arithmetic.
-function measurement(value: string) {
+export function measurement(value: string) {
   if (value.length > 64) return null
   if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)) return null
   const digits = value

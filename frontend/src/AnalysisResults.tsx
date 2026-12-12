@@ -1,21 +1,20 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Download, Settings2 } from 'lucide-react'
 import { download } from './api'
+import { displayNumber } from './boxPlot'
 import type { Dataset } from './dataset'
+import { comparisonCsv, type Comparison } from './comparison'
+import { ComparisonView } from './ComparisonView'
 import { summaryCsv, type Analysis } from './descriptive'
 
-type Group = Analysis['groups'][number]
+type Group = Analysis['groups'][number] | Comparison['series'][number]
 
 function label(group: Group) {
+  if (!('kind' in group)) return group.value === null ? 'Missing label' : '“' + group.value + '”'
   if (group.kind === 'missing') return 'Missing'
   if (group.kind === 'category') return '“' + group.value + '”'
   if (group.lower === group.upper) return String(group.lower)
   return '[' + group.lower + ', ' + group.upper + (group.inclusive ? ']' : ')')
-}
-
-function format(value: number | null) {
-  if (value === null) return 'N/A'
-  return String(Number(value.toPrecision(6)))
 }
 
 const pageSize = 8
@@ -26,14 +25,23 @@ export function AnalysisResults({
   back,
 }: {
   table: Dataset
-  analysis: Analysis
+  analysis: Analysis | Comparison
   back: () => void
 }) {
   const [active, setActive] = useState<Group>()
   const [page, setPage] = useState(0)
-  const { report, groups } = analysis
-  const { column, statistics: stats, observed, missing } = report
-  const max = Math.max(...groups.map((g) => g.rows.length))
+  const { report } = analysis
+  const { column, observed, missing } = report
+  const grouped = 'series' in analysis ? analysis : undefined
+  const groups = 'groups' in analysis ? analysis.groups : []
+  const stats = 'statistics' in report ? report.statistics : null
+  const max = Math.max(1, ...groups.map((g) => g.rows.length))
+
+  function inspect(group: Group) {
+    setActive(group === active ? undefined : group)
+    setPage(0)
+  }
+  const allGroups: Group[] = grouped?.series ?? groups
   const metrics =
     stats &&
     ([
@@ -52,6 +60,7 @@ export function AnalysisResults({
         <h3>
           {column.name}
           {column.unit && ' (' + column.unit + ')'}
+          {grouped && ' by ' + grouped.report.groupBy.name}
         </h3>
         <button className="link" onClick={back}>
           <Settings2 size={15} aria-hidden="true" />
@@ -62,49 +71,56 @@ export function AnalysisResults({
         {observed.toLocaleString()} observed · {missing.toLocaleString()} missing (
         {((100 * missing) / table.rows.length).toFixed(1)}%)
       </div>
-      {metrics && (
-        <dl className="summary-stats">
-          {metrics.map(([name, value]) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd title={value === null ? 'Requires at least two observations' : String(value)}>
-                {format(value)}
-              </dd>
-            </div>
-          ))}
-        </dl>
+      {grouped ? (
+        <ComparisonView
+          comparison={grouped}
+          active={active ? allGroups.indexOf(active) : -1}
+          inspect={inspect}
+        />
+      ) : (
+        <>
+          {metrics && (
+            <dl className="summary-stats">
+              {metrics.map(([name, value]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd title={value === null ? 'Requires at least two observations' : String(value)}>
+                    {displayNumber(value)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <h3>{stats ? 'Value distribution' : 'Category counts'}</h3>
+          <p className="chart-instructions">
+            Select a bar to inspect its data rows.{' '}
+            {stats &&
+              stats.min !== stats.max &&
+              'Each interval includes its left edge. Only the last includes both edges.'}
+          </p>
+          <div className="analysis-chart" role="group" aria-label="Row counts">
+            {groups.map((group, i) => (
+              <button
+                key={i}
+                disabled={!group.rows.length}
+                aria-pressed={active === group}
+                onClick={() => inspect(group)}
+              >
+                <span>{label(group)}</span>
+                <span aria-hidden="true" className="analysis-track">
+                  <span
+                    className={group.kind === 'missing' ? 'missing' : ''}
+                    style={{ width: (100 * group.rows.length) / max + '%' }}
+                  />
+                </span>
+                <strong>{group.rows.length.toLocaleString()}</strong>
+              </button>
+            ))}
+          </div>
+        </>
       )}
-      <h3>{stats ? 'Value distribution' : 'Category counts'}</h3>
-      <p className="chart-instructions">
-        Select a bar to inspect its data rows.{' '}
-        {stats &&
-          stats.min !== stats.max &&
-          'Each interval includes its left edge. Only the last includes both edges.'}
-      </p>
-      <div className="analysis-chart" role="group" aria-label="Row counts">
-        {groups.map((group, i) => (
-          <button
-            key={i}
-            disabled={!group.rows.length}
-            aria-pressed={active === group}
-            onClick={() => {
-              setActive(group === active ? undefined : group)
-              setPage(0)
-            }}
-          >
-            <span>{label(group)}</span>
-            <span aria-hidden="true" className="analysis-track">
-              <span
-                className={group.kind === 'missing' ? 'missing' : ''}
-                style={{ width: (100 * group.rows.length) / max + '%' }}
-              />
-            </span>
-            <strong>{group.rows.length.toLocaleString()}</strong>
-          </button>
-        ))}
-      </div>
       {active && (
-        <section key={groups.indexOf(active)} className="analysis-rows" ref={scrollRows}>
+        <section key={allGroups.indexOf(active)} className="analysis-rows" ref={scrollRows}>
           <div className="data-review-heading">
             <strong role="status">
               {label(active)} · {page * pageSize + 1}–
@@ -134,6 +150,7 @@ export function AnalysisResults({
             <thead>
               <tr>
                 <th scope="col">Data row</th>
+                {grouped && <th scope="col">{grouped.report.groupBy.name}</th>}
                 <th scope="col">{column.name}</th>
               </tr>
             </thead>
@@ -141,6 +158,11 @@ export function AnalysisResults({
               {active.rows.slice(page * pageSize, (page + 1) * pageSize).map((n) => (
                 <tr key={n}>
                   <th scope="row">{n}</th>
+                  {grouped && (
+                    <td>
+                      {table.rows[n - 1][grouped.report.groupBy.position - 1] || <i>Blank</i>}
+                    </td>
+                  )}
                   <td>{table.rows[n - 1][column.position - 1] || <i>Blank</i>}</td>
                 </tr>
               ))}
@@ -157,12 +179,15 @@ export function AnalysisResults({
             : 'Blanks, NA, N/A and NULL count as missing, ignoring case.'}{' '}
           No values are imputed.
         </p>
-        {stats ? (
+        {stats || grouped ? (
           <p>
             Statistics use observed values only. Quartiles use linear interpolation at (n − 1)p.
-            Sample SD uses n − 1 and requires two observations. Numeric intervals use up to 12 equal
-            widths based on Sturges’ rule. Summary values are displayed to six significant digits.
-            Exports retain full numeric precision.
+            Sample SD uses n − 1 and requires two observations.{' '}
+            {grouped
+              ? 'Groups follow first appearance and preserve case. The missing-label group comes last. Whiskers span the full observed range. Each row counts once, even with repeated visits. No significance tests are performed.'
+              : 'Numeric intervals use up to 12 equal widths based on Sturges’ rule.'}{' '}
+            Summary values are displayed to six significant digits. Exports retain full numeric
+            precision.
           </p>
         ) : (
           <p>
@@ -185,7 +210,7 @@ export function AnalysisResults({
           className="subtle"
           onClick={() =>
             download(
-              'solvio-analysis.json',
+              grouped ? 'solvio-grouped-summary.json' : 'solvio-analysis.json',
               JSON.stringify(report, null, 2) + '\n',
               'application/json',
             )
@@ -196,7 +221,11 @@ export function AnalysisResults({
         </button>
         <button
           className="primary"
-          onClick={() => download('solvio-summary.csv', summaryCsv(analysis), 'text/csv')}
+          onClick={() =>
+            'series' in analysis
+              ? download('solvio-grouped-summary.csv', comparisonCsv(analysis.report), 'text/csv')
+              : download('solvio-summary.csv', summaryCsv(analysis), 'text/csv')
+          }
         >
           <Download aria-hidden="true" />
           Summary CSV

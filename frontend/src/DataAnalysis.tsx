@@ -3,6 +3,7 @@ import { ArrowRight, Check, FileSpreadsheet, MonitorCheck, Table2, Upload } from
 import { download } from './api'
 import { readDataset, sampleTable, type Dataset } from './dataset'
 import { analyze, profile, type Analysis, type Method, type MissingRule } from './descriptive'
+import { compare, groupProblem, type Comparison } from './comparison'
 import { AnalysisResults } from './AnalysisResults'
 import './analysis.css'
 
@@ -47,7 +48,7 @@ export function DataAnalysis() {
         <>
           <p>
             Explore a public, non-sensitive table. Review missing values, then summarize a
-            measurement or count categories.
+            measurement, compare groups or count categories.
           </p>
           <div className="analysis-picker">
             <FileSpreadsheet size={38} aria-hidden="true" />
@@ -99,12 +100,14 @@ function ReviewTable({
   const [index, setIndex] = useState<number>()
   const [override, setOverride] = useState<Method>()
   const [unit, setUnit] = useState('')
-  const [result, setResult] = useState<Analysis>()
+  const [by, setBy] = useState<number>()
+  const [result, setResult] = useState<Analysis | Comparison>()
   const [error, setError] = useState('')
   const columns = useMemo(() => profile(table, rule), [table, rule])
   const selected = index === undefined ? undefined : columns[index]
   const method =
     override ?? (selected?.invalid || selected?.leadingZero ? 'categorical' : 'numeric')
+  const grouping = method === 'numeric' && by !== undefined ? columns[by] : undefined
   const observed = table.rows.length - (selected?.missing ?? 0)
   const problem = !selected
     ? ''
@@ -118,12 +121,18 @@ function ReviewTable({
           ' Review missing markers or count categories.'
         : method === 'categorical' && selected.distinct > 30
           ? 'Choose a column with at most 30 categories.'
-          : ''
+          : grouping
+            ? groupProblem(grouping.distinct)
+            : ''
 
   function run() {
     if (!selected || problem) return
     try {
-      setResult(analyze(table, selected.index, method, rule, unit))
+      setResult(
+        grouping
+          ? compare(table, selected.index, grouping.index, rule, unit)
+          : analyze(table, selected.index, method, rule, unit),
+      )
       setError('')
     } catch (e) {
       setError((e as Error).message)
@@ -168,6 +177,7 @@ function ReviewTable({
                   if (column.index !== index) {
                     setUnit('')
                     setIndex(column.index)
+                    setBy(undefined)
                     setOverride(undefined)
                     setError('')
                   }
@@ -211,6 +221,27 @@ function ReviewTable({
                   />
                 </label>
               )}
+              {method === 'numeric' && columns.length > 1 && (
+                <label>
+                  Group by
+                  <select
+                    value={by ?? ''}
+                    onChange={(e) => {
+                      if (e.target.value !== '') setOverride('numeric')
+                      setBy(e.target.value === '' ? undefined : Number(e.target.value))
+                    }}
+                  >
+                    <option value="">All rows</option>
+                    {columns
+                      .filter((c) => c.index !== selected.index)
+                      .map((c) => (
+                        <option key={c.index} value={c.index}>
+                          {c.name} · {c.distinct} distinct
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
             </div>
           )}
           {problem || error ? (
@@ -222,9 +253,18 @@ function ReviewTable({
               <p role="status">
                 <b>{selected.name}</b> · {observed.toLocaleString()} observed,{' '}
                 {selected.missing.toLocaleString()} missing.{' '}
-                {method === 'numeric'
-                  ? 'Check for identifiers, coded categories and mixed units. Missing rows are excluded from statistics.'
-                  : 'Labels are case-sensitive. Counts use all rows, including a separate group for missing values.'}
+                {grouping
+                  ? grouping.distinct +
+                    ' labeled groups. ' +
+                    (grouping.missing
+                      ? 'Rows without a group label (' +
+                        grouping.missing +
+                        ') are shown separately. '
+                      : '') +
+                    'Check that units match across groups.'
+                  : method === 'numeric'
+                    ? 'Check for identifiers, coded categories and mixed units. Missing rows are excluded from statistics.'
+                    : 'Labels are case-sensitive. Counts use all rows, including a separate group for missing values.'}
               </p>
             )
           )}
@@ -240,7 +280,7 @@ function ReviewTable({
               <small>Review your choices before calculating.</small>
             )}
             <button className="primary" disabled={!selected || !!problem} onClick={run}>
-              Run summary
+              {grouping ? 'Compare groups' : 'Run summary'}
               <ArrowRight aria-hidden="true" />
             </button>
           </div>
