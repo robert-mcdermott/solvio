@@ -71,3 +71,28 @@ test('distinguishes approved search limits from attempted requests and old chats
   assert.equal(searchPolicyLabel({}), '')
   delete globalThis.window
 })
+
+test('versions travel with reviews and requests, while health checks are dated', async () => {
+  globalThis.window = { location: { search: '' } }
+  const { searchPolicyLabel, requestLabel, healthLabel, transferLabel } = await import('../src/api.ts')
+  delete globalThis.window
+  const policy = {
+    destination: 'example.org',
+    limit: 3,
+    requestLimit: 1,
+    timeoutSeconds: 25,
+    toolId: 'search_example',
+    toolVersion: 2,
+  }
+  assert.match(transferLabel({ ...policy, transfer: 'first term' }), /^First term to example.org/)
+  assert.match(searchPolicyLabel(policy), /25 s timeout · search_example v2/)
+  assert.match(requestLabel({ ...policy, requests: 1 }), /search_example v2/)
+  assert.equal(healthLabel(null), '')
+  const health = {
+    status: 'rate_limited',
+    checkedAt: '2026-12-12T08:45:00Z',
+    lastSuccess: '2026-12-11T08:45:00Z',
+    elapsedMs: 87,
+  }
+  assert.match(healthLabel(health), /rate limited .*87 ms · Last passed/)
+})

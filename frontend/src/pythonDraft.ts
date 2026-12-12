@@ -1,3 +1,4 @@
+import type { ToolVersion } from './api'
 import { index, type Field } from './dataPlans.ts'
 import type { Dataset } from './dataset'
 import { isMissing, measurement, type MissingRule } from './descriptive.ts'
@@ -16,7 +17,7 @@ export type PythonPlan = {
   missing: MissingRule
 }
 
-export type Suggestion = {
+export type Suggestion = ToolVersion & {
   plan: PythonPlan
   route: string
   provider: string
@@ -119,6 +120,8 @@ export async function reviewRecord(
       policy: 'draft-only',
       executed: false,
       originalProposal: suggestion && {
+        toolId: suggestion.toolId,
+        toolVersion: suggestion.toolVersion,
         route: suggestion.route,
         provider: suggestion.provider,
         model: suggestion.model,

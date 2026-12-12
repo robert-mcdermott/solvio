@@ -27,27 +27,30 @@ CHEMBL = "ChEMBL"
 
 @dataclass(frozen=True)
 class Tool:
+    id: str
     name: str
     description: str
     limit: int = 3
     single: bool = False
+    version: int = 1
+    timeout: int = 25
 
 
 TOOLS = {
     t.name: t
     for t in [
-        Tool(PUBMED, "Published abstracts", 6),
-        Tool(TRIALS, "Trial registrations and endpoints", 5),
-        Tool(PMC, "Open-access results and discussion excerpts", 2),
-        Tool(ALEX, "Publication discovery and citation counts"),
-        Tool(SEMANTIC, "Papers and citation counts"),
-        Tool(GENE, "Human gene summaries", single=True),
-        Tool(UNIPROT, "Reviewed human protein functions", single=True),
-        Tool(ENSEMBL, "Human gene annotations by symbol", 1, True),
-        Tool(REACTOME, "Human pathway summaries", single=True),
-        Tool(TARGETS, "Target and disease descriptions", single=True),
-        Tool(CHEMBL, "Compound identifiers and classifications", single=True),
-        Tool(GEO, "Public expression dataset descriptions"),
+        Tool("search_pubmed", PUBMED, "Published abstracts", 6),
+        Tool("search_trials", TRIALS, "Trial registrations and endpoints", 5),
+        Tool("search_pmc", PMC, "Open-access results and discussion excerpts", 2),
+        Tool("search_openalex", ALEX, "Publication discovery and citation counts"),
+        Tool("search_semantic_scholar", SEMANTIC, "Papers and citation counts"),
+        Tool("search_gene", GENE, "Human gene summaries", single=True),
+        Tool("search_uniprot", UNIPROT, "Reviewed human protein functions", single=True),
+        Tool("search_ensembl", ENSEMBL, "Human gene annotations by symbol", 1, True),
+        Tool("search_reactome", REACTOME, "Human pathway summaries", single=True),
+        Tool("search_open_targets", TARGETS, "Target and disease descriptions", single=True),
+        Tool("search_chembl", CHEMBL, "Compound identifiers and classifications", single=True),
+        Tool("search_geo", GEO, "Public expression dataset descriptions"),
     ]
 }
 

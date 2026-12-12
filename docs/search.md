@@ -97,7 +97,39 @@ Search history and Markdown exports show how many requests Solvio attempted for 
 
 The API exposes `destination`, `identifiers`, `limit` and `requestLimit` on catalog entries and proposed queries. Search history entries include `destination` and `requests`. Older history can omit these fields. Configured service credentials and NCBI contact details are separate from the research data shown here. Keep them out of access logs.
 
-**Upgrade note.** Finish pending searches before updating the web service and workers together. The policy fingerprint now includes endpoint templates and retrieval limits. Resubmit unfinished searches created under the previous fingerprint. Completed chats remain readable.
+**Upgrade note.** Finish pending searches before updating the web service and workers together. The policy fingerprint includes endpoint templates, tool definitions, versions, timeouts and retrieval limits. Resubmit unfinished searches created under the previous fingerprint. Completed chats remain readable.
+
+## Tool registry
+
+Solvio ships with 12 read-only search tools and two tools that propose a browser calculation or a Python draft. The [registry](../solvio/tool_registry.py) describes their inputs, outputs, transfer rules and limits. These tools use fixed application code. A model cannot add a destination, change a permission or execute a draft. The optional fixed-script visit runner has its own approval flow outside this registry.
+
+In **Sources**, look for the first-term label when only the first search concept is used. Review screens show the destination, record and request limits, timeout, tool ID and version. Search history and Markdown exports retain the version that ran. Older turns may lack this information. A version change invalidates an outstanding approval. The tool version refers to Solvio's adapter. External records can still change over time.
+
+### Installation checks
+
+Run these offline commands from the checkout to list the deployment's configured tools and inspect their JSON schemas. Lab permissions can narrow this list. The two planning tools require separate user review and an allowed model route.
+
+```sh
+uv run manage.py inspect_tools
+uv run manage.py inspect_tools --schemas
+```
+
+An administrator can explicitly check one enabled search service. For example, the following command sends the term `example` with the normal PubMed filters to the configured abstract provider. Its usual credentials, contact settings, request limits and any identifier follow-ups apply. No model call, chat, project or dataset is involved.
+
+```sh
+uv run manage.py inspect_tools --live search_pubmed
+```
+
+A successful check means the service returned a usable response, including a valid zero-hit response. This does not measure evidence quality. A failed check returns a nonzero exit code. The command never switches providers. It accepts no custom URL or query.
+
+The latest status, timestamp, elapsed milliseconds and last successful check are stored per route and version under `.solvio/health-*.json`. After refreshing, **Sources** shows dated results for permitted services on the same installation. Checks are optional and advisory. Solvio does not schedule them, record user searches as probes or change access based on their outcome. Check the date before relying on a result.
+
+### Adding a search tool
+
+1. Assign a stable ID, name, version, term handling, timeout and maximum record count in [sources.py](../solvio/sources.py). Document the provider terms, data license, permitted use, attribution and credential requirements. Keep those requirements separate from the application license.
+2. Define the fixed route and allowed follow-ups in [search_http.py](../solvio/search_http.py). Declare the service in [search_policy.py](../solvio/search_policy.py). Never accept model-supplied URLs or headers. Show exactly what will leave the workspace.
+3. Validate inputs and normalize records to the registry schema. Test the identifier format, attribution, size limits, redirects, invalid payloads, empty results, rate limits, denial and cancellation. Add synthetic responses to [the adapter fixtures](../tests/test_search_http.py) and [registry tests](../tests/test_tool_registry.py). A default test run must work offline.
+4. Compare the source picker, approved query, actual requests and exported trace. Bump the tool version when behavior or schemas change. Update web and worker processes together.
 
 ## Recover an interrupted search
 

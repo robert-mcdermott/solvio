@@ -23,6 +23,8 @@ from .sources import (
     TRIALS,
     UNIPROT,
 )
+from .tool_health import latest
+from .tool_registry import search_manifest
 
 SERVICES = {
     "ncbi": (NCBI, (GENE, GEO)),
@@ -85,8 +87,7 @@ def enabled_services(lab=None):
 def signature(lab=None):
     enabled, review = search_access(lab)
     policy = sorted(
-        (name, service, route_for(name, service), TOOLS[name].limit)
-        for name, service in enabled.items()
+        (name, service, route_for(name, service), TOOLS[name]) for name, service in enabled.items()
     )
     if review:
         policy = (policy, sorted(review))
@@ -96,15 +97,9 @@ def signature(lab=None):
 def public_tools(lab=None):
     enabled, review = search_access(lab)
     return [
-        {
-            "name": t.name,
-            **route_for(t.name, service).disclosure(t.name),
-            "reviewRequired": t.name in review,
-            "service": service,
-            "description": t.description + (f" via {service}" if t.name in (PMC, PUBMED) else ""),
-        }
-        for t in TOOLS.values()
-        if (service := enabled.get(t.name))
+        {**search_manifest(name, service, review), "health": latest(name, service)}
+        for name in TOOLS
+        if (service := enabled.get(name))
     ]
 
 

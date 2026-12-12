@@ -57,6 +57,8 @@ test('review record fingerprints the exact bytes and separates edited code from 
   const { data } = draftInput(table, fields, pair)
   const suggestion = {
     plan: single,
+    toolId: 'plan_python',
+    toolVersion: 1,
     fields,
     provider: 'test',
     model: 'test',
@@ -70,6 +72,8 @@ test('review record fingerprints the exact bytes and separates edited code from 
   assert.equal(record.edited, false)
   assert.equal(record.executed, false)
   assert.deepEqual(record.originalProposal.plan, single)
+  assert.equal(record.originalProposal.toolId, 'plan_python')
+  assert.equal(record.originalProposal.toolVersion, 1)
   assert.doesNotMatch(JSON.stringify(record), /print\(123\)|example.csv|\[2,6\]/)
   const changed = JSON.parse(await reviewRecord(table, pair, 'points', source + '# edit', data))
   assert.notEqual(changed.scriptSha256, record.scriptSha256)

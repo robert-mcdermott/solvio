@@ -42,6 +42,7 @@ def test_one_shot_minimal_plan(client, monkeypatch):
     monkeypatch.setattr(analysis_plans, "generate", fake)
     response = send(client)
     assert response.json()["plan"] == PLAN
+    assert response.json()["toolId"] == "plan_browser" and response.json()["toolVersion"] == 1
     assert response.headers["Cache-Control"] == "no-store"
     assert not Conversation.objects.exists() and not Turn.objects.exists()
 
@@ -171,7 +172,12 @@ def test_draft_tool_is_separate_and_schema_only(client, monkeypatch):
         yield json.dumps(proposal)
 
     monkeypatch.setattr(analysis_plans, "generate", fake)
-    assert send(client, target="python").json()["plan"] == proposal
+    result = send(client, target="python").json()
+    assert (
+        result["plan"] == proposal
+        and result["toolId"] == "plan_python"
+        and result["toolVersion"] == 1
+    )
     columns = analysis_plans.Request.model_validate(DATA).columns
     with pytest.raises(ValueError):
         analysis_plans.parse_proposal(json.dumps(proposal), columns)

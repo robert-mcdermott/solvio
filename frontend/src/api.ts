@@ -23,7 +23,10 @@ export type ResearchModel = {
   levels: string[]
   cloud: boolean
 }
-type SearchPolicy = {
+export type ToolVersion = { toolId?: string; toolVersion?: number }
+type SearchPolicy = ToolVersion & {
+  transfer?: 'first term' | 'search terms'
+  timeoutSeconds?: number
   destination?: string
   limit?: number
   requestLimit?: number
@@ -34,6 +37,12 @@ export type Tool = SearchPolicy & {
   description: string
   service: string
   reviewRequired?: boolean
+  health?: {
+    status: string
+    checkedAt: string
+    lastSuccess: string | null
+    elapsedMs: number
+  } | null
 }
 export type Claim = {
   source: number
@@ -41,7 +50,7 @@ export type Claim = {
   verdict: 'support' | 'conflict' | 'unclear'
   quote: string
 }
-export type Search = {
+export type Search = ToolVersion & {
   destination?: string
   requests?: number
   focus?: string
@@ -208,18 +217,63 @@ export function searchLabel(s: Pick<Search, 'kind' | 'service' | 'sort' | 'focus
   )
 }
 
-export function searchPolicyLabel(p: SearchPolicy) {
+export function versionLabel(tool: ToolVersion) {
+  return tool.toolId && tool.toolVersion ? ' · ' + tool.toolId + ' v' + tool.toolVersion : ''
+}
+
+export function healthLabel(health: Tool['health']) {
+  if (!health) return ''
+  const when = (text: string) => new Date(text).toLocaleString()
+  const status = health.status === 'ok' ? 'passed' : health.status.replaceAll('_', ' ')
+  return (
+    'Service check ' +
+    status +
+    ' · ' +
+    when(health.checkedAt) +
+    ' · ' +
+    health.elapsedMs +
+    ' ms' +
+    (health.status !== 'ok' && health.lastSuccess
+      ? ' · Last passed ' + when(health.lastSuccess)
+      : '')
+  )
+}
+
+export function transferLabel(p: SearchPolicy) {
   if (!p.destination || !p.requestLimit || !p.limit) return ''
   const records = p.limit === 1 ? '1 record' : p.limit + ' records'
   const requests = p.requestLimit === 1 ? '1 request' : p.requestLimit + ' requests'
-  const sent = p.identifiers ? 'Query and ' + p.identifiers : 'Query'
-  return sent + ' to ' + p.destination + ' · Up to ' + records + ' and ' + requests + ' per attempt'
+  const sent = p.transfer === 'first term' ? 'First term' : 'Query'
+  return (
+    sent +
+    (p.identifiers ? ' and ' + p.identifiers : '') +
+    ' to ' +
+    p.destination +
+    ' · Up to ' +
+    records +
+    ' and ' +
+    requests +
+    ' per attempt'
+  )
 }
 
-export function requestLabel(s: Pick<Search, 'destination' | 'requests'>) {
+export function searchPolicyLabel(p: SearchPolicy) {
+  const transfer = transferLabel(p)
+  if (!transfer) return ''
+  return (
+    transfer + (p.timeoutSeconds ? ' · ' + p.timeoutSeconds + ' s timeout' : '') + versionLabel(p)
+  )
+}
+
+export function requestLabel(s: Pick<Search, 'destination' | 'requests'> & ToolVersion) {
   if (!s.destination || s.requests === undefined) return ''
-  if (!s.requests) return 'No request sent'
-  return s.requests + (s.requests === 1 ? ' request to ' : ' requests to ') + s.destination
+  if (!s.requests) return 'No request sent' + versionLabel(s)
+  return (
+    s.requests +
+    (s.requests === 1 ? ' request to ' : ' requests to ') +
+    s.destination +
+    versionLabel(s)
+  )
 }
 
 export function recoveryLabel(plan: Turn['plan']) {

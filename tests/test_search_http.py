@@ -28,6 +28,7 @@ async def test_catalog_to_wire(kind, service, settings, monkeypatch):
     tool = next(t for t in public_tools() if t["name"] == kind)
     for field in ("service", "destination", "requestLimit", "limit", "identifiers"):
         assert preview[field] == tool[field]
+    assert tool["timeoutSeconds"] == preview["timeoutSeconds"] == src.TOOLS[kind].timeout
     calls = []
 
     def respond(req):
@@ -76,6 +77,8 @@ async def test_catalog_to_wire(kind, service, settings, monkeypatch):
         auth=("user", "secret"),
     ) as client:
         trace, rows = await evidence.search(client, kind, terms)
+    for field in ("toolId", "toolVersion"):
+        assert trace[field] == preview[field] == tool[field]
     assert trace["count"] == 0 and not rows
     assert trace["requests"] == len(calls) == 1
     assert trace["destination"] == preview["destination"] and trace["query"] == preview["query"]

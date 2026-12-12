@@ -111,7 +111,18 @@ def test_resume_same_run_once(client, paused):
     assert "outcomes" not in str(detail) and "Private" not in str(detail)
 
 
-@pytest.mark.parametrize("field", ["destination", "requestLimit", "identifiers", "limit"])
+@pytest.mark.parametrize(
+    "field",
+    [
+        "destination",
+        "requestLimit",
+        "identifiers",
+        "limit",
+        "timeoutSeconds",
+        "toolId",
+        "toolVersion",
+    ],
+)
 def test_changed_disclosure_needs_new_plan(client, paused, field):
     turn, _, calls = paused
     del turn.plan["queries"][0][field]

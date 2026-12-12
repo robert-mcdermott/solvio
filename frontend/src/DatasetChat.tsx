@@ -11,7 +11,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import { request, type ResearchModel } from './api'
+import { request, versionLabel, type ToolVersion, type ResearchModel } from './api'
 import { callLabel, type CallUsage } from './usage'
 import { Modal } from './Dialogs'
 import type { ReactNode } from 'react'
@@ -809,11 +809,13 @@ function ModelReview({
         target: python ? 'python' : 'browser',
       }
       const response = await request('analysis/plan', 'POST', body, controller.signal)
-      const result: { plan: unknown; usage: CallUsage[] } = await response.json()
+      const result: ToolVersion & { plan: unknown; usage: CallUsage[] } = await response.json()
       if (controller.signal.aborted) return
       if (python) {
         acceptScript({
           plan: pythonPlan(result.plan, selected),
+          toolId: result.toolId,
+          toolVersion: result.toolVersion,
           fields: selected,
           route: model.id,
           provider: model.provider,
@@ -826,7 +828,7 @@ function ModelReview({
       accept(
         text.trim(),
         modelPlan(result.plan, selected),
-        model.model + ' proposal',
+        model.model + ' proposal' + versionLabel(result),
         result.usage.map(callLabel).join(' · '),
       )
     } catch (e) {

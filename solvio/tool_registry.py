@@ -1,0 +1,143 @@
+"""Versioned, closed contracts. No dynamic imports or model-supplied network settings."""
+
+from dataclasses import dataclass
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .search_http import route_for
+from .sources import PMC, PUBMED, TOOLS
+
+
+class Contract(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+class SearchArguments(Contract):
+    terms: list[Annotated[str, Field(pattern=r"^[\w +\-]{1,55}$")]] = Field(
+        min_length=1, max_length=4
+    )
+
+    @field_validator("terms")
+    @classmethod
+    def normalize(cls, terms):
+        if any(not term.strip() for term in terms):
+            raise ValueError("Empty search term")
+        return list(dict.fromkeys(term.strip() for term in terms))
+
+
+class EvidenceRecord(Contract):
+    kind: str
+    service: str
+    key: str = Field(min_length=1, max_length=128)
+    url: str = Field(pattern=r"^https://", max_length=512)
+    title: str = Field(min_length=1, max_length=501)
+    excerpt: str = Field(min_length=1, max_length=3501)
+    detail: str = Field(max_length=1024)
+    authors: str = Field(max_length=221)
+    doi: str = Field(max_length=161)
+    type: str = Field(max_length=512)
+    publicationYear: int | None = None
+    pmid: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,10}$")
+
+
+class SearchResult(Contract):
+    count: int = Field(ge=0)
+    records: list[EvidenceRecord]
+
+
+def validate_result(kind, service, count, records):
+    result = SearchResult(count=count, records=records)
+    if len(result.records) > min(result.count, TOOLS[kind].limit) or any(
+        row.kind != kind or row.service != service for row in result.records
+    ):
+        raise ValueError("Records outside tool contract")
+    return result
+
+
+class Column(Contract):
+    id: str = Field(pattern=r"^c[1-9][0-9]?$|^c100$")
+    label: str = Field(min_length=1, max_length=120)
+    kind: Literal["number", "label", "empty"]
+
+
+class PlanningInput(Contract):
+    question: str = Field(min_length=1, max_length=2000)
+    columns: list[Column] = Field(min_length=1, max_length=100)
+
+
+class Arguments(Contract):
+    x: str
+    y: str | None
+    missing: Literal["blank", "common"]
+
+
+class Proposal(Arguments):
+    operation: Literal["summary", "counts", "groups", "scatter"]
+
+
+class DraftProposal(Arguments):
+    operation: Literal["bootstrap_mean", "bootstrap_median", "paired_change"]
+
+
+@dataclass(frozen=True)
+class Planner:
+    id: str
+    name: str
+    output: type[Arguments]
+    version: int = 1
+    timeout: int = 30
+
+
+PLANNERS = {
+    "browser": Planner("plan_browser", "Propose a browser calculation", Proposal),
+    "python": Planner("plan_python", "Propose a Python draft", DraftProposal),
+}
+
+
+def search_manifest(name, service, review):
+    tool = TOOLS[name]
+    return {
+        "name": name,
+        **route_for(name, service).disclosure(name),
+        "reviewRequired": name in review,
+        "service": service,
+        "description": tool.description + (f" via {service}" if name in (PMC, PUBMED) else ""),
+        "transfer": "first term" if tool.single else "search terms",
+    }
+
+
+def contracts(available, review=frozenset()):
+    """Only describe the caller's enabled routes. Planners always need separate user consent."""
+    for name in TOOLS:
+        if service := available.get(name):
+            yield {
+                **search_manifest(name, service, review),
+                "access": "review" if name in review else "read",
+                "terms": "Provider terms and individual record licenses apply.",
+                "failures": [
+                    "disabled",
+                    "invalid_input",
+                    "timeout",
+                    "rate_limited",
+                    "unavailable",
+                    "invalid_response",
+                ],
+                "inputSchema": SearchArguments.model_json_schema(),
+                "outputSchema": SearchResult.model_json_schema(),
+            }
+    for planner in PLANNERS.values():
+        yield {
+            "toolId": planner.id,
+            "toolVersion": planner.version,
+            "name": planner.name,
+            "timeoutSeconds": planner.timeout,
+            "access": "review",
+            "destination": "Selected permitted model",
+            "transfer": "Question, column IDs, labels and types",
+            "terms": "Configured model terms apply. Solvio templates use Apache-2.0.",
+            "requestLimit": 1,
+            "failures": ["denied", "invalid_input", "rate_limited", "no_plan"],
+            "inputSchema": PlanningInput.model_json_schema(),
+            "outputSchema": planner.output.model_json_schema(),
+        }

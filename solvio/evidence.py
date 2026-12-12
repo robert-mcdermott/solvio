@@ -12,6 +12,7 @@ from .outbound import services
 from .providers import generate
 from .search_http import PublicSearch, route_for
 from .sources import PMC, PUBMED, TOOLS, TRIALS, plain, publication_year, query_for
+from .tool_registry import SearchArguments, validate_result
 
 PLANNER = """Extract search concepts from the latest biomedical question, using previous
 questions only to resolve references. Put an exact human gene symbol or compound name first when relevant. Return only JSON with this shape:
@@ -47,16 +48,11 @@ async def proposal(prompt, question, previous, route):
 
 
 def search_terms(terms):
-    if (
-        isinstance(terms, list)
-        and 1 <= len(terms) <= 4
-        and all(
-            isinstance(t, str) and t.strip() and re.fullmatch(r"[\w +\-]{1,55}", t) for t in terms
-        )
-    ):
-        return list(dict.fromkeys(t.strip() for t in terms))
-    # Do not forward an unparsed question to external search services.
-    return []
+    try:
+        return SearchArguments(terms=terms).terms
+    except ValueError:
+        # Never forward an unparsed question to external search services.
+        return []
 
 
 async def plan(question, previous, route=None):
@@ -156,8 +152,9 @@ def trial(row):
 
 async def search(client, kind, terms):
     service = services().get(kind)
-    query = query_for(kind, terms)
-    limit = TOOLS[kind].limit
+    tool = TOOLS[kind]
+    terms = search_terms(terms)
+    query = query_for(kind, terms, service=service) if terms else ""
     trace = {
         "kind": kind,
         "query": query,
@@ -165,17 +162,24 @@ async def search(client, kind, terms):
         "time": datetime.now(UTC).isoformat(),
         "count": None,
         "kept": 0,
-        "limit": limit,
+        "limit": tool.limit,
+        "toolId": tool.id,
+        "toolVersion": tool.version,
+        "requests": 0,
     }
     if not service:
-        trace["error"] = "Disabled by administrator"
+        trace.update(failure="disabled", error="Disabled by administrator")
+        return trace, []
+    if not terms:
+        trace.update(failure="invalid_input", error="Invalid search terms")
         return trace, []
     lookup = PublicSearch(client, kind, service, query)
     trace["destination"] = lookup.route.disclosure(kind)["destination"]
     if kind == PUBMED and service == NCBI:
         trace["sort"] = "relevance"
     try:
-        count, records = await lookup.run()
+        async with asyncio.timeout(tool.timeout):
+            count, records = await lookup.run()
         if kind == PUBMED:
             records = [publication(row) for row in records]
         elif kind == TRIALS:
@@ -183,16 +187,28 @@ async def search(client, kind, terms):
         sources = {s["key"]: s for s in records if s and s["excerpt"] and s["title"]}
         for source in sources.values():
             source["service"] = service
-        trace.update(count=count, kept=len(sources))
-        return trace, list(sources.values())
-    except httpx.TimeoutException:
-        trace["error"] = "Timed out"
+        result = validate_result(kind, service, count, list(sources.values()))
+        trace.update(count=result.count, kept=len(result.records))
+        return trace, [r.model_dump(exclude_unset=True) for r in result.records]
+    except (TimeoutError, httpx.TimeoutException):
+        trace.update(failure="timeout", error="Timed out")
     except httpx.HTTPStatusError as exc:
+        trace["failure"] = "rate_limited" if exc.response.status_code == 429 else "unavailable"
         trace["error"] = (
             "Rate limited" if exc.response.status_code == 429 else "Service unavailable"
         )
-    except (httpx.HTTPError, KeyError, IndexError, TypeError, AttributeError, ValueError):
-        trace["error"] = "No usable response"
+    except httpx.HTTPError:
+        trace.update(failure="unavailable", error="Service unavailable")
+    except (
+        KeyError,
+        IndexError,
+        TypeError,
+        AttributeError,
+        ValueError,
+        OverflowError,
+        RecursionError,
+    ):
+        trace.update(failure="invalid_response", error="No usable response")
     finally:
         trace["requests"] = lookup.requests
     return trace, []
@@ -231,7 +247,7 @@ def preview_search(plan, available):
 
 
 async def retrieve(kind, terms):
-    async with httpx.AsyncClient(timeout=25) as client:
+    async with httpx.AsyncClient(timeout=TOOLS[kind].timeout) as client:
         trace, records = await search(client, kind, terms)
         attempts = [trace]
         if trace["count"] == 0 and can_relax(kind, terms):

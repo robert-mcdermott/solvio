@@ -50,6 +50,9 @@ class Route:
     def disclosure(self, kind):
         limit = TOOLS[kind].limit
         return {
+            "toolId": TOOLS[kind].id,
+            "toolVersion": TOOLS[kind].version,
+            "timeoutSeconds": TOOLS[kind].timeout,
             "destination": urlsplit(self.url).hostname,
             "limit": limit,
             "requestLimit": 1 + (limit if kind == PMC else int(bool(self.follow_up))),
