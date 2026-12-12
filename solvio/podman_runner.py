@@ -10,9 +10,10 @@ import uuid
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import HTTPException
 
-from .visit_contract import SOCKET, Job, Result, digest
+from .visit_contract import SOCKET, Result, digest
+from .visit_jobs import service
 
 LIMITS = [
     "--rm",
@@ -124,32 +125,6 @@ class Runner:
             return Result.model_validate_json(output).verify(rows)
 
 
-def service(runner):
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-
-    @app.get("/")
-    async def preview():
-        return runner.profile
-
-    @app.post("/")
-    async def execute(job: Job, request: Request):
-        task = asyncio.create_task(runner.execute(job))
-        try:
-            while not task.done():
-                if await request.is_disconnected():
-                    raise HTTPException(499)
-                await asyncio.wait([task], timeout=0.2)
-            return task.result()
-        except (ValueError, RuntimeError, OSError, KeyError):
-            raise HTTPException(502) from None
-        finally:
-            if not task.done():
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
-
-    return app
-
-
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--connection")
@@ -161,10 +136,21 @@ async def main():
         raise RuntimeError("Runner directory must be private")
     runner = Runner(args.connection, args.image)
     await runner.prepare()
-    # Bind the socket ourselves. Uvicorn's uds option can replace an existing socket.
+    # Serialize startup and recover an abandoned socket after an unclean exit.
+    import fcntl
     import socket
 
-    with socket.socket(socket.AF_UNIX) as sock:
+    with SOCKET.with_suffix(".lock").open("a") as lock, socket.socket(socket.AF_UNIX) as sock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if SOCKET.is_socket():
+            with socket.socket(socket.AF_UNIX) as probe:
+                probe.settimeout(1)
+                try:
+                    probe.connect(str(SOCKET))
+                except ConnectionRefusedError:
+                    SOCKET.unlink()
+                else:
+                    raise RuntimeError("Another visit runner is already listening")
         sock.bind(str(SOCKET))
         try:
             config = uvicorn.Config(service(runner), access_log=False, proxy_headers=False)
@@ -174,4 +160,5 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    with contextlib.suppress(KeyboardInterrupt):
+        asyncio.run(main())

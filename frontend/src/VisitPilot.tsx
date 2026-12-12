@@ -5,7 +5,17 @@ import { Modal } from './Dialogs'
 import { displayNumber } from './boxPlot'
 import { PlotSettings } from './PlotTools'
 import { ScatterFigure } from './ScatterView'
-import { hash, participantPlot, projectVisits, type Profile, type VisitArtifact } from './visits'
+import {
+  hash,
+  participantPlot,
+  projectVisits,
+  visitSelection,
+  restoreVisit,
+  type Run,
+  type Completed,
+  type Profile,
+  type VisitArtifact,
+} from './visits'
 import type { Dataset } from './dataset'
 import type { Correlation } from './correlation'
 import type { FigureProps } from './PlotTools'
@@ -13,6 +23,7 @@ import './visit-pilot.css'
 
 type Props = { table: Dataset; data: Correlation }
 const path = 'analysis/visits'
+const jobs = path + '/jobs'
 
 export function VisitReview({
   table,
@@ -29,6 +40,9 @@ export function VisitReview({
   const [profile, setProfile] = useState<Profile>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [job, setJob] = useState<Run>()
+  const key = useRef('')
+  const [canceling, setCanceling] = useState(false)
   const abort = useRef<AbortController | null>(null)
   useEffect(() => {
     const ctl = new AbortController()
@@ -58,21 +72,52 @@ export function VisitReview({
     setError('')
     try {
       const sha256 = await hash(input.data)
-      const response = await request(
-        path,
-        'POST',
-        { profile: profile.profile, sha256, data: input.data },
-        signal,
+      if (!key.current) key.current = crypto.randomUUID().replaceAll('-', '')
+      const selection = visitSelection(table, data, id)
+      let run: Run = await (
+        await request(
+          jobs,
+          'POST',
+          { key: key.current, profile: profile.profile, sha256, data: input.data, selection },
+          signal,
+        )
+      ).json()
+      while (!signal.aborted && (run.state === 'queued' || run.state === 'running')) {
+        setJob(run)
+        await new Promise((resolve) => setTimeout(resolve, 650))
+        run = await (await request(jobs + '/' + run.key, 'GET', undefined, signal)).json()
+      }
+      if (signal.aborted) return
+      if (run.state !== 'completed') {
+        key.current = ''
+        setJob(undefined)
+        throw Error('Run ' + run.state + '. Review your settings before trying again.')
+      }
+      const done = run as Completed
+      if (
+        done.profile.profile !== profile.profile ||
+        done.sha256 !== sha256 ||
+        done.key !== key.current
       )
-      const output = await response.json()
-      participantPlot(data, output, input.visits)
-      if (!signal.aborted)
-        accept({ profile, id, sha256, output, timestamp: new Date().toISOString() })
+        throw Error('Run identity changed.')
+      const { artifact } = await restoreVisit(table, done)
+      if (!signal.aborted) accept(artifact)
     } catch (e) {
       if (!signal.aborted) {
         setError((e as Error).message)
         setBusy(false)
+        setCanceling(false)
       }
+    }
+  }
+  async function cancel() {
+    if (!job) return
+    setCanceling(true)
+    try {
+      await request(jobs + '/' + job.key, 'POST')
+    } catch (e) {
+      setError((e as Error).message)
+      setCanceling(false)
     }
   }
   return (
@@ -88,6 +133,7 @@ export function VisitReview({
             value={id}
             disabled={busy}
             onChange={(e) => {
+              key.current = ''
               select(Number(e.target.value))
               if (profile) setError('')
             }}
@@ -114,7 +160,9 @@ export function VisitReview({
               Run sends a temporary participant number, {data.report.column.name} and{' '}
               {data.report.yColumn.name} for each complete pair to the local Solvio server and its
               Podman runner. Original IDs, file name and column names stay here. No model receives
-              this request.
+              this request. The runner saves pairs until the job ends. Results, settings (including
+              units), script and file fingerprint stay on this machine for 24 hours unless you
+              remove them sooner.
             </p>
             <details>
               <summary>Inspect the numeric rows to send</summary>
@@ -146,18 +194,30 @@ export function VisitReview({
             {error}
           </p>
         )}
+        {busy && (
+          <p role="status">
+            {job?.state === 'running' ? 'Running in Podman' : job ? 'Queued' : 'Submitting'} ·
+            Reopen from Data → Recent runs after leaving.
+          </p>
+        )}
         <div className="analysis-actions">
           <button className="link" onClick={close}>
-            {busy ? 'Cancel run' : 'Back'}
+            {busy ? 'Continue in background' : 'Back'}
           </button>
-          <button
-            className="primary"
-            onClick={run}
-            disabled={typeof input === 'string' || !profile || busy}
-          >
-            {busy ? 'Running in Podman…' : 'Run in Podman'}
-            <ArrowRight size={16} />
-          </button>
+          {busy && job ? (
+            <button className="subtle" disabled={canceling} onClick={cancel}>
+              {canceling ? 'Stopping…' : 'Cancel run'}
+            </button>
+          ) : (
+            <button
+              className="primary"
+              onClick={run}
+              disabled={typeof input === 'string' || !profile || busy}
+            >
+              {busy ? 'Submitting…' : 'Run in Podman'}
+              <ArrowRight size={16} />
+            </button>
+          )}
         </div>
       </div>
     </Modal>
@@ -184,6 +244,7 @@ export function VisitComparison({
     const manifest = {
       version: 'solvio-visits-1',
       profile,
+      job: artifact.job,
       timestamp: artifact.timestamp,
       projectionSha256: artifact.sha256,
       output,

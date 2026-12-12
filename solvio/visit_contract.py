@@ -4,7 +4,7 @@ import hashlib
 import math
 from collections import defaultdict
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -39,6 +39,30 @@ class Job(Contract):
         if not 2 <= len(ids) < len(rows) or ids != set(range(1, len(ids) + 1)):
             raise ValueError
         return rows
+
+
+Column = Annotated[int, Field(ge=0, lt=100)]
+
+
+class Selection(Contract):
+    table: Hex
+    x: Column
+    y: Column
+    participant: Column
+    missing: Literal["blank", "common"]
+    unit: str = Field(max_length=40)
+    yUnit: str = Field(max_length=40)
+
+
+class Submission(Job):
+    key: str = Field(pattern=r"^[0-9a-f]{32}$")
+    selection: Selection
+
+    def rows(self):
+        s = self.selection
+        if len({s.x, s.y, s.participant}) != 3:
+            raise ValueError
+        return super().rows()
 
 
 class Result(Contract):

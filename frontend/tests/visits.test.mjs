@@ -3,7 +3,14 @@ import assert from 'node:assert/strict'
 import { readDataset } from '../src/dataset.ts'
 import { correlate } from '../src/correlation.ts'
 import { scatterPlot } from '../src/scatter.ts'
-import { hash, projectVisits, participantPlot, repeatSample } from '../src/visits.ts'
+import {
+  hash,
+  restoreVisit,
+  visitSelection,
+  projectVisits,
+  participantPlot,
+  repeatSample,
+} from '../src/visits.ts'
 
 const input = await readDataset(new File([repeatSample], 'private-name.csv'))
 const data = correlate(input, 1, 2, 'common', '', '')
@@ -65,4 +72,35 @@ test('participant IDs are required for every paired visit and cannot be either a
   assert.throws(() => projectVisits(input, data, 2), /separate/)
   copy.rows.forEach((r, i) => (r[0] = String(i)))
   assert.throws(() => projectVisits(copy, data, 0), /repeated/)
+})
+
+test('recover only a completed job with matching file, input, program and results', async () => {
+  const run = {
+    key: 'd'.repeat(32),
+    state: 'completed',
+    finished: 123,
+    table: input.sha256,
+    pairs: data.points.length,
+    selection: visitSelection(input, data, 0),
+    output: result,
+    profile: { script: await hash('test'), code: 'test' },
+    sha256: await hash(projection.data),
+  }
+  const restored = await restoreVisit(input, run)
+  assert.deepEqual(restored.data, data)
+  assert.equal(restored.artifact.job, run.key)
+  for (const mismatch of [
+    { table: 'new' },
+    { sha256: 'different' },
+    { profile: { ...run.profile, code: 'modified' } },
+    { state: 'running' },
+    { pairs: 14 },
+    { output: { ...result, participants: [0, 0] } },
+  ]) {
+    await assert.rejects(restoreVisit(input, { ...run, ...mismatch }))
+  }
+  const changed = await readDataset(
+    new File([repeatSample.replace('P01', 'P07')], 'private-name.csv'),
+  )
+  await assert.rejects(restoreVisit(changed, run))
 })

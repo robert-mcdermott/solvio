@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from solvio import podman_runner, visit_pilot
 from solvio.visit_contract import Job, Result, digest
 
-URL = "/api/analysis/visits"
+URL = "/api/analysis/visits/jobs"
 ROWS = "[[1,1,3],[1,3,5],[2,2,7],[3,11,9]]"
 DATA = {"profile": "a" * 64, "sha256": digest(ROWS), "data": ROWS}
 RESULT = {
@@ -44,6 +44,7 @@ def test_local_personal_preview_only(pilot, settings):
     assert pilot.get(URL).status_code == 404
 
 
+@pytest.mark.django_db(transaction=True)
 def test_reject_unreviewed_content_before_connecting(pilot):
     for change in [
         {"code": "print(1)"},
@@ -149,3 +150,25 @@ async def test_fail_closed_and_clean_up(monkeypatch):
     stream.feed_data(b"x" * 300)
     with pytest.raises(ValueError):
         await podman_runner.bounded(stream, 100)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_detail_route_is_scoped_to_the_same_guest_session(pilot, monkeypatch):
+    import httpx
+
+    calls = []
+
+    async def fake(self, method, url, **kwargs):
+        calls.append((method, url))
+        return httpx.Response(200, json={"state": "completed"}, request=httpx.Request(method, url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "request", fake)
+    key = "a" * 32
+    url = URL + "/" + key
+    assert pilot.get(URL).status_code == 200
+    for action in (pilot.get, pilot.post, pilot.delete):
+        assert action(url).status_code == 200
+        assert calls[-1][1] == calls[0][1] + "/" + key
+    assert Client(HTTP_HOST="localhost").get(url).status_code == 200
+    assert calls[-1][1] != calls[1][1]
+    assert pilot.get(url + "1").status_code == 404

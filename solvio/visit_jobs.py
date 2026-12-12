@@ -1,0 +1,230 @@
+"""Single-writer job spool for the loopback pilot. Only the runner opens this file."""
+
+import asyncio
+import json
+import sqlite3
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException
+
+from .visit_contract import SOCKET, Hex, Submission, digest
+
+KEEP = 24 * 60 * 60
+QUEUE_LIMIT = 8
+QUEUE_LIFETIME = 300
+
+
+class Queue:
+    def __init__(self, runner, path):
+        self.runner = runner
+        self.db = sqlite3.connect(path)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA secure_delete=ON")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS jobs (
+            owner TEXT NOT NULL, key TEXT NOT NULL, fingerprint TEXT NOT NULL,
+            created INTEGER NOT NULL, state TEXT NOT NULL, pairs INTEGER NOT NULL,
+            selection TEXT NOT NULL, sha256 TEXT NOT NULL, profile TEXT NOT NULL,
+            payload TEXT, result TEXT, finished INTEGER, PRIMARY KEY(owner,key))""")
+        self.active = None
+        self.wake = asyncio.Event()
+        # With the exclusive runner socket, a running row here lost its worker.
+        with self.db:
+            self.db.execute(
+                """UPDATE jobs SET state='interrupted', payload=NULL, finished=?
+                WHERE state='running'""",
+                (int(time.time()),),
+            )
+        self.purge()
+
+    def purge(self):
+        now = int(time.time())
+        with self.db:
+            self.db.execute("DELETE FROM jobs WHERE created<=?", (now - KEEP,))
+            self.db.execute(
+                """UPDATE jobs SET state='expired', payload=NULL, finished=?
+                WHERE state='queued' AND created<=?""",
+                (now, now - QUEUE_LIFETIME),
+            )
+
+    def submit(self, owner, job):
+        self.purge()
+        fingerprint = digest(job.model_dump_json())
+        prior = self.db.execute(
+            "SELECT fingerprint FROM jobs WHERE owner=? AND key=?", (owner, job.key)
+        ).fetchone()
+        if prior:
+            if prior[0] != fingerprint:
+                raise HTTPException(409)
+            return self.get(owner, job.key)
+        if job.profile != self.runner.profile["profile"]:
+            raise HTTPException(409)
+        rows = job.rows()
+        if (
+            self.db.execute("SELECT count(*) FROM jobs WHERE state='queued'").fetchone()[0]
+            >= QUEUE_LIMIT
+        ):
+            raise HTTPException(429)
+        if self.db.execute("SELECT count(*) FROM jobs WHERE owner=?", (owner,)).fetchone()[0] >= 50:
+            raise HTTPException(429)
+        with self.db:
+            self.db.execute(
+                """INSERT INTO jobs
+                (owner,key,fingerprint,created,state,pairs,selection,sha256,profile,payload)
+                VALUES (?,?,?,?,'queued',?,?,?,?,?)""",
+                (
+                    owner,
+                    job.key,
+                    fingerprint,
+                    int(time.time()),
+                    len(rows),
+                    job.selection.model_dump_json(),
+                    job.sha256,
+                    json.dumps(self.runner.profile),
+                    job.model_dump_json(),
+                ),
+            )
+        self.wake.set()
+        return self.get(owner, job.key)
+
+    @staticmethod
+    def summary(row):
+        return {
+            **{k: row[k] for k in ("key", "state", "pairs", "created", "finished")},
+            "expires": row["created"] + KEEP,
+            "table": json.loads(row["selection"])["table"],
+        }
+
+    def history(self, owner):
+        self.purge()
+        return [
+            self.summary(r)
+            for r in self.db.execute(
+                """SELECT key,state,pairs,created,finished,selection FROM jobs WHERE owner=?
+            ORDER BY rowid DESC""",
+                (owner,),
+            )
+        ]
+
+    def get(self, owner, key):
+        self.purge()
+        row = self.db.execute("SELECT * FROM jobs WHERE owner=? AND key=?", (owner, key)).fetchone()
+        if not row:
+            raise HTTPException(404)
+        item = self.summary(row)
+        if row["state"] == "completed":
+            item.update(
+                profile=json.loads(row["profile"]),
+                sha256=row["sha256"],
+                selection=json.loads(row["selection"]),
+                output=json.loads(row["result"]),
+            )
+        return item
+
+    def finish(self, identity, state, output=None):
+        with self.db:
+            self.db.execute(
+                """UPDATE jobs SET state=?,result=?,finished=?,payload=NULL
+                WHERE owner=? AND key=? AND state='running'""",
+                (state, output, int(time.time()), *identity),
+            )
+
+    def cancel(self, owner, key):
+        item = self.get(owner, key)
+        if item["state"] in ("queued", "running"):
+            with self.db:
+                self.db.execute(
+                    """UPDATE jobs SET state='canceled',payload=NULL,finished=?
+                    WHERE owner=? AND key=?""",
+                    (int(time.time()), owner, key),
+                )
+            if self.active and self.active[0] == (owner, key):
+                self.active[1].cancel()
+        return self.get(owner, key)
+
+    def delete(self, owner, key):
+        if self.get(owner, key)["state"] in ("queued", "running"):
+            raise HTTPException(409)
+        with self.db:
+            self.db.execute("DELETE FROM jobs WHERE owner=? AND key=?", (owner, key))
+        return {"deleted": True}
+
+    async def process_one(self):
+        self.purge()
+        row = self.db.execute("""SELECT owner,key,payload FROM jobs WHERE state='queued'
+            ORDER BY rowid LIMIT 1""").fetchone()
+        if not row:
+            return False
+        identity = row["owner"], row["key"]
+        with self.db:
+            self.db.execute("UPDATE jobs SET state='running' WHERE owner=? AND key=?", identity)
+        try:
+            job = Submission.model_validate_json(row["payload"])
+            task = asyncio.create_task(self.runner.execute(job))
+            self.active = (identity, task)
+            result = await task
+            self.finish(identity, "completed", result.model_dump_json())
+        except asyncio.CancelledError:
+            self.finish(identity, "interrupted")
+            if asyncio.current_task().cancelling():
+                raise
+        except HTTPException as exc:
+            self.finish(identity, "changed" if exc.status_code == 409 else "failed")
+        except (OSError, RuntimeError, ValueError, KeyError):
+            self.finish(identity, "failed")
+        finally:
+            self.active = None
+        return True
+
+    async def work(self):
+        while True:
+            self.wake.clear()
+            if not await self.process_one():
+                try:
+                    await asyncio.wait_for(self.wake.wait(), timeout=30)
+                except TimeoutError:
+                    pass
+
+
+SPOOL = SOCKET.with_suffix(".sqlite3")
+
+
+def service(runner, path=SPOOL):
+    @asynccontextmanager
+    async def lifespan(app):
+        queue = app.state.queue = Queue(runner, path)
+        worker = asyncio.create_task(queue.work())
+        try:
+            yield
+        finally:
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
+            queue.db.close()
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.get("/")
+    async def preview():
+        return runner.profile
+
+    @app.post("/{owner}", status_code=202)
+    async def submit(owner: Hex, job: Submission):
+        return app.state.queue.submit(owner, job)
+
+    @app.get("/{owner}")
+    async def history(owner: Hex):
+        return {"jobs": app.state.queue.history(owner)}
+
+    @app.get("/{owner}/{key}")
+    async def status(owner: Hex, key: str):
+        return app.state.queue.get(owner, key)
+
+    @app.post("/{owner}/{key}")
+    async def cancel(owner: Hex, key: str):
+        return app.state.queue.cancel(owner, key)
+
+    @app.delete("/{owner}/{key}")
+    async def delete(owner: Hex, key: str):
+        return app.state.queue.delete(owner, key)
+
+    return app

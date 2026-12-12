@@ -381,7 +381,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         model. Attach as text sends and stores the table text and filename when you submit a regular
         question.{' '}
         {ws.visitPilot &&
-          'The optional repeated visits pilot sends numbered measurement pairs to the local Python runner only when you choose Run in Podman.'}
+          'Run in Podman saves numbered pairs locally until the job ends. Run settings and results are available for 24 hours under Data → Recent runs.'}
       </p>
       <h3>Public search services</h3>
       <p>

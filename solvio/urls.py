@@ -4,7 +4,7 @@ import re
 from django.conf import settings
 from django.contrib import admin
 from django.http import Http404, HttpResponse
-from django.urls import path
+from django.urls import path, re_path
 
 from . import (
     analysis_plans,
@@ -64,6 +64,8 @@ urlpatterns = [
     path("api/projects/<uuid:pk>/papers/<uuid:paper_id>", projects.remove_paper),
     path("api/bookmarks", views.bookmark),
     path("api/analysis/visits", visit_pilot.visits),
+    path("api/analysis/visits/jobs", visit_pilot.jobs),
+    re_path(r"^api/analysis/visits/jobs/(?P<key>[0-9a-f]{32})$", visit_pilot.detail),
     path("api/analysis/plan", analysis_plans.plan),
     path("api/chat", views.chat),
     path("api/notifications", runs.notifications),

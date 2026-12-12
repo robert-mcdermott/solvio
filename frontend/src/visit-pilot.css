@@ -71,3 +71,46 @@
   gap: 6px;
   align-items: center;
 }
+
+.visit-history {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 14px;
+}
+.visit-history h3,
+.visit-list article {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.visit-list {
+  max-height: 31vh;
+  overflow: auto;
+  margin-top: 10px;
+}
+.visit-list article {
+  padding: 12px 4px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+}
+.visit-list article > div {
+  margin-right: auto;
+}
+.visit-list strong {
+  text-transform: capitalize;
+}
+.visit-list label.subtle {
+  position: relative;
+  display: inline-flex;
+  overflow: hidden;
+  cursor: pointer;
+}
+.visit-list input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.visit-list label:focus-within {
+  outline: 2px solid var(--teal);
+}

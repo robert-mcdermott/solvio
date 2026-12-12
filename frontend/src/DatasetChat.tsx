@@ -17,12 +17,13 @@ import { Modal } from './Dialogs'
 import type { ReactNode } from 'react'
 import type { FigureSettings, Result } from './replay'
 import { VisitComparison, VisitReview } from './VisitPilot'
-import type { VisitArtifact } from './visits'
+import type { VisitArtifact, Restored } from './visits'
 import { AnalysisResults, defaultFigure } from './AnalysisResults'
 import { readDataset, type Dataset } from './dataset'
 import { profile } from './descriptive'
 import {
   calculate,
+  id,
   checkPlan,
   columnKind,
   coverage,
@@ -41,6 +42,7 @@ import './dataset-chat.css'
 
 type Props = {
   visitPilot?: boolean
+  restored?: Restored
   file: File
   initial: string
   model?: ResearchModel
@@ -103,7 +105,39 @@ function title(v: Version) {
   return v.visits ? 'Repeated visits' : operations[v.plan.operation]
 }
 
+function recover({ data, artifact }: Restored): Version[] {
+  const r = data.report
+  const plan: Plan = {
+    operation: 'scatter',
+    x: id(r.column.position - 1),
+    y: id(r.yColumn.position - 1),
+    missing: r.missingRule,
+    unit: r.column.unit,
+    yUnit: r.yColumn.unit,
+  }
+  return [
+    {
+      plan,
+      source: 'Recalculated from matching table',
+      question: 'Plot ' + r.yColumn.name + ' versus ' + r.column.name + '.',
+      parent: null,
+      figure: defaultFigure(),
+      coverage: r.observed + ' of ' + r.input.rows + ' complete pairs',
+    },
+    {
+      plan,
+      source: 'Restored Python run · SciPy ' + artifact.profile.libraries.scipy,
+      question: 'Compare participant means',
+      parent: 0,
+      figure: { ...defaultFigure(), width: 85 },
+      coverage: r.observed + ' visits · ' + artifact.output.means.length + ' participants',
+      visits: artifact,
+    },
+  ]
+}
+
 function Conversation({
+  restored,
   table,
   initial,
   exit,
@@ -114,8 +148,8 @@ function Conversation({
 }: Props & { table: Dataset }) {
   const fields = useMemo(() => schema(table), [table])
   const [question, setQuestion] = useState(initial)
-  const [versions, setVersions] = useState<Version[]>([])
-  const [current, setCurrent] = useState<number | null>(null)
+  const [versions, setVersions] = useState<Version[]>(() => (restored ? recover(restored) : []))
+  const [current, setCurrent] = useState<number | null>(restored ? 1 : null)
   const [draft, setDraft] = useState<Revision>()
   const [notice, setNotice] = useState('')
   const [panel, setPanel] = useState<'model' | 'artifacts' | 'data' | 'python'>()
@@ -123,7 +157,7 @@ function Conversation({
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const revision = current === null ? undefined : versions[current]
-  const [result, setResult] = useState<Result>()
+  const [result, setResult] = useState<Result | undefined>(restored?.data)
   const missing = draft?.plan.missing ?? revision?.plan.missing ?? 'blank'
   const columns = useMemo(() => profile(table, missing), [table, missing])
   const problem = draft ? checkPlan(table, draft.plan, columns) : ''
@@ -278,8 +312,9 @@ function Conversation({
                 ))}
               </div>
               <small>
-                The table and artifacts are cleared when you leave this data chat or reload.
-                Download results to keep them. Use public, non-sensitive data only.
+                Leaving or reloading clears this data chat.{' '}
+                {visitPilot && 'Python runs are saved locally for 24 hours. '}Download results to
+                keep them. Use public, non-sensitive data only.
               </small>
               {attachText && (
                 <details>
@@ -571,7 +606,11 @@ function Artifacts({
     <Modal title="Artifacts" close={close}>
       <div className="artifact-drawer">
         <strong>{table.name}</strong>
-        <p>History stays in this tab. Save each result from its version before leaving.</p>
+        <p>
+          Chat versions stay in this tab. Download results before leaving.
+          {versions.some((v) => v.visits) &&
+            ' Saved Python runs are available under Data → Recent runs for 24 hours.'}
+        </p>
         {!dataOnly && (
           <div className="analysis-mode">
             {['History', 'Figure', 'Data', 'Methods'].map((label) => (

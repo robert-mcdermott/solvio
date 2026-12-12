@@ -41,7 +41,8 @@ import { AnswerNote, ContextBar, CreateProject, ProjectPage } from './Projects'
 import type { Project, Selection } from './api'
 import { NotificationBell, Notifications, type Receipt } from './Notifications'
 import { DatasetChat } from './DatasetChat'
-import { repeatSample } from './visits'
+import { VisitHistory } from './VisitHistory'
+import { repeatSample, type Restored } from './visits'
 import { sampleTable } from './dataset'
 import { readDocument } from './documents'
 import { DataAnalysis } from './DataAnalysis'
@@ -135,7 +136,12 @@ function App() {
   )
   const editable = ws.lab?.role !== 'reader'
   const target = ws.models.find((m) => m.id === route)
-  const [dataset, setDataset] = useState<{ file: File; initial: string; sample: boolean }>()
+  const [dataset, setDataset] = useState<{
+    file: File
+    initial: string
+    sample: boolean
+    restored?: Restored
+  }>()
   const [choosingData, setChoosingData] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [file, setFile] = useState<Attachment | null>(null)
@@ -663,7 +669,7 @@ function App() {
     setDraft(value)
     focus()
   }
-  function startData(source?: File, sample = false) {
+  function startData(source?: File, sample = false, restored?: Restored) {
     setDragging(false)
     if (dataset || busy || pending || file)
       return report('Finish the current request or remove the active file before opening a table.')
@@ -675,7 +681,7 @@ function App() {
       return report('Choose a CSV or TSV file to analyze. Use the plus button for documents.')
     setChoosingData(false)
     setError('')
-    setDataset({ file: source, initial: text, sample })
+    setDataset({ file: source, initial: text, sample, restored })
     setText('')
   }
   async function useText(question: string) {
@@ -1085,6 +1091,7 @@ function App() {
                 Try repeated visits<small>Python pilot · Start with a scatter plot</small>
               </button>
             )}
+            {ws.visitPilot && <VisitHistory open={startData} />}
           </div>
         </Modal>
       )}

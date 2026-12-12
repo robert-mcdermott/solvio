@@ -1,15 +1,17 @@
 """Loopback-only bridge to the opt-in single-user development runner."""
 
+import secrets
 from urllib.parse import urlsplit
 
 import httpx
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.http import JsonResponse
+from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_http_methods
 
-from .access import allowed, body, error, limited
-from .visit_contract import SOCKET, Job, Result
+from .access import allowed, body, error, is_guest, limited
+from .visit_contract import SOCKET, Submission
 
 
 def available(request):
@@ -28,38 +30,58 @@ def available(request):
 def permitted(request):
     if not available(request):
         return error("The local analysis pilot is unavailable.", 404)
-    if limited(request, "visit-pilot", 30):
+    if request.method != "GET" and limited(request, "visit-pilot", 30):
         return error("Wait a minute before requesting another analysis.", 429)
+    if request.user.is_authenticated and not is_guest(request.user):
+        identity = f"user:{request.user.pk}:{request.user.date_joined.isoformat()}"
+    else:
+        identity = "session:" + request.session.setdefault("visit_owner", secrets.token_hex(32))
+    return salted_hmac("visit-owner", identity, algorithm="sha256").hexdigest()
+
+
+async def forward(request, *, listing=False, key=None):
+    owner = await permitted(request)
+    if not isinstance(owner, str):
+        return owner
+    path = owner if listing else ""
+    if key is not None:
+        path = f"{owner}/{key}"
+    payload = None
+    if listing and request.method == "POST":
+        try:
+            job = Submission.model_validate(body(request))
+            job.rows()
+            payload = job.model_dump()
+        except ValueError:
+            return error("Check the reviewed columns, numeric pairs and participant numbers.")
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.AsyncHTTPTransport(uds=str(SOCKET)), timeout=5, trust_env=False
+        ) as client:
+            response = await client.request(request.method, "http://runner/" + path, json=payload)
+            if response.status_code == 404:
+                return error("This run has expired or is unavailable.", 404)
+            if response.status_code == 409:
+                return error("The run or runner changed. Refresh and review it again.", 409)
+            if response.status_code == 429:
+                return error("The queue or history is full. Wait or remove old runs.", 429)
+            response.raise_for_status()
+            result = response.json()
+    except (ValueError, httpx.HTTPError):
+        return error("Could not reach the pilot. Check Recent runs before submitting again.", 502)
+    return JsonResponse(result, status=response.status_code, headers={"Cache-Control": "no-store"})
+
+
+@require_http_methods(["GET"])
+async def visits(request):
+    return await forward(request)
 
 
 @require_http_methods(["GET", "POST"])
-async def visits(request):
-    if denied := await permitted(request):
-        return denied
-    job = None
-    if request.method == "POST":
-        try:
-            job = Job.model_validate(body(request))
-            rows = job.rows()
-        except ValueError:
-            return error("Check the approved numeric pairs and participant numbers.")
-    try:
-        async with httpx.AsyncClient(
-            transport=httpx.AsyncHTTPTransport(uds=str(SOCKET)), timeout=40, trust_env=False
-        ) as client:
-            response = await client.request(
-                request.method, "http://runner/", json=job.model_dump() if job else None
-            )
-            if response.status_code == 409:
-                return error("The runner changed. Close and review the new script.", 409)
-            if response.status_code == 429:
-                return error("The runner is busy. Try again after the current analysis.", 429)
-            response.raise_for_status()
-            result = (
-                Result.model_validate_json(response.content).verify(rows).model_dump()
-                if job
-                else response.json()
-            )
-    except (ValueError, httpx.HTTPError):
-        return error("The pilot could not verify this run. Check the local runner.", 502)
-    return JsonResponse(result, headers={"Cache-Control": "no-store"})
+async def jobs(request):
+    return await forward(request, listing=True)
+
+
+@require_http_methods(["GET", "POST", "DELETE"])
+async def detail(request, key):
+    return await forward(request, key=key)

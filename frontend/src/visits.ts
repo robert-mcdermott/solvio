@@ -1,4 +1,4 @@
-import { coefficients, type Correlation } from './correlation.ts'
+import { correlate, coefficients, type Correlation } from './correlation.ts'
 import { isMissing } from './descriptive.ts'
 import type { Dataset } from './dataset'
 
@@ -36,6 +36,7 @@ export type Profile = {
 type Pair = [number | null, number | null]
 type Output = { means: [number, number, number, number][]; pooled: Pair; participants: Pair }
 export type VisitArtifact = {
+  job: string
   profile: Profile
   id: number
   sha256: string
@@ -118,3 +119,79 @@ export function participantPlot(
     },
   }
 }
+
+export type Run = {
+  key: string
+  state:
+    | 'queued'
+    | 'running'
+    | 'completed'
+    | 'interrupted'
+    | 'failed'
+    | 'canceled'
+    | 'expired'
+    | 'changed'
+  table: string
+  pairs: number
+  created: number
+  expires: number
+  finished: number | null
+}
+export type Completed = Run & {
+  profile: Profile
+  sha256: string
+  output: Output
+  selection: {
+    table: string
+    x: number
+    y: number
+    participant: number
+    missing: 'blank' | 'common'
+    unit: string
+    yUnit: string
+  }
+}
+export function visitSelection(table: Dataset, data: Correlation, participant: number) {
+  if (!table.sha256) throw Error('Use HTTPS or localhost to verify the input file.')
+  const r = data.report
+  return {
+    table: table.sha256,
+    x: r.column.position - 1,
+    y: r.yColumn.position - 1,
+    participant,
+    missing: r.missingRule,
+    unit: r.column.unit,
+    yUnit: r.yColumn.unit,
+  }
+}
+export async function restoreVisit(table: Dataset, run: Completed) {
+  if (
+    run.state !== 'completed' ||
+    !run.finished ||
+    !table.sha256 ||
+    run.table !== table.sha256 ||
+    run.selection.table !== table.sha256
+  )
+    throw Error('Choose the original table. The file fingerprint must match this run.')
+  const { x, y, participant, missing, unit, yUnit } = run.selection
+  const data = correlate(table, x, y, missing, unit, yUnit)
+  const input = projectVisits(table, data, participant)
+  if (
+    (await hash(input.data)) !== run.sha256 ||
+    (await hash(run.profile.code)) !== run.profile.script ||
+    run.pairs !== data.points.length
+  )
+    throw Error('Unable to verify the input or script for this run.')
+  participantPlot(data, run.output, input.visits)
+  const artifact: VisitArtifact = {
+    job: run.key,
+    profile: run.profile,
+    id: participant,
+    sha256: run.sha256,
+    output: run.output,
+    timestamp: new Date(run.finished * 1000).toISOString(),
+  }
+  return { data, artifact }
+}
+
+export type Restored = Awaited<ReturnType<typeof restoreVisit>>
