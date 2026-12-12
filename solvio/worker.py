@@ -215,29 +215,46 @@ def update_job(turn, *, pending=None, holds=None, **fields):
             fields["retrieval"] = None
             if fields["status"] in Turn.NOTIFIABLE:
                 fields["unread_since"] = timezone.now()
-        if not pending:
+        handoff = fields.get("status") == "running" and fields.get("plan", {}).get("resumeAt")
+        if not pending and not handoff:
             return active.update(**fields)
-        # Terminal writes release the PostgreSQL lease. Record usage in the
-        # same transaction while this worker still owns the active run.
+        # Commit results, accounting and the next claim together. The previous
+        # worker must lose write access before another worker can pick up the run.
         with transaction.atomic():
             if not active.select_for_update().only("id").first():
                 return 0
-            lab_id = Conversation.objects.values_list("lab_id", flat=True).get(pk=turn.thread_id)
-            record_calls(lab_id, routes()[turn.route], pending, turn.pk)
-            settle(lab_id, pending, holds or {})
-            return active.update(**fields)
+            if pending:
+                lab_id = Conversation.objects.values_list("lab_id", flat=True).get(
+                    pk=turn.thread_id
+                )
+                record_calls(lab_id, routes()[turn.route], pending, turn.pk)
+                settle(lab_id, pending, holds or {})
+            leased = hasattr(turn, "_lease")
+            if handoff and not leased:
+                fields["started"] = None
+            written = active.update(**fields)
+            if handoff and leased:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT public.solvio_yield_investigation(%s)", [turn.pk])
+                    if not cursor.fetchone()[0]:
+                        raise DatabaseError("Investigation handoff rejected.")
+            return written
 
 
 @sync_to_async
 def active_jobs(jobs):
     if not any(hasattr(job, "_lease") for job in jobs.values()):
-        live = Turn.objects.filter(pk__in=jobs, status="running").values_list("pk", "started")
-        return {pk for pk, started in live if jobs[pk].started == started}
+        live = dict(
+            Turn.objects.filter(
+                pk__in=[job.pk for job in jobs.values()], status="running"
+            ).values_list("pk", "started")
+        )
+        return {key for key, job in jobs.items() if job.pk in live and live[job.pk] == job.started}
     active = set()
-    for turn in jobs.values():
+    for key, turn in jobs.items():
         with job_scope(turn):
             if Turn.objects.filter(pk=turn.pk, status="running", started=turn.started).exists():
-                active.add(turn.pk)
+                active.add(key)
     return active
 
 
@@ -371,7 +388,8 @@ async def serve():
                                 log.error("Worker task failed (%s)", type(result).__name__)
                             del workers[key]
                 while len(workers) < settings.CONCURRENCY and (turn := await claim()):
-                    workers[turn.pk] = (turn, asyncio.create_task(execute(turn)))
+                    # The same run can be reclaimed before its old task exits.
+                    workers[turn.pk, turn.started] = (turn, asyncio.create_task(execute(turn)))
             except DatabaseError as exc:
                 log.error("Queue unavailable (%s)", type(exc).__name__)
                 await asyncio.sleep(2)

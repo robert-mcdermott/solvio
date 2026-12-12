@@ -8,11 +8,12 @@ import httpx
 import pytest
 from asgiref.sync import async_to_sync
 from django.contrib.auth.models import User
+from django.test import Client
 from django.utils import timezone
 
 from solvio import agent, evidence, review, worker
 from solvio.meter import Meter
-from solvio.models import Lab, Turn
+from solvio.models import Lab, LabUsage, Turn
 
 pytestmark = pytest.mark.django_db(transaction=True)
 claim = async_to_sync(worker.claim)
@@ -82,6 +83,11 @@ def test_overlap_fallback_and_partial_outage(client, investigation, monkeypatch,
     turn, calls, payloads = investigation
     first, second, third = turn.plan["queries"]
     assert post(client, f"runs/{turn.pk}/decision", decision="approve").status_code == 200
+    previous = claim()
+    execute(previous)
+    turn.refresh_from_db()
+    assert turn.started is None and turn.plan["resumeAt"] == "search"
+    assert not async_to_sync(worker.update_job)(previous, answer="Late")
     if crash:
         save = worker.update_job
 
@@ -100,9 +106,22 @@ def test_overlap_fallback_and_partial_outage(client, investigation, monkeypatch,
         assert not turn.sources and not turn.searches
         Turn.objects.filter(pk=turn.pk).update(started=timezone.now() - timedelta(minutes=5))
         async_to_sync(worker.expire)()
-    execute(claim())
-    turn.refresh_from_db()
+    for stage in ["search", "synthesis", "review", None]:
+        job = claim()
+        assert job.pk == turn.pk and job.started != previous.started
+        execute(job)
+        turn.refresh_from_db()
+        assert turn.plan.get("resumeAt") == stage
+        if stage:
+            assert turn.status == "running" and turn.started is None
+            assert not async_to_sync(worker.active_jobs)({job.pk: job})
+            assert not async_to_sync(worker.update_job)(job, answer="Late")
+        if stage == "review":
+            assert turn.answer == "Summary [1] [2]" and turn.retrieval is None
+            assert [entry["stage"] for entry in turn.usage] == ["planning", "answer"]
     assert turn.status == "complete" and turn.retrieval is None
+    assert LabUsage.objects.filter(run_id=turn.pk).count() == 3
+    assert claim() is None
     if crash:
         assert turn.plan["retained"] == ["Survival"]
     assert calls == [
@@ -143,10 +162,12 @@ def test_revoked_between_steps(client, investigation, monkeypatch):
 
     monkeypatch.setattr(worker, "update_job", revoke)
     execute(claim())
+    execute(claim())
     turn.refresh_from_db()
     first = turn.plan["queries"][0]
     assert calls == ["planning", first["query"], first["retry"]]
-    assert turn.status == "stopped" and turn.retrieval is None and not turn.sources
+    assert turn.status == "failed" and "Search settings changed" in turn.notice
+    assert turn.retrieval is None and not turn.sources
 
 
 def test_changed_step_blocks_approval(client, investigation):
@@ -192,8 +213,92 @@ def test_no_synthesis_without_evidence(client, investigation, monkeypatch):
 
     monkeypatch.setattr(evidence, "retrieve", empty)
     assert post(client, f"runs/{turn.pk}/decision", decision="approve").status_code == 200
-    execute(claim())
+    for _ in range(len(steps) + 1):
+        execute(claim())
     turn.refresh_from_db()
     assert calls == ["planning"] and turn.status == "failed"
     assert all(s["citations"] == [] for s in turn.searches)
     assert len(turn.searches) == len(steps)
+
+
+def test_cancel_between_steps(client, investigation):
+    turn, calls, _ = investigation
+    assert post(client, f"runs/{turn.pk}/decision", decision="approve").status_code == 200
+    execute(claim())
+    turn.refresh_from_db()
+    assert turn.stage == "Queued for search 2 of 3"
+    page = client.get("/api/runs?status=queued").json()
+    assert page["runs"][0]["id"] == str(turn.pk)
+    assert post(client, f"runs/{turn.pk}/stop").status_code == 200
+    async_to_sync(worker.expire)()
+    turn.refresh_from_db()
+    assert turn.status == "stopped" and turn.retrieval is None
+    assert claim() is None and len(calls) == 3
+
+
+def test_lost_review_never_replays_synthesis(client, investigation, monkeypatch):
+    turn, calls, _ = investigation
+    assert post(client, f"runs/{turn.pk}/decision", decision="approve").status_code == 200
+    for _ in range(len(steps) + 1):
+        execute(claim())
+    job = claim()
+    assert job.plan["resumeAt"] == "review"
+
+    async def crash(*args):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(agent, "assess", crash)
+    with pytest.raises(asyncio.CancelledError):
+        execute(job)
+    Turn.objects.filter(pk=turn.pk).update(started=timezone.now() - timedelta(minutes=5))
+    async_to_sync(worker.expire)()
+    turn.refresh_from_db()
+    assert turn.status == "failed" and turn.answer == "Summary [1] [2]"
+    assert calls.count("answer") == 1 and claim() is None
+    assert LabUsage.objects.filter(run_id=turn.pk, stage="answer").count() == 1
+
+
+@pytest.mark.parametrize("change", ["query", "missing", "route"])
+def test_invalid_continuation_fails_closed(client, investigation, settings, change):
+    turn, calls, _ = investigation
+    assert post(client, f"runs/{turn.pk}/decision", decision="approve").status_code == 200
+    execute(claim())
+    turn.refresh_from_db()
+    if change == "query":
+        turn.plan["steps"][1]["terms"] = ["unapproved", "terms"]
+        turn.save(update_fields=["plan"])
+    elif change == "missing":
+        Turn.objects.filter(pk=turn.pk).update(retrieval=None)
+    else:
+        settings.MODEL = "other:cloud"
+    execute(claim())
+    turn.refresh_from_db()
+    assert turn.status in ("stopped", "failed") and claim() is None
+    assert len(calls) == 3 and not turn.answer
+
+
+def test_another_workspace_can_use_released_slot(client, investigation):
+    turn, calls, _ = investigation
+    assert post(client, f"runs/{turn.pk}/decision", decision="approve").status_code == 200
+    other = post(Client(), "chat", mode="chat", question="Other workspace").json()
+    execute(claim())
+    next_job = claim()
+    assert str(next_job.pk) == other["id"]
+    assert async_to_sync(worker.update_job)(next_job, status="stopped")
+    resumed = claim()
+    assert resumed.pk == turn.pk and resumed.plan["resumeAt"] == "search"
+    assert len(calls) == 3
+
+
+def test_saved_answer_cannot_be_replayed(client, investigation):
+    turn, calls, _ = investigation
+    assert post(client, f"runs/{turn.pk}/decision", decision="approve").status_code == 200
+    for _ in range(len(steps) + 1):
+        execute(claim())
+    turn.refresh_from_db()
+    assert turn.plan["synthesisSaved"] and turn.plan.pop("resumeAt") == "review"
+    turn.save(update_fields=["plan"])
+    execute(claim())
+    turn.refresh_from_db()
+    assert turn.status == "stopped" and turn.answer == "Summary [1] [2]"
+    assert calls.count("answer") == 1 and "review" not in calls

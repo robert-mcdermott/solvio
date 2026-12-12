@@ -105,24 +105,36 @@ def reuse_records(turn, history):
     return True
 
 
-async def search(turn, history, route):
+def verify_approval(turn):
+    if not turn.plan.get("policy") or preview_search(turn.plan, services()) != turn.plan.get(
+        "queries"
+    ):
+        raise AccessChanged
+
+
+def queue_stage(turn, stage, label):
+    turn.plan["resumeAt"] = stage
+    turn.stage = f"Queued for {label}"
+
+
+async def search(turn, history, route, resume_at):
     checkpoint = turn.plan.get("checkpoint")
-    recovering = turn.retrieval is not None
+    saved = turn.retrieval is not None
     if turn.mode == "investigation" and (
         checkpoint not in ("requested", "approved")
-        or (recovering and checkpoint != "approved")
+        or (saved and checkpoint != "approved")
         or (checkpoint == "approved" and not turn.plan.get("steps"))
     ):
         raise AccessChanged
-    if recovering or checkpoint == "approved":
+    if resume_at and (turn.mode != "investigation" or checkpoint != "approved"):
+        raise AccessChanged
+    if saved or checkpoint == "approved":
         if checkpoint not in (None, "approved") or not turn.plan.get("policy"):
             raise AccessChanged
         if checkpoint != "approved" and required_reviews(turn.plan["sources"]):
             raise AccessChanged
-        if checkpoint == "approved" and preview_search(turn.plan, services()) != turn.plan.get(
-            "queries"
-        ):
-            raise AccessChanged
+        if checkpoint == "approved":
+            verify_approval(turn)
     elif checkpoint in (None, "requested"):
         if turn.mode != "investigation" and reuse_records(turn, history):
             return
@@ -157,16 +169,26 @@ async def search(turn, history, route):
         raise AccessChanged
 
     order = [name for name, _, _ in lookups(turn.plan)]
-    if not recovering:
+    if resume_at:
+        expected = "synthesis" if len(turn.retrieval or {}) == len(order) else "search"
+        if not saved or not turn.retrieval or resume_at != expected:
+            raise AccessChanged
+    if not saved:
         turn.retrieval = {}
-    elif not turn.plan.get("recovered") or not set(turn.retrieval) <= set(order):
-        raise AccessChanged
     else:
-        turn.plan["retained"] = [kind for kind in order if kind in turn.retrieval]
+        if not (resume_at or turn.plan.get("recovered")) or not set(turn.retrieval) <= set(order):
+            raise AccessChanged
+        finished = [name for name in order if name in turn.retrieval]
+        if turn.mode == "investigation" and (
+            finished != order[: len(finished)] or finished != turn.plan.get("finished")
+        ):
+            raise AccessChanged
+        if turn.plan.get("recovered"):
+            turn.plan.setdefault("retained", finished)
 
     def progress():
         turn.plan["finished"] = [kind for kind in order if kind in turn.retrieval]
-        label = "Investigation" if turn.mode == "investigation" else "Searching sources"
+        label = "PubMed searches" if turn.mode == "investigation" else "Searching sources"
         turn.stage = f"{label} · {len(turn.retrieval)} of {len(order)} finished"
 
     # Commit the plan and its usage before dispatching the first lookup.
@@ -176,47 +198,87 @@ async def search(turn, history, route):
         async for kind, result in results:
             turn.retrieval[kind] = result
             progress()
+            if turn.mode == "investigation":
+                completed = len(turn.retrieval)
+                if completed == len(order):
+                    queue_stage(turn, "synthesis", "synthesis")
+                else:
+                    queue_stage(turn, "search", f"search {completed + 1} of {len(order)}")
+                yield turn
+                return
             yield turn
     turn.searches, turn.sources, turn.notice = combine(turn.retrieval[kind] for kind in order)
     # The next yield must persist this boundary before any answer model call.
     turn.retrieval = None
 
 
+async def synthesize(turn, history, route):
+    turn.stage = "Reviewing sources" if turn.sources else "Preparing an answer"
+    if turn.mode == "investigation":
+        turn.stage = "Comparing findings across searches"
+    yield turn
+    async for part in generate(SYSTEM, dialogue(turn, history), route=route, effort=turn.reasoning):
+        if len(turn.answer) + len(part) > 60000:
+            raise ProviderError("The response exceeded the display limit.")
+        turn.answer += part
+        yield turn
+    if not turn.answer.strip():
+        raise ProviderError("The model returned no answer. Try again.")
+
+
 async def run(turn, history, route):
     """Yield progress snapshots without owning storage or an HTTP connection."""
     try:
         async with asyncio.timeout(210):
-            if turn.mode not in ("chat", "collection"):
-                async with aclosing(search(turn, history, route)) as steps:
-                    async for step in steps:
-                        yield step
-                if turn.status == "awaiting":
-                    return
-            if turn.mode != "chat" and not turn.sources:
-                turn.status = "failed"
-                turn.answer = "I couldn't retrieve evidence for this question. Try different terms or switch to Fast chat for an unsourced discussion."
-            else:
-                turn.stage = "Reviewing sources" if turn.sources else "Preparing an answer"
-                if turn.mode == "investigation":
-                    turn.stage = "Comparing findings across searches"
-                yield turn
-                async for part in generate(
-                    SYSTEM, dialogue(turn, history), route=route, effort=turn.reasoning
+            resume_at = turn.plan.pop("resumeAt", None)
+            if resume_at == "review":
+                if (
+                    turn.mode != "investigation"
+                    or turn.plan.get("checkpoint") != "approved"
+                    or not turn.plan.get("synthesisSaved")
+                    or not turn.answer.strip()
+                    or not turn.sources
+                    or turn.retrieval is not None
+                    or turn.review
+                    or any(call["stage"] == "review" for call in turn.usage)
                 ):
-                    if len(turn.answer) + len(part) > 60000:
-                        raise ProviderError("The response exceeded the display limit.")
-                    turn.answer += part
+                    raise AccessChanged
+                verify_approval(turn)
+            else:
+                if (
+                    turn.answer
+                    or turn.plan.get("synthesisSaved")
+                    or any(call["stage"] in ("answer", "review") for call in turn.usage)
+                ):
+                    raise AccessChanged
+                if turn.mode not in ("chat", "collection"):
+                    async with aclosing(search(turn, history, route, resume_at)) as steps:
+                        async for step in steps:
+                            yield step
+                    if turn.status == "awaiting" or turn.plan.get("resumeAt"):
+                        return
+                if turn.mode != "chat" and not turn.sources:
+                    turn.status = "failed"
+                    turn.answer = "I couldn't retrieve evidence for this question. Try different terms or switch to Fast chat for an unsourced discussion."
                     yield turn
-                if not turn.answer.strip():
-                    raise ProviderError("The model returned no answer. Try again.")
-                if turn.mode in ("deep", "investigation"):
-                    turn.stage = "Checking claims against source excerpts"
+                    return
+                async with aclosing(synthesize(turn, history, route)) as parts:
+                    async for part in parts:
+                        yield part
+                if turn.mode == "investigation":
+                    turn.plan["synthesisSaved"] = True
+                    queue_stage(turn, "review", "citation review")
                     yield turn
-                    turn.review, note = await assess(turn, route)
-                    turn.notice = " ".join(filter(None, [turn.notice, note]))
-                turn.status = "complete"
-                warning = check_markers(turn.answer, len(turn.sources))
-                turn.notice = " ".join(filter(None, [turn.notice, warning]))
+                    return
+
+            if turn.mode in ("deep", "investigation"):
+                turn.stage = "Checking claims against source excerpts"
+                yield turn
+                turn.review, note = await assess(turn, route)
+                turn.notice = " ".join(filter(None, [turn.notice, note]))
+            turn.status = "complete"
+            warning = check_markers(turn.answer, len(turn.sources))
+            turn.notice = " ".join(filter(None, [turn.notice, warning]))
     except AccessChanged:
         turn.status = "stopped"
         turn.notice = "Workspace access or policy changed."

@@ -60,7 +60,8 @@ Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-co
 | v0.5 follow-up preview | [Investigation](search.md#investigation) with approved multi-step PubMed searches, shared citation numbers and claim review | Restart between searches, revoke access, check overlapping papers and partial outages |
 | v0.5 follow-up preview | [Per-source review rules](search.md#review-first) for public search tools | Verify automatic and mixed plans, private approval, provider changes, recovery and revocation |
 | v0.5 follow-up preview | [Fair scheduling across labs](architecture.md#workspace-scheduling), optional workspace concurrency cap and separate queued and running filters | Test rotation with one worker, simultaneous claims, approval pauses and restricted leases |
-| v0.5 remaining | Longer workflows and policy for additional tools | Test interruption during long runs, safe retries and tool restrictions |
+| v0.5 follow-up preview | [Longer investigations with separate worker claims](architecture.md#investigation-stages) for searches, synthesis and review | Check restart, cancellation, fair scheduling, usage accounting and stale writes between steps |
+| v0.5 remaining | Policy for additional research tools | Verify permission checks and data boundaries before enabling new tools |
 | v0.6 | Reviewed statistical jobs, interactive evidence charts and linked data tables | Select a point to inspect its record, reproduce values and check keyboard access |
 | v0.7 | Multi-panel figures, research reports, versioned project artifacts and reproducible run manifests | Match exported values to inputs, review print proofs, citations and permissions |
 | Visualization pilot after v0.7 | Optional interactive 3D scientific illustrations with labeled structures, guided timelines and source-linked annotations | Expert review of each scene, low-power fallback and explicit distinction between illustration and observation |

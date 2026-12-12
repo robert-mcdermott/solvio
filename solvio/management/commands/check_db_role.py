@@ -105,6 +105,14 @@ class Command(BaseCommand):
             ):
                 raise CommandError("Unexpected queue privileges.")
             cursor.execute("""
+                SELECT p.prosecdef AND p.proowner=c.relowner,has_function_privilege(p.oid,'EXECUTE')
+                FROM pg_proc p CROSS JOIN pg_class c
+                WHERE c.oid='public.solvio_turn'::regclass
+                AND p.oid=to_regprocedure('public.solvio_yield_investigation(uuid)')
+            """)
+            if cursor.fetchone() != (True, service == "worker"):
+                raise CommandError("Missing investigation handoff or unexpected privileges.")
+            cursor.execute("""
                 SELECT has_column_privilege('solvio_turn','usage','UPDATE'),
                        has_table_privilege('solvio_labusage','INSERT'),
                        has_any_column_privilege('solvio_labusage','UPDATE'),

@@ -72,6 +72,8 @@ export type Turn = {
   plan: {
     reviewTools?: string[]
     reviewRequested?: boolean
+    synthesisSaved?: boolean
+    resumeAt?: 'search' | 'synthesis' | 'review'
     terms?: string[]
     sources?: string[]
     finished?: string[]

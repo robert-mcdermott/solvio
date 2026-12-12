@@ -35,9 +35,13 @@ Choose **Investigation** when a question has multiple outcomes or perspectives. 
 3. Open the numbered records beside each focus. A paper found by two searches keeps one number across both. Search history reports how many new records each search contributed. Empty results and service failures remain visible. If all searches yield no usable evidence, the run ends without synthesis.
 4. Compare the answer with the excerpts. Solvio requests one synthesis across the results and a model-assisted review of up to eight claim and citation pairs. Planning, synthesis and review can each incur a charge. This small sample can miss important papers. It cannot establish whether an effect is absent or replace a systematic review.
 
+The same chat tracks each search, **Compare findings** and **Review citations**. Between stages Solvio saves progress and returns the run to the shared queue. Other workspaces can use the freed slot. You can close the tab and reopen the chat through **Research activity**. No further approval is needed for the same plan. The investigation counts as one lab request.
+
+If a worker stops between stages, another worker can pick up the queued stage. A worker lost during retrieval can [recover once](#recover-an-interrupted-search). If citation review is interrupted, the saved answer remains available with the failure notice. Check its citations yourself. Solvio never automatically repeats a model call whose charge is uncertain.
+
 An investigation always starts a fresh plan, even for a numbered follow-up. Switch to **Research** and reference a record by number to discuss the previous evidence. The Markdown transcript includes the proposed searches, actual queries and record numbers for each focus.
 
-API clients send `"mode": "investigation"` to `POST /api/chat`. Approval is mandatory even if `reviewSearch` is false. Use the [decision endpoint](#review-a-search-plan) below. Match `plan.queries[].focus` to `plan.finished` during retrieval. The final attempt for each focus includes `citations`, a list of one-based record numbers.
+API clients send `"mode": "investigation"` to `POST /api/chat`. Approval is mandatory even if `reviewSearch` is false. Use the [decision endpoint](#review-a-search-plan) below. Match `plan.queries[].focus` to `plan.finished` during retrieval. Between stages, the run stays in `running` status and `plan.resumeAt` identifies the queued work as `search`, `synthesis` or `review`. The final attempt for each focus includes `citations`, a list of one-based record numbers.
 
 ## Review a search plan
 

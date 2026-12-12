@@ -57,24 +57,25 @@ const date = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
 })
 
+function runDetail(run: Run) {
+  if (run.status === 'awaiting' && run.expires)
+    return 'Review by ' + date.format(new Date(run.expires))
+  if (run.status !== 'running') return ''
+  if (run.queued) {
+    if (run.stage === 'Queued') return 'Waiting for a worker'
+    if (run.stage === 'Resuming saved search') return 'Waiting to resume a saved search'
+    return run.stage
+  }
+  return run.stage.startsWith('Queued') ? 'Starting' : run.stage
+}
+
 function RunRow({ run, project, open }: { run: Run; project?: string; open: () => void }) {
   const status = run.queued ? 'queued' : run.status
   const [Icon, label] = states[status]
   const preview = run.preview.replace(/\s+/g, ' ').trim()
   const chat = preview.startsWith(run.title.replace(/…$/, '')) ? '' : run.title
   const mode = run.mode === 'collection' ? 'Project library' : modes[run.mode].label
-  const detail =
-    status === 'awaiting' && run.expires
-      ? 'Review by ' + date.format(new Date(run.expires))
-      : status === 'queued'
-        ? run.stage === 'Queued'
-          ? 'Waiting for a worker'
-          : 'Waiting to resume a saved search'
-        : status === 'running'
-          ? run.stage === 'Queued'
-            ? 'Starting'
-            : run.stage
-          : ''
+  const detail = runDetail(run)
   return (
     <button className={'run-row ' + status} onClick={open}>
       <span className="run-state">

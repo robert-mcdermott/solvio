@@ -1,6 +1,6 @@
 # PostgreSQL workspace policies · staging preview
 
-SQLite stays the default. Standard PostgreSQL deployments keep working with the existing application checks. The optional SQL profile has eleven stages after Django migrations. [Workspace policies](../deploy/postgres/workspace.sql) protect shared resources. [Research policies](../deploy/postgres/research.sql) protect conversations, runs and lab activity. [Search policies](../deploy/postgres/search.sql) stop private research runs on lab source changes. [Usage policies](../deploy/postgres/usage.sql) protect model accounting. [Budget policies](../deploy/postgres/budget.sql) restrict the worker to updating balance counters for its leased job's lab. [Chat retention](../deploy/postgres/retention.sql) lets an owner review aggregate counts and remove eligible batches through a scoped function. [Chat hold triggers](../deploy/postgres/holds.sql) protect held conversations and their turns from deletion. [Search checkpoints](../deploy/postgres/checkpoints.sql) release paused jobs and restrict requeueing to the chat author. [Recovery policies](../deploy/postgres/recovery.sql) give the worker one retry during read-only retrieval. [Notification permissions](../deploy/postgres/notifications.sql) restrict read receipts to the current chat author. [Queue permissions](../deploy/postgres/queue.sql) restrict fair scheduling and lease allocation to the worker. Test the profile on an isolated staging database with synthetic data.
+SQLite stays the default. Standard PostgreSQL deployments keep working with the existing application checks. The optional SQL profile has twelve stages after Django migrations. [Workspace policies](../deploy/postgres/workspace.sql) protect shared resources. [Research policies](../deploy/postgres/research.sql) protect conversations, runs and lab activity. [Search policies](../deploy/postgres/search.sql) stop private research runs on lab source changes. [Usage policies](../deploy/postgres/usage.sql) protect model accounting. [Budget policies](../deploy/postgres/budget.sql) restrict the worker to updating balance counters for its leased job's lab. [Chat retention](../deploy/postgres/retention.sql) lets an owner review aggregate counts and remove eligible batches through a scoped function. [Chat hold triggers](../deploy/postgres/holds.sql) protect held conversations and their turns from deletion. [Search checkpoints](../deploy/postgres/checkpoints.sql) release paused jobs and restrict requeueing to the chat author. [Recovery policies](../deploy/postgres/recovery.sql) give the worker one retry during read-only retrieval. [Notification permissions](../deploy/postgres/notifications.sql) restrict read receipts to the current chat author. [Queue permissions](../deploy/postgres/queue.sql) restrict fair scheduling and lease allocation to the worker. [Investigation permissions](../deploy/postgres/investigations.sql) allow a worker to release its assigned run between stages. Test the profile on an isolated staging database with synthetic data.
 
 ## What it covers
 
@@ -32,11 +32,15 @@ uv run --no-project --python 3.12 --with pgserver deploy/postgres/verify.py
 
 The launcher uses a disposable cluster and runs the probes with the project's uv environment. It checks the cluster directory before creating roles or migrating. The probes use synthetic data, direct service logins and simulated generation. They cover missing scope, connection reuse after commit and rollback, forbidden writes, membership removal, restricted projects, guest cleanup, reader access, an upgrade with an existing chat, two simultaneous claims, stream reads, expired leases, single-attempt retrieval recovery, late writes, model policy changes and project deletion. No model or organizational identity provider is required.
 
-## Upgrade existing profiles for workspace scheduling
+## Upgrade existing profiles for investigation stages
 
 Pause submissions and scheduled tasks, drain running and queued jobs, stop both services and back up the database. Run `uv run manage.py migrate --noinput` through migration 0017. SQLite and standard PostgreSQL need only the Django migrations.
 
-For the restricted PostgreSQL profile, continue from the last installed script. Apply every subsequent script in the [installation sequence](#install-or-upgrade-a-dedicated-staging-database) through `queue.sql` as the same migration owner. If `notifications.sql` is installed, apply only `deploy/postgres/queue.sql`. Pending plan approvals can remain saved during this upgrade. Run both role checks before restarting.
+For the restricted PostgreSQL profile, continue from the last installed script. Apply every subsequent script in the [installation sequence](#install-or-upgrade-a-dedicated-staging-database) through `investigations.sql` as the same migration owner. If `queue.sql` is installed, apply only `deploy/postgres/investigations.sql`. Pending plan approvals can remain saved during this upgrade. Run both role checks before restarting.
+
+The worker calls `solvio_yield_investigation(uuid)` in the same transaction that saves a finished step and any metered usage. Only its assigned, approved investigation can return to the queue. The function clears the claim timestamp and releases the old lease. A new worker must claim the job before continuing. Neither service gets direct write access to claim times.
+
+## Upgrade existing profiles for workspace scheduling
 
 The worker uses `solvio_claim(integer)` with the configured [workspace limit](architecture.md#workspace-scheduling). The old zero-argument function remains as a profile marker with execution revoked from both logins. The web and worker roles have no direct access to the dispatch table. The expiry function prunes inactive workspace entries.
 
@@ -62,7 +66,7 @@ The web login can call `solvio_retention` for the active owner of the bound lab 
 
 ## Install or upgrade a dedicated staging database
 
-For an existing installation of `workspace.sql`, skip that script and apply `research.sql`, `search.sql`, `usage.sql`, `budget.sql`, `retention.sql`, `holds.sql`, `checkpoints.sql`, `recovery.sql`, `notifications.sql` and `queue.sql` in order. Use the same migration owner. Keep application code, worker and database profile on the same release.
+For an existing installation of `workspace.sql`, skip that script and apply `research.sql`, `search.sql`, `usage.sql`, `budget.sql`, `retention.sql`, `holds.sql`, `checkpoints.sql`, `recovery.sql`, `notifications.sql`, `queue.sql` and `investigations.sql` in order. Use the same migration owner. Keep application code, worker and database profile on the same release.
 
 1. Pause submissions, drain the queue, stop both services and take a restorable backup. The second script refuses to run if any turn is still running, including unclaimed jobs. Use a dedicated database with the Solvio tables in `public`. Use a dedicated, unprivileged migration owner with schema creation rights in `public`. Keep the schema writable only by trusted administrators. The installer rejects a migration owner with superuser, row security bypass, replication, role creation or database creation privileges. With the owner's `DATABASE_URL`, run `uv run manage.py migrate --noinput`.
 2. Have the database administrator provision fresh login roles named `solvio_web` and `solvio_worker`. Use managed credentials and distinct secrets. Neither role should own objects, belong to other roles, have database or schema creation rights, or have existing grants on application tables. Allow connection to this database only. Check inherited PUBLIC grants. The installer rejects privileged roles, schema creation rights and existing policies on the protected tables.
@@ -99,6 +103,9 @@ PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/recove
 PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/notifications.sql
 # First installation or upgrade from notifications.sql after migration 0017
 PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/queue.sql
+
+# First installation or upgrade from queue.sql after migration 0017
+PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/investigations.sql
 ```
 
 4. Set `SOLVIO_INLINE_WORKER=0` in both services. Supply each process its own `DATABASE_URL` for the same database. Keep credentials separate. Run the appropriate check as a startup condition in each service environment.

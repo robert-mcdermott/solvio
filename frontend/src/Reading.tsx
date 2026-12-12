@@ -67,7 +67,29 @@ function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => voi
 function stepStatus(turn: Turn, focus: string, active: boolean) {
   if (turn.plan.finished?.includes(focus)) return 'Saved'
   if (turn.status !== 'running') return 'Not run'
+  if (active && turn.plan.resumeAt === 'search') return 'Queued'
   return active ? 'Searching…' : 'Pending'
+}
+
+function InvestigationStages({ turn }: { turn: Turn }) {
+  const { resumeAt, synthesisSaved } = turn.plan
+  let synthesis = turn.sources.length ? 'Writing…' : 'Pending'
+  if (synthesisSaved) synthesis = 'Saved'
+  else if (resumeAt === 'synthesis') synthesis = 'Queued'
+  let review = synthesisSaved ? 'Checking…' : 'Pending'
+  if (resumeAt === 'review') review = 'Queued'
+  return (
+    <>
+      <li>
+        <span>Compare findings</span>
+        {synthesis}
+      </li>
+      <li>
+        <span>Review citations</span>
+        {review}
+      </li>
+    </>
+  )
 }
 
 export function Exchange({
@@ -231,6 +253,7 @@ export function Exchange({
                   </li>
                 )
               })}
+              {running && <InvestigationStages turn={turn} />}
             </ol>
           ) : searching ? (
             <ul className="source-progress" aria-label="Search progress">
