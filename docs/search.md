@@ -55,6 +55,22 @@ New literature records store the provider's four-digit publication year or an ex
 
 **Export CSV** checks access to the saved search again and downloads only the visible rows. The file includes the original citation number, identifiers, title, year, filter, counts and **literature queries**. Check the contents before sharing. The `search_attempts_json` column lists literature attempts in order with timestamps and retrieval caps. `matched_attempts` links each publication to those attempt numbers where the search recorded them. Older searches can lack this mapping. Blank publication years indicate missing dates. Text that could be interpreted as a spreadsheet formula receives a leading apostrophe.
 
+### Compare publications
+
+With two or more distinct papers, choose **Compare papers**. The table starts with records from the selected year and fills any remaining columns from the other years. Use the menu above each column to change papers or **Add third paper** to expand the comparison. Each publication can appear only once. On narrow screens, scroll sideways to see all three.
+
+Compare authors, record types, identifiers, publication details and saved excerpts. **Found by** links a paper to numbered literature attempts under **Searches and exclusions** when the saved search includes this mapping. Select a title to open its original source. **Show full excerpts** expands long text up to the amount originally saved. Always verify the source before interpreting results. This view makes no model calls and infers no study design, outcomes or effect sizes.
+
+**Export comparison CSV** saves the selected papers in column order, one paper per row. It includes full saved excerpts even if shortened on screen, authors, publication details and the literature queries for this run. The year filter is recorded as `all` because comparison allows selection across years. Review the file before sharing.
+
+### Publication figures
+
+Choose **Figure** in the timeline to preview the bars for the current filter, including unknown years when selected. **All years** restores the whole sample. The horizontal axis starts at zero and scales to the displayed counts. An outlined bar denotes a missing publication year. The figure shows the displayed sample size, the full sample size, retrieval dates and a warning about capped searches. Failed literature attempts are flagged as partial results.
+
+Choose 85 mm or 175 mm and a teal or monochrome palette. **Enlarge** changes only the on-screen preview. Check the intended venue's dimensions and inspect labels and font substitution at print size. **Download SVG** saves editable vector shapes and text with an accessible title and description. **Alternative text** shows the same description for use in a manuscript.
+
+The SVG embeds a JSON metadata block with original citation numbers grouped by year, the filter, retrieval caps, failure count and exclusions. It omits paper titles, queries, excerpts, account details and chat text. Keep the timeline CSV with the figure to trace those citation numbers back to the original records. Each CSV or SVG download rechecks access and the saved evidence. Changing the view leaves the chat unchanged.
+
 ## Review a search plan
 
 Turn on **Review plan** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first) and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. This step can incur a model charge. Use only public, non-sensitive material.

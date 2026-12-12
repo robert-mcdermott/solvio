@@ -83,13 +83,14 @@ export function timelineData(turn: Pick<Turn, 'sources' | 'searches'>) {
 }
 
 export type TimelineData = ReturnType<typeof timelineData>
+export type Publication = TimelineData['rows'][number]
 
 export function selectedRows(data: TimelineData, filter: YearFilter) {
   return data.rows.filter((row) => filter === 'all' || row.year === filter)
 }
 
 function cell(value: string | number) {
-  let text = String(value)
+  let text = String(value ?? '')
   // Preserve untrusted metadata as text when opened in a spreadsheet.
   if (/^\s*[=+\-@]/u.test(text) || /^[\t\r\n]/.test(text)) text = "'" + text
   return '"' + text.replaceAll('"', '""') + '"'
@@ -110,6 +111,18 @@ function searchMetadata(s: Search, index: number) {
 }
 
 export function timelineCsv(data: TimelineData, filter: YearFilter) {
+  return recordsCsv(data, selectedRows(data, filter), filter ?? 'unknown')
+}
+
+export function comparisonCsv(data: TimelineData, selection: Publication[]) {
+  return recordsCsv(data, selection, 'comparison')
+}
+
+function recordsCsv(
+  data: TimelineData,
+  selection: Publication[],
+  scope: number | 'all' | 'unknown' | 'comparison',
+) {
   const metadata = JSON.stringify(data.searches.map(searchMetadata))
   const header = [
     'record',
@@ -130,8 +143,9 @@ export function timelineCsv(data: TimelineData, filter: YearFilter) {
     'repeats_removed_during_search',
     'additional_records_merged',
     'search_attempts_json',
+    ...(scope === 'comparison' ? ['authors', 'record_type', 'details', 'saved_excerpt'] : []),
   ]
-  const rows = selectedRows(data, filter).map(({ source, year, number, also, attempts }) => [
+  const rows = selection.map(({ source, year, number, also, attempts }) => [
     number,
     year ?? '',
     year === null
@@ -147,13 +161,14 @@ export function timelineCsv(data: TimelineData, filter: YearFilter) {
     source.url,
     also.map((r) => r.number).join(' '),
     attempts.join(' '),
-    filter ?? 'unknown',
+    scope === 'comparison' ? 'all' : scope,
     data.rows.length,
     data.missing,
     data.excluded,
     data.repeats,
     data.merged,
     metadata,
+    ...(scope === 'comparison' ? [source.authors, source.type, source.detail, source.excerpt] : []),
   ])
   return [header, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n'
 }
