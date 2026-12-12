@@ -7,6 +7,7 @@ import { references } from './references'
 import { prompts } from './prompts'
 
 export type Panel =
+  | 'createProject'
   | 'account'
   | 'sources'
   | 'model'
@@ -37,7 +38,10 @@ export function Modal({
   return (
     <dialog
       ref={dialog}
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
       onClick={(e) => {
         if (e.target === dialog.current) close()
       }}
@@ -94,7 +98,7 @@ export function Account({ ws }: { ws: Workspace }) {
       {ws.guest && (
         <div className="notice">
           {signup
-            ? 'Creating an account keeps your guest chats and sources.'
+            ? 'Creating an account keeps your guest projects, chats and sources.'
             : 'Signing in to another account deletes this guest workspace. Register to keep your work.'}
         </div>
       )}
@@ -234,9 +238,12 @@ export function Catalog({
                 <summary>{s.title}</summary>
                 <p>{s.excerpt}</p>
               </details>
-              <a target="_blank" href={s.url} rel="noreferrer">
-                Open in {s.kind} <ExternalLink size={14} />
-              </a>
+              {s.url && (
+                <a target="_blank" href={s.url} rel="noreferrer">
+                  {s.kind === 'Zotero' ? 'Open DOI' : 'Open in ' + s.kind}{' '}
+                  <ExternalLink size={14} />
+                </a>
+              )}
             </section>
           ))}
           {!saved.length && (
@@ -256,6 +263,11 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
   if (panel === 'help')
     return (
       <>
+        <h3>Research projects</h3>
+        <p>
+          Use New project to group related chats, import public papers from a Zotero CSL JSON export
+          and keep research notes. Choose project context before each question that needs it.
+        </p>
         <h3>Start with a research question</h3>
         <p>
           Include the population, comparison and outcome when relevant. Select a prompt to edit it
@@ -293,13 +305,16 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       <p>
         Search modes send generated terms to the selected public databases. Automatic selection uses
         Europe PMC and, when relevant, ClinicalTrials.gov. Fast chat skips those searches. The
-        configured model still processes your request.
+        configured model still processes your request. Selecting project context turns off public
+        searches for that question. Project materials and the answers that used them are excluded
+        from automatic follow-up context.
       </p>
       <h3>Workspace storage</h3>
       <p>
-        Chats, attached text and saved sources stay in the server database. Deleting a chat keeps
-        your bookmarks. Guest access depends on this browser session. Register to retain access
-        across devices.
+        Projects, notes, chats, attached text and saved sources stay in the server database.
+        Selected project materials are copied into a chat when you send them. Removing the originals
+        keeps those copies. Deleting a chat keeps your bookmarks. Guest access depends on this
+        browser session. Register to retain access across devices.
       </p>
     </>
   )

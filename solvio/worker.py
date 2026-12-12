@@ -50,15 +50,24 @@ async def execute(turn):
             status="failed", notice="The configured model changed. Please submit again."
         )
         return
-    history = [
-        t
-        async for t in Turn.objects.filter(
+    # A one-turn selection is a boundary. Skipping across it could make a reference
+    # to "study 2" silently resolve to an older, unrelated public search.
+    history = []
+    if turn.mode != "collection" and not turn.project_context:
+        previous = Turn.objects.filter(
             thread_id=turn.thread_id,
             status="complete",
             route=turn.route,
             route_fingerprint=turn.route_fingerprint,
         ).order_by("-created")[:5]
-    ]
+        async for item in previous:
+            if (
+                item.project_origin != turn.project_origin
+                or item.project_context
+                or item.mode == "collection"
+            ):
+                break
+            history.append(item)
     last_write = 0
     last_stage = None
     async with aclosing(run(turn, history, route)) as steps:

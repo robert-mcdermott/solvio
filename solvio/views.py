@@ -1,4 +1,3 @@
-import json
 import re
 import uuid
 from typing import Literal
@@ -7,7 +6,6 @@ from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
@@ -17,34 +15,20 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as InputError
 
+from .access import (
+    Attachment,
+    allowed,
+    body,
+    ensure_user,
+    error,
+    is_guest,
+    limited,
+    owned,
+    projects,
+)
 from .catalog import routes
 from .models import Bookmark, Conversation, Turn
 from .sources import TOOLS
-
-
-def error(message, status=400):
-    return JsonResponse({"error": message}, status=status)
-
-
-def body(request):
-    try:
-        data = json.loads(request.body)
-        return data if isinstance(data, dict) else {}
-    except (ValueError, UnicodeError):
-        return {}
-
-
-def limited(request, name, limit):
-    key = f"attempts:{name}:{request.META.get('REMOTE_ADDR')}"
-    try:
-        return cache.incr(key) > limit
-    except ValueError:
-        cache.add(key, 1, 60)
-        return False
-
-
-def is_guest(user):
-    return user.is_authenticated and user.username.startswith("guest-")
 
 
 def identity(user):
@@ -62,22 +46,17 @@ def identity(user):
     }
 
 
-def owned(request):
-    if not request.user.is_authenticated or (is_guest(request.user) and not settings.GUESTS):
-        return Conversation.objects.none()
-    return Conversation.objects.filter(owner=request.user)
-
-
 @require_GET
 @ensure_csrf_cookie
 def workspace(request):
     saved = []
-    if request.user.is_authenticated and (settings.GUESTS or not is_guest(request.user)):
+    if allowed(request.user):
         saved = list(Bookmark.objects.filter(owner=request.user).values_list("source", flat=True))
     return JsonResponse(
         {
             **identity(request.user),
-            "threads": list(owned(request).values("id", "title", "updated")),
+            "threads": list(owned(request).values("id", "title", "updated", "project_id")),
+            "projects": list(projects(request).values("id", "title")),
             "bookmarks": saved,
         },
         headers={"Cache-Control": "no-store"},
@@ -150,12 +129,25 @@ def conversation(request, pk):
         thread.delete()
         return JsonResponse({"ok": True})
     if request.method == "PATCH":
-        title = body(request).get("title")
+        data = body(request)
+        title = data.get("title", thread.title if "project" in data else None)
         if not isinstance(title, str) or not 1 <= len(title.strip()) <= 120:
             return error("Use a title of up to 120 characters.")
         thread.title = title.strip()
-        thread.save()
-        return JsonResponse({"title": thread.title})
+        fields = ["title", "updated"]
+        if "project" in data:
+            try:
+                project_id = (
+                    uuid.UUID(str(data["project"])) if data["project"] is not None else None
+                )
+            except ValueError:
+                return error("Choose an available project.")
+            thread.project = (
+                get_object_or_404(projects(request), pk=project_id) if project_id else None
+            )
+            fields.append("project")
+        thread.save(update_fields=fields)
+        return JsonResponse({"title": thread.title, "project_id": thread.project_id})
     return JsonResponse(
         {
             "turns": list(
@@ -171,7 +163,7 @@ def conversation(request, pk):
 @require_POST
 def bookmark(request):
     data = body(request)
-    if not request.user.is_authenticated:
+    if not allowed(request.user):
         return error("Please sign in.", 401)
     if not isinstance(data.get("key"), str):
         return error("Invalid source.")
@@ -192,11 +184,6 @@ def bookmark(request):
     return JsonResponse({"ok": True})
 
 
-class Attachment(BaseModel):
-    name: str = Field(min_length=1, max_length=160, pattern=r"(?i)^.+\.(txt|md|csv|tsv|pdf)$")
-    text: str = Field(min_length=1, max_length=40000)
-
-
 class Question(BaseModel):
     model_config = {"extra": "forbid"}
     question: str = Field(min_length=1, max_length=6000)
@@ -204,7 +191,11 @@ class Question(BaseModel):
     reasoning: str = "default"
     tools: list[str] = Field(default_factory=list, max_length=5)
     thread: uuid.UUID | None = None
-    mode: Literal["research", "deep", "papers", "trials", "chat"] = "research"
+    project: uuid.UUID | None = None
+    papers: list[uuid.UUID] = Field(default_factory=list, max_length=5)
+    context: list[Literal["instructions", "notes"]] = Field(default_factory=list, max_length=2)
+    revision: int | None = None
+    mode: Literal["research", "deep", "papers", "trials", "chat", "collection"] = "research"
     attachment: Attachment | None = None
 
 
@@ -231,25 +222,61 @@ def chat(request):
         or len(data.tools) != len(set(data.tools))
     ):
         return error("Choose up to five different research sources.")
-    if not request.user.is_authenticated:
-        if not settings.GUESTS or data.thread:
-            return error("Please sign in to continue.", 401)
-        user = User.objects.create_user(username=f"guest-{uuid.uuid4().hex}")
-        login(request, user)
-    if is_guest(request.user) and not settings.GUESTS:
+    if (
+        bool(data.papers) != (data.mode == "collection")
+        or len(set(data.papers)) != len(data.papers)
+        or ((data.context or data.papers) and not data.project)
+    ):
+        return error("Choose one to five papers from this project for a collection question.")
+    if data.context and data.mode not in ("collection", "chat"):
+        return error(
+            "Choose Fast chat or a collection to use project context without public search."
+        )
+    if not ensure_user(request, not data.thread and not data.project):
         return error("Please sign in to continue.", 401)
     try:
         with transaction.atomic():
+            project = (
+                get_object_or_404(projects(request).select_for_update(), pk=data.project)
+                if data.project
+                else None
+            )
+            context = {}
+            records = []
+            if data.context:
+                if data.revision != project.revision:
+                    return error(
+                        "The notes or instructions changed. Review your selection again.", 409
+                    )
+                context = {k: getattr(project, k) for k in data.context if getattr(project, k)}
+            if data.papers:
+                selected = project.papers.in_bulk(data.papers)
+                if len(selected) != len(data.papers):
+                    return error("A selected paper is unavailable in this project.", 404)
+                records = [selected[i].source for i in data.papers]
+                if sum(len(s["excerpt"]) for s in records) > 60000:
+                    return error(
+                        "Choose fewer documents. Selected excerpts exceed 60,000 characters."
+                    )
             if data.thread:
                 thread = get_object_or_404(owned(request).select_for_update(), pk=data.thread)
+                if thread.project_id != data.project:
+                    return error(
+                        "The project for this chat changed. Reload before continuing.", 409
+                    )
                 thread.save(update_fields=["updated"])
             else:
                 title = " ".join(data.question.split())
                 thread = Conversation.objects.create(
-                    owner=request.user, title=title[:72] + ("…" if len(title) > 72 else "")
+                    owner=request.user,
+                    project=project,
+                    title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
             turn = Turn.objects.create(
                 thread=thread,
+                project_origin=data.project,
+                project_context=context,
+                sources=records,
                 question=data.question.strip(),
                 attachment=data.attachment.model_dump() if data.attachment else None,
                 mode=data.mode,

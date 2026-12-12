@@ -35,11 +35,14 @@ Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-co
 | v0.2.1 | Editable source selection, visible research plans, parallel retrieval, a deeper review mode and progress after reconnect | Check isolation, deduplication, timeouts and partial results |
 | v0.2.2 | Inspectable evidence tables, claim review against exact retrieved text, conflict flags and a repeatable benchmark | Evaluate coverage and false support against human review |
 | v0.2.3 | Browser PDF text extraction, RIS and BibTeX exports, model picker across Ollama, OpenAI, OpenAI-compatible endpoints, Anthropic and AWS Bedrock. Per-model reasoning controls, validated on the server and recorded per answer | Contract tests for each provider and effort setting, credentialed smoke tests before each hosted rollout |
-| v0.3 | Projects, private paper collections, Zotero import and persistent research notes | Project access tests and measured search quality before adding vector retrieval |
+| v0.3 | Private projects, Zotero CSL JSON import, library search, selected-record questions, project instructions, persistent research notes and exports | Owner isolation, revision conflicts, explicit context selection, citation preservation and a synthetic search baseline |
+| v0.3 follow-up | Evaluate real reading lists with researcher relevance judgments, then compare PostgreSQL vector and lexical retrieval | Report top-five recall, ranking quality, latency, cost and access checks before introducing embeddings |
 | v0.4 | Lab memberships, roles, SSO, tenant isolation, per-lab model and reasoning policies, spend limits, audit and retention | Multi-lab security review with PostgreSQL row security tests |
 | v0.5 | Durable workflows, approval checkpoints, policy-controlled tools, queues and notifications | Restart a long run and revoke access between steps |
 | v0.6–0.7 | Reviewed statistical jobs, plots, shared artifacts and reproducible run manifests | Independent reproduction and role checks |
 | v1.0 | Institutional release following a public-data pilot | Prospective review of scientific quality, operations and governance |
+
+**Library search baseline.** The [synthetic search fixture](../frontend/tests/search.test.mjs) contains eight records and twelve known-item queries. All twelve returned the intended record first on the current implementation. The cases cover symbols, author accents, dates, identifiers and title-versus-abstract matches. This checks for regressions. It cannot estimate performance on real collections or the value of semantic retrieval.
 
 **Provider policy.** Maintain explicit model identities per deployment. A user chooses a configured route and, where supported, an effort level. Default leaves the provider’s own behavior intact. Separate reasoning effort from search depth. Hide unsupported controls, reject invalid combinations, preserve attribution in the history and exports, and keep provider credentials and private thinking out of the UI. Compare accuracy, latency and cost by provider, model and reasoning level before lab rollout.
 

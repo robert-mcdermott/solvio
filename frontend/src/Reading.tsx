@@ -10,6 +10,7 @@ import {
   Copy,
   FileText,
   Library,
+  NotebookPen,
   RotateCcw,
   X,
 } from 'lucide-react'
@@ -62,12 +63,14 @@ export function Exchange({
   progress,
   inspect,
   retry,
+  saveNote,
   busy,
 }: {
   turn: Turn
   progress: string
   inspect: (index: number) => void
   retry: () => void
+  saveNote?: () => void
   busy: boolean
 }) {
   const [copied, setCopied] = useState(false)
@@ -96,10 +99,26 @@ export function Exchange({
         <Mark size={23} />
         Solvio{' '}
         <span>
-          {modes[turn.mode].label} · {providerNames[turn.provider]} / {turn.model}{' '}
+          {turn.mode === 'collection' ? 'Project library' : modes[turn.mode].label} ·{' '}
+          {providerNames[turn.provider]} / {turn.model}{' '}
           {turn.reasoning !== 'default' && ' · Reasoning ' + effortName(turn.reasoning)}
         </span>
       </div>
+      {turn.project_context && Object.keys(turn.project_context).length > 0 && (
+        <details className="trace context-used">
+          <summary>
+            <ChevronDown size={15} />
+            Project context used
+          </summary>
+          {Object.entries(turn.project_context).map(([key, text]) => (
+            <p key={key}>
+              <b>{key === 'notes' ? 'Notes' : 'Instructions'}</b>
+              <br />
+              {text}
+            </p>
+          ))}
+        </details>
+      )}
       {turn.plan.terms && (
         <div className="plan">
           <b>Search plan</b> {turn.plan.terms.join(' · ')}
@@ -184,6 +203,11 @@ export function Exchange({
             {copied ? <Check /> : <Copy />}
           </button>
         )}
+        {saveNote && turn.status === 'complete' && (
+          <button className="icon" title="Add answer to project notes" onClick={saveNote}>
+            <NotebookPen />
+          </button>
+        )}
         {!busy && !running && (
           <button className="icon" title="Edit and ask again" onClick={retry}>
             <RotateCcw />
@@ -265,11 +289,13 @@ export function Records({
                   {s.type}
                   {s.doi && ' · DOI ' + s.doi}
                 </p>
-                <p className="excerpt">{s.excerpt}</p>
-                <a target="_blank" rel="noreferrer" href={s.url}>
-                  Open in {s.kind}
-                  <ArrowUpRight size={15} />
-                </a>
+                <p className="excerpt">{s.excerpt || 'Metadata only. No abstract supplied.'}</p>
+                {s.url && (
+                  <a target="_blank" rel="noreferrer" href={s.url}>
+                    {s.kind === 'Zotero' ? 'Open DOI' : 'Open in ' + s.kind}
+                    <ArrowUpRight size={15} />
+                  </a>
+                )}
               </>
             )}
           </section>

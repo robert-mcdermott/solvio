@@ -23,7 +23,7 @@ export function references(sources: Source[], format: 'bib' | 'ris') {
         ...authors.map((a) => 'AU  - ' + clean(a)),
         year && 'PY  - ' + year,
         s.doi && 'DO  - ' + clean(s.doi),
-        'UR  - ' + s.url,
+        s.url && 'UR  - ' + s.url,
         'DB  - ' + s.kind,
         'N1  - ' + clean(s.key + ' · ' + s.detail),
         'ER  - ',

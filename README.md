@@ -28,9 +28,20 @@ Open [Solvio](http://127.0.0.1:8430). SQLite, a development secret and session d
 
 The plus button attaches a UTF-8 TXT, Markdown, CSV or TSV file up to 40,000 characters, or a public text-based PDF up to 12 MiB. PDF.js extracts up to 80 pages and approximately 40,000 characters in the browser. Only the extracted text and filename are stored and sent with the question. Image-only PDFs require OCR elsewhere. The model reads text. Solvio does not execute code or perform validated statistics.
 
+### Start a research project
+
+1. Choose **New project** in the sidebar. Ask a question in **Chats**, or open **Manage chat** beside an existing chat to move it into the project.
+2. Open **Library** and add a saved citation, upload a public document, or import a Zotero collection exported as **CSL JSON**. The import is a one-time copy of citation details and abstract excerpts. Select up to 100 records and 200 KiB per file. Each project holds 200 records. Solvio ignores attachment paths and supplied URLs. It builds DOI links from recognized identifiers.
+3. Search by title, author, DOI or text. Expand a title to inspect its excerpt. Select up to five records totaling at most 60,000 excerpt characters, then choose **Ask Solvio**. For additional context, select the record count above the composer.
+4. Save observations in **Notes** or use **Add answer to project notes** under a completed response to review and save the answer with numbered references. Download notes as Markdown and the library as RIS. Use **Project settings** for instructions, renaming and deletion.
+
+**What gets sent.** Project membership alone adds no context. Use **Add project context** to include specific notes, instructions or papers for one question. That turn skips public search and earlier dialogue. The configured model receives the question, selection and any attachment. Select materials again for a follow-up. The next turn starts with fresh history. Normal search modes can send generated terms to public databases.
+
+**What remains.** Each question keeps a copy of the materials used. Removing a library record leaves those copies intact. Deleting a project removes the library, notes and instructions and keeps its chats under Recent chats. Bookmarks remain independent. Transcript exports include cited excerpts, which may contain uploaded text. Review them before sharing.
+
 ### Accounts and data
 
-Each guest session gets a private history after the first question. Register from the sidebar to keep it across devices. Signing into a different account discards guest work. Guest application data can persist after browser session expiry. There is no automatic retention schedule. Registered researchers sign in by username and password. Local registration is open by default. Keep the server on loopback.
+Each guest session gets a private history after creating a project or asking the first question. Register from the sidebar to keep it across devices. Signing into a different account discards guest work. Guest application data can persist after browser session expiry. There is no automatic retention schedule. Registered researchers sign in by username and password. Local registration is open by default. Keep the server on loopback.
 
 Create an administrator with `uv run manage.py createsuperuser` and visit [Django admin](http://127.0.0.1:8430/admin/). Use lowercase usernames for researcher accounts. The admin includes users, groups and read-only run metadata. Research content is stored in the database and accessible to its operators.
 
@@ -55,6 +66,7 @@ uv run ruff check
 uv run ruff format --check
 uv run manage.py check
 uv run manage.py makemigrations --check
+npm test --prefix frontend
 npm run build --prefix frontend
 ```
 

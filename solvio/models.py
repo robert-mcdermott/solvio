@@ -4,7 +4,37 @@ from django.conf import settings
 from django.db import models
 
 
+class Project(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    title = models.CharField(max_length=100)
+    instructions = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
+    revision = models.PositiveIntegerField(default=1)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated"]
+
+
+class Paper(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="papers")
+    fingerprint = models.CharField(max_length=64)
+    source = models.JSONField()
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created"]
+        constraints = [
+            models.UniqueConstraint(fields=["project", "fingerprint"], name="unique_project_paper")
+        ]
+
+
 class Conversation(models.Model):
+    project = models.ForeignKey(
+        Project, null=True, on_delete=models.SET_NULL, related_name="threads"
+    )
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     title = models.CharField(max_length=120)
@@ -20,6 +50,9 @@ class Turn(models.Model):
     created = models.DateTimeField(auto_now_add=True)
     question = models.TextField()
     attachment = models.JSONField(null=True)
+    # Retain provenance even if the project is removed or the chat is moved.
+    project_origin = models.UUIDField(null=True)
+    project_context = models.JSONField(default=dict)
     mode = models.CharField(max_length=16)
     provider = models.CharField(max_length=40)
     model = models.CharField(max_length=256)

@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { ArrowUp, Check, ChevronDown, FileText, Plus, Database, Square, X } from 'lucide-react'
+import {
+  ArrowUp,
+  Check,
+  ChevronDown,
+  FileText,
+  Library,
+  Plus,
+  Database,
+  Square,
+  X,
+} from 'lucide-react'
 import type { Attachment, Mode } from './api'
+import { readDocument, fileTypes } from './documents'
 import { modes } from './prompts'
 
 export function Composer({
@@ -17,8 +28,10 @@ export function Composer({
   stop,
   report,
   sourceCount,
+  privateMode,
   chooseSources,
 }: {
+  privateMode?: string
   sourceCount: number
   chooseSources: () => void
   input: RefObject<HTMLTextAreaElement | null>
@@ -59,32 +72,18 @@ export function Composer({
   }, [])
   async function attach(f?: File) {
     if (!f) return
-    if (f.name.toLowerCase().endsWith('.pdf')) {
-      if (f.size > 12 * 1024 * 1024 || f.name.length > 160)
-        return report('Choose a public PDF under 12 MB with a shorter name.')
-      setParsing(true)
-      try {
-        const { extractPDF } = await import('./pdf')
-        const content = await extractPDF(f)
-        setFile({ name: f.name, text: content })
-        if (!text.trim()) setMode('chat')
-        input.current?.focus()
-      } catch {
-        report(
-          'Unable to read this PDF. Use a text-based PDF without a password. Scans require OCR.',
-        )
-      } finally {
-        setParsing(false)
-      }
-      return
+    setParsing(true)
+    try {
+      const result = await readDocument(f)
+      if (!picker.current) return
+      setFile(result)
+      if (!text.trim() && /\.pdf$/i.test(result.name)) setMode('chat')
+      input.current?.focus()
+    } catch (e) {
+      report((e as Error).message)
+    } finally {
+      setParsing(false)
     }
-    if (!/\.(txt|md|csv|tsv)$/i.test(f.name) || f.size > 160000 || f.name.length > 160)
-      return report('Choose a small public TXT, MD, CSV or TSV file.')
-    const content = await f.text()
-    if (!content.trim() || content.includes('\0') || content.length > 40000)
-      return report('Use a plain text file with up to 40,000 characters.')
-    setFile({ name: f.name, text: content })
-    input.current?.focus()
   }
   return (
     <form
@@ -94,7 +93,7 @@ export function Composer({
         if (!busy && !parsing && text.trim()) send()
       }}
     >
-      {parsing && <small role="status">Extracting PDF text locally…</small>}
+      {parsing && <small role="status">Reading file locally…</small>}
       {file && (
         <div className="file">
           <FileText />
@@ -130,7 +129,7 @@ export function Composer({
           type="file"
           hidden
           ref={picker}
-          accept=".txt,.md,.csv,.tsv,.pdf"
+          accept={fileTypes}
           onChange={(e) => {
             attach(e.target.files?.[0])
             e.target.value = ''
@@ -145,44 +144,51 @@ export function Composer({
         >
           <Plus size={20} />
         </button>
-        <div ref={menu} className="menu-anchor">
-          <button
-            type="button"
-            className="mode"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            <Icon size={17} />
-            {modes[mode].label}
-            <ChevronDown size={14} />
-          </button>
-          {open && (
-            <div className="mode-menu">
-              {(Object.keys(modes) as Mode[]).map((m) => {
-                const item = modes[m]
-                return (
-                  <button
-                    type="button"
-                    key={m}
-                    onClick={() => {
-                      setMode(m)
-                      setOpen(false)
-                      input.current?.focus()
-                    }}
-                  >
-                    <item.icon size={18} />
-                    <span>
-                      {item.label}
-                      <small>{item.detail}</small>
-                    </span>
-                    {m === mode && <Check size={16} />}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-        </div>
-        {(mode === 'research' || mode === 'deep') && (
+        {privateMode ? (
+          <span className="mode fixed-mode">
+            <Library size={16} />
+            {privateMode}
+          </span>
+        ) : (
+          <div ref={menu} className="menu-anchor">
+            <button
+              type="button"
+              className="mode"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
+              <Icon size={17} />
+              {modes[mode].label}
+              <ChevronDown size={14} />
+            </button>
+            {open && (
+              <div className="mode-menu">
+                {(Object.keys(modes) as Mode[]).map((m) => {
+                  const item = modes[m]
+                  return (
+                    <button
+                      type="button"
+                      key={m}
+                      onClick={() => {
+                        setMode(m)
+                        setOpen(false)
+                        input.current?.focus()
+                      }}
+                    >
+                      <item.icon size={18} />
+                      <span>
+                        {item.label}
+                        <small>{item.detail}</small>
+                      </span>
+                      {m === mode && <Check size={16} />}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+        {!privateMode && (mode === 'research' || mode === 'deep') && (
           <button
             className="source-button"
             title="Choose research sources"

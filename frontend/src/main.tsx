@@ -11,6 +11,8 @@ import {
   Monitor,
   Download,
   Ellipsis,
+  Folder,
+  FolderPlus,
   History,
   Menu,
   MessageSquare,
@@ -31,13 +33,17 @@ import { Mark, Helix } from './Art'
 import { Account, Catalog, Info, Modal } from './Dialogs'
 import type { Panel } from './Dialogs'
 import { ModelPicker, SourcePicker, effortName } from './ResearchOptions'
+import { AnswerNote, ContextBar, CreateProject, ProjectPage } from './Projects'
+import type { Project, Selection } from './api'
 import { Composer } from './Composer'
 import { Exchange, Records } from './Reading'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/source-serif-4'
 import './style.css'
+import './projects.css'
 
 const labels: Record<Panel, string> = {
+  createProject: 'New project',
   account: 'Researcher account',
   model: 'Model and reasoning',
   sources: 'Research sources',
@@ -57,6 +63,7 @@ const empty: Workspace = {
   model: '',
   provider: '',
   cloud: false,
+  projects: [],
   threads: [],
   models: [],
   tools: [],
@@ -74,10 +81,12 @@ function App() {
   const [reasoning, setReasoning] = useState('default')
   const [sources, setSources] = useState<string[]>([])
   const target = ws.models.find((m) => m.id === route)
-  const tools = mode === 'research' || mode === 'deep' ? sources : []
   const [file, setFile] = useState<Attachment | null>(null)
   const [group, setGroup] = useState(0)
   const [thread, setThread] = useState('')
+  const [projectHome, setProjectHome] = useState('')
+  const [note, setNote] = useState<{ turn: Turn; project: string }>()
+  const [draft, setDraft] = useState<Selection>()
   const [editing, setEditing] = useState<Thread>()
   const [turns, setTurns] = useState<Turn[]>([])
   const [progress, setProgress] = useState('')
@@ -90,6 +99,10 @@ function App() {
   const atEnd = useRef(true)
   const generation = useRef(0)
   const current = ws.threads.find((t) => t.id === thread)
+  const project = ws.projects.find((p) => p.id === (thread ? current?.project_id : projectHome))
+  const selection = project && draft?.project === project.id ? draft : undefined
+  const requestMode = selection ? (selection.papers.length ? 'collection' : 'chat') : mode
+  const tools = requestMode === 'research' || requestMode === 'deep' ? sources : []
   const selected = turns.find((t) => t.id === reading?.turn)
   const report = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
   const close = () => setPanel(null)
@@ -106,6 +119,7 @@ function App() {
         if (!data.guests && !data.name) show('account')
         const id = location.hash.slice(1)
         if (data.threads.some((t) => t.id === id)) loadChat(id)
+        else if (data.projects.some((p) => 'project/' + p.id === id)) openProject(id.slice(8))
       })
       .catch(report)
   }, [])
@@ -121,6 +135,19 @@ function App() {
           return
         }
         setWs(latest)
+        if (
+          !busy &&
+          ((projectHome && !latest.projects.some((p) => p.id === projectHome)) ||
+            (thread &&
+              latest.threads.find((t) => t.id === thread)?.project_id !== current?.project_id))
+        ) {
+          setDraft(undefined)
+          setMode('chat')
+          setProjectHome('')
+          setError(
+            'This project changed in another tab. Review the chat and select any context again.',
+          )
+        }
         if (!thread || busy) return
         if (!latest.threads.some((t) => t.id === thread)) {
           newChat()
@@ -134,7 +161,7 @@ function App() {
     }
     document.addEventListener('visibilitychange', refresh)
     return () => document.removeEventListener('visibilitychange', refresh)
-  }, [thread, ws.name, ws.guest, ws.model, busy])
+  }, [thread, projectHome, current?.project_id, ws.name, ws.guest, ws.model, busy])
   useEffect(() => {
     if (error) {
       const timer = setTimeout(() => setError(''), 6500)
@@ -143,6 +170,7 @@ function App() {
   }, [error])
   useEffect(() => {
     function keys(e: KeyboardEvent) {
+      if (document.querySelector('dialog[open]')) return
       if (e.key === 'Escape') {
         setMobile(false)
         setReading(null)
@@ -206,7 +234,9 @@ function App() {
     }
   }
 
-  function navigate(id: string) {
+  function navigate(id: string, projectId = '') {
+    setProjectHome(projectId)
+    setDraft(undefined)
     generation.current++
     setProgress('')
     setFile(null)
@@ -219,7 +249,30 @@ function App() {
     setThread(id)
     setTurns([])
     atEnd.current = true
-    history.replaceState(null, '', id ? '#' + id : location.pathname)
+    history.replaceState(
+      null,
+      '',
+      id ? '#' + id : projectId ? '#project/' + projectId : location.pathname,
+    )
+  }
+  function openProject(id: string) {
+    navigate('', id)
+  }
+  function updateProject(p: Project) {
+    setDraft(undefined)
+    setWs((w) => ({
+      ...w,
+      guest: !w.name,
+      projects: [p, ...w.projects.filter((project) => project.id !== p.id)],
+    }))
+  }
+  function deleteProject(id: string) {
+    setWs((w) => ({
+      ...w,
+      projects: w.projects.filter((p) => p.id !== id),
+      threads: w.threads.map((t) => (t.project_id === id ? { ...t, project_id: null } : t)),
+    }))
+    newChat()
   }
   function newChat() {
     navigate('')
@@ -233,7 +286,11 @@ function App() {
       if (serial === generation.current) {
         setTurns(data.turns)
         const last = data.turns.at(-1)
-        setMode(last?.mode || 'research')
+        setMode(
+          last?.mode === 'collection' || Object.keys(last?.project_context || {}).length
+            ? 'chat'
+            : last?.mode || 'research',
+        )
         if (last) {
           setSources(last.tools)
           setRoute(last.route)
@@ -249,20 +306,25 @@ function App() {
   }
   function pick(p: (typeof prompts)[number]) {
     close()
+    setDraft(undefined)
     setText(p.question)
     setMode(p.mode)
     focus()
   }
-  async function manage(title?: string) {
+  async function manage(title?: string, projectId: string | null = null) {
     if (!editing) return
     try {
-      await api('conversations/' + editing.id, title ? 'PATCH' : 'DELETE', { title })
+      await api('conversations/' + editing.id, title ? 'PATCH' : 'DELETE', {
+        title,
+        project: projectId,
+      })
       setWs((w) => ({
         ...w,
         threads: title
-          ? w.threads.map((t) => (t.id === editing.id ? { ...t, title } : t))
+          ? w.threads.map((t) => (t.id === editing.id ? { ...t, title, project_id: projectId } : t))
           : w.threads.filter((t) => t.id !== editing.id),
       }))
+      if (thread === editing.id && editing.project_id !== projectId) setDraft(undefined)
       if (thread === editing.id && !title) newChat()
       close()
     } catch (e) {
@@ -305,9 +367,10 @@ function App() {
       answer: '',
       status: 'running',
       attachment: file,
-      mode,
+      mode: requestMode,
+      project_context: selection?.context,
       searches: [],
-      sources: [],
+      sources: selection?.papers.map((p) => p.source) || [],
       notice: '',
     }
     setReading(null)
@@ -325,15 +388,27 @@ function App() {
         route,
         reasoning,
         tools,
-        mode,
+        mode: requestMode,
+        project: project?.id || null,
+        papers: selection?.papers.map((p) => p.id),
+        context: Object.keys(selection?.context || {}),
+        revision: selection?.revision,
       })
-      const target = { id: accepted.thread, title: accepted.title, updated: accepted.created }
+      const target = {
+        id: accepted.thread,
+        title: accepted.title,
+        updated: accepted.created,
+        project_id: project?.id || null,
+      }
       setWs((w) => ({
         ...w,
         guest: !w.name,
         threads: [target, ...w.threads.filter((t) => t.id !== target.id)],
       }))
       if (serial !== generation.current) return
+      if (selection) setMode('chat')
+      setDraft(undefined)
+      setProjectHome('')
       setThread(target.id)
       history.replaceState(null, '', '#' + target.id)
       setTurns([...turns, { ...blank, ...accepted }])
@@ -346,13 +421,31 @@ function App() {
     }
   }
 
+  function chooseContext(value?: Selection) {
+    setMode('chat')
+    setDraft(value)
+    focus()
+  }
   const composer = (
-    <Composer
-      {...{ input, text, setText, mode, setMode, file, setFile, busy, send, report }}
-      stop={stop}
-      sourceCount={tools.length}
-      chooseSources={() => show('sources')}
-    />
+    <>
+      {project && (
+        <ContextBar
+          key={project.id}
+          project={project}
+          selection={selection}
+          apply={chooseContext}
+          open={thread ? () => openProject(project.id) : undefined}
+          busy={busy}
+        />
+      )}
+      <Composer
+        privateMode={selection ? 'No public search' : undefined}
+        {...{ input, text, setText, mode, setMode, file, setFile, busy, send, report }}
+        stop={stop}
+        sourceCount={tools.length}
+        chooseSources={() => show('sources')}
+      />
+    </>
   )
   const home = !thread && !turns.length
   return (
@@ -400,6 +493,23 @@ function App() {
           </button>
         </nav>
         <div className="history">
+          <div className="project-list">
+            <h3>Projects</h3>
+            <div className="thread">
+              <button onClick={() => show(ws.guests || ws.name ? 'createProject' : 'account')}>
+                <FolderPlus size={16} />
+                New project
+              </button>
+            </div>
+            {ws.projects.map((p) => (
+              <div key={p.id} className={'thread ' + (project?.id === p.id ? 'current' : '')}>
+                <button title={p.title} onClick={() => openProject(p.id)}>
+                  <Folder size={16} />
+                  <span>{p.title}</span>
+                </button>
+              </div>
+            ))}
+          </div>
           <h3>Recent chats</h3>
           {!ws.threads.length && (
             <div className="empty">
@@ -486,7 +596,18 @@ function App() {
             <CircleHelp />
           </button>
         </header>
-        {home ? (
+        {home && project ? (
+          <ProjectPage
+            key={project.id}
+            id={project.id}
+            ws={ws}
+            composer={composer}
+            open={loadChat}
+            update={updateProject}
+            deleted={() => deleteProject(project.id)}
+            usePapers={chooseContext}
+          />
+        ) : home ? (
           <div className="home">
             <div className="welcome">
               <Helix />
@@ -533,6 +654,7 @@ function App() {
                   <Exchange
                     key={t.id}
                     turn={t}
+                    saveNote={project ? () => setNote({ turn: t, project: project.id }) : undefined}
                     progress={progress}
                     busy={busy}
                     inspect={(index) => setReading({ turn: t.id, index })}
@@ -542,7 +664,10 @@ function App() {
                       setRoute(t.route)
                       setReasoning(t.reasoning)
                       setSources(t.tools)
-                      setMode(t.mode)
+                      setDraft(undefined)
+                      setMode(t.mode === 'collection' ? 'chat' : t.mode)
+                      if (t.mode === 'collection' || Object.keys(t.project_context || {}).length)
+                        report('Select project context again before asking to include it.')
                       focus()
                     }}
                   />
@@ -557,6 +682,14 @@ function App() {
           only. Verify findings and exclude sensitive data.
         </footer>
       </main>
+      {note && (
+        <AnswerNote
+          id={note.project}
+          turn={note.turn}
+          close={() => setNote(undefined)}
+          updated={updateProject}
+        />
+      )}
       {selected && reading && (
         <Records
           list={selected.sources}
@@ -570,7 +703,15 @@ function App() {
       )}
       {panel && (
         <Modal title={labels[panel]} close={close}>
-          {panel === 'model' && ws.models.length ? (
+          {panel === 'createProject' ? (
+            <CreateProject
+              guest={!ws.name}
+              created={(p) => {
+                updateProject(p)
+                openProject(p.id)
+              }}
+            />
+          ) : panel === 'model' && ws.models.length ? (
             <ModelPicker
               models={ws.models}
               current={target || ws.models[0]}
@@ -598,16 +739,28 @@ function App() {
               onSubmit={(e) => {
                 e.preventDefault()
                 const name = String(new FormData(e.currentTarget).get('title')).trim()
-                if (name) manage(name)
+                if (name)
+                  manage(name, String(new FormData(e.currentTarget).get('project') || '') || null)
               }}
             >
               <label>
                 Chat title
                 <input name="title" maxLength={120} defaultValue={editing?.title} required />
               </label>
+              <label>
+                Project
+                <select name="project" defaultValue={editing?.project_id || ''}>
+                  <option value="">No project</option>
+                  {ws.projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button className="primary">
                 <PencilLine />
-                Rename chat
+                Save changes
               </button>
               <button className="danger" type="button" onClick={() => show('delete')}>
                 <Trash2 />

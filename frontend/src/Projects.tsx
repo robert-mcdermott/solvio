@@ -1,0 +1,540 @@
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import {
+  ArrowUpRight,
+  ChevronRight,
+  Download,
+  FilePenLine,
+  Folder,
+  FolderOpen,
+  Library,
+  LockKeyhole,
+  MessageSquare,
+  NotebookPen,
+  Plus,
+  Settings2,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { api, download } from './api'
+import type { Project, ProjectDetail, Paper, ProjectNotes, Selection, Turn, Workspace } from './api'
+import { Modal } from './Dialogs'
+import { exceedsContext, PaperList, ProjectLibrary } from './ProjectLibrary'
+
+export function CreateProject({
+  created,
+  guest,
+}: {
+  created: (p: Project) => void
+  guest: boolean
+}) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  return (
+    <form
+      className="stack"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        const title = new FormData(e.currentTarget).get('title')
+        setPending(true)
+        try {
+          created(await api<Project>('projects', 'POST', { title }))
+        } catch (e) {
+          setError((e as Error).message)
+          setPending(false)
+        }
+      }}
+    >
+      <label>
+        Project name
+        <input name="title" placeholder="e.g. Immunotherapy review" required maxLength={100} />
+      </label>
+      <div className="project-description">
+        <LockKeyhole size={16} />
+        <span>
+          Private to your workspace.{' '}
+          {guest
+            ? 'Create an account to keep guest projects across devices.'
+            : 'Group related chats, papers and notes here.'}
+        </span>
+      </div>
+      {error && (
+        <p role="alert" className="notice">
+          {error}
+        </p>
+      )}
+      <button className="primary" disabled={pending}>
+        <Folder />
+        Create project
+      </button>
+    </form>
+  )
+}
+
+function useProject(id: string, withLibrary = true) {
+  const [project, setProject] = useState<ProjectDetail>()
+  const [error, setError] = useState('')
+  async function refresh() {
+    const data = await api<ProjectDetail>('projects/' + id + (withLibrary ? '' : '?library=0'))
+    setProject(data)
+    setError('')
+  }
+  useEffect(() => {
+    refresh().catch((e) => setError(e.message))
+  }, [id, withLibrary])
+  return { project, setProject, refresh, error }
+}
+
+function ContextPicker({
+  id,
+  selection,
+  apply,
+  close,
+}: {
+  id: string
+  selection?: Selection
+  apply: (s?: Selection) => void
+  close: () => void
+}) {
+  const { project, error } = useProject(id)
+  const [selected, choose] = useState<Paper[]>(selection?.papers || [])
+  const [context, setContext] = useState<Partial<ProjectNotes>>(selection?.context || {})
+  const current = selected.filter((p) => project?.papers.some((paper) => paper.id === p.id))
+  const changed = selection && selection.revision !== project?.revision
+  const valid = changed
+    ? Object.fromEntries(
+        Object.entries(context).filter(([key, v]) => v === project?.[key as keyof ProjectNotes]),
+      )
+    : context
+  const count = current.length + Object.keys(valid).length
+  const over = exceedsContext(current)
+  return (
+    <Modal title="Project context" close={close}>
+      {!project ? (
+        <p>{error || 'Loading project…'}</p>
+      ) : (
+        <>
+          <p>
+            Send only the materials you select with your next question. Solvio keeps a copy in this
+            chat and skips public searches.
+          </p>
+          {(['instructions', 'notes'] as const).map(
+            (key) =>
+              project[key] && (
+                <div className="context-choice" key={key}>
+                  <input
+                    type="checkbox"
+                    aria-label={'Include ' + key}
+                    checked={!!valid[key]}
+                    onChange={(e) => {
+                      const next = { ...valid }
+                      if (e.target.checked) next[key] = project[key]
+                      else delete next[key]
+                      setContext(next)
+                    }}
+                  />
+                  <details>
+                    <summary>{key === 'notes' ? 'Research notes' : 'Project instructions'}</summary>
+                    <p>{project[key]}</p>
+                  </details>
+                </div>
+              ),
+          )}
+          <h3 className="context-heading">Library · Choose up to 5</h3>
+          <PaperList papers={project.papers} selected={current} choose={choose} />
+          <div className="context-submit">
+            {over && (
+              <p className="notice">Select fewer documents to stay under 60,000 characters.</p>
+            )}
+            <button
+              className="primary"
+              disabled={over || (!selection && !count)}
+              onClick={() =>
+                apply(
+                  count
+                    ? { project: id, revision: project.revision, papers: current, context: valid }
+                    : undefined,
+                )
+              }
+            >
+              {count
+                ? 'Use selected context (' + count + ')'
+                : selection
+                  ? 'Clear context'
+                  : 'Select context'}
+            </button>
+          </div>
+        </>
+      )}
+    </Modal>
+  )
+}
+
+export function ContextBar({
+  project,
+  selection,
+  apply,
+  open,
+  busy,
+}: {
+  project: Project
+  selection?: Selection
+  apply: (s?: Selection) => void
+  open?: () => void
+  busy: boolean
+}) {
+  const [show, setShow] = useState(false)
+  const count = selection?.papers.length || 0
+  const label = [
+    count ? count + ' record' + (count === 1 ? '' : 's') : '',
+    selection?.context.instructions && 'Instructions',
+    selection?.context.notes && 'Notes',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    <div className="context-bar">
+      {open && (
+        <button onClick={open} title={'Open ' + project.title}>
+          <FolderOpen size={16} />
+          <span>{project.title}</span>
+          <ChevronRight size={13} />
+        </button>
+      )}
+      <button
+        className={selection ? 'with-context' : ''}
+        disabled={busy}
+        onClick={() => setShow(true)}
+      >
+        <Plus size={15} />
+        {label || 'Add project context'}
+      </button>
+      {selection && (
+        <button title="Clear project context" disabled={busy} onClick={() => apply()}>
+          <X size={16} />
+        </button>
+      )}
+      {show && (
+        <ContextPicker
+          id={project.id}
+          selection={selection}
+          apply={(s) => {
+            apply(s)
+            setShow(false)
+          }}
+          close={() => setShow(false)}
+        />
+      )}
+    </div>
+  )
+}
+
+type Edit = 'settings' | 'delete' | 'notes'
+function ProjectEditor({
+  project,
+  edit,
+  close,
+  updated,
+  deleted,
+}: {
+  project: ProjectDetail
+  edit: Edit
+  close: () => void
+  updated: (p: ProjectDetail) => void
+  deleted?: () => void
+}) {
+  const [action, setAction] = useState(edit)
+  const [error, setError] = useState('')
+  const [dirty, setDirty] = useState(false)
+  const [working, setWorking] = useState(false)
+  const isDelete = action === 'delete'
+  const notes = action === 'notes'
+  const endpoint = 'projects/' + project.id
+  function dismiss() {
+    if (!working && (!dirty || window.confirm('Discard your unsaved changes?'))) close()
+  }
+  return (
+    <Modal
+      title={isDelete ? 'Delete project?' : notes ? 'Edit research notes' : 'Project settings'}
+      close={dismiss}
+    >
+      <form
+        className="stack"
+        onChange={() => setDirty(true)}
+        onSubmit={async (e) => {
+          e.preventDefault()
+          const changes = Object.fromEntries(new FormData(e.currentTarget))
+          setWorking(true)
+          try {
+            if (isDelete) {
+              await api(endpoint, 'DELETE')
+              deleted?.()
+            } else {
+              const saved = await api<Project & { revision: number }>(endpoint, 'PATCH', {
+                revision: project.revision,
+                ...changes,
+              })
+              updated({ ...project, ...changes, ...saved })
+            }
+            close()
+          } catch (e) {
+            setError((e as Error).message)
+            setWorking(false)
+          }
+        }}
+      >
+        {isDelete ? (
+          <p>
+            Delete “{project.title}”, its library, instructions and notes permanently? Its chats
+            will stay in Recent chats, including any materials already sent. Saved sources will
+            remain.
+          </p>
+        ) : notes ? (
+          <label>
+            Notes · {project.title}
+            <textarea
+              name="notes"
+              defaultValue={project.notes}
+              rows={12}
+              maxLength={20000}
+              placeholder="Capture findings, citations and questions for follow-up…"
+            />
+          </label>
+        ) : (
+          <>
+            <label>
+              Project name
+              <input name="title" required defaultValue={project.title} maxLength={100} />
+            </label>
+            <label>
+              Project instructions
+              <textarea
+                name="instructions"
+                defaultValue={project.instructions}
+                rows={5}
+                maxLength={2000}
+                placeholder="e.g. Separate study design, population and limitations."
+              />
+            </label>
+          </>
+        )}
+        {notes && project.notes.length > 20000 && (
+          <small className="notice">
+            The draft exceeds 20,000 characters. Shorten it before saving.
+          </small>
+        )}
+        {!isDelete && (
+          <small className="project-hint">
+            Saved privately. Use Add project context to include {notes ? 'notes' : 'instructions'}{' '}
+            in a question.
+          </small>
+        )}
+        {error && (
+          <p role="alert" className="notice">
+            {error}
+          </p>
+        )}
+        <button disabled={working} className={isDelete ? 'danger' : 'primary'}>
+          {isDelete ? 'Delete permanently' : notes ? 'Save notes' : 'Save settings'}
+        </button>
+        {action === 'settings' && (
+          <button
+            className="danger"
+            disabled={working}
+            type="button"
+            onClick={() => setAction('delete')}
+          >
+            <Trash2 size={16} />
+            Delete project
+          </button>
+        )}
+      </form>
+    </Modal>
+  )
+}
+
+export function AnswerNote({
+  id,
+  turn,
+  close,
+  updated,
+}: {
+  id: string
+  turn: Turn
+  close: () => void
+  updated: (p: Project) => void
+}) {
+  const { project, error } = useProject(id, false)
+  if (!project)
+    return (
+      <Modal title="Add answer to project notes" close={close}>
+        <p>{error || 'Loading notes…'}</p>
+      </Modal>
+    )
+  const citations = turn.sources.map(
+    (s, i) => '[' + (i + 1) + '] ' + s.title + ' · ' + (s.url || s.key),
+  )
+  const notes = [
+    project.notes,
+    '## ' + turn.question,
+    'Solvio · ' + turn.model + ' · ' + turn.created,
+    turn.answer,
+    turn.notice,
+    citations.join('\n'),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  return (
+    <ProjectEditor
+      project={{ ...project, notes }}
+      edit="notes"
+      close={close}
+      updated={(p) => updated({ id: p.id, title: p.title })}
+    />
+  )
+}
+
+export function ProjectPage({
+  id,
+  ws,
+  composer,
+  open,
+  update,
+  deleted,
+  usePapers,
+}: {
+  id: string
+  ws: Workspace
+  composer: ReactNode
+  open: (id: string) => void
+  update: (p: Project) => void
+  deleted: () => void
+  usePapers: (s: Selection) => void
+}) {
+  const { project, setProject, refresh, error } = useProject(id)
+  const [tab, setTab] = useState('Chats')
+  const [edit, setEdit] = useState<Edit>()
+  const threads = ws.threads.filter((t) => t.project_id === id)
+  if (!project)
+    return (
+      <div className="project-empty" role="status">
+        {error || 'Opening project…'}
+      </div>
+    )
+  const tabs = [
+    { label: 'Chats', icon: MessageSquare, count: threads.length },
+    { label: 'Library', icon: Library, count: project.papers.length },
+    { label: 'Notes', icon: NotebookPen },
+  ]
+  return (
+    <div className="project-page">
+      <div className="project-inner">
+        <div className="project-hero">
+          <span className="folder-art">
+            <FolderOpen size={27} />
+          </span>
+          <div>
+            <small>
+              <LockKeyhole size={12} />
+              Private project
+            </small>
+            <h1>{project.title}</h1>
+          </div>
+          <button className="icon" title="Project settings" onClick={() => setEdit('settings')}>
+            <Settings2 size={20} />
+          </button>
+        </div>
+        <div className="project-tabs">
+          {tabs.map((t) => (
+            <button key={t.label} aria-pressed={tab === t.label} onClick={() => setTab(t.label)}>
+              <t.icon size={16} />
+              {t.label}
+              {t.count !== undefined && <small>{t.count}</small>}
+            </button>
+          ))}
+        </div>
+        {tab === 'Chats' ? (
+          <>
+            {composer}
+            <h3 className="project-section">Project chats</h3>
+            {threads.map((t) => (
+              <button key={t.id} className="project-chat" onClick={() => open(t.id)}>
+                <MessageSquare size={17} />
+                <span>{t.title}</span>
+                <small>
+                  {new Date(t.updated).toLocaleDateString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                  })}
+                </small>
+                <ArrowUpRight size={16} />
+              </button>
+            ))}
+            {!threads.length && (
+              <p className="project-hint">
+                Ask a question above or move a chat here from its Manage chat menu.
+              </p>
+            )}
+          </>
+        ) : tab === 'Library' ? (
+          <ProjectLibrary
+            project={project}
+            saved={ws.bookmarks}
+            refresh={refresh}
+            ask={(papers) => {
+              usePapers({ project: id, revision: project.revision, context: {}, papers })
+              setTab('Chats')
+            }}
+          />
+        ) : (
+          <>
+            <div className="row">
+              <h3>Research notes</h3>
+              <div className="project-actions">
+                {project.notes && (
+                  <button
+                    className="icon"
+                    title="Download notes"
+                    onClick={() =>
+                      download('solvio-notes.md', '# ' + project.title + '\n\n' + project.notes)
+                    }
+                  >
+                    <Download size={17} />
+                  </button>
+                )}
+                <button className="subtle" onClick={() => setEdit('notes')}>
+                  <FilePenLine />
+                  {project.notes ? 'Edit notes' : 'Add notes'}
+                </button>
+              </div>
+            </div>
+            {project.notes ? (
+              <div className="project-notes">{project.notes}</div>
+            ) : (
+              <div className="project-empty">
+                <NotebookPen size={25} />
+                <b>Keep a research notebook</b>
+                <p>
+                  Save findings and open questions here. You choose when to share them with the
+                  model.
+                </p>
+              </div>
+            )}
+          </>
+        )}
+        {edit && (
+          <ProjectEditor
+            project={project}
+            edit={edit}
+            close={() => setEdit(undefined)}
+            updated={(p) => {
+              setProject(p)
+              update({ id: p.id, title: p.title })
+            }}
+            deleted={deleted}
+          />
+        )}
+      </div>
+    </div>
+  )
+}

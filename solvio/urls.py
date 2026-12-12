@@ -6,7 +6,7 @@ from django.contrib import admin
 from django.http import Http404, HttpResponse
 from django.urls import path
 
-from . import views
+from . import projects, views
 
 
 def index(request):
@@ -39,6 +39,10 @@ urlpatterns = [
     path("api/workspace", views.workspace),
     path("api/account/<str:action>", views.account),
     path("api/conversations/<uuid:pk>", views.conversation),
+    path("api/projects", projects.create_project),
+    path("api/projects/<uuid:pk>", projects.project_detail),
+    path("api/projects/<uuid:pk>/papers", projects.add_papers),
+    path("api/projects/<uuid:pk>/papers/<uuid:paper_id>", projects.remove_paper),
     path("api/bookmarks", views.bookmark),
     path("api/chat", views.chat),
     path("api/runs/<uuid:pk>/stop", views.stop),

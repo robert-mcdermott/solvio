@@ -35,11 +35,22 @@ export type Search = {
   kept: number
   limit: number
 }
-export type Thread = { id: string; title: string; updated: string }
+export type Project = { id: string; title: string }
+export type Paper = { id: string; source: Source }
+export type ProjectNotes = { instructions: string; notes: string }
+export type ProjectDetail = Project & ProjectNotes & { revision: number; papers: Paper[] }
+export type Selection = {
+  project: string
+  revision: number
+  context: Partial<ProjectNotes>
+  papers: Paper[]
+}
+export type Thread = { id: string; title: string; updated: string; project_id: string | null }
 export type Turn = {
   id: string
   question: string
-  mode: Mode
+  mode: Mode | 'collection'
+  project_context?: Partial<ProjectNotes>
   route: string
   reasoning: string
   tools: string[]
@@ -56,7 +67,7 @@ export type Turn = {
   attachment: Attachment | null
 }
 export type Workspace = {
-  cloudOnly?:boolean
+  cloudOnly?: boolean
   models: ResearchModel[]
   tools: Tool[]
   name: string
@@ -68,6 +79,7 @@ export type Workspace = {
   cloud: boolean
   bookmarks: Source[]
   threads: Thread[]
+  projects: Project[]
 }
 
 export async function request(path: string, method = 'GET', data?: unknown, signal?: AbortSignal) {
@@ -118,6 +130,9 @@ export function exportChat(title: string, turns: Turn[]) {
         t.created + ' · ' + t.provider + ' / ' + t.model + ' · ' + t.mode + ' · ' + t.status,
         'Model route ' + t.route + ' · Reasoning ' + t.reasoning,
         t.attachment ? 'Attached context: ' + t.attachment.name + ' (contents omitted)' : '',
+        ...Object.keys(t.project_context || {}).map(
+          (key) => 'Included project ' + key + ' (contents omitted)',
+        ),
         t.answer,
         t.notice,
         t.review.length ? '### Model-assisted citation review' : '',
