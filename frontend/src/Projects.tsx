@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { api, download } from './api'
 import type { Project, ProjectDetail, Paper, ProjectNotes, Selection, Turn, Workspace } from './api'
+import type { SearchRoute } from './LibrarySearch'
 import { Modal } from './Dialogs'
 import { exceedsContext, PaperList, ProjectLibrary } from './ProjectLibrary'
 
@@ -396,6 +397,7 @@ export function AnswerNote({
 
 export function ProjectPage({
   id,
+  searchRoute,
   ws,
   composer,
   open,
@@ -405,6 +407,7 @@ export function ProjectPage({
 }: {
   id: string
   ws: Workspace
+  searchRoute?: SearchRoute
   composer: ReactNode
   open: (id: string) => void
   update: (p: Project) => void
@@ -478,6 +481,7 @@ export function ProjectPage({
           </>
         ) : tab === 'Library' ? (
           <ProjectLibrary
+            route={searchRoute}
             project={project}
             saved={ws.bookmarks}
             refresh={refresh}

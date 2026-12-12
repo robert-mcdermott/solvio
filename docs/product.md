@@ -36,7 +36,8 @@ Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-co
 | v0.2.2 | Inspectable evidence tables, claim review against exact retrieved text, conflict flags and a repeatable benchmark | Evaluate coverage and false support against human review |
 | v0.2.3 | Browser PDF text extraction, RIS and BibTeX exports, model picker across Ollama, OpenAI, OpenAI-compatible endpoints, Anthropic and AWS Bedrock. Per-model reasoning controls, validated on the server and recorded per answer | Contract tests for each provider and effort setting, credentialed smoke tests before each hosted rollout |
 | v0.3 | Private projects, Zotero CSL JSON import, library search, selected-record questions, project instructions, persistent research notes and exports | Owner isolation, revision conflicts, explicit context selection, citation preservation and a synthetic search baseline |
-| v0.3 follow-up | Evaluate real reading lists with researcher relevance judgments, then compare PostgreSQL vector and lexical retrieval | Report top-five recall, ranking quality, latency, cost and access checks before introducing embeddings |
+| v0.3.1 | Ranked search, source filters, matching passages and optional, reviewed terminology expansion | [Published judgments and a reproducible comparison](retrieval.md), provider consent and access tests |
+| Retrieval pilot | Evaluate lab reading lists, frozen external embeddings and hybrid retrieval against the ranked baseline | Check top-five recall, ranking quality, latency, cost and isolation before deploying a vector index |
 | v0.4 | Lab memberships, roles, SSO, tenant isolation, per-lab model and reasoning policies, spend limits, audit and retention | Multi-lab security review with PostgreSQL row security tests |
 | v0.5 | Durable workflows, approval checkpoints, policy-controlled tools, queues and notifications | Restart a long run and revoke access between steps |
 | v0.6–0.7 | Reviewed statistical jobs, plots, shared artifacts and reproducible run manifests | Independent reproduction and role checks |
@@ -52,7 +53,7 @@ Keep development on low-memory laptops cloud-only. On appropriately sized server
 
 ## Release waves and exit criteria
 
-This preview implements the first two waves and the adapters for wave 3. The scientific review, institutional controls and compute environments are future work. The pilot starts with public data only.
+This preview implements the first two waves, the adapters for wave 3, private projects and a retrieval benchmark for wave 4. The scientific review, institutional controls and compute environments are future work. The pilot starts with public data only.
 
 | Wave | Scope | Evidence to advance |
 | --- | --- | --- |

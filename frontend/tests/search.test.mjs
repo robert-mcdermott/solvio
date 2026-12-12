@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { indexPapers } from '../src/search.ts'
+import { rankPapers, indexPapers } from '../src/search.ts'
 
 // Synthetic bibliographic records, including near misses for short gene symbols.
 const records = [
@@ -42,4 +42,23 @@ test('reject unrelated terms and preserve import order without a query', () => {
     ['G'],
   )
   assert.deepEqual(search(' '), records)
+})
+
+test('ranked search also preserves known items', () => {
+  const ranked = rankPapers(records)
+  assert.deepEqual(
+    queries.filter(([query, id]) => ranked(query)[0]?.id !== id),
+    [],
+  )
+  assert.deepEqual(
+    ranked('IL-1').map((p) => p.id),
+    ['G'],
+  )
+  assert.deepEqual(ranked(''), records)
+  assert.deepEqual(ranked('unrelated'), [])
+})
+
+test('an uppercase gene symbol that resembles a stop word remains searchable', () => {
+  const paper = { id: 'gene', source: { title: 'WAS', excerpt: 'Gene record' } }
+  assert.deepEqual(rankPapers([paper])('WAS'), [paper])
 })

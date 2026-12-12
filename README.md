@@ -32,8 +32,10 @@ The plus button attaches a UTF-8 TXT, Markdown, CSV or TSV file up to 40,000 cha
 
 1. Choose **New project** in the sidebar. Ask a question in **Chats**, or open **Manage chat** beside an existing chat to move it into the project.
 2. Open **Library** and add a saved citation, upload a public document, or import a Zotero collection exported as **CSL JSON**. The import is a one-time copy of citation details and abstract excerpts. Select up to 100 records and 200 KiB per file. Each project holds 200 records. Solvio ignores attachment paths and supplied URLs. It builds DOI links from recognized identifiers.
-3. Search by title, author, DOI or text. Expand a title to inspect its excerpt. Select up to five records totaling at most 60,000 excerpt characters, then choose **Ask Solvio**. For additional context, select the record count above the composer.
+3. Search by topic, title, author, DOI or text. **Ranked** puts likely matches first, even when a record lacks some terms. **All terms** requires each word. Narrow by source or expand a title to inspect the full saved excerpt. Select up to five records totaling at most 60,000 excerpt characters, then choose **Ask Solvio**. For additional context, select the record count above the composer.
 4. Save observations in **Notes** or use **Add answer to project notes** under a completed response to review and save the answer with numbered references. Download notes as Markdown and the library as RIS. Use **Project settings** for instructions, renaming and deletion.
+
+**Related terms.** Ordinary library search runs in the browser. Choose **Related terms** to review a query and its destination. **Send search to model** sends the query text alone to the selected model with a request for synonyms. Review suggested terms individually. Accepted terms broaden the ranked search, and editing the query clears them. Model calls may incur charges.
 
 **What gets sent.** Project membership alone adds no context. Use **Add project context** to include specific notes, instructions or papers for one question. That turn skips public search and earlier dialogue. The configured model receives the question, selection and any attachment. Select materials again for a follow-up. The next turn starts with fresh history. Normal search modes can send generated terms to public databases.
 
@@ -73,5 +75,7 @@ npm run build --prefix frontend
 Tests use a separate Django test database, simulated model responses and synthetic records. To repeat against PostgreSQL, point `DATABASE_URL` at an isolated development server with permission to create a test database. Keep live credentials out of tests.
 
 The offline suite tests authorization, evidence handling, provider request formats, worker behavior and deployment policy. To score a configured model on six synthetic citation cases, run `uv run manage.py benchmark_review`. This optional command makes a live inference request and may incur charges. The examples test a few expected behaviors. Human evaluation is still required before scientific use.
+
+For the reproducible SciFact benchmark and instructions for scoring a lab reading list, see [Evaluating library search](docs/retrieval.md).
 
 See [product design, research and release waves](docs/product.md) and [service boundaries and operations](docs/architecture.md).

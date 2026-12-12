@@ -31,7 +31,9 @@ Every project belongs to one account or guest session. A conversation can belong
 
 The worker can finish from that snapshot after changes to the project. A turn with selected project context bypasses the public planner, retrieval and earlier dialogue. The history window stops at a previous turn with project context or a different originating project. Numbered citations keep their original excerpts. Deleting a project detaches conversations and preserves their snapshots. Removing chat copies, bookmarked copies and project copies requires separate actions.
 
-The project library uses bounded, in-browser lexical ranking. Search terms stay in the browser. Matching folds case, diacritics and punctuation, requires all query terms, and weights titles above metadata and body text. Short terms require whole tokens. The server sends the entire project library to its owner when the library is opened. This design fits small personal collections. Larger collections need a paginated, access-filtered index and measurements on representative queries.
+The project library uses bounded, in-browser lexical ranking. A BM25 index scores shared tokens with higher weights for titles and metadata. All-terms mode uses the original conjunctive filter. Both fold case, diacritics and punctuation. Short terms require whole tokens. The server sends the entire project library to its owner when the library is opened. This design fits small personal collections. Larger collections need a paginated, access-filtered index and measurements on representative queries.
+
+The optional related-term action is a single, time-limited request to the model gateway. Only an explicit confirmation sends the query. The server checks project ownership, CSRF, rate, model route, provider and effort before the call. The handler loads the project ID alone and never creates a turn. It accepts a bounded JSON array of short terms. The researcher selects suggestions to use in ranked search. Failure leaves the original local search available. See [search evaluation](retrieval.md).
 
 ## Running separate processes
 

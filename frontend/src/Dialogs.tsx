@@ -303,11 +303,12 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       </p>
       <h3>Public search services</h3>
       <p>
-        Search modes send generated terms to the selected public databases. Automatic selection uses
-        Europe PMC and, when relevant, ClinicalTrials.gov. Fast chat skips those searches. The
-        configured model still processes your request. Selecting project context turns off public
-        searches for that question. Project materials and the answers that used them are excluded
-        from automatic follow-up context.
+        Library searches run in your browser. If you choose Related terms and confirm, only your
+        search text goes to the selected model. Research modes send generated terms to the selected
+        public databases. Automatic selection uses Europe PMC and, when relevant,
+        ClinicalTrials.gov. Fast chat skips those searches. The configured model still processes
+        your request. Selecting project context turns off public searches for that question. Project
+        materials and the answers that used them are excluded from automatic follow-up context.
       </p>
       <h3>Workspace storage</h3>
       <p>

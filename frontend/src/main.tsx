@@ -598,6 +598,7 @@ function App() {
         </header>
         {home && project ? (
           <ProjectPage
+            searchRoute={target ? { project: project.id, model: target, reasoning } : undefined}
             key={project.id}
             id={project.id}
             ws={ws}

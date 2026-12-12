@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import {
   ArrowUpRight,
   Bookmark,
@@ -6,7 +6,6 @@ import {
   Download,
   FilePlus2,
   Library,
-  Search,
   Trash2,
   Upload,
 } from 'lucide-react'
@@ -16,7 +15,8 @@ import { fileTypes, readDocument } from './documents'
 import { references } from './references'
 import { Modal } from './Dialogs'
 import { parseCsl } from './csl'
-import { indexPapers } from './search'
+import { LibrarySearch, Passage } from './LibrarySearch'
+import type { SearchRoute } from './LibrarySearch'
 
 export function exceedsContext(items: Paper[]) {
   return items.reduce((n, p) => n + p.source.excerpt.length, 0) > 60000
@@ -27,15 +27,14 @@ export function PaperList({
   selected,
   choose,
   remove,
+  route,
 }: {
   papers: Paper[]
   selected: Paper[]
   choose: (p: Paper[]) => void
   remove?: (p: Paper) => void
+  route?: SearchRoute
 }) {
-  const [query, setQuery] = useState('')
-  const search = useMemo(() => indexPapers(papers), [papers])
-  const matches = search(query)
   if (!papers.length)
     return (
       <div className="project-empty">
@@ -49,20 +48,8 @@ export function PaperList({
       </div>
     )
   return (
-    <>
-      <div className="search paper-search">
-        <Search size={16} />
-        <input
-          type="search"
-          aria-label="Search project library"
-          placeholder="Search titles, authors, DOIs and text"
-          value={query}
-          maxLength={120}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
-      {matches.length === 0 && <p className="project-hint">No matching papers. Try fewer terms.</p>}
-      {matches.map((p) => {
+    <LibrarySearch papers={papers} route={route} selected={selected} choose={choose}>
+      {(p, tokens) => {
         const s = p.source
         const checked = selected.some((item) => item.id === p.id)
         return (
@@ -81,7 +68,9 @@ export function PaperList({
                 {s.kind} {s.detail && ' · ' + s.detail}
               </small>
               <details>
-                <summary>{s.title}</summary>
+                <summary>
+                  <Passage text={s.title} tokens={tokens} full />
+                </summary>
                 <p>{s.excerpt || 'Metadata only. No abstract supplied.'}</p>
                 {s.url && (
                   <a href={s.url} target="_blank" rel="noreferrer">
@@ -90,6 +79,7 @@ export function PaperList({
                 )}
               </details>
               {s.authors && <span>{s.authors}</span>}
+              <Passage text={s.excerpt} tokens={tokens} />
               {!s.excerpt && <span>Metadata only</span>}
             </div>
             {remove && (
@@ -99,8 +89,8 @@ export function PaperList({
             )}
           </div>
         )
-      })}
-    </>
+      }}
+    </LibrarySearch>
   )
 }
 
@@ -114,11 +104,13 @@ const methods = [
 export function ProjectLibrary({
   project,
   saved,
+  route,
   refresh,
   ask,
 }: {
   project: ProjectDetail
   saved: Source[]
+  route?: SearchRoute
   refresh: () => Promise<void>
   ask: (p: Paper[]) => void
 }) {
@@ -201,7 +193,7 @@ export function ProjectLibrary({
             {over
               ? 'Select fewer records to stay under 60,000 characters.'
               : selected.length
-                ? selected.length + ' of 5 selected'
+                ? 'Ask about the selected records'
                 : 'Choose up to 5 records to discuss'}
           </span>
           {selected.length > 0 && (
@@ -212,7 +204,13 @@ export function ProjectLibrary({
           )}
         </div>
       )}
-      <PaperList papers={project.papers} selected={selected} choose={choose} remove={setDeleting} />
+      <PaperList
+        route={route}
+        papers={project.papers}
+        selected={selected}
+        choose={choose}
+        remove={setDeleting}
+      />
       {(method || deleting) && (
         <Modal
           title={
