@@ -85,7 +85,13 @@ def test_pagination_stable_for_ties_new_runs_and_status_changes(client):
     assert [r["id"] for r in rest["runs"]] == expected[PAGE_SIZE:]
     assert rest["next"] is None
     assert rest["counts"] == dict(
-        all=PAGE_SIZE + 4, complete=PAGE_SIZE + 2, running=1, awaiting=0, ended=1
+        all=PAGE_SIZE + 4,
+        complete=PAGE_SIZE + 2,
+        running=1,
+        queued=1,
+        active=0,
+        awaiting=0,
+        ended=1,
     )
     assert client.delete("/api/conversations/" + first["thread"]).status_code == 200
     assert client.get("/api/runs", {"before": page["next"]}).status_code == 409
@@ -112,3 +118,19 @@ def test_filters_and_scope(client):
     for path in ("/api/runs", "/api/runs/open"):
         assert client.post(path).status_code == 405
         assert client.get(path, HTTP_X_SOLVIO_LAB=str(uuid4())).status_code == 404
+
+
+def test_queue_filters_use_claim_state_and_stay_private(client):
+    waiting = submit(client)
+    active = submit(client)
+    submit(Client(), question="Elsewhere")
+    Turn.objects.filter(pk=waiting["id"]).update(stage="Resuming saved search")
+    Turn.objects.filter(pk=active["id"]).update(started=timezone.now())
+    for group, item in (("queued", waiting), ("active", active)):
+        page = client.get("/api/runs", {"status": group}).json()
+        assert page["counts"]["queued"] == page["counts"]["active"] == 1
+        assert page["counts"]["running"] == page["counts"]["all"] == 2
+        (row,) = page["runs"]
+        assert row["id"] == item["id"] and row["queued"] == (group == "queued")
+        assert "started" not in row
+    assert len(client.get("/api/runs?status=running").json()["runs"]) == 2

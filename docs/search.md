@@ -6,7 +6,8 @@ Solvio uses Europe PMC for PubMed abstracts by default. Choose direct NCBI PubMe
 
 Open **Research activity** from the sidebar to follow your own work in the current personal or lab workspace. It includes Fast chat and project questions. Lab owners have a separate [activity log](activity.md) for workspace administration.
 
-- **In progress** includes queued and running questions. Select one to follow the live answer or stop the run.
+- **Queued** lists questions waiting for a worker, including saved searches waiting to resume. The list shows your own submissions in this workspace. The order here does not predict dispatch order across labs.
+- **Running** lists questions a worker has claimed. Select a queued or running question to follow progress or stop the run.
 - **Review** lists saved plans with their local approval deadlines. Select a plan to inspect it and approve or cancel in the chat.
 - **Complete** returns to the answer and its evidence. **Failed or stopped** opens the original turn so you can check notices and any partial output before retrying.
 

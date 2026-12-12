@@ -18,7 +18,7 @@ from .budget import admit, settle
 from .catalog import routes
 from .labs import permits
 from .meter import collect_calls
-from .models import Conversation, Turn
+from .models import Conversation, QueueDispatch, Turn
 from .outbound import AccessChanged, run_access
 from .search_policy import SearchAccess, permitted_search, search_access, signature
 
@@ -47,12 +47,69 @@ def job_scope(turn):
         yield
 
 
+# Keep the ranking in sync with deploy/postgres/queue.sql. Only the active
+# queue participates. New arrivals wait from creation, backlogs from their
+# last dispatch, so a single worker also rotates between workspaces.
+CANDIDATE = """
+WITH live AS (
+    SELECT t.id, t.created, t.started,
+           COALESCE('lab:' || c.lab_id, 'user:' || c.owner_id) AS workspace
+    FROM solvio_turn t JOIN solvio_conversation c ON c.id=t.thread_id
+    WHERE t.status='running'
+), ranked AS (
+    SELECT live.*, count(started) OVER (PARTITION BY workspace) AS active
+    FROM live
+)
+SELECT q.id, q.workspace
+FROM ranked q
+LEFT JOIN solvio_queuedispatch d ON d.workspace=q.workspace
+JOIN solvio_turn t ON t.id=q.id
+WHERE q.started IS NULL AND t.status='running' AND t.started IS NULL
+  AND (%s=0 OR q.active<%s)
+ORDER BY q.active,
+         CASE WHEN d.served>q.created THEN d.served ELSE q.created END,
+         q.created, q.id
+LIMIT 1
+"""
+PRUNE_DISPATCH = """
+DELETE FROM solvio_queuedispatch WHERE workspace NOT IN (
+    SELECT COALESCE('lab:' || c.lab_id, 'user:' || c.owner_id)
+    FROM solvio_turn t JOIN solvio_conversation c ON c.id=t.thread_id
+    WHERE t.status='running' AND t.started IS NULL
+)
+"""
+
+
+def claim_standard(limit):
+    waiting = Turn.objects.filter(status="running", started=None)
+    # Avoid an IMMEDIATE SQLite write transaction on every idle poll.
+    if not waiting.exists():
+        return None
+    with transaction.atomic(), connection.cursor() as cursor:
+        query = CANDIDATE
+        if connection.vendor == "postgresql":
+            # Serialize only the allocation, never the research itself.
+            cursor.execute("SELECT pg_advisory_xact_lock(1936682092, 1)")
+            query += " FOR UPDATE OF t SKIP LOCKED"
+        cursor.execute(query, [limit, limit])
+        if not (row := cursor.fetchone()):
+            return None
+        candidate, workspace = row
+        started = timezone.now()
+        if not waiting.filter(pk=candidate).update(started=started):
+            return None
+        QueueDispatch.objects.update_or_create(workspace=workspace, defaults={"served": started})
+        return Turn.objects.get(pk=candidate)
+
+
 @sync_to_async
 def claim():
     close_old_connections()
     if leased_queue():
         with transaction.atomic(), connection.cursor() as cursor:
-            cursor.execute("SELECT job, secret FROM public.solvio_claim()")
+            cursor.execute(
+                "SELECT job, secret FROM public.solvio_claim(%s)", [settings.WORKSPACE_CONCURRENCY]
+            )
             if not (row := cursor.fetchone()):
                 return None
             job, secret = row
@@ -61,11 +118,7 @@ def claim():
             if turn is not None:
                 turn._lease = secret
             return turn
-    waiting = Turn.objects.filter(status="running", started=None)
-    candidate = waiting.values_list("pk", flat=True).first()
-    if not candidate or not waiting.filter(pk=candidate).update(started=timezone.now()):
-        return None
-    return Turn.objects.filter(pk=candidate, status="running").first()
+    return claim_standard(settings.WORKSPACE_CONCURRENCY)
 
 
 @sync_to_async
@@ -101,6 +154,8 @@ def expire():
         Turn.objects.filter(retrieval__isnull=False).exclude(status="running").update(
             retrieval=None
         )
+        with connection.cursor() as cursor:
+            cursor.execute(PRUNE_DISPATCH)
 
 
 class SearchChanged(Exception):

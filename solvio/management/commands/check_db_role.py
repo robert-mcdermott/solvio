@@ -84,6 +84,9 @@ class Command(BaseCommand):
                 SELECT has_any_column_privilege('public.solvio_job_lease','SELECT,UPDATE,INSERT'),
                        has_table_privilege('public.solvio_job_lease','DELETE,TRUNCATE'),
                        has_function_privilege('public.solvio_claim()','EXECUTE'),
+                       has_function_privilege(to_regprocedure('public.solvio_claim(integer)'),'EXECUTE'),
+                       has_any_column_privilege('public.solvio_queuedispatch','SELECT,UPDATE,INSERT')
+                         OR has_table_privilege('public.solvio_queuedispatch','DELETE,TRUNCATE'),
                        has_function_privilege('public.solvio_expire_jobs()','EXECUTE'),
                        has_column_privilege('solvio_worker','solvio_turn','retrieval','UPDATE'),
                        has_column_privilege('solvio_turn','retrieval','UPDATE'),
@@ -92,7 +95,9 @@ class Command(BaseCommand):
             if cursor.fetchone() != (
                 False,
                 False,
+                False,
                 service == "worker",
+                False,
                 service == "worker",
                 True,
                 service == "worker",

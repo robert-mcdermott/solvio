@@ -133,6 +133,13 @@ def guard_held_account(sender, instance, using, **kwargs):
         raise models.ProtectedError("Account has lab chats on hold.", [instance])
 
 
+class QueueDispatch(models.Model):
+    """Last claim per backlogged workspace. Contains no chat or run references."""
+
+    workspace = models.CharField(max_length=48, primary_key=True)
+    served = models.DateTimeField()
+
+
 class Turn(models.Model):
     NOTIFIABLE = ("awaiting", "complete", "failed")
     UNREAD = models.Q(status__in=NOTIFIABLE, unread_since__isnull=False)
@@ -169,6 +176,11 @@ class Turn(models.Model):
     class Meta:
         ordering = ["created"]
         indexes = [
+            models.Index(
+                fields=["started", "created", "thread"],
+                condition=models.Q(status="running"),
+                name="running_queue",
+            ),
             models.Index(
                 fields=["thread", "-unread_since"],
                 condition=models.Q(unread_since__isnull=False),

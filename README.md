@@ -18,6 +18,8 @@ uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-
 
 Open [Solvio](http://127.0.0.1:8430). SQLite, a development secret and session data live in the ignored `.solvio/` directory. The web process starts an async worker by default. To develop the UI with hot reload, keep the backend running and run `npm run dev --prefix frontend` in another terminal.
 
+Workers [share capacity across workspaces](docs/architecture.md#workspace-scheduling). Set `SOLVIO_WORKSPACE_CONCURRENCY` on every worker to cap active jobs per lab or personal account. The default is uncapped.
+
 ### Try an evidence review
 
 1. Choose a prompt or ask “What does postoperative ctDNA predict about colorectal cancer recurrence?” Review the text before sending. Shift + Enter adds a line.

@@ -18,7 +18,8 @@ import './runs.css'
 
 const groups = {
   all: 'All',
-  running: 'In progress',
+  queued: 'Queued',
+  active: 'Running',
   awaiting: 'Review',
   complete: 'Complete',
   ended: 'Failed or stopped',
@@ -38,6 +39,7 @@ type Run = {
   thread_id: string
   created: string
   status: Exclude<keyof typeof states, 'queued'>
+  queued: boolean
   stage: string
   model: string
   mode: Mode | 'collection'
@@ -56,7 +58,7 @@ const date = new Intl.DateTimeFormat(undefined, {
 })
 
 function RunRow({ run, project, open }: { run: Run; project?: string; open: () => void }) {
-  const status = run.status === 'running' && run.stage === 'Queued' ? 'queued' : run.status
+  const status = run.queued ? 'queued' : run.status
   const [Icon, label] = states[status]
   const preview = run.preview.replace(/\s+/g, ' ').trim()
   const chat = preview.startsWith(run.title.replace(/…$/, '')) ? '' : run.title
@@ -64,9 +66,15 @@ function RunRow({ run, project, open }: { run: Run; project?: string; open: () =
   const detail =
     status === 'awaiting' && run.expires
       ? 'Review by ' + date.format(new Date(run.expires))
-      : status === 'running'
-        ? run.stage
-        : ''
+      : status === 'queued'
+        ? run.stage === 'Queued'
+          ? 'Waiting for a worker'
+          : 'Waiting to resume a saved search'
+        : status === 'running'
+          ? run.stage === 'Queued'
+            ? 'Starting'
+            : run.stage
+          : ''
   return (
     <button className={'run-row ' + status} onClick={open}>
       <span className="run-state">
@@ -122,7 +130,7 @@ export function RunCenter({
         if (signal.aborted) return
         setPage(next)
         setError('')
-        if (next.counts.running || next.counts.awaiting) delay = 5000
+        if (next.counts.queued || next.counts.active || next.counts.awaiting) delay = 5000
       } catch (e) {
         if (signal.aborted) return
         setPage(undefined)

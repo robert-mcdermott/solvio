@@ -286,6 +286,11 @@ def upgrade():
     connect("solvio_migrator")
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/notifications.sql").read_text())
+    login("solvio_web")
+    rejected_login("web")
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        cursor.execute(Path("deploy/postgres/queue.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -658,3 +663,32 @@ def main():
             "Expired read-only searches received one fresh lease without granting access to the prior worker"
         )
     print("Search review released the lease, enforced private approval and honored revocation")
+
+    # Two lab members compete for one slot while an independent personal
+    # workspace stays runnable. The worker sees only its leased turn.
+    settings(action="member", username="editor", role="editor")
+    first = request(owner, "chat", mode="chat", question="First lab job")
+    second = request(editor, "chat", mode="chat", question="Second lab job")
+    personal = request(outsider, "chat", mode="chat", question="Personal job")
+    with connection.cursor() as cur:
+        denied(lambda: cur.execute("SELECT * FROM solvio_queuedispatch"))
+    connect("solvio_worker")
+    with connection.cursor() as cur:
+        denied(lambda: cur.execute("SELECT * FROM solvio_queuedispatch"))
+        denied(lambda: cur.execute("SELECT * FROM public.solvio_claim()"))
+    with patch.object(config, "WORKSPACE_CONCURRENCY", 1):
+        claim = async_to_sync(worker.claim)
+        a, b = claim(), claim()
+        assert str(a.pk) == first["id"] and str(b.pk) == personal["id"]
+        assert claim() is None
+        assert async_to_sync(worker.update_job)(a, status="complete")
+        c = claim()
+        assert str(c.pk) == second["id"]
+        assert async_to_sync(worker.update_job)(c, status="complete")
+        assert async_to_sync(worker.update_job)(b, status="complete")
+    async_to_sync(worker.expire)()
+    connect("solvio_migrator")
+    with connection.cursor() as cur:
+        cur.execute("SELECT count(*) FROM solvio_queuedispatch")
+        assert cur.fetchone()[0] == 0
+    print("Workspace limits and queue isolation passed with restricted worker leases")

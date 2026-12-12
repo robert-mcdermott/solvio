@@ -13,10 +13,12 @@ from .models import Turn
 
 PAGE_SIZE = 20
 GROUPS = {
-    "running": ("running",),
-    "awaiting": ("awaiting",),
-    "complete": ("complete",),
-    "ended": ("failed", "stopped"),
+    "running": Q(status="running"),  # Combined filter retained for API clients.
+    "queued": Q(status="running", started=None),
+    "active": Q(status="running", started__isnull=False),
+    "awaiting": Q(status="awaiting"),
+    "complete": Q(status="complete"),
+    "ended": Q(status__in=("failed", "stopped")),
 }
 
 
@@ -76,15 +78,12 @@ def history(request):
         if not boundary:
             return error("This page changed. Return to the newest activity.", 409)
 
-    totals = dict(
-        runs.order_by().values("status").annotate(total=Count("pk")).values_list("status", "total")
+    counts = runs.aggregate(
+        all=Count("pk"),
+        **{label: Count("pk", filter=condition) for label, condition in GROUPS.items()},
     )
-    counts = {
-        label: sum(totals.get(status, 0) for status in states) for label, states in GROUPS.items()
-    }
-    counts["all"] = sum(totals.values())
     if group != "all":
-        runs = runs.filter(status__in=GROUPS[group])
+        runs = runs.filter(GROUPS[group])
     if boundary:
         when, key = boundary
         runs = runs.filter(Q(created__lt=when) | Q(created=when, pk__lt=key))
@@ -100,6 +99,7 @@ def history(request):
             "stage",
             "mode",
             "model",
+            queued=GROUPS["queued"],
             title=F("thread__title"),
             project=F("thread__project_id"),
             preview=Substr("question", 1, 121),

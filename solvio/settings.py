@@ -123,3 +123,7 @@ INLINE_WORKER = os.getenv("SOLVIO_INLINE_WORKER", "0" if PRODUCTION else "1") ==
 CONCURRENCY = int(os.getenv("SOLVIO_CONCURRENCY", "3"))
 if not 1 <= CONCURRENCY <= 32:
     raise ImproperlyConfigured("SOLVIO_CONCURRENCY must be between 1 and 32.")
+
+WORKSPACE_CONCURRENCY = int(os.getenv("SOLVIO_WORKSPACE_CONCURRENCY", "0"))
+if not 0 <= WORKSPACE_CONCURRENCY <= 1000000:
+    raise ImproperlyConfigured("SOLVIO_WORKSPACE_CONCURRENCY must be between 0 and 1000000.")
