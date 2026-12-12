@@ -35,6 +35,18 @@ Omitting `SOLVIO_SEARCH_SERVICES` enables all supported services. An empty value
 
 These controls apply to Solvio's retrieval requests across the deployment. Model traffic, sign-in providers and links opened by users are separate. ChEMBL and Europe PMC share an EMBL-EBI hostname. Use a network policy as well if your organization needs a hard boundary. Only use public, non-sensitive research questions. Generated search terms can reveal information from a question.
 
+## Lab limits
+
+A lab owner can set lab-wide permissions in **Workspaces → Limits**. This affects every member, including the owner. Personal workspaces remain independent. The server settings above always apply.
+
+- **Follow server settings** includes sources added later. This is the default for new and existing labs.
+- **Only selected sources** pins each approved source to its current service. A server change from Europe PMC to NCBI removes PubMed access until the owner approves the new route. Full-text excerpts require a separate PubMed Central approval. Without PubMed, researchers can select other approved sources manually. Clear all sources to disable public search while retaining Fast chat and project context.
+- Changing the source policy stops the lab’s queued and running public searches. Fast chat and project collection jobs continue. Workers check permissions at each outbound research request, including secondary fetches. An already dispatched request cannot be recalled. Previously saved evidence remains readable under the existing chat and project access rules.
+- **Daily lab limit** counts accepted questions in all modes and related terms requests across all members. A single question counts once even when it entails several model or database calls. Failed, stopped and deleted requests still count. Rejected submissions do not count. The count starts at deployment of migration 0009 and resets at midnight UTC. Reopen the panel for the latest count.
+- Leave the limit blank for unlimited use. Zero blocks new questions and related terms requests. A limit change alone preserves running requests and the day's count. The limit measures requests, so it cannot guarantee a maximum token count or dollar spend.
+
+The owner’s **Activity** tab records policy changes and queued modes, requested source names, model routes and reasoning levels. It excludes questions, generated search terms, excerpts and answers. The individual researcher's search history shows actual retrieval attempts. Policy changes require a current lab revision and server catalog.
+
 ## Interpret a search
 
 - The direct route uses [ESearch and EFetch](https://www.ncbi.nlm.nih.gov/books/NBK25501/) with the [PubMed abstract filter](https://pubmed.ncbi.nlm.nih.gov/help/), relevance sorting and up to six PMIDs. One XML response supplies the abstracts. Solvio verifies returned PMIDs against the requested set and restores their search order.

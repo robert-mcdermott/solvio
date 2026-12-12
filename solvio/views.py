@@ -34,13 +34,13 @@ from .access import (
 )
 from .catalog import routes
 from .db_scope import bind_workspace
-from .labs import describe, permits, public_routes, record
+from .labs import describe, permits, public_routes, record, reserve_request
 from .models import Bookmark, Conversation, Turn
 from .oidc import providers
 from .search_policy import permitted_search, public_tools, signature
 
 
-def identity(user):
+def identity(user, lab=None):
     return {
         "name": user.username if user.is_authenticated and not is_guest(user) else "",
         "guest": is_guest(user),
@@ -53,8 +53,8 @@ def identity(user):
         "cloud": routes()["default"].cloud,
         "cloudOnly": settings.CLOUD_ONLY,
         "models": [r.public() for r in routes().values()],
-        "tools": public_tools(),
-        "searchPolicy": signature(),
+        "tools": public_tools(lab),
+        "searchPolicy": signature(lab),
     }
 
 
@@ -73,7 +73,7 @@ def workspace(request):
         saved = list(bookmarks(request).values_list("source", flat=True))
     return JsonResponse(
         {
-            **identity(request.user),
+            **identity(request.user, lab),
             "entraSession": "entra_binding" in request.session,
             "signInProvider": "entra"
             if "entra_binding" in request.session
@@ -250,8 +250,6 @@ def chat(request):
     if not permitted_search(data.mode, data.tools):
         return error("Search unavailable. Choose enabled sources or switch to Fast chat.")
     search = data.mode not in ("chat", "collection")
-    if search and data.search_policy is not None and data.search_policy != signature():
-        return error("Search settings changed. Refresh the workspace and try again.", 409)
     if (
         bool(data.papers) != (data.mode == "collection")
         or len(set(data.papers)) != len(data.papers)
@@ -271,6 +269,10 @@ def chat(request):
             bind_workspace(request.user.pk, lab.pk if lab else None)
             if not permits(lab, target, data.reasoning):
                 return error("This model or reasoning level is disabled for the lab.", 403)
+            if not permitted_search(data.mode, data.tools, lab):
+                return error("This search is disabled for the lab. Review available sources.", 403)
+            if search and data.search_policy is not None and data.search_policy != signature(lab):
+                return error("Search settings changed. Refresh the workspace and try again.", 409)
             project = None
             if data.project:
                 available = projects(request)
@@ -302,6 +304,9 @@ def chat(request):
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
                     )
+            if failure := reserve_request(lab):
+                return failure
+            if data.thread:
                 thread.save(update_fields=["updated"])
             else:
                 title = " ".join(data.question.split())
@@ -325,7 +330,7 @@ def chat(request):
                 route_fingerprint=target.fingerprint,
                 reasoning=data.reasoning,
                 tools=data.tools,
-                plan={"policy": signature()} if search else {},
+                plan={"policy": signature(lab)} if search else {},
             )
             record(
                 lab,
@@ -334,6 +339,8 @@ def chat(request):
                 route=target.id,
                 reasoning=data.reasoning,
                 run=str(turn.pk),
+                mode=data.mode,
+                tools=data.tools,
             )
     except IntegrityError:
         return error("A response is already in progress. Reload the chat in a moment.", 409)

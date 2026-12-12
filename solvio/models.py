@@ -9,6 +9,11 @@ class Lab(models.Model):
     name = models.CharField(max_length=80)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     policy = models.JSONField(default=dict)
+    # NULL inherits the deployment catalog. An empty mapping disables public search.
+    search_policy = models.JSONField(null=True, blank=True)
+    daily_limit = models.PositiveIntegerField(null=True, blank=True)
+    usage_day = models.DateField(null=True)
+    usage_count = models.PositiveIntegerField(default=0)
     revision = models.PositiveIntegerField(default=1)
 
 

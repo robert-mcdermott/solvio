@@ -9,9 +9,9 @@ from xml.etree.ElementTree import ParseError
 
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring
-from django.conf import settings
 
 from .ncbi import NCBI, fetch
+from .outbound import AccessChanged, services
 
 PMC = "PubMed Central"
 PUBMED = "PubMed"
@@ -76,7 +76,7 @@ def record(kind, key, url, title, excerpt, detail="", authors="", doi="", catego
 
 
 async def full_text(client, article):
-    if PMC not in settings.SEARCH_SERVICES:
+    if PMC not in services():
         return None
     pmcid = article.get("pmcid", "")
     if not re.fullmatch(r"PMC[1-9]\d{0,10}", pmcid):
@@ -116,7 +116,7 @@ async def full_text(client, article):
 
 
 async def literature(client, kind, q, limit):
-    if kind not in settings.SEARCH_SERVICES:
+    if kind not in services():
         raise ValueError("Literature service disabled")
     if kind == PMC:
         r = await client.get(
@@ -134,6 +134,8 @@ async def literature(client, kind, q, limit):
         results = await asyncio.gather(
             *(full_text(client, a) for a in rows), return_exceptions=True
         )
+        if any(isinstance(item, AccessChanged) for item in results):
+            raise AccessChanged
         if results and all(isinstance(item, Exception) for item in results):
             raise ValueError("No article could be loaded")
         return int(data["hitCount"]), [r for r in results if isinstance(r, dict)]
@@ -381,7 +383,7 @@ def query_for(kind, terms):
         return " AND ".join(terms) + " AND gse[Entry Type]"
     if kind == UNIPROT:
         return f"({terms[0]}) AND organism_id:9606 AND reviewed:true"
-    if kind == PUBMED and settings.SEARCH_SERVICES.get(PUBMED) == NCBI:
+    if kind == PUBMED and services().get(PUBMED) == NCBI:
         return "(" + " AND ".join(terms) + ") AND hasabstract"
     if kind in (PMC, PUBMED):
         return (
@@ -396,7 +398,7 @@ def query_for(kind, terms):
 
 
 async def fetch_records(client, kind, q, limit):
-    if kind not in settings.SEARCH_SERVICES:
+    if kind not in services():
         raise ValueError("Search service disabled")
     if kind in (PMC, ALEX, SEMANTIC):
         return await literature(client, kind, q, limit)

@@ -1,8 +1,9 @@
-"""Registered lab workspaces, membership management and model policy."""
+"""Registered lab workspaces, membership management and usage policy."""
 
 from hashlib import sha256
 from uuid import UUID
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import connection, transaction
 from django.db.models import Q
@@ -14,6 +15,54 @@ from .access import body, error, is_guest, limited, scope, writable
 from .catalog import routes
 from .db_scope import bind_workspace
 from .models import Lab, Membership, Project, Turn
+from .search_policy import enabled_services, public_tools, signature
+
+
+def usage(lab):
+    return lab.usage_count if lab.usage_day == timezone.now().date() else 0
+
+
+def reserve_request(lab):
+    """Caller holds the lab row lock until the request and event commit."""
+    if not lab:
+        return None
+    today = timezone.now().date()
+    used = lab.usage_count if lab.usage_day == today else 0
+    if lab.daily_limit is not None and used >= lab.daily_limit:
+        return error("The lab has reached its daily request limit. It resets at midnight UTC.", 429)
+    lab.usage_day, lab.usage_count = today, used + 1
+    lab.save(update_fields=["usage_day", "usage_count"])
+    return None
+
+
+def change_search_policy(lab, actor, data):
+    if data.get("searchVersion") != signature():
+        return error("Search services changed. Reopen lab settings to review them.", 409)
+    limit = data.get("dailyLimit")
+    if "dailyLimit" not in data or (
+        limit is not None and (type(limit) is not int or not 0 <= limit <= 1000000)
+    ):
+        return error("Use a whole number from 0 to 1,000,000 or leave the daily limit blank.")
+    names = data.get("tools")
+    if data.get("access") == "inherit" and names == []:
+        policy = None
+    elif (
+        data.get("access") == "selected"
+        and isinstance(names, list)
+        and all(isinstance(name, str) and name in settings.SEARCH_SERVICES for name in names)
+        and len(set(names)) == len(names)
+    ):
+        policy = {name: settings.SEARCH_SERVICES[name] for name in names}
+    else:
+        return error("Choose enabled sources once each or inherit the server settings.")
+    if policy != lab.search_policy:
+        # The restricted PostgreSQL profile also stops other members' private runs.
+        Turn.objects.filter(thread__lab=lab, status="running").exclude(
+            mode__in=("chat", "collection")
+        ).update(status="stopped", notice="Lab search permissions changed.")
+    lab.search_policy, lab.daily_limit = policy, limit
+    record(lab, actor, "Search and usage policy updated", sources=policy, dailyLimit=limit)
+    return None
 
 
 def describe(lab):
@@ -187,6 +236,9 @@ def manage_lab(request):
                 return error("Choose available models and reasoning levels.")
             stop_runs(lab)
             record(lab, request.user, "Model policy updated", policy=lab.policy)
+        elif action == "sources":
+            if failure := change_search_policy(lab, request.user, data):
+                return failure
         elif action == "project":
             if failure := change_project_access(lab, request.user, data):
                 return failure
@@ -213,7 +265,7 @@ def manage_lab(request):
         else:
             return error("Unknown lab action.")
         lab.revision += 1
-        lab.save(update_fields=["revision", "policy"])
+        lab.save(update_fields=["revision", "policy", "search_policy", "daily_limit"])
     info = describe(lab)
     if lab.role == "owner":
         info.update(
@@ -227,6 +279,15 @@ def manage_lab(request):
                     project_id__in=Project.objects.filter(lab=lab).values("pk")
                 ).prefetch_related("members__user")
             },
+            searchVersion=signature(),
+            searchCatalog=public_tools(),
+            searchAccess="inherit" if lab.search_policy is None else "selected",
+            sources=list(enabled_services(lab)),
+            unavailableSources=sorted(
+                (lab.search_policy or {}).keys() - enabled_services(lab).keys()
+            ),
+            dailyLimit=lab.daily_limit,
+            usedToday=usage(lab),
             catalogVersion=catalog_version(),
             catalog=[r.public() for r in routes().values()],
             policy={r["id"]: r["levels"] for r in public_routes(lab)},

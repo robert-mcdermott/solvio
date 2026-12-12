@@ -1,4 +1,4 @@
-"""Deployment-wide routing for fixed, read-only research services."""
+"""Deployment and lab routing for fixed, read-only research services."""
 
 from hashlib import sha256
 
@@ -54,11 +54,23 @@ def load_search(env):
     return routes
 
 
-def signature():
-    return sha256(repr(sorted(settings.SEARCH_SERVICES.items())).encode()).hexdigest()
+def enabled_services(lab=None):
+    available = settings.SEARCH_SERVICES
+    if lab is None or lab.search_policy is None:
+        return available
+    return {
+        name: service
+        for name, service in available.items()
+        if lab.search_policy.get(name) == service
+    }
 
 
-def public_tools():
+def signature(lab=None):
+    return sha256(repr(sorted(enabled_services(lab).items())).encode()).hexdigest()
+
+
+def public_tools(lab=None):
+    enabled = enabled_services(lab)
     return [
         {
             "name": t.name,
@@ -66,12 +78,12 @@ def public_tools():
             "description": t.description + (f" via {service}" if t.name in (PMC, PUBMED) else ""),
         }
         for t in TOOLS.values()
-        if (service := settings.SEARCH_SERVICES.get(t.name))
+        if (service := enabled.get(t.name))
     ]
 
 
-def permitted_search(mode, tools):
-    enabled = settings.SEARCH_SERVICES
+def permitted_search(mode, tools, lab=None):
+    enabled = enabled_services(lab)
     if tools:
         return mode in ("research", "deep") and set(tools) <= enabled.keys()
     if mode in ("chat", "collection"):

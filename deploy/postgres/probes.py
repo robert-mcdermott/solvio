@@ -183,6 +183,19 @@ def check_runs(reader, owner, lab, project, first, settings, people):
         models={"default": []},
         catalogVersion=owner.get("/api/lab").json()["catalogVersion"],
     )
+    search_run = request(reader, "chat", mode="papers", question="Search")
+    connect("solvio_worker")
+    job = claim()
+    assert str(job.pk) == search_run["id"]
+    connect("solvio_web")
+    version = owner.get("/api/lab").json()["searchVersion"]
+    settings(action="sources", access="selected", tools=[], dailyLimit=None, searchVersion=version)
+    assert read(session, search_run["id"], True, lab)["status"] == "stopped"
+    assert not workspace(reader)["tools"]
+    connect("solvio_worker")
+    assert not async_to_sync(worker.update_job)(job, answer="Late write")
+    connect("solvio_web")
+    print("Search policy revoked a private run and expired its lease")
     revoked = request(reader, "chat", mode="chat", question="Membership", project=project)
     settings(action="remove", username="reader")
     assert not read(session, revoked["id"], True, lab)
@@ -212,6 +225,11 @@ def upgrade():
     connect("solvio_migrator")
     with connection.cursor() as cursor:
         cursor.execute(research)
+    login("solvio_web")
+    rejected_login("web")
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        cursor.execute(Path("deploy/postgres/search.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -360,7 +378,7 @@ def main():
     denied(lambda: Membership.objects.all().update(role="editor"))
     claimed = async_to_sync(worker.claim)()
     assert claimed and str(claimed.pk) == run["id"]
-    assert async_to_sync(worker.authorized)(claimed, routes()["default"])
+    assert async_to_sync(worker.job_services)(claimed, routes()["default"], None) is not None
 
     async def simulated_run(turn, history, route):
         turn.status = "complete"

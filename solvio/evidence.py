@@ -6,9 +6,9 @@ import re
 from datetime import UTC, datetime
 
 import httpx
-from django.conf import settings
 
 from .ncbi import NCBI, pubmed
+from .outbound import before_request, services
 from .providers import generate
 from .sources import EUROPE_PMC, PMC, PUBMED, TOOLS, TRIALS, fetch_records, plain, query_for
 
@@ -104,7 +104,7 @@ def trial(row):
 
 
 async def search(client, kind, terms):
-    service = settings.SEARCH_SERVICES.get(kind)
+    service = services().get(kind)
     query = query_for(kind, terms)
     limit = TOOLS[kind].limit
     trace = {
@@ -160,7 +160,9 @@ async def search(client, kind, terms):
 
 
 async def retrieve(kind, terms):
-    async with httpx.AsyncClient(timeout=25, headers={"User-Agent": "Solvio/0.2"}) as client:
+    async with httpx.AsyncClient(
+        timeout=25, headers={"User-Agent": "Solvio/0.2"}, event_hooks={"request": [before_request]}
+    ) as client:
         trace, records = await search(client, kind, terms)
         attempts = [trace]
         if trace["count"] == 0 and len(terms) > 2 and not TOOLS[kind].single:
@@ -177,9 +179,9 @@ async def prepare(mode, question, previous, tools, route):
     if mode == "trials":
         kinds = [TRIALS]
     elif mode in ("research", "deep"):
-        if mode == "deep" and PMC in settings.SEARCH_SERVICES:
+        if mode == "deep" and PMC in services():
             kinds.insert(0, PMC)
-        if wants_trials and TRIALS in settings.SEARCH_SERVICES:
+        if wants_trials and TRIALS in services():
             kinds.append(TRIALS)
         if tools:
             kinds = tools

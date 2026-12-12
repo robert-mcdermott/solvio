@@ -4,6 +4,7 @@ import logging
 import re
 
 from .evidence import PUBMED, TRIALS, collect, prepare
+from .outbound import AccessChanged
 from .providers import ProviderError, generate
 from .review import assess
 
@@ -127,6 +128,9 @@ async def run(turn, history, route):
                 turn.status = "complete"
                 warning = check_markers(turn.answer, len(turn.sources))
                 turn.notice = " ".join(filter(None, [turn.notice, warning]))
+    except AccessChanged:
+        turn.status = "stopped"
+        turn.notice = "Workspace access or policy changed."
     except (TimeoutError, ProviderError) as exc:
         turn.status = "failed"
         turn.notice = str(exc) or "The request timed out. Try a more specific question."

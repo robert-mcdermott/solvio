@@ -16,7 +16,8 @@ from .agent import run
 from .catalog import routes
 from .labs import permits
 from .models import Conversation, Turn
-from .search_policy import permitted_search, signature
+from .outbound import run_access
+from .search_policy import enabled_services, permitted_search, signature
 
 log = logging.getLogger(__name__)
 
@@ -76,29 +77,37 @@ def expire():
     )
 
 
+class SearchChanged(Exception):
+    pass
+
+
 @sync_to_async
-def authorized(turn, route):
+def job_services(turn, route, expected):
+    """None denies the job. An empty catalog still permits private chat."""
     with job_scope(turn):
-        return permitted(turn, route)
-
-
-def permitted(turn, route):
-    thread = (
-        Conversation.objects.select_related("lab", "owner")
-        .only("id", "owner__is_active", "lab__owner_id", "lab__policy")
-        .filter(pk=turn.thread_id)
-        .order_by("pk")
-        .first()
-    )
-    if not thread or not thread.owner.is_active:
-        return False
-    if thread.lab_id:
-        return (
-            bool(role_for(thread.lab, thread.owner_id))
-            and permits(thread.lab, route, turn.reasoning)
-            and visible_threads(thread.owner, thread.lab).filter(pk=thread.pk).exists()
+        thread = (
+            Conversation.objects.select_related("lab", "owner")
+            .only("id", "owner__is_active", "lab__owner_id", "lab__policy", "lab__search_policy")
+            .filter(pk=turn.thread_id)
+            .order_by("pk")
+            .first()
         )
-    return True
+        if not thread or not thread.owner.is_active:
+            return None
+        lab = thread.lab
+        if lab and not (
+            role_for(lab, thread.owner_id)
+            and permits(lab, route, turn.reasoning)
+            and visible_threads(thread.owner, lab).filter(pk=thread.pk).exists()
+        ):
+            return None
+        if expected is not None and signature(lab) != expected:
+            raise SearchChanged
+        if not permitted_search(turn.mode, turn.tools, lab):
+            return None
+        if not Turn.objects.filter(pk=turn.pk, status="running").exists():
+            return None
+        return {} if turn.mode in ("chat", "collection") else enabled_services(lab)
 
 
 @sync_to_async
@@ -133,13 +142,6 @@ def previous_turns(turn):
 
 
 async def execute(turn):
-    if not permitted_search(turn.mode, turn.tools) or (
-        "policy" in turn.plan and turn.plan["policy"] != signature()
-    ):
-        await update_job(
-            turn, status="failed", notice="Search settings changed. Refresh and submit again."
-        )
-        return
     route = routes().get(turn.route)
     if (
         not route
@@ -151,9 +153,29 @@ async def execute(turn):
             turn, status="failed", notice="The configured model changed. Please submit again."
         )
         return
-    if not await authorized(turn, route) or not await active_jobs({turn.pk: turn}):
+    expected = turn.plan.get("policy")
+    try:
+        services = await job_services(turn, route, expected)
+    except SearchChanged:
+        await update_job(
+            turn, status="failed", notice="Search settings changed. Refresh and submit again."
+        )
+        return
+    if services is None:
         await update_job(turn, status="stopped", notice="Workspace access changed.")
         return
+
+    async def recheck():
+        try:
+            return await job_services(turn, route, expected) == services
+        except SearchChanged:
+            return False
+
+    with run_access(services, recheck):
+        await stream_job(turn, route)
+
+
+async def stream_job(turn, route):
     # A one-turn selection is a boundary. Skipping across it could make a reference
     # to "study 2" silently resolve to an older, unrelated public search.
     history = []

@@ -10,6 +10,8 @@ from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring
 from django.conf import settings
 
+from .outbound import services
+
 NCBI = "NCBI"
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 _next_request = 0.0
@@ -25,7 +27,7 @@ async def pace():
 
 
 async def fetch(client, db, action, **params):
-    if NCBI not in settings.SEARCH_SERVICES.values():
+    if NCBI not in services().values():
         raise ValueError("NCBI disabled")
     xml = action == "efetch"
     params.update(db=db, tool="solvio", retmode="xml" if xml else "json")

@@ -1,15 +1,22 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from threading import Barrier
 from uuid import uuid4
 
+import httpx
 import pytest
 from asgiref.sync import async_to_sync
 from django.contrib.auth.models import User
+from django.db import connection, connections
 from django.test import Client
+from django.utils import timezone
 
-from solvio import worker
+from solvio import evidence, terms, worker
 from solvio.catalog import make_route
 from solvio.models import Bookmark, Lab, Membership, Turn
 from solvio.runtime import snapshot
+from solvio.search_policy import load_search, signature
 
 pytestmark = pytest.mark.django_db(transaction=True)
 JSON = "application/json"
@@ -355,3 +362,151 @@ def test_worker_rechecks_project_grants(team, monkeypatch):
     monkeypatch.setattr(worker, "run", fail)
     async_to_sync(worker.execute)(claimed)
     assert Turn.objects.get().status == "stopped"
+
+
+def limits(owner, tools, limit=None, **options):
+    return update(
+        owner,
+        action="sources",
+        tools=tools,
+        dailyLimit=limit,
+        access=options.get("access", "selected"),
+        searchVersion=options.get("version", signature()),
+    )
+
+
+def test_search_permissions_are_scoped_and_owner_only(team, settings):
+    owner, editor, reader, _ = team
+    old = workspace(editor)["searchPolicy"]
+    assert "searchCatalog" not in reader.get("/api/lab").json()
+    assert limits(editor, []).status_code == 403
+    assert limits(reader, []).status_code == 403
+    assert limits(owner, [], version="old").status_code == 409
+    for tools in (["unknown"], ["PubMed", "PubMed"], [None], "PubMed", [{}], None):
+        assert limits(owner, tools).status_code == 400
+    for limit in (-1, True, "2", 1.5, 1000001):
+        assert limits(owner, [], limit).status_code == 400
+    assert limits(owner, [], access="invalid").status_code == 400
+    assert limits(owner, ["PubMed"], access="inherit").status_code == 400
+    assert limits(owner, ["PubMed"]).status_code == 200
+    for member in (owner, editor, reader):
+        assert [t["name"] for t in workspace(member)["tools"]] == ["PubMed"]
+        assert post(member, "chat", question="test", mode="trials").status_code == 403
+        assert post(member, "chat", question="test", tools=["PubMed Central"]).status_code == 403
+    assert post(editor, "chat", question="stale", searchPolicy=old).status_code == 409
+    assert not Turn.objects.exists()
+    settings.SEARCH_SERVICES = load_search({"SOLVIO_PUBMED_PROVIDER": "ncbi"})
+    assert workspace(editor)["tools"] == []
+    assert owner.get("/api/lab").json()["unavailableSources"] == ["PubMed"]
+    assert post(reader, "chat", question="test", mode="papers").status_code == 403
+    assert limits(owner, ["PubMed"]).status_code == 200
+    assert workspace(reader)["tools"][0]["service"] == "NCBI"
+    editor.defaults.clear()
+    assert len(workspace(editor)["tools"]) > 1
+    assert limits(owner, [], access="inherit").status_code == 200
+    assert workspace(owner)["tools"] == workspace(editor)["tools"]
+
+
+def test_search_change_stops_search_only(team):
+    owner, editor, reader, _ = team
+    job = post(editor, "chat", question="Private search", tools=["PubMed"]).json()
+    private = chat(reader).json()
+    assert limits(owner, [], 8, access="inherit").status_code == 200
+    assert Turn.objects.get(pk=job["id"]).status == "running"
+    admin = limits(owner, [], 8).json()
+    assert Turn.objects.get(pk=job["id"]).status == "stopped"
+    assert Turn.objects.get(pk=private["id"]).status == "running"
+    assert not workspace(reader)["tools"]
+    assert post(reader, "chat", question="test").status_code == 403
+    assert chat(editor).status_code == 202
+    assert admin["usedToday"] == 2
+    assert admin["events"][0]["detail"] == {"sources": {}, "dailyLimit": 8}
+    assert "Private search" not in json.dumps(admin["events"])
+    assert admin["events"][3]["detail"]["tools"] == ["PubMed"]
+
+
+def test_automatic_search_filters_and_rechecks_between_requests(team, monkeypatch, settings):
+    owner, editor, *_ = team
+    settings.SEARCH_SERVICES = load_search({"SOLVIO_PUBMED_PROVIDER": "ncbi"})
+    assert limits(owner, ["PubMed"]).status_code == 200
+    assert post(editor, "chat", question="test", mode="deep").status_code == 202
+    calls = []
+
+    async def plan(*args):
+        return ["example"], True
+
+    async def respond(self, request):
+        calls.append(request.url.path)
+        assert request.url.host == "eutils.ncbi.nlm.nih.gov"
+        # Simulate a revocation after ESearch returns IDs but before EFetch.
+        await Lab.objects.aupdate(search_policy={})
+        return httpx.Response(200, json={"esearchresult": {"count": "1", "idlist": ["21"]}})
+
+    monkeypatch.setattr(evidence, "plan", plan)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+    async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+    assert calls == ["/entrez/eutils/esearch.fcgi"]
+    result = Turn.objects.get()
+    assert result.plan["sources"] == ["PubMed"] and result.status == "stopped"
+
+
+def test_lab_quota_counts_terms_and_runs_once(team, monkeypatch):
+    owner, editor, reader, _ = team
+    assert limits(owner, [], 2).status_code == 200
+    pid = post(owner, "projects", title="test").json()["id"]
+
+    def related():
+        return post(
+            reader,
+            f"projects/{pid}/terms",
+            query="private term",
+            model="ergo:cloud",
+            route="default",
+            provider="ollama",
+            reasoning="default",
+        )
+
+    calls = []
+
+    async def generate(*args, **kwargs):
+        calls.append(True)
+        yield '{"terms":["sample"]}'
+
+    monkeypatch.setattr(terms, "generate", generate)
+    run = chat(editor).json()
+    assert chat(editor, thread=run["thread"]).status_code == 409
+    assert related().status_code == 200
+    assert chat(owner).status_code == 429
+    assert related().status_code == 429
+    assert len(calls) == 1
+    assert not workspace(owner)["threads"]
+    info = owner.get("/api/lab").json()
+    assert info["usedToday"] == 2 and "private term" not in json.dumps(info["events"])
+    assert editor.delete("/api/conversations/" + run["thread"]).status_code == 200
+    assert chat(editor).status_code == 429
+    Lab.objects.update(usage_day=timezone.now().date() - timedelta(days=1))
+    assert owner.get("/api/lab").json()["usedToday"] == 0
+    assert chat(editor).status_code == 202
+    assert limits(owner, [], 0).json()["usedToday"] == 1
+    assert chat(editor).status_code == 429
+    editor.defaults.clear()
+    assert chat(editor).status_code == 202
+
+
+def test_concurrent_lab_budget(team):
+    if connection.vendor == "sqlite" and "memory" in connection.settings_dict["NAME"]:
+        pytest.skip("Shared in-memory SQLite does not wait on concurrent table locks")
+    owner, editor, reader, _ = team
+    assert limits(owner, [], 1).status_code == 200
+    barrier = Barrier(2)
+
+    def send(client):
+        try:
+            barrier.wait(timeout=5)
+            return chat(client).status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(send, [editor, reader])) == [202, 429]
+    assert Lab.objects.get().usage_count == Turn.objects.count() == 1

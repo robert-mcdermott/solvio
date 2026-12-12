@@ -6,6 +6,7 @@ import re
 from contextlib import aclosing
 
 from asgiref.sync import sync_to_async
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .access import body, error, limited, projects, scope, workspace_transaction
 from .catalog import routes
-from .labs import permits, record
+from .labs import permits, record, reserve_request
 from .providers import ProviderError, generate
 
 PROMPT = """Suggest up to five biomedical library search terms for the supplied query.
@@ -50,14 +51,17 @@ def parse_terms(text, query):
 
 
 @sync_to_async
+@transaction.atomic
 @workspace_transaction
 def authorize(request, pk, route, level):
+    lab = scope(request, lock=True)
     get_object_or_404(projects(request).only("id"), pk=pk)
     if limited(request, "library-terms", 10):
         return error("Wait a minute before requesting more terms.", 429)
-    lab = scope(request)
     if not permits(lab, route, level):
         return error("Model disabled for this lab.", 403)
+    if failure := reserve_request(lab):
+        return failure
     record(lab, request.user, "Related terms requested", route=route.id, reasoning=level)
     return None
 

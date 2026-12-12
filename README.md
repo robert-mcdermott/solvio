@@ -52,13 +52,15 @@ Under **Members**, the lab owner can add a registered researcher by exact userna
 | Inspect and export shared project materials | Yes | Yes | Yes |
 | Ask questions with approved models in private lab chats | Yes | Yes | Yes |
 | Create projects, edit instructions and notes, add or remove library records | | Yes | Yes |
-| Delete projects, manage members and models, view lab activity | | | Yes |
+| Delete projects, manage members, models and limits, view lab activity | | | Yes |
 
 **Project access.** Existing lab projects remain visible to everyone in the lab. Owners can select **Start with owner access only** when creating a project. Under **Workspaces → Projects**, select a project, choose **Owner and selected members**, check the names and save. An empty selection limits access to the owner. Each member retains their lab role. Editors create lab-wide projects.
 
 **Sharing.** Everyone with project access can read its library, notes and instructions. A chat or bookmark stays private to its author in that workspace. Saving an answer to shared notes or adding a bookmark to a lab library shares the copy. The owner can see activity metadata, including who started a run. Switching labs keeps histories and bookmarks separate. Existing personal data remains personal after migration.
 
-**Models.** A new lab starts with the server’s default route and default reasoning. Under **Models**, approve additional models and optional reasoning settings. Deselect every model to pause new model requests. These controls apply to this lab alone. External database searches, downloaded exports and personal workspaces need separate governance.
+**Models.** A new lab starts with the server’s default route and default reasoning. Under **Models**, approve additional models and optional reasoning settings. Deselect every model to pause new model requests. These controls apply to this lab alone. Downloaded exports and personal workspaces need separate governance.
+
+**Limits.** Owners can open **Workspaces → Limits** to restrict public search sources and set a shared daily request limit. Labs inherit server search settings and have unlimited requests by default. A blank limit allows unlimited requests and zero pauses new requests. Review [lab permissions and counting rules](docs/search.md#lab-limits) before changing access. Existing restricted PostgreSQL installations need the [search profile upgrade](docs/postgres.md#upgrade-existing-profiles-for-lab-limits).
 
 **Access changes.** Removing a member blocks new access and stops their pending lab runs. Previous exports and data already sent to providers cannot be recalled. Removing a member keeps their workspace history in the database. Re-adding that account restores access to unrestricted history. Restricted projects need a new grant. Removing project access stops affected runs and hides private chats that used that project, including moved chats. This protection persists after project deletion. Previously saved bookmarks are independent copies.
 

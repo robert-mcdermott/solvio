@@ -11,6 +11,7 @@ import httpx
 from django.conf import settings
 
 from .catalog import Route, routes
+from .outbound import before_request
 
 
 class ProviderError(Exception):
@@ -154,6 +155,7 @@ def open_bedrock(system, messages, planning, route, effort):
 
 
 async def bedrock(system, messages, planning, route, effort):
+    await before_request()
     stream = await asyncio.to_thread(open_bedrock, system, messages, planning, route, effort)
     try:
         events = iter(stream)
@@ -191,7 +193,9 @@ async def generate(
     path, headers, body = request_data(system, messages, planning, route, effort)
     try:
         async with httpx.AsyncClient(
-            timeout=httpx.Timeout(90, connect=8), trust_env=False
+            timeout=httpx.Timeout(90, connect=8),
+            trust_env=False,
+            event_hooks={"request": [before_request]},
         ) as client:
             if settings.CLOUD_ONLY:
                 await require_cloud(client, route)

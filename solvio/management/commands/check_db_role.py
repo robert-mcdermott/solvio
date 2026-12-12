@@ -92,9 +92,10 @@ class Command(BaseCommand):
                 AND (c.relname,t.tgname,p.proname) IN (
                   ('solvio_project','detach_chats','solvio_detach_project'),
                   ('solvio_lab','review_runs','solvio_review_runs'),
+                  ('solvio_lab','stop_searches','solvio_stop_searches'),
                   ('solvio_turn','finish_job','solvio_finish_job'))
             """)
-            if cursor.fetchone()[0] != 3:
+            if cursor.fetchone()[0] != 4:
                 raise CommandError("Missing or disabled research lifecycle triggers.")
             cursor.execute("""
                 SELECT has_any_column_privilege('public.solvio_oidcidentity', 'SELECT'),

@@ -1,6 +1,6 @@
 # PostgreSQL workspace policies · staging preview
 
-SQLite stays the default. Standard PostgreSQL deployments keep working with the existing application checks. The optional SQL profile has two stages after Django migrations. [Workspace policies](../deploy/postgres/workspace.sql) protect shared resources. [Research policies](../deploy/postgres/research.sql) protect conversations, runs and lab activity. Test it on an isolated staging database with synthetic data.
+SQLite stays the default. Standard PostgreSQL deployments keep working with the existing application checks. The optional SQL profile has three stages after Django migrations. [Workspace policies](../deploy/postgres/workspace.sql) protect shared resources. [Research policies](../deploy/postgres/research.sql) protect conversations, runs and lab activity. [Search policies](../deploy/postgres/search.sql) stop private research runs on lab source changes. Test it on an isolated staging database with synthetic data.
 
 ## What it covers
 
@@ -31,9 +31,13 @@ uv run --no-project --python 3.12 --with pgserver deploy/postgres/verify.py
 
 The launcher uses a disposable cluster and runs the probes with the project's uv environment. It checks the cluster directory before creating roles or migrating. The probes use synthetic data, direct service logins and simulated generation. They cover missing scope, connection reuse after commit and rollback, forbidden writes, membership removal, restricted projects, guest cleanup, reader access, an upgrade with an existing chat, two simultaneous claims, stream reads, expired leases, late writes, model policy changes and project deletion. No model or organizational identity provider is required.
 
+## Upgrade existing profiles for lab limits
+
+For a database that already has both workspace and research policies, pause submissions, drain the queue, stop the web and worker services and back up the database. As the migration owner run `uv run manage.py migrate --noinput` and apply only `deploy/postgres/search.sql` from step 3 below. Check each service role before restarting. The new trigger stops public searches across members without exposing their private content. SQLite and standard PostgreSQL deployments only need the Django migration.
+
 ## Install or upgrade a dedicated staging database
 
-For an existing installation of `workspace.sql`, skip that script and apply only `research.sql`. Use the same migration owner. Keep application code, worker and database profile on the same release.
+For an existing installation of `workspace.sql`, skip that script and apply `research.sql` then `search.sql`. Use the same migration owner. Keep application code, worker and database profile on the same release.
 
 1. Pause submissions, drain the queue, stop both services and take a restorable backup. The second script refuses to run if any turn is still running, including unclaimed jobs. Use a dedicated database with the Solvio tables in `public`. Use a dedicated, unprivileged migration owner with schema creation rights in `public`. Keep the schema writable only by trusted administrators. The installer rejects a migration owner with superuser, row security bypass, replication, role creation or database creation privileges. With the owner's `DATABASE_URL`, run `uv run manage.py migrate --noinput`.
 2. Have the database administrator provision fresh login roles named `solvio_web` and `solvio_worker`. Use managed credentials and distinct secrets. Neither role should own objects, belong to other roles, have database or schema creation rights, or have existing grants on application tables. Allow connection to this database only. Check inherited PUBLIC grants. The installer rejects privileged roles, schema creation rights and existing policies on the protected tables.
@@ -45,6 +49,9 @@ PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/worksp
 
 # First installation or upgrade from workspace.sql
 PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/research.sql
+
+# First installation or upgrade from research.sql after migration 0009
+PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/search.sql
 ```
 
 4. Set `SOLVIO_INLINE_WORKER=0` in both services. Supply each process its own `DATABASE_URL` for the same database. Keep credentials separate. Run the appropriate check as a startup condition in each service environment.

@@ -11,7 +11,7 @@ import {
   UserMinus,
 } from 'lucide-react'
 import { api } from './api'
-import type { Workspace, Lab, ResearchModel } from './api'
+import type { Workspace, Lab, ResearchModel, Tool } from './api'
 import { effortName, providerNames } from './ResearchOptions'
 import './labs.css'
 
@@ -28,6 +28,10 @@ type Event = {
     project?: string
     username?: string
     role?: string
+    sources?: Record<string, string> | null
+    dailyLimit?: number | null
+    tools?: string[]
+    mode?: string
     route?: string
     reasoning?: string
     policy?: Record<string, { levels: string[] }>
@@ -35,6 +39,13 @@ type Event = {
 }
 type Admin = Lab & {
   restrictions: Record<string, string[]>
+  searchVersion: string
+  searchCatalog: Tool[]
+  searchAccess: 'inherit' | 'selected'
+  sources: string[]
+  unavailableSources: string[]
+  dailyLimit: number | null
+  usedToday: number
   catalogVersion: string
   members: Member[]
   policy: Policy
@@ -243,8 +254,164 @@ function ProjectAccess({
   )
 }
 
+function Limits({
+  admin,
+  working,
+  save,
+}: {
+  admin: Admin
+  working: boolean
+  save: (data: unknown) => Promise<boolean>
+}) {
+  const [access, setAccess] = useState(admin.searchAccess)
+  const [names, setNames] = useState(admin.sources)
+  const [limit, setLimit] = useState(String(admin.dailyLimit ?? ''))
+  const selected = access === 'selected'
+  const dailyLimit = limit === '' ? null : Number(limit)
+  const changed =
+    access !== admin.searchAccess ||
+    (selected &&
+      (names.length !== admin.sources.length ||
+        names.some((name) => !admin.sources.includes(name)) ||
+        admin.unavailableSources.length > 0))
+  return (
+    <form
+      className="stack lab-limits"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!working)
+          save({
+            action: 'sources',
+            searchVersion: admin.searchVersion,
+            access,
+            tools: selected ? names : [],
+            dailyLimit,
+          })
+      }}
+    >
+      <section className="lab-usage">
+        <div>
+          <h3>Requests today</h3>
+          <strong>
+            {admin.usedToday.toLocaleString()}
+            {admin.dailyLimit !== null && ' / ' + admin.dailyLimit.toLocaleString()}
+          </strong>
+          <small>Resets at midnight UTC</small>
+        </div>
+        <label>
+          Daily lab limit
+          <input
+            type="number"
+            min="0"
+            max="1000000"
+            step="1"
+            placeholder="Unlimited"
+            value={limit}
+            disabled={working}
+            onChange={(e) => setLimit(e.target.value)}
+          />
+        </label>
+      </section>
+      <small>
+        Each accepted question or related terms request counts once, even if it fails or stops.
+        Leave blank for unlimited use. Zero pauses new requests.
+      </small>
+      <label>
+        Public search access
+        <select
+          value={access}
+          disabled={working}
+          onChange={(e) => setAccess(e.target.value === 'inherit' ? 'inherit' : 'selected')}
+        >
+          <option value="inherit">Follow server settings</option>
+          <option value="selected">Only selected sources</option>
+        </select>
+      </label>
+      {selected ? (
+        <>
+          <div className="row">
+            <button
+              className="link"
+              type="button"
+              disabled={working}
+              onClick={() => setNames(names.length ? [] : admin.searchCatalog.map((t) => t.name))}
+            >
+              {names.length ? 'Clear all' : 'Select all'}
+            </button>
+            <small>
+              {names.length} of {admin.searchCatalog.length} enabled
+            </small>
+          </div>
+          {admin.unavailableSources.length > 0 && (
+            <small className="notice">
+              Changed or unavailable sources will lose their previous approval when you save. Review{' '}
+              {admin.unavailableSources.join(', ')}.
+            </small>
+          )}
+          <div className="lab-source-list">
+            {admin.searchCatalog.map((t) => (
+              <label key={t.name}>
+                <input
+                  type="checkbox"
+                  disabled={working}
+                  checked={names.includes(t.name)}
+                  onChange={(e) =>
+                    setNames(
+                      e.target.checked ? [...names, t.name] : names.filter((n) => n !== t.name),
+                    )
+                  }
+                />
+                <span>
+                  {t.name}
+                  <small>{t.description}</small>
+                </span>
+              </label>
+            ))}
+          </div>
+          <small>
+            {!names.length
+              ? 'Public search is off. Fast chat and project context are still available.'
+              : !names.includes('PubMed')
+                ? 'Without PubMed, researchers must choose sources manually in research modes.'
+                : 'New sources and changes to the PubMed provider require your approval.'}
+          </small>
+        </>
+      ) : (
+        <small>
+          Members can use all {admin.searchCatalog.length} current sources and any the server
+          enables later.
+        </small>
+      )}
+      {changed && (
+        <small className="notice">
+          Saving search changes stops queued and active public searches for everyone in the lab.
+        </small>
+      )}
+      <button
+        className="primary lab-save"
+        disabled={working || (!changed && dailyLimit === admin.dailyLimit)}
+      >
+        Save limits
+      </button>
+    </form>
+  )
+}
+
 function describe(event: Event) {
   const d = event.detail
+  if (d.sources !== undefined) {
+    const scope =
+      d.sources === null
+        ? 'Server settings'
+        : Object.entries(d.sources)
+            .map(([name, service]) => (name === service ? name : name + ' via ' + service))
+            .join(', ') || 'Public search off'
+    return (
+      scope +
+      ' · ' +
+      (d.dailyLimit === null ? 'Unlimited requests' : d.dailyLimit + ' requests per day')
+    )
+  }
   if (d.visibility)
     return [
       d.project?.slice(0, 8),
@@ -256,7 +423,9 @@ function describe(event: Event) {
         .map(([key, rule]) => [key, ...rule.levels].join(' · '))
         .join(', ') || 'All models paused'
     )
-  return [d.username, d.role, d.route, d.reasoning].filter(Boolean).join(' · ')
+  return [d.username, d.role, d.route, d.reasoning, d.mode, d.tools?.join(', ')]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<void> }) {
@@ -309,7 +478,7 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
       )}
       {owner && (
         <div className="lab-tabs">
-          {['Workspaces', 'Members', 'Projects', 'Models', 'Activity'].map((t) => (
+          {['Workspaces', 'Members', 'Projects', 'Models', 'Limits', 'Activity'].map((t) => (
             <button
               key={t}
               aria-pressed={tab === t}
@@ -485,6 +654,8 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
         </>
       ) : tab === 'Projects' ? (
         <ProjectAccess {...{ ws, admin, working, save }} />
+      ) : tab === 'Limits' ? (
+        <Limits key={admin.revision} {...{ admin, working, save }} />
       ) : tab === 'Models' ? (
         <PolicyEditor key={admin.revision} {...{ admin, working, save }} />
       ) : (

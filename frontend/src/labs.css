@@ -229,3 +229,54 @@
 .lab-tabs {
   overflow-x: auto;
 }
+
+.lab-usage {
+  display: grid;
+  grid-template-columns: 1fr minmax(105px, 38%);
+  align-items: center;
+  gap: 12px;
+  padding: 15px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.lab-usage strong {
+  display: block;
+  color: var(--teal);
+  font-size: 23px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.lab-limits select {
+  width: 100%;
+}
+.lab-panel .lab-limits .lab-save {
+  position: static;
+  box-shadow: none;
+}
+.lab-limits .lab-save:disabled {
+  opacity: 0.55;
+}
+.lab-source-list {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: auto;
+  max-height: min(35dvh, 310px);
+}
+.lab-source-list label {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.lab-source-list label + label {
+  border-top: 1px solid var(--line);
+}
+.lab-source-list label:hover {
+  background: var(--soft);
+}
+@media (max-width: 550px) {
+  .lab-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
