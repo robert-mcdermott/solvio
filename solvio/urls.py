@@ -6,7 +6,7 @@ from django.contrib import admin
 from django.http import Http404, HttpResponse
 from django.urls import path
 
-from . import labs, oidc, projects, terms, views
+from . import labs, oidc, projects, retention, terms, views
 
 
 def index(request):
@@ -39,6 +39,7 @@ urlpatterns = [
     path("api/labs", labs.create_lab),
     path("api/lab", labs.manage_lab),
     path("api/lab/activity", labs.activity),
+    path("api/lab/retention", retention.cleanup),
     path("api/workspace", views.workspace),
     path("api/auth/<slug:provider>/start", oidc.start),
     path("api/auth/<slug:provider>/callback", oidc.callback),

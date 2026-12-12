@@ -110,6 +110,14 @@ class Command(BaseCommand):
             if cursor.fetchone() != (service == "web",) * 4 + (True, True, True, False):
                 raise CommandError("Unexpected lab budget privileges.")
             cursor.execute("""
+                SELECT p.prosecdef AND p.proowner=c.relowner,has_function_privilege(p.oid,'EXECUTE')
+                FROM pg_proc p CROSS JOIN pg_class c
+                WHERE c.oid='public.solvio_conversation'::regclass
+                AND p.oid=to_regprocedure('public.solvio_retention(uuid,timestamptz,text)')
+            """)
+            if cursor.fetchone() != (True, service == "web"):
+                raise CommandError("Missing lab retention function or unexpected privileges.")
+            cursor.execute("""
                 SELECT count(*) FROM pg_trigger t
                 JOIN pg_class c ON c.oid=t.tgrelid
                 JOIN pg_proc p ON p.oid=t.tgfoid

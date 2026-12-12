@@ -775,7 +775,21 @@ function App() {
       {panel && (
         <Modal title={labels[panel]} close={close}>
           {panel === 'labs' ? (
-            <Labs ws={ws} refresh={async () => setWs(await api<Workspace>('workspace'))} />
+            <Labs
+              ws={ws}
+              refresh={async () => {
+                const latest = await api<Workspace>('workspace')
+                setWs(latest)
+                if (thread && !latest.threads.some((t) => t.id === thread)) {
+                  generation.current++
+                  setThread('')
+                  setTurns([])
+                  setReading(null)
+                  setDraft(undefined)
+                  history.replaceState(null, '', location.pathname + labQuery)
+                }
+              }}
+            />
           ) : panel === 'createProject' ? (
             <CreateProject
               guest={!ws.name}

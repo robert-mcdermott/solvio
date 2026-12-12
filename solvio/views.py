@@ -151,6 +151,15 @@ def account(request, action):
 @require_http_methods(["GET", "PATCH", "DELETE"])
 @workspace_transaction
 def conversation(request, pk):
+    if request.method == "GET":
+        return conversation_detail(request, pk)
+    # Serialize moves, renames and individual deletes with a lab cleanup.
+    with transaction.atomic():
+        scope(request, lock=True)
+        return conversation_detail(request, pk)
+
+
+def conversation_detail(request, pk):
     thread = get_object_or_404(owned(request), pk=pk)
     if request.method == "DELETE":
         thread.delete()

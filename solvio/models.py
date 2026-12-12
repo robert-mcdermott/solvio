@@ -11,6 +11,7 @@ class Lab(models.Model):
     policy = models.JSONField(default=dict)
     # NULL inherits the deployment catalog. An empty mapping disables public search.
     search_policy = models.JSONField(null=True, blank=True)
+    retention_days = models.PositiveIntegerField(null=True, blank=True)
     daily_limit = models.PositiveIntegerField(null=True, blank=True)
     usage_day = models.DateField(null=True)
     usage_count = models.PositiveIntegerField(default=0)

@@ -78,6 +78,7 @@ export type Lab = {
   id: string
   name: string
   role: 'reader' | 'editor' | 'owner'
+  retentionDays: number | null
   revision: number
 }
 export type Workspace = {

@@ -50,7 +50,8 @@ Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-co
 | v0.4.6 follow-up preview | [Provider usage, per-call cost estimates and lab totals](models.md#usage-and-cost-estimates) | Simulated streams, incomplete reporting, private usage snapshots and restricted ledger access. Live billing reconciliation pending |
 | v0.4.6 follow-up preview | [Opt-in daily lab budgets](models.md#daily-model-budgets) | Concurrent reservations on SQLite and PostgreSQL, unpriced routes, missing usage, UTC reset and restricted worker access |
 | v0.4.6 follow-up preview | [Shared project access history and export checks](activity.md), owner filters and JSON export | Recheck membership and project grants, changed records and notes, metadata isolation and paging during new activity |
-| v0.4.6 follow-up | Retention and deletion policies, broader access auditing | Preview affected data and verify deletion across copies, usage totals and event history. Evaluate failed access and sign-in reporting |
+| v0.4.6 follow-up preview | [Manual lab chat retention and aggregate deletion previews](retention.md) | Revoked members, live runs, stale previews, duplicate submissions, rollback, independent copies and restricted database roles |
+| v0.4.6 follow-up | Broader data lifecycle and access auditing | Define holds, scheduled cleanup, guest and shared artifact lifetimes, ledger and audit retention, backup restoration and failed access reporting |
 | v0.5 | Durable workflows, approval checkpoints, policy-controlled tools, queues and notifications | Restart a long run and revoke access between steps |
 | v0.6 | Reviewed statistical jobs, interactive evidence charts and linked data tables | Select a point to inspect its record, reproduce values and check keyboard access |
 | v0.7 | Multi-panel figures, research reports, versioned project artifacts and reproducible run manifests | Match exported values to inputs, review print proofs, citations and permissions |

@@ -14,6 +14,7 @@ import type { Workspace, Lab, ResearchModel, Tool } from './api'
 import { effortName, providerNames } from './ResearchOptions'
 import { estimatedCost, tokenCounts, usd, type ModelUsage } from './usage'
 import { Activity } from './Activity'
+import { Retention } from './Retention'
 import './labs.css'
 
 type Policy = Record<string, string[]>
@@ -615,6 +616,10 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
               {ws.lab.role === 'reader'
                 ? 'Readers can inspect projects and ask questions.'
                 : 'You can edit shared projects.'}
+              {ws.lab.retentionDays &&
+                ' The owner can delete inactive lab chats after ' +
+                  ws.lab.retentionDays +
+                  (ws.lab.retentionDays === 1 ? ' day.' : ' days.')}
             </p>
           )}
           <div className="lab-list">
@@ -756,6 +761,26 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
         <ProjectAccess {...{ ws, admin, working, save }} />
       ) : tab === 'Limits' ? (
         <>
+          <details className="model-totals lab-retention">
+            <summary>
+              Chat retention ·{' '}
+              {admin.retentionDays
+                ? admin.retentionDays + (admin.retentionDays === 1 ? ' day' : ' days')
+                : 'Off'}
+            </summary>
+            <Retention
+              key={admin.revision}
+              lab={admin}
+              {...{ working, save, refresh }}
+              setBusy={(value) => {
+                setWorking(value)
+                if (value) {
+                  setError('')
+                  setSuccess('')
+                }
+              }}
+            />
+          </details>
           <BudgetEditor
             key={JSON.stringify([admin.budget?.dailyUsd, admin.budget?.reserveUsd])}
             {...{ admin, working, save }}

@@ -23,6 +23,11 @@ type Event = {
     dailyUsd?: string | null
     reserveUsd?: string | null
     dailyLimit?: number | null
+    retentionDays?: number | null
+    chats?: number
+    turns?: number
+    attachments?: number
+    cutoff?: string
     tools?: string[]
     mode?: string
     route?: string
@@ -33,6 +38,17 @@ type Event = {
 
 function describe(event: Event) {
   const d = event.detail
+  if (d.cutoff)
+    return [
+      d.chats + ' chats',
+      d.turns + ' turns',
+      d.attachments + ' attachments',
+      'Before ' + d.cutoff.slice(0, 10) + ' UTC',
+    ].join(' · ')
+  if (d.retentionDays !== undefined)
+    return d.retentionDays
+      ? 'Manual cleanup after ' + d.retentionDays + (d.retentionDays === 1 ? ' day' : ' days')
+      : 'Chat cleanup disabled'
   if (d.dailyUsd !== undefined)
     return d.dailyUsd && d.reserveUsd
       ? usd(d.dailyUsd) + ' per day · ' + usd(d.reserveUsd) + ' reserved per call'

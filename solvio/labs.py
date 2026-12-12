@@ -74,7 +74,13 @@ def change_search_policy(lab, actor, data):
 
 
 def describe(lab):
-    return {"id": lab.pk, "name": lab.name, "role": lab.role, "revision": lab.revision}
+    return {
+        "id": lab.pk,
+        "name": lab.name,
+        "role": lab.role,
+        "revision": lab.revision,
+        "retentionDays": lab.retention_days,
+    }
 
 
 def record(lab, user, action, **detail):
@@ -300,6 +306,14 @@ def manage_lab(request):
                 return error("Choose available models and reasoning levels.")
             stop_runs(lab)
             record(lab, request.user, "Model policy updated", policy=lab.policy)
+        elif action == "retention":
+            days = data.get("days")
+            if "days" not in data or (
+                days is not None and (type(days) is not int or not 1 <= days <= 36500)
+            ):
+                return error("Choose 1 to 36,500 whole days or leave the policy off.")
+            lab.retention_days = days
+            record(lab, request.user, "Chat retention updated", retentionDays=days)
         elif action == "budget":
             if "dailyUsd" not in data or "reserveUsd" not in data:
                 return error("Provide both budget fields.")
@@ -339,7 +353,9 @@ def manage_lab(request):
         else:
             return error("Unknown lab action.")
         lab.revision += 1
-        lab.save(update_fields=["revision", "policy", "search_policy", "daily_limit"])
+        lab.save(
+            update_fields=["revision", "policy", "search_policy", "daily_limit", "retention_days"]
+        )
     info = describe(lab)
     if lab.role == "owner":
         info.update(

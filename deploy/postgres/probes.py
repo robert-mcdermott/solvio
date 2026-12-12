@@ -1,6 +1,7 @@
 """Integration probes for the private cluster created by verify.py."""
 
 import os
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
@@ -12,6 +13,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, connection, transaction
 from django.test import Client
+from django.utils import timezone
 
 from solvio import worker
 from solvio.accounting import record_calls
@@ -245,6 +247,11 @@ def upgrade():
     connect("solvio_migrator")
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/budget.sql").read_text())
+    login("solvio_web")
+    rejected_login("web")
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        cursor.execute(Path("deploy/postgres/retention.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -458,3 +465,41 @@ def main():
     request(owner, path, "delete")
     assert not workspace(owner)["projects"]
     print("Project restriction, membership revocation and owner deletion passed")
+    # The author is no longer a member. The owner still cannot open their chat.
+    connect("solvio_migrator")
+    old = timezone.now() - timedelta(days=90)
+    Conversation.objects.filter(pk=run["thread"]).update(updated=old)
+    Turn.objects.filter(thread_id=run["thread"]).update(created=old, started=old)
+    connect("solvio_web")
+    before_cleanup = owner.get("/api/lab").json()["modelUsage"]
+    rev = settings(action="retention", days=30)["revision"]
+    assert owner.get("/api/conversations/" + run["thread"]).status_code == 404
+    cutoff = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=30)
+
+    def inspect(team, when):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT * FROM public.solvio_retention(%s,%s,NULL)", [team, when])
+
+    with transaction.atomic():
+        bind_workspace(people["editor"], lab)
+        denied(lambda: inspect(lab, cutoff))
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        denied(lambda: inspect(second_lab, cutoff))
+        denied(lambda: inspect(lab, timezone.now()))
+    preview = request(owner, "lab/retention", action="preview", revision=rev)
+    assert preview["chats"] == 1 and preview["turns"] >= 1
+    assert run["thread"] not in str(preview)
+    request(
+        owner,
+        "lab/retention",
+        action="delete",
+        revision=rev,
+        confirm="DELETE",
+        preview=preview["preview"],
+    )
+    assert owner.get("/api/lab").json()["modelUsage"] == before_cleanup
+    connect("solvio_migrator")
+    assert not Conversation.objects.filter(pk=run["thread"]).exists()
+    assert not Turn.objects.filter(pk=run["id"]).exists()
+    print("Lab retention limited the owner to aggregate previews and expired chats")
