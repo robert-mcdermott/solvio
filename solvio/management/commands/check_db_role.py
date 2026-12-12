@@ -127,9 +127,11 @@ class Command(BaseCommand):
                   ('solvio_project','detach_chats','solvio_detach_project'),
                   ('solvio_lab','review_runs','solvio_review_runs'),
                   ('solvio_lab','stop_searches','solvio_stop_searches'),
-                  ('solvio_turn','finish_job','solvio_finish_job'))
+                  ('solvio_turn','finish_job','solvio_finish_job'),
+                  ('solvio_turn','protect_held_turn','solvio_guard_chat_delete'),
+                  ('solvio_conversation','protect_held_chat','solvio_guard_chat_delete'))
             """)
-            if cursor.fetchone()[0] != 4:
+            if cursor.fetchone()[0] != 6:
                 raise CommandError("Missing or disabled research lifecycle triggers.")
             cursor.execute("""
                 SELECT has_any_column_privilege('public.solvio_oidcidentity', 'SELECT'),

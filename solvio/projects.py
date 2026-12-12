@@ -16,8 +16,9 @@ from .access import (
     scope,
     writable,
 )
+from .audit import record
 from .db_scope import bind_workspace
-from .labs import PROJECT_EXPORT, PROJECT_READ, record
+from .labs import PROJECT_EXPORT, PROJECT_READ
 from .library import document, fingerprint, zotero
 from .models import Paper, Project
 

@@ -1,6 +1,12 @@
 # Lab chat retention
 
-Cleanup is off for new and existing labs. Only the lab owner can set the minimum age for manual cleanup or confirm deletion. Saving a period does not schedule work or delete records. Members can see the current setting in **Workspaces**. Individual chat deletion remains available to the author. The setting cannot enforce a legal hold or guarantee a minimum storage lifetime.
+Daily cleanup and chat holds start off. Only the lab owner can change the policy in **Workspaces → Limits → Chat retention**. Members can check the setting under **Workspaces**. Saving a period does not delete data. The minimum age applies to bulk cleanup. Authors can still delete individual chats unless a hold is active.
+
+## Place or release a hold
+
+Choose **Place hold** to prevent deletion of lab chats, including individual deletes by the author. The hold also blocks manual cleanup and switches off the daily schedule. It works without an age policy. Existing chats stay available to their authors under the usual permissions. Personal workspaces, project libraries and notes are outside the hold. The owner can release it by typing `RELEASE`. Daily cleanup stays off until explicitly authorized again.
+
+A hold affects subsequent operations. A batch already committed cannot be restored here. This is an application control for lab chat deletion. Separate institutional controls are needed for preservation of original content, administrator access, backups and legal holds.
 
 ## Review a batch
 
@@ -13,6 +19,14 @@ The cutoff is midnight UTC on the current date minus the saved number of days. F
 
 The server signs the preview for ten minutes and binds it to the owner, lab, policy revision, UTC cutoff and batch. It locks and rechecks the batch on confirmation. If the batch changes, the policy changes, or midnight passes, request a fresh preview. Deletion and the activity event commit together.
 
+## Authorize daily cleanup
+
+1. Save an inactivity period. Choose **Set up daily cleanup** and review the preview. It can be empty. The current preview describes the first eligible batch. Future batches are selected when the job runs.
+2. Type `SCHEDULE` and choose **Enable daily cleanup**. This authorizes permanent deletion of up to 100 eligible chats per UTC day without further confirmation. A server administrator must also configure [the daily command](#deployment). The web server and inference worker never start it.
+3. Review the last scheduled run date in **Limits** and aggregate counts in **Activity**. An empty run counts for that UTC day. The event identifies the scheduler and the authorizing owner. **Turn off daily cleanup**, change the period, or place a hold to revoke authorization. Manual cleanup has its own confirmation and does not consume the daily batch.
+
+A signed preview for scheduling cannot confirm a manual deletion. Both expire after ten minutes. Authorization to run daily persists until disabled. The command skips inactive owners, labs without authorization, holds and labs already processed today. Disabling and re-enabling on the same day does not grant a second scheduled batch. Missed days do not accumulate.
+
 ## What remains
 
 | Data | Result of lab chat cleanup |
@@ -23,8 +37,22 @@ The server signs the preview for ten minutes and binds it to the owner, lab, pol
 | Lab activity, usage ledger, request counts and budget | Retained. Deleting a chat does not refund charges or reset a limit |
 | Already open tabs, downloads, provider records, database logs and backups | Outside this operation. Reload open tabs to update them. Apply separate storage policies and review restored data before reopening access |
 
-This feature does not erase accounts, shared artifacts or guest data, run unattended, or guarantee physical erasure. Keep the preview limited to public research. Before rollout, review your organization's rules for holds, preservation, backup restoration and record disposal.
+This feature does not erase accounts, shared artifacts or guest data or guarantee physical erasure. Keep the preview limited to public research. Before rollout, review your organization's rules for holds, preservation, backup restoration and record disposal.
 
 ## Deployment
 
-Run Django migrations through 0012. Deployments using the optional restricted PostgreSQL roles also need the [retention profile upgrade](postgres.md#upgrade-existing-profiles-for-retention). No new background service is required.
+Run Django migrations through 0013. Deployments using the optional restricted PostgreSQL roles also need the [chat hold profile upgrade](postgres.md#upgrade-existing-profiles-for-chat-holds). Run the management command from the release directory with the web service's database settings and credentials. Use the same configuration as the web service. Keep the inference worker and migration owner credentials out of scheduled tasks.
+
+Preview currently due labs without making changes.
+
+```sh
+uv run manage.py run_retention
+```
+
+Add `--lab <lab-uuid>` to limit the command to one lab. Output contains lab IDs and counts. No research text is printed. A dry run does not reserve the results. When enabling a server scheduler, point it at the following command once a day after UTC midnight.
+
+```sh
+uv run manage.py run_retention --apply
+```
+
+Each lab runs in its own transaction. The service locks the lab, checks authorization, selects and verifies the batch, and saves deletion, the UTC run date and the activity entry together. Overlapping invocations serialize for each lab. Database failures roll back the affected lab and cause a nonzero exit. Check Activity before retrying. Pause the scheduler before upgrades and backup restores, then check for outstanding holds and review restored policies before resuming.

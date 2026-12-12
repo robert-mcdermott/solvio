@@ -852,21 +852,29 @@ function App() {
                 <PencilLine />
                 Save changes
               </button>
-              <button className="danger" type="button" onClick={() => show('delete')}>
-                <Trash2 />
-                Delete chat
-              </button>
+              {ws.lab?.chatHold ? (
+                <small className="notice">A lab hold prevents chat deletion.</small>
+              ) : (
+                <button className="danger" type="button" onClick={() => show('delete')}>
+                  <Trash2 />
+                  Delete chat
+                </button>
+              )}
             </form>
           ) : panel === 'delete' ? (
-            <>
-              <p>
-                “{editing?.title}” and its attachments will be removed permanently. Saved sources
-                will remain.
-              </p>
-              <button className="danger" onClick={() => manage()}>
-                Delete permanently
-              </button>
-            </>
+            ws.lab?.chatHold ? (
+              <p className="notice">A lab hold prevents chat deletion.</p>
+            ) : (
+              <>
+                <p>
+                  “{editing?.title}” and its attachments will be removed permanently. Saved sources
+                  will remain.
+                </p>
+                <button className="danger" onClick={() => manage()}>
+                  Delete permanently
+                </button>
+              </>
+            )
           ) : ['prompts', 'search', 'library'].includes(panel) ? (
             <Catalog {...{ ws, panel, pick, toggle }} open={loadChat} />
           ) : (

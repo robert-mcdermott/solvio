@@ -396,3 +396,30 @@
 .lab-retention button:disabled {
   opacity: 0.55;
 }
+
+.retention-actions,
+.retention-status {
+  display: flex;
+  gap: 10px;
+}
+.retention-actions {
+  flex-wrap: wrap;
+}
+.retention-status {
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.retention-status svg {
+  flex-shrink: 0;
+  color: var(--teal);
+}
+.retention-hold {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.retention-status button,
+.retention-hold button {
+  margin-top: 10px;
+  background: white;
+}

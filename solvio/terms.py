@@ -14,9 +14,10 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .access import body, error, limited, projects, scope, workspace_transaction
 from .accounting import record_calls
+from .audit import record
 from .budget import settle
 from .catalog import routes
-from .labs import permits, record, reserve_request
+from .labs import permits, reserve_request
 from .meter import collect_calls
 from .providers import ProviderError, generate
 

@@ -32,9 +32,10 @@ from .access import (
     scope,
     workspace_transaction,
 )
+from .audit import record
 from .catalog import routes
 from .db_scope import bind_workspace
-from .labs import describe, permits, public_routes, record, reserve_request
+from .labs import describe, permits, public_routes, reserve_request
 from .models import Bookmark, Conversation, Turn
 from .oidc import providers
 from .search_policy import permitted_search, public_tools, signature
@@ -162,6 +163,8 @@ def conversation(request, pk):
 def conversation_detail(request, pk):
     thread = get_object_or_404(owned(request), pk=pk)
     if request.method == "DELETE":
+        if (lab := scope(request)) and lab.chat_hold:
+            return error("This lab has a chat hold. Deletion is paused.", 409)
         thread.delete()
         return JsonResponse({"ok": True})
     if request.method == "PATCH":

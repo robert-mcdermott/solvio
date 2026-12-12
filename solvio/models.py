@@ -2,6 +2,8 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
 
 
 class Lab(models.Model):
@@ -12,10 +14,24 @@ class Lab(models.Model):
     # NULL inherits the deployment catalog. An empty mapping disables public search.
     search_policy = models.JSONField(null=True, blank=True)
     retention_days = models.PositiveIntegerField(null=True, blank=True)
+    chat_hold = models.BooleanField(default=False)
+    retention_scheduled = models.BooleanField(default=False)
+    retention_last_run = models.DateField(null=True, blank=True)
     daily_limit = models.PositiveIntegerField(null=True, blank=True)
     usage_day = models.DateField(null=True)
     usage_count = models.PositiveIntegerField(default=0)
     revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(retention_scheduled=False)
+                | models.Q(
+                    chat_hold=False, retention_days__isnull=False, retention_days__range=(1, 36500)
+                ),
+                name="scheduled_cleanup_requires_policy",
+            )
+        ]
 
 
 class LabBudget(models.Model):
@@ -102,6 +118,19 @@ class Conversation(LabScoped):
 
     class Meta:
         ordering = ["-updated"]
+
+
+@receiver(pre_delete, sender=settings.AUTH_USER_MODEL)
+def guard_held_account(sender, instance, using, **kwargs):
+    """Account removal would also cascade to the author's lab chats."""
+    teams = (
+        Conversation.objects.using(using)
+        .filter(owner_id=instance.pk, lab_id__isnull=False)
+        .values("lab_id")
+    )
+    holds = Lab.objects.using(using).select_for_update().filter(pk__in=teams).order_by("pk")
+    if any(holds.values_list("chat_hold", flat=True)):
+        raise models.ProtectedError("Account has lab chats on hold.", [instance])
 
 
 class Turn(models.Model):

@@ -252,6 +252,11 @@ def upgrade():
     connect("solvio_migrator")
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/retention.sql").read_text())
+    login("solvio_web")
+    rejected_login("web")
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        cursor.execute(Path("deploy/postgres/holds.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -503,3 +508,32 @@ def main():
     assert not Conversation.objects.filter(pk=run["thread"]).exists()
     assert not Turn.objects.filter(pk=run["id"]).exists()
     print("Lab retention limited the owner to aggregate previews and expired chats")
+    connect("solvio_web")
+    target = request(owner, "chat", mode="chat", question="Held chat")
+    request(owner, "runs/" + target["id"] + "/stop")
+    connect("solvio_migrator")
+    Conversation.objects.filter(pk=target["thread"]).update(updated=old)
+    Turn.objects.filter(pk=target["id"]).update(created=old)
+    connect("solvio_web")
+    held = settings(action="hold", enabled=True)
+    assert held["chatHold"]
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+
+        def remove(table, pk):
+            with connection.cursor() as cursor:
+                cursor.execute(f"DELETE FROM {table} WHERE id=%s", [pk])
+
+        denied(lambda: remove("solvio_turn", target["id"]))
+        denied(lambda: remove("solvio_conversation", target["thread"]))
+    rev = settings(action="hold", enabled=False, confirm="RELEASE")["revision"]
+    preview = request(owner, "lab/retention", action="preview", revision=rev)
+    settings(
+        action="schedule", enabled=True, confirm="SCHEDULE", preview=preview["schedulePreview"]
+    )
+    call_command("run_retention", lab=lab, apply=True)
+    call_command("run_retention", lab=lab, apply=True)
+    assert owner.get("/api/conversations/" + target["thread"]).status_code == 404
+    events = owner.get("/api/lab").json()["events"]
+    assert sum(e["action"] == "Daily cleanup completed" for e in events) == 1
+    print("Lab holds blocked direct deletes and daily cleanup ran once")

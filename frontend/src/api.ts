@@ -79,6 +79,9 @@ export type Lab = {
   name: string
   role: 'reader' | 'editor' | 'owner'
   retentionDays: number | null
+  retentionScheduled: boolean
+  chatHold: boolean
+  retentionLastRun?: string | null
   revision: number
 }
 export type Workspace = {

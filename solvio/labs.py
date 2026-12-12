@@ -5,7 +5,7 @@ from uuid import UUID
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.utils import timezone
@@ -13,10 +13,12 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from .access import body, error, is_guest, limited, scope, writable
 from .accounting import today_by_model
+from .audit import record
 from .budget import BudgetDenied, admit, configure, describe_budget
 from .catalog import routes
 from .db_scope import bind_workspace
 from .models import Lab, Membership, Project, Turn
+from .retention import change_retention
 from .search_policy import enabled_services, public_tools, signature
 
 
@@ -80,27 +82,9 @@ def describe(lab):
         "role": lab.role,
         "revision": lab.revision,
         "retentionDays": lab.retention_days,
+        "chatHold": lab.chat_hold,
+        "retentionScheduled": lab.retention_scheduled,
     }
-
-
-def record(lab, user, action, **detail):
-    if not lab:
-        return
-    if connection.vendor == "postgresql":
-        # INSERT ... RETURNING would require the writer to have owner-only read access.
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "INSERT INTO solvio_labevent (lab_id,created,actor,action,detail) VALUES (%s,%s,%s,%s,%s)",
-                [
-                    lab.pk,
-                    timezone.now(),
-                    user.username,
-                    action,
-                    connection.ops.adapt_json_value(detail, None),
-                ],
-            )
-        return
-    lab.events.create(actor=user.username, action=action, detail=detail)
 
 
 PROJECT_READ = "Project data served"
@@ -306,14 +290,9 @@ def manage_lab(request):
                 return error("Choose available models and reasoning levels.")
             stop_runs(lab)
             record(lab, request.user, "Model policy updated", policy=lab.policy)
-        elif action == "retention":
-            days = data.get("days")
-            if "days" not in data or (
-                days is not None and (type(days) is not int or not 1 <= days <= 36500)
-            ):
-                return error("Choose 1 to 36,500 whole days or leave the policy off.")
-            lab.retention_days = days
-            record(lab, request.user, "Chat retention updated", retentionDays=days)
+        elif action in ("retention", "hold", "schedule"):
+            if failure := change_retention(lab, request.user, data):
+                return failure
         elif action == "budget":
             if "dailyUsd" not in data or "reserveUsd" not in data:
                 return error("Provide both budget fields.")
@@ -354,7 +333,15 @@ def manage_lab(request):
             return error("Unknown lab action.")
         lab.revision += 1
         lab.save(
-            update_fields=["revision", "policy", "search_policy", "daily_limit", "retention_days"]
+            update_fields=[
+                "revision",
+                "policy",
+                "search_policy",
+                "daily_limit",
+                "retention_days",
+                "chat_hold",
+                "retention_scheduled",
+            ]
         )
     info = describe(lab)
     if lab.role == "owner":
@@ -376,6 +363,7 @@ def manage_lab(request):
             unavailableSources=sorted(
                 (lab.search_policy or {}).keys() - enabled_services(lab).keys()
             ),
+            retentionLastRun=lab.retention_last_run,
             dailyLimit=lab.daily_limit,
             usedToday=usage(lab),
             modelUsage=today_by_model(lab),

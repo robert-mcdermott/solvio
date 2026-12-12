@@ -616,10 +616,14 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
               {ws.lab.role === 'reader'
                 ? 'Readers can inspect projects and ask questions.'
                 : 'You can edit shared projects.'}
-              {ws.lab.retentionDays &&
-                ' The owner can delete inactive lab chats after ' +
-                  ws.lab.retentionDays +
-                  (ws.lab.retentionDays === 1 ? ' day.' : ' days.')}
+              {ws.lab.chatHold
+                ? ' A lab hold prevents chat deletion.'
+                : ws.lab.retentionDays &&
+                  (ws.lab.retentionScheduled
+                    ? ' Daily cleanup is authorized for lab chats inactive for '
+                    : ' The owner can delete inactive lab chats after ') +
+                    ws.lab.retentionDays +
+                    (ws.lab.retentionDays === 1 ? ' day.' : ' days.')}
             </p>
           )}
           <div className="lab-list">
@@ -764,9 +768,13 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
           <details className="model-totals lab-retention">
             <summary>
               Chat retention ·{' '}
-              {admin.retentionDays
-                ? admin.retentionDays + (admin.retentionDays === 1 ? ' day' : ' days')
-                : 'Off'}
+              {admin.chatHold
+                ? 'On hold'
+                : admin.retentionDays
+                  ? admin.retentionDays +
+                    (admin.retentionDays === 1 ? ' day' : ' days') +
+                    (admin.retentionScheduled ? ' · Daily' : '')
+                  : 'Off'}
             </summary>
             <Retention
               key={admin.revision}

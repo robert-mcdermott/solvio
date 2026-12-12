@@ -1,16 +1,21 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from io import StringIO
 from threading import Barrier
 from unittest.mock import patch
 
 import pytest
 from django.contrib.auth.models import User
-from django.db import connection, connections
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.db import DatabaseError, connection, connections
+from django.db.models import ProtectedError
 from django.test import Client
 from django.utils import timezone
 
 from solvio.models import Bookmark, Conversation, Lab, LabUsage, Membership, Project, Turn
+from solvio.retention import daily_batch
 
 pytestmark = pytest.mark.django_db(transaction=True)
 JSON = "application/json"
@@ -184,3 +189,155 @@ def test_concurrent_retention_confirmation(team):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(attempt, [owner, client(lab.owner, lab)])) == [200, 409]
     assert lab.events.filter(action="Expired lab chats deleted").count() == 1
+
+
+def policy(browser, revision, action, enabled, **kwargs):
+    return browser.patch(
+        "/api/lab",
+        {"revision": revision, "action": action, "enabled": enabled, **kwargs},
+        content_type=JSON,
+    )
+
+
+def schedule(owner, revision=2):
+    token = cleanup(owner, revision).json()["schedulePreview"]
+    response = policy(owner, revision, "schedule", True, confirm="SCHEDULE", preview=token)
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_hold_blocks_deletion_and_release_requires_explicit_rescheduling(team):
+    lab, user, owner = team
+    author = client(user, lab)
+    turn = old_chat(lab, user)
+    personal = old_chat(None, user)
+    url = "/api/conversations/" + str(turn.thread_id)
+    configure(owner, 30)
+    assert schedule(owner)["retentionScheduled"]
+    old = cleanup(owner, 3).json()["preview"]
+    assert policy(author, 3, "hold", True).status_code == 403
+    assert policy(owner, 3, "hold", 1).status_code == 400
+    held = policy(owner, 3, "hold", True).json()
+    assert held["chatHold"] and not held["retentionScheduled"]
+    assert author.get("/api/workspace").json()["lab"]["chatHold"]
+    assert author.get(url).status_code == 200
+    assert author.delete(url).status_code == 409
+    assert cleanup(owner, 4, old).status_code == cleanup(owner, 4).status_code == 409
+    assert policy(owner, 4, "schedule", True, confirm="SCHEDULE").status_code == 409
+    assert daily_batch(lab.pk, apply=True) is None
+    with pytest.raises(ProtectedError):
+        user.delete()
+    assert Turn.objects.filter(pk=turn.pk).exists()
+    personal_client = Client()
+    personal_client.force_login(user)
+    assert (
+        personal_client.delete("/api/conversations/" + str(personal.thread_id)).status_code == 200
+    )
+    assert policy(owner, 4, "hold", False).status_code == 400
+    assert policy(author, 4, "hold", False, confirm="RELEASE").status_code == 403
+    released = policy(owner, 4, "hold", False, confirm="RELEASE").json()
+    assert not released["retentionScheduled"] and not released["chatHold"]
+    assert cleanup(owner, 5, old).status_code == 409
+    assert author.delete(url).status_code == 200
+
+
+def test_schedule_requires_own_current_preview_and_policy(team):
+    lab, user, owner = team
+    assert policy(owner, 1, "schedule", True, confirm="SCHEDULE").status_code == 409
+    configure(owner, 30)
+    old_chat(lab, user)
+    report = cleanup(owner).json()
+    token = report["schedulePreview"]
+    assert cleanup(owner, 2, token).status_code == 409
+    assert policy(owner, 2, "schedule", True, preview=token).status_code == 400
+
+    def enable(browser, preview):
+        return policy(browser, 2, "schedule", True, confirm="SCHEDULE", preview=preview).status_code
+
+    assert enable(client(user, lab), token) == 403
+    assert enable(owner, report["preview"]) == 409
+    with patch("django.core.signing.time.time", return_value=timezone.now().timestamp() + 700):
+        assert enable(owner, token) == 409
+    old_chat(lab, user)
+    assert enable(owner, token) == 409
+    assert schedule(owner)["retentionScheduled"]
+    assert not configure(owner, 1, 3).json()["retentionScheduled"]
+    assert daily_batch(lab.pk, apply=True) is None
+    assert schedule(owner, 4)["retentionScheduled"]
+    assert not policy(owner, 5, "schedule", False).json()["retentionScheduled"]
+    assert Conversation.objects.count() == 2
+
+
+def test_daily_command_scoping_idempotency_and_next_day(team):
+    lab, user, owner = team
+    configure(owner, 30)
+    assert schedule(owner)["retentionScheduled"]  # An empty preview can authorize future runs.
+    expired = old_chat(lab, user)
+    old_chat(lab, user, status="running")
+    old_chat(lab, user, days=5)
+    other = Lab.objects.create(owner=lab.owner, name="Other", retention_days=30)
+    old_chat(other, user)
+    out = StringIO()
+    call_command("run_retention", stdout=out)
+    assert "Dry run" in out.getvalue() and str(lab.pk) in out.getvalue()
+    assert str(other.pk) not in out.getvalue() and "Private" not in out.getvalue()
+    assert not Lab.objects.get(pk=lab.pk).retention_last_run
+    call_command("run_retention", "--lab", str(other.pk), "--apply", stdout=out)
+    assert Conversation.objects.count() == 4
+    call_command("run_retention", "--apply", stdout=out)
+    assert not Turn.objects.filter(pk=expired.pk).exists()
+    assert Conversation.objects.count() == 3
+    assert isinstance(lab.events.first().detail["scheduled"], bool)
+    assert owner.get("/api/lab").json()["retentionLastRun"] == timezone.now().date().isoformat()
+    assert "retentionLastRun" not in client(user, lab).get("/api/lab").json()
+    old_chat(lab, user)
+    assert daily_batch(lab.pk, apply=True) is None
+    assert lab.events.filter(action="Daily cleanup completed").count() == 1
+    with patch("solvio.retention.timezone.now", return_value=timezone.now() + timedelta(days=1)):
+        assert daily_batch(lab.pk, apply=True)["chats"] == 1
+    assert Conversation.objects.count() == 3
+
+
+def test_failed_daily_run_is_retryable_and_inactive_owners_are_skipped(team):
+    lab, user, owner = team
+    old_chat(lab, user)
+    configure(owner, 30)
+    schedule(owner)
+    User.objects.filter(pk=lab.owner_id).update(is_active=False)
+    assert daily_batch(lab.pk, apply=True) is None
+    User.objects.filter(pk=lab.owner_id).update(is_active=True)
+    with (
+        patch("solvio.retention.record", side_effect=DatabaseError("Private error")),
+        pytest.raises(CommandError),
+    ):
+        call_command("run_retention", "--apply", stderr=StringIO(), stdout=StringIO())
+    lab.refresh_from_db()
+    assert not lab.retention_last_run and Conversation.objects.count() == 1
+    assert daily_batch(lab.pk, apply=True)["chats"] == 1
+    assert not Conversation.objects.exists()
+
+
+def test_two_schedulers_cannot_drain_multiple_batches(team):
+    if connection.vendor == "sqlite" and "memory" in connection.settings_dict["NAME"]:
+        pytest.skip("Shared in-memory SQLite does not wait on concurrent table locks")
+    lab, user, owner = team
+    configure(owner, 30)
+    Conversation.objects.bulk_create(
+        [Conversation(owner=user, lab=lab, title="Test") for _ in range(101)]
+    )
+    Conversation.objects.update(updated=timezone.now() - timedelta(days=60))
+    schedule(owner)
+    barrier = Barrier(2)
+
+    def run(pk):
+        try:
+            barrier.wait(timeout=5)
+            return daily_batch(pk, apply=True)
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(run, [lab.pk, lab.pk]))
+    assert results.count(None) == 1
+    assert Conversation.objects.count() == 1
+    assert lab.events.first().detail["more"]

@@ -23,6 +23,8 @@ type Event = {
     dailyUsd?: string | null
     reserveUsd?: string | null
     dailyLimit?: number | null
+    scheduled?: boolean
+    days?: number
     retentionDays?: number | null
     chats?: number
     turns?: number
@@ -38,11 +40,12 @@ type Event = {
 
 function describe(event: Event) {
   const d = event.detail
+  if (d.days) return 'Inactivity period · ' + d.days + (d.days === 1 ? ' day' : ' days')
   if (d.cutoff)
     return [
-      d.chats + ' chats',
-      d.turns + ' turns',
-      d.attachments + ' attachments',
+      d.chats + (d.chats === 1 ? ' chat' : ' chats'),
+      d.turns + (d.turns === 1 ? ' turn' : ' turns'),
+      d.attachments + (d.attachments === 1 ? ' attachment' : ' attachments'),
       'Before ' + d.cutoff.slice(0, 10) + ' UTC',
     ].join(' · ')
   if (d.retentionDays !== undefined)
@@ -218,8 +221,8 @@ function ActivityFeed({
             <div>
               <strong>{event.action}</strong>
               <small>
-                {event.actor} ·{' '}
-                <time dateTime={event.created}>{new Date(event.created).toLocaleString()}</time>
+                {event.detail.scheduled ? 'Scheduler · authorized by ' + event.actor : event.actor}{' '}
+                · <time dateTime={event.created}>{new Date(event.created).toLocaleString()}</time>
               </small>
               {id && (
                 <small className="event-project" title={id}>
