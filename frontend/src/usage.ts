@@ -24,18 +24,19 @@ const labels = {
   terms: 'Related terms',
 }
 
-export function estimatedCost(usd: string | null) {
-  if (usd === null) return 'Cost unavailable'
-  const amount = Number(usd)
+export function estimatedCost(usdAmount: string | null) {
+  if (usdAmount === null) return 'Cost unavailable'
+  const amount = Number(usdAmount)
   if (amount > 0 && amount < 0.000001) return 'Est. < $0.000001'
-  return (
-    'Est. ' +
-    amount.toLocaleString('en-US', {
-      style: 'currency',
-      currency: 'USD',
-      maximumFractionDigits: 6,
-    })
-  )
+  return 'Est. ' + usd(usdAmount)
+}
+
+export function usd(value: string) {
+  return Number(value).toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 6,
+  })
 }
 
 export function tokenCounts(row: Pick<CallUsage, 'input' | 'output'>) {

@@ -14,11 +14,12 @@ from django.utils import timezone
 from .access import role_for, visible_threads
 from .accounting import record_calls
 from .agent import run
+from .budget import admit, settle
 from .catalog import routes
 from .labs import permits
 from .meter import collect_calls
 from .models import Conversation, Turn
-from .outbound import run_access
+from .outbound import AccessChanged, run_access
 from .search_policy import enabled_services, permitted_search, signature
 
 log = logging.getLogger(__name__)
@@ -113,7 +114,19 @@ def job_services(turn, route, expected):
 
 
 @sync_to_async
-def update_job(turn, *, pending=None, **fields):
+def reserve_call(turn, route):
+    with job_scope(turn), transaction.atomic():
+        try:
+            lab_id = Turn.objects.values_list("thread__lab_id", flat=True).get(
+                pk=turn.pk, status="running"
+            )
+        except Turn.DoesNotExist as exc:
+            raise AccessChanged from exc
+        return admit(lab_id, route, reserve=True)
+
+
+@sync_to_async
+def update_job(turn, *, pending=None, holds=None, **fields):
     with job_scope(turn):
         active = Turn.objects.filter(pk=turn.pk, status="running")
         if not pending:
@@ -125,6 +138,7 @@ def update_job(turn, *, pending=None, **fields):
                 return 0
             lab_id = Conversation.objects.values_list("lab_id", flat=True).get(pk=turn.thread_id)
             record_calls(lab_id, routes()[turn.route], pending, turn.pk)
+            settle(lab_id, pending, holds or {})
             return active.update(**fields)
 
 
@@ -183,11 +197,16 @@ async def execute(turn):
         except SearchChanged:
             return False
 
-    with run_access(services, recheck), collect_calls(turn.usage):
-        await stream_job(turn, route)
+    holds = {}
+
+    async def reserve(stage):
+        holds[stage] = await reserve_call(turn, route)
+
+    with run_access(services, recheck, reserve), collect_calls(turn.usage):
+        await stream_job(turn, route, holds)
 
 
-async def stream_job(turn, route):
+async def stream_job(turn, route, holds):
     # A one-turn selection is a boundary. Skipping across it could make a reference
     # to "study 2" silently resolve to an older, unrelated public search.
     history = []
@@ -228,7 +247,7 @@ async def stream_job(turn, route):
                     review=snapshot.review,
                     usage=turn.usage,
                 )
-            if not await update_job(turn, pending=pending, **update):
+            if not await update_job(turn, pending=pending, holds=holds, **update):
                 return
             saved += len(pending)
             last_write, last_stage = now, snapshot.stage

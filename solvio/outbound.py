@@ -16,14 +16,15 @@ class AccessChanged(Exception):
 class RunAccess:
     services: dict[str, str]
     recheck: Callable[[], Awaitable[bool]]
+    reserve: Callable[[str], Awaitable[None]]
 
 
 _current = ContextVar[RunAccess | None]("run_access", default=None)
 
 
 @contextmanager
-def run_access(services, recheck):
-    token = _current.set(RunAccess(services, recheck))
+def run_access(services, recheck, reserve):
+    token = _current.set(RunAccess(services, recheck, reserve))
     try:
         yield
     finally:
@@ -40,3 +41,9 @@ async def before_request(request=None):
     access = _current.get()
     if access and not await access.recheck():
         raise AccessChanged
+
+
+async def before_inference(stage):
+    access = _current.get()
+    if access:
+        await access.reserve(stage)

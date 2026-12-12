@@ -303,3 +303,25 @@
   display: block;
   margin-top: 5px;
 }
+
+.lab-budget {
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+.lab-budget form {
+  margin-top: 14px;
+}
+.lab-budget .budget-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.budget-fields,
+.lab-budget .lab-usage {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+}
+.budget-fields input {
+  width: 100%;
+}

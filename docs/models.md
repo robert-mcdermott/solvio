@@ -48,7 +48,7 @@ Lab owners can open **Workspaces → Limits → Model usage today**. Each row gr
 
 By default no prices are assumed. For the default route, supply both `SOLVIO_INPUT_USD_PER_MILLION` and `SOLVIO_OUTPUT_USD_PER_MILLION`. For additional routes, set `input_usd_per_million` and `output_usd_per_million` inside each model entry as shown in [models.example.toml](../models.example.toml). Use nonnegative decimal values with up to six decimal places. Use quoted strings in TOML for small rates. An explicit zero means a zero rate. Restart both services with matching settings.
 
-Each estimate is the sum of input and output token counts multiplied by their respective rates, divided by one million. Solvio stores the resulting USD estimate at call time. Later rate edits leave earlier estimates unchanged. The flat-rate calculation ignores cache discounts, batch pricing, service tiers, subscription charges, taxes and other adjustments. Interrupted runs can lack final counts or whole calls. Compare against your provider's billing data before using estimates for budgeting. Solvio does not enforce a dollar cap.
+Each estimate is the sum of input and output token counts multiplied by their respective rates, divided by one million. Solvio stores the resulting USD estimate at call time. Later rate edits leave earlier estimates unchanged. The flat-rate calculation ignores cache discounts, batch pricing, service tiers, subscription charges, taxes and other adjustments. Interrupted runs can lack final counts or whole calls. Compare against your provider's billing data before using estimates for budgeting.
 
 | Provider | Counts used |
 | --- | --- |
@@ -58,6 +58,17 @@ Each estimate is the sum of input and output token counts multiplied by their re
 | [AWS Bedrock](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStreamMetadataEvent.html) | Solvio reads input and output counts from ConverseStream metadata following the answer. |
 
 The lab ledger retains a timestamp, lab, route, provider, model, stage, counts, optional estimate and run ID when applicable. It excludes prompts, text, credentials and reasoning content. Deleting a chat removes its private per-turn records while preserving the lab ledger. The current preview has no automatic ledger expiration. Personal chats never contribute to lab totals.
+
+## Daily model budgets
+
+The budget starts off. A lab owner can open **Workspaces → Limits → Daily model budget**, enable reservations and save a daily allowance and reserve per call. Both are positive USD amounts with up to six decimal places. The reserve must fit within the allowance. Check the list of unpriced routes before enabling this. A budgeted lab cannot use a route until the operator [configures both prices](#configure-prices). Personal workspaces are unaffected.
+
+For example, with a $10 allowance and a $0.50 reserve, two simultaneous calls hold $1. If one finishes with an estimated cost of $0.08, the lab has $9.42 available while the other call runs. A call can cost more than its reserve. **Provider charges can exceed the allowance.** Use provider billing controls for a hard spending limit.
+
+- Solvio checks the remaining balance when accepting a request. A refusal at this step leaves the request count unchanged. A queued question does not reserve funds. It can still stop later if another call uses the remaining balance.
+- Planning, synthesis, citation review and related terms each require a separate reservation. An unaffordable citation check leaves the answer available with a warning. A budget change applies to subsequent calls. It does not stop an inference already in progress.
+- Each known cost replaces its hold, rounded up to the nearest millionth of a dollar. A missing usage report or interrupted call can leave the full reserve held until midnight UTC. A late report for a prior day's hold stays in the usage ledger without drawing on the new allowance.
+- Initial activation includes today's previously recorded estimates. Changing settings, deleting chats or disabling and re-enabling the budget does not clear today's spend or holds. The counters reset at midnight UTC. Reopen the panel to refresh the balance.
 
 ## Evidence and review
 

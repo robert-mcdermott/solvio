@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from .access import body, error, is_guest, limited, scope, writable
 from .accounting import today_by_model
+from .budget import BudgetDenied, admit, configure, describe_budget
 from .catalog import routes
 from .db_scope import bind_workspace
 from .models import Lab, Membership, Project, Turn
@@ -23,7 +24,7 @@ def usage(lab):
     return lab.usage_count if lab.usage_day == timezone.now().date() else 0
 
 
-def reserve_request(lab):
+def reserve_request(lab, route, *, term_holds=None):
     """Caller holds the lab row lock until the request and event commit."""
     if not lab:
         return None
@@ -31,6 +32,12 @@ def reserve_request(lab):
     used = lab.usage_count if lab.usage_day == today else 0
     if lab.daily_limit is not None and used >= lab.daily_limit:
         return error("The lab has reached its daily request limit. It resets at midnight UTC.", 429)
+    try:
+        ticket = admit(lab.pk, route, reserve=term_holds is not None)
+        if term_holds is not None:
+            term_holds["terms"] = ticket
+    except BudgetDenied as exc:
+        return error(str(exc), 429)
     lab.usage_day, lab.usage_count = today, used + 1
     lab.save(update_fields=["usage_day", "usage_count"])
     return None
@@ -237,6 +244,16 @@ def manage_lab(request):
                 return error("Choose available models and reasoning levels.")
             stop_runs(lab)
             record(lab, request.user, "Model policy updated", policy=lab.policy)
+        elif action == "budget":
+            if "dailyUsd" not in data or "reserveUsd" not in data:
+                return error("Provide both budget fields.")
+            try:
+                detail = configure(lab, data["dailyUsd"], data["reserveUsd"])
+            except ValueError:
+                return error(
+                    "Use positive USD amounts with up to six decimal places. The reserve cannot exceed the daily allowance."
+                )
+            record(lab, request.user, "Model budget updated", **detail)
         elif action == "sources":
             if failure := change_search_policy(lab, request.user, data):
                 return failure
@@ -290,6 +307,12 @@ def manage_lab(request):
             dailyLimit=lab.daily_limit,
             usedToday=usage(lab),
             modelUsage=today_by_model(lab),
+            budget=describe_budget(lab),
+            unpricedRoutes=[
+                r.id
+                for r in routes().values()
+                if r.rates is None and allowed_levels(lab, r) is not None
+            ],
             catalogVersion=catalog_version(),
             catalog=[r.public() for r in routes().values()],
             policy={r["id"]: r["levels"] for r in public_routes(lab)},

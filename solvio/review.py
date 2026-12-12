@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 
+from .budget import BudgetDenied
 from .providers import ProviderError, generate
 
 RUBRIC = """Check each numbered claim against ONLY its accompanying source excerpt.
@@ -103,6 +104,8 @@ async def assess(turn, route):
                     raw += chunk
                     if len(raw) > 12000:
                         break
+        except BudgetDenied as exc:
+            warning = f"Citation review skipped. {exc}"
         except TimeoutError:
             warning = "The citation review timed out. Inspect the sources directly."
         except ProviderError:

@@ -304,7 +304,7 @@ def chat(request):
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
                     )
-            if failure := reserve_request(lab):
+            if failure := reserve_request(lab, target):
                 return failure
             if data.thread:
                 thread.save(update_fields=["updated"])

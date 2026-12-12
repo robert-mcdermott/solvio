@@ -12,7 +12,7 @@ from django.conf import settings
 
 from .catalog import Route, routes
 from .meter import Meter
-from .outbound import before_request
+from .outbound import before_inference, before_request
 
 
 class ProviderError(Exception):
@@ -211,6 +211,7 @@ async def generate(
     stage="answer",
 ) -> AsyncIterator[str]:
     route = route or routes()["default"]
+    await before_inference(stage)
     if route.provider == "bedrock":
         from botocore.exceptions import BotoCoreError, ClientError
 

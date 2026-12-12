@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .access import body, error, limited, projects, scope, workspace_transaction
 from .accounting import record_calls
+from .budget import settle
 from .catalog import routes
 from .labs import permits, record, reserve_request
 from .meter import collect_calls
@@ -55,14 +56,14 @@ def parse_terms(text, query):
 @sync_to_async
 @transaction.atomic
 @workspace_transaction
-def authorize(request, pk, route, level):
+def authorize(request, pk, route, level, holds):
     lab = scope(request, lock=True)
     get_object_or_404(projects(request).only("id"), pk=pk)
     if limited(request, "library-terms", 10):
         return error("Wait a minute before requesting more terms.", 429)
     if not permits(lab, route, level):
         return error("Model disabled for this lab.", 403)
-    if failure := reserve_request(lab):
+    if failure := reserve_request(lab, route, term_holds=holds):
         return failure
     record(lab, request.user, "Related terms requested", route=route.id, reasoning=level)
     return None
@@ -71,9 +72,10 @@ def authorize(request, pk, route, level):
 @sync_to_async
 @transaction.atomic
 @workspace_transaction
-def record_terms(request, route, calls):
+def record_terms(request, route, calls, holds):
     if lab := scope(request, lock=True):
         record_calls(lab.pk, route, calls)
+        settle(lab.pk, calls, holds)
 
 
 @require_POST
@@ -89,7 +91,8 @@ async def suggest_terms(request, pk):
         or not route.accepts(data.reasoning)
     ):
         return error("Model settings changed. Reload before sending the search.", 409)
-    if denied := await authorize(request, pk, route, data.reasoning):
+    holds = {}
+    if denied := await authorize(request, pk, route, data.reasoning, holds):
         return denied
     messages = [{"role": "user", "content": json.dumps({"query": data.query}, ensure_ascii=False)}]
     raw = ""
@@ -118,7 +121,7 @@ async def suggest_terms(request, pk):
         return error("Could not suggest terms. You can still search in this browser.", 502)
     finally:
         if calls:
-            await record_terms(request, route, calls)
+            await record_terms(request, route, calls, holds)
     return JsonResponse(
         {"terms": terms, **({"usage": calls} if calls else {})},
         headers={"Cache-Control": "no-store"},

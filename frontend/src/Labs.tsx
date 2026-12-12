@@ -13,7 +13,7 @@ import {
 import { api } from './api'
 import type { Workspace, Lab, ResearchModel, Tool } from './api'
 import { effortName, providerNames } from './ResearchOptions'
-import { estimatedCost, tokenCounts, type ModelUsage } from './usage'
+import { estimatedCost, tokenCounts, usd, type ModelUsage } from './usage'
 import './labs.css'
 
 type Policy = Record<string, string[]>
@@ -30,6 +30,8 @@ type Event = {
     username?: string
     role?: string
     sources?: Record<string, string> | null
+    dailyUsd?: string | null
+    reserveUsd?: string | null
     dailyLimit?: number | null
     tools?: string[]
     mode?: string
@@ -48,6 +50,14 @@ type Admin = Lab & {
   dailyLimit: number | null
   usedToday: number
   modelUsage: ModelUsage[]
+  unpricedRoutes: string[]
+  budget: {
+    dailyUsd: string
+    reserveUsd: string
+    heldUsd: string
+    spentUsd: string
+    availableUsd: string
+  } | null
   catalogVersion: string
   members: Member[]
   policy: Policy
@@ -290,6 +300,112 @@ function ModelTotals({ rows }: { rows: ModelUsage[] }) {
   )
 }
 
+function BudgetEditor({
+  admin,
+  working,
+  save,
+}: {
+  admin: Admin
+  working: boolean
+  save: (data: unknown) => Promise<boolean>
+}) {
+  const { budget, unpricedRoutes } = admin
+  const [enabled, setEnabled] = useState(!!budget)
+  const [daily, setDaily] = useState(budget?.dailyUsd ?? '')
+  const [reserve, setReserve] = useState(budget?.reserveUsd ?? '')
+  const changed = enabled ? daily !== budget?.dailyUsd || reserve !== budget?.reserveUsd : !!budget
+  return (
+    <details className="model-totals lab-budget" open={!!budget}>
+      <summary>
+        Daily model budget · {budget ? usd(budget.availableUsd) + ' available' : 'Off'}
+      </summary>
+      <form
+        className="stack lab-limits"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!working && changed)
+            save({
+              action: 'budget',
+              dailyUsd: enabled ? daily : null,
+              reserveUsd: enabled ? reserve : null,
+            })
+        }}
+      >
+        {budget && (
+          <section className="lab-usage">
+            <div>
+              <small>Estimated spend</small>
+              <strong>{usd(budget.spentUsd)}</strong>
+            </div>
+            <div>
+              <small>Held</small>
+              <strong>{usd(budget.heldUsd)}</strong>
+            </div>
+          </section>
+        )}
+        <label className="budget-toggle">
+          <input
+            type="checkbox"
+            checked={enabled}
+            disabled={working}
+            onChange={(e) => setEnabled(e.target.checked)}
+          />
+          Require a reserve before each model call
+        </label>
+        <small>
+          The lab needs enough left for each call, including planning and citation checks. A call
+          can cost more than its reserve. Provider charges can exceed this budget.
+        </small>
+        {enabled && (
+          <>
+            <div className="budget-fields">
+              <label>
+                Daily allowance (USD)
+                <input
+                  required
+                  type="number"
+                  min="0.000001"
+                  step="0.000001"
+                  max="9999999.999999"
+                  disabled={working}
+                  value={daily}
+                  onChange={(e) => setDaily(e.target.value)}
+                />
+              </label>
+              <label>
+                Reserve per call (USD)
+                <input
+                  required
+                  type="number"
+                  min="0.000001"
+                  step="0.000001"
+                  max={daily || '9999999.999999'}
+                  disabled={working}
+                  value={reserve}
+                  onChange={(e) => setReserve(e.target.value)}
+                />
+              </label>
+            </div>
+            <small>
+              Today’s estimates count toward the allowance. Calls with missing usage keep their
+              reserve until the daily reset at midnight UTC.
+            </small>
+            {unpricedRoutes.length > 0 && (
+              <small className="notice">
+                This budget blocks routes without prices ({unpricedRoutes.join(', ')}). Ask the
+                server administrator to configure both token rates.
+              </small>
+            )}
+          </>
+        )}
+        <button className="primary lab-save" disabled={working || !changed}>
+          {enabled || !budget ? 'Save budget' : 'Disable budget'}
+        </button>
+      </form>
+    </details>
+  )
+}
+
 function Limits({
   admin,
   working,
@@ -436,6 +552,10 @@ function Limits({
 
 function describe(event: Event) {
   const d = event.detail
+  if (d.dailyUsd !== undefined)
+    return d.dailyUsd && d.reserveUsd
+      ? usd(d.dailyUsd) + ' per day · ' + usd(d.reserveUsd) + ' reserved per call'
+      : 'Daily model budget disabled'
   if (d.sources !== undefined) {
     const scope =
       d.sources === null
@@ -692,7 +812,21 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
       ) : tab === 'Projects' ? (
         <ProjectAccess {...{ ws, admin, working, save }} />
       ) : tab === 'Limits' ? (
-        <Limits key={admin.revision} {...{ admin, working, save }} />
+        <>
+          <BudgetEditor
+            key={JSON.stringify([admin.budget?.dailyUsd, admin.budget?.reserveUsd])}
+            {...{ admin, working, save }}
+          />
+          <Limits
+            key={JSON.stringify([
+              admin.dailyLimit,
+              admin.searchAccess,
+              admin.sources,
+              admin.unavailableSources,
+            ])}
+            {...{ admin, working, save }}
+          />
+        </>
       ) : tab === 'Models' ? (
         <PolicyEditor key={admin.revision} {...{ admin, working, save }} />
       ) : (

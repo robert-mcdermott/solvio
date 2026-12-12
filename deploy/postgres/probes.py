@@ -22,6 +22,7 @@ from solvio.models import (
     Bookmark,
     Conversation,
     Lab,
+    LabBudget,
     LabEvent,
     LabUsage,
     Membership,
@@ -30,6 +31,7 @@ from solvio.models import (
     Project,
     Turn,
 )
+from solvio.outbound import before_inference
 from solvio.runtime import snapshot
 
 
@@ -238,6 +240,11 @@ def upgrade():
     connect("solvio_migrator")
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/usage.sql").read_text())
+    login("solvio_web")
+    rejected_login("web")
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        cursor.execute(Path("deploy/postgres/budget.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -280,6 +287,7 @@ def main():
     request(owner, f"projects/{private}/papers", items=[{"title": "Private paper"}])
     second_lab = request(owner, "labs", name="Other lab")["id"]
     owner.defaults["HTTP_X_SOLVIO_LAB"] = second_lab
+    request(owner, "lab", "patch", revision=1, action="budget", dailyUsd="7", reserveUsd="0.20")
     other_project = request(owner, "projects", title="Separate", restricted=True)["id"]
     owner.defaults.clear()
     lab = request(owner, "labs", name="Team")["id"]
@@ -291,6 +299,9 @@ def main():
 
     for name in ("reader", "editor"):
         settings(action="member", username=name, role=name)
+    config.INPUT_USD_PER_MILLION = "1"
+    config.OUTPUT_USD_PER_MILLION = "2"
+    settings(action="budget", dailyUsd="1.00", reserveUsd="0.25")
     project = request(editor, "projects", title="Shared")["id"]
     path = f"projects/{project}"
     request(editor, path, "patch", revision=1, notes="Synthetic note")
@@ -390,12 +401,17 @@ def main():
 
     route = routes()["default"]
     probe = Meter(route, "planning").entry
+    assert not LabBudget.objects.exists()
     with worker.job_scope(claimed):
+        assert str(LabBudget.objects.get().lab_id) == lab
+        denied(lambda: LabBudget.objects.update(allowance=999))
+        assert LabBudget.objects.filter(pk=second_lab).update(held=10) == 0
         denied(lambda: LabUsage.objects.exists())
         denied(lambda: record_calls(second_lab, route, [probe], claimed.pk))
         denied(lambda: record_calls(lab, route, [probe], uuid4()))
 
     async def simulated_run(turn, history, route):
+        await before_inference("answer")
         Meter(route, "answer").report(152, 36)
         turn.status = "complete"
         turn.answer = "Synthetic output"
@@ -417,6 +433,9 @@ def main():
     with transaction.atomic():
         bind_workspace(people["owner"], second_lab)
         assert not LabUsage.objects.exists()
+    balance = owner.get("/api/lab").json()["budget"]
+    assert balance["spentUsd"] == "0.000224" and balance["heldUsd"] == "0"
+    print("Budget reservation settled within the lease and rejected cross-lab and policy writes")
     summary = owner.get("/api/lab").json()["modelUsage"][0]
     assert summary["input"] == 152 and summary["calls"] == 2 and summary["measured"] == 1
     print("Lab usage is owner-only, scoped to the leased run and independent of chat access")

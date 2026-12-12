@@ -12,9 +12,9 @@ from django.db import connection, connections
 from django.test import Client
 from django.utils import timezone
 
-from solvio import evidence, terms, worker
-from solvio.catalog import make_route
-from solvio.models import Bookmark, Lab, Membership, Turn
+from solvio import agent, evidence, terms, worker
+from solvio.catalog import make_route, routes
+from solvio.models import Bookmark, Lab, LabBudget, Membership, Turn
 from solvio.runtime import snapshot
 from solvio.search_policy import load_search, signature
 
@@ -510,3 +510,162 @@ def test_concurrent_lab_budget(team):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(send, [editor, reader])) == [202, 429]
     assert Lab.objects.get().usage_count == Turn.objects.count() == 1
+
+
+def budget(client, daily="1", reserve="0.1", **kwargs):
+    return update(client, action="budget", dailyUsd=daily, reserveUsd=reserve, **kwargs)
+
+
+def test_lab_budget_settings_and_unpriced_calls(team):
+    owner, editor, reader, _ = team
+    admin = owner.get("/api/lab").json()
+    assert admin["budget"] is None and admin["unpricedRoutes"] == ["default"]
+    assert "budget" not in reader.get("/api/lab").json()
+    assert budget(editor).status_code == 403
+    assert update(owner, action="budget").status_code == 400
+    for daily, reserve in [
+        ("1", "2"),
+        (None, "1"),
+        (1, "1"),
+        ("1", "0"),
+        ("1", "0.0000001"),
+        ("NaN", "1"),
+    ]:
+        assert budget(owner, daily, reserve).status_code == 400
+    result = budget(owner).json()
+    assert result["events"][0]["detail"] == {"dailyUsd": "1", "reserveUsd": "0.1"}
+    assert budget(owner, None, None, revision=admin["revision"]).status_code == 409
+    denied = chat(reader)
+    assert denied.status_code == 429 and "priced model" in str(denied.content)
+    assert Lab.objects.get().usage_count == Turn.objects.count() == 0
+    reader.defaults.clear()
+    assert chat(reader).status_code == 202
+    assert budget(owner, None, None).json()["budget"] is None
+    assert chat(editor).status_code == 202
+
+
+@pytest.fixture
+def priced(settings, monkeypatch):
+    settings.INPUT_USD_PER_MILLION = "1"
+    settings.OUTPUT_USD_PER_MILLION = "2"
+    responses = []
+
+    async def respond(self, request):
+        if request.url.path == "/api/tags":
+            return httpx.Response(
+                200,
+                json={
+                    "models": [
+                        {
+                            "name": "ergo:cloud",
+                            "remote_host": "https://ollama.com",
+                            "remote_model": "ergo",
+                        }
+                    ]
+                },
+            )
+        assert request.url.path == "/api/chat"
+        response = responses.pop(0)
+        counts = {"prompt_eval_count": 100, "eval_count": 20} if response is not None else {}
+        return httpx.Response(
+            200, json={"message": {"content": response or "No counts"}, "done": True, **counts}
+        )
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+    return responses
+
+
+def run_next():
+    job = async_to_sync(worker.claim)()
+    async_to_sync(worker.execute)(job)
+    return Turn.objects.get(pk=job.pk)
+
+
+def test_lab_budget_counts_prior_usage_terms_unknown_and_rollover(team, priced):
+    owner, editor, reader, _ = team
+    priced.extend(["Private", '{"terms":["related"]}', None])
+    assert chat(reader).status_code == 202
+    first = run_next()
+    assert first.status == "complete"
+    assert reader.delete("/api/conversations/" + str(first.thread_id)).status_code == 200
+    assert budget(owner, "0.0004", "0.0001").json()["budget"]["spentUsd"] == "0.00014"
+    project = post(editor, "projects", title="Study").json()["id"]
+    args = dict(
+        query="Search", provider="ollama", model="ergo:cloud", reasoning="default", route="default"
+    )
+    path = f"projects/{project}/terms"
+    assert post(reader, path, **args).status_code == 200
+    assert chat(editor).status_code == 202
+    assert run_next().status == "complete"
+    expected = {
+        "dailyUsd": "0.0004",
+        "reserveUsd": "0.0001",
+        "spentUsd": "0.00028",
+        "heldUsd": "0.0001",
+        "availableUsd": "0.00002",
+    }
+    assert owner.get("/api/lab").json()["budget"] == expected
+    assert not priced
+    assert chat(reader).status_code == post(reader, path, **args).status_code == 429
+    assert Lab.objects.get().usage_count == 3
+    assert budget(owner, None, None).status_code == 200
+    assert budget(owner, "0.0004", "0.0001").json()["budget"] == expected
+    LabBudget.objects.update(day=timezone.now().date() - timedelta(days=1))
+    assert owner.get("/api/lab").json()["budget"]["availableUsd"] == "0.0004"
+    assert chat(reader).status_code == 202
+    assert LabBudget.objects.get().held == LabBudget.objects.get().spent == 0
+
+
+def test_lab_budget_stops_review_but_retains_answer(team, priced, monkeypatch):
+    owner, _, reader, _ = team
+
+    async def records(plan):
+        return [], [{"key": "PMID 1", "kind": "PubMed", "excerpt": "Test observation"}], ""
+
+    monkeypatch.setattr(agent, "collect", records)
+    priced.extend(['{"terms":["example"]}', "Observation [1]"])
+    assert budget(owner, "0.00024", "0.0001").status_code == 200
+    assert post(reader, "chat", question="Question", mode="deep").status_code == 202
+    turn = run_next()
+    assert turn.status == "complete" and turn.answer == "Observation [1]"
+    assert "Citation review skipped" in turn.notice
+    assert [c["stage"] for c in turn.usage] == ["planning", "answer"]
+    state = owner.get("/api/lab").json()["budget"]
+    assert state["heldUsd"] == state["availableUsd"] == "0"
+    assert state["spentUsd"] == "0.00028"
+    assert chat(owner).status_code == 429
+
+
+def test_lab_budget_rechecks_queued_requests(team, priced, settings):
+    owner, _, reader, _ = team
+    assert budget(owner).status_code == 200
+    assert chat(reader).status_code == 202
+    settings.INPUT_USD_PER_MILLION = settings.OUTPUT_USD_PER_MILLION = None
+    turn = run_next()
+    assert turn.status == "failed" and "priced model" in turn.notice
+    assert not turn.usage and LabBudget.objects.get().held == 0
+
+
+def test_concurrent_model_reservations(team, priced):
+    from solvio.budget import BudgetDenied
+
+    if connection.vendor == "sqlite" and "memory" in connection.settings_dict["NAME"]:
+        pytest.skip("Shared in-memory SQLite does not wait on concurrent table locks")
+    owner, editor, reader, _ = team
+    assert budget(owner, "0.05", "0.05").status_code == 200
+    assert chat(editor).status_code == chat(reader).status_code == 202
+    jobs = [async_to_sync(worker.claim)() for _ in range(2)]
+    barrier = Barrier(2)
+
+    def attempt(job):
+        try:
+            barrier.wait(timeout=5)
+            return async_to_sync(worker.reserve_call)(job, routes()["default"]).amount
+        except BudgetDenied:
+            return 0
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(attempt, jobs)) == [0, 50000]
+    assert LabBudget.objects.get().held == 50000

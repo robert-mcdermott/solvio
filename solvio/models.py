@@ -17,6 +17,17 @@ class Lab(models.Model):
     revision = models.PositiveIntegerField(default=1)
 
 
+class LabBudget(models.Model):
+    """One lockable balance per configured lab. All monetary amounts are microdollars."""
+
+    lab = models.OneToOneField(Lab, primary_key=True, on_delete=models.CASCADE)
+    allowance = models.PositiveBigIntegerField(null=True)
+    reserve = models.PositiveBigIntegerField(default=0)
+    day = models.DateField()
+    spent = models.PositiveBigIntegerField(default=0)
+    held = models.PositiveBigIntegerField(default=0)
+
+
 class Membership(models.Model):
     lab = models.ForeignKey(Lab, related_name="members", on_delete=models.CASCADE)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)

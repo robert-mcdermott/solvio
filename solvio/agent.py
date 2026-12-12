@@ -3,6 +3,7 @@ import json
 import logging
 import re
 
+from .budget import BudgetDenied
 from .evidence import PUBMED, TRIALS, collect, prepare
 from .outbound import AccessChanged
 from .providers import ProviderError, generate
@@ -131,7 +132,7 @@ async def run(turn, history, route):
     except AccessChanged:
         turn.status = "stopped"
         turn.notice = "Workspace access or policy changed."
-    except (TimeoutError, ProviderError) as exc:
+    except (TimeoutError, ProviderError, BudgetDenied) as exc:
         turn.status = "failed"
         turn.notice = str(exc) or "The request timed out. Try a more specific question."
     except Exception as exc:
