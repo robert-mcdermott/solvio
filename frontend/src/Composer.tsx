@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import {
   ArrowUp,
@@ -11,9 +11,9 @@ import {
   Square,
   X,
 } from 'lucide-react'
-import type { Attachment, Mode } from './api'
+import type { Attachment, Mode, Tool } from './api'
 import { readDocument, fileTypes } from './documents'
-import { modes } from './prompts'
+import { modes, searchOptions } from './prompts'
 
 export function Composer({
   input,
@@ -27,11 +27,13 @@ export function Composer({
   send,
   stop,
   report,
+  tools,
   sourceCount,
   privateMode,
   chooseSources,
 }: {
   privateMode?: string
+  tools: Tool[]
   sourceCount: number
   chooseSources: () => void
   input: RefObject<HTMLTextAreaElement | null>
@@ -50,7 +52,31 @@ export function Composer({
   const menu = useRef<HTMLDivElement>(null)
   const [parsing, setParsing] = useState(false)
   const [open, setOpen] = useState(false)
+  const { pubmed, available } = searchOptions(tools)
   const Icon = modes[mode].icon
+  useLayoutEffect(() => {
+    const anchor = menu.current
+    const home = anchor?.closest('.home')
+    const popup = anchor?.querySelector<HTMLElement>('.mode-menu')
+    if (!open || !anchor || !home || !popup) return
+    const position = () => {
+      const bounds = home.getBoundingClientRect()
+      const button = anchor.getBoundingClientRect()
+      const above = button.top - bounds.top - 18
+      const below = bounds.bottom - button.bottom - 18
+      const down = above < popup.scrollHeight && below > above
+      popup.style.bottom = down ? 'auto' : '46px'
+      popup.style.top = down ? '46px' : 'auto'
+      popup.style.maxHeight = Math.min(360, down ? below : above) + 'px'
+    }
+    position()
+    window.addEventListener('resize', position)
+    home.addEventListener('scroll', position)
+    return () => {
+      window.removeEventListener('resize', position)
+      home.removeEventListener('scroll', position)
+    }
+  }, [open])
   useEffect(() => {
     const el = input.current!
     el.style.height = 'auto'
@@ -163,7 +189,7 @@ export function Composer({
             </button>
             {open && (
               <div className="mode-menu">
-                {(Object.keys(modes) as Mode[]).map((m) => {
+                {(Object.keys(modes) as Mode[]).filter(available).map((m) => {
                   const item = modes[m]
                   return (
                     <button
@@ -178,7 +204,9 @@ export function Composer({
                       <item.icon size={18} />
                       <span>
                         {item.label}
-                        <small>{item.detail}</small>
+                        <small>
+                          {m === 'papers' ? item.detail + ' via ' + pubmed : item.detail}
+                        </small>
                       </span>
                       {m === mode && <Check size={16} />}
                     </button>

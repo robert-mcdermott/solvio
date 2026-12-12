@@ -1,0 +1,54 @@
+# Public search services
+
+Solvio uses Europe PMC for PubMed abstracts by default. Choose direct NCBI PubMed to send abstract searches to the US National Library of Medicine. Both routes cover international publications. Neither filters by author affiliation or study location. A search never switches services after a failure.
+
+## Configure retrieval
+
+To change only the abstract service, set `SOLVIO_PUBMED_PROVIDER=ncbi` in the web and worker environments. Deep research can still send terms and article IDs to Europe PMC for open-access excerpts. To permit only NCBI and ClinicalTrials.gov, use this example.
+
+```dotenv
+SOLVIO_PUBMED_PROVIDER=ncbi
+SOLVIO_SEARCH_SERVICES=ncbi,clinical_trials
+SOLVIO_NCBI_EMAIL=research-it@example.org
+```
+
+Replace the contact with a monitored operator email. It goes to NCBI with the tool name `solvio` and stays out of the user interface, prompts and search history. Review [NCBI's usage policies](https://www.ncbi.nlm.nih.gov/home/about/policies/) before deployment. Avoid logging outbound query strings.
+
+Drain queued work and restart every web and worker process together. Refresh open tabs. Check **Sources** and **Data privacy**. New public search jobs carry the server's search configuration fingerprint. Workers reject a changed fingerprint before calling the model. Existing results and their original search dates remain available, including when a follow-up reuses a numbered source.
+
+### Allowed services
+
+Omitting `SOLVIO_SEARCH_SERVICES` enables all supported services. An empty value disables all public searches. Use a comma-separated list to enable specific services. Unknown entries prevent startup. Only the selected PubMed provider can supply abstracts. If it is excluded, Literature and automatic research are unavailable. Researchers can still explicitly choose enabled tools in Research and Deep research. With no tools enabled, use Fast chat or project context.
+
+| Service | Enabled sources |
+| --- | --- |
+| `ncbi` | NCBI Gene, GEO and PubMed when selected |
+| `europe_pmc` | Open-access PubMed Central excerpts and PubMed when selected |
+| `clinical_trials` | ClinicalTrials.gov |
+| `openalex` | OpenAlex |
+| `semantic_scholar` | Semantic Scholar |
+| `uniprot` | UniProt |
+| `ensembl` | Ensembl |
+| `reactome` | Reactome |
+| `open_targets` | Open Targets |
+| `chembl` | ChEMBL |
+
+These controls apply to Solvio's retrieval requests across the deployment. Model traffic, sign-in providers and links opened by users are separate. ChEMBL and Europe PMC share an EMBL-EBI hostname. Use a network policy as well if your organization needs a hard boundary. Only use public, non-sensitive research questions. Generated search terms can reveal information from a question.
+
+## Interpret a search
+
+- The direct route uses [ESearch and EFetch](https://www.ncbi.nlm.nih.gov/books/NBK25501/) with the [PubMed abstract filter](https://pubmed.ncbi.nlm.nih.gov/help/), relevance sorting and up to six PMIDs. One XML response supplies the abstracts. Solvio verifies returned PMIDs against the requested set and restores their search order.
+- The [Europe PMC route](https://europepmc.org/RestfulWebService) uses `SRC:MED` and `HAS_ABSTRACT:Y` for abstracts. Open-access excerpts use a separate search and up to two article downloads. Disabling Europe PMC removes both paths.
+- A zero-hit query with more than two concepts can retry once with the first two. Search history and Markdown exports show the actual queries, services, timestamps and retention counts. Records with missing titles or abstracts and detected retractions are excluded from PubMed results. Always verify the original publication and its current status.
+- PubMed, Gene and GEO share a minimum interval of 380 ms between NCBI request starts within one worker process. For multiple workers or other applications sharing an outgoing IP, coordinate the aggregate request rate externally or use a single retrieval worker. Solvio has no cross-process rate limiter.
+
+### Small live comparison
+
+Two public searches on December 11, 2026 used the same concepts and the routes above. The table shows reported hit counts before filtering and the overlap among the first six PMIDs returned by each service.
+
+| Concepts | NCBI | Europe PMC | Shared PMIDs in top six |
+| --- | ---: | ---: | ---: |
+| melanoma AND immunotherapy | 23,352 | 124,428 | 0 |
+| spatial transcriptomics AND breast cancer | 4,336 | 12,306 | 0 |
+
+Europe PMC initially timed out on both searches and returned results on retry. These queries exercise different search engines, field mappings and rankings. Counts can change. The sample cannot establish which route has better precision or recall. Record the service and search date when reporting findings.

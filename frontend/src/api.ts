@@ -1,6 +1,7 @@
 export type Mode = 'research' | 'deep' | 'papers' | 'trials' | 'chat'
 export type Attachment = { name: string; text: string }
 export type Source = {
+  service?: string
   key: string
   kind: string
   title: string
@@ -18,7 +19,7 @@ export type ResearchModel = {
   levels: string[]
   cloud: boolean
 }
-export type Tool = { name: string; description: string }
+export type Tool = { name: string; description: string; service: string }
 export type Claim = {
   source: number
   claim: string
@@ -26,6 +27,8 @@ export type Claim = {
   quote: string
 }
 export type Search = {
+  service?: string
+  sort?: string
   error?: string
   duplicates?: number
   kind: string
@@ -79,6 +82,7 @@ export type Workspace = {
   labs: Pick<Lab, 'id' | 'name'>[]
   cloudOnly?: boolean
   models: ResearchModel[]
+  searchPolicy?: string
   tools: Tool[]
   name: string
   guest: boolean
@@ -142,6 +146,14 @@ export function download(name: string, content: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
+export function searchLabel(s: Search) {
+  return (
+    s.kind +
+    (s.service && s.service !== s.kind ? ' via ' + s.service : '') +
+    (s.sort ? ' · sorted by ' + s.sort : '')
+  )
+}
+
 export function exportChat(title: string, turns: Turn[]) {
   const content = turns
     .map((t) =>
@@ -166,12 +178,12 @@ export function exportChat(title: string, turns: Turn[]) {
             '- ' +
             s.time +
             ' · ' +
-            s.kind +
+            searchLabel(s) +
             ' · ' +
             s.query +
             ' · ' +
             (s.count === null
-              ? 'unavailable'
+              ? s.error || 'unavailable'
               : s.kept + ' retained from ' + s.count + ' hits (limit ' + s.limit + ')'),
         ),
         t.sources.length ? '### Retrieved records' : '',
@@ -187,6 +199,7 @@ export function exportChat(title: string, turns: Turn[]) {
             s.detail +
             ' · ' +
             s.key +
+            (s.service ? ' · Retrieved via ' + s.service : '') +
             ' · ' +
             s.url +
             '\n\n' +

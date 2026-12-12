@@ -6,7 +6,9 @@ import re
 from datetime import UTC, datetime
 
 import httpx
+from django.conf import settings
 
+from .ncbi import NCBI, pubmed
 from .providers import generate
 from .sources import EUROPE_PMC, PMC, PUBMED, TOOLS, TRIALS, fetch_records, plain, query_for
 
@@ -102,18 +104,27 @@ def trial(row):
 
 
 async def search(client, kind, terms):
+    service = settings.SEARCH_SERVICES.get(kind)
     query = query_for(kind, terms)
     limit = TOOLS[kind].limit
     trace = {
         "kind": kind,
         "query": query,
+        "service": service,
         "time": datetime.now(UTC).isoformat(),
         "count": None,
         "kept": 0,
         "limit": limit,
     }
+    if not service:
+        trace["error"] = "Disabled by administrator"
+        return trace, []
     try:
-        if kind == PUBMED:
+        if kind == PUBMED and service == NCBI:
+            trace["sort"] = "relevance"
+            count, rows = await pubmed(client, query, limit)
+            records = [publication(row) for row in rows]
+        elif kind == PUBMED:
             response = await client.get(
                 EUROPE_PMC + "/search",
                 params={"query": query, "resultType": "core", "format": "json", "pageSize": limit},
@@ -133,6 +144,8 @@ async def search(client, kind, terms):
         else:
             count, records = await fetch_records(client, kind, query, limit)
         sources = {s["key"]: s for s in records if s and s["excerpt"] and s["title"]}
+        for source in sources.values():
+            source["service"] = service
         trace.update(count=count, kept=len(sources))
         return trace, list(sources.values())
     except httpx.TimeoutException:
@@ -164,9 +177,9 @@ async def prepare(mode, question, previous, tools, route):
     if mode == "trials":
         kinds = [TRIALS]
     elif mode in ("research", "deep"):
-        if mode == "deep":
+        if mode == "deep" and PMC in settings.SEARCH_SERVICES:
             kinds.insert(0, PMC)
-        if wants_trials:
+        if wants_trials and TRIALS in settings.SEARCH_SERVICES:
             kinds.append(TRIALS)
         if tools:
             kinds = tools

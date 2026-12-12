@@ -17,6 +17,7 @@ import {
 import type { Source, Turn } from './api'
 import { providerNames, effortName } from './ResearchOptions'
 import { Mark } from './Art'
+import { searchLabel } from './api'
 import { modes } from './prompts'
 
 function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => void }) {
@@ -132,7 +133,7 @@ export function Exchange({
           </summary>
           {turn.searches.map((s, i) => (
             <p key={i}>
-              <b>{s.kind}</b> · {new Date(s.time).toLocaleString()}
+              <b>{searchLabel(s)}</b> · {new Date(s.time).toLocaleString()}
               <br />
               {s.query}
               <br />
@@ -287,6 +288,7 @@ export function Records({
                 <p className="fine">{s.authors}</p>
                 <p className="fine">
                   {s.type}
+                  {s.service && ' · Retrieved via ' + s.service}
                   {s.doi && ' · DOI ' + s.doi}
                 </p>
                 <p className="excerpt">{s.excerpt || 'Metadata only. No abstract supplied.'}</p>

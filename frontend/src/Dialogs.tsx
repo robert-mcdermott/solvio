@@ -13,7 +13,7 @@ import {
 import { api, download } from './api'
 import type { Workspace, Source } from './api'
 import { references } from './references'
-import { prompts } from './prompts'
+import { prompts, searchOptions } from './prompts'
 
 export type Panel =
   | 'labs'
@@ -213,7 +213,7 @@ export function Catalog({
   if (panel === 'prompts')
     return (
       <div className="catalog">
-        {prompts.map((p) => (
+        {searchOptions(ws.tools).suggestions.map((p) => (
           <button key={p.question} onClick={() => pick(p)}>
             <p.icon className={p.topic} />
             <span>
@@ -311,6 +311,14 @@ export function Catalog({
 }
 
 export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
+  const { pubmed, trials, fullText } = searchOptions(ws.tools)
+  const automatic = pubmed
+    ? 'Research searches PubMed via ' +
+      pubmed +
+      (trials ? ' and adds ClinicalTrials.gov when relevant.' : '.')
+    : ws.tools.length
+      ? 'Choose sources manually for research. Automatic PubMed search is disabled.'
+      : 'Public search is disabled.'
   if (panel === 'help')
     return (
       <>
@@ -326,16 +334,16 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         </p>
         <h3>Choose your evidence</h3>
         <p>
-          Research searches PubMed via Europe PMC and adds trial records when relevant. Literature
-          and Clinical trials restrict the search. Deep research adds a model-assisted review of up
-          to eight cited claims. Fast chat skips retrieval. Use the plus button to attach a public,
-          text-based PDF.
+          {automatic}{' '}
+          {ws.tools.length > 0 &&
+            'Deep research adds a model-assisted review of up to eight cited claims.'}{' '}
+          Fast chat skips retrieval. Use the plus button to attach a public, text-based PDF.
         </p>
         <h3>Check the evidence</h3>
         <p>
-          Select a citation to read the retrieved excerpt. Review search history for terms and
-          result counts. Refer to “study 2” or “[2]” in your next message to keep the same evidence
-          set. Download a chat to keep a Markdown copy with its records.
+          Select a citation to read the retrieved excerpt. Review search history for terms,
+          retrieval services and result counts. Refer to “study 2” or “[2]” in your next message to
+          keep the same evidence set. Download a chat to keep a Markdown copy with its records.
         </p>
         <p>
           Solvio can make mistakes. This is exploratory research, never medical advice or a
@@ -355,13 +363,13 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       <h3>Public search services</h3>
       <p>
         Library searches run in your browser. If you choose Related terms and confirm, only your
-        search text goes to the selected model. Research modes send generated terms to the selected
-        public databases. Automatic searches send terms to Europe PMC for worldwide PubMed records,
-        including US research. Trial searches send terms to ClinicalTrials.gov for study
-        descriptions, recruitment status and planned outcomes. Fast chat skips those searches. The
-        configured model still processes your request. Selecting project context turns off public
-        searches for that question. Project materials and the answers that used them are excluded
-        from automatic follow-up context.
+        search text goes to the selected model. Research modes send generated terms and public record IDs
+        to selected databases. {automatic} {fullText && 'PubMed Central excerpts come from Europe PMC.'}{' '}
+        {trials &&
+          'ClinicalTrials.gov provides study descriptions, recruitment status and planned outcomes.'}{' '}
+        Fast chat skips those searches. The configured model still processes your request. Selecting
+        project context turns off public searches for that question. Project materials and the
+        answers that used them are excluded from automatic follow-up context.
       </p>
       <h3>Lab workspaces</h3>
       <p>

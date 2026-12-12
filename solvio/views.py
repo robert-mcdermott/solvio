@@ -37,7 +37,7 @@ from .db_scope import bind_workspace
 from .labs import describe, permits, public_routes, record
 from .models import Bookmark, Conversation, Turn
 from .oidc import providers
-from .sources import TOOLS
+from .search_policy import permitted_search, public_tools, signature
 
 
 def identity(user):
@@ -53,7 +53,8 @@ def identity(user):
         "cloud": routes()["default"].cloud,
         "cloudOnly": settings.CLOUD_ONLY,
         "models": [r.public() for r in routes().values()],
-        "tools": [{"name": t.name, "description": t.description} for t in TOOLS.values()],
+        "tools": public_tools(),
+        "searchPolicy": signature(),
     }
 
 
@@ -216,6 +217,7 @@ class Question(BaseModel):
     question: str = Field(min_length=1, max_length=6000)
     route: str = "default"
     reasoning: str = "default"
+    search_policy: str | None = Field(default=None, alias="searchPolicy", max_length=64)
     tools: list[str] = Field(default_factory=list, max_length=5)
     thread: uuid.UUID | None = None
     project: uuid.UUID | None = None
@@ -243,12 +245,13 @@ def chat(request):
     target = routes().get(data.route)
     if not target or not target.accepts(data.reasoning):
         return error("Select an available model and supported reasoning setting.")
-    if data.tools and (
-        data.mode not in ("research", "deep")
-        or not set(data.tools) <= TOOLS.keys()
-        or len(data.tools) != len(set(data.tools))
-    ):
+    if len(data.tools) != len(set(data.tools)):
         return error("Choose up to five different research sources.")
+    if not permitted_search(data.mode, data.tools):
+        return error("Search unavailable. Choose enabled sources or switch to Fast chat.")
+    search = data.mode not in ("chat", "collection")
+    if search and data.search_policy is not None and data.search_policy != signature():
+        return error("Search settings changed. Refresh the workspace and try again.", 409)
     if (
         bool(data.papers) != (data.mode == "collection")
         or len(set(data.papers)) != len(data.papers)
@@ -322,6 +325,7 @@ def chat(request):
                 route_fingerprint=target.fingerprint,
                 reasoning=data.reasoning,
                 tools=data.tools,
+                plan={"policy": signature()} if search else {},
             )
             record(
                 lab,

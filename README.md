@@ -21,7 +21,7 @@ Open [Solvio](http://127.0.0.1:8430). SQLite, a development secret and session d
 ### Try an evidence review
 
 1. Choose a prompt or ask “What does postoperative ctDNA predict about colorectal cancer recurrence?” Review the text before sending. Shift + Enter adds a line.
-2. Select **Research** to search PubMed records and add trials when relevant. **Literature** or **Clinical trials** restricts the search. **Fast chat** skips search. **Deep research** includes open-access article excerpts and an additional citation review. In either research mode, use **Sources** to choose up to five databases.
+2. Select **Research** to search PubMed records and add trials when relevant. **Literature** or **Clinical trials** restricts the search. **Fast chat** skips search. **Deep research** includes an additional citation review and open-access excerpts when enabled. In either research mode, use **Sources** to choose up to five databases.
 3. Open **Search history** to inspect search terms, timestamps, limits and match counts. Select a numbered citation for the exact excerpt, stable identifier, original link and bookmark.
 4. Ask “What are the limitations of study 2?” to reuse the prior evidence set. A new subject triggers a fresh search. **Stop** ends the run. Closing the tab leaves it running. Open the same chat again to reconnect.
 5. Export a transcript as Markdown with source excerpts and query history. Attachments are omitted from the export. Saved sources survive deleting a chat and can be exported separately as text, RIS or BibTeX. Verify author lists and truncated fields before importing into a manuscript.
@@ -73,6 +73,8 @@ Each guest session gets a private history after creating a project or asking the
 Create an administrator with `uv run manage.py createsuperuser` and visit [Django admin](http://127.0.0.1:8430/admin/). Use lowercase usernames for researcher accounts. The admin includes users and groups. It also shows read-only run metadata on installations without the optional PostgreSQL policies. Research content is stored in the database and accessible to its operators.
 
 ## Configuration
+
+[Configure public search services](docs/search.md) to choose direct NCBI PubMed or the default Europe PMC route. Limit outbound searches by service or disable them altogether. Search history and Markdown exports identify the service used.
 
 Copy [.env.example](.env.example) to `.env` if needed. Restart the web service and workers together after changes. The server defines a list of enabled models. Select one and its supported reasoning setting from the toolbar. See [model configuration and controls](docs/models.md). Use a model that can stream text, follow JSON search instructions and handle the document context.
 

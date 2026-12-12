@@ -1,10 +1,14 @@
 import pytest
 from django.core.cache import cache
 
+from solvio.search_policy import load_search
+
 
 @pytest.fixture(autouse=True)
 def local(settings):
     cache.clear()
+    settings.SEARCH_SERVICES = load_search({})
+    settings.NCBI_EMAIL = ""
     settings.ENTRA = None
     settings.OIDC_PROVIDERS = {}
     settings.PROVIDER = "ollama"

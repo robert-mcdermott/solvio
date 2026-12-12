@@ -1,0 +1,29 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { searchOptions } from '../src/prompts.ts'
+
+test('search modes reflect enabled services', () => {
+  const ncbi = searchOptions([{ name: 'PubMed', service: 'NCBI' }])
+  assert.equal(ncbi.pubmed, 'NCBI')
+  assert.equal(ncbi.fullText, false)
+  assert.equal(ncbi.available('trials'), false)
+  assert.ok(ncbi.available('papers'))
+  assert.ok(ncbi.suggestions.every(p => p.mode !== 'trials'))
+  const manual = searchOptions([{ name: 'OpenAlex', service: 'OpenAlex' }])
+  assert.ok(manual.available('deep'))
+  assert.equal(manual.available('papers'), false)
+  const offline = searchOptions([])
+  assert.ok(offline.suggestions.length)
+  assert.ok(offline.suggestions.every(p => p.mode === 'chat'))
+  assert.equal(offline.available('research'), false)
+})
+
+test('search history labels retain provider and ranking and accommodate old chats', async () => {
+  globalThis.window = { location: { search: '' } }
+  const { searchLabel } = await import('../src/api.ts')
+  assert.equal(searchLabel({ kind: 'PubMed' }), 'PubMed')
+  assert.equal(searchLabel({ kind: 'PubMed', service: 'Europe PMC' }), 'PubMed via Europe PMC')
+  assert.equal(searchLabel({ kind: 'PubMed', service: 'NCBI', sort: 'relevance' }),
+    'PubMed via NCBI · sorted by relevance')
+  delete globalThis.window
+})

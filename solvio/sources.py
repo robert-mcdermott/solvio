@@ -5,11 +5,13 @@ import os
 import re
 from dataclasses import dataclass
 from html import unescape
-from time import monotonic
 from xml.etree.ElementTree import ParseError
 
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring
+from django.conf import settings
+
+from .ncbi import NCBI, fetch
 
 PMC = "PubMed Central"
 PUBMED = "PubMed"
@@ -24,7 +26,6 @@ REACTOME = "Reactome"
 TARGETS = "Open Targets"
 CHEMBL = "ChEMBL"
 EUROPE_PMC = "https://www.ebi.ac.uk/europepmc/webservices/rest"
-EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,7 @@ class Tool:
 TOOLS = {
     t.name: t
     for t in [
-        Tool(PUBMED, "Published abstracts via Europe PMC", 6),
+        Tool(PUBMED, "Published abstracts", 6),
         Tool(TRIALS, "Trial registrations and endpoints", 5),
         Tool(PMC, "Open-access results and discussion excerpts", 2),
         Tool(ALEX, "Publication discovery and citation counts"),
@@ -75,6 +76,8 @@ def record(kind, key, url, title, excerpt, detail="", authors="", doi="", catego
 
 
 async def full_text(client, article):
+    if PMC not in settings.SEARCH_SERVICES:
+        return None
     pmcid = article.get("pmcid", "")
     if not re.fullmatch(r"PMC[1-9]\d{0,10}", pmcid):
         return None
@@ -113,6 +116,8 @@ async def full_text(client, article):
 
 
 async def literature(client, kind, q, limit):
+    if kind not in settings.SEARCH_SERVICES:
+        raise ValueError("Literature service disabled")
     if kind == PMC:
         r = await client.get(
             EUROPE_PMC + "/search",
@@ -199,33 +204,13 @@ async def literature(client, kind, q, limit):
     return int(data.get("total", 0)), items
 
 
-# Share NCBI's public request budget across all jobs in this worker.
-_next_ncbi = 0.0
-
-
 async def ncbi(client, kind, q, limit):
-    async def fetch(action, **params):
-        global _next_ncbi
-        slot = max(_next_ncbi, monotonic())
-        _next_ncbi = slot + 0.38
-        await asyncio.sleep(max(0, slot - monotonic()))
-        response = await client.get(
-            f"{EUTILS}/{action}.fcgi",
-            params={
-                "db": "gene" if kind == GENE else "gds",
-                "retmode": "json",
-                "tool": "solvio",
-                **params,
-            },
-        )
-        response.raise_for_status()
-        return response.json()
-
-    found = (await fetch("esearch", term=q, retmax=limit))["esearchresult"]
+    db = "gene" if kind == GENE else "gds"
+    found = (await fetch(client, db, "esearch", term=q, retmax=limit))["esearchresult"]
     ids = [uid for uid in found["idlist"][:limit] if re.fullmatch(r"\d{1,15}", uid)]
     if not ids:
         return int(found["count"]), []
-    summaries = (await fetch("esummary", id=",".join(ids)))["result"]
+    summaries = (await fetch(client, db, "esummary", id=",".join(ids)))["result"]
     items = []
     for uid in ids:
         row = summaries[uid]
@@ -396,6 +381,8 @@ def query_for(kind, terms):
         return " AND ".join(terms) + " AND gse[Entry Type]"
     if kind == UNIPROT:
         return f"({terms[0]}) AND organism_id:9606 AND reviewed:true"
+    if kind == PUBMED and settings.SEARCH_SERVICES.get(PUBMED) == NCBI:
+        return "(" + " AND ".join(terms) + ") AND hasabstract"
     if kind in (PMC, PUBMED):
         return (
             "("
@@ -409,6 +396,8 @@ def query_for(kind, terms):
 
 
 async def fetch_records(client, kind, q, limit):
+    if kind not in settings.SEARCH_SERVICES:
+        raise ValueError("Search service disabled")
     if kind in (PMC, ALEX, SEMANTIC):
         return await literature(client, kind, q, limit)
     if kind in (GENE, GEO):

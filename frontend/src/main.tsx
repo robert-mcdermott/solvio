@@ -29,7 +29,7 @@ import {
 import { Labs, WorkspaceButton } from './Labs'
 import { api, exportChat, labQuery } from './api'
 import type { Accepted, Snapshot, Mode, Workspace, Thread, Turn, Attachment, Source } from './api'
-import { prompts } from './prompts'
+import { prompts, searchOptions } from './prompts'
 import { Mark, Helix } from './Art'
 import { Account, Catalog, Info, Modal } from './Dialogs'
 import type { Panel } from './Dialogs'
@@ -86,10 +86,15 @@ function App() {
   const [route, setRoute] = useState('default')
   const [reasoning, setReasoning] = useState('default')
   const [sources, setSources] = useState<string[]>([])
+  const [group, setGroup] = useState(0)
+  const { suggestions, pubmed } = searchOptions(ws.tools)
+  const shownSuggestions = Array.from(
+    { length: Math.min(3, suggestions.length) },
+    (_, i) => suggestions[(group + i) % suggestions.length],
+  )
   const editable = ws.lab?.role !== 'reader'
   const target = ws.models.find((m) => m.id === route)
   const [file, setFile] = useState<Attachment | null>(null)
-  const [group, setGroup] = useState(0)
   const [thread, setThread] = useState('')
   const [projectHome, setProjectHome] = useState('')
   const [note, setNote] = useState<{ turn: Turn; project: string }>()
@@ -127,6 +132,7 @@ function App() {
     api<Workspace>('workspace')
       .then((data) => {
         setWs(data)
+        if (!data.tools.length) setMode('chat')
         if (data.lab && data.models.length) setRoute(data.models[0].id)
         if (location.search === '?access=ended') {
           report('This lab is unavailable. You are in your personal workspace.')
@@ -264,7 +270,7 @@ function App() {
     setProgress('')
     setFile(null)
     setText('')
-    setMode('research')
+    setMode(ws.tools.length ? 'research' : 'chat')
     setSources([])
     setReading(null)
     setMobile(false)
@@ -377,6 +383,13 @@ function App() {
       return report('No models are enabled for this lab. Contact the owner.')
     if (!target || (reasoning !== 'default' && !target.levels.includes(reasoning)))
       return show('model')
+    if (
+      (requestMode === 'research' || requestMode === 'deep') &&
+      ((!pubmed && !tools.length) || tools.some((name) => !ws.tools.some((t) => t.name === name)))
+    ) {
+      if (!ws.tools.length) return report('Public searches are disabled. Select Fast chat.')
+      return show('sources')
+    }
     if (!ws.name && !ws.guests) return show('account')
     const question = text.trim()
     if (!question || busy) return
@@ -417,6 +430,7 @@ function App() {
         reasoning,
         tools,
         mode: requestMode,
+        searchPolicy: ws.searchPolicy,
         project: project?.id || null,
         papers: selection?.papers.map((p) => p.id),
         context: Object.keys(selection?.context || {}),
@@ -470,6 +484,7 @@ function App() {
         privateMode={selection ? 'No public search' : undefined}
         {...{ input, text, setText, mode, setMode, file, setFile, busy, send, report }}
         stop={stop}
+        tools={ws.tools}
         sourceCount={tools.length}
         chooseSources={() => show('sources')}
       />
@@ -660,16 +675,18 @@ function App() {
               {composer}
               <div className="suggestion-title row">
                 <span>Suggested prompts</span>
-                <button
-                  title="Show other suggestions"
-                  onClick={() => setGroup((group + 3) % prompts.length)}
-                >
-                  <RefreshCw size={14} />
-                  Shuffle
-                </button>
+                {suggestions.length > 3 && (
+                  <button
+                    title="Show other suggestions"
+                    onClick={() => setGroup((group + 3) % suggestions.length)}
+                  >
+                    <RefreshCw size={14} />
+                    Shuffle
+                  </button>
+                )}
               </div>
               <div className="suggestions">
-                {prompts.slice(group, group + 3).map((p) => (
+                {shownSuggestions.map((p) => (
                   <button key={p.label} onClick={() => pick(p)}>
                     <span className="card-heading">
                       <span className={'tile ' + p.topic}>

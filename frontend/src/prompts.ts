@@ -1,14 +1,22 @@
 import { BookOpen, ChartNoAxesCombined, Dna, FlaskConical, Microscope, Network } from 'lucide-react'
-import type { Mode } from './api'
+import type { Mode, Tool } from './api'
 
 export const modes = {
   research: {
     label: 'Research',
     icon: Microscope,
-    detail: 'Search PubMed and add trials when relevant',
+    detail: 'Search selected public sources',
   },
-  deep: { label: 'Deep research', icon: Network, detail: 'Compare sources and check cited claims' },
-  papers: { label: 'Literature', icon: BookOpen, detail: 'Search PubMed abstracts via Europe PMC' },
+  deep: {
+    label: 'Deep research',
+    icon: Network,
+    detail: 'Compare sources and check cited claims',
+  },
+  papers: {
+    label: 'Literature',
+    icon: BookOpen,
+    detail: 'Search PubMed abstracts',
+  },
   trials: {
     label: 'Clinical trials',
     icon: FlaskConical,
@@ -92,3 +100,16 @@ export const prompts: {
     question: 'When should I use a competing risks model?',
   },
 ]
+
+export function searchOptions(tools: Tool[]) {
+  const pubmed = tools.find((t) => t.name === 'PubMed')?.service
+  const trials = tools.some((t) => t.name === 'ClinicalTrials.gov')
+  const fullText = tools.some((t) => t.name === 'PubMed Central')
+  function available(mode: Mode) {
+    if (mode === 'papers') return !!pubmed
+    if (mode === 'trials') return trials
+    return mode === 'chat' || tools.length > 0
+  }
+  const suggestions = prompts.filter((p) => available(p.mode) && (pubmed || p.mode !== 'research'))
+  return { pubmed, trials, fullText, available, suggestions }
+}

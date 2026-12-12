@@ -16,6 +16,7 @@ from .agent import run
 from .catalog import routes
 from .labs import permits
 from .models import Conversation, Turn
+from .search_policy import permitted_search, signature
 
 log = logging.getLogger(__name__)
 
@@ -132,6 +133,13 @@ def previous_turns(turn):
 
 
 async def execute(turn):
+    if not permitted_search(turn.mode, turn.tools) or (
+        "policy" in turn.plan and turn.plan["policy"] != signature()
+    ):
+        await update_job(
+            turn, status="failed", notice="Search settings changed. Refresh and submit again."
+        )
+        return
     route = routes().get(turn.route)
     if (
         not route

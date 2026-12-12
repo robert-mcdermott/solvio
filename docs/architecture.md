@@ -15,7 +15,7 @@ flowchart LR
     F -->|Session and owner checks| DB[(SQLite or PostgreSQL)]
     D -->|Create, cancel, manage| DB
     W[Async research worker] -->|Claim and persist| DB
-    W -->|Search terms| E[Europe PMC and ClinicalTrials.gov]
+    W -->|Search terms and record IDs| E[Enabled services including NCBI, Europe PMC and ClinicalTrials.gov]
     W -->|Plan and synthesize| M[Configured model]
 ```
 

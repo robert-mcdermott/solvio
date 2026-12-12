@@ -1,0 +1,189 @@
+import asyncio
+
+import httpx
+import pytest
+from asgiref.sync import async_to_sync
+from django.core.exceptions import ImproperlyConfigured
+
+from solvio import evidence, ncbi, worker
+from solvio.models import Turn
+from solvio.search_policy import load_search, public_tools, signature
+from solvio.sources import GENE, GEO, PMC, PUBMED, TOOLS, TRIALS, full_text
+
+
+@pytest.fixture
+def direct(settings):
+    settings.SEARCH_SERVICES = load_search(
+        {"SOLVIO_PUBMED_PROVIDER": "ncbi", "SOLVIO_SEARCH_SERVICES": "ncbi"}
+    )
+    settings.NCBI_EMAIL = "operator@example.org"
+
+
+def test_defaults_and_validation(settings):
+    assert settings.SEARCH_SERVICES[PUBMED] == "Europe PMC"
+    assert [t["name"] for t in public_tools()] == list(TOOLS)
+    for env in ({"SOLVIO_PUBMED_PROVIDER": "NCB"}, {"SOLVIO_SEARCH_SERVICES": "ncbi,typo"}):
+        with pytest.raises(ImproperlyConfigured):
+            load_search(env)
+    assert PUBMED not in load_search({"SOLVIO_SEARCH_SERVICES": "ncbi"})
+
+
+def article(uid, kind="Journal Article", abstract="An <i>example</i> result.", extra=""):
+    return f"""<PubmedArticle><MedlineCitation><PMID>{uid}</PMID>
+    <Article><ArticleTitle>Test <i>paper</i> {uid}</ArticleTitle>
+    <Journal><JournalIssue><PubDate><MedlineDate>2025 Jan-Feb</MedlineDate>
+    </PubDate></JournalIssue></Journal>
+    <AuthorList><Author><LastName>Smith</LastName><Initials>A</Initials></Author>
+    <Author><CollectiveName>Group</CollectiveName></Author></AuthorList>
+    <Abstract><AbstractText Label="RESULTS">{abstract}</AbstractText></Abstract>
+    <PublicationTypeList><PublicationType>{kind}</PublicationType></PublicationTypeList>
+    </Article><MedlineJournalInfo><MedlineTA>J Example</MedlineTA></MedlineJournalInfo>
+    {extra}</MedlineCitation><PubmedData><ArticleIdList>
+    <ArticleId IdType="doi">10.0/{uid}</ArticleId></ArticleIdList></PubmedData></PubmedArticle>"""
+
+
+async def test_direct_ranking_and_filters(direct):
+    calls = []
+
+    def respond(req):
+        calls.append(req.url.path)
+        assert req.url.host == "eutils.ncbi.nlm.nih.gov"
+        p = req.url.params
+        assert p["tool"] == "solvio" and p["email"] == "operator@example.org"
+        assert p["db"] == "pubmed"
+        if req.url.path.endswith("/esearch.fcgi"):
+            assert p["term"] == "(sample AND terms) AND hasabstract"
+            assert p["sort"] == "relevance" and p["retmax"] == "6" and p["retmode"] == "json"
+            ids = ["2", "1", "3", "4", "5", "//bad", "6"]
+            return httpx.Response(200, json={"esearchresult": {"count": "20", "idlist": ids}})
+        assert req.url.path.endswith("/efetch.fcgi")
+        assert p["id"] == "2,1,3,4,5" and p["retmode"] == "xml"
+        linked = '<CommentsCorrectionsList><CommentsCorrections RefType="RetractionIn"/></CommentsCorrectionsList>'
+        rows = article(1) + article(2) + article(3, "Retracted Publication")
+        rows += article(4, abstract="") + article(5, extra=linked) + article(6)
+        return httpx.Response(200, content=f"<PubmedArticleSet>{rows}</PubmedArticleSet>")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        trace, rows = await evidence.search(client, PUBMED, ["sample", "terms"])
+    assert len(calls) == 2
+    assert trace["count"] == 20 and trace["kept"] == 2 and trace["sort"] == "relevance"
+    assert [r["key"] for r in rows] == ["PMID 2", "PMID 1"]
+    assert trace["service"] == rows[0]["service"] == "NCBI"
+    assert rows[0]["url"] == "https://pubmed.ncbi.nlm.nih.gov/2/"
+    assert rows[0]["excerpt"] == "RESULTS: An example result."
+    assert rows[0]["detail"] == "J Example · 2025"
+    assert rows[0]["authors"] == "Smith A, Group"
+    assert rows[0]["title"] == "Test paper 2"
+    assert rows[0]["doi"] == "10.0/2"
+    assert "operator" not in str((trace, rows))
+
+
+@pytest.mark.parametrize(
+    "response,error",
+    [
+        (httpx.Response(200, json={"esearchresult": {"count": "0", "idlist": []}}), None),
+        (
+            httpx.Response(200, json={"esearchresult": {"count": "2", "idlist": ["not an id"]}}),
+            "No usable response",
+        ),
+        (httpx.Response(429), "Rate limited"),
+        (
+            httpx.Response(302, headers={"Location": "https://www.ebi.ac.uk/"}),
+            "Service unavailable",
+        ),
+    ],
+)
+async def test_no_fallback_or_unnecessary_fetch(settings, response, error):
+    settings.SEARCH_SERVICES = load_search({"SOLVIO_PUBMED_PROVIDER": "ncbi"})
+    calls = []
+
+    def respond(req):
+        calls.append(req.url.host)
+        return response
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        trace, rows = await evidence.search(client, PUBMED, ["sample"])
+    assert calls == ["eutils.ncbi.nlm.nih.gov"] and not rows
+    assert trace.get("error") == error
+    assert trace["count"] == (None if error else 0)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"<PubmedArticleSet>",
+        b"<ERROR>unavailable</ERROR>",
+        b'<!DOCTYPE x [<!ENTITY e "text">]><PubmedArticleSet>&e;</PubmedArticleSet>',
+    ],
+)
+def test_unusable_xml(raw):
+    with pytest.raises(ValueError):
+        ncbi.articles(raw, ["23"])
+
+
+async def test_deep_research_excludes_disabled_services(direct, monkeypatch):
+    async def terms(*args):
+        return ["sample"], True
+
+    monkeypatch.setattr(evidence, "plan", terms)
+    plan = await evidence.prepare("deep", "example", [], [], None)
+    assert plan["sources"] == [PUBMED]
+    assert {t["name"] for t in public_tools()} == {PUBMED, GENE, GEO}
+    assert next(t["description"] for t in public_tools() if t["name"] == PUBMED).endswith(
+        "via NCBI"
+    )
+
+
+async def test_no_egress_for_disabled_services(settings):
+    settings.SEARCH_SERVICES = load_search({"SOLVIO_SEARCH_SERVICES": ""})
+
+    def unexpected(req):
+        pytest.fail(f"Unexpected request to {req.url.host}")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(unexpected)) as client:
+        for kind in TOOLS:
+            trace, rows = await evidence.search(client, kind, ["sample"])
+            assert trace["error"] == "Disabled by administrator" and not rows
+        assert await full_text(client, {"pmcid": "PMC123"}) is None
+
+
+async def test_shared_ncbi_budget(direct, monkeypatch):
+    times = []
+
+    def respond(req):
+        times.append(ncbi.monotonic())
+        return httpx.Response(200, json={"esearchresult": {"count": "0", "idlist": []}})
+
+    monkeypatch.setattr(ncbi, "_next_request", 0.0)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        await asyncio.gather(
+            *(evidence.search(client, kind, ["sample"]) for kind in (PUBMED, GENE, GEO, PUBMED))
+        )
+    assert len(times) == 4
+    assert times[-1] - times[0] >= 1.0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_web_and_worker_recheck_policy(client, direct, settings, monkeypatch):
+    def submit(**data):
+        return client.post(
+            "/api/chat", {"question": "test", **data}, content_type="application/json"
+        )
+
+    ws = client.get("/api/workspace").json()
+    assert ws["tools"] == public_tools() and ws["searchPolicy"] == signature()
+    assert submit(mode="trials").status_code == 400
+    for tool in (PMC, TRIALS):
+        assert submit(tools=[tool]).status_code == 400
+    assert submit(mode="deep", searchPolicy=ws["searchPolicy"]).status_code == 202
+    turn = async_to_sync(worker.claim)()
+    settings.SEARCH_SERVICES = load_search({})
+    assert submit(mode="papers", searchPolicy=ws["searchPolicy"]).status_code == 409
+    monkeypatch.setattr(worker, "run", lambda *args: pytest.fail("Stale job started"))
+    async_to_sync(worker.execute)(turn)
+    turn.refresh_from_db()
+    assert turn.status == "failed" and "Search settings changed" in turn.notice
+    settings.SEARCH_SERVICES = {}
+    assert submit().status_code == 400
+    assert submit(mode="chat").status_code == 202
+    assert Turn.objects.count() == 2

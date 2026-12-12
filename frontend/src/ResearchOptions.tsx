@@ -81,15 +81,21 @@ export function SourcePicker({
   selected: string[]
   apply: (sources: string[]) => void
 }) {
-  const [names, set] = useState(selected)
+  const automatic = tools.some((t) => t.name === 'PubMed')
+  const [names, set] = useState(selected.filter((name) => tools.some((t) => t.name === name)))
   return (
     <>
-      <p>Choose up to five sources. Only generated search terms are sent to these services.</p>
+      <p>
+        Choose up to five sources. Searches send generated terms and public record IDs to the
+        selected services.
+      </p>
       <div className="row">
         <button className="link" onClick={() => set([])}>
-          Reset to automatic
+          {automatic ? 'Reset to automatic' : 'Clear selection'}
         </button>
-        <small>{names.length ? names.length + ' of 5' : 'Automatic'}</small>
+        <small>
+          {names.length ? names.length + ' of 5' : automatic ? 'Automatic' : 'Select a source'}
+        </small>
       </div>
       <div className="options source-choices">
         {tools.map((t) => {
@@ -110,8 +116,12 @@ export function SourcePicker({
           )
         })}
       </div>
-      <button className="primary" onClick={() => apply(names)}>
-        {names.length ? 'Apply sources' : 'Use automatic selection'}
+      <button
+        className="primary"
+        disabled={!automatic && !names.length}
+        onClick={() => apply(names)}
+      >
+        {names.length || !automatic ? 'Apply sources' : 'Use automatic selection'}
       </button>
     </>
   )
