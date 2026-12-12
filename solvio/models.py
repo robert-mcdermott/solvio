@@ -150,6 +150,8 @@ class Turn(models.Model):
     reasoning = models.CharField(max_length=16, default="default")
     tools = models.JSONField(default=list)
     plan = models.JSONField(default=dict)
+    # Non-null only inside the recoverable, read-only retrieval phase.
+    retrieval = models.JSONField(null=True)
     review = models.JSONField(default=list)
     usage = models.JSONField(default=list)
     status = models.CharField(max_length=16, default="running")
@@ -162,6 +164,13 @@ class Turn(models.Model):
 
     class Meta:
         ordering = ["created"]
+        indexes = [
+            models.Index(
+                fields=["started"],
+                condition=models.Q(retrieval__isnull=False),
+                name="active_retrieval",
+            )
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["thread"],

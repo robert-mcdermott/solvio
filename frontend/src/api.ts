@@ -68,6 +68,9 @@ export type Turn = {
   plan: {
     terms?: string[]
     sources?: string[]
+    finished?: string[]
+    recovered?: boolean
+    retained?: string[]
     checkpoint?: 'requested' | 'ready' | 'approved'
     queries?: { kind: string; service: string; query: string; retry?: string }[]
     expires?: string
@@ -173,6 +176,14 @@ export function searchLabel(s: Pick<Search, 'kind' | 'service' | 'sort'>) {
   )
 }
 
+export function recoveryLabel(plan: Turn['plan']) {
+  if (!plan?.recovered || !plan.retained) return ''
+  if (!plan.retained.length) return 'Resumed from the saved search plan after an interruption.'
+  return (
+    'Resumed after an interruption. Reused saved responses from ' + plan.retained.join(', ') + '.'
+  )
+}
+
 export function exportChat(title: string, turns: Turn[]) {
   const content = turns
     .map((t) =>
@@ -186,6 +197,7 @@ export function exportChat(title: string, turns: Turn[]) {
         ),
         t.answer,
         t.notice,
+        recoveryLabel(t.plan),
         t.usage?.length ? '### Model usage (estimated USD)' : '',
         ...(t.usage || []).map((call) => '- ' + callLabel(call)),
         t.review.length ? '### Model-assisted citation review' : '',

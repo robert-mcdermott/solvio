@@ -78,10 +78,28 @@ def expire():
         status="stopped",
         notice="Search approval expired. Submit the question again to start a new search.",
     )
-    # Never silently replay a billed request whose outcome is unknown.
-    Turn.objects.filter(status="running", started__lt=timezone.now() - timedelta(minutes=4)).update(
-        status="failed", notice="The worker was interrupted. Review the partial output and retry."
-    )
+    now = timezone.now()
+    abandoned = Turn.objects.filter(status="running", started__lt=now - timedelta(minutes=4))
+    # A non-null retrieval checkpoint proves that synthesis has not begun.
+    # Serialize sweepers and keep the same run ID, quota and saved planning call.
+    with transaction.atomic():
+        resumable = (
+            abandoned.select_for_update()
+            .filter(retrieval__isnull=False, started__gte=now - timedelta(hours=24), answer="")
+            .exclude(plan__has_key="recovered")
+        )
+        for job in resumable.only("id", "plan"):
+            abandoned.filter(pk=job.pk).update(
+                started=None, stage="Resuming saved search", plan={**job.plan, "recovered": True}
+            )
+        # Never silently replay a billed request whose outcome is unknown.
+        abandoned.update(
+            status="failed",
+            notice="The worker was interrupted. Review the partial output and retry.",
+        )
+        Turn.objects.filter(retrieval__isnull=False).exclude(status="running").update(
+            retrieval=None
+        )
 
 
 class SearchChanged(Exception):
@@ -133,6 +151,8 @@ def reserve_call(turn, route):
 def update_job(turn, *, pending=None, holds=None, **fields):
     with job_scope(turn):
         active = Turn.objects.filter(pk=turn.pk, status="running", started=turn.started)
+        if fields.get("status", "running") != "running":
+            fields["retrieval"] = None
         if not pending:
             return active.update(**fields)
         # Terminal writes release the PostgreSQL lease. Record usage in the
@@ -149,7 +169,8 @@ def update_job(turn, *, pending=None, holds=None, **fields):
 @sync_to_async
 def active_jobs(jobs):
     if not any(hasattr(job, "_lease") for job in jobs.values()):
-        return set(Turn.objects.filter(pk__in=jobs, status="running").values_list("pk", flat=True))
+        live = Turn.objects.filter(pk__in=jobs, status="running").values_list("pk", "started")
+        return {pk for pk, started in live if jobs[pk].started == started}
     active = set()
     for turn in jobs.values():
         with job_scope(turn):
@@ -245,6 +266,7 @@ async def stream_job(turn, route, holds):
             if last_stage != snapshot.stage or snapshot.status != "running":
                 pending = turn.usage[saved:]
                 update.update(
+                    retrieval=snapshot.retrieval,
                     searches=snapshot.searches,
                     sources=snapshot.sources,
                     plan=snapshot.plan,
@@ -255,6 +277,15 @@ async def stream_job(turn, route, holds):
                 return
             saved += len(pending)
             last_write, last_stage = now, snapshot.stage
+
+
+@sync_to_async
+def shutdown_job(job):
+    # Use committed state, since cancellation may interrupt a checkpoint write.
+    with job_scope(job):
+        Turn.objects.filter(
+            pk=job.pk, started=job.started, status="running", retrieval__isnull=True
+        ).update(status="stopped", notice="The worker shut down. Please retry.")
 
 
 async def serve():
@@ -288,4 +319,4 @@ async def serve():
             task.cancel()
         await asyncio.gather(*(task for _, task in workers.values()), return_exceptions=True)
         for job, _ in workers.values():
-            await update_job(job, status="stopped", notice="The worker shut down. Please retry.")
+            await shutdown_job(job)

@@ -85,9 +85,19 @@ class Command(BaseCommand):
                        has_table_privilege('public.solvio_job_lease','DELETE,TRUNCATE'),
                        has_function_privilege('public.solvio_claim()','EXECUTE'),
                        has_function_privilege('public.solvio_expire_jobs()','EXECUTE'),
+                       has_column_privilege('solvio_worker','solvio_turn','retrieval','UPDATE'),
+                       has_column_privilege('solvio_turn','retrieval','UPDATE'),
                        has_column_privilege('solvio_turn','started','UPDATE')
             """)
-            if cursor.fetchone() != (False, False, service == "worker", service == "worker", False):
+            if cursor.fetchone() != (
+                False,
+                False,
+                service == "worker",
+                service == "worker",
+                True,
+                service == "worker",
+                False,
+            ):
                 raise CommandError("Unexpected queue privileges.")
             cursor.execute("""
                 SELECT has_column_privilege('solvio_turn','usage','UPDATE'),

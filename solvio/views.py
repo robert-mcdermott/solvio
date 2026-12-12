@@ -199,7 +199,11 @@ def conversation_detail(request, pk):
         {
             "turns": list(
                 thread.turns.values(
-                    *[f.attname for f in Turn._meta.fields if f.name != "route_fingerprint"]
+                    *[
+                        f.attname
+                        for f in Turn._meta.fields
+                        if f.name not in ("route_fingerprint", "retrieval")
+                    ]
                 )
             )
         },

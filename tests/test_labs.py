@@ -12,7 +12,7 @@ from django.db import connection, connections
 from django.test import Client
 from django.utils import timezone
 
-from solvio import agent, evidence, terms, worker
+from solvio import evidence, terms, worker
 from solvio.catalog import make_route, routes
 from solvio.models import Bookmark, Lab, LabBudget, LabEvent, Membership, Turn
 from solvio.runtime import snapshot
@@ -619,10 +619,12 @@ def test_lab_budget_counts_prior_usage_terms_unknown_and_rollover(team, priced):
 def test_lab_budget_stops_review_but_retains_answer(team, priced, monkeypatch):
     owner, _, reader, _ = team
 
-    async def records(plan):
-        return [], [{"key": "PMID 1", "kind": "PubMed", "excerpt": "Test observation"}], ""
+    async def records(kind, terms):
+        return [{"kind": kind, "count": 1}], [
+            {"key": "PMID 1", "kind": kind, "excerpt": "Test observation"}
+        ]
 
-    monkeypatch.setattr(agent, "collect", records)
+    monkeypatch.setattr(evidence, "retrieve", records)
     priced.extend(['{"terms":["example"]}', "Observation [1]"])
     assert budget(owner, "0.00024", "0.0001").status_code == 200
     assert post(reader, "chat", question="Question", mode="deep").status_code == 202

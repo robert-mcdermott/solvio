@@ -41,7 +41,7 @@ This feature does not erase accounts, shared artifacts or guest data or guarante
 
 ## Deployment
 
-Run Django migrations through 0013. Deployments using the optional restricted PostgreSQL roles also need the [chat hold profile upgrade](postgres.md#upgrade-existing-profiles-for-chat-holds). Run the management command from the release directory with the web service's database settings and credentials. Use the same configuration as the web service. Keep the inference worker and migration owner credentials out of scheduled tasks.
+Run all Django migrations. Deployments using the optional restricted PostgreSQL roles also need the [current profile upgrade](postgres.md#upgrade-existing-profiles-for-search-recovery). Run the management command from the release directory with the web service's database settings and credentials. Use the same configuration as the web service. Keep the inference worker and migration owner credentials out of scheduled tasks.
 
 Preview currently due labs without making changes.
 

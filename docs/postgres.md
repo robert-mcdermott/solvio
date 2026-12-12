@@ -1,6 +1,6 @@
 # PostgreSQL workspace policies · staging preview
 
-SQLite stays the default. Standard PostgreSQL deployments keep working with the existing application checks. The optional SQL profile has eight stages after Django migrations. [Workspace policies](../deploy/postgres/workspace.sql) protect shared resources. [Research policies](../deploy/postgres/research.sql) protect conversations, runs and lab activity. [Search policies](../deploy/postgres/search.sql) stop private research runs on lab source changes. [Usage policies](../deploy/postgres/usage.sql) protect model accounting. [Budget policies](../deploy/postgres/budget.sql) restrict the worker to updating balance counters for its leased job's lab. [Chat retention](../deploy/postgres/retention.sql) lets an owner review aggregate counts and remove eligible batches through a scoped function. [Chat hold triggers](../deploy/postgres/holds.sql) protect held conversations and their turns from deletion. [Search checkpoints](../deploy/postgres/checkpoints.sql) release paused jobs and restrict requeueing to the chat author. Test the profile on an isolated staging database with synthetic data.
+SQLite stays the default. Standard PostgreSQL deployments keep working with the existing application checks. The optional SQL profile has nine stages after Django migrations. [Workspace policies](../deploy/postgres/workspace.sql) protect shared resources. [Research policies](../deploy/postgres/research.sql) protect conversations, runs and lab activity. [Search policies](../deploy/postgres/search.sql) stop private research runs on lab source changes. [Usage policies](../deploy/postgres/usage.sql) protect model accounting. [Budget policies](../deploy/postgres/budget.sql) restrict the worker to updating balance counters for its leased job's lab. [Chat retention](../deploy/postgres/retention.sql) lets an owner review aggregate counts and remove eligible batches through a scoped function. [Chat hold triggers](../deploy/postgres/holds.sql) protect held conversations and their turns from deletion. [Search checkpoints](../deploy/postgres/checkpoints.sql) release paused jobs and restrict requeueing to the chat author. [Recovery policies](../deploy/postgres/recovery.sql) give the worker one retry during read-only retrieval. Test the profile on an isolated staging database with synthetic data.
 
 ## What it covers
 
@@ -30,41 +30,31 @@ From the repository root, run the following on a host supported by the temporary
 uv run --no-project --python 3.12 --with pgserver deploy/postgres/verify.py
 ```
 
-The launcher uses a disposable cluster and runs the probes with the project's uv environment. It checks the cluster directory before creating roles or migrating. The probes use synthetic data, direct service logins and simulated generation. They cover missing scope, connection reuse after commit and rollback, forbidden writes, membership removal, restricted projects, guest cleanup, reader access, an upgrade with an existing chat, two simultaneous claims, stream reads, expired leases, late writes, model policy changes and project deletion. No model or organizational identity provider is required.
+The launcher uses a disposable cluster and runs the probes with the project's uv environment. It checks the cluster directory before creating roles or migrating. The probes use synthetic data, direct service logins and simulated generation. They cover missing scope, connection reuse after commit and rollback, forbidden writes, membership removal, restricted projects, guest cleanup, reader access, an upgrade with an existing chat, two simultaneous claims, stream reads, expired leases, single-attempt retrieval recovery, late writes, model policy changes and project deletion. No model or organizational identity provider is required.
+
+## Upgrade existing profiles for search recovery
+
+Pause submissions and scheduled tasks, drain running and queued jobs, stop both services and back up the database. Run `uv run manage.py migrate --noinput` through migration 0015. SQLite and standard PostgreSQL need only the Django migrations.
+
+For the restricted PostgreSQL profile, continue from the last installed script. Apply every subsequent script in the [installation sequence](#install-or-upgrade-a-dedicated-staging-database) through `recovery.sql` as the same migration owner. For example, if `checkpoints.sql` is installed, apply only `deploy/postgres/recovery.sql`. Pending plan approvals can remain saved during this upgrade. Run both role checks before restarting.
+
+Only the assigned worker can update the temporary retrieval field. The expiry function releases the old lease in the same transaction that requeues an eligible search. The replacement worker rechecks access. A second interruption fails the run. See [search recovery](search.md#recover-an-interrupted-search) for limits.
 
 ## Upgrade existing profiles for search review
-
-If `holds.sql` is installed, pause submissions and scheduled jobs, drain the queue, stop both services and back up the database. Run `uv run manage.py migrate --noinput` through migration 0014 and apply only `deploy/postgres/checkpoints.sql` as the migration owner. Run both role checks before restarting. SQLite and standard PostgreSQL need only the Django migration.
 
 The worker releases its lease when it saves a plan for approval. The web role can cancel, or request a fresh claim through `solvio_approve_search` within 24 hours of the original claim. It cannot write the plan or claim time. Model and source revocation triggers cover pending decisions. The worker sweep also closes expired plans.
 
 ## Upgrade existing profiles for chat holds
 
-If `retention.sql` is installed, pause submissions and any scheduled jobs, drain the queue, stop both services and back up the database. Run `uv run manage.py migrate --noinput` through migration 0014 and apply `deploy/postgres/holds.sql` and then `deploy/postgres/checkpoints.sql` as the migration owner. Run both role checks before restarting. For SQLite and standard PostgreSQL, run the Django migration only.
-
 The two delete triggers check the current lab hold for individual turns and whole conversations. They also protect the cleanup function. The [daily cleanup command](retention.md#deployment) uses the web role and binds each authorized lab and its active owner for one transaction. Never grant it the migration or inference worker role.
 
 ## Upgrade existing profiles for retention
 
-If `budget.sql` is already installed, pause submissions, drain the queue, stop both services and back up the database. Run `uv run manage.py migrate --noinput` through migration 0014 and apply `deploy/postgres/retention.sql` followed by `deploy/postgres/holds.sql` and then `deploy/postgres/checkpoints.sql` as the migration owner. Run both role checks before restarting the services. SQLite and standard PostgreSQL require only the Django migration.
-
 The web login can call `solvio_retention` for the active owner of the bound lab with the configured UTC cutoff. The function checks eligibility and the batch fingerprint before deleting. It exposes counts and a digest and gives the web login no additional access to private chat rows. The service validates the signed preview and typed confirmation, then records the result in the same transaction. Keep the service clocks synchronized. The worker has no execution grant.
-
-## Upgrade existing profiles for budgets
-
-If `usage.sql` is in place, pause submissions, drain the queue, stop both services and take a backup. As the migration owner run `uv run manage.py migrate --noinput` through migration 0014 and apply `deploy/postgres/budget.sql`, `deploy/postgres/retention.sql` and `deploy/postgres/holds.sql` and then `deploy/postgres/checkpoints.sql` from step 3 below. Run both role checks before restarting, even if no lab enables a budget. SQLite and standard PostgreSQL need only the Django migration.
-
-## Upgrade existing profiles for model usage
-
-For an installation with `search.sql` already applied, pause submissions, drain the queue, stop both services and take a backup. Run Django migrations through 0014 and apply `deploy/postgres/usage.sql`, `deploy/postgres/budget.sql`, `deploy/postgres/retention.sql` and `deploy/postgres/holds.sql` and then `deploy/postgres/checkpoints.sql` as the migration owner. Run both role checks before restoring service. SQLite and standard PostgreSQL deployments only need the Django migration.
-
-## Upgrade existing profiles for lab limits
-
-For a database that already has both workspace and research policies, pause submissions, drain the queue, stop the web and worker services and back up the database. As the migration owner run `uv run manage.py migrate --noinput` and apply `deploy/postgres/search.sql`, `deploy/postgres/usage.sql`, `deploy/postgres/budget.sql`, `deploy/postgres/retention.sql` and `deploy/postgres/holds.sql` and then `deploy/postgres/checkpoints.sql` in order from step 3 below. Check each service role before restarting. The new trigger stops public searches across members without exposing their private content. SQLite and standard PostgreSQL deployments only need the Django migration.
 
 ## Install or upgrade a dedicated staging database
 
-For an existing installation of `workspace.sql`, skip that script and apply `research.sql`, `search.sql`, `usage.sql`, `budget.sql`, `retention.sql`, `holds.sql` and `checkpoints.sql` in order. Use the same migration owner. Keep application code, worker and database profile on the same release.
+For an existing installation of `workspace.sql`, skip that script and apply `research.sql`, `search.sql`, `usage.sql`, `budget.sql`, `retention.sql`, `holds.sql`, `checkpoints.sql` and `recovery.sql` in order. Use the same migration owner. Keep application code, worker and database profile on the same release.
 
 1. Pause submissions, drain the queue, stop both services and take a restorable backup. The second script refuses to run if any turn is still running, including unclaimed jobs. Use a dedicated database with the Solvio tables in `public`. Use a dedicated, unprivileged migration owner with schema creation rights in `public`. Keep the schema writable only by trusted administrators. The installer rejects a migration owner with superuser, row security bypass, replication, role creation or database creation privileges. With the owner's `DATABASE_URL`, run `uv run manage.py migrate --noinput`.
 2. Have the database administrator provision fresh login roles named `solvio_web` and `solvio_worker`. Use managed credentials and distinct secrets. Neither role should own objects, belong to other roles, have database or schema creation rights, or have existing grants on application tables. Allow connection to this database only. Check inherited PUBLIC grants. The installer rejects privileged roles, schema creation rights and existing policies on the protected tables.
@@ -93,6 +83,9 @@ PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/retent
 PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/holds.sql
 # First installation or upgrade from holds.sql after migration 0014
 PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/checkpoints.sql
+
+# First installation or upgrade from checkpoints.sql after migration 0015
+PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/recovery.sql
 ```
 
 4. Set `SOLVIO_INLINE_WORKER=0` in both services. Supply each process its own `DATABASE_URL` for the same database. Keep credentials separate. Run the appropriate check as a startup condition in each service environment.

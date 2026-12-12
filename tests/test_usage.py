@@ -10,7 +10,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.test import Client
 from django.utils import timezone
 
-from solvio import agent, providers, worker
+from solvio import evidence, providers, worker
 from solvio.catalog import make_route
 from solvio.meter import Meter, collect_calls
 from solvio.models import LabUsage, Turn
@@ -202,11 +202,13 @@ def test_lab_accounting_across_calls_and_deletion(settings, monkeypatch):
             },
         )
 
-    async def records(plan):
-        return [], [{"key": "PMID 1", "kind": "PubMed", "excerpt": "Test observation"}], ""
+    async def records(kind, terms):
+        return [{"kind": kind, "count": 1}], [
+            {"key": "PMID 1", "kind": kind, "excerpt": "Test observation"}
+        ]
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
-    monkeypatch.setattr(agent, "collect", records)
+    monkeypatch.setattr(evidence, "retrieve", records)
     job = post(reader, "chat", question="Private question", mode="deep")
     async_to_sync(worker.execute)(async_to_sync(worker.claim)())
     turn = Turn.objects.get(pk=job["id"])

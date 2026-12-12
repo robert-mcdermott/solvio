@@ -6,6 +6,9 @@ import {
   Bookmark,
   BookMarked,
   Check,
+  CircleCheck,
+  Clock3,
+  History,
   ChevronDown,
   Copy,
   FileText,
@@ -18,7 +21,7 @@ import type { Source, Turn } from './api'
 import { providerNames, effortName } from './ResearchOptions'
 import { Mark } from './Art'
 import { callLabel } from './usage'
-import { searchLabel } from './api'
+import { recoveryLabel, searchLabel } from './api'
 import { modes } from './prompts'
 
 function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => void }) {
@@ -81,6 +84,8 @@ export function Exchange({
 }) {
   const [copied, setCopied] = useState(false)
   const running = turn.status === 'running'
+  const searching = running && turn.plan.finished && !turn.searches.length
+  const recovery = recoveryLabel(turn.plan)
   async function copy() {
     await navigator.clipboard.writeText(
       turn.answer +
@@ -173,7 +178,31 @@ export function Exchange({
           <div className="plan">
             <b>{turn.plan.checkpoint === 'approved' ? 'Approved search plan' : 'Search plan'}</b>{' '}
             {turn.plan.terms.join(' · ')}
-            <small>{turn.plan.sources?.join(' · ')}</small>
+            {searching ? (
+              <ul className="source-progress" aria-label="Search progress">
+                {turn.plan.sources?.map((kind) => {
+                  const done = turn.plan.finished?.includes(kind)
+                  return (
+                    <li key={kind} className={done ? 'finished' : ''}>
+                      {done ? (
+                        <CircleCheck size={14} aria-label="Finished" />
+                      ) : (
+                        <Clock3 size={14} aria-label="Pending" />
+                      )}
+                      {kind}
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <small>{turn.plan.sources?.join(' · ')}</small>
+            )}
+            {recovery && (
+              <div className="recovery-note">
+                <History size={14} aria-hidden="true" />
+                {recovery}
+              </div>
+            )}
           </div>
         )
       )}

@@ -235,6 +235,17 @@ def combine(results):
     return traces, sources, " ".join(warnings)
 
 
-async def collect(plan):
-    jobs = [retrieve(kind, plan["terms"]) for kind in plan["sources"]]
-    return combine(await asyncio.gather(*jobs))
+async def collect(plan, completed):
+    """Save in completion order. The caller merges in plan order for stable citations."""
+
+    async def lookup(kind):
+        return kind, await retrieve(kind, plan["terms"])
+
+    tasks = [asyncio.create_task(lookup(kind)) for kind in plan["sources"] if kind not in completed]
+    try:
+        for ready in asyncio.as_completed(tasks):
+            yield await ready
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)

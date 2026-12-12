@@ -27,3 +27,13 @@ test('search history labels retain provider and ranking and accommodate old chat
     'PubMed via NCBI · sorted by relevance')
   delete globalThis.window
 })
+
+test('recovery notes distinguish a restored plan from saved source responses', async () => {
+  globalThis.window = { location: { search: '' } }
+  const { recoveryLabel } = await import('../src/api.ts')
+  assert.equal(recoveryLabel({}), '')
+  assert.equal(recoveryLabel({ recovered: true }), '')
+  assert.match(recoveryLabel({ recovered: true, retained: [] }), /saved search plan/)
+  assert.match(recoveryLabel({ recovered: true, retained: ['OpenAlex', 'PubMed'] }), /OpenAlex, PubMed/)
+  delete globalThis.window
+})

@@ -12,6 +12,16 @@ The plan belongs to the chat author. Return to the saved chat within 24 hours of
 
 API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The event stream closes at `awaiting`. Inspect `plan.queries` and `plan.expires`, then POST only `{"decision":"approve"}` or `{"decision":"cancel"}` to `/api/runs/<id>/decision` in the same workspace. Reload the chat and reconnect to the same event stream for a running turn. A stale decision returns 409. A budget denial leaves the plan pending. A saved plan survives a worker restart. Interrupted model calls still require manual retry because the original provider charge can be unknown.
 
+## Recover an interrupted search
+
+The chat shows which source lookups have finished. If a worker disappears during public retrieval, Solvio can resume the same run once. Leave it open or return to the chat later. The worker checks for abandoned jobs about every 15 seconds. A search becomes eligible four minutes after the worker claimed it and stays eligible until 24 hours after that claim.
+
+Solvio keeps each finished source response, including empty results and service errors. A lookup interrupted before its result was saved can send the same public query again, including any fallback. The replacement worker rechecks access, model settings and sources before retrieval and verifies previously approved queries. The original planning call and daily request count carry over. The answer still requires an available model budget.
+
+The chat and Markdown transcript name the sources reused after recovery. Search history retains the original retrieval times. Solvio combines responses in plan order before assigning citation numbers. A finished lookup can still have zero usable records.
+
+**Stop** cancels the run. A second interruption, an expired recovery window or an interrupted model call requires a manual retry. Recovery covers worker loss during retrieval. It does not automatically retry a provider failure or an ordinary search timeout.
+
 ## Configure retrieval
 
 To change only the abstract service, set `SOLVIO_PUBMED_PROVIDER=ncbi` in the web and worker environments. Deep research can still send terms and article IDs to Europe PMC for open-access excerpts. To permit only NCBI and ClinicalTrials.gov, use this example.

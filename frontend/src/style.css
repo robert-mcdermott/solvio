@@ -1330,3 +1330,31 @@ input:not([type='file']) {
     gap: 3px;
   }
 }
+
+.source-progress {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 8px 0 0;
+  gap: 6px 16px;
+}
+.source-progress li,
+.recovery-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.source-progress .finished {
+  color: var(--teal);
+  font-weight: 600;
+}
+.recovery-note {
+  align-items: flex-start;
+  margin-top: 8px;
+  color: var(--dark);
+}
+.recovery-note svg {
+  flex: none;
+  margin-top: 3px;
+}

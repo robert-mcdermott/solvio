@@ -8,7 +8,7 @@ from django.conf import settings
 from django.test import Client
 from django.utils import timezone
 
-from solvio import agent, worker
+from solvio import agent, evidence, worker
 from solvio.asgi import application
 from solvio.models import Turn
 
@@ -148,7 +148,7 @@ async def read_events(cookie, run_id):
 
 def test_worker_replay_and_isolation(client, monkeypatch):
     async def records(*args):
-        return [{"kind": "PubMed"}], [{"key": "PMID 42"}], ""
+        return [{"kind": "PubMed", "count": 1}], [{"key": "PMID 42"}]
 
     async def fake(system, messages, **kwargs):
         assert "PMID 42" in messages[-1]["content"]
@@ -159,7 +159,7 @@ def test_worker_replay_and_isolation(client, monkeypatch):
         return {"terms": ["test"], "sources": ["PubMed"]}
 
     monkeypatch.setattr(agent, "prepare", prepare)
-    monkeypatch.setattr(agent, "collect", records)
+    monkeypatch.setattr(evidence, "retrieve", records)
     monkeypatch.setattr(agent, "generate", fake)
     data = submit(client).json()
     job = async_to_sync(worker.claim)()
@@ -185,17 +185,17 @@ def test_worker_replay_and_isolation(client, monkeypatch):
 
 def test_no_records_never_synthesized(client, monkeypatch):
     async def unavailable(*args):
-        return [], [], "No records."
+        return [{"kind": "PubMed", "count": 0}], []
 
     async def prepare(*args):
         return {"terms": ["test"], "sources": ["PubMed"]}
 
     monkeypatch.setattr(agent, "prepare", prepare)
-    monkeypatch.setattr(agent, "collect", unavailable)
+    monkeypatch.setattr(evidence, "retrieve", unavailable)
     submit(client)
     async_to_sync(worker.execute)(async_to_sync(worker.claim)())
     job = Turn.objects.get()
-    assert job.status == "failed" and job.notice == "No records."
+    assert job.status == "failed" and job.notice == "No usable PubMed records found."
 
 
 def test_followup_keeps_citation_numbers(client, monkeypatch):

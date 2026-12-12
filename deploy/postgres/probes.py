@@ -262,6 +262,13 @@ def upgrade():
     connect("solvio_migrator")
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/checkpoints.sql").read_text())
+    login("solvio_web")
+    rejected_login("web")
+    login("solvio_worker")
+    rejected_login("worker")
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        cursor.execute(Path("deploy/postgres/recovery.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -583,6 +590,35 @@ def main():
             and resumed.plan["checkpoint"] == "approved"
         )
         assert not async_to_sync(worker.update_job)(job, answer="Late")
+        assert async_to_sync(worker.update_job)(resumed, retrieval={}) == 1
+        for attempt in range(2):
+            connect("solvio_migrator")
+            with connection.cursor() as cur:
+                cur.execute(
+                    "UPDATE solvio_job_lease SET deadline=now()-interval '1 second' WHERE run_id=%s",
+                    [job.pk],
+                )
+                cur.execute(
+                    "UPDATE solvio_turn SET started=now()-interval '5 minutes' WHERE id=%s",
+                    [job.pk],
+                )
+            connect("solvio_worker")
+            async_to_sync(worker.expire)()
+            recovered = async_to_sync(worker.claim)()
+            if attempt == 0:
+                assert recovered.pk == job.pk and recovered.plan["recovered"]
+                assert (
+                    recovered._lease != resumed._lease
+                    and recovered.plan["checkpoint"] == "approved"
+                )
+                with worker.job_scope(resumed):
+                    assert not Turn.objects.exists()
+            else:
+                assert recovered is None
         connect("solvio_web")
-        request(owner, f"runs/{job.pk}/stop")
+        final = owner.get(path).json()["turns"][0]
+        assert final["status"] == "failed" and "retrieval" not in final
+        print(
+            "Expired read-only searches received one fresh lease without granting access to the prior worker"
+        )
     print("Search review released the lease, enforced private approval and honored revocation")

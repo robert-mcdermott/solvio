@@ -2,10 +2,11 @@ import asyncio
 import json
 import logging
 import re
+from contextlib import aclosing
 from datetime import timedelta
 
 from .budget import BudgetDenied
-from .evidence import PUBMED, TRIALS, collect, prepare, preview_search
+from .evidence import PUBMED, TRIALS, collect, combine, prepare, preview_search
 from .outbound import AccessChanged, services
 from .providers import ProviderError, generate
 from .review import assess
@@ -94,42 +95,78 @@ def reuse_records(turn, history):
     return True
 
 
+async def search(turn, history, route):
+    checkpoint = turn.plan.get("checkpoint")
+    recovering = turn.retrieval is not None
+    if recovering or checkpoint == "approved":
+        if checkpoint not in (None, "approved") or not turn.plan.get("policy"):
+            raise AccessChanged
+        if checkpoint == "approved" and preview_search(turn.plan, services()) != turn.plan.get(
+            "queries"
+        ):
+            raise AccessChanged
+    elif checkpoint in (None, "requested"):
+        if reuse_records(turn, history):
+            return
+        turn.stage = "Planning the search"
+        yield turn
+        previous = [t.question for t in reversed(history[:2])]
+        policy = turn.plan.get("policy")
+        turn.plan = await prepare(turn.mode, turn.question, previous, turn.tools, route)
+        if not turn.plan:
+            turn.notice = (
+                "Could not form a reliable search. Try a shorter question with specific terms."
+            )
+            return
+        turn.plan["policy"] = policy
+        if checkpoint == "requested":
+            turn.plan.update(
+                checkpoint="ready",
+                queries=preview_search(turn.plan, services()),
+                expires=(turn.started + REVIEW_WINDOW).isoformat(),
+            )
+            turn.status = "awaiting"
+            turn.stage = "Review search plan"
+            yield turn
+            return
+    else:
+        raise AccessChanged
+
+    order = turn.plan["sources"]
+    if not recovering:
+        turn.retrieval = {}
+    elif not turn.plan.get("recovered") or not set(turn.retrieval) <= set(order):
+        raise AccessChanged
+    else:
+        turn.plan["retained"] = [kind for kind in order if kind in turn.retrieval]
+
+    def progress():
+        turn.plan["finished"] = [kind for kind in order if kind in turn.retrieval]
+        turn.stage = f"Searching sources · {len(turn.retrieval)} of {len(order)} finished"
+
+    # Commit the plan and its usage before dispatching the first lookup.
+    progress()
+    yield turn
+    async with aclosing(collect(turn.plan, turn.retrieval)) as results:
+        async for kind, result in results:
+            turn.retrieval[kind] = result
+            progress()
+            yield turn
+    turn.searches, turn.sources, turn.notice = combine(turn.retrieval[kind] for kind in order)
+    # The next yield must persist this boundary before any answer model call.
+    turn.retrieval = None
+
+
 async def run(turn, history, route):
     """Yield progress snapshots without owning storage or an HTTP connection."""
     try:
         async with asyncio.timeout(210):
-            checkpoint = turn.plan.get("checkpoint")
-            if turn.mode not in ("chat", "collection") and (
-                checkpoint == "approved" or not reuse_records(turn, history)
-            ):
-                if checkpoint == "approved":
-                    if preview_search(turn.plan, services()) != turn.plan.get("queries"):
-                        raise AccessChanged
-                elif checkpoint in (None, "requested"):
-                    turn.stage = "Planning the search"
-                    yield turn
-                    previous = [t.question for t in reversed(history[:2])]
-                    policy = turn.plan.get("policy")
-                    turn.plan = await prepare(turn.mode, turn.question, previous, turn.tools, route)
-                    if turn.plan and checkpoint == "requested":
-                        turn.plan.update(
-                            checkpoint="ready",
-                            policy=policy,
-                            queries=preview_search(turn.plan, services()),
-                            expires=(turn.started + REVIEW_WINDOW).isoformat(),
-                        )
-                        turn.status = "awaiting"
-                        turn.stage = "Review search plan"
-                        yield turn
-                        return
-                else:
-                    raise AccessChanged
-                if turn.plan:
-                    turn.stage = "Searching " + " · ".join(turn.plan["sources"])
-                    yield turn
-                    turn.searches, turn.sources, turn.notice = await collect(turn.plan)
-                else:
-                    turn.notice = "Could not form a reliable search. Try a shorter question with specific terms."
+            if turn.mode not in ("chat", "collection"):
+                async with aclosing(search(turn, history, route)) as steps:
+                    async for step in steps:
+                        yield step
+                if turn.status == "awaiting":
+                    return
             if turn.mode != "chat" and not turn.sources:
                 turn.status = "failed"
                 turn.answer = "I couldn't retrieve evidence for this question. Try different terms or switch to Fast chat for an unsourced discussion."
