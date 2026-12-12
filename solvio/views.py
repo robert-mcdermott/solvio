@@ -82,7 +82,15 @@ def workspace(request):
             "labs": list(labs_for(request.user).values("id", "name")),
             "lab": describe(lab) if lab else None,
             "models": public_routes(lab),
-            "threads": list(owned(request).values("id", "title", "updated", "project_id")),
+            "threads": list(
+                owned(request)
+                .annotate(
+                    awaiting=Exists(
+                        Turn.objects.filter(thread_id=OuterRef("pk"), status="awaiting")
+                    )
+                )
+                .values("id", "title", "updated", "project_id", "awaiting")
+            ),
             "projects": list(listed),
             "bookmarks": saved,
         },
@@ -229,6 +237,7 @@ class Question(BaseModel):
     question: str = Field(min_length=1, max_length=6000)
     route: str = "default"
     reasoning: str = "default"
+    review_search: bool = Field(default=False, alias="reviewSearch", strict=True)
     search_policy: str | None = Field(default=None, alias="searchPolicy", max_length=64)
     tools: list[str] = Field(default_factory=list, max_length=5)
     thread: uuid.UUID | None = None
@@ -262,6 +271,8 @@ def chat(request):
     if not permitted_search(data.mode, data.tools):
         return error("Search unavailable. Choose enabled sources or switch to Fast chat.")
     search = data.mode not in ("chat", "collection")
+    if data.review_search and not search:
+        return error("Plan review requires a public search mode.")
     if (
         bool(data.papers) != (data.mode == "collection")
         or len(set(data.papers)) != len(data.papers)
@@ -328,6 +339,9 @@ def chat(request):
                     project=project,
                     title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
+            plan = {"policy": signature(lab)} if search else {}
+            if data.review_search:
+                plan["checkpoint"] = "requested"
             turn = Turn.objects.create(
                 thread=thread,
                 project_origin=data.project,
@@ -342,7 +356,7 @@ def chat(request):
                 route_fingerprint=target.fingerprint,
                 reasoning=data.reasoning,
                 tools=data.tools,
-                plan={"policy": signature(lab)} if search else {},
+                plan=plan,
             )
             shared = {}
             if lab and (context or records):

@@ -50,7 +50,13 @@ export type Selection = {
   context: Partial<ProjectNotes>
   papers: Paper[]
 }
-export type Thread = { id: string; title: string; updated: string; project_id: string | null }
+export type Thread = {
+  awaiting?: boolean
+  id: string
+  title: string
+  updated: string
+  project_id: string | null
+}
 export type Turn = {
   id: string
   question: string
@@ -59,7 +65,13 @@ export type Turn = {
   route: string
   reasoning: string
   tools: string[]
-  plan: { terms?: string[]; sources?: string[] }
+  plan: {
+    terms?: string[]
+    sources?: string[]
+    checkpoint?: 'requested' | 'ready' | 'approved'
+    queries?: { kind: string; service: string; query: string; retry?: string }[]
+    expires?: string
+  }
   usage?: CallUsage[]
   review: Claim[]
   answer: string
@@ -153,7 +165,7 @@ export function download(name: string, content: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-export function searchLabel(s: Search) {
+export function searchLabel(s: Pick<Search, 'kind' | 'service' | 'sort'>) {
   return (
     s.kind +
     (s.service && s.service !== s.kind ? ' via ' + s.service : '') +
@@ -180,6 +192,18 @@ export function exportChat(title: string, turns: Turn[]) {
         ...t.review.map(
           (r) =>
             r.claim + ' — [' + r.source + '] ' + r.verdict + ' (requires human review) ' + r.quote,
+        ),
+        t.plan?.queries?.length
+          ? '### Proposed searches · ' +
+            (t.plan.checkpoint === 'approved' ? 'approved' : 'unapproved')
+          : '',
+        ...(t.plan?.queries || []).map(
+          (q) =>
+            '- ' +
+            searchLabel(q) +
+            ' — ' +
+            q.query +
+            (q.retry ? ' (if no matches, ' + q.retry + ')' : ''),
         ),
         t.searches.length ? '### Searches' : '',
         ...t.searches.map(

@@ -67,7 +67,11 @@ export function Exchange({
   retry,
   saveNote,
   busy,
+  decide,
+  deciding,
 }: {
+  decide: (action: 'approve' | 'cancel') => void
+  deciding: boolean
   turn: Turn
   progress: string
   inspect: (index: number) => void
@@ -121,11 +125,57 @@ export function Exchange({
           ))}
         </details>
       )}
-      {turn.plan.terms && (
-        <div className="plan">
-          <b>Search plan</b> {turn.plan.terms.join(' · ')}
-          <small>{turn.plan.sources?.join(' · ')}</small>
-        </div>
+      {turn.status === 'awaiting' ? (
+        <section className="search-review" aria-label="Review search plan">
+          <h3>Review search plan</h3>
+          <p>
+            The model proposed these queries. Check for sensitive details before sending them to
+            public services.
+          </p>
+          {turn.plan.queries?.map((q) => (
+            <div className="proposal" key={q.kind}>
+              <strong>{searchLabel(q)}</strong>
+              <code>{q.query}</code>
+              {q.retry && (
+                <>
+                  <small>If there are no matches, retry with</small>
+                  <code>{q.retry}</code>
+                </>
+              )}
+            </div>
+          ))}
+          <div className="decision-row">
+            <small>
+              {turn.plan.expires && (
+                <>
+                  Review by{' '}
+                  {new Date(turn.plan.expires).toLocaleString(undefined, {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })}
+                </>
+              )}
+            </small>
+            <button className="subtle" disabled={deciding} onClick={() => decide('cancel')}>
+              Cancel search
+            </button>
+            <button
+              className="primary"
+              disabled={deciding || !turn.plan.queries?.length}
+              onClick={() => decide('approve')}
+            >
+              Approve and search
+            </button>
+          </div>
+        </section>
+      ) : (
+        turn.plan.terms && (
+          <div className="plan">
+            <b>{turn.plan.checkpoint === 'approved' ? 'Approved search plan' : 'Search plan'}</b>{' '}
+            {turn.plan.terms.join(' · ')}
+            <small>{turn.plan.sources?.join(' · ')}</small>
+          </div>
+        )
       )}
       {turn.searches.length > 0 && (
         <details className="trace">
@@ -208,7 +258,7 @@ export function Exchange({
         {turn.sources.length > 0 && (
           <button className="subtle" onClick={() => inspect(-1)}>
             <Library />
-            {turn.sources.length} sources
+            {turn.sources.length} {turn.sources.length === 1 ? 'source' : 'sources'}
           </button>
         )}
         {!running && turn.answer && (

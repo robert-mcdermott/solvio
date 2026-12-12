@@ -118,6 +118,15 @@ class Command(BaseCommand):
             if cursor.fetchone() != (True, service == "web"):
                 raise CommandError("Missing lab retention function or unexpected privileges.")
             cursor.execute("""
+                SELECT p.prosecdef AND p.proowner=c.relowner,has_function_privilege(p.oid,'EXECUTE'),
+                       has_column_privilege(c.oid,'started','UPDATE'),has_column_privilege(c.oid,'plan','UPDATE')
+                FROM pg_proc p CROSS JOIN pg_class c
+                WHERE c.oid='public.solvio_turn'::regclass
+                AND p.oid=to_regprocedure('public.solvio_approve_search(uuid)')
+            """)
+            if cursor.fetchone() != (True, service == "web", False, service == "worker"):
+                raise CommandError("Missing search approval function or unexpected privileges.")
+            cursor.execute("""
                 SELECT count(*) FROM pg_trigger t
                 JOIN pg_class c ON c.oid=t.tgrelid
                 JOIN pg_proc p ON p.oid=t.tgfoid

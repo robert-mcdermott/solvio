@@ -164,7 +164,9 @@ class Turn(models.Model):
         ordering = ["created"]
         constraints = [
             models.UniqueConstraint(
-                fields=["thread"], condition=models.Q(status="running"), name="one_running_turn"
+                fields=["thread"],
+                condition=models.Q(status__in=["running", "awaiting"]),
+                name="one_running_turn",
             )
         ]
 

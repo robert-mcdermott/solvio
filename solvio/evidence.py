@@ -159,13 +159,33 @@ async def search(client, kind, terms):
     return trace, []
 
 
+def can_relax(kind, terms):
+    return len(terms) > 2 and not TOOLS[kind].single
+
+
+def preview_search(plan, available):
+    terms = plan["terms"]
+    queries = []
+    for kind in plan["sources"]:
+        service = available[kind]
+        preview = {
+            "kind": kind,
+            "service": service,
+            "query": query_for(kind, terms, service=service),
+        }
+        if can_relax(kind, terms):
+            preview["retry"] = query_for(kind, terms[:2], service=service)
+        queries.append(preview)
+    return queries
+
+
 async def retrieve(kind, terms):
     async with httpx.AsyncClient(
         timeout=25, headers={"User-Agent": "Solvio/0.2"}, event_hooks={"request": [before_request]}
     ) as client:
         trace, records = await search(client, kind, terms)
         attempts = [trace]
-        if trace["count"] == 0 and len(terms) > 2 and not TOOLS[kind].single:
+        if trace["count"] == 0 and can_relax(kind, terms):
             relaxed, records = await search(client, kind, terms[:2])
             attempts.append(relaxed)
         return attempts, records

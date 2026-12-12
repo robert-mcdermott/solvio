@@ -1264,3 +1264,69 @@ input:not([type='file']) {
     grid-template-columns: 1fr;
   }
 }
+
+.source-button[aria-pressed='true'] {
+  color: var(--dark);
+  background: #ddf3ef;
+}
+.review-hint {
+  color: var(--dark);
+  font-size: 13px;
+  margin: 12px 6px 0;
+}
+.search-review {
+  border: 1px solid #c6dedb;
+  border-radius: 16px;
+  margin: 20px 0 12px;
+  padding: clamp(14px, 3vw, 22px);
+  line-height: 1.55;
+  font-size: 14px;
+}
+.search-review h3 {
+  font-size: 18px;
+  margin-bottom: 4px;
+}
+.search-review p,
+.search-review small {
+  color: #52696c;
+}
+.proposal {
+  margin-top: 16px;
+  color: var(--dark);
+}
+.proposal code {
+  display: block;
+  margin: 5px 0;
+  background: var(--soft);
+  color: #203b40;
+  padding: 10px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+}
+.decision-row {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.decision-row small {
+  margin-right: auto;
+}
+@media (max-width: 850px) {
+  .decision-row small {
+    width: 100%;
+  }
+}
+@media (max-width: 400px) {
+  .decision-row button {
+    flex: auto;
+    justify-content: center;
+    padding: 10px 8px;
+    font-size: 13px;
+  }
+  .compose-actions {
+    gap: 3px;
+  }
+}

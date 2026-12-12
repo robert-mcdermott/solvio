@@ -2,13 +2,15 @@ import asyncio
 import json
 import logging
 import re
+from datetime import timedelta
 
 from .budget import BudgetDenied
-from .evidence import PUBMED, TRIALS, collect, prepare
-from .outbound import AccessChanged
+from .evidence import PUBMED, TRIALS, collect, prepare, preview_search
+from .outbound import AccessChanged, services
 from .providers import ProviderError, generate
 from .review import assess
 
+REVIEW_WINDOW = timedelta(hours=24)
 logger = logging.getLogger(__name__)
 SYSTEM = """You are Solvio, a research assistant for biomedical scientists. Respond to the latest
 question in concise, precise Markdown. Lead with the finding or limitation. Distinguish reported
@@ -86,7 +88,8 @@ def reuse_records(turn, history):
         re.I,
     ):
         return False
-    turn.sources, turn.searches, turn.plan = prior.sources, prior.searches, prior.plan
+    turn.sources, turn.searches = prior.sources, prior.searches
+    turn.plan = {k: prior.plan[k] for k in ("terms", "sources") if k in prior.plan}
     turn.notice = "Using the previous evidence set and its original search dates."
     return True
 
@@ -95,11 +98,32 @@ async def run(turn, history, route):
     """Yield progress snapshots without owning storage or an HTTP connection."""
     try:
         async with asyncio.timeout(210):
-            if turn.mode not in ("chat", "collection") and not reuse_records(turn, history):
-                turn.stage = "Planning the search"
-                yield turn
-                previous = [t.question for t in reversed(history[:2])]
-                turn.plan = await prepare(turn.mode, turn.question, previous, turn.tools, route)
+            checkpoint = turn.plan.get("checkpoint")
+            if turn.mode not in ("chat", "collection") and (
+                checkpoint == "approved" or not reuse_records(turn, history)
+            ):
+                if checkpoint == "approved":
+                    if preview_search(turn.plan, services()) != turn.plan.get("queries"):
+                        raise AccessChanged
+                elif checkpoint in (None, "requested"):
+                    turn.stage = "Planning the search"
+                    yield turn
+                    previous = [t.question for t in reversed(history[:2])]
+                    policy = turn.plan.get("policy")
+                    turn.plan = await prepare(turn.mode, turn.question, previous, turn.tools, route)
+                    if turn.plan and checkpoint == "requested":
+                        turn.plan.update(
+                            checkpoint="ready",
+                            policy=policy,
+                            queries=preview_search(turn.plan, services()),
+                            expires=(turn.started + REVIEW_WINDOW).isoformat(),
+                        )
+                        turn.status = "awaiting"
+                        turn.stage = "Review search plan"
+                        yield turn
+                        return
+                else:
+                    raise AccessChanged
                 if turn.plan:
                     turn.stage = "Searching " + " · ".join(turn.plan["sources"])
                     yield turn

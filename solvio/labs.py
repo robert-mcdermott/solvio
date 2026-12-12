@@ -67,7 +67,7 @@ def change_search_policy(lab, actor, data):
         return error("Choose enabled sources once each or inherit the server settings.")
     if policy != lab.search_policy:
         # The restricted PostgreSQL profile also stops other members' private runs.
-        Turn.objects.filter(thread__lab=lab, status="running").exclude(
+        Turn.objects.filter(thread__lab=lab, status__in=["running", "awaiting"]).exclude(
             mode__in=("chat", "collection")
         ).update(status="stopped", notice="Lab search permissions changed.")
     lab.search_policy, lab.daily_limit = policy, limit
@@ -209,7 +209,7 @@ def create_lab(request):
 
 
 def stop_runs(lab, *, user=None):
-    active = Turn.objects.filter(status="running", thread__lab=lab)
+    active = Turn.objects.filter(status__in=["running", "awaiting"], thread__lab=lab)
     if user:
         active = active.filter(thread__owner=user)
     else:
@@ -248,7 +248,7 @@ def change_project_access(lab, actor, data):
         affected = Turn.objects.filter(project_origin=project).values("thread_id")
         Turn.objects.filter(
             Q(thread__project_id=project) | Q(thread_id__in=affected),
-            status="running",
+            status__in=["running", "awaiting"],
             thread__lab=lab,
         ).exclude(thread__owner_id__in=allowed).update(
             status="stopped", notice="Project access changed."

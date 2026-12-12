@@ -53,7 +53,8 @@ Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-co
 | v0.4.6 follow-up preview | [Manual lab chat retention and aggregate deletion previews](retention.md) | Revoked members, live runs, stale previews, duplicate submissions, rollback, independent copies and restricted database roles |
 | v0.4.6 follow-up preview | [Lab chat holds and opt-in daily cleanup](retention.md#authorize-daily-cleanup) | Review scheduled authorization, concurrent runs, holds, owner deactivation, dry runs, audit rollback and restricted roles |
 | Institutional pilot follow-up | Broader data lifecycle and access auditing | Define guest and shared artifact lifetimes, ledger and audit retention, backup restoration and failed access reporting |
-| v0.5 | Durable workflows, approval checkpoints, policy-controlled tools, queues and notifications | Restart a long run and revoke access between steps |
+| v0.5 preview | [Optional review before public searches](search.md#review-a-search-plan), private saved plans and approval on the same run | Confirm exact query and fallback, no retrieval before approval, single planning charge and lease renewal |
+| v0.5 remaining | Durable multi-step workflows, policy-controlled tools, queues and notifications | Restart a long run and revoke access between steps |
 | v0.6 | Reviewed statistical jobs, interactive evidence charts and linked data tables | Select a point to inspect its record, reproduce values and check keyboard access |
 | v0.7 | Multi-panel figures, research reports, versioned project artifacts and reproducible run manifests | Match exported values to inputs, review print proofs, citations and permissions |
 | Visualization pilot after v0.7 | Optional interactive 3D scientific illustrations with labeled structures, guided timelines and source-linked annotations | Expert review of each scene, low-power fallback and explicit distinction between illustration and observation |

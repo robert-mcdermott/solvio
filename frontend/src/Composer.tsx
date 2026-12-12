@@ -3,6 +3,7 @@ import type { RefObject } from 'react'
 import {
   ArrowUp,
   Check,
+  ClipboardCheck,
   ChevronDown,
   FileText,
   Library,
@@ -31,7 +32,11 @@ export function Composer({
   sourceCount,
   privateMode,
   chooseSources,
+  reviewSearch,
+  setReviewSearch,
 }: {
+  reviewSearch: boolean
+  setReviewSearch: (value: boolean) => void
   privateMode?: string
   tools: Tool[]
   sourceCount: number
@@ -228,6 +233,20 @@ export function Composer({
             {sourceCount || null}
           </button>
         )}
+        {!privateMode && mode !== 'chat' && (
+          <button
+            type="button"
+            title="Review plan before public search"
+            aria-label="Review plan before public search"
+            disabled={busy}
+            aria-pressed={reviewSearch}
+            className="source-button"
+            onClick={() => setReviewSearch(!reviewSearch)}
+          >
+            <ClipboardCheck size={16} />
+            <span>Review plan</span>
+          </button>
+        )}
         {busy ? (
           <button key="stop" className="send" type="button" title="Stop generating" onClick={stop}>
             <Square size={15} fill="currentColor" />
@@ -244,6 +263,11 @@ export function Composer({
           </button>
         )}
       </div>
+      {reviewSearch && !busy && !privateMode && mode !== 'chat' && (
+        <p className="review-hint">
+          The model receives your question first. Public searches wait for your approval.
+        </p>
+      )}
     </form>
   )
 }

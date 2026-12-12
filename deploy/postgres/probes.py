@@ -257,6 +257,11 @@ def upgrade():
     connect("solvio_migrator")
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/holds.sql").read_text())
+    login("solvio_web")
+    rejected_login("web")
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        cursor.execute(Path("deploy/postgres/checkpoints.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -537,3 +542,47 @@ def main():
     events = owner.get("/api/lab").json()["events"]
     assert sum(e["action"] == "Daily cleanup completed" for e in events) == 1
     print("Lab holds blocked direct deletes and daily cleanup ran once")
+
+    settings(
+        action="sources",
+        access="inherit",
+        tools=[],
+        dailyLimit=None,
+        searchVersion=owner.get("/api/lab").json()["searchVersion"],
+    )
+    for approve in (True, False):
+        queued = request(owner, "chat", mode="papers", question="Example", reviewSearch=True)
+        connect("solvio_worker")
+        job = async_to_sync(worker.claim)()
+        with patch("solvio.evidence.plan", return_value=(["example", "review"], False)):
+            async_to_sync(worker.execute)(job)
+        assert async_to_sync(worker.claim)() is None
+        connect("solvio_web")
+        path = "/api/conversations/" + queued["thread"]
+        assert owner.get(path).json()["turns"][0]["status"] == "awaiting"
+        with transaction.atomic(), connection.cursor() as cur:
+            bind_workspace(people["reader"], lab)
+            cur.execute("SELECT public.solvio_approve_search(%s)", [job.pk])
+            assert not cur.fetchone()[0]
+        if not approve:
+            settings(
+                action="sources",
+                access="selected",
+                tools=[],
+                dailyLimit=None,
+                searchVersion=owner.get("/api/lab").json()["searchVersion"],
+            )
+            assert owner.get(path).json()["turns"][0]["status"] == "stopped"
+            break
+        request(owner, f"runs/{job.pk}/decision", decision="approve")
+        connect("solvio_worker")
+        resumed = async_to_sync(worker.claim)()
+        assert (
+            resumed.pk == job.pk
+            and resumed._lease != job._lease
+            and resumed.plan["checkpoint"] == "approved"
+        )
+        assert not async_to_sync(worker.update_job)(job, answer="Late")
+        connect("solvio_web")
+        request(owner, f"runs/{job.pk}/stop")
+    print("Search review released the lease, enforced private approval and honored revocation")

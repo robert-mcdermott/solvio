@@ -376,14 +376,14 @@ async def annotation(client, kind, q, limit):
     return len(items), items[:limit]
 
 
-def query_for(kind, terms):
+def query_for(kind, terms, *, service=None):
     if kind == GENE:
         return f"{terms[0]}[Gene Name] AND human[Organism]"
     if kind == GEO:
         return " AND ".join(terms) + " AND gse[Entry Type]"
     if kind == UNIPROT:
         return f"({terms[0]}) AND organism_id:9606 AND reviewed:true"
-    if kind == PUBMED and services().get(PUBMED) == NCBI:
+    if kind == PUBMED and (service or services().get(PUBMED)) == NCBI:
         return "(" + " AND ".join(terms) + ") AND hasabstract"
     if kind in (PMC, PUBMED):
         return (

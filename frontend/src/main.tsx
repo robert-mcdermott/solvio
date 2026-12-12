@@ -15,6 +15,7 @@ import {
   FolderPlus,
   History,
   Menu,
+  ClipboardCheck,
   MessageSquare,
   PanelLeft,
   PencilLine,
@@ -104,6 +105,9 @@ function App() {
   const [progress, setProgress] = useState('')
   const active = turns.find((t) => t.status === 'running')
   const busy = !!active
+  const pending = turns.find((t) => t.status === 'awaiting')
+  const [reviewSearch, setReviewSearch] = useState(false)
+  const [deciding, setDeciding] = useState('')
   const [error, setError] = useState('')
   const [reading, setReading] = useState<{ turn: string; index: number } | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -254,6 +258,40 @@ function App() {
     return () => connection.close()
   }, [active?.id])
 
+  const awaiting = !!pending
+  useEffect(() => {
+    if (!thread || !turns.length || !!current?.awaiting === awaiting) return
+    setWs((w) => ({
+      ...w,
+      threads: w.threads.map((t) => (t.id === thread ? { ...t, awaiting } : t)),
+    }))
+  }, [thread, turns.length, current?.awaiting, awaiting])
+
+  async function decide(decision: 'approve' | 'cancel') {
+    if (!pending || deciding) return
+    const serial = ++generation.current
+    setDeciding(pending.id)
+    setError('')
+    try {
+      await api('runs/' + pending.id + '/decision', 'POST', { decision })
+    } catch (e) {
+      if (serial === generation.current) report(e)
+    }
+    try {
+      // Another tab may have decided first. Always reload the authoritative state.
+      if (serial !== generation.current) return
+      const data = await api<{ turns: Turn[] }>('conversations/' + thread)
+      if (serial === generation.current) {
+        setProgress('')
+        setTurns(data.turns)
+      }
+    } catch (e) {
+      if (serial === generation.current) report(e)
+    } finally {
+      setDeciding('')
+    }
+  }
+
   async function stop() {
     if (!active?.id) return
     try {
@@ -324,6 +362,7 @@ function App() {
             : last?.mode || 'research',
         )
         if (last) {
+          if (last.plan.checkpoint) setReviewSearch(true)
           setSources(last.tools)
           setRoute(last.route)
           setReasoning(last.reasoning)
@@ -392,7 +431,7 @@ function App() {
     }
     if (!ws.name && !ws.guests) return show('account')
     const question = text.trim()
-    if (!question || busy) return
+    if (!question || busy || pending) return
     const serial = ++generation.current
     const blank: Turn = {
       id: '',
@@ -430,6 +469,7 @@ function App() {
         reasoning,
         tools,
         mode: requestMode,
+        reviewSearch: reviewSearch && requestMode !== 'chat' && requestMode !== 'collection',
         searchPolicy: ws.searchPolicy,
         project: project?.id || null,
         papers: selection?.papers.map((p) => p.id),
@@ -483,6 +523,8 @@ function App() {
       <Composer
         privateMode={selection ? 'No public search' : undefined}
         {...{ input, text, setText, mode, setMode, file, setFile, busy, send, report }}
+        reviewSearch={reviewSearch}
+        setReviewSearch={setReviewSearch}
         stop={stop}
         tools={ws.tools}
         sourceCount={tools.length}
@@ -566,7 +608,15 @@ function App() {
           {ws.threads.map((t) => (
             <div className={'thread ' + (t.id === thread ? 'current' : '')} key={t.id}>
               <button title={t.title} onClick={() => loadChat(t.id)}>
-                <MessageSquare size={15} />
+                {t.awaiting ? (
+                  <ClipboardCheck
+                    size={16}
+                    aria-label="Awaiting search approval"
+                    color="var(--teal)"
+                  />
+                ) : (
+                  <MessageSquare size={15} />
+                )}
                 <span>{t.title}</span>
               </button>
               <button
@@ -722,9 +772,12 @@ function App() {
                         : undefined
                     }
                     progress={progress}
-                    busy={busy}
+                    busy={busy || awaiting}
+                    decide={decide}
+                    deciding={!!deciding}
                     inspect={(index) => setReading({ turn: t.id, index })}
                     retry={() => {
+                      if (t.plan.checkpoint) setReviewSearch(true)
                       setText(t.question)
                       setFile(t.attachment)
                       setRoute(t.route)
@@ -740,7 +793,7 @@ function App() {
                 ))}
               </div>
             </div>
-            <div className="dock line-length">{composer}</div>
+            {!pending && <div className="dock line-length">{composer}</div>}
           </>
         )}
         <footer>

@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from .access import role_for, visible_threads
 from .accounting import record_calls
-from .agent import run
+from .agent import REVIEW_WINDOW, run
 from .budget import admit, settle
 from .catalog import routes
 from .labs import permits
@@ -74,6 +74,10 @@ def expire():
         with connection.cursor() as cursor:
             cursor.execute("SELECT public.solvio_expire_jobs()")
         return
+    Turn.objects.filter(status="awaiting", started__lte=timezone.now() - REVIEW_WINDOW).update(
+        status="stopped",
+        notice="Search approval expired. Submit the question again to start a new search.",
+    )
     # Never silently replay a billed request whose outcome is unknown.
     Turn.objects.filter(status="running", started__lt=timezone.now() - timedelta(minutes=4)).update(
         status="failed", notice="The worker was interrupted. Review the partial output and retry."
@@ -108,7 +112,7 @@ def job_services(turn, route, expected):
             raise SearchChanged
         if not permitted_search(turn.mode, turn.tools, lab):
             return None
-        if not Turn.objects.filter(pk=turn.pk, status="running").exists():
+        if not Turn.objects.filter(pk=turn.pk, status="running", started=turn.started).exists():
             return None
         return {} if turn.mode in ("chat", "collection") else enabled_services(lab)
 
@@ -118,7 +122,7 @@ def reserve_call(turn, route):
     with job_scope(turn), transaction.atomic():
         try:
             lab_id = Turn.objects.values_list("thread__lab_id", flat=True).get(
-                pk=turn.pk, status="running"
+                pk=turn.pk, status="running", started=turn.started
             )
         except Turn.DoesNotExist as exc:
             raise AccessChanged from exc
@@ -128,7 +132,7 @@ def reserve_call(turn, route):
 @sync_to_async
 def update_job(turn, *, pending=None, holds=None, **fields):
     with job_scope(turn):
-        active = Turn.objects.filter(pk=turn.pk, status="running")
+        active = Turn.objects.filter(pk=turn.pk, status="running", started=turn.started)
         if not pending:
             return active.update(**fields)
         # Terminal writes release the PostgreSQL lease. Record usage in the
@@ -149,7 +153,7 @@ def active_jobs(jobs):
     active = set()
     for turn in jobs.values():
         with job_scope(turn):
-            if Turn.objects.filter(pk=turn.pk, status="running").exists():
+            if Turn.objects.filter(pk=turn.pk, status="running", started=turn.started).exists():
                 active.add(turn.pk)
     return active
 
