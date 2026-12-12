@@ -14,3 +14,4 @@ dist/
 .playwright-cli/
 output/
 .DS_Store
+product_research/
