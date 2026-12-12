@@ -319,6 +319,17 @@ def main():
         papers=[paper["id"]],
         question="Summarize",
     )
+    exported = request(reader, path + "/export", format="ris", papers=[paper["id"]])
+    assert exported["references"][0]["title"] == "Shared paper"
+    assert reader.get("/api/lab/activity").status_code == 404
+    events = owner.get("/api/lab/activity", {"kind": "access", "project": project}).json()["events"]
+    assert [e["action"] for e in events] == [
+        "Project export prepared",
+        "Run queued",
+        "Project data served",
+    ]
+    assert all(e["actor"] == "reader" for e in events)
+    assert "Synthetic" not in str(events)
     request(reader, "bookmarks", key=paper["source"]["key"], turn=run["id"])
     assert len(workspace(reader)["bookmarks"]) == 1
     assert not workspace(editor)["bookmarks"]

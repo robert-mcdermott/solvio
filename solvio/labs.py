@@ -9,7 +9,7 @@ from django.db import connection, transaction
 from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.utils import timezone
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .access import body, error, is_guest, limited, scope, writable
 from .accounting import today_by_model
@@ -95,6 +95,62 @@ def record(lab, user, action, **detail):
             )
         return
     lab.events.create(actor=user.username, action=action, detail=detail)
+
+
+PROJECT_READ = "Project data served"
+PROJECT_EXPORT = "Project export prepared"
+EVENT_FIELDS = ("id", "action", "actor", "created", "detail")
+PAGE_SIZE = 50
+
+
+@require_GET
+@transaction.atomic
+def activity(request):
+    lab = scope(request)
+    if not lab or lab.role != "owner":
+        raise Http404
+    bind_workspace(request.user.pk, lab.pk)
+    events = lab.events.all()
+    params = request.GET
+    if set(params) - {"kind", "before", "project"} or any(
+        len(params.getlist(k)) != 1 for k in params
+    ):
+        return error("Check the activity filters.")
+    kind = params.get("kind", "all")
+    if kind == "access":
+        events = events.filter(
+            Q(action__in=[PROJECT_READ, PROJECT_EXPORT])
+            | Q(action="Run queued", detail__has_key="project")
+        )
+    elif kind == "exports":
+        events = events.filter(action=PROJECT_EXPORT)
+    elif kind != "all":
+        return error("Unknown activity filter.")
+    if "project" in params:
+        try:
+            project = str(UUID(params["project"]))
+        except ValueError:
+            return error("Choose a valid project.")
+        # Keep events discoverable even after the project itself has been deleted.
+        events = events.filter(detail__project=project)
+    if "before" in params:
+        before = params["before"]
+        if (
+            not before.isascii()
+            or not before.isdecimal()
+            or len(before) > 19
+            or not 0 < int(before) < 2**63
+        ):
+            return error("Invalid activity cursor.")
+        events = events.filter(pk__lt=int(before))
+    rows = list(events.order_by("-id").values(*EVENT_FIELDS)[: PAGE_SIZE + 1])
+    return JsonResponse(
+        {
+            "events": rows[:PAGE_SIZE],
+            "next": str(rows[PAGE_SIZE - 1]["id"]) if len(rows) > PAGE_SIZE else None,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 def allowed_levels(lab, route):
@@ -316,6 +372,6 @@ def manage_lab(request):
             catalogVersion=catalog_version(),
             catalog=[r.public() for r in routes().values()],
             policy={r["id"]: r["levels"] for r in public_routes(lab)},
-            events=list(lab.events.values("id", "action", "actor", "created", "detail")[:50]),
+            events=list(lab.events.values(*EVENT_FIELDS)[:PAGE_SIZE]),
         )
     return JsonResponse(info, headers={"Cache-Control": "no-store"})

@@ -1,0 +1,232 @@
+import { useEffect, useState } from 'react'
+import { Download, History, RefreshCw } from 'lucide-react'
+import { api, download, type Workspace } from './api'
+import { usd } from './usage'
+
+type Event = {
+  id: number
+  created: string
+  actor: string
+  action: string
+  detail: {
+    visibility?: string
+    members?: string[]
+    project?: string
+    context?: string[]
+    records?: number | null
+    added?: number
+    revision?: number
+    format?: 'markdown' | 'ris'
+    username?: string
+    role?: string
+    sources?: Record<string, string> | null
+    dailyUsd?: string | null
+    reserveUsd?: string | null
+    dailyLimit?: number | null
+    tools?: string[]
+    mode?: string
+    route?: string
+    reasoning?: string
+    policy?: Record<string, { levels: string[] }>
+  }
+}
+
+function describe(event: Event) {
+  const d = event.detail
+  if (d.dailyUsd !== undefined)
+    return d.dailyUsd && d.reserveUsd
+      ? usd(d.dailyUsd) + ' per day · ' + usd(d.reserveUsd) + ' reserved per call'
+      : 'Daily model budget disabled'
+  if (d.sources !== undefined) {
+    const scope =
+      d.sources === null
+        ? 'Server settings'
+        : Object.entries(d.sources)
+            .map(([name, service]) => (name === service ? name : name + ' via ' + service))
+            .join(', ') || 'Public search off'
+    return (
+      scope +
+      ' · ' +
+      (d.dailyLimit === null ? 'Unlimited requests' : d.dailyLimit + ' requests per day')
+    )
+  }
+  if (d.visibility)
+    return [
+      d.visibility === 'lab' ? 'Everyone in the lab' : ['Owner', ...(d.members || [])].join(', '),
+    ].join(' · ')
+  if (d.policy)
+    return (
+      Object.entries(d.policy)
+        .map(([key, rule]) => [key, ...rule.levels].join(' · '))
+        .join(', ') || 'All models paused'
+    )
+  return [
+    d.username,
+    d.role,
+    d.route,
+    d.reasoning,
+    d.mode,
+    d.tools?.join(', '),
+    d.format === 'markdown' ? 'Notes (Markdown)' : d.format === 'ris' ? 'Library (RIS)' : undefined,
+    event.action === 'Project data served' ? 'Notes and instructions' : d.context?.join(', '),
+    d.revision && 'Revision ' + d.revision,
+    d.records != null &&
+      (d.records > 0 || !d.context) &&
+      d.records + (d.records === 1 ? ' record' : ' records'),
+    d.added && d.added + ' added',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+type Page = { events: Event[]; next: string | null }
+
+export function Activity({ ws }: { ws: Workspace }) {
+  const [kind, setKind] = useState('all')
+  const [project, setProject] = useState('')
+  const [refresh, setRefresh] = useState(0)
+  const query = new URLSearchParams({ kind })
+  if (project) query.set('project', project)
+  return (
+    <section className="lab-activity">
+      <div className="activity-filters">
+        <label>
+          Activity type
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="all">All events</option>
+            <option value="access">Project data access</option>
+            <option value="exports">Project exports</option>
+          </select>
+        </label>
+        <label>
+          Project
+          <select value={project} onChange={(e) => setProject(e.target.value)}>
+            <option value="">All projects</option>
+            {ws.projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <small>
+        {kind === 'exports'
+          ? 'These events show when Solvio prepared notes or library data for download. The browser may not have saved the file.'
+          : kind === 'access'
+            ? 'Includes project loads, refreshes, exports and shared material selected for a run. A load can include records the researcher never opened.'
+            : 'Times are local. Events exclude questions, answers, notes and document contents.'}
+      </small>
+      <ActivityFeed
+        key={query.toString() + ':' + refresh}
+        ws={ws}
+        query={query.toString()}
+        refresh={() => setRefresh((n) => n + 1)}
+      />
+    </section>
+  )
+}
+
+function ActivityFeed({
+  ws,
+  query,
+  refresh,
+}: {
+  ws: Workspace
+  query: string
+  refresh: () => void
+}) {
+  const [events, setEvents] = useState<Event[]>([])
+  const [before, setBefore] = useState('')
+  const [next, setNext] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  useEffect(() => {
+    let active = true
+    api<Page>('lab/activity?' + query + (before ? '&before=' + before : ''))
+      .then((page) => {
+        if (!active) return
+        setEvents((rows) => [...rows, ...page.events])
+        setNext(page.next)
+      })
+      .catch((e) => {
+        if (active) setError(e.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [query, before])
+
+  function saveHistory() {
+    const data = {
+      lab: ws.lab?.id,
+      exportedAt: new Date().toISOString(),
+      filters: Object.fromEntries(new URLSearchParams(query)),
+      next,
+      events,
+    }
+    download('solvio-activity.json', JSON.stringify(data, null, 2) + '\n')
+  }
+  const names = new Map(ws.projects.map((p) => [p.id, p.title]))
+  return (
+    <>
+      <div className="activity-actions">
+        <small role="status">{loading ? 'Loading activity…' : events.length + ' shown'}</small>
+        <button className="icon" title="Refresh activity" onClick={refresh}>
+          <RefreshCw />
+        </button>
+        <button
+          className="subtle"
+          disabled={!events.length || loading || !!error}
+          onClick={saveHistory}
+        >
+          <Download />
+          Export shown (JSON)
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="notice">
+          {error}
+        </p>
+      )}
+      {!loading && !error && !events.length && <p>No activity matches these filters.</p>}
+      {events.map((event) => {
+        const id = event.detail.project
+        const summary = describe(event)
+        return (
+          <div className="lab-event" key={event.id}>
+            <History size={15} aria-hidden="true" />
+            <div>
+              <strong>{event.action}</strong>
+              <small>
+                {event.actor} ·{' '}
+                <time dateTime={event.created}>{new Date(event.created).toLocaleString()}</time>
+              </small>
+              {id && (
+                <small className="event-project" title={id}>
+                  {names.get(id) || 'Unavailable project'} · {id.slice(0, 8)}
+                </small>
+              )}
+              {summary && <small>{summary}</small>}
+            </div>
+          </div>
+        )
+      })}
+      {next && !error && (
+        <button
+          className="subtle"
+          disabled={loading}
+          onClick={() => {
+            setLoading(true)
+            setBefore(next)
+          }}
+        >
+          {loading ? 'Loading…' : 'Show older events'}
+        </button>
+      )}
+    </>
+  )
+}

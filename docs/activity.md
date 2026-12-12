@@ -1,0 +1,26 @@
+# Lab activity
+
+Open **Workspaces → Activity** as a lab owner. Choose **All events**, **Project data access** or **Project exports**. Select a project to narrow the list. Refresh to see the latest entries. **Show older events** adds up to 50 earlier entries without shifting the page when new events arrive.
+
+**Export shown (JSON)** saves only the events loaded in this panel. The file includes the lab ID, filters, export time, a cursor for earlier matches and the event details. A nonempty `next` means older matches were available. Times in the panel are local. The JSON timestamps use UTC. Treat actor names, access changes and operational identifiers in this file as internal data.
+
+## How to interpret the events
+
+| Event | What Solvio recorded |
+| --- | --- |
+| Project data served | A successful request for shared notes and instructions. The record count indicates whether the response included a library. A null count means the library was omitted. A zero means it was empty. |
+| Run queued | When a researcher explicitly selects shared materials, this includes the project ID, kinds of context selected, applicable revision and number of records. A job may be stopped before it reaches a provider. |
+| Project export prepared | The server checked current membership and project access, then prepared Markdown notes for the requested revision or citation metadata for the current library. The browser formats the RIS file. Stale selections require a reload. |
+| Other events | The full history also includes changes to membership, project grants, shared materials and lab policies, as well as other queued runs and related term requests. |
+
+Project loads, refreshes and context pickers can fetch many items in one request. These events cannot establish which items a researcher read or whether a download reached disk. Copying text, private chat and bookmark exports, personal workspaces, rejected requests and sign-in attempts fall outside this history. Previously delivered material cannot be recalled.
+
+The log excludes project titles, prompts, answers, generated queries, note text, filenames and excerpts. The panel matches project IDs to current names in the owner's workspace. After deletion, earlier entries remain under **All projects** with the project ID. New access events begin with this release. There is no automatic event expiry or tamper-proof archive.
+
+## API
+
+`GET /api/lab/activity` uses the active session and the `X-Solvio-Lab` header. Only the owner can read it. Optional parameters are `kind` (`all`, `access` or `exports`), `project` (UUID) and `before` (the previous response's `next` cursor). Keep filters unchanged when paging. Each page returns `events` in descending ID order and `next`, which is null on the last page. Refresh to start a new review. The export is a snapshot of the browser's loaded pages.
+
+Shared project downloads use `POST /api/projects/<id>/export` with the same session, lab header and CSRF protection as other lab changes. Send `format` equal to `markdown` with the current integer `revision`, or `ris` with the complete array of displayed record IDs in `papers`. The latter returns only the fields used for citation formatting. A changed revision or library returns HTTP 409. Removed access returns HTTP 404.
+
+This release uses the existing lab event table and PostgreSQL policies. No new migration or grants are needed for activity reporting.

@@ -10,7 +10,12 @@ function bib(value: string) {
     .replace(/[%$&#_]/g, '\\$&')
 }
 
-export function references(sources: Source[], format: 'bib' | 'ris') {
+export type Reference = Pick<
+  Source,
+  'key' | 'title' | 'authors' | 'url' | 'detail' | 'kind' | 'doi'
+>
+
+export function references(sources: Reference[], format: 'bib' | 'ris') {
   const records = sources.map((s, index) => {
     const year = s.detail.match(/\b(?:19|20)\d{2}\b/)?.[0]
     const key = s.key.replace(/[^a-zA-Z0-9]/g, '')

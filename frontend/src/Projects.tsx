@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { api, download } from './api'
+import { references, type Reference } from './references'
 import type { Project, ProjectDetail, Paper, ProjectNotes, Selection, Turn, Workspace } from './api'
 import type { SearchRoute } from './LibrarySearch'
 import { Modal } from './Dialogs'
@@ -438,6 +439,41 @@ export function ProjectPage({
   const { project, setProject, refresh, error } = useProject(id)
   const [tab, setTab] = useState('Chats')
   const [edit, setEdit] = useState<Edit>()
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
+  async function exportData(format: 'ris' | 'markdown') {
+    if (!project || exporting) return
+    setExporting(true)
+    setExportError('')
+    const endpoint = 'projects/' + project.id + '/export'
+    try {
+      if (format === 'markdown') {
+        const content = ws.lab
+          ? (
+              await api<{ markdown: string }>(endpoint, 'POST', {
+                format,
+                revision: project.revision,
+              })
+            ).markdown
+          : '# ' + project.title + '\n\n' + project.notes
+        download('solvio-notes.md', content)
+      } else {
+        const sources = ws.lab
+          ? (
+              await api<{ references: Reference[] }>(endpoint, 'POST', {
+                format,
+                papers: project.papers.map((p) => p.id),
+              })
+            ).references
+          : project.papers.map((p) => p.source)
+        references(sources, 'ris')
+      }
+    } catch (e) {
+      setExportError((e as Error).message)
+    } finally {
+      setExporting(false)
+    }
+  }
   const editable = ws.lab?.role !== 'reader'
   const threads = ws.threads.filter((t) => t.project_id === id)
   if (!project)
@@ -485,6 +521,11 @@ export function ProjectPage({
             </button>
           ))}
         </div>
+        {exportError && (
+          <p className="notice" role="alert">
+            {exportError}
+          </p>
+        )}
         {tab === 'Chats' ? (
           <>
             {composer}
@@ -517,6 +558,7 @@ export function ProjectPage({
             project={project}
             saved={ws.bookmarks}
             refresh={refresh}
+            exportLibrary={exporting ? undefined : () => exportData('ris')}
             ask={(papers) => {
               usePapers({ project: id, revision: project.revision, context: {}, papers })
               setTab('Chats')
@@ -531,9 +573,8 @@ export function ProjectPage({
                   <button
                     className="icon"
                     title="Download notes"
-                    onClick={() =>
-                      download('solvio-notes.md', '# ' + project.title + '\n\n' + project.notes)
-                    }
+                    disabled={exporting}
+                    onClick={() => exportData('markdown')}
                   >
                     <Download size={17} />
                   </button>

@@ -58,6 +58,8 @@ Under **Members**, the lab owner can add a registered researcher by exact userna
 
 **Sharing.** Everyone with project access can read its library, notes and instructions. A chat or bookmark stays private to its author in that workspace. Saving an answer to shared notes or adding a bookmark to a lab library shares the copy. The owner can see activity metadata, including who started a run. Switching labs keeps histories and bookmarks separate. Existing personal data remains personal after migration.
 
+**Activity.** Under **Workspaces → Activity**, owners can [review project access and exports](docs/activity.md), filter by project and save the displayed events as JSON. Opening a shared project or loading its context records a data request. Solvio checks current access again before preparing a shared notes or RIS export.
+
 **Models.** A new lab starts with the server’s default route and default reasoning. Under **Models**, approve additional models and optional reasoning settings. Deselect every model to pause new model requests. These controls apply to this lab alone. Downloaded exports and personal workspaces need separate governance.
 
 **Limits.** Owners can open **Workspaces → Limits** to restrict public search sources and set a shared daily request limit. Labs inherit server search settings and have unlimited requests by default. A blank limit allows unlimited requests and zero pauses new requests. Review [lab permissions and counting rules](docs/search.md#lab-limits) before changing access. Existing restricted PostgreSQL installations need the [search profile upgrade](docs/postgres.md#upgrade-existing-profiles-for-lab-limits).
@@ -66,7 +68,7 @@ Under **Members**, the lab owner can add a registered researcher by exact userna
 
 **Access changes.** Removing a member blocks new access and stops their pending lab runs. Previous exports and data already sent to providers cannot be recalled. Removing a member keeps their workspace history in the database. Re-adding that account restores access to unrestricted history. Restricted projects need a new grant. Removing project access stops affected runs and hides private chats that used that project, including moved chats. This protection persists after project deletion. Previously saved bookmarks are independent copies.
 
-This is a public-data preview. The optional [PostgreSQL profile](docs/postgres.md) adds database row policies for projects, papers, bookmarks, chats, runs and lab activity. Workers receive short-lived access to claimed jobs. Authentication, membership and grant administration still rely on application checks. Live identity provider validation, broader database isolation, access audits and retention enforcement remain on the [roadmap](docs/product.md).
+This is a public-data preview. The optional [PostgreSQL profile](docs/postgres.md) adds database row policies for projects, papers, bookmarks, chats, runs and lab activity. Workers receive short-lived access to claimed jobs. Authentication, membership and grant administration still rely on application checks. Live identity provider validation, broader database isolation, expanded auditing and retention enforcement remain on the [roadmap](docs/product.md).
 
 ### Accounts and data
 

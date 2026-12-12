@@ -332,6 +332,16 @@ def chat(request):
                 tools=data.tools,
                 plan={"policy": signature(lab)} if search else {},
             )
+            shared = {}
+            if lab and (context or records):
+                shared = dict(
+                    project=str(project.pk),
+                    role=lab.role,
+                    context=sorted(context),
+                    records=len(records),
+                )
+                if context:
+                    shared["revision"] = project.revision
             record(
                 lab,
                 request.user,
@@ -341,6 +351,7 @@ def chat(request):
                 run=str(turn.pk),
                 mode=data.mode,
                 tools=data.tools,
+                **shared,
             )
     except IntegrityError:
         return error("A response is already in progress. Reload the chat in a moment.", 409)

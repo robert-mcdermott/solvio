@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from solvio import agent, evidence, terms, worker
 from solvio.catalog import make_route, routes
-from solvio.models import Bookmark, Lab, LabBudget, Membership, Turn
+from solvio.models import Bookmark, Lab, LabBudget, LabEvent, Membership, Turn
 from solvio.runtime import snapshot
 from solvio.search_policy import load_search, signature
 
@@ -669,3 +669,151 @@ def test_concurrent_model_reservations(team, priced):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(attempt, jobs)) == [0, 50000]
     assert LabBudget.objects.get().held == 50000
+
+
+def test_lab_access_history_and_exports(team):
+    owner, editor, reader, other = team
+    pid = post(editor, "projects", title="Confidential title").json()["id"]
+    path = f"projects/{pid}"
+    url = "/api/" + path
+    assert (
+        editor.patch(
+            url,
+            {"revision": 1, "notes": "Private notes", "instructions": "Secret brief"},
+            content_type=JSON,
+        ).status_code
+        == 200
+    )
+    assert (
+        post(
+            editor,
+            path + "/papers",
+            items=[{"title": "Paper title", "abstract": "Private abstract"}],
+        ).status_code
+        == 200
+    )
+    notes = reader.get(url + "?library=0").json()
+    assert not notes["papers"]
+    papers = reader.get(url).json()["papers"]
+    ids = [p["id"] for p in papers]
+    endpoint = path + "/export"
+    md = post(reader, endpoint, format="markdown", revision=2)
+    assert md.json() == {"markdown": "# Confidential title\n\nPrivate notes"}
+    assert md.headers["Cache-Control"] == "no-store"
+    ris = post(reader, endpoint, format="ris", papers=ids)
+    assert ris.json()["references"][0]["title"] == "Paper title"
+    assert "excerpt" not in ris.json()["references"][0]
+    assert (
+        post(
+            reader,
+            "chat",
+            mode="collection",
+            question="Private question",
+            project=pid,
+            papers=ids,
+            context=["notes"],
+            revision=2,
+        ).status_code
+        == 202
+    )
+    assert chat(editor, project=pid).status_code == 202
+    history = "/api/lab/activity"
+    for client in [editor, reader, other, Client()]:
+        assert client.get(history).status_code == 404
+    result = owner.get(history, {"kind": "access", "project": pid})
+    assert result.headers["Cache-Control"] == "no-store"
+    events = result.json()["events"]
+    assert [e["action"] for e in events] == [
+        "Run queued",
+        "Project export prepared",
+        "Project export prepared",
+        "Project data served",
+        "Project data served",
+    ]
+    assert all(e["actor"] == "reader" and e["detail"]["role"] == "reader" for e in events)
+    assert events[0]["detail"]["context"] == ["notes"]
+    assert events[0]["detail"]["records"] == 1
+    assert events[-1]["detail"]["records"] is None and events[-2]["detail"]["records"] == 1
+    assert owner.get(history, {"kind": "exports"}).json()["events"] == events[1:3]
+    assert owner.get(history, {"project": str(uuid4())}).json()["events"] == []
+    for private in [
+        "Confidential title",
+        "Secret brief",
+        "Private notes",
+        "Paper title",
+        "Private abstract",
+        "Private question",
+        ids[0],
+    ]:
+        assert private not in json.dumps(owner.get(history).json())
+    assert owner.delete(url).status_code == 200
+    assert owner.get(history, {"kind": "access", "project": pid}).json()["events"] == events
+
+
+def test_export_verifies_current_project_access_and_contents(team):
+    owner, editor, reader, other = team
+    pid = post(owner, "projects", title="Study").json()["id"]
+    path = f"projects/{pid}"
+    endpoint = path + "/export"
+    url = "/api/" + path
+    assert (
+        editor.patch(url, {"revision": 1, "notes": "New data"}, content_type=JSON).status_code
+        == 200
+    )
+    post(editor, path + "/papers", items=[{"title": "Original"}])
+    paper = reader.get(url).json()["papers"][0]["id"]
+    post(editor, path + "/papers", items=[{"title": "Added"}])
+    assert post(reader, endpoint, format="ris", papers=[paper]).status_code == 409
+    assert post(reader, endpoint, format="ris", papers=[paper, paper]).status_code == 409
+    assert post(reader, endpoint, format="markdown", revision=1).status_code == 409
+    for invalid in [
+        {"format": "markdown", "revision": True},
+        {"format": "ris", "papers": [{}]},
+        {"format": "csv"},
+        {"format": "ris", "papers": []},
+        {"format": "markdown", "revision": 2, "actor": "owner"},
+    ]:
+        assert post(reader, endpoint, **invalid).status_code == 400
+    assert access(owner, pid, ["editor"]).status_code == 200
+    assert reader.get(url).status_code == 404
+    for client in [reader, other, Client()]:
+        assert post(client, endpoint, format="markdown", revision=2).status_code == 404
+    assert owner.get("/api/lab/activity", {"kind": "exports"}).json()["events"] == []
+    assert len(owner.get("/api/lab/activity", {"kind": "access"}).json()["events"]) == 1
+    reader.defaults.clear()
+    personal = post(reader, "projects", title="Personal").json()["id"]
+    assert reader.get(f"/api/projects/{personal}").status_code == 200
+    assert (
+        post(reader, f"projects/{personal}/export", format="markdown", revision=1).status_code
+        == 404
+    )
+    assert not LabEvent.objects.filter(detail__project=personal).exists()
+
+
+def test_lab_activity_cursor_is_scoped_and_stable(team):
+    owner, _, _, _ = team
+    lab = Lab.objects.get()
+    other = Lab.objects.create(owner=lab.owner, name="Separate")
+    LabEvent.objects.bulk_create(
+        [LabEvent(lab=lab, actor="reader", action="Project data served") for _ in range(52)]
+    )
+    LabEvent.objects.create(lab=other, actor="owner", action="Other lab")
+    url = "/api/lab/activity"
+    expected = list(lab.events.values_list("id", flat=True))
+    first = owner.get(url).json()
+    assert len(first["events"]) == 50
+    LabEvent.objects.create(lab=lab, actor="reader", action="New activity")
+    second = owner.get(url, {"before": first["next"]}).json()
+    assert [e["id"] for e in first["events"] + second["events"]] == expected
+    assert second["next"] is None
+    for query in [
+        "before=-1",
+        "before=0",
+        "before=9223372036854775808",
+        "before=text",
+        "project=bad",
+        "kind=bogus",
+        "kind=exports&kind=all",
+        "unknown=1",
+    ]:
+        assert owner.get(url + "?" + query).status_code == 400

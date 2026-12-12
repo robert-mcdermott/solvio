@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
@@ -17,7 +17,7 @@ from .access import (
     writable,
 )
 from .db_scope import bind_workspace
-from .labs import record
+from .labs import PROJECT_EXPORT, PROJECT_READ, record
 from .library import document, fingerprint, zotero
 from .models import Paper, Project
 
@@ -70,14 +70,24 @@ def project_detail(request, pk):
     bind_workspace(request.user.pk, lab.pk if lab else None)
     project = get_object_or_404(projects(request), pk=pk)
     if request.method == "GET":
+        library = request.GET.get("library") != "0"
+        papers = list(project.papers.values("id", "source")) if library else []
+        if lab:
+            record(
+                lab,
+                request.user,
+                PROJECT_READ,
+                project=str(pk),
+                role=lab.role,
+                revision=project.revision,
+                records=len(papers) if library else None,
+            )
         return JsonResponse(
             {
                 **summary(project),
                 "instructions": project.instructions,
                 "notes": project.notes,
-                "papers": []
-                if request.GET.get("library") == "0"
-                else list(project.papers.values("id", "source")),
+                "papers": papers,
             },
             headers={"Cache-Control": "no-store"},
         )
@@ -114,6 +124,51 @@ def project_detail(request, pk):
         return conflict()
     record(lab, request.user, "Project updated", project=str(pk))
     return JsonResponse({"id": pk, "title": title.strip(), "revision": project.revision + 1})
+
+
+@require_POST
+@transaction.atomic
+def export_project(request, pk):
+    """Recheck lab grants and the displayed selection before preparing a download."""
+    lab = scope(request, lock=True)
+    if not lab:
+        raise Http404
+    bind_workspace(request.user.pk, lab.pk)
+    project = get_object_or_404(projects(request), pk=pk)
+    data = body(request)
+    kind = data.get("format")
+    if kind == "markdown" and set(data) == {"format", "revision"}:
+        if type(data["revision"]) is not int:
+            return error("Choose a valid notes revision.")
+        if data["revision"] != project.revision:
+            return error("The notes changed. Reload the project before exporting.", 409)
+        if not project.notes:
+            return error("This project has no notes to export.")
+        result = {"markdown": f"# {project.title}\n\n{project.notes}"}
+        detail = {"revision": project.revision}
+    elif kind == "ris" and set(data) == {"format", "papers"}:
+        selected = data["papers"]
+        if (
+            not isinstance(selected, list)
+            or not 1 <= len(selected) <= 200
+            or not all(isinstance(p, str) for p in selected)
+        ):
+            return error("Choose a nonempty project library.")
+        # Papers are immutable, but additions and removals do not bump the notes revision.
+        current = {str(p.pk): p.source for p in project.papers.all()}
+        if len(selected) != len(current) or set(selected) != current.keys():
+            return error("The library changed. Reload the project before exporting.", 409)
+        fields = ("key", "title", "authors", "url", "detail", "kind", "doi")
+        result = {
+            "references": [
+                {key: current[paper_id].get(key, "") for key in fields} for paper_id in selected
+            ]
+        }
+        detail = {"records": len(current)}
+    else:
+        return error("Select a notes or library export.")
+    record(lab, request.user, PROJECT_EXPORT, project=str(pk), role=lab.role, format=kind, **detail)
+    return JsonResponse(result, headers={"Cache-Control": "no-store"})
 
 
 def conflict():

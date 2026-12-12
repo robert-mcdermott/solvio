@@ -12,7 +12,6 @@ import {
 import { api } from './api'
 import type { Paper, ProjectDetail, Source } from './api'
 import { fileTypes, readDocument } from './documents'
-import { references } from './references'
 import { Modal } from './Dialogs'
 import { parseCsl } from './csl'
 import { LibrarySearch, Passage } from './LibrarySearch'
@@ -107,6 +106,7 @@ export function ProjectLibrary({
   saved,
   route,
   refresh,
+  exportLibrary,
   ask,
 }: {
   editable: boolean
@@ -114,6 +114,7 @@ export function ProjectLibrary({
   saved: Source[]
   route?: SearchRoute
   refresh: () => Promise<void>
+  exportLibrary?: () => void
   ask: (p: Paper[]) => void
 }) {
   const [method, setMethod] = useState<ImportMethod>()
@@ -173,12 +174,8 @@ export function ProjectLibrary({
           <button
             className="subtle"
             title="Export library as RIS"
-            onClick={() =>
-              references(
-                project.papers.map((p) => p.source),
-                'ris',
-              )
-            }
+            disabled={pending || !exportLibrary}
+            onClick={exportLibrary}
           >
             <Download />
             RIS

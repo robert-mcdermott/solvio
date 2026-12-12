@@ -325,3 +325,33 @@
 .budget-fields input {
   width: 100%;
 }
+
+.activity-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.activity-filters select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.activity-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+.activity-actions small {
+  margin-right: auto;
+}
+.lab-event svg {
+  flex-shrink: 0;
+}
+.lab-event .event-project {
+  color: var(--teal);
+  font-weight: 550;
+}

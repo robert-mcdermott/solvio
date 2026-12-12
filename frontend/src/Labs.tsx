@@ -7,39 +7,17 @@ import {
   UserRound,
   UsersRound,
   ShieldCheck,
-  History,
   UserMinus,
 } from 'lucide-react'
 import { api } from './api'
 import type { Workspace, Lab, ResearchModel, Tool } from './api'
 import { effortName, providerNames } from './ResearchOptions'
 import { estimatedCost, tokenCounts, usd, type ModelUsage } from './usage'
+import { Activity } from './Activity'
 import './labs.css'
 
 type Policy = Record<string, string[]>
 type Member = { username: string; role: 'reader' | 'editor' }
-type Event = {
-  id: number
-  created: string
-  actor: string
-  action: string
-  detail: {
-    visibility?: string
-    members?: string[]
-    project?: string
-    username?: string
-    role?: string
-    sources?: Record<string, string> | null
-    dailyUsd?: string | null
-    reserveUsd?: string | null
-    dailyLimit?: number | null
-    tools?: string[]
-    mode?: string
-    route?: string
-    reasoning?: string
-    policy?: Record<string, { levels: string[] }>
-  }
-}
 type Admin = Lab & {
   restrictions: Record<string, string[]>
   searchVersion: string
@@ -62,7 +40,6 @@ type Admin = Lab & {
   members: Member[]
   policy: Policy
   catalog: ResearchModel[]
-  events: Event[]
 }
 
 export function WorkspaceButton({ ws, open }: { ws: Workspace; open: () => void }) {
@@ -550,41 +527,6 @@ function Limits({
   )
 }
 
-function describe(event: Event) {
-  const d = event.detail
-  if (d.dailyUsd !== undefined)
-    return d.dailyUsd && d.reserveUsd
-      ? usd(d.dailyUsd) + ' per day · ' + usd(d.reserveUsd) + ' reserved per call'
-      : 'Daily model budget disabled'
-  if (d.sources !== undefined) {
-    const scope =
-      d.sources === null
-        ? 'Server settings'
-        : Object.entries(d.sources)
-            .map(([name, service]) => (name === service ? name : name + ' via ' + service))
-            .join(', ') || 'Public search off'
-    return (
-      scope +
-      ' · ' +
-      (d.dailyLimit === null ? 'Unlimited requests' : d.dailyLimit + ' requests per day')
-    )
-  }
-  if (d.visibility)
-    return [
-      d.project?.slice(0, 8),
-      d.visibility === 'lab' ? 'Everyone in the lab' : ['Owner', ...(d.members || [])].join(', '),
-    ].join(' · ')
-  if (d.policy)
-    return (
-      Object.entries(d.policy)
-        .map(([key, rule]) => [key, ...rule.levels].join(' · '))
-        .join(', ') || 'All models paused'
-    )
-  return [d.username, d.role, d.route, d.reasoning, d.mode, d.tools?.join(', ')]
-    .filter(Boolean)
-    .join(' · ')
-}
-
 export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<void> }) {
   const [tab, setTab] = useState('Workspaces')
   const [admin, setAdmin] = useState<Admin>()
@@ -668,7 +610,8 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
           {ws.lab && (
             <p>
               People with project access share libraries, notes and instructions. Your lab chats and
-              bookmarks are private to you.{' '}
+              bookmarks are private to you. The lab owner can see who loaded shared project data,
+              requested an export or started a run.{' '}
               {ws.lab.role === 'reader'
                 ? 'Readers can inspect projects and ask questions.'
                 : 'You can edit shared projects.'}
@@ -830,21 +773,7 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
       ) : tab === 'Models' ? (
         <PolicyEditor key={admin.revision} {...{ admin, working, save }} />
       ) : (
-        <>
-          <p>Last 50 lab events. Questions, answers, notes and document contents are excluded.</p>
-          {admin.events.map((event) => (
-            <div className="lab-event" key={event.id}>
-              <History size={15} />
-              <div>
-                <strong>{event.action}</strong>
-                <small>
-                  {event.actor} · {new Date(event.created).toLocaleString()}
-                </small>
-                {describe(event) && <small>{describe(event)}</small>}
-              </div>
-            </div>
-          ))}
-        </>
+        <Activity ws={ws} />
       )}
     </div>
   )
