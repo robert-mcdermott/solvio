@@ -1,0 +1,73 @@
+.visit-review select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.visit-review pre {
+  background: #f3f7f6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  max-height: 27vh;
+  overflow: auto;
+}
+.visit-review summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding: 9px 0;
+  color: var(--dark);
+}
+.visit-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 18px;
+}
+.visit-charts > div {
+  min-width: 0;
+}
+.visit-charts .plot-tools {
+  gap: 6px 10px;
+}
+.visit-charts .plot-tools button {
+  margin-left: 0;
+}
+.visit-comparison .table-wrap {
+  max-height: 200px;
+  overflow: auto;
+}
+.visit-comparison .table-wrap td {
+  white-space: normal;
+  min-width: 5em;
+}
+.visit-comparison .chart-instructions {
+  font-size: 12px;
+}
+.visit-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0;
+  color: var(--dark);
+  font-size: 14px;
+}
+.visit-action button {
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.visit-stat {
+  white-space: nowrap;
+}
+.visit-settings {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.visit-action strong {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}

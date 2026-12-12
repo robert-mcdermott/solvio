@@ -16,6 +16,8 @@ import { callLabel, type CallUsage } from './usage'
 import { Modal } from './Dialogs'
 import type { ReactNode } from 'react'
 import type { FigureSettings, Result } from './replay'
+import { VisitComparison, VisitReview } from './VisitPilot'
+import type { VisitArtifact } from './visits'
 import { AnalysisResults, defaultFigure } from './AnalysisResults'
 import { readDataset, type Dataset } from './dataset'
 import { profile } from './descriptive'
@@ -38,6 +40,7 @@ import {
 import './dataset-chat.css'
 
 type Props = {
+  visitPilot?: boolean
   file: File
   initial: string
   model?: ResearchModel
@@ -95,13 +98,17 @@ function promptExamples(fields: Field[]) {
   return examples.slice(0, 3)
 }
 
-type Version = Revision & { figure: FigureSettings; coverage: string }
+type Version = Revision & { figure: FigureSettings; coverage: string; visits?: VisitArtifact }
+function title(v: Version) {
+  return v.visits ? 'Repeated visits' : operations[v.plan.operation]
+}
 
 function Conversation({
   table,
   initial,
   exit,
   attachText,
+  visitPilot,
   model,
   reasoning,
 }: Props & { table: Dataset }) {
@@ -111,7 +118,7 @@ function Conversation({
   const [current, setCurrent] = useState<number | null>(null)
   const [draft, setDraft] = useState<Revision>()
   const [notice, setNotice] = useState('')
-  const [panel, setPanel] = useState<'model' | 'artifacts' | 'data'>()
+  const [panel, setPanel] = useState<'model' | 'artifacts' | 'data' | 'python'>()
   const [error, setError] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -131,9 +138,19 @@ function Conversation({
     setPanel(undefined)
     setQuestion('')
   }
+  const canCompareVisits =
+    visitPilot && result && 'points' in result && !revision?.visits && fields.length > 2
+  const wantsComparison =
+    /^(?:compare (?:participant means|repeated visits)|one point per participant)[.!?]?$/i.test(
+      question.trim(),
+    )
   function propose() {
     const text = question.trim()
     if (!text) return
+    if (canCompareVisits && wantsComparison) {
+      setPanel('python')
+      return
+    }
     const { plan, notice } = localPlan(text, fields, revision?.plan)
     review(text, plan, 'Browser suggestion', notice)
   }
@@ -168,19 +185,34 @@ function Conversation({
     setPanel(undefined)
     scroll.current?.scrollTo(0, 0)
   }
-  const view = result && revision && current !== null && (
-    <AnalysisResults
-      key={current}
-      table={table}
-      analysis={result}
-      controls={{
-        figure: revision.figure,
-        onFigure: (figure) =>
-          setVersions((all) => all.map((v, i) => (i === current ? { ...v, figure } : v))),
-      }}
-      back={() => review(revision.question, revision.plan, 'Revising v' + (current + 1))}
-    />
-  )
+  const view =
+    result &&
+    revision &&
+    current !== null &&
+    (revision.visits && 'points' in result ? (
+      <VisitComparison
+        key={current}
+        table={table}
+        data={result}
+        artifact={revision.visits}
+        figure={revision.figure}
+        onFigure={(figure) =>
+          setVersions((all) => all.map((v, i) => (i === current ? { ...v, figure } : v)))
+        }
+      />
+    ) : (
+      <AnalysisResults
+        key={current}
+        table={table}
+        analysis={result}
+        controls={{
+          figure: revision.figure,
+          onFigure: (figure) =>
+            setVersions((all) => all.map((v, i) => (i === current ? { ...v, figure } : v))),
+        }}
+        back={() => review(revision.question, revision.plan, 'Revising v' + (current + 1))}
+      />
+    ))
   const plan = draft?.plan
   const pair = plan && paired(plan.operation)
   const questionShown = draft?.question ?? revision?.question
@@ -193,7 +225,7 @@ function Conversation({
           Back to chat
         </button>
         <span>
-          <MonitorCheck size={16} /> This tab only
+          <MonitorCheck size={16} /> Temporary session
         </span>
         <button className="subtle" disabled={!!draft} onClick={() => setPanel('artifacts')}>
           <Layers size={16} />
@@ -381,10 +413,48 @@ function Conversation({
             <>
               <div className="artifact-caption">
                 <Layers size={16} />
-                Version {current + 1} · {operations[revision.plan.operation]}
+                Version {current + 1} · {title(revision)}
                 {revision.parent !== null ? ' · from v' + (revision.parent + 1) : ''}
               </div>
+              {canCompareVisits && (
+                <div className="visit-action">
+                  <span>Multiple visits per participant?</span>
+                  <button className="subtle" onClick={() => setPanel('python')}>
+                    Compare participant means <ArrowRight size={15} />
+                  </button>
+                </div>
+              )}
               <div className="data-analysis inline-analysis">{view}</div>
+              {panel === 'python' && 'points' in result && (
+                <VisitReview
+                  table={table}
+                  data={result}
+                  close={() => setPanel(undefined)}
+                  accept={(visits) => {
+                    setVersions([
+                      ...versions,
+                      {
+                        ...revision,
+                        parent: current,
+                        visits,
+                        question: wantsComparison
+                          ? question.trim()
+                          : 'Compare all visits with one mean point per participant.',
+                        coverage:
+                          result.points.length +
+                          ' visits · ' +
+                          visits.output.means.length +
+                          ' participants',
+                        source: 'Python · SciPy ' + visits.profile.libraries.scipy,
+                        figure: { ...revision.figure, width: 85 },
+                      },
+                    ])
+                    setCurrent(versions.length)
+                    if (wantsComparison) setQuestion('')
+                    setPanel(undefined)
+                  }}
+                />
+              )}
             </>
           )}
         </div>
@@ -501,7 +571,7 @@ function Artifacts({
     <Modal title="Artifacts" close={close}>
       <div className="artifact-drawer">
         <strong>{table.name}</strong>
-        <p>Only in this tab. Save each result from its version before leaving.</p>
+        <p>History stays in this tab. Save each result from its version before leaving.</p>
         {!dataOnly && (
           <div className="analysis-mode">
             {['History', 'Figure', 'Data', 'Methods'].map((label) => (
@@ -530,7 +600,7 @@ function Artifacts({
                   onClick={() => open(i)}
                 >
                   <strong>
-                    v{i + 1} · {operations[v.plan.operation]}
+                    v{i + 1} · {title(v)}
                   </strong>
                   <span>{v.question}</span>
                   <small>
@@ -605,9 +675,17 @@ function Artifacts({
             {item ? (
               <>
                 <h3>
-                  v{current! + 1} · {operations[item.plan.operation]}
+                  v{current! + 1} · {title(item)}
                 </h3>
                 <p>{item.source}</p>
+                {item.visits && (
+                  <p>
+                    Average both measurements over complete pairs for each{' '}
+                    {table.columns[item.visits.id]}. Compare Pearson and Spearman coefficients
+                    across visits and participant means. The run record includes the Python source
+                    and image ID.
+                  </p>
+                )}
                 <p>
                   {table.columns[index(item.plan.x)]}
                   {item.plan.unit && ' (' + item.plan.unit + ')'}

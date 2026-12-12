@@ -1,0 +1,51 @@
+# Compare repeated visits in Data Chat
+
+This optional development pilot runs one [reviewable Python script](../deploy/analysis/visits.py) in rootless Podman on a single-user machine. Use public or synthetic data only. It is disabled by default and unavailable to labs and production. When guest access is enabled, any local browser with access to this preview can submit a bounded request. Keep the server on loopback, without a reverse proxy, forwarding or tunnels.
+
+## Try the example
+
+1. Choose **Data → Try repeated visits**. Choose the suggestion to plot Survey score versus Activity, with NA treated as missing. Review the axes and choose **Run analysis**. The browser identifies 15 complete pairs among 17 visits.
+2. Select **Compare participant means** or type that follow-up in the data chat. Confirm the participant ID column. Review the proposed numeric input, Python source, libraries and limits. Opening the review fetches the runner profile without submitting a table.
+3. Choose **Run in Podman** to send the reviewed measurements and temporary participant numbers to the local server. The pilot makes no model request. **Cancel run** stops waiting and requests cancellation. A run that has already finished may have processed the input.
+4. Compare the plots on common axes. Choose a point or brush a region to highlight the matching visits, participant means and source row numbers. Use the arrow keys and Enter for point selection. The selections change the display only.
+5. Open **Artifacts → History** to revisit either version. Download the two SVGs, the Python function and the JSON run record before leaving. The record includes derived measurements, column names, source and projection fingerprints, missing row numbers, settings, script and environment. Treat it and the figures as data. Keep the original table separately. The sidebar replay feature accepts the original scatter analysis JSON only.
+
+## What the example shows
+
+| Unit | Complete observations | Pearson r | Spearman ρ |
+| --- | ---: | ---: | ---: |
+| Visit | 15 | 0.572910 | 0.578571 |
+| Participant mean | 6 | −0.916436 | −1 |
+
+The synthetic example deliberately reverses the direction of the association. The pooled result weights participants with more visits more heavily and mixes within-person and between-person variation. The second result describes the association between participants' average measurements. Neither estimates within-person change, establishes causality or adjusts for confounding. No p-values or confidence intervals are reported.
+
+Both calculations use exactly the visits with complete X and Y under the selected missing-value rule. A missing participant ID on such a visit blocks execution. The pilot groups identical trimmed ID strings, including case and leading zeros. It numbers participants in order of first complete visit. A participant with one complete visit contributes one point to each panel. Participants with no complete visits contribute to neither. Verify ID uniqueness across sites, units, repeated records and missingness before proceeding. Two participants with distinct X and Y means always give perfect correlation. Constant measurements have undefined coefficients.
+
+## Start the pilot on macOS
+
+Start with a working local Solvio checkout and a running Podman machine. Use [Podman connection list](https://docs.podman.io/en/latest/markdown/podman-system-connection-list.1.html) to select the **rootless** connection. The example uses `podman-machine`. Substitute the correct name in both terminals. The commands leave the default connection alone. Image builds need network access. Jobs use an existing local image ID.
+
+```sh
+podman system connection list
+podman --connection podman-machine info --format '{{json .Host.Security}} {{.Host.CgroupsVersion}}'
+podman --connection podman-machine build --http-proxy=false -t localhost/solvio-visits:1 deploy/analysis
+image_id=$(podman --connection podman-machine image inspect --format '{{.Id}}' localhost/solvio-visits:1)
+env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m solvio.podman_runner --connection podman-machine --image "$image_id"
+```
+
+The runner checks the image against the script and uv lockfile, then listens on a private Unix socket under `.solvio`. Use the existing [local setup](../README.md) first to install the app dependencies. In a separate terminal rebuild the UI and start the web process. Keep the existing worker configuration for regular chat.
+
+```sh
+npm run build --prefix frontend
+SOLVIO_CLOUD_ONLY=1 SOLVIO_VISIT_PILOT=1 SOLVIO_INLINE_WORKER=0 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-proxy-headers --no-access-log
+```
+
+Open [Solvio](http://127.0.0.1:8430) in a personal workspace. Refresh after starting the runner. To disable, stop the runner with Ctrl+C and restart the web service without `SOLVIO_VISIT_PILOT`. The image stays in the rootless Podman store. Rebuild and restart after changing the script or image. Check that no runner is active before handling a stale socket left by an abrupt shutdown.
+
+## Execution and limits
+
+- The browser sends up to 2,000 complete rows, with at least two participants and one repeated visit. Each row contains a temporary integer and two numbers. No filename, header, original ID field or chat history is included. This is still potentially identifying measurement data.
+- Django checks local access, CSRF, rate, input shape, range and projected input SHA-256. It forwards the request over the private socket. The runner verifies that the approved profile still matches the immutable image, script, libraries and launch flags. There is no web parameter for code, mounts, environment variables, image or commands.
+- The runner allows one active job. A busy request fails without queuing. Each [Podman run](https://docs.podman.io/en/v5.6.0/markdown/podman-run.1.html) uses a fresh container, no host volumes, no network, a read-only root, a 32 MiB temporary directory, a non-root user, dropped capabilities, no privilege escalation, seccomp, 64 processes, one CPU, 512 MiB of memory, no swap and a 20-second engine deadline. The [entry point](../deploy/analysis/entry.py) checks the effective isolation settings before reading stdin. Containers share the Linux kernel. This pilot is unsuitable for untrusted scripts or shared deployments.
+- The runner caps output at 192,000 bytes. The runner and Django validate the result schema and check counts and means against the submitted pairs. The browser recomputes both correlations and rejects disagreements over 1e-8 or incompatible undefined results. A failed check leaves the original plot intact.
+- Results live in the current tab. The HTTP request is short-lived. No persistent job store, retries, resumable runs, general code generation or arbitrary Python execution are provided here. See the [next stages](chat-analysis.md#2-run-reviewed-python).

@@ -1,0 +1,6 @@
+*
+!pyproject.toml
+!uv.lock
+!entry.py
+!Containerfile
+!visits.py

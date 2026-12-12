@@ -42,6 +42,8 @@ The optional related-term action is a single, time-limited request to the model 
 
 [Data chat](chat-analysis.md#1-ask-about-a-table) keeps the parsed table, reviewed plans and figures in tab memory. On explicit request, `POST /api/analysis/plan` accepts the reviewed question, column IDs, labels and coarse types plus route and reasoning selections. This endpoint checks the user or guest configuration, lab membership, route, quota, budget and rate limit. It sends one request to the selected provider with a 30-second deadline. A strict response schema allows four descriptive operations. Both server and browser verify the referenced columns and types. The browser checks the actual data against the reviewed missing-value rule. This action creates no chat turn or job. Lab accounting records model usage and an event without question text or column names.
 
+The [repeated visits pilot](visit-pilot.md) adds a loopback-only bridge for development. A separate runner listens on a private Unix socket, accepts a fixed numeric contract and runs one pinned script in a disposable rootless Podman container. The web server and research worker never execute the submitted data as code. This short-lived experiment has no persisted job state.
+
 ## Running separate processes
 
 Set `SOLVIO_INLINE_WORKER=0` in the environment and run these in separate terminals against the same database with matching model settings. The [PostgreSQL profile](postgres.md) uses separate service logins.

@@ -1,0 +1,63 @@
+"""Container entry point. Verify constraints before reading stdin."""
+
+import hashlib
+import json
+import os
+import platform
+import socket
+import sys
+from importlib.metadata import version
+from pathlib import Path
+
+
+def verify():
+    status = dict(line.split(":", 1) for line in Path("/proc/self/status").read_text().splitlines())
+    cgroup = Path("/sys/fs/cgroup")
+    mounts = {
+        parts[1]: parts
+        for line in Path("/proc/mounts").read_text().splitlines()
+        if (parts := line.split())
+    }
+    scratch = os.statvfs("/tmp")
+    if not all(
+        [
+            os.getuid() == os.getgid() == 65532,
+            int(status["NoNewPrivs"]) == 1,
+            int(status["Seccomp"]) == 2,
+            int(status["CapEff"], 16) == int(status["CapBnd"], 16) == 0,
+            all(name == "lo" for _, name in socket.if_nameindex()),
+            "ro" in mounts["/"][3].split(","),
+            mounts["/tmp"][2] == "tmpfs",
+            {"noexec", "nosuid", "nodev"} <= set(mounts["/tmp"][3].split(",")),
+            scratch.f_blocks * scratch.f_frsize <= 32 * 1024**2,
+            int((cgroup / "memory.max").read_text()) <= 512 * 1024**2,
+            int((cgroup / "memory.swap.max").read_text()) == 0,
+            int((cgroup / "pids.max").read_text()) <= 64,
+            (cgroup / "cpu.max").read_text().split() == ["100000", "100000"],
+        ]
+    ):
+        raise RuntimeError("Analysis isolation requirements not met")
+
+
+verify()
+source = Path("visits.py").read_text()
+digest = hashlib.sha256(source.encode()).hexdigest()
+if sys.argv[1:] == ["probe"]:
+    result = {
+        "code": source,
+        "python": platform.python_version(),
+        "architecture": platform.machine(),
+        "lock": hashlib.sha256(Path("uv.lock").read_bytes()).hexdigest(),
+        "libraries": {
+            p: version(p)
+            for p in ["numpy", "pandas", "scipy", "matplotlib", "statsmodels", "pyarrow"]
+        },
+    }
+else:
+    from visits import analyze
+
+    job = json.load(sys.stdin)
+    if job["script"] != digest:
+        raise RuntimeError("Analysis changed")
+    result = analyze(job["rows"])
+print(json.dumps(result, allow_nan=False, separators=(",", ":")))

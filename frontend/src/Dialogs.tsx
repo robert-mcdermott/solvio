@@ -379,7 +379,9 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         clears its working copy. Downloads can contain column names and values. In data chat, Send
         for planning shares the reviewed question and selected column IDs, labels and types with the
         model. Attach as text sends and stores the table text and filename when you submit a regular
-        question.
+        question.{' '}
+        {ws.visitPilot &&
+          'The optional repeated visits pilot sends numbered measurement pairs to the local Python runner only when you choose Run in Podman.'}
       </p>
       <h3>Public search services</h3>
       <p>

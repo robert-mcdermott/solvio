@@ -16,6 +16,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as InputError
 
+from . import visit_pilot
 from .access import (
     Attachment,
     allowed,
@@ -75,6 +76,7 @@ def workspace(request):
     return JsonResponse(
         {
             **identity(request.user, lab),
+            "visitPilot": visit_pilot.available(request),
             "entraSession": "entra_binding" in request.session,
             "signInProvider": "entra"
             if "entra_binding" in request.session

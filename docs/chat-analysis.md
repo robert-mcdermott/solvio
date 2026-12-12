@@ -1,6 +1,6 @@
 # Research analysis in chat
 
-**Preview.** Use [data chat](#1-ask-about-a-table) for four descriptive methods on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. Generated Python, persistent project artifacts and managed execution are future releases.
+**Preview.** Use [data chat](#1-ask-about-a-table) for four descriptive methods on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. Generated Python, persistent project artifacts and managed execution are future releases.
 
 ## Design goal
 
@@ -25,9 +25,12 @@ Use public, non-sensitive data only. Choose **Data → Try sample data** or drop
 - Dropping a file, using the default question button, reviewing, calculating and exploring results send no table or question to a model or the Solvio server.
 - **Ask model to plan** shows a separate review with the provider, model, reasoning choice, question and each column's ID, editable label and inferred type. Clear a label to omit the column. Check the question too, since a suggested question can include original column names. **Send for planning** sends the reviewed question and remaining column metadata. Rows, example values, filename, chat history and project context are excluded. Never paste sensitive data into the request.
 - The model can propose one operation, column IDs and a missing-value rule. Both the server and browser check the response. Review the result before running it. A rejected proposal or provider failure leaves local analysis available. Lab policy, usage accounting and [daily limits](search.md#lab-limits) apply. A cancellation cannot recall information already sent to a provider.
+- In the optional [local pilot](visit-pilot.md), **Run in Podman** sends the approved numeric pairs and temporary participant numbers to the local web service and its runner. This is a separate disclosure from model planning.
 - **Use as a text attachment instead** leaves data chat. Sending the regular chat question then stores and sends the filename and extracted text with the question. The [attachment limits](../README.md) apply.
 
 ## 2. Run reviewed Python
+
+**Available in the local pilot.** [Compare repeated visits](visit-pilot.md) covers the fixed-script example, isolated execution, linked views, independent numerical checks and downloads. The runner handles one synchronous job at a time. The following roadmap extends it to generated code, approvals and durable work.
 
 Use a new execution capability when a question needs analysis beyond the built-in operations. Keep the current Django control plane, FastAPI stream and asynchronous worker. Execute code only in a separate runner process with a narrowly scoped job interface. Never execute model output inside a web process, a research worker or the signed-in app origin.
 

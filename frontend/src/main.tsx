@@ -41,6 +41,7 @@ import { AnswerNote, ContextBar, CreateProject, ProjectPage } from './Projects'
 import type { Project, Selection } from './api'
 import { NotificationBell, Notifications, type Receipt } from './Notifications'
 import { DatasetChat } from './DatasetChat'
+import { repeatSample } from './visits'
 import { sampleTable } from './dataset'
 import { readDocument } from './documents'
 import { DataAnalysis } from './DataAnalysis'
@@ -933,6 +934,7 @@ function App() {
         {dataset ? (
           <DatasetChat
             {...dataset}
+            visitPilot={ws.visitPilot}
             model={target}
             reasoning={reasoning}
             exit={() => {
@@ -1051,6 +1053,8 @@ function App() {
             <p>
               Drop one public CSV or TSV onto the chat, or choose a file. Your table stays in this
               tab. Model planning is optional.
+              {ws.visitPilot &&
+                ' A separate Python pilot asks before sending numeric pairs to the local runner.'}
             </p>
             <div className="analysis-picker">
               <ChartNoAxesColumn size={34} />
@@ -1073,6 +1077,14 @@ function App() {
             >
               Try sample data<small>16 synthetic visits</small>
             </button>
+            {ws.visitPilot && (
+              <button
+                className="sample-data"
+                onClick={() => startData(new File([repeatSample], 'repeated-visits.csv'), true)}
+              >
+                Try repeated visits<small>Python pilot · Start with a scatter plot</small>
+              </button>
+            )}
           </div>
         </Modal>
       )}

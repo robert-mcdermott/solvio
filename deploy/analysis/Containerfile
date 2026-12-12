@@ -1,0 +1,8 @@
+FROM ghcr.io/astral-sh/uv@sha256:a2e8b64aed3382a20c03fc6f1e03fe95fb312425e071ad27d7936a0f02c3e497
+WORKDIR /analysis
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-install-project --no-dev --no-cache --no-build --no-python-downloads
+COPY visits.py entry.py ./
+ENV HOME=/tmp MPLCONFIGDIR=/tmp/matplotlib UV_OFFLINE=1 UV_NO_CACHE=1 UV_NO_PYTHON_DOWNLOADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+USER 65532:65532
+ENTRYPOINT ["uv", "run", "--frozen", "--no-sync", "entry.py"]

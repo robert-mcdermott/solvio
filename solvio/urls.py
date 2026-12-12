@@ -6,7 +6,18 @@ from django.contrib import admin
 from django.http import Http404, HttpResponse
 from django.urls import path
 
-from . import analysis_plans, checkpoints, labs, oidc, projects, retention, runs, terms, views
+from . import (
+    analysis_plans,
+    checkpoints,
+    labs,
+    oidc,
+    projects,
+    retention,
+    runs,
+    terms,
+    views,
+    visit_pilot,
+)
 
 
 def index(request):
@@ -52,6 +63,7 @@ urlpatterns = [
     path("api/projects/<uuid:pk>/papers", projects.add_papers),
     path("api/projects/<uuid:pk>/papers/<uuid:paper_id>", projects.remove_paper),
     path("api/bookmarks", views.bookmark),
+    path("api/analysis/visits", visit_pilot.visits),
     path("api/analysis/plan", analysis_plans.plan),
     path("api/chat", views.chat),
     path("api/notifications", runs.notifications),

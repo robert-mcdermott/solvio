@@ -33,13 +33,19 @@ function figureNumber(value: number | null) {
 type Coord = { x: number; y: number }
 type Selection = { label: string; rows: number[] }
 type FigureContext = {
+  domain?: Correlation['points']
+  filename?: string
+  exportLabel?: string
   data: Correlation
   selection?: Selection
   showRows: () => void
   inspect: (s: Selection) => void
 }
 
-function ScatterFigure({
+export function ScatterFigure({
+  domain,
+  filename = 'solvio-scatter',
+  exportLabel,
   data,
   figure,
   onFigure,
@@ -49,7 +55,7 @@ function ScatterFigure({
 }: FigureProps & FigureContext) {
   const { points, report: r } = data
   const ref = useRef<SVGSVGElement>(null)
-  const fig = useMemo(() => scatterPlot(data, figure.width), [data, figure.width])
+  const fig = useMemo(() => scatterPlot(data, figure.width, domain), [data, figure.width, domain])
   const { width, height, left, right, top, bottom, marks, xTicks, yTicks } = fig
   const highlight = useMemo(() => {
     if (!selection?.rows.length) return ''
@@ -287,7 +293,13 @@ function ScatterFigure({
       {(xName !== xLabel || yName !== yLabel) && (
         <small>Some axis labels are shortened. The SVG description retains the full names.</small>
       )}
-      <PlotTools figure={figure} onFigure={onFigure} svgRef={ref} filename="solvio-scatter" />
+      <PlotTools
+        figure={figure}
+        onFigure={onFigure}
+        svgRef={ref}
+        filename={filename}
+        exportLabel={exportLabel}
+      />
     </>
   )
 }

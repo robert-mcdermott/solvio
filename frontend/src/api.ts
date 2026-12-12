@@ -133,6 +133,7 @@ export type Workspace = {
   lab: Lab | null
   labs: Pick<Lab, 'id' | 'name'>[]
   cloudOnly?: boolean
+  visitPilot?: boolean
   models: ResearchModel[]
   searchPolicy?: string
   tools: Tool[]

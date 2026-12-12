@@ -36,6 +36,22 @@ function ranks(values: number[]) {
   return result
 }
 
+export function coefficients(points: Point[]) {
+  const xs = points.map((p) => p.x),
+    ys = points.map((p) => p.y)
+  const reason =
+    points.length < 2
+      ? 'Fewer than two complete pairs.'
+      : xs.every((v) => v === xs[0]) || ys.every((v) => v === ys[0])
+        ? 'At least one axis is constant among complete pairs.'
+        : null
+  return {
+    pearson: reason ? null : pearson(xs, ys),
+    spearman: reason ? null : pearson(ranks(xs), ranks(ys)),
+    reason,
+  }
+}
+
 export function correlate(
   table: Dataset,
   xIndex: number,
@@ -69,14 +85,6 @@ export function correlate(
     else if (y === null) excluded.missingYOnly.push(i + 1)
     else points.push({ row: i + 1, x, y })
   })
-  const xs = points.map((p) => p.x),
-    ys = points.map((p) => p.y)
-  const reason =
-    points.length < 2
-      ? 'Fewer than two complete pairs.'
-      : xs.every((v) => v === xs[0]) || ys.every((v) => v === ys[0])
-        ? 'At least one axis is constant among complete pairs.'
-        : null
   const report = {
     version: 'solvio-correlation-1',
     input: {
@@ -93,9 +101,7 @@ export function correlate(
     missingXOnly: excluded.missingXOnly.length,
     missingYOnly: excluded.missingYOnly.length,
     missingBoth: excluded.missingBoth.length,
-    pearson: reason ? null : pearson(xs, ys),
-    spearman: reason ? null : pearson(ranks(xs), ranks(ys)),
-    reason,
+    ...coefficients(points),
   }
   return { report, points, excluded }
 }

@@ -22,9 +22,13 @@ export function PlotTools({
   onFigure,
   svgRef: ref,
   filename,
-}: FigureProps & { svgRef: RefObject<SVGSVGElement | null>; filename: string }) {
+  exportLabel,
+}: FigureProps & {
+  svgRef: RefObject<SVGSVGElement | null>
+  filename: string
+  exportLabel?: string
+}) {
   const mm = figure.width
-  const mono = figure.palette === 'mono'
   function save() {
     if (!ref.current) return
     const svg = new XMLSerializer().serializeToString(ref.current)
@@ -38,6 +42,21 @@ export function PlotTools({
 
   return (
     <div className="plot-tools">
+      {!exportLabel && <PlotSettings figure={figure} onFigure={onFigure} />}
+      <button className="subtle" onClick={save}>
+        <Download aria-hidden="true" />
+        {exportLabel ?? 'Figure SVG'}
+      </button>
+    </div>
+  )
+}
+
+export function PlotSettings({ figure, onFigure }: FigureProps) {
+  const mm = figure.width
+  const mono = figure.palette === 'mono'
+  return (
+    <>
+      {' '}
       <label>
         Print width
         <select
@@ -60,10 +79,6 @@ export function PlotTools({
           <option value="mono">Monochrome</option>
         </select>
       </label>
-      <button className="subtle" onClick={save}>
-        <Download aria-hidden="true" />
-        Figure SVG
-      </button>
-    </div>
+    </>
   )
 }

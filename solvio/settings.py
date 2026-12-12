@@ -17,6 +17,7 @@ DIST = ROOT / "frontend" / "dist"
 LOCAL = ROOT / ".solvio"
 LOCAL.mkdir(mode=0o700, exist_ok=True)
 PRODUCTION = os.getenv("SOLVIO_PRODUCTION") == "1"
+VISIT_PILOT = os.getenv("SOLVIO_VISIT_PILOT") == "1"
 SEARCH_SERVICES = load_search(os.environ)
 NCBI_EMAIL = os.getenv("SOLVIO_NCBI_EMAIL", "").strip()
 ENTRA = load_entra(os.environ, PRODUCTION)

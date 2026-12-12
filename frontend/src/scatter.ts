@@ -27,16 +27,16 @@ function axis(values: number[], divisions: number) {
   }
 }
 
-export function scatterPlot({ points }: Correlation, mm: ColumnWidth) {
+export function scatterPlot({ points }: Correlation, mm: ColumnWidth, domain = points) {
   if (!points.length) throw Error('A scatter plot requires at least one complete pair.')
   const width = (mm * 72) / 25.4
   const height = mm === 85 ? 192 : 222
   const x = axis(
-    points.map((p) => p.x),
+    domain.map((p) => p.x),
     mm === 85 ? 4 : 7,
   )
   const y = axis(
-    points.map((p) => p.y),
+    domain.map((p) => p.y),
     5,
   )
   const left = 25 + Math.max(14, ...y.ticks.map((t) => t.label.length * 4.6))
