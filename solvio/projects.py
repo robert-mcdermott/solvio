@@ -5,7 +5,18 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 from pydantic import ValidationError
 
-from .access import Attachment, body, bookmarks, ensure_user, error, limited, projects, writable
+from .access import (
+    Attachment,
+    body,
+    bookmarks,
+    ensure_user,
+    error,
+    limited,
+    projects,
+    scope,
+    writable,
+)
+from .db_scope import bind_workspace
 from .labs import record
 from .library import document, fingerprint, zotero
 from .models import Paper, Project
@@ -36,6 +47,7 @@ def create_project(request):
         return error("Give the project a name of up to 100 characters.")
     if not ensure_user(request, True):
         return error("Please sign in to continue.", 401)
+    bind_workspace(request.user.pk, lab.pk if lab else None)
     project = Project.objects.create(
         owner=lab.owner if lab else request.user, lab=lab, title=title.strip()
     )
@@ -50,8 +62,12 @@ def create_project(request):
 @require_http_methods(["GET", "PATCH", "DELETE"])
 @transaction.atomic
 def project_detail(request, pk):
-    if request.method != "GET":
-        lab = writable(request, owner_only=request.method == "DELETE")
+    lab = (
+        scope(request)
+        if request.method == "GET"
+        else writable(request, owner_only=request.method == "DELETE")
+    )
+    bind_workspace(request.user.pk, lab.pk if lab else None)
     project = get_object_or_404(projects(request), pk=pk)
     if request.method == "GET":
         return JsonResponse(
@@ -110,6 +126,7 @@ def conflict():
 @transaction.atomic
 def add_papers(request, pk):
     lab = writable(request)
+    bind_workspace(request.user.pk, lab.pk if lab else None)
     project = get_object_or_404(projects(request).select_for_update(), pk=pk)
     data = body(request)
     try:
@@ -147,6 +164,7 @@ def add_papers(request, pk):
 @transaction.atomic
 def remove_paper(request, pk, paper_id):
     lab = writable(request)
+    bind_workspace(request.user.pk, lab.pk if lab else None)
     project = get_object_or_404(projects(request), pk=pk)
     paper = get_object_or_404(project.papers, pk=paper_id)
     paper.delete()

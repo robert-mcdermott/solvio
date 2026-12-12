@@ -37,7 +37,7 @@ The optional related-term action is a single, time-limited request to the model 
 
 ## Running separate processes
 
-Set `SOLVIO_INLINE_WORKER=0` in the environment and run these in separate terminals with identical database and model settings.
+Set `SOLVIO_INLINE_WORKER=0` in the environment and run these in separate terminals against the same database with matching model settings. The [PostgreSQL profile](postgres.md) uses separate service logins.
 
 ```sh
 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log
@@ -74,4 +74,4 @@ Local accounts work with either database, including in production. [Optional Ent
 4. **Add durable workflows where needed.** Move hours-long searches, approvals and resumable analyses to [Temporal](https://docs.temporal.io/workflow-execution) with versioned workflows, idempotency keys, bounded activities, checkpoints and human review. Keep the run ID and snapshot interface. Test worker termination between steps and rejection after permission changes.
 5. **Add reviewed capabilities.** Allow only centrally registered, typed MCP tools with per-lab credentials and bounded egress. Keep code execution in isolated, disposable compute with resource limits, denied network by default and project-scoped artifacts. Add tenant-filtered pgvector only after measured retrieval gains over curated keyword baselines. Evaluate self-hosted inference behind the same provider contract.
 
-The lab preview implements a subset of these controls at the application layer. Keep the initial pilot limited to public questions and evidence.
+The lab preview enforces application access rules on both databases. The optional [PostgreSQL profile](postgres.md) adds forced row policies for projects, papers and bookmarks. Chat transcripts, turn snapshots, grants and events still rely on application checks. Keep the initial pilot limited to public questions and evidence.

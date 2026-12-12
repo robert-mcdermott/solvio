@@ -62,7 +62,7 @@ Under **Members**, the lab owner can add a registered researcher by exact userna
 
 **Access changes.** Removing a member blocks new access and stops their pending lab runs. Previous exports and data already sent to providers cannot be recalled. Removing a member keeps their workspace history in the database. Re-adding that account restores access to unrestricted history. Restricted projects need a new grant. Removing project access stops affected runs and hides private chats that used that project, including moved chats. This protection persists after project deletion. Previously saved bookmarks are independent copies.
 
-This is a public-data preview with application-level access checks. Live Entra validation, database row security, cost controls and retention enforcement remain on the [roadmap](docs/product.md).
+This is a public-data preview. The optional [PostgreSQL profile](docs/postgres.md) adds database row policies for projects, papers and bookmarks with separate web and worker logins. Chats, run snapshots and administrative records still rely on application access checks. Live Entra validation, broader database isolation, cost controls and retention enforcement remain on the [roadmap](docs/product.md).
 
 ### Accounts and data
 

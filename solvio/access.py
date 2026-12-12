@@ -1,15 +1,18 @@
 import json
 import uuid
+from functools import wraps
 
 from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, RequestDataTooBig
+from django.db import connection, transaction
 from django.db.models import Q
 from django.http import Http404, JsonResponse
 from pydantic import BaseModel, Field
 
+from .db_scope import bind_workspace
 from .models import Bookmark, Conversation, Lab, Membership, Project
 
 
@@ -50,6 +53,12 @@ def limited(request, name, limit):
 
 def is_guest(user):
     return user.is_authenticated and user.username.startswith("guest-")
+
+
+@transaction.atomic
+def discard_guest(user_id):
+    bind_workspace(user_id)
+    User.objects.filter(pk=user_id, username__startswith="guest-").delete()
 
 
 def allowed(user):
@@ -101,6 +110,21 @@ def scope(request, *, lock=False):
     lab.role = role
     request.workspace_lab = lab
     return lab
+
+
+def workspace_transaction(view):
+    """Bind PostgreSQL context only for the synchronous database portion of a request."""
+
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if connection.vendor != "postgresql":
+            return view(request, *args, **kwargs)
+        with transaction.atomic():
+            lab = scope(request)
+            bind_workspace(request.user.pk, lab.pk if lab else None)
+            return view(request, *args, **kwargs)
+
+    return wrapped
 
 
 def writable(request, *, owner_only=False):

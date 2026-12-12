@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from .access import body, error, limited, projects, scope
+from .access import body, error, limited, projects, scope, workspace_transaction
 from .catalog import routes
 from .labs import permits, record
 from .providers import ProviderError, generate
@@ -50,6 +50,7 @@ def parse_terms(text, query):
 
 
 @sync_to_async
+@workspace_transaction
 def authorize(request, pk, route, level):
     get_object_or_404(projects(request).only("id"), pk=pk)
     if limited(request, "library-terms", 10):

@@ -41,7 +41,13 @@ async def expire():
 
 @sync_to_async
 def authorized(turn, route):
-    thread = Conversation.objects.select_related("lab", "owner").filter(pk=turn.thread_id).first()
+    thread = (
+        Conversation.objects.select_related("lab", "owner")
+        .only("id", "owner__is_active", "lab__owner_id", "lab__policy")
+        .filter(pk=turn.thread_id)
+        .order_by("pk")
+        .first()
+    )
     if not thread or not thread.owner.is_active:
         return False
     if thread.lab_id:

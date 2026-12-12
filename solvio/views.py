@@ -21,6 +21,7 @@ from .access import (
     allowed,
     body,
     bookmarks,
+    discard_guest,
     ensure_user,
     error,
     is_guest,
@@ -29,8 +30,10 @@ from .access import (
     owned,
     projects,
     scope,
+    workspace_transaction,
 )
 from .catalog import routes
+from .db_scope import bind_workspace
 from .labs import describe, permits, public_routes, record
 from .models import Bookmark, Conversation, Turn
 from .sources import TOOLS
@@ -54,6 +57,7 @@ def identity(user):
 
 @require_GET
 @ensure_csrf_cookie
+@workspace_transaction
 def workspace(request):
     lab = scope(request)
     listed = projects(request).values("id", "title")
@@ -85,7 +89,7 @@ def account(request, action):
         guest_id = request.user.pk if is_guest(request.user) else None
         logout(request)
         if guest_id:
-            User.objects.filter(pk=guest_id, username__startswith="guest-").delete()
+            discard_guest(guest_id)
         return JsonResponse({"ok": True})
     if limited(request, "account", 12):
         return error("Too many attempts. Try again in a minute.", 429)
@@ -131,7 +135,7 @@ def account(request, action):
         if not user:
             return error("Incorrect username or password.", 401)
         if is_guest(request.user):
-            User.objects.filter(pk=request.user.pk, username__startswith="guest-").delete()
+            discard_guest(request.user.pk)
     else:
         return error("This action is disabled.", 403)
     login(request, user)
@@ -139,6 +143,7 @@ def account(request, action):
 
 
 @require_http_methods(["GET", "PATCH", "DELETE"])
+@workspace_transaction
 def conversation(request, pk):
     thread = get_object_or_404(owned(request), pk=pk)
     if request.method == "DELETE":
@@ -177,6 +182,7 @@ def conversation(request, pk):
 
 
 @require_POST
+@workspace_transaction
 def bookmark(request):
     data = body(request)
     if not allowed(request.user):
@@ -254,13 +260,17 @@ def chat(request):
     try:
         with transaction.atomic():
             lab = scope(request, lock=True)
+            bind_workspace(request.user.pk, lab.pk if lab else None)
             if not permits(lab, target, data.reasoning):
                 return error("This model or reasoning level is disabled for the lab.", 403)
-            project = (
-                get_object_or_404(projects(request).select_for_update(), pk=data.project)
-                if data.project
-                else None
-            )
+            project = None
+            if data.project:
+                available = projects(request)
+                # The lab lock serializes all lab writes. Readers have no UPDATE
+                # policy on project rows, which SELECT FOR UPDATE would require.
+                if not lab:
+                    available = available.select_for_update()
+                project = get_object_or_404(available, pk=data.project)
             context = {}
             records = []
             if data.context:

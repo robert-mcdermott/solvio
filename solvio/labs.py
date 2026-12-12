@@ -11,6 +11,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from .access import body, error, is_guest, limited, scope, writable
 from .catalog import routes
+from .db_scope import bind_workspace
 from .models import Lab, Membership, Project, Turn
 
 
@@ -151,6 +152,7 @@ def manage_lab(request):
     lab = scope(request) if request.method == "GET" else writable(request, owner_only=True)
     if not lab:
         raise Http404
+    bind_workspace(request.user.pk, lab.pk)
     if request.method == "PATCH":
         data = body(request)
         if data.get("revision") != lab.revision:

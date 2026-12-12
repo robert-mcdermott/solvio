@@ -41,13 +41,27 @@ Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-co
 | v0.4.0 preview | Registered lab workspaces, shared projects, reader and editor roles, private lab chats, model and reasoning policies, activity history | Cross-workspace tests on both databases, revocation during queued work and stream reads, owner and reader browser checks |
 | v0.4.1 preview | Local accounts by default, optional [Microsoft Entra ID](entra.md) for one directory, explicit account links and session revocation | Offline signed-token tests on both databases. Live tenant pilot pending |
 | v0.4.2 preview | Owner-managed project access for selected lab members, inherited roles and revocation | Test restricted creation, moved chats, stream reads and queued work on both databases |
-| v0.4.3 | PostgreSQL row security, restricted service roles and organization membership | Independent tenant isolation review with pooled connections and revoked grants |
+| v0.4.3 preview | [Optional PostgreSQL controls](postgres.md) for projects, library records and bookmarks, separate web and worker roles | Exercise actual service logins, unfiltered queries, connection reuse, access revocation and a simulated job |
+| v0.4.3 follow-up | Extend isolation to chats, runs and administration, introduce organization membership and narrow worker access to assigned jobs | Independent tenant isolation review with the deployment pooler, revoked grants and restore drills |
 | v0.4.4 | Configurable OpenID Connect providers with discovery, issuer and subject binding, provider-specific sign-in labels and local account fallback | Validate issuer isolation, account linking and revocation with two independent providers |
 | v0.4.5 | Direct [NCBI PubMed searches](https://www.ncbi.nlm.nih.gov/books/NBK25501/) as a configurable alternative to Europe PMC, per-service egress controls and retrieval provenance | Compare coverage and ranking, verify request limits and ensure disabled services receive no calls, including full-text requests |
 | v0.4.6 | External tool policies, quotas, cost attribution, access audit, retention and deletion | Verify policy before every external call, test spend limits, exports and data lifecycle |
 | v0.5 | Durable workflows, approval checkpoints, policy-controlled tools, queues and notifications | Restart a long run and revoke access between steps |
-| v0.6–0.7 | Reviewed statistical jobs, plots, shared artifacts and reproducible run manifests | Independent reproduction and role checks |
+| v0.6 | Reviewed statistical jobs, interactive evidence charts and linked data tables | Select a point to inspect its record, reproduce values and check keyboard access |
+| v0.7 | Multi-panel figures, research reports, versioned project artifacts and reproducible run manifests | Match exported values to inputs, review print proofs, citations and permissions |
+| Visualization pilot after v0.7 | Optional interactive 3D scientific illustrations with labeled structures, guided timelines and source-linked annotations | Expert review of each scene, low-power fallback and explicit distinction between illustration and observation |
 | v1.0 | Institutional release following a public-data pilot | Prospective review of scientific quality, operations and governance |
+
+### Scientific figures and reports
+
+Today's exports cover transcripts, notes and references. Build the first chart from a saved search before introducing new compute. A researcher could select a year in a publication timeline, inspect the included PMIDs, exclude duplicates and export the exact filtered table. Label counts as records retrieved in this run, with the query, date, retrieval cap, exclusions and missing years. Never infer publication trends from a capped sample.
+
+- **Interactive charts.** Start with linked tables, distributions and study timelines. Add scatterplots and forest plots from reviewed, structured inputs. Show units, sample sizes, interval definitions and missingness. Keep every filter reversible. Generate a validated chart specification and render it with trusted code. Reject executable content and require a source for every plotted value.
+- **Publication figures.** Support panel layouts, consistent scales, accessible palettes, editable captions, alt text, vector SVG and PDF, and PNG or TIFF at target print size and resolution. Preview the page at journal column widths. Check fonts, clipping and contrast in actual exports. Require author review before submission.
+- **Reports.** Assemble methods, figures, evidence tables, limitations and references into editable DOCX and portable PDF. Package data snapshots, transformation steps, software versions, source IDs and the chart specification alongside each revision. Inherit permissions from all inputs and recheck access before opening, sharing or exporting.
+- **Interactive illustrations.** Pilot a curated cell scene in an optional viewer. Let a researcher isolate a structure, pause or scrub a process, open supporting publications and capture a labeled still for a report. Separate schematic motion from measured trajectories, mark scale assumptions and provide a static equivalent with reduced motion. Load graphics only on demand.
+
+### Retrieval and model evaluation
 
 **Library search baseline.** The [synthetic search fixture](../frontend/tests/search.test.mjs) contains eight records and twelve known-item queries. All twelve returned the intended record first on the current implementation. The cases cover symbols, author accents, dates, identifiers and title-versus-abstract matches. This checks for regressions. It cannot estimate performance on real collections or the value of semantic retrieval.
 

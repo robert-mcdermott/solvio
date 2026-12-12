@@ -10,7 +10,6 @@ from authlib.common.errors import AuthlibBaseError
 from authlib.integrations.django_client import OAuth
 from django.conf import settings
 from django.contrib.auth import login, logout
-from django.contrib.auth.models import User
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect
 from django.utils import timezone
@@ -19,7 +18,7 @@ from django.views.decorators.http import require_GET, require_POST
 from joserfc.errors import JoseError
 from requests.exceptions import RequestException
 
-from .access import error, is_guest, limited
+from .access import discard_guest, error, is_guest, limited
 from .models import EntraIdentity
 
 FLOW_SECONDS = 300
@@ -189,5 +188,5 @@ def callback(request):
     }
     request.session.set_expiry(timezone.now() + timedelta(hours=8))
     if guest:
-        User.objects.filter(pk=guest, username__startswith="guest-").delete()
+        discard_guest(guest)
     return redirect("/")

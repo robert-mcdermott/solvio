@@ -1,0 +1,219 @@
+"""Integration probes for the private cluster created by verify.py."""
+
+import os
+from pathlib import Path
+from unittest.mock import patch
+
+from asgiref.sync import async_to_sync
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.db import DatabaseError, connection, transaction
+from django.test import Client
+
+from solvio import worker
+from solvio.catalog import routes
+from solvio.db_scope import bind_workspace
+from solvio.models import Bookmark, Lab, Membership, Paper, Project, Turn
+
+
+def connect(role):
+    connection.close()
+    connection.settings_dict["USER"] = role
+    with connection.cursor() as cursor:
+        cursor.execute("select current_user")
+        assert cursor.fetchone()[0] == role
+    call_command("check_db_role", role.removeprefix("solvio_"))
+
+
+def rejected_login(service):
+    try:
+        call_command("check_db_role", service)
+    except CommandError:
+        return
+    raise AssertionError("Deployment check accepted an incorrect login")
+
+
+def denied(operation):
+    try:
+        with transaction.atomic():
+            operation()
+    except DatabaseError as exc:
+        if getattr(exc.__cause__, "sqlstate", None) != "42501":
+            raise
+    else:
+        raise AssertionError("A restricted database operation succeeded")
+
+
+def request(browser, path, method="post", **data):
+    response = getattr(browser, method)("/api/" + path, data, content_type="application/json")
+    assert response.status_code in (200, 201, 202), response.content[:160]
+    return response.json()
+
+
+def workspace(browser):
+    return browser.get("/api/workspace").json()
+
+
+def empty():
+    assert not Project.objects.exists()
+    assert not Paper.objects.exists()
+    assert not Bookmark.objects.exists()
+
+
+def main():
+    if not __debug__ or not os.getenv("SOLVIO_TEMP_CLUSTER"):
+        raise RuntimeError("Use verify.py with assertions enabled.")
+    with connection.cursor() as cursor:
+        cursor.execute("SHOW data_directory")
+        if not Path(cursor.fetchone()[0]).samefile(os.environ["SOLVIO_TEMP_CLUSTER"]):
+            raise RuntimeError("Refusing to run outside the temporary cluster.")
+    call_command("migrate", interactive=False, verbosity=0)
+    with connection.cursor() as cursor:
+        cursor.execute("CREATE ROLE solvio_web LOGIN")
+        cursor.execute("CREATE ROLE solvio_worker LOGIN")
+        cursor.execute(Path("deploy/postgres/workspace.sql").read_text())
+
+    rejected_login("web")
+    connect("solvio_web")
+    rejected_login("worker")
+    guest = Client()
+    request(guest, "projects", title="Transient")
+    assert len(workspace(guest)["projects"]) == 1
+    request(guest, "account/logout")
+    owner, editor, reader, outsider = [Client() for _ in range(4)]
+    for browser, name in zip(
+        [owner, editor, reader, outsider], ["owner", "editor", "reader", "other"], strict=True
+    ):
+        request(browser, "account/register", username=name, password="Example-test-password-0945")
+    private = request(owner, "projects", title="Personal")["id"]
+    request(owner, f"projects/{private}/papers", items=[{"title": "Private paper"}])
+    second_lab = request(owner, "labs", name="Other lab")["id"]
+    owner.defaults["HTTP_X_SOLVIO_LAB"] = second_lab
+    other_project = request(owner, "projects", title="Separate", restricted=True)["id"]
+    owner.defaults.clear()
+    lab = request(owner, "labs", name="Team")["id"]
+    for browser in [owner, editor, reader]:
+        browser.defaults["HTTP_X_SOLVIO_LAB"] = lab
+
+    def settings(**data):
+        return request(owner, "lab", "patch", revision=Lab.objects.get(pk=lab).revision, **data)
+
+    for name in ("reader", "editor"):
+        settings(action="member", username=name, role=name)
+    project = request(editor, "projects", title="Shared")["id"]
+    path = f"projects/{project}"
+    request(editor, path, "patch", revision=1, notes="Synthetic note")
+    request(
+        editor,
+        path + "/papers",
+        items=[{"title": "Shared paper", "abstract": "Synthetic evidence"}],
+    )
+    paper = reader.get("/api/" + path).json()["papers"][0]
+    run = request(
+        reader,
+        "chat",
+        project=project,
+        mode="collection",
+        papers=[paper["id"]],
+        question="Summarize",
+    )
+    request(reader, "bookmarks", key=paper["source"]["key"], turn=run["id"])
+    assert len(workspace(reader)["bookmarks"]) == 1
+    assert not workspace(editor)["bookmarks"]
+    assert not workspace(outsider)["projects"]
+    print("Web role passed guest cleanup, personal library, lab edits, reader chat and bookmarks")
+
+    # These probes deliberately omit the ORM's normal workspace filters.
+    people = dict(User.objects.values_list("username", "id"))
+    empty()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_backend_pid()")
+        pid = cursor.fetchone()
+    with transaction.atomic():
+        bind_workspace(people["owner"])
+        assert str(Project.objects.get().pk) == private
+        assert Paper.objects.count() == 1
+        assert not Bookmark.objects.exists()
+    empty()
+    with transaction.atomic():
+        bind_workspace(people["owner"], second_lab)
+        assert str(Project.objects.get().pk) == other_project
+        assert Paper.objects.count() == 0
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        assert str(Project.objects.get().pk) == project
+        assert not Bookmark.objects.exists()
+    with transaction.atomic():
+        bind_workspace(people["reader"], lab)
+        assert str(Project.objects.get().pk) == project
+        assert Paper.objects.count() == Bookmark.objects.count() == 1
+        assert Project.objects.update(notes="denied") == 0
+        assert Paper.objects.all().delete()[0] == 0
+        denied(lambda: Project.objects.create(owner_id=people["owner"], lab_id=lab, title="Denied"))
+        denied(lambda: Paper.objects.create(project_id=project, source={}, fingerprint="denied"))
+        denied(
+            lambda: Bookmark.objects.create(
+                owner_id=people["editor"], lab_id=lab, key="copy", source={}
+            )
+        )
+        transaction.set_rollback(True)
+    empty()
+    with transaction.atomic():
+        bind_workspace(people["other"], lab)
+        empty()
+    with transaction.atomic():
+        bind_workspace(people["editor"], lab)
+        assert Project.objects.filter(pk=private).update(notes="Denied") == 0
+        with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM solvio_project WHERE id = %s", [project])
+            assert cursor.rowcount == 0
+        assert not Bookmark.objects.exists()
+        denied(lambda: Project.objects.update(lab_id=None))
+        denied(lambda: Project.objects.create(owner_id=people["editor"], title="Wrong workspace"))
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_backend_pid()")
+        assert cursor.fetchone() == pid
+    print(
+        "Same connection passed commit, rollback, missing scope, cross-lab and forbidden write checks"
+    )
+
+    settings(action="project", project=project, visibility="selected", members=["reader"])
+    with transaction.atomic():
+        bind_workspace(people["editor"], lab)
+        empty()
+    assert reader.get("/api/" + path).status_code == 200
+    settings(action="remove", username="editor")
+    settings(action="project", project=project, visibility="lab", members=[])
+    with transaction.atomic():
+        bind_workspace(people["editor"], lab)
+        empty()
+    connect("solvio_worker")
+    rejected_login("web")
+    for model in (Project, Paper, Bookmark):
+        denied(lambda model=model: model.objects.exists())
+    denied(lambda: list(User.objects.values("password")))
+    denied(lambda: Membership.objects.all().update(role="editor"))
+    claimed = async_to_sync(worker.claim)()
+    assert claimed and str(claimed.pk) == run["id"]
+    assert async_to_sync(worker.authorized)(claimed, routes()["default"])
+
+    async def simulated_run(turn, history, route):
+        turn.status = "complete"
+        turn.answer = "Synthetic output"
+        yield turn
+
+    with patch.object(worker, "run", simulated_run):
+        async_to_sync(worker.execute)(claimed)
+    assert Turn.objects.get(pk=claimed.pk).answer == "Synthetic output"
+    print(
+        "Worker role passed job claim and authorization without access to passwords or original libraries"
+    )
+    connect("solvio_web")
+    settings(action="remove", username="reader")
+    with transaction.atomic():
+        bind_workspace(people["reader"], lab)
+        empty()
+    request(owner, path, "delete")
+    assert not workspace(owner)["projects"]
+    print("Project restriction, membership revocation and owner deletion passed")
