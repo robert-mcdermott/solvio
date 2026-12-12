@@ -378,6 +378,7 @@ def limits(owner, tools, limit=None, **options):
         dailyLimit=limit,
         access=options.get("access", "selected"),
         searchVersion=options.get("version", signature()),
+        **({"reviewTools": options["review"]} if "review" in options else {}),
     )
 
 
@@ -844,3 +845,105 @@ def test_notification_access_after_project_move_and_revocation(team):
     assert Turn.objects.get(pk=moved["id"]).unread_since
     assert update(owner, action="remove", username="editor").status_code == 200
     assert editor.get("/api/notifications").status_code == 404
+
+
+def test_review_permissions_are_provider_bound_and_versioned(team, settings):
+    owner, editor, reader, _ = team
+    sources = ["PubMed", "ClinicalTrials.gov"]
+    assert limits(owner, sources).status_code == 200
+    old = workspace(editor)["searchPolicy"]
+    for bad in (["PubMed", "PubMed"], ["OpenAlex"], [None], None, {}, "PubMed"):
+        assert limits(owner, sources, review=bad).status_code == 400
+    assert limits(owner, [], access="inherit", review=["PubMed"]).status_code == 400
+    assert limits(editor, sources, review=["PubMed"]).status_code == 403
+    admin = limits(owner, sources, review=["PubMed"]).json()
+    assert admin["reviewTools"] == ["PubMed"]
+    assert admin["events"][0]["detail"] == {
+        "sources": {"PubMed": "Europe PMC", "ClinicalTrials.gov": "ClinicalTrials.gov"},
+        "reviewTools": ["PubMed"],
+        "dailyLimit": None,
+    }
+    assert workspace(reader)["searchPolicy"] != old
+    assert post(editor, "chat", question="stale", searchPolicy=old).status_code == 409
+    assert limits(owner, sources, limit=5).status_code == 409
+    for member in owner, editor, reader:
+        assert {t["name"] for t in workspace(member)["tools"] if t["reviewRequired"]} == {"PubMed"}
+    reader.defaults.clear()
+    assert not any(t["reviewRequired"] for t in workspace(reader)["tools"])
+    settings.SEARCH_SERVICES = load_search({"SOLVIO_PUBMED_PROVIDER": "ncbi"})
+    assert owner.get("/api/lab").json()["unavailableSources"] == ["PubMed"]
+    assert post(editor, "chat", mode="papers", question="changed").status_code == 403
+    assert limits(owner, sources, review=[]).status_code == 200
+    assert not any(t["reviewRequired"] for t in workspace(editor)["tools"])
+
+
+@pytest.mark.parametrize(
+    ("mode", "tools", "trials", "expected"),
+    [
+        ("research", [], True, ["ClinicalTrials.gov"]),
+        ("research", ["ClinicalTrials.gov", "PubMed"], False, ["ClinicalTrials.gov"]),
+        ("deep", [], False, ["PubMed Central"]),
+        ("trials", [], False, ["ClinicalTrials.gov"]),
+        ("research", [], False, []),
+        ("deep", ["PubMed"], True, []),
+    ],
+)
+def test_planned_sources_drive_mandatory_review(team, monkeypatch, mode, tools, trials, expected):
+    owner, editor, *_ = team
+    names = ["PubMed", "ClinicalTrials.gov", "PubMed Central"]
+    assert limits(owner, names, review=names[1:]).status_code == 200
+    calls = []
+
+    async def plan(*args):
+        calls.append("plan")
+        return ["example", "terms"], trials
+
+    async def retrieve(kind, terms):
+        calls.append(kind)
+        return [{"kind": kind, "count": 0}], []
+
+    monkeypatch.setattr(evidence, "plan", plan)
+    monkeypatch.setattr(evidence, "retrieve", retrieve)
+    job = post(
+        editor, "chat", question="Sensitive example", mode=mode, tools=tools, reviewSearch=False
+    ).json()
+    async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+    turn = Turn.objects.get(pk=job["id"])
+    if expected:
+        assert calls == ["plan"] and turn.status == "awaiting"
+        assert turn.plan["reviewTools"] == expected
+        assert [q["kind"] for q in turn.plan["queries"]] == turn.plan["sources"]
+        path = f"runs/{job['id']}/decision"
+        assert post(owner, path, decision="approve").status_code == 404
+        assert post(editor, path, decision="approve").status_code == 200
+        async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+        turn.refresh_from_db()
+        assert turn.plan["checkpoint"] == "approved"
+    else:
+        assert "checkpoint" not in turn.plan
+    assert calls[0] == "plan" and sorted(calls[1:]) == sorted(turn.plan["sources"])
+    assert turn.status == "failed"  # Synthetic searches have zero results.
+    assert Lab.objects.get().usage_count == 1
+    events = owner.get("/api/lab").json()["events"]
+    assert "Sensitive example" not in str(events) and "example" not in str(events)
+
+
+def test_review_change_revokes_queued_and_pending_but_preserves_chat(team, monkeypatch):
+    owner, editor, reader, _ = team
+    names = ["PubMed"]
+    assert limits(owner, names, review=names).status_code == 200
+
+    async def plan(*args):
+        return ["example", "terms"], False
+
+    monkeypatch.setattr(evidence, "plan", plan)
+    pending = post(editor, "chat", question="example").json()
+    async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+    queued = post(reader, "chat", question="example").json()
+    private = chat(editor).json()
+    assert limits(owner, names, limit=9, review=names).status_code == 200
+    assert Turn.objects.get(pk=pending["id"]).status == "awaiting"
+    assert limits(owner, names, limit=9, review=[]).status_code == 200
+    assert post(editor, f"runs/{pending['id']}/decision", decision="approve").status_code == 409
+    assert Turn.objects.get(pk=queued["id"]).status == "stopped"
+    assert Turn.objects.get(pk=private["id"]).status == "running"

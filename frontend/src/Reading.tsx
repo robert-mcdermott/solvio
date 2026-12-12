@@ -145,10 +145,17 @@ export function Exchange({
       {turn.status === 'awaiting' ? (
         <section className="search-review" aria-label="Review search plan">
           <h3>{turn.mode === 'investigation' ? 'Review investigation' : 'Review search plan'}</h3>
-          <p>
-            The model proposed these queries. Check for sensitive details before sending them to
-            public services.
-          </p>
+          {turn.plan.reviewTools?.length ? (
+            <p>
+              Your lab requires review for <strong>{turn.plan.reviewTools.join(', ')}</strong>.
+              Approval covers all searches below. Check each query for sensitive details.
+            </p>
+          ) : (
+            <p>
+              The model proposed these queries. Check for sensitive details before sending them to
+              public services.
+            </p>
+          )}
           {turn.plan.queries?.map((q, i) => (
             <div className="proposal" key={q.focus ?? q.kind}>
               <strong>
@@ -255,7 +262,8 @@ export function Exchange({
       {turn.searches.length > 0 && (
         <details className="trace">
           <summary>
-            <ChevronDown size={15} /> Search history · {turn.sources.length} records
+            <ChevronDown size={15} /> Search history · {turn.sources.length}{' '}
+            {turn.sources.length === 1 ? 'record' : 'records'}
           </summary>
           {turn.searches.map((s, i) => (
             <p key={i}>

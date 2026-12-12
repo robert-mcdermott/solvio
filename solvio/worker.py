@@ -20,7 +20,7 @@ from .labs import permits
 from .meter import collect_calls
 from .models import Conversation, Turn
 from .outbound import AccessChanged, run_access
-from .search_policy import enabled_services, permitted_search, signature
+from .search_policy import SearchAccess, permitted_search, search_access, signature
 
 log = logging.getLogger(__name__)
 
@@ -133,7 +133,11 @@ def job_services(turn, route, expected):
             return None
         if not Turn.objects.filter(pk=turn.pk, status="running", started=turn.started).exists():
             return None
-        return {} if turn.mode in ("chat", "collection") else enabled_services(lab)
+        return (
+            SearchAccess({}, frozenset())
+            if turn.mode in ("chat", "collection")
+            else search_access(lab)
+        )
 
 
 @sync_to_async
@@ -209,19 +213,19 @@ async def execute(turn):
         return
     expected = turn.plan.get("policy")
     try:
-        services = await job_services(turn, route, expected)
+        access = await job_services(turn, route, expected)
     except SearchChanged:
         await update_job(
             turn, status="failed", notice="Search settings changed. Refresh and submit again."
         )
         return
-    if services is None:
+    if access is None:
         await update_job(turn, status="stopped", notice="Workspace access changed.")
         return
 
     async def recheck():
         try:
-            return await job_services(turn, route, expected) == services
+            return await job_services(turn, route, expected) == access
         except SearchChanged:
             return False
 
@@ -230,7 +234,7 @@ async def execute(turn):
     async def reserve(stage):
         holds[stage] = await reserve_call(turn, route)
 
-    with run_access(services, recheck, reserve), collect_calls(turn.usage):
+    with run_access(access.services, access.review, recheck, reserve), collect_calls(turn.usage):
         await stream_job(turn, route, holds)
 
 

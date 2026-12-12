@@ -575,11 +575,24 @@ def main():
         searchVersion=owner.get("/api/lab").json()["searchVersion"],
     )
     for approve in (True, False):
-        queued = request(owner, "chat", mode="papers", question="Example", reviewSearch=True)
+        if not approve:
+            settings(
+                action="sources",
+                access="selected",
+                tools=["PubMed"],
+                reviewTools=["PubMed"],
+                dailyLimit=None,
+                searchVersion=owner.get("/api/lab").json()["searchVersion"],
+            )
+        queued = request(owner, "chat", mode="papers", question="Example", reviewSearch=approve)
         connect("solvio_worker")
         job = async_to_sync(worker.claim)()
-        with patch("solvio.evidence.plan", return_value=(["example", "review"], False)):
+        with (
+            patch("solvio.evidence.plan", return_value=(["example", "review"], False)),
+            patch("solvio.evidence.retrieve") as lookup,
+        ):
             async_to_sync(worker.execute)(job)
+            lookup.assert_not_called()
         assert async_to_sync(worker.claim)() is None
         connect("solvio_web")
         path = "/api/conversations/" + queued["thread"]
@@ -589,10 +602,12 @@ def main():
             cur.execute("SELECT public.solvio_approve_search(%s)", [job.pk])
             assert not cur.fetchone()[0]
         if not approve:
+            assert owner.get(path).json()["turns"][0]["plan"]["reviewTools"] == ["PubMed"]
             settings(
                 action="sources",
                 access="selected",
-                tools=[],
+                tools=["PubMed"],
+                reviewTools=[],
                 dailyLimit=None,
                 searchVersion=owner.get("/api/lab").json()["searchVersion"],
             )

@@ -40,7 +40,7 @@ API clients send `"mode": "investigation"` to `POST /api/chat`. Approval is mand
 
 ## Review a search plan
 
-Turn on **Review plan** beside the search mode before sending a question. It starts off by default. The selected model receives the question and up to two previous questions to propose search terms. This step can incur a model charge. Use only public, non-sensitive material.
+Turn on **Review plan** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first) and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. This step can incur a model charge. Use only public, non-sensitive material.
 
 Solvio pauses before contacting any public search service. Review each destination, the query and any shorter query that may run if the first returns zero matches. Approval also allows fetching records and available excerpts from the listed services. Choose **Approve and search** to resume or **Cancel search** to stop. To change a plan, cancel and edit the question. Follow-ups that reuse an existing set of numbered sources skip public retrieval and need no approval. Fast chat and project-only questions have no public search step.
 
@@ -97,11 +97,21 @@ A lab owner can set lab-wide permissions in **Workspaces → Limits**. This affe
 
 - **Follow server settings** includes sources added later. This is the default for new and existing labs.
 - **Only selected sources** pins each approved source to its current service. A server change from Europe PMC to NCBI removes PubMed access until the owner approves the new route. Full-text excerpts require a separate PubMed Central approval. Without PubMed, researchers can select other approved sources manually. Clear all sources to disable public search while retaining Fast chat and project context.
-- Changing the source policy stops the lab’s queued and running public searches. Fast chat and project collection jobs continue. Workers check permissions at each outbound research request, including secondary fetches. An already dispatched request cannot be recalled. Previously saved evidence remains readable under the existing chat and project access rules.
+- Changing source access or review rules stops the lab’s queued, running and pending public searches. Fast chat and project collection jobs continue. Workers check permissions at each outbound research request, including secondary fetches. An already dispatched request cannot be recalled. Previously saved evidence remains readable under the existing chat and project access rules.
 - **Daily lab limit** counts accepted questions in all modes and related terms requests across all members. A single question counts once even when it entails several model or database calls. Failed, stopped and deleted requests still count. Rejected submissions do not count. The count starts at deployment of migration 0009 and resets at midnight UTC. Reopen the panel for the latest count.
 - Leave the limit blank for unlimited use. Zero blocks new questions and related terms requests. A limit change alone preserves running requests and the day's count. The limit measures requests, so it cannot guarantee a maximum token count or dollar spend.
 
 The owner’s **Activity** tab records policy changes and queued modes, requested source names, model routes and reasoning levels. It excludes questions, generated search terms, excerpts and answers. The individual researcher's search history shows actual retrieval attempts. Policy changes require a current lab revision and server catalog.
+
+### Review first
+
+Under **Only selected sources**, set the rule for each source. **Disabled** prevents new lookups. **Allowed** lets the author choose whether to review plans, except in Investigation mode where approval is always required. **Review first** requires the author to check the proposed queries before any public retrieval. **Review all enabled** applies that rule to every currently enabled source and leaves disabled sources off. Select **Save limits** to apply changes.
+
+The rule follows the actual plan. For example, a lab might allow PubMed and require review for ClinicalTrials.gov. A PubMed-only search proceeds normally. If the planner adds the registry, Solvio pauses both searches and lists every destination, exact query and possible fallback. Only the researcher who started the chat can approve or cancel the plan. The owner sees policy changes and decision metadata in Activity. The chat and proposed queries stay private to their author within Solvio.
+
+The selected model receives the question before review. Already retrieved records can be reused without another approval when no new public lookup is needed. Researcher approval does not authorize sensitive data or replace institutional review.
+
+For API clients, `GET /api/workspace` includes `reviewRequired` on each enabled tool. A lab owner can send `reviewTools` with the `sources` action on `PATCH /api/lab`. Supply a unique subset of the selected `tools` or an empty list for inherited access. Include this field when updating existing review rules, including changes to the daily limit. A stale client that omits it receives 409 when rules are active. The worker enforces the rules even when a chat request omits `reviewSearch` or sets it to false. A paused plan lists the triggering sources in `plan.reviewTools`.
 
 ## Interpret a search
 

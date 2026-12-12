@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { searchOptions } from '../src/prompts.ts'
+import { labReview, searchOptions } from '../src/prompts.ts'
 
 test('search modes reflect enabled services', () => {
   const ncbi = searchOptions([{ name: 'PubMed', service: 'NCBI' }])
@@ -40,4 +40,19 @@ test('recovery notes distinguish a restored plan from saved source responses', a
   assert.match(recoveryLabel({ recovered: true, retained: [] }), /saved search plan/)
   assert.match(recoveryLabel({ recovered: true, retained: ['OpenAlex', 'PubMed'] }), /OpenAlex, PubMed/)
   delete globalThis.window
+})
+
+test('lab review hints follow automatic and explicit source choices', () => {
+  const tools = [
+    { name: 'PubMed', service: 'NCBI' },
+    { name: 'PubMed Central', reviewRequired: true },
+    { name: 'ClinicalTrials.gov', reviewRequired: true },
+  ]
+  assert.deepEqual(labReview(tools, 'research', []), { required: [], conditional: true })
+  assert.deepEqual(labReview(tools, 'deep', []).required, ['PubMed Central'])
+  assert.deepEqual(labReview(tools, 'deep', ['PubMed']), { required: [], conditional: false })
+  assert.deepEqual(labReview(tools, 'trials', []).required, ['ClinicalTrials.gov'])
+  assert.deepEqual(labReview(tools, 'chat', ['PubMed Central']), { required: [], conditional: false })
+  tools[0].reviewRequired = true
+  assert.deepEqual(labReview(tools, 'papers', []).required, ['PubMed'])
 })

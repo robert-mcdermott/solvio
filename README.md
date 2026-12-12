@@ -68,7 +68,7 @@ Under **Members**, the lab owner can add a registered researcher by exact userna
 
 **Models.** A new lab starts with the server’s default route and default reasoning. Under **Models**, approve additional models and optional reasoning settings. Deselect every model to pause new model requests. These controls apply to this lab alone. Downloaded exports and personal workspaces need separate governance.
 
-**Limits.** Owners can open **Workspaces → Limits** to restrict public search sources and set a shared daily request limit. Labs inherit server search settings and have unlimited requests by default. A blank limit allows unlimited requests and zero pauses new requests. Review [lab permissions and counting rules](docs/search.md#lab-limits) before changing access.
+**Limits.** Owners can open **Workspaces → Limits** to restrict public search sources and set a shared daily request limit. Under **Only selected sources**, choose **Review first** to require researchers to approve their own queries before Solvio contacts a particular source. Labs inherit server search settings and have unlimited requests by default. A blank limit allows unlimited requests and zero pauses new requests. Review [lab permissions and counting rules](docs/search.md#lab-limits) before changing access.
 
 **Model usage.** Review provider-reported tokens in each answer and in Markdown exports. Lab owners can see daily totals and optionally [set a daily model budget](docs/models.md#daily-model-budgets) under **Workspaces → Limits**. Cost estimates require [operator-supplied rates](docs/models.md#usage-and-cost-estimates). Each call can exceed its reserve.
 

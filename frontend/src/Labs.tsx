@@ -25,6 +25,7 @@ type Admin = Lab & {
   searchCatalog: Tool[]
   searchAccess: 'inherit' | 'selected'
   sources: string[]
+  reviewTools: string[]
   unavailableSources: string[]
   dailyLimit: number | null
   usedToday: number
@@ -394,7 +395,13 @@ function Limits({
   save: (data: unknown) => Promise<boolean>
 }) {
   const [access, setAccess] = useState(admin.searchAccess)
-  const [names, setNames] = useState(admin.sources)
+  const [rules, setRules] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      admin.sources.map((name) => [name, admin.reviewTools.includes(name) ? 'review' : 'allow']),
+    ),
+  )
+  const names = Object.keys(rules)
+  const reviewTools = names.filter((name) => rules[name] === 'review')
   const [limit, setLimit] = useState(String(admin.dailyLimit ?? ''))
   const selected = access === 'selected'
   const dailyLimit = limit === '' ? null : Number(limit)
@@ -403,6 +410,8 @@ function Limits({
     (selected &&
       (names.length !== admin.sources.length ||
         names.some((name) => !admin.sources.includes(name)) ||
+        reviewTools.length !== admin.reviewTools.length ||
+        reviewTools.some((name) => !admin.reviewTools.includes(name)) ||
         admin.unavailableSources.length > 0))
   return (
     <form
@@ -415,6 +424,7 @@ function Limits({
             searchVersion: admin.searchVersion,
             access,
             tools: selected ? names : [],
+            reviewTools: selected ? reviewTools : [],
             dailyLimit,
           })
       }}
@@ -465,9 +475,28 @@ function Limits({
               className="link"
               type="button"
               disabled={working}
-              onClick={() => setNames(names.length ? [] : admin.searchCatalog.map((t) => t.name))}
+              onClick={() =>
+                setRules(
+                  names.length
+                    ? {}
+                    : Object.fromEntries(
+                        admin.searchCatalog.map((t) => [
+                          t.name,
+                          admin.reviewTools.includes(t.name) ? 'review' : 'allow',
+                        ]),
+                      ),
+                )
+              }
             >
               {names.length ? 'Clear all' : 'Select all'}
+            </button>
+            <button
+              className="link"
+              type="button"
+              disabled={working || !names.length || names.length === reviewTools.length}
+              onClick={() => setRules(Object.fromEntries(names.map((name) => [name, 'review'])))}
+            >
+              Review all enabled
             </button>
             <small>
               {names.length} of {admin.searchCatalog.length} enabled
@@ -479,23 +508,32 @@ function Limits({
               {admin.unavailableSources.join(', ')}.
             </small>
           )}
+          <small>
+            Review first requires the researcher to approve the entire plan before any public
+            search. The model receives the question during planning.
+          </small>
           <div className="lab-source-list">
             {admin.searchCatalog.map((t) => (
               <label key={t.name}>
-                <input
-                  type="checkbox"
-                  disabled={working}
-                  checked={names.includes(t.name)}
-                  onChange={(e) =>
-                    setNames(
-                      e.target.checked ? [...names, t.name] : names.filter((n) => n !== t.name),
-                    )
-                  }
-                />
                 <span>
                   {t.name}
                   <small>{t.description}</small>
                 </span>
+                <select
+                  aria-label={t.name + ' access'}
+                  disabled={working}
+                  value={rules[t.name] ?? 'off'}
+                  onChange={(e) => {
+                    const next = { ...rules }
+                    if (e.target.value === 'off') delete next[t.name]
+                    else next[t.name] = e.target.value
+                    setRules(next)
+                  }}
+                >
+                  <option value="off">Disabled</option>
+                  <option value="allow">Allowed</option>
+                  <option value="review">Review first</option>
+                </select>
               </label>
             ))}
           </div>
@@ -515,7 +553,8 @@ function Limits({
       )}
       {changed && (
         <small className="notice">
-          Saving search changes stops queued and active public searches for everyone in the lab.
+          Saving search changes stops queued, running and pending public searches for everyone in
+          the lab.
         </small>
       )}
       <button
@@ -798,6 +837,7 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
               admin.dailyLimit,
               admin.searchAccess,
               admin.sources,
+              admin.reviewTools,
               admin.unavailableSources,
             ])}
             {...{ admin, working, save }}

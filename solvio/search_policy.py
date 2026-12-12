@@ -1,6 +1,7 @@
 """Deployment and lab routing for fixed, read-only research services."""
 
 from hashlib import sha256
+from typing import NamedTuple
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -54,26 +55,46 @@ def load_search(env):
     return routes
 
 
-def enabled_services(lab=None):
+class SearchAccess(NamedTuple):
+    services: dict[str, str]
+    review: frozenset[str]
+
+
+def search_access(lab=None) -> SearchAccess:
+    """Bind both direct and review-first permissions to the approved provider."""
     available = settings.SEARCH_SERVICES
     if lab is None or lab.search_policy is None:
-        return available
-    return {
-        name: service
-        for name, service in available.items()
-        if lab.search_policy.get(name) == service
-    }
+        return SearchAccess(available, frozenset())
+    enabled, review = {}, set()
+    for name, service in available.items():
+        rule = lab.search_policy.get(name)
+        if rule == {"review": service}:
+            review.add(name)
+        elif rule != service:
+            continue
+        enabled[name] = service
+    return SearchAccess(enabled, frozenset(review))
+
+
+def enabled_services(lab=None):
+    return search_access(lab).services
 
 
 def signature(lab=None):
-    return sha256(repr(sorted(enabled_services(lab).items())).encode()).hexdigest()
+    enabled, review = search_access(lab)
+    # Preserve existing plans when no additional review rule applies.
+    policy = sorted(enabled.items())
+    if review:
+        policy = (policy, sorted(review))
+    return sha256(repr(policy).encode()).hexdigest()
 
 
 def public_tools(lab=None):
-    enabled = enabled_services(lab)
+    enabled, review = search_access(lab)
     return [
         {
             "name": t.name,
+            "reviewRequired": t.name in review,
             "service": service,
             "description": t.description + (f" via {service}" if t.name in (PMC, PUBMED) else ""),
         }

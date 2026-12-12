@@ -126,3 +126,21 @@ export function searchOptions(tools: Tool[]) {
   const suggestions = prompts.filter((p) => available(p.mode) && (pubmed || p.mode !== 'research'))
   return { pubmed, trials, fullText, available, suggestions }
 }
+
+export function labReview(tools: Tool[], mode: Mode, selected: string[]) {
+  if (mode === 'chat') return { required: [], conditional: false }
+  const manual = (mode === 'deep' || mode === 'research') && selected.length > 0
+  const planned = manual
+    ? selected
+    : mode === 'trials'
+      ? ['ClinicalTrials.gov']
+      : mode === 'deep'
+        ? ['PubMed Central', 'PubMed']
+        : ['PubMed']
+  const review = tools.filter((t) => t.reviewRequired).map((t) => t.name)
+  return {
+    required: planned.filter((name) => review.includes(name)),
+    conditional:
+      !manual && (mode === 'deep' || mode === 'research') && review.includes('ClinicalTrials.gov'),
+  }
+}

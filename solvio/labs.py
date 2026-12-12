@@ -19,7 +19,7 @@ from .catalog import routes
 from .db_scope import bind_workspace
 from .models import Lab, Membership, Project, Turn
 from .retention import change_retention
-from .search_policy import enabled_services, public_tools, signature
+from .search_policy import enabled_services, public_tools, search_access, signature
 
 
 def usage(lab):
@@ -65,13 +65,33 @@ def change_search_policy(lab, actor, data):
         policy = {name: settings.SEARCH_SERVICES[name] for name in names}
     else:
         return error("Choose enabled sources once each or inherit the server settings.")
+    if "reviewTools" not in data and any(
+        isinstance(rule, dict) for rule in (lab.search_policy or {}).values()
+    ):
+        return error("Reload lab settings to review the required search approvals.", 409)
+    review = data.get("reviewTools", [])
+    if (
+        not isinstance(review, list)
+        or not all(isinstance(name, str) and name in names for name in review)
+        or len(set(review)) != len(review)
+    ):
+        return error("Require review only for selected sources, once per source.")
+    for name in review:
+        policy[name] = {"review": settings.SEARCH_SERVICES[name]}
     if policy != lab.search_policy:
         # The restricted PostgreSQL profile also stops other members' private runs.
         Turn.objects.filter(thread__lab=lab, status__in=["running", "awaiting"]).exclude(
             mode__in=("chat", "collection")
         ).update(status="stopped", notice="Lab search permissions changed.")
     lab.search_policy, lab.daily_limit = policy, limit
-    record(lab, actor, "Search and usage policy updated", sources=policy, dailyLimit=limit)
+    record(
+        lab,
+        actor,
+        "Search and usage policy updated",
+        sources=None if policy is None else enabled_services(lab),
+        dailyLimit=limit,
+        **({"reviewTools": sorted(review)} if review else {}),
+    )
     return None
 
 
@@ -345,6 +365,7 @@ def manage_lab(request):
         )
     info = describe(lab)
     if lab.role == "owner":
+        access = search_access(lab)
         info.update(
             members=[
                 {"username": m.user.username, "role": m.role}
@@ -359,10 +380,9 @@ def manage_lab(request):
             searchVersion=signature(),
             searchCatalog=public_tools(),
             searchAccess="inherit" if lab.search_policy is None else "selected",
-            sources=list(enabled_services(lab)),
-            unavailableSources=sorted(
-                (lab.search_policy or {}).keys() - enabled_services(lab).keys()
-            ),
+            sources=list(access.services),
+            reviewTools=sorted(access.review),
+            unavailableSources=sorted((lab.search_policy or {}).keys() - access.services.keys()),
             retentionLastRun=lab.retention_last_run,
             dailyLimit=lab.daily_limit,
             usedToday=usage(lab),

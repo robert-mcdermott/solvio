@@ -47,6 +47,11 @@ import '@fontsource-variable/source-serif-4'
 import './style.css'
 import './projects.css'
 
+function requestedReview({ mode, plan }: Turn) {
+  if (mode === 'investigation') return false
+  return plan.reviewRequested ?? !!plan.checkpoint
+}
+
 const labels: Record<Panel, string> = {
   labs: 'Workspaces',
   createProject: 'New project',
@@ -495,7 +500,7 @@ function App() {
             : last?.mode || 'research',
         )
         if (last) {
-          if (last.plan.checkpoint && last.mode !== 'investigation') setReviewSearch(true)
+          if (requestedReview(last)) setReviewSearch(true)
           setSources(last.tools)
           setRoute(last.route)
           setReasoning(last.reasoning)
@@ -663,7 +668,7 @@ function App() {
         setReviewSearch={setReviewSearch}
         stop={stop}
         tools={ws.tools}
-        sourceCount={tools.length}
+        selectedSources={tools}
         chooseSources={() => show('sources')}
       />
     </>
@@ -930,7 +935,7 @@ function App() {
                     deciding={!!deciding}
                     inspect={(index) => setReading({ turn: t.id, index })}
                     retry={() => {
-                      if (t.plan.checkpoint && t.mode !== 'investigation') setReviewSearch(true)
+                      if (requestedReview(t)) setReviewSearch(true)
                       setText(t.question)
                       setFile(t.attachment)
                       setRoute(t.route)

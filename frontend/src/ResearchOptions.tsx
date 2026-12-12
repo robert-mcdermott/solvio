@@ -109,7 +109,10 @@ export function SourcePicker({
             >
               <span>
                 {t.name}
-                <small>{t.description}</small>
+                <small>
+                  {t.description}
+                  {t.reviewRequired && ' · Lab review required'}
+                </small>
               </span>
               {on && <Check />}
             </button>

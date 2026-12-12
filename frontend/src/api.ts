@@ -21,7 +21,7 @@ export type ResearchModel = {
   levels: string[]
   cloud: boolean
 }
-export type Tool = { name: string; description: string; service: string }
+export type Tool = { name: string; description: string; service: string; reviewRequired?: boolean }
 export type Claim = {
   source: number
   claim: string
@@ -70,6 +70,8 @@ export type Turn = {
   reasoning: string
   tools: string[]
   plan: {
+    reviewTools?: string[]
+    reviewRequested?: boolean
     terms?: string[]
     sources?: string[]
     finished?: string[]
@@ -214,6 +216,9 @@ export function exportChat(title: string, turns: Turn[]) {
         t.plan?.queries?.length
           ? '### Proposed searches · ' +
             (t.plan.checkpoint === 'approved' ? 'approved' : 'unapproved')
+          : '',
+        t.plan?.reviewTools?.length
+          ? 'Lab review required for ' + t.plan.reviewTools.join(', ')
           : '',
         ...(t.plan?.queries || []).map(
           (q) =>

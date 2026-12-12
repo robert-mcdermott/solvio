@@ -7,7 +7,7 @@ from datetime import timedelta
 
 from .budget import BudgetDenied
 from .evidence import PUBMED, TRIALS, collect, combine, lookups, prepare, preview_search
-from .outbound import AccessChanged, services
+from .outbound import AccessChanged, required_reviews, services
 from .providers import ProviderError, generate
 from .review import assess
 
@@ -117,6 +117,8 @@ async def search(turn, history, route):
     if recovering or checkpoint == "approved":
         if checkpoint not in (None, "approved") or not turn.plan.get("policy"):
             raise AccessChanged
+        if checkpoint != "approved" and required_reviews(turn.plan["sources"]):
+            raise AccessChanged
         if checkpoint == "approved" and preview_search(turn.plan, services()) != turn.plan.get(
             "queries"
         ):
@@ -135,7 +137,13 @@ async def search(turn, history, route):
             )
             return
         turn.plan["policy"] = policy
-        if checkpoint == "requested":
+        # Automatic selection can add sources during planning. Pause the entire
+        # batch before dispatching any public request, including parallel lookups.
+        required = required_reviews(turn.plan["sources"])
+        if required:
+            turn.plan["reviewTools"] = required
+            turn.plan["reviewRequested"] = checkpoint == "requested"
+        if checkpoint == "requested" or required:
             turn.plan.update(
                 checkpoint="ready",
                 queries=preview_search(turn.plan, services()),

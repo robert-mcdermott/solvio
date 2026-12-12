@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import type { Attachment, Mode, Tool } from './api'
 import { readDocument, fileTypes } from './documents'
-import { modes, searchOptions } from './prompts'
+import { labReview, modes, searchOptions } from './prompts'
 
 export function Composer({
   input,
@@ -29,7 +29,7 @@ export function Composer({
   stop,
   report,
   tools,
-  sourceCount,
+  selectedSources,
   privateMode,
   chooseSources,
   reviewSearch,
@@ -39,7 +39,7 @@ export function Composer({
   setReviewSearch: (value: boolean) => void
   privateMode?: string
   tools: Tool[]
-  sourceCount: number
+  selectedSources: string[]
   chooseSources: () => void
   input: RefObject<HTMLTextAreaElement | null>
   text: string
@@ -58,6 +58,8 @@ export function Composer({
   const [parsing, setParsing] = useState(false)
   const [open, setOpen] = useState(false)
   const { pubmed, available } = searchOptions(tools)
+  const { required, conditional } = labReview(tools, mode, selectedSources)
+  const mandatory = mode === 'investigation' || required.length > 0
   const Icon = modes[mode].icon
   useLayoutEffect(() => {
     const anchor = menu.current
@@ -230,10 +232,10 @@ export function Composer({
           >
             <Database size={16} />
             <span>Sources</span>
-            {sourceCount || null}
+            {selectedSources.length || null}
           </button>
         )}
-        {!privateMode && mode !== 'chat' && mode !== 'investigation' && (
+        {!privateMode && mode !== 'chat' && !mandatory && (
           <button
             type="button"
             title="Review plan before public search"
@@ -263,11 +265,17 @@ export function Composer({
           </button>
         )}
       </div>
-      {(reviewSearch || mode === 'investigation') && !busy && !privateMode && mode !== 'chat' && (
+      {(reviewSearch || mandatory || conditional) && !busy && !privateMode && mode !== 'chat' && (
         <p className="review-hint">
           {mode === 'investigation'
             ? 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
-            : 'The model receives your question first. Public searches wait for your approval.'}
+            : required.length
+              ? 'Your lab requires plan review before searching ' +
+                required.join(', ') +
+                '. The model receives your question first.'
+              : reviewSearch
+                ? 'The model receives your question first. Public searches wait for your approval.'
+                : 'Your lab requires review if the plan includes ClinicalTrials.gov.'}
         </p>
       )}
     </form>

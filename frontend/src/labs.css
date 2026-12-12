@@ -267,6 +267,16 @@
   gap: 10px;
   padding: 10px 12px;
   cursor: pointer;
+  align-items: center;
+  justify-content: space-between;
+}
+.lab-source-list span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.lab-source-list select {
+  flex: 0 0 124px;
+  font-size: 14px;
 }
 .lab-source-list label + label {
   border-top: 1px solid var(--line);

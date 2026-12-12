@@ -19,6 +19,7 @@ type Event = {
     format?: 'markdown' | 'ris'
     username?: string
     role?: string
+    reviewTools?: string[]
     sources?: Record<string, string> | null
     dailyUsd?: string | null
     reserveUsd?: string | null
@@ -65,6 +66,7 @@ function describe(event: Event) {
             .join(', ') || 'Public search off'
     return (
       scope +
+      (d.reviewTools?.length ? ' · Review first for ' + d.reviewTools.join(', ') : '') +
       ' · ' +
       (d.dailyLimit === null ? 'Unlimited requests' : d.dailyLimit + ' requests per day')
     )
