@@ -87,9 +87,10 @@ def workspace(request):
                 .annotate(
                     awaiting=Exists(
                         Turn.objects.filter(thread_id=OuterRef("pk"), status="awaiting")
-                    )
+                    ),
+                    running=Exists(Turn.objects.filter(thread_id=OuterRef("pk"), status="running")),
                 )
-                .values("id", "title", "updated", "project_id", "awaiting")
+                .values("id", "title", "updated", "project_id", "awaiting", "running")
             ),
             "projects": list(listed),
             "bookmarks": saved,

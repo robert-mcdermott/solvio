@@ -16,6 +16,7 @@ import { references } from './references'
 import { prompts, searchOptions } from './prompts'
 
 export type Panel =
+  | 'runs'
   | 'labs'
   | 'createProject'
   | 'account'

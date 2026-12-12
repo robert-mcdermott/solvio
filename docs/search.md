@@ -2,6 +2,18 @@
 
 Solvio uses Europe PMC for PubMed abstracts by default. Choose direct NCBI PubMed to send abstract searches to the US National Library of Medicine. Both routes cover international publications. Neither filters by author affiliation or study location. A search never switches services after a failure.
 
+## Research activity
+
+Open **Research activity** from the sidebar to follow your own work in the current personal or lab workspace. It includes Fast chat and project questions. Lab owners have a separate [activity log](activity.md) for workspace administration.
+
+- **In progress** includes queued and running questions. Select one to follow the live answer or stop the run.
+- **Review** lists saved plans with their local approval deadlines. Select a plan to inspect it and approve or cancel in the chat.
+- **Complete** returns to the answer and its evidence. **Failed or stopped** opens the original turn so you can check notices and any partial output before retrying.
+
+The list shows 20 questions at a time, newest submission first. **Older**, **Newer** and **Latest** navigate through the history. Project filters follow the chat's current project. Each status count covers all matching pages. The visible list refreshes every five seconds while the selected project or workspace has open work and every 20 seconds otherwise. Use the refresh button to check immediately.
+
+A chat that you delete or lose permission to read also leaves your activity list. Changing workspaces changes the list. While you work in another chat, the sidebar badge counts queued runs, active runs and pending plans together. Updates appear in the app while it is open.
+
 ## Review a search plan
 
 Turn on **Review plan** beside the search mode before sending a question. It starts off by default. The selected model receives the question and up to two previous questions to propose search terms. This step can incur a model charge. Use only public, non-sensitive material.

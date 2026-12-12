@@ -55,6 +55,7 @@ Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-co
 | Institutional pilot follow-up | Broader data lifecycle and access auditing | Define guest and shared artifact lifetimes, ledger and audit retention, backup restoration and failed access reporting |
 | v0.5 preview | [Optional review before public searches](search.md#review-a-search-plan), private saved plans and approval on the same run | Confirm exact query and fallback, no retrieval before approval, single planning charge and lease renewal |
 | v0.5 follow-up preview | [Save source responses and resume interrupted retrieval](search.md#recover-an-interrupted-search) | Simulate a worker loss, verify stable citation order, no repeat planning, one retry and policy checks |
+| v0.5 follow-up preview | [Private research activity](search.md#research-activity), live progress and review counts, project filters and navigation to an exact turn | Exercise cross-account isolation, moved chats, revoked grants, paging and live transitions |
 | v0.5 remaining | Durable multi-step workflows, policy-controlled tools, queues and notifications | Restart a long run and revoke access between steps |
 | v0.6 | Reviewed statistical jobs, interactive evidence charts and linked data tables | Select a point to inspect its record, reproduce values and check keyboard access |
 | v0.7 | Multi-panel figures, research reports, versioned project artifacts and reproducible run manifests | Match exported values to inputs, review print proofs, citations and permissions |

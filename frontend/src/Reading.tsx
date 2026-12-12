@@ -96,7 +96,7 @@ export function Exchange({
     setTimeout(() => setCopied(false), 1800)
   }
   return (
-    <article className="exchange">
+    <article className="exchange" id={turn.id ? `run-${turn.id}` : undefined} tabIndex={-1}>
       <div className="question">
         {turn.attachment && (
           <div className="file">

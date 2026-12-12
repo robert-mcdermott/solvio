@@ -336,11 +336,17 @@ def test_project_restriction_stops_moved_chats_and_streams(team, settings):
     read = async_to_sync(snapshot)
     lab = owner.defaults["HTTP_X_SOLVIO_LAB"]
     assert read(key, moved["id"], True, lab)
+    assert editor.get("/api/runs").json()["counts"]["all"] == 2
+    assert owner.get("/api/runs").json()["counts"]["all"] == 0
+    assert not owner.get("/api/runs/open").json()["open"]
+    assert not editor.get("/api/runs", HTTP_X_SOLVIO_LAB=None).json()["runs"]
     assert access(owner, pid, ["reader"]).status_code == 200
     assert not read(key, moved["id"], True, lab)
     assert editor.get(url).status_code == 404
     assert chat(editor, thread=moved["thread"]).status_code == 404
     assert [t["id"] for t in workspace(editor)["threads"]] == [unrelated["thread"]]
+    assert [r["id"] for r in editor.get("/api/runs").json()["runs"]] == [unrelated["id"]]
+    assert editor.get("/api/runs/open").json()["open"] == {unrelated["thread"]: "running"}
     assert Turn.objects.get(pk=moved["id"]).status == "stopped"
     for run in [kept, unrelated]:
         assert Turn.objects.get(pk=run["id"]).status == "running"

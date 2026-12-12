@@ -98,6 +98,9 @@ def check_runs(reader, owner, lab, project, first, settings, people):
     assert read(session, first["id"], True, lab)["answer"] == "Synthetic output"
     assert read(owner.cookies[config.SESSION_COOKIE_NAME].value, first["id"], True, lab) is None
     assert not read(session, first["id"], True)
+    listing = reader.get("/api/runs", {"project": project}).json()
+    assert listing["runs"][0]["id"] == first["id"] and listing["counts"]["complete"] == 1
+    assert owner.get("/api/runs").json()["runs"] == []
     with transaction.atomic():
         bind_workspace(people["owner"], lab)
         assert not Conversation.objects.exists() and not Turn.objects.exists()
@@ -145,6 +148,8 @@ def check_runs(reader, owner, lab, project, first, settings, people):
     request(owner, "runs/" + other_run["id"] + "/stop")
     settings(action="project", project=project, visibility="selected", members=[])
     assert not read(session, next_run["id"], True, lab)
+    assert not reader.get("/api/runs/open").json()["open"]
+    assert not reader.get("/api/runs").json()["runs"]
     assert reader.get("/api/" + url).status_code == 404
     with transaction.atomic():
         bind_workspace(people["reader"], lab)

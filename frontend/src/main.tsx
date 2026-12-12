@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  Activity,
   ArrowUpRight,
   Bookmark,
   BookOpenText,
@@ -37,6 +38,7 @@ import type { Panel } from './Dialogs'
 import { ModelPicker, SourcePicker, effortName } from './ResearchOptions'
 import { AnswerNote, ContextBar, CreateProject, ProjectPage } from './Projects'
 import type { Project, Selection } from './api'
+import { RunCenter } from './RunCenter'
 import { Composer } from './Composer'
 import { Exchange, Records } from './Reading'
 import '@fontsource-variable/dm-sans'
@@ -55,6 +57,7 @@ const labels: Record<Panel, string> = {
   prompts: 'Prompt library',
   library: 'Saved sources',
   search: 'Search chats',
+  runs: 'Research activity',
   edit: 'Manage chat',
   delete: 'Delete chat?',
 }
@@ -102,6 +105,7 @@ function App() {
   const [draft, setDraft] = useState<Selection>()
   const [editing, setEditing] = useState<Thread>()
   const [turns, setTurns] = useState<Turn[]>([])
+  const [jump, setJump] = useState('')
   const [progress, setProgress] = useState('')
   const active = turns.find((t) => t.status === 'running')
   const busy = !!active
@@ -114,6 +118,7 @@ function App() {
   const scroll = useRef<HTMLDivElement>(null)
   const atEnd = useRef(true)
   const generation = useRef(0)
+  const opening = useRef(0)
   const current = ws.threads.find((t) => t.id === thread)
   const project = ws.projects.find((p) => p.id === (thread ? current?.project_id : projectHome))
   const selection = project && draft?.project === project.id ? draft : undefined
@@ -123,6 +128,7 @@ function App() {
   const report = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
   const [signinFailed, setSigninFailed] = useState(false)
   const close = () => {
+    opening.current++
     setSigninFailed(false)
     setPanel(null)
   }
@@ -222,8 +228,16 @@ function App() {
   })
   useEffect(() => {
     const el = scroll.current
-    if (el && atEnd.current) el.scrollTop = el.scrollHeight
-  }, [turns, progress])
+    if (jump) {
+      const exchange = document.getElementById('run-' + jump)
+      if (exchange) {
+        exchange.focus({ preventScroll: true })
+        exchange.scrollIntoView({ block: 'start' })
+        atEnd.current = !!el && el.scrollHeight - el.scrollTop - el.clientHeight < 85
+      }
+      setJump('')
+    } else if (el && atEnd.current) el.scrollTop = el.scrollHeight
+  }, [turns, progress, jump])
   useEffect(() => {
     if (!active?.id) return
     const runID = active.id
@@ -259,13 +273,59 @@ function App() {
   }, [active?.id])
 
   const awaiting = !!pending
+  const openCount = ws.threads.filter((t) => t.awaiting || t.running).length
+  const background = ws.threads.some((t) => t.id !== thread && (t.awaiting || t.running))
   useEffect(() => {
-    if (!thread || !turns.length || !!current?.awaiting === awaiting) return
+    if (
+      !thread ||
+      !turns.length ||
+      (!!current?.awaiting === awaiting && !!current?.running === busy)
+    )
+      return
     setWs((w) => ({
       ...w,
-      threads: w.threads.map((t) => (t.id === thread ? { ...t, awaiting } : t)),
+      threads: w.threads.map((t) => (t.id === thread ? { ...t, awaiting, running: busy } : t)),
     }))
-  }, [thread, turns.length, current?.awaiting, awaiting])
+  }, [thread, turns.length, current?.awaiting, current?.running, awaiting, busy])
+
+  useEffect(() => {
+    // The active chat already has an event stream. Poll only while other
+    // chats have open work, or a saved review could expire in this tab.
+    if ((!background && !awaiting) || deciding) return
+    let disposed = false
+    let timer: number
+    async function monitor() {
+      if (!document.hidden) {
+        const serial = generation.current
+        try {
+          const { open } = await api<{ open: Record<string, string> }>('runs/open')
+          if (disposed || serial !== generation.current) return
+          if (awaiting && open[thread] !== 'awaiting') {
+            const detail = await api<{ turns: Turn[] }>('conversations/' + thread)
+            if (disposed || serial !== generation.current) return
+            setProgress('')
+            setTurns(detail.turns)
+          }
+          setWs((w) => ({
+            ...w,
+            threads: w.threads.map((t) =>
+              t.id === thread
+                ? t
+                : { ...t, awaiting: open[t.id] === 'awaiting', running: open[t.id] === 'running' },
+            ),
+          }))
+        } catch {
+          // Visibility refresh and explicit navigation revalidate the workspace.
+        }
+      }
+      if (!disposed) timer = window.setTimeout(monitor, 6000)
+    }
+    timer = window.setTimeout(monitor, 6000)
+    return () => {
+      disposed = true
+      window.clearTimeout(timer)
+    }
+  }, [thread, background, awaiting, active?.id, deciding])
 
   async function decide(decision: 'approve' | 'cancel') {
     if (!pending || deciding) return
@@ -302,6 +362,7 @@ function App() {
   }
 
   function navigate(id: string, projectId = '') {
+    setJump('')
     setProjectHome(projectId)
     setDraft(undefined)
     generation.current++
@@ -348,13 +409,54 @@ function App() {
     navigate('')
     focus()
   }
-  async function loadChat(id: string) {
+  async function openRun(id: string, run: string) {
+    if (id === thread && turns.some((t) => t.id === run) && busy) {
+      setReading(null)
+      close()
+      setJump(run)
+      return
+    }
+    if (
+      id !== thread &&
+      (text.trim() || file || draft) &&
+      !window.confirm(
+        'Leave this draft and open another chat? Your unsent message and attachments will be cleared.',
+      )
+    )
+      return
+    const attempt = ++opening.current
+    const serial = generation.current
+    const canceled = () => attempt !== opening.current || serial !== generation.current
+    try {
+      const latest = await api<Workspace>('workspace')
+      if (canceled()) return
+      if (ws.name !== latest.name || ws.guest !== latest.guest) {
+        window.location.replace('/')
+        return
+      }
+      setWs(latest)
+      if (!latest.threads.some((t) => t.id === id))
+        return report('This chat is no longer available.')
+      if (id === thread) {
+        const detail = await api<{ turns: Turn[] }>('conversations/' + id)
+        if (canceled()) return
+        close()
+        setReading(null)
+        setTurns(detail.turns)
+        setJump(run)
+      } else await loadChat(id, run)
+    } catch (e) {
+      if (!canceled()) report(e)
+    }
+  }
+  async function loadChat(id: string, run = '') {
     navigate(id)
     const serial = generation.current
     try {
       const data = await api<{ turns: Turn[] }>('conversations/' + id)
       if (serial === generation.current) {
         setTurns(data.turns)
+        setJump(run)
         const last = data.turns.at(-1)
         setMode(
           last?.mode === 'collection' || Object.keys(last?.project_context || {}).length
@@ -478,6 +580,7 @@ function App() {
       })
       const target = {
         id: accepted.thread,
+        running: true,
         title: accepted.title,
         updated: accepted.created,
         project_id: project?.id || null,
@@ -569,6 +672,18 @@ function App() {
             <Search />
             Search chats<kbd>⌘ K</kbd>
           </button>
+          <button onClick={() => show('runs')}>
+            <Activity />
+            Research activity
+            {openCount > 0 && (
+              <small
+                className="run-count"
+                aria-label={openCount === 1 ? '1 open run' : openCount + ' open runs'}
+              >
+                {openCount}
+              </small>
+            )}
+          </button>
           <button onClick={() => show('library')}>
             <Bookmark />
             Saved sources{ws.bookmarks.length > 0 && <small>{ws.bookmarks.length}</small>}
@@ -614,6 +729,8 @@ function App() {
                     aria-label="Awaiting search approval"
                     color="var(--teal)"
                   />
+                ) : t.running ? (
+                  <Activity size={15} color="var(--teal)" aria-label="Run in progress" />
                 ) : (
                   <MessageSquare size={15} />
                 )}
@@ -827,7 +944,9 @@ function App() {
       )}
       {panel && (
         <Modal title={labels[panel]} close={close}>
-          {panel === 'labs' ? (
+          {panel === 'runs' ? (
+            <RunCenter ws={ws} open={openRun} />
+          ) : panel === 'labs' ? (
             <Labs
               ws={ws}
               refresh={async () => {

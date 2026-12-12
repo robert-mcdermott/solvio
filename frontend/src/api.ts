@@ -52,6 +52,7 @@ export type Selection = {
 }
 export type Thread = {
   awaiting?: boolean
+  running?: boolean
   id: string
   title: string
   updated: string

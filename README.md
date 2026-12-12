@@ -28,6 +28,10 @@ Open [Solvio](http://127.0.0.1:8430). SQLite, a development secret and session d
 
 The plus button attaches a UTF-8 TXT, Markdown, CSV or TSV file up to 40,000 characters, or a public text-based PDF up to 12 MiB. PDF.js extracts up to 80 pages and approximately 40,000 characters in the browser. Only the extracted text and filename are stored and sent with the question. Image-only PDFs require OCR elsewhere. The model reads text. Solvio does not execute code or perform validated statistics.
 
+### Track work across chats
+
+Open **Research activity** in the sidebar. The badge counts runs in progress and plans awaiting review in your current workspace. Filter by status or project and select a question to open that exact turn. **Review** takes you to the saved plan so you can check the destinations and queries before approving. These [private run details](docs/search.md#research-activity) are visible only to the chat author in Solvio.
+
 ### Start a research project
 
 1. Choose **New project** in the sidebar. Ask a question in **Chats**, or open **Manage chat** beside an existing chat to move it into the project.
