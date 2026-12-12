@@ -1,0 +1,239 @@
+import { useState } from 'react'
+import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import {
+  ArrowUpRight,
+  Bookmark,
+  BookMarked,
+  Check,
+  ChevronDown,
+  Copy,
+  FileText,
+  Library,
+  RotateCcw,
+  X,
+} from 'lucide-react'
+import type { Source, Turn } from './api'
+import { Mark } from './Art'
+import { modes } from './prompts'
+
+function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => void }) {
+  const text = turn.answer.replace(/\[(\d{1,8})\](?!\()/g, '[$1](#record-$1)')
+  return (
+    <div className="markdown">
+      <Markdown
+        remarkPlugins={[remarkGfm]}
+        skipHtml
+        components={{
+          img: () => null,
+          a: ({ href, children }) => {
+            const index = Number(href?.match(/^#record-(\d+)$/)?.[1]) - 1
+            const record = turn.sources[index]
+            if (!record)
+              return href?.startsWith('#record-') ? (
+                <span className="invalid" title="Unmatched citation">
+                  [?]
+                </span>
+              ) : (
+                <>{children}</>
+              )
+            return (
+              <button className="cite" title={record.title} onClick={() => inspect(index)}>
+                {index + 1}
+              </button>
+            )
+          },
+          table: ({ children }) => (
+            <div className="table-wrap">
+              <table>{children}</table>
+            </div>
+          ),
+        }}
+      >
+        {text}
+      </Markdown>
+    </div>
+  )
+}
+
+export function Exchange({
+  turn,
+  progress,
+  inspect,
+  retry,
+  busy,
+}: {
+  turn: Turn
+  progress: string
+  inspect: (index: number) => void
+  retry: () => void
+  busy: boolean
+}) {
+  const [copied, setCopied] = useState(false)
+  const running = turn.status === 'running'
+  async function copy() {
+    await navigator.clipboard.writeText(
+      turn.answer +
+        '\n\n' +
+        turn.sources.map((s, i) => '[' + (i + 1) + '] ' + s.title + ' ' + s.url).join('\n'),
+    )
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1800)
+  }
+  return (
+    <article className="exchange">
+      <div className="question">
+        {turn.attachment && (
+          <div className="file">
+            <FileText />
+            {turn.attachment.name}
+          </div>
+        )}
+        {turn.question}
+      </div>
+      <div className="byline">
+        <Mark size={23} />
+        Solvio{' '}
+        <span>
+          {modes[turn.mode].label} · {turn.model}
+        </span>
+      </div>
+      {turn.searches.length > 0 && (
+        <details className="trace">
+          <summary>
+            <ChevronDown size={15} /> Search history · {turn.sources.length} records
+          </summary>
+          {turn.searches.map((s, i) => (
+            <p key={i}>
+              <b>{s.kind}</b> · {new Date(s.time).toLocaleString()}
+              <br />
+              {s.query}
+              <br />
+              {s.count === null
+                ? 'Unavailable'
+                : s.kept +
+                  ' retained from ' +
+                  s.count.toLocaleString() +
+                  ' matches · limit ' +
+                  s.limit}
+            </p>
+          ))}
+        </details>
+      )}
+      {turn.notice && <p className="notice">{turn.notice}</p>}
+      {running && !turn.answer && (
+        <div role="status" className="loading">
+          {progress || 'Response in progress'}
+        </div>
+      )}
+      <Answer turn={turn} inspect={inspect} />
+      <div className="tools">
+        {turn.sources.length > 0 && (
+          <button className="subtle" onClick={() => inspect(-1)}>
+            <Library />
+            {turn.sources.length} sources
+          </button>
+        )}
+        {!running && turn.answer && (
+          <button
+            className="icon"
+            title={copied ? 'Copied' : 'Copy with references'}
+            onClick={copy}
+          >
+            {copied ? <Check /> : <Copy />}
+          </button>
+        )}
+        {!busy && !running && (
+          <button className="icon" title="Edit and ask again" onClick={retry}>
+            <RotateCcw />
+          </button>
+        )}
+      </div>
+    </article>
+  )
+}
+
+export function Records({
+  list,
+  active,
+  setActive,
+  bookmarks,
+  toggle,
+  close,
+  busy,
+}: {
+  list: Source[]
+  active: number
+  setActive: (i: number) => void
+  bookmarks: Source[]
+  toggle: (record: Source) => void
+  close: () => void
+  busy: boolean
+}) {
+  return (
+    <aside className="records" aria-label="Retrieved records">
+      <div className="row">
+        <h2>
+          Sources <small>{list.length}</small>
+        </h2>
+        <button title="Close sources" className="icon" onClick={close}>
+          <X />
+        </button>
+      </div>
+      <p className="fine">
+        Check each claim against the original study. Abstracts and registry summaries may be
+        truncated.
+      </p>
+      {list.map((s, i) => {
+        const saved = bookmarks.some((item) => item.key === s.key)
+        return (
+          <section
+            key={s.key}
+            className={active === i ? 'record selected' : 'record'}
+            ref={(el) => {
+              if (el && active === i) el.scrollIntoView({ block: 'nearest' })
+            }}
+          >
+            <div className="row">
+              <span className="record-key">
+                {i + 1} · {s.key}
+              </span>
+              <button
+                title={
+                  busy ? 'Save when generation finishes' : saved ? 'Unsave source' : 'Save source'
+                }
+                className={'icon ' + (saved ? 'teal' : '')}
+                disabled={busy}
+                onClick={() => toggle(s)}
+              >
+                {saved ? <BookMarked /> : <Bookmark />}
+              </button>
+            </div>
+            <button
+              className="record-title"
+              aria-expanded={active === i}
+              onClick={() => setActive(active === i ? -1 : i)}
+            >
+              {s.title}
+            </button>
+            <p className="fine">{s.detail}</p>
+            {active === i && (
+              <>
+                <p className="fine">{s.authors}</p>
+                <p className="fine">
+                  {s.type}
+                  {s.doi && ' · DOI ' + s.doi}
+                </p>
+                <p className="excerpt">{s.excerpt}</p>
+                <a target="_blank" rel="noreferrer" href={s.url}>
+                  Open in {s.kind}
+                  <ArrowUpRight size={15} />
+                </a>
+              </>
+            )}
+          </section>
+        )
+      })}
+    </aside>
+  )
+}

@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.venv/
+.uv-cache/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.py[cod]
+*.sqlite3*
+.solvio/
+node_modules/
+dist/
+.playwright-cli/
+output/
+.DS_Store

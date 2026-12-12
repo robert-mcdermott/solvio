@@ -1,0 +1,47 @@
+# Solvio · Product design and release plan
+
+## The job
+
+A tumor immunologist has 15 minutes before lab meeting. They ask what distinguishes reversible T-cell dysfunction from terminal exhaustion, inspect a surprising claim against the corresponding abstract, save three studies, and bring the search history to a collaborator. A trialist asks which endpoints recruiting studies use. A biostatistician challenges the comparison, including what could bias it. Each needs different evidence and a way to audit it.
+
+These are design scenarios. Validate them with researchers, librarians and data scientists before generalizing to an institution. Solvio has no institutional affiliation or clinical approval.
+
+## Research decisions
+
+- [Fred Hutch's Data Science Accelerator](https://accelerator.fredhutch.org/support/) emphasizes collaborative problem definition and reproducible workflows. [WILDS](https://ocdo.fredhutch.org/programs/wildscp.html) highlights reusable tooling. Start with private, exportable work, then test whether lab groups can actually reproduce each other's findings.
+- General biomedical agents benefit from selecting relevant capabilities, revising a plan after observing results and testing tools separately. A general model's performance varies by task. Keep a small typed set of read-only queries. No model-generated code, shell, unrestricted browsing or protocol automation. Build a validated connector before expanding coverage.
+- [SourceCheckup](https://www.nature.com/articles/s41467-025-58551-6) identifies a gap between citing a real document and supporting a claim. Use stable IDs from source APIs, provide the actual evidence excerpt, flag missing or invalid markers and evaluate entailment separately. A citation link is a navigation aid. It does not verify the claim.
+- Use [Europe PMC](https://europepmc.org/RestfulWebService) with MED records for PubMed abstracts and [ClinicalTrials.gov](https://clinicaltrials.gov/data-api/api) for registry descriptions. Publication type, study status and missing evidence matter. Registration alone establishes no outcome. An abstract cannot substitute for reading full methods. Small, relevance-ranked samples can omit negative findings and foundational work.
+- [PRISMA-S](https://www.prisma-statement.org/prisma-search) motivates recording exact queries, providers, dates, counts and selection limits. This is exploratory search. A systematic review would require a protocol, exhaustive retrieval, deduplication, screening decisions and independent review.
+- [NIST's generative AI profile](https://doi.org/10.6028/NIST.AI.600-1) and [OWASP prompt injection guidance](https://genai.owasp.org/llm2026/llm012026-prompt-injection/) inform risk testing. Bound requests and treat abstracts and files as untrusted text. Keep access decisions, URLs, credentials, account operations and persistence outside the model.
+
+## Interaction design
+
+An uncluttered desk with a quiet sidebar, an original helix drawn from points and a large question field. A researcher can edit a suggested question, change source scope and attach public text before sending. A mobile drawer preserves the reading width. The transcript shows retrieval and synthesis progress, a source inspector, limitations and stop controls. Chat history, saved sources and exports should outlast the model session. Surface the model's data path before submission. Never imply cloud inference stays on the device.
+
+## Architecture
+
+Use Python managed by uv. Django owns sessions, CSRF, authorization, admin and migrations. FastAPI streams run state over SSE. An async worker owns retrieval and generation independently of browser connections. React and TypeScript render the workspace. See the [architecture decision](architecture.md) for deployment and multi-lab isolation. Build a single-origin application. SQLite for one workstation, PostgreSQL for shared deployments. No mandatory vector service, heavyweight scientific environment or local corpus.
+
+A private conversation belongs to one user. A turn binds question, optional context, provider/model, search attempts, immutable excerpts, answer and completion state. A bookmark is an independent snapshot. Route each request through a narrow provider interface. Search planning only sees questions, with bounded history. Synthesis sees the selected records and recent dialogue. A failed search must remain visible. Permit a small retry with fewer terms on zero results. Keep a record of what was actually retrieved. Stream progress and text, never hidden reasoning. Continue work across browser disconnects. Exclude incomplete answers from future context.
+
+Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-compatible Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events), [Anthropic Messages](https://platform.claude.com/docs/en/build-with-claude/streaming) and [Bedrock Converse](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html). The browser cannot set API hosts or credentials. Provider-specific token, streaming and error semantics belong in adapters.
+
+## Release waves and exit criteria
+
+This preview implements the first two waves and the adapters for wave 3. The scientific review, institutional controls and compute environments are future work. The pilot starts with public data only.
+
+| Wave | Scope | Evidence to advance |
+| --- | --- | --- |
+| 1 · Private workspace | Sessions, guest-to-account upgrade, per-user chat history, streaming, Ollama, SQLite and PostgreSQL schema | Two-user ownership tests, CSRF checks, real model smoke test, reload and disconnect tests |
+| 2 · Evidence desk | Search planner, PubMed records, trial registry, trace, source inspection, bookmarks, context files, exports | Exercise live searches. Test no results, downtime, invalid citations, malicious text and saved record isolation |
+| 3 · Provider portability | Configurable endpoints, native streaming adapters, explicit errors, no silent fallback | Protocol fixture tests and a credentialed smoke test per target deployment. Benchmark each candidate model before enabling for a lab |
+| 4 · Evaluation pilot | Librarian-curated questions and reference sets, blinded review, structured evidence tables, date and study filters, DOI/PMID import, retraction updates | Two reviewers adjudicate disagreements. Report recall at k, supported claims, contradiction rate, abstention, p95 latency and cost by task and provider. Block deployment on data leakage or fabricated linked identifiers |
+| 5 · Institutional pilot | OIDC, project roles, admin policies for egress and model routing, shared rate limits, quotas, audit log, retention and deletion, encrypted backups, restore drills, accessibility review | Security and privacy sign-off, tested role boundaries and recovery, signed data agreements and a prospective public-data pilot |
+| 6 · Reproducible analysis | Versioned, reviewed statistical jobs for non-sensitive tabular data, immutable inputs and run manifests, plots with accessible tables, controlled compute, asynchronous queues | Reproduce reference statistics in a clean environment. Validate missingness, units, confounding and provenance with a biostatistician. Separate governance review for any change in data classification |
+
+## Evaluation plan
+
+Recruit a librarian, a translational scientist, a trialist and a methods reviewer. Start with public questions stratified by topic, recency, conflicting evidence and unanswerability. Include acronym ambiguity, registry vs publication, subgroup overclaiming, null findings and a source containing malicious instructions. Freeze a dated corpus for regression tests and run a separate live drift check. Compare against keyword search and the same model without retrieval. Split by topic before tuning. Assess each factual claim against the exact excerpt and, independently, the full paper where licensed. Record disagreements and uncertainty. A high aggregate score cannot waive a critical failure.
+
+For the first pilot, require all linked IDs to resolve to retrieved records, zero cross-account reads/writes, and explicit missing-evidence notices on all outage fixtures. Set scientific performance targets with reviewers before unblinding results. Clinical decision support, patient data, autonomous laboratory work and unrestricted code execution are outside scope.

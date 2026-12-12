@@ -1,0 +1,46 @@
+import mimetypes
+import re
+
+from django.conf import settings
+from django.contrib import admin
+from django.http import Http404, HttpResponse
+from django.urls import path
+
+from . import views
+
+
+def index(request):
+    page = settings.DIST / "index.html"
+    if not page.exists():
+        return HttpResponse("Run npm run build --prefix frontend to build Solvio.", status=503)
+    return HttpResponse(
+        page.read_bytes(),
+        headers={
+            "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+            "Cache-Control": "no-cache",
+        },
+    )
+
+
+def asset(request, name):
+    file = settings.DIST / "assets" / name
+    if not re.fullmatch(r"[a-zA-Z0-9._-]+", name) or not file.is_file():
+        raise Http404
+    return HttpResponse(
+        file.read_bytes(),
+        content_type=mimetypes.guess_type(name)[0],
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
+
+
+urlpatterns = [
+    path("", index),
+    path("assets/<str:name>", asset),
+    path("api/workspace", views.workspace),
+    path("api/account/<str:action>", views.account),
+    path("api/conversations/<uuid:pk>", views.conversation),
+    path("api/bookmarks", views.bookmark),
+    path("api/chat", views.chat),
+    path("api/runs/<uuid:pk>/stop", views.stop),
+    path("admin/", admin.site.urls),
+]

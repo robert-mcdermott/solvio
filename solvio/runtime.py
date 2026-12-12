@@ -1,0 +1,92 @@
+"""FastAPI stream gateway. Session identity and row visibility belong to the control plane."""
+
+import asyncio
+import json
+from contextlib import asynccontextmanager
+from time import monotonic
+from uuid import UUID
+
+from asgiref.sync import sync_to_async
+from django.conf import settings
+from django.contrib.auth import get_user
+from django.contrib.sessions.backends.db import SessionStore
+from django.db import close_old_connections
+from django.http import HttpRequest
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from .models import Turn
+from .views import owned
+from .worker import serve
+
+
+@asynccontextmanager
+async def lifespan(app):
+    task = asyncio.create_task(serve()) if settings.INLINE_WORKER else None
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
+runtime = FastAPI(
+    title="Solvio runtime", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
+)
+runtime.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.ALLOWED_HOSTS)
+
+
+@sync_to_async
+def snapshot(session_key, run_id, evidence):
+    close_old_connections()
+    request = HttpRequest()
+    request.session = SessionStore(session_key)
+    request.user = get_user(request)
+    fields = ["stage", "answer", "notice", "status"]
+    if evidence:
+        fields.extend(["sources", "searches"])
+    return Turn.objects.filter(pk=run_id, thread__in=owned(request)).values(*fields).first()
+
+
+@runtime.get("/api/runs/{run_id}/events")
+async def events(run_id: UUID, request: Request):
+    cookie = request.cookies.get(settings.SESSION_COOKIE_NAME)
+    first = await snapshot(cookie, run_id, True)
+    if first is None:
+        raise HTTPException(404)
+
+    async def updates():
+        # Each connection starts with an absolute snapshot, then only changed text.
+        row = first
+        previous = {}
+        has_records = False
+        last_sent = monotonic()
+        while row:
+            if row != previous:
+                payload = row.copy()
+                if previous and row["answer"].startswith(previous["answer"]):
+                    payload["delta"] = payload.pop("answer")[len(previous["answer"]) :]
+                yield "data: " + json.dumps(payload) + "\n\n"
+                if row["status"] != "running":
+                    return
+                last_sent = monotonic()
+                previous = row
+                has_records = has_records or bool(row.get("sources"))
+            elif monotonic() - last_sent > 12:
+                yield ": keep-alive\n\n"
+                last_sent = monotonic()
+            await asyncio.sleep(0.25)
+            row = await snapshot(cookie, run_id, not has_records)
+        yield 'data: {"revoked":true}\n\n'
+
+    return StreamingResponse(
+        updates(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Accel-Buffering": "no",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

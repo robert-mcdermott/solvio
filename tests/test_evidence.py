@@ -1,0 +1,70 @@
+import httpx
+import pytest
+
+from solvio import evidence
+from solvio.agent import check_markers
+
+
+def test_identifiers_and_untrusted_text():
+    paper = {"pmid": "123", "title": "Title", "abstractText": "<b>Statement</b> &amp; more."}
+    assert evidence.publication(paper)["excerpt"] == "Statement & more."
+    assert evidence.publication({**paper, "pmid": "//invalid"}) is None
+    assert (
+        evidence.publication({**paper, "pubTypeList": {"pubType": ["Retracted Publication"]}})
+        is None
+    )
+    assert (
+        evidence.trial(
+            {"protocolSection": {"identificationModule": {"nctId": "x", "briefTitle": "Bad"}}}
+        )
+        is None
+    )
+    assert check_markers("Supported [1]", 1) == ""
+    assert check_markers("Unknown [4]", 2)
+    assert check_markers("Unsupported", 2)
+
+
+@pytest.mark.parametrize("response", ["no terms", '{"terms":["link://bad"]}', '{"terms":42}'])
+async def test_invalid_planner_output(monkeypatch, response):
+    async def generate(*args, **kwargs):
+        yield response
+
+    monkeypatch.setattr(evidence, "generate", generate)
+    traces, items, warning = await evidence.collect("research", "never forward this", [])
+    assert not traces and not items and warning
+
+
+async def test_relax_once_and_trace(monkeypatch):
+    async def search(client, kind, terms):
+        return {"count": 0, "kind": kind, "terms": terms}, []
+
+    monkeypatch.setattr(evidence, "search", search)
+    attempts, records = await evidence.retrieve(evidence.PUBMED, ["a", "b", "c"])
+    assert [x["terms"] for x in attempts] == [["a", "b", "c"], ["a", "b"]]
+    assert not records
+
+
+async def test_sources_isolated_and_outage(monkeypatch):
+    def respond(request):
+        if "ebi.ac.uk" in request.url.host:
+            return httpx.Response(503)
+        return httpx.Response(
+            200,
+            json={
+                "totalCount": 1,
+                "studies": [
+                    {
+                        "protocolSection": {
+                            "identificationModule": {"nctId": "NCT00001234", "briefTitle": "Study"},
+                            "descriptionModule": {"briefSummary": "A study."},
+                        }
+                    }
+                ],
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        trace, empty = await evidence.search(client, evidence.PUBMED, ["example"])
+        assert trace["count"] is None and not empty
+        trace, items = await evidence.search(client, evidence.TRIALS, ["example"])
+        assert trace["kept"] == 1 and items[0]["key"] == "NCT00001234"

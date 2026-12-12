@@ -1,0 +1,102 @@
+import os
+import secrets
+from pathlib import Path
+
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+DIST = ROOT / "frontend" / "dist"
+LOCAL = ROOT / ".solvio"
+LOCAL.mkdir(mode=0o700, exist_ok=True)
+PRODUCTION = os.getenv("SOLVIO_PRODUCTION") == "1"
+SECRET_KEY = os.getenv("SOLVIO_SECRET_KEY")
+if not SECRET_KEY:
+    if PRODUCTION:
+        raise ImproperlyConfigured("Set SOLVIO_SECRET_KEY for shared deployments.")
+    key = LOCAL / "secret"
+    if not key.exists():
+        key.write_text(secrets.token_urlsafe(64))
+        key.chmod(0o600)
+    SECRET_KEY = key.read_text()
+
+ALLOWED_HOSTS = os.getenv("SOLVIO_HOSTS", "localhost,127.0.0.1,[::1]").split(",")
+ROOT_URLCONF = "solvio.urls"
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "solvio",
+]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+USE_TZ = True
+TIME_ZONE = "UTC"
+DATABASES = {"default": dj_database_url.config(default=f"sqlite:///{LOCAL / 'solvio.sqlite3'}")}
+if DATABASES["default"]["ENGINE"].endswith("sqlite3"):
+    DATABASES["default"]["OPTIONS"] = {"timeout": 15, "transaction_mode": "IMMEDIATE"}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+SESSION_COOKIE_NAME = "solvio_session"
+CSRF_COOKIE_NAME = "solvio_csrf"
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = PRODUCTION
+SESSION_COOKIE_SAMESITE = CSRF_COOKIE_SAMESITE = "Strict"
+SECURE_REFERRER_POLICY = "no-referrer"
+DATA_UPLOAD_MAX_MEMORY_SIZE = 256 * 1024
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+]
+AUTH_PASSWORD_VALIDATORS = [
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 12},
+    },
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+]
+GUESTS = os.getenv("SOLVIO_GUESTS", "0" if PRODUCTION else "1") == "1"
+SIGNUPS = os.getenv("SOLVIO_SIGNUPS", "0" if PRODUCTION else "1") == "1"
+PROVIDER = os.getenv("SOLVIO_PROVIDER", "ollama").lower()
+MODEL = os.getenv("SOLVIO_MODEL", "ergo:cloud" if PROVIDER == "ollama" else "")
+if PROVIDER not in {"ollama", "openai", "anthropic", "bedrock"} or not MODEL:
+    raise ImproperlyConfigured("Choose a supported SOLVIO_PROVIDER and set SOLVIO_MODEL.")
+BASE_URL = os.getenv(
+    "SOLVIO_BASE_URL",
+    {
+        "ollama": "http://localhost:11434",
+        "openai": "https://api.openai.com/v1",
+        "anthropic": "https://api.anthropic.com/v1",
+    }.get(PROVIDER, ""),
+).rstrip("/")
+API_KEY = os.getenv("SOLVIO_API_KEY", "")
+AWS_REGION = os.getenv("AWS_REGION", os.getenv("AWS_DEFAULT_REGION", "us-west-2"))
+
+STATIC_URL = "/static/"
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ]
+        },
+    }
+]
+INLINE_WORKER = os.getenv("SOLVIO_INLINE_WORKER", "0" if PRODUCTION else "1") == "1"
+CONCURRENCY = int(os.getenv("SOLVIO_CONCURRENCY", "3"))
+if not 1 <= CONCURRENCY <= 32:
+    raise ImproperlyConfigured("SOLVIO_CONCURRENCY must be between 1 and 32.")

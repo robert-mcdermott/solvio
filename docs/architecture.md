@@ -1,0 +1,49 @@
+# Service boundaries and operations
+
+## Decision
+
+Keep Django for identity, authorization, relational data and staff administration. Use FastAPI for the live stream and an asynchronous worker for each research run. Ship them together for the local preview. Separate the worker process for shared environments. This keeps one schema and one session authority while letting an operator restart the web service without terminating research.
+
+[Django supports async views and long-lived requests under ASGI](https://docs.djangoproject.com/en/5.2/topics/async/). Either framework could handle the transport. The deciding factors are developer familiarity with FastAPI, the admin and account tasks already provided by Django, and a clean separation between the lifetime of a run and the lifetime of a browser connection. We selected the [5.2 LTS series](https://www.djangoproject.com/download/) for its extended maintenance window. Reassess at the next LTS upgrade.
+
+## What runs today
+
+```mermaid
+flowchart LR
+    UI[React workspace] -->|Session and CSRF| D[Django control plane]
+    UI -->|GET run events| F[FastAPI SSE]
+    F -->|Session and owner checks| DB[(SQLite or PostgreSQL)]
+    D -->|Create, cancel, manage| DB
+    W[Async research worker] -->|Claim and persist| DB
+    W -->|Search terms| E[Europe PMC and ClinicalTrials.gov]
+    W -->|Plan and synthesize| M[Configured model]
+```
+
+- **Control.** Django creates a turn in a transaction and returns HTTP 202 with a run ID and thread ID. A partial unique constraint permits one active turn per thread. The guest cookie is issued by this response. A user can view, stop or delete only their own data. Provider names and destinations are server configuration. User-supplied URLs never become tools.
+- **Execution.** The worker claims an unstarted turn with a conditional update. It keeps the last five completed exchanges for synthesis and at most two prior questions for the search planner. It searches up to six PubMed abstracts and five trial descriptions, broadens one empty query by dropping extra terms, and stores dated attempts, identifiers and truncated text. A numbered follow-up can reuse a prior set. The query planner skips attachments. Synthesis can see them.
+- **Streaming.** FastAPI serves [server-sent events](https://fastapi.tiangolo.com/tutorial/server-sent-events/) at `/api/runs/{id}/events`. The gateway resolves the same database session and checks ownership on every read. First event is an absolute snapshot, then text deltas. Reconnecting replaces partial output. No per-token replay log or browser-side source of truth. Switching back to a tab refreshes the workspace.
+- **Stopping.** A CSRF-protected POST to `/api/runs/{id}/stop` marks a run stopped. The worker checks status and cancels the local task. Conditional writes protect the terminal state. A remote provider may keep computing or billing after the connection closes.
+- **Failure.** Queued work waits for a worker. Active jobs have a three-minute execution limit. After a crash, a worker marks abandoned jobs failed after four minutes from claim. Partial output remains reviewable. The user decides whether to retry. This avoids silently repeating paid work. Incomplete answers stay out of future context. There is no mid-call replay.
+
+## Running separate processes
+
+Set `SOLVIO_INLINE_WORKER=0` in the environment and run these in separate terminals with identical database and model settings.
+
+```sh
+uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log
+uv run manage.py worker
+```
+
+The web process mounts Django behind FastAPI on one origin. For separate deployments the Django ASGI callable is `solvio.asgi:control`. Keep the gateway and control plane on the same trusted database and session secret. A separate trust boundary requires a scoped authorization API or identity tokens and policy checks. A worker can process three runs concurrently by default. Set `SOLVIO_CONCURRENCY` per process. Database polling is appropriate for this preview. Measure connection count, queue time, writes and stream fan-out before scaling. For larger deployments use event notifications with a snapshot fallback.
+
+For an HTTPS staging host, set `SOLVIO_PRODUCTION=1`, a persistent high-entropy `SOLVIO_SECRET_KEY`, explicit comma-separated `SOLVIO_HOSTS` and a PostgreSQL `DATABASE_URL`. This enables secure cookies and defaults to closed registration, no guests and a separate worker. Use an authenticated TLS proxy with explicit trusted forwarding settings, preserve the Host header, disable buffering for SSE and restrict admin access. Use a restricted database role, audited backups, secret management, redacted logging and shared rate limits. The current throttle is per process. Do not expose this preview as a public or clinical service.
+
+## Multi-lab design before institutional use
+
+1. **Provision identity and scope.** Map OIDC issuer and subject to a user, then explicit organization, lab and project membership with time-bounded grants. Keep personal chat private. Make sharing an explicit, audited action. Recheck membership when scheduling, reading, streaming and before each tool call. Never choose a tenant from model output.
+2. **Enforce isolation.** Add lab foreign keys and composite constraints to all scoped records, including artifacts, runs, bookmarks and audit events. Use [PostgreSQL row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html) with transaction-local tenant context, default denial, forced policies, separate migration ownership and application roles without bypass privileges. Require negative tests for pooled connections, revoked memberships, guessed IDs, workers, exports, files and vector retrieval. SQLite has no equivalent deployment guarantee.
+3. **Define policy and accountability.** Maintain lab-specific allowlists for provider, model, tool, destination and data class. Require a recorded authorization decision before every egress operation. Store run and tool metadata, principal, policy version, cost and timestamps with separate access to sensitive content. Set explicit retention and consent rules. Never duplicate raw prompts in general service logs.
+4. **Add durable workflows where needed.** Move hours-long searches, approvals and resumable analyses to [Temporal](https://docs.temporal.io/workflow-execution) with versioned workflows, idempotency keys, bounded activities, checkpoints and human review. Keep the run ID and snapshot interface. Test worker termination between steps and rejection after permission changes.
+5. **Add reviewed capabilities.** Allow only centrally registered, typed MCP tools with per-lab credentials and bounded egress. Keep code execution in isolated, disposable compute with resource limits, denied network by default and project-scoped artifacts. Add tenant-filtered pgvector only after measured retrieval gains over curated keyword baselines. Evaluate self-hosted inference behind the same provider contract.
+
+None of these five institutional controls is complete in the personal-workspace preview. Keep the initial pilot limited to public questions and evidence.

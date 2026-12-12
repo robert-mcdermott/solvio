@@ -1,0 +1,65 @@
+# Solvio
+
+A biomedical research workspace for exploring literature and registered trials. Start with a question, inspect the underlying records, challenge the answer and take a traceable research note back to your team.
+
+**Local research preview.** Use public, non-sensitive material only. The default `ergo:cloud` model uses [Ollama cloud inference](https://docs.ollama.com/cloud) through a local service. Questions, recent chat history, excerpts and attachments can leave your machine. Generated searches go to Europe PMC and/or ClinicalTrials.gov. Do not enter PHI, confidential or unpublished work. Verify findings independently. Solvio has no clinical validation or institutional approval.
+
+## Run locally
+
+Install uv, Node.js 22.12+ with npm, and Ollama. Start the Ollama app and sign in to use cloud models. If needed, run `ollama pull ergo:cloud`. From the project root run
+
+```sh
+uv sync --locked
+npm ci --prefix frontend
+npm run build --prefix frontend
+uv run manage.py migrate
+uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log
+```
+
+Open [Solvio](http://127.0.0.1:8430). SQLite, a development secret and session data live in the ignored `.solvio/` directory. The web process starts an async worker by default. To develop the UI with hot reload, keep the backend running and run `npm run dev --prefix frontend` in another terminal.
+
+### Try an evidence review
+
+1. Choose a prompt or ask “What does postoperative ctDNA predict about colorectal cancer recurrence?” Review the text before sending. Shift + Enter adds a line.
+2. Select **Research** to search PubMed records and add trials when relevant. **Literature** or **Clinical trials** restricts the search. **Chat only** skips search and still uses the configured model.
+3. Open **Search history** to inspect search terms, timestamps, limits and match counts. Select a numbered citation for the exact excerpt, stable identifier, original link and bookmark.
+4. Ask “What are the limitations of study 2?” to reuse the prior evidence set. A new subject triggers a fresh search. **Stop** ends the run. Closing the tab leaves it running. Open the same chat again to reconnect.
+5. Export a transcript as Markdown with source excerpts and query history. Attachments are omitted from the export. Saved sources survive deleting a chat and can be exported separately.
+
+The plus button attaches one UTF-8 TXT, Markdown, CSV or TSV file up to 40,000 characters for discussion. The model reads text. Solvio does not execute code or perform validated statistics.
+
+### Accounts and data
+
+Each guest session gets a private history after the first question. Register from the sidebar to keep it across devices. Signing into a different account discards guest work. Guest application data can persist after browser session expiry. There is no automatic retention schedule. Registered researchers sign in by username and password. Local registration is open by default. Keep the server on loopback.
+
+Create an administrator with `uv run manage.py createsuperuser` and visit [Django admin](http://127.0.0.1:8430/admin/). Use lowercase usernames for researcher accounts. The admin includes users, groups and read-only run metadata. Research content is stored in the database and accessible to its operators.
+
+## Configuration
+
+Copy [.env.example](.env.example) to `.env` if needed. Restart the web service and workers together after changes. Only the server selects a provider. Use a model that can stream text, follow JSON search instructions and handle the document context.
+
+| SOLVIO_PROVIDER | Configuration |
+| --- | --- |
+| `ollama` | Defaults to `SOLVIO_MODEL=ergo:cloud` and `SOLVIO_BASE_URL=http://localhost:11434`. Override the model to use an installed local one. |
+| `openai` | Set `SOLVIO_MODEL`, `SOLVIO_BASE_URL` including a version path such as `https://api.openai.com/v1`, and `SOLVIO_API_KEY` where needed. Uses streaming Chat Completions with optional bearer authentication. |
+| `anthropic` | Set `SOLVIO_MODEL` and `SOLVIO_API_KEY`. Uses streaming Messages under `https://api.anthropic.com/v1`. |
+| `bedrock` | Set `SOLVIO_MODEL` to a ConverseStream-compatible model or inference profile ID and `AWS_REGION`. Uses the AWS SDK credential chain. |
+
+For PostgreSQL, set `DATABASE_URL=postgresql://user:password@host:5432/solvio` and run `uv run manage.py migrate` against an existing database. Changing the URL does not transfer records. SQLite is intended for local development. See the [architecture guide](docs/architecture.md) before any network deployment.
+
+## Verification
+
+```sh
+uv run pytest -q
+uv run ruff check
+uv run ruff format --check
+uv run manage.py check
+uv run manage.py makemigrations --check
+npm run build --prefix frontend
+```
+
+Tests use a separate Django test database, simulated model responses and synthetic records. To repeat against PostgreSQL, point `DATABASE_URL` at an isolated development server with permission to create a test database. Keep live credentials out of tests.
+
+In the initial preview check, all 25 tests passed on both SQLite and disposable PostgreSQL. Browser checks covered desktop and mobile layouts, trial retrieval, a page reload, citation inspection and bookmark management. A separate worker completed a live literature search after disconnect, kept its source set for a follow-up and accepted a stop request on a new job. Ollama served native chat and both [OpenAI](https://docs.ollama.com/api/openai-compatibility) and [Anthropic](https://docs.ollama.com/api/anthropic-compatibility) compatibility routes. Hosted OpenAI, Anthropic and Bedrock still need deployment-specific checks. None of these tests establishes scientific accuracy.
+
+See [product design, research and release waves](docs/product.md) and [service boundaries and operations](docs/architecture.md).

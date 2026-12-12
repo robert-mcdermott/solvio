@@ -1,0 +1,297 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { ArrowUpRight, Download, ExternalLink, LogOut, Search, Trash2, X } from 'lucide-react'
+import { api, download } from './api'
+import type { Workspace, Source } from './api'
+import { prompts } from './prompts'
+
+export type Panel =
+  'account' | 'model' | 'privacy' | 'help' | 'prompts' | 'library' | 'search' | 'edit' | 'delete'
+
+export function Modal({
+  title,
+  children,
+  close,
+}: {
+  title: string
+  children: ReactNode
+  close: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const el = dialog.current!
+    el.showModal()
+    el.querySelector('input')?.focus()
+    return () => el.close()
+  }, [])
+  return (
+    <dialog
+      ref={dialog}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === dialog.current) close()
+      }}
+      aria-label={title}
+    >
+      <div className="dialog-body">
+        <header className="row">
+          <h2>{title}</h2>
+          <button title="Close" className="icon" onClick={close}>
+            <X />
+          </button>
+        </header>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+
+export function Account({ ws }: { ws: Workspace }) {
+  const [signup, setSignup] = useState(ws.signups && ws.guest)
+  const [error, setError] = useState('')
+  const [working, setWorking] = useState(false)
+  async function submit(action: string, data?: unknown) {
+    setWorking(true)
+    try {
+      await api('account/' + action, 'POST', data)
+      window.location.replace('/')
+    } catch (err) {
+      setError((err as Error).message)
+      setWorking(false)
+    }
+  }
+  if (ws.name)
+    return (
+      <>
+        <p>
+          Signed in as <b>{ws.name}</b>. Your chats and saved sources are private to this account.
+        </p>
+        <button className="primary" disabled={working} onClick={() => submit('logout')}>
+          <LogOut />
+          Sign out
+        </button>
+        {error && <p role="alert">{error}</p>}
+      </>
+    )
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit(signup ? 'register' : 'login', Object.fromEntries(new FormData(e.currentTarget)))
+      }}
+    >
+      {ws.guest && (
+        <div className="notice">
+          {signup
+            ? 'Creating an account keeps your guest chats and sources.'
+            : 'Signing in to another account deletes this guest workspace. Register to keep your work.'}
+        </div>
+      )}
+      <label>
+        Username
+        <input name="username" required maxLength={40} autoComplete="username" />
+      </label>
+      <label>
+        Password
+        <input
+          type="password"
+          name="password"
+          required
+          minLength={signup ? 12 : 1}
+          maxLength={256}
+          autoComplete={signup ? 'new-password' : 'current-password'}
+        />
+      </label>
+      {signup && <small>Use at least 12 characters. Do not reuse a lab password.</small>}
+      {error && (
+        <p className="notice" role="alert">
+          {error}
+        </p>
+      )}
+      <button className="primary" disabled={working}>
+        {signup ? 'Create account' : 'Sign in'}
+      </button>
+      {ws.signups && (
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            setError('')
+            setSignup(!signup)
+          }}
+        >
+          {signup ? 'Sign in to an existing account' : 'Create a new account'}
+        </button>
+      )}
+    </form>
+  )
+}
+
+export function Catalog({
+  ws,
+  panel,
+  pick,
+  open,
+  toggle,
+}: {
+  ws: Workspace
+  panel: Panel
+  pick: (p: (typeof prompts)[number]) => void
+  open: (id: string) => void
+  toggle: (s: Source) => void
+}) {
+  const [q, setQ] = useState('')
+  const has = (s: string) => s.toLowerCase().includes(q.toLowerCase())
+  const matches = ws.threads.filter((t) => has(t.title))
+  const saved = ws.bookmarks.filter((s) => has([s.key, s.authors, s.title].join(' ')))
+  if (panel === 'prompts')
+    return (
+      <div className="catalog">
+        {prompts.map((p) => (
+          <button key={p.question} onClick={() => pick(p)}>
+            <p.icon className={p.topic} />
+            <span>
+              <small>{p.label}</small>
+              {p.question}
+            </span>
+            <ArrowUpRight />
+          </button>
+        ))}
+      </div>
+    )
+  return (
+    <div className="stack">
+      <label className="search">
+        <Search size={17} />
+        <input
+          type="search"
+          placeholder={panel === 'search' ? 'Search chat titles' : 'Search saved records'}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      </label>
+      {panel === 'search' ? (
+        <div className="catalog">
+          {matches.map((t) => (
+            <button key={t.id} onClick={() => open(t.id)}>
+              {t.title}
+            </button>
+          ))}
+          {!matches.length && <p>{q ? 'No matching chats.' : 'Your chat history is empty.'}</p>}
+        </div>
+      ) : (
+        <>
+          {!!saved.length && (
+            <button
+              className="subtle"
+              onClick={() =>
+                download(
+                  'solvio-sources.txt',
+                  saved
+                    .map((s) => [s.title, s.authors, s.detail, s.key, s.url].join('\n'))
+                    .join('\n\n'),
+                )
+              }
+            >
+              <Download />
+              Export references
+            </button>
+          )}
+          {saved.map((s) => (
+            <section className="saved" key={s.key}>
+              <div className="row">
+                <small>
+                  {s.key} · {s.detail}
+                </small>
+                <button
+                  className="icon"
+                  title="Remove from saved sources"
+                  onClick={() => toggle(s)}
+                >
+                  <Trash2 />
+                </button>
+              </div>
+              <details>
+                <summary>{s.title}</summary>
+                <p>{s.excerpt}</p>
+              </details>
+              <a target="_blank" href={s.url} rel="noreferrer">
+                Open in {s.kind} <ExternalLink size={14} />
+              </a>
+            </section>
+          ))}
+          {!saved.length && (
+            <p>
+              {q
+                ? 'No matching sources.'
+                : 'Open a citation in a chat and select its bookmark to save it here.'}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
+  if (panel === 'help')
+    return (
+      <>
+        <h3>Start with a research question</h3>
+        <p>
+          Include the population, comparison and outcome when relevant. Select a prompt to edit it
+          before sending. Use Shift + Enter for a new line.
+        </p>
+        <h3>Choose your evidence</h3>
+        <p>
+          Research searches PubMed via Europe PMC and adds trial records when relevant. Literature
+          and Clinical trials restrict the search. Chat only skips retrieval.
+        </p>
+        <h3>Check the evidence</h3>
+        <p>
+          Select a citation to read the retrieved excerpt. Review search history for terms and
+          result counts. Refer to “study 2” or “[2]” in your next message to keep the same evidence
+          set. Download a chat to keep a Markdown copy with its records.
+        </p>
+        <p>
+          Solvio can make mistakes. This is exploratory research, never medical advice or a
+          systematic review.
+        </p>
+      </>
+    )
+  return (
+    <>
+      {panel === 'model' && (
+        <>
+          <h3>
+            {ws.provider} · {ws.model}
+          </h3>
+          <p>
+            The server administrator sets the model for this workspace. Each response records which
+            model generated it.
+          </p>
+        </>
+      )}
+      <h3>{ws.cloud ? 'Cloud inference' : 'Configured model endpoint'}</h3>
+      <p>
+        {ws.provider === 'ollama' && ws.cloud
+          ? 'Ollama forwards requests to its cloud service. '
+          : ''}
+        The model receives questions, recent chat context, attached text and retrieved records. Keep
+        patient data, confidential material and unpublished results out of Solvio.
+      </p>
+      <h3>Public search services</h3>
+      <p>
+        Search modes send generated terms to Europe PMC or ClinicalTrials.gov. Chat only skips those
+        searches. The configured model still processes your request.
+      </p>
+      <h3>Workspace storage</h3>
+      <p>
+        Chats, attached text and saved sources stay in the server database. Deleting a chat keeps
+        your bookmarks. Guest access depends on this browser session. Register to retain access
+        across devices.
+      </p>
+    </>
+  )
+}
