@@ -136,6 +136,11 @@ SCENES = {
         "A project library with two teaching records selected for a question.",
         "Choose which excerpts to share with the model. The rest of the project library stays out of the question.",
     ),
+    "reviewer": (
+        "models",
+        "A Deep research question uses a separate citation reviewer with its own reasoning level.",
+        "The reviewer receives cited claims and source excerpts. Check the destination before sending. This example uses a fictional study and simulated settings.",
+    ),
     "models": (
         "models",
         "The model selector lists four providers and shows answer reasoning options.",
@@ -444,6 +449,23 @@ def scene(page, name):
                 button("CSV").click()
             assert "Use 96 pairs for change." in exported.value.path().read_text()
             table.wait_for()
+    elif name == "reviewer":
+        button("Check clinic coverage").click()
+        page.locator(".reviewer-detail").filter(has_text="claude-sonnet-4-6").wait_for()
+        reviewer = page.get_by_role("combobox", name="Citation reviewer")
+        assert reviewer.input_value() == "default"
+        reviewer.select_option("openai")
+        effort = page.get_by_role("combobox", name="Reviewer reasoning")
+        effort.select_option("high")
+        page.get_by_text("Reviewer rates apply.", exact=False).wait_for()
+        button("Reset").click()
+        assert reviewer.input_value() == "default"
+        reviewer.select_option("openai")
+        effort.select_option("medium")
+        page.get_by_label("Ask Solvio").fill(
+            "Compare fatigue changes by clinic. Which sites contributed follow-up data?"
+        )
+        page.get_by_label("Ask Solvio").blur()
     elif name == "models":
         page.get_by_title("Model and reasoning").click()
         page.get_by_role("button", name="gpt-5.4").click()
@@ -478,6 +500,7 @@ def scene(page, name):
         with page.expect_download() as exported:
             button("Citation CSV").click()
         csv = exported.value.path().read_text()
+        assert '"anthropic","anthropic","claude-sonnet-4-6","medium"' in csv
         assert '"Adjacent site context"' in csv
         assert '"Satellite clinics did not return follow-up surveys."' in csv
         assert "Check the outcome." in csv and "Check site coverage." in csv
@@ -762,6 +785,24 @@ def capture(names):
                             animations="disabled",
                             caret="hide",
                         )
+                        if name == "reviewer":
+                            # Inspect the browser payload without starting a job.
+                            page.route(
+                                "**/api/chat",
+                                lambda route: route.fulfill(
+                                    status=400, json={"error": "Demo capture only"}
+                                ),
+                            )
+                            with page.expect_request("**/api/chat") as sent:
+                                page.get_by_title("Send message").click()
+                            payload = sent.value.post_data_json
+                            selection = payload["reviewer"]
+                            assert payload["route"] == "default" and payload["mode"] == "deep"
+                            assert (
+                                selection["route"] == "openai"
+                                and selection["reasoning"] == "medium"
+                            )
+                            assert len(selection["version"]) == 64
                         if name == "branding":
                             with editor.expect_response(
                                 lambda response: response.request.method == "POST"

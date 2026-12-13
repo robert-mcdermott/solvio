@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from solvio import watches, worker
 from solvio.accounting import record_calls
-from solvio.catalog import routes
+from solvio.catalog import make_route, routes
 from solvio.db_scope import bind_workspace
 from solvio.meter import Meter
 from solvio.models import (
@@ -330,6 +330,11 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/templates.sql").read_text())
         cursor.execute(Path("deploy/postgres/watches.sql").read_text())
         cursor.execute(Path("deploy/postgres/watch_digests.sql").read_text())
+    login("solvio_worker")
+    rejected_login("worker")
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        cursor.execute(Path("deploy/postgres/reviewer.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -1153,3 +1158,44 @@ def main():
     result = owner.get(path).json()["turns"][-1]
     assert result["status"] == "complete" and result["sources"][0]["key"] == "PMID 123"
     print("Funding lookup and PubMed follow-up passed separate restricted approvals")
+
+    reviewer = make_route(
+        id="secondary",
+        provider="ollama",
+        model="test:cloud",
+        levels=["low"],
+        input_usd_per_million="3",
+        output_usd_per_million="4",
+    )
+    with override_settings(EXTRA_MODELS={"secondary": reviewer}):
+        settings(
+            action="policy",
+            catalogVersion=owner.get("/api/lab").json()["catalogVersion"],
+            models={"default": [], "secondary": ["low"]},
+        )
+        queued = request(
+            owner,
+            "chat",
+            mode="deep",
+            question="Check survey coverage",
+            reviewer={"route": "secondary", "version": reviewer.fingerprint, "reasoning": "low"},
+        )
+        connect("solvio_worker")
+        assigned = claim()
+        assert str(assigned.pk) == queued["id"]
+        with worker.job_scope(assigned):
+            denied(lambda: Turn.objects.filter(pk=assigned.pk).update(reviewer=None))
+            denied(lambda: record_calls(lab, route, [Meter(route, "review").entry], assigned.pk))
+            denied(
+                lambda: record_calls(lab, reviewer, [Meter(reviewer, "answer").entry], assigned.pk)
+            )
+        call = Meter(reviewer, "review")
+        call.report(10, 5)
+        assert (
+            async_to_sync(worker.update_job)(assigned, pending=[call.entry], status="complete") == 1
+        )
+        connect("solvio_web")
+        with transaction.atomic():
+            bind_workspace(people["owner"], lab)
+            assert LabUsage.objects.get(run_id=assigned.pk, stage="review").route == "secondary"
+    print("Leased citation review billed only the selected reviewer")

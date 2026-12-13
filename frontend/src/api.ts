@@ -73,7 +73,15 @@ export type Source = {
   type: string
   doi: string
 }
+export type Reviewer = {
+  route: string
+  version: string
+  reasoning: string
+  provider: string
+  model: string
+}
 export type ResearchModel = {
+  version: string
   id: string
   model: string
   provider: string
@@ -153,6 +161,7 @@ export type Thread = {
   project_id: string | null
 }
 export type Turn = {
+  reviewer?: Reviewer | null
   unread?: boolean
   id: string
   question: string
@@ -394,6 +403,16 @@ export function exportChat(title: string, turns: Turn[]) {
         '## ' + t.question,
         t.created + ' · ' + t.provider + ' / ' + t.model + ' · ' + t.mode + ' · ' + t.status,
         'Model route ' + t.route + ' · Reasoning ' + t.reasoning,
+        t.reviewer
+          ? 'Citation reviewer · ' +
+            t.reviewer.provider +
+            ' / ' +
+            t.reviewer.model +
+            ' · ' +
+            t.reviewer.route +
+            ' · Reasoning ' +
+            t.reviewer.reasoning
+          : '',
         t.attachment ? 'Attached context: ' + t.attachment.name + ' (contents omitted)' : '',
         ...Object.keys(t.project_context || {}).map(
           (key) => 'Included project ' + key + ' (contents omitted)',

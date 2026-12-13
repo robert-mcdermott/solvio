@@ -29,7 +29,7 @@ export function claimMarkdown(row: Claim) {
     .join('\n')
 }
 
-export function citationCsv(turn: Pick<Turn, 'sources' | 'review'>) {
+export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer'>) {
   const rows = turn.review.map((row) => {
     const source = turn.sources[row.source - 1]
     return [
@@ -47,6 +47,10 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review'>) {
       row.quantityChecks?.join(' | '),
       row.interpretationChecks?.join(' | '),
       row.siteContext,
+      turn.reviewer?.route,
+      turn.reviewer?.provider,
+      turn.reviewer?.model,
+      turn.reviewer?.reasoning,
     ]
   })
   const header = [
@@ -64,6 +68,10 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review'>) {
     'Quantitative checks',
     'Interpretation checks',
     'Adjacent site context',
+    'Reviewer route',
+    'Reviewer provider',
+    'Reviewer model',
+    'Reviewer reasoning',
   ]
   return (
     [header, ...rows]

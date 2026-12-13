@@ -14,10 +14,10 @@ from .access import body, error, owned, scope
 from .agent import REVIEW_WINDOW
 from .audit import record
 from .budget import BudgetDenied, admit
-from .catalog import routes
+from .catalog import reviewer_route, routes
 from .db_scope import bind_workspace
 from .evidence import PAPER_FOCUS, matches_review, preview_search
-from .labs import permits
+from .labs import permits, permits_reviewer
 from .models import Turn
 from .search_policy import enabled_services, permitted_search, signature
 
@@ -127,6 +127,7 @@ def invalid_reason(turn, target, lab):
         or target.fingerprint != turn.route_fingerprint
         or not target.accepts(turn.reasoning)
         or not permits(lab, target, turn.reasoning)
+        or not permits_reviewer(lab, turn)
         or not permitted_search(turn.mode, turn.tools, lab)
         or signature(lab) != turn.plan.get("policy")
         or not matches_review(turn, enabled_services(lab))
@@ -208,6 +209,8 @@ def decision(request, pk):
         try:
             if not selecting or count:
                 admit(lab.pk if lab else None, target, reserve=False)
+                if lab and turn.reviewer and turn.reviewer["route"] != target.id:
+                    admit(lab.pk, reviewer_route(turn.reviewer), reserve=False)
         except BudgetDenied as exc:
             return error(str(exc), 429)
         if selecting:

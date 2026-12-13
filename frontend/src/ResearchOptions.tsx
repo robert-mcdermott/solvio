@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, Cloud, Monitor } from 'lucide-react'
-import { healthLabel, transferLabel, type ResearchModel, type Tool } from './api'
+import { healthLabel, transferLabel, type ResearchModel, type Reviewer, type Tool } from './api'
 
 export const providerNames: Record<string, string> = {
   ollama: 'Ollama',
@@ -68,6 +68,80 @@ export function ModelPicker({
       <button className="primary" onClick={() => apply(model.id, level)}>
         Use model
       </button>
+    </div>
+  )
+}
+
+export function ReviewerPicker({
+  models,
+  answer,
+  choice,
+  change,
+}: {
+  models: ResearchModel[]
+  answer: ResearchModel
+  choice?: Reviewer
+  change: (value?: Reviewer) => void
+}) {
+  const model = choice
+    ? models.find((m) => m.id === choice.route && m.version === choice.version)
+    : answer
+  const level = choice?.reasoning ?? (answer.levels.includes('off') ? 'off' : 'default')
+  const valid = model && (level === 'default' || model.levels.includes(level))
+  function choose(m: ResearchModel, reasoning: string) {
+    change({ route: m.id, version: m.version, provider: m.provider, model: m.model, reasoning })
+  }
+  return (
+    <div className="reviewer-picker">
+      <label>
+        Citation reviewer
+        <select
+          value={valid ? model.id : ''}
+          onChange={(e) => {
+            const next = models.find((m) => m.id === e.target.value)
+            if (next) choose(next, next.levels.includes('off') ? 'off' : 'default')
+          }}
+        >
+          {!valid && (
+            <option disabled value="">
+              Select again
+            </option>
+          )}
+          {models.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.id === answer.id ? 'Answer model' : m.model + ' · ' + m.id}
+            </option>
+          ))}
+        </select>
+      </label>
+      {valid && model.levels.length > 0 && (
+        <label>
+          Reviewer reasoning
+          <select value={level} onChange={(e) => choose(model, e.target.value)}>
+            {['default', ...model.levels].map((v) => (
+              <option key={v} value={v}>
+                {effortName(v)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {choice && (
+        <button type="button" className="link" onClick={() => change()}>
+          Reset
+        </button>
+      )}
+      {!valid ? (
+        <small role="alert">Reviewer settings changed. Select an available reviewer.</small>
+      ) : (
+        model.id !== answer.id && (
+          <small>
+            {providerNames[model.provider]} · {model.cloud ? 'Remote inference' : 'Local endpoint'}{' '}
+            · For this question, the reviewer receives cited claims and source excerpts. Claims may
+            include details from your chat or files. Reviewer rates apply.
+          </small>
+        )
+      )}
     </div>
   )
 }

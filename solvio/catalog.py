@@ -90,6 +90,7 @@ class Route:
             "model": self.model,
             "levels": self.levels,
             "cloud": self.cloud,
+            "version": self.fingerprint,
         }
 
     def accepts(self, level):
@@ -219,3 +220,24 @@ def routes():
             if not settings.CLOUD_ONLY or route.cloud
         },
     }
+
+
+def reviewer_snapshot(route, reasoning):
+    return {
+        "route": route.id,
+        "version": route.fingerprint,
+        "provider": route.provider,
+        "model": route.model,
+        "reasoning": reasoning,
+    }
+
+
+def reviewer_route(selection):
+    """Resolve only the exact endpoint and effort chosen at submission."""
+    if not isinstance(selection, dict) or not isinstance(selection.get("route"), str):
+        return None
+    route = routes().get(selection["route"])
+    level = selection.get("reasoning")
+    if route and route.accepts(level) and selection == reviewer_snapshot(route, level):
+        return route
+    return None

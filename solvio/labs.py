@@ -16,7 +16,7 @@ from .access import body, error, is_guest, limited, scope, writable
 from .accounting import today_by_model
 from .audit import record
 from .budget import BudgetDenied, admit, configure, describe_budget
-from .catalog import routes
+from .catalog import reviewer_route, routes
 from .db_scope import bind_workspace
 from .models import Lab, Membership, Project, Turn
 from .retention import change_retention
@@ -27,7 +27,7 @@ def usage(lab):
     return lab.usage_count if lab.usage_day == timezone.now().date() else 0
 
 
-def reserve_request(lab, route, *, holds=None, stage=None):
+def reserve_request(lab, route, *, holds=None, stage=None, reviewer=None):
     """Caller holds the lab row lock until the request and event commit."""
     if not lab:
         return None
@@ -36,6 +36,8 @@ def reserve_request(lab, route, *, holds=None, stage=None):
     if lab.daily_limit is not None and used >= lab.daily_limit:
         return error("The lab has reached its daily request limit. It resets at midnight UTC.", 429)
     try:
+        if reviewer is not None and reviewer != route:
+            admit(lab.pk, reviewer, reserve=False)
         ticket = admit(lab.pk, route, reserve=holds is not None)
         if holds is not None:
             holds[stage] = ticket
@@ -178,6 +180,17 @@ def permits(lab, route, reasoning):
     return levels is not None and (reasoning == "default" or reasoning in levels)
 
 
+def permits_reviewer(lab, turn):
+    if turn.reviewer is None:
+        return True
+    route = reviewer_route(turn.reviewer)
+    return bool(
+        turn.mode in ("deep", "investigation")
+        and route
+        and permits(lab, route, turn.reviewer["reasoning"])
+    )
+
+
 def public_routes(lab):
     return [
         dict(route.public(), levels=levels)
@@ -237,10 +250,13 @@ def stop_runs(lab, *, user=None):
         available = routes()
         denied = [
             t.id
-            for t in active.only("id", "route", "reasoning", "route_fingerprint")
+            for t in active.only(
+                "id", "route", "reasoning", "route_fingerprint", "mode", "reviewer"
+            )
             if not (route := available.get(t.route))
             or t.route_fingerprint != route.fingerprint
             or not permits(lab, route, t.reasoning)
+            or not permits_reviewer(lab, t)
         ]
         active = active.filter(pk__in=denied)
     active.update(status="stopped", notice="Lab access or model policy changed.")

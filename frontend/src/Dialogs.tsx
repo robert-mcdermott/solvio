@@ -392,10 +392,11 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         </p>
         <h3>Check the evidence</h3>
         <p>
-          Select a citation to read the retrieved excerpt. Review search history for terms,
-          retrieval services and result counts. To reuse the same evidence, select Research and
-          refer to “study 2” or “[2]” in your next message. Download a chat to keep a Markdown copy
-          with its records.
+          In Deep research and Investigation, choose a citation reviewer and reasoning level above
+          the question. The answer model reviews citations by default. Select a citation to read the
+          retrieved excerpt. Review search history for terms, retrieval services and result counts.
+          To reuse the same evidence, select Research and refer to “study 2” or “[2]” in your next
+          message. Download a chat to keep a Markdown copy with its records.
         </p>
         <p>
           Solvio can make mistakes. This is exploratory research, never medical advice or a
@@ -411,6 +412,11 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         The model receives questions, recent context from this model route, attached text (including
         PDF extracts) and retrieved records. Keep patient data, confidential material and
         unpublished results out of Solvio.
+      </p>
+      <p>
+        In Deep research and Investigation, a separate citation reviewer can receive cited claims
+        and source excerpts. Claims can repeat details from your chat or attachments. Check both
+        model destinations before submitting a question.
       </p>
       <h3>Analyze data</h3>
       <p>

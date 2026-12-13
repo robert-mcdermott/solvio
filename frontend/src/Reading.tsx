@@ -207,6 +207,18 @@ export function Exchange({
           {turn.reasoning !== 'default' && ' · Reasoning ' + effortName(turn.reasoning)}
         </span>
       </div>
+      {turn.reviewer && (
+        <p className="reviewer-detail">
+          Citation reviewer · {providerNames[turn.reviewer.provider]} / {turn.reviewer.model} ·{' '}
+          {turn.reviewer.route} · Reasoning {effortName(turn.reviewer.reasoning)}
+          {turn.reviewer.route !== turn.route && turn.status === 'awaiting' && (
+            <strong>
+              {' '}
+              · Approval includes sending cited claims and source excerpts to this reviewer.
+            </strong>
+          )}
+        </p>
+      )}
       {turn.project_context && Object.keys(turn.project_context).length > 0 && (
         <details className="trace context-used">
           <summary>
@@ -328,9 +340,9 @@ export function Exchange({
               Approval sends the queries below to the listed services.{' '}
               {turn.plan.screenStudies &&
                 'Solvio pauses for you to screen the results before sending any abstracts to the model. '}
-              The selected model then selects passages from up to five abstracts, compares the
-              selections and checks up to eight citations against their original excerpts. These
-              three additional calls may incur charges. Results stay in this chat.
+              The answer model selects passages from up to five abstracts and compares them. The
+              reviewer checks up to eight citations against the original excerpts. These three
+              additional calls may incur charges. Results stay in this chat.
               {turn.plan.studyTemplate === 'outcomes' &&
                 ' Solvio adds rule-based methods questions to the comparison without an extra model call.'}
             </p>

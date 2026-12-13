@@ -7,6 +7,7 @@ from asgiref.sync import async_to_sync
 from django.contrib.auth.models import User
 
 from solvio import agent, evidence, review, study_review, worker
+from solvio.catalog import make_route
 from solvio.meter import Meter
 from solvio.models import LabUsage, Turn
 from solvio.study_passages import FIELDS, OUTCOME_FIELDS, parse_choices
@@ -37,11 +38,30 @@ def record(i):
 
 
 @pytest.fixture
-def ready(client, monkeypatch, request):
+def ready(client, monkeypatch, request, settings):
     client.force_login(User.objects.create_user("reviewer"))
     lab = post(client, "labs", name="Outcomes").json()["id"]
     client.defaults["HTTP_X_SOLVIO_LAB"] = lab
     calls = []
+    selection = None
+    if getattr(request, "param", None) == "independent":
+        second = make_route(id="reviewer", provider="ollama", model="test:cloud", levels=["high"])
+        settings.EXTRA_MODELS = {"reviewer": second}
+        info = client.get("/api/lab").json()
+        assert (
+            client.patch(
+                "/api/lab",
+                {
+                    "revision": 1,
+                    "catalogVersion": info["catalogVersion"],
+                    "action": "policy",
+                    "models": {"default": [], "reviewer": ["high"]},
+                },
+                content_type="application/json",
+            ).status_code
+            == 200
+        )
+        selection = {"route": second.id, "version": second.fingerprint, "reasoning": "high"}
 
     async def plan(*args, **kwargs):
         Meter(kwargs["route"], "planning").report(10, 5)
@@ -61,7 +81,8 @@ def ready(client, monkeypatch, request):
         "chat",
         mode="investigation",
         studyReview=True,
-        screenStudies=bool(getattr(request, "param", False)),
+        screenStudies=bool(getattr(request, "param", False)) and not selection,
+        reviewer=selection,
         studyTemplate="outcomes" if getattr(request, "param", None) == "outcomes" else "general",
         question="Compare fatigue",
     )
@@ -86,6 +107,7 @@ async def extract(prompt, messages, **kwargs):
     yield json.dumps({k: EMPTY | {"size": k + ".1", "outcomes": k + ".2"} for k in records})
 
 
+@pytest.mark.parametrize("ready", [None, "independent"], indirect=True)
 def test_review_stages_preserve_original_citations_and_sample_across_searches(ready, monkeypatch):
     turn = ready
 
@@ -102,6 +124,8 @@ def test_review_stages_preserve_original_citations_and_sample_across_searches(re
         yield "Fatigue fell [7]. Another claim [6]. Scores fell by 20 points [1]."
 
     async def check(system, messages, **kwargs):
+        assert kwargs["route"].id == turn.reviewer["route"]
+        assert kwargs["effort"] == turn.reviewer["reasoning"]
         assert "denominators" in system
         data = json.loads(messages[0]["content"])
         assert list(data["sources"]) == ["7", "1"]
@@ -131,7 +155,12 @@ def test_review_stages_preserve_original_citations_and_sample_across_searches(re
     assert "outside the study table" in turn.notice
     assert "absent from" in turn.notice
     assert [item["stage"] for item in turn.usage] == ["planning", "extraction", "answer", "review"]
-    assert LabUsage.objects.filter(run_id=turn.id).count() == 4
+    assert dict(LabUsage.objects.filter(run_id=turn.id).values_list("stage", "route")) == {
+        "planning": "default",
+        "extraction": "default",
+        "answer": "default",
+        "review": turn.reviewer["route"],
+    }
 
 
 @pytest.mark.parametrize("invalid", [True, False])

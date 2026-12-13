@@ -370,6 +370,45 @@ h1 {
   text-align: center;
   margin-bottom: 35px;
 }
+.reviewer-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 16px;
+  padding: 4px 10px 10px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: left;
+}
+.reviewer-picker label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.reviewer-picker select {
+  max-width: min(230px, 65vw);
+  background: var(--soft);
+  color: var(--strong-accent);
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+}
+.reviewer-picker small {
+  flex-basis: 100%;
+  line-height: 1.45;
+  font-size: 12px;
+}
+.reviewer-detail {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 .composer {
   border: 1px solid var(--outline);
   background: var(--panel);

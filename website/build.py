@@ -86,6 +86,7 @@ FEATURES = {
     "fields": Feature("Custom evidence fields", "custom-evidence-fields", "Evidence"),
     "templates": Feature("Evidence templates", "reuse-evidence-templates", "Evidence"),
     "library": Feature("Project library", "keep-a-project-record", "Workspace"),
+    "reviewer": Feature("Choose a citation reviewer", "choose-a-citation-reviewer", "Evidence"),
     "models": Feature("Models and reasoning", "configure-multiple-providers", "Workspace"),
 }
 EXTRA_SHOTS = {

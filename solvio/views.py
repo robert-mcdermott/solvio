@@ -35,7 +35,7 @@ from .access import (
 )
 from .audit import record
 from .branding import public_brand
-from .catalog import routes
+from .catalog import reviewer_snapshot, routes
 from .db_scope import bind_workspace
 from .labs import describe, permits, public_routes, reserve_request
 from .models import Bookmark, Conversation, Turn
@@ -265,7 +265,15 @@ class ProjectPapers(BaseModel):
     application: int = Field(strict=True, gt=0, le=99999999999, alias="applicationId")
 
 
+class Reviewer(BaseModel):
+    model_config = {"extra": "forbid"}
+    route: str = Field(min_length=1, max_length=64)
+    version: str = Field(min_length=64, max_length=64)
+    reasoning: str = "default"
+
+
 class Question(BaseModel):
+    reviewer: Reviewer | None = None
     project_papers: ProjectPapers | None = Field(default=None, alias="projectPapers")
     model_config = {"extra": "forbid"}
     question: str = Field(min_length=1, max_length=6000)
@@ -309,6 +317,15 @@ def chat(request):
     target = routes().get(data.route)
     if not target or not target.accepts(data.reasoning):
         return error("Select an available model and supported reasoning setting.")
+    reviewer = target if data.mode in ("deep", "investigation") else None
+    if selection := data.reviewer:
+        if reviewer is None:
+            return error("Citation reviewers require Deep research or Investigation.")
+        reviewer = routes().get(selection.route)
+        if not reviewer or reviewer.fingerprint != selection.version:
+            return error("The citation reviewer changed. Refresh and select it again.", 409)
+        if not reviewer.accepts(selection.reasoning):
+            return error("Choose a supported reviewer reasoning level.")
     if len(data.tools) != len(set(data.tools)):
         return error("Choose up to five different research sources.")
     if not permitted_search(data.mode, data.tools):
@@ -368,6 +385,22 @@ def chat(request):
             bind_workspace(request.user.pk, lab.pk if lab else None)
             if not permits(lab, target, data.reasoning):
                 return error("This model or reasoning level is disabled for the lab.", 403)
+            review = None
+            if reviewer:
+                level = (
+                    selection.reasoning
+                    if selection
+                    else (
+                        "off"
+                        if reviewer.accepts("off") and permits(lab, reviewer, "off")
+                        else "default"
+                    )
+                )
+                if not permits(lab, reviewer, level):
+                    return error(
+                        "This citation reviewer or reasoning level is disabled for the lab.", 403
+                    )
+                review = reviewer_snapshot(reviewer, level)
             if not permitted_search(data.mode, data.tools, lab):
                 return error("This search is disabled for the lab. Review available sources.", 403)
             if data.trace_trial and not permitted_search("trials", [], lab):
@@ -437,7 +470,7 @@ def chat(request):
                     ).first()
                     if not change or revision.action != "edit":
                         return error("Restate the plot change in this chat.", 409)
-            if failure := reserve_request(lab, target):
+            if failure := reserve_request(lab, target, reviewer=reviewer):
                 return failure
             if data.thread:
                 thread.save(update_fields=["updated"])
@@ -483,6 +516,7 @@ def chat(request):
                 route=target.id,
                 route_fingerprint=target.fingerprint,
                 reasoning=data.reasoning,
+                reviewer=review,
                 tools=data.tools,
                 plan=plan,
             )
@@ -496,6 +530,8 @@ def chat(request):
                 )
                 if context:
                     shared["revision"] = project.revision
+            if review:
+                shared.update(reviewer=review["route"], reviewerReasoning=review["reasoning"])
             record(
                 lab,
                 request.user,
@@ -520,6 +556,7 @@ def chat(request):
             "model": turn.model,
             "route": turn.route,
             "reasoning": turn.reasoning,
+            "reviewer": turn.reviewer,
         },
         status=202,
     )

@@ -5,7 +5,9 @@ import json
 import re
 
 from .budget import BudgetDenied
+from .catalog import reviewer_route
 from .interpretation import adjacent_site_limit, interpretation_checks
+from .outbound import AccessChanged
 from .providers import ProviderError, generate
 from .quantities import quantity_checks
 from .quantities import reported_numbers as reported_numbers
@@ -111,6 +113,14 @@ def validate_review(pairs, sources, raw):
 
 
 async def assess(turn, route):
+    selection = getattr(turn, "reviewer", None)
+    if selection is not None:
+        route = reviewer_route(selection)
+        if route is None:
+            raise AccessChanged
+        effort = selection["reasoning"]
+    else:
+        effort = "off" if route and "off" in route.levels else "default"
     pairs = cited_claims(turn.answer)
     if not pairs:
         return [], ""
@@ -166,7 +176,7 @@ async def assess(turn, route):
                     ],
                     route=route,
                     stage="review",
-                    effort="off" if "off" in route.levels else "default",
+                    effort=effort,
                 ):
                     raw += chunk
                     if len(raw) > 12000:

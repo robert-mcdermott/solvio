@@ -27,6 +27,7 @@ POLICIES = {
         "usage_analysis",
         "usage_extraction",
         "usage_job",
+        "usage_reviewer",
         "usage_followup",
         "usage_study_review",
     },
@@ -145,7 +146,7 @@ class Command(BaseCommand):
                         array_agg(p.polname),
                         bool_and(p.polroles = ARRAY[CASE
                             WHEN p.polname IN ('conversation_internal','turn_internal','watch_internal') THEN c.relowner
-                            WHEN p.polname IN ('conversation_job','turn_job_read','turn_job_write','usage_job','usage_followup','usage_study_review','budget_job','watch_due','watch_run') THEN 'solvio_worker'::regrole::oid
+                            WHEN p.polname IN ('conversation_job','turn_job_read','turn_job_write','usage_job','usage_reviewer','usage_followup','usage_study_review','budget_job','watch_due','watch_run') THEN 'solvio_worker'::regrole::oid
                             ELSE 'solvio_web'::regrole::oid END])
                     FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
                     WHERE c.relnamespace = 'public'::regnamespace AND c.relname = %s

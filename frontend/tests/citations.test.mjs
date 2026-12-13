@@ -71,3 +71,16 @@ test('a neighboring limitation remains separate from a model-selected quote', ()
     ),
   )
 })
+
+test('citation CSV attributes review to the selected model and omits the endpoint version', () => {
+  const reviewer = {
+    route: 'reader',
+    provider: 'openai',
+    model: 'example',
+    reasoning: 'high',
+    version: 'endpoint-hash',
+  }
+  const csv = citationCsv({ sources: [], review: [row], reviewer })
+  assert.ok(csv.includes('"reader","openai","example","high"'))
+  assert.doesNotMatch(csv, /endpoint-hash/)
+})

@@ -252,6 +252,8 @@ class Turn(models.Model):
     route = models.CharField(max_length=64, default="default")
     route_fingerprint = models.CharField(max_length=64, blank=True)
     reasoning = models.CharField(max_length=16, default="default")
+    # Immutable per-question citation route. Null for older runs and modes without review.
+    reviewer = models.JSONField(null=True, editable=False)
     tools = models.JSONField(default=list)
     plan = models.JSONField(default=dict)
     # Non-null only inside the recoverable, read-only retrieval phase.

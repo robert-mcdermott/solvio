@@ -43,7 +43,7 @@ model="us.amazon.nova-2-lite-v1:0"
     from django.test import Client
     from django.utils import timezone
 
-    from solvio.catalog import routes
+    from solvio.catalog import reviewer_snapshot, routes
     from solvio.evidence import preview_search
     from solvio.models import Conversation, Lab, LiteratureWatch, Membership, Paper, Project, Turn
     from solvio.reporter import project as award_record
@@ -422,6 +422,7 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         searches=[{**searches[0], "query": "fatigue AND pain AND outpatient surveys"}],
         answer=site_answer,
         review=site_review,
+        reviewer=reviewer_snapshot(routes()["anthropic"], "medium"),
         notice="Check the fatigue estimate and which clinics contributed data.",
     )
     selected, skipped = sample(sources[:2], searches)

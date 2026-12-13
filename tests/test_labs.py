@@ -964,3 +964,161 @@ def test_saved_evidence_access_after_move_and_revocation(team):
     assert access(owner, project, ["reader"]).status_code == 200
     assert editor.get(path).status_code == 404
     assert editor.get(path, {"review": 1}).status_code == 404
+
+
+@pytest.fixture
+def second_model(team, settings):
+    owner, editor, *_ = team
+    route = make_route(
+        id="reader",
+        provider="ollama",
+        model="review:cloud",
+        levels=["low", "high"],
+        input_usd_per_million="3",
+        output_usd_per_million="6",
+    )
+    settings.EXTRA_MODELS = {route.id: route}
+    assert (
+        update(owner, action="policy", models={"default": [], "reader": ["low"]}).status_code == 200
+    )
+    shown = next(m for m in workspace(editor)["models"] if m["id"] == route.id)
+    assert shown["levels"] == ["low"]
+    return dict(route=route.id, version=shown["version"], reasoning="low")
+
+
+def test_reviewer_requires_eligible_mode_current_route_and_lab_level(team, second_model):
+    owner, editor, *_ = team
+
+    def submit(**changes):
+        return post(
+            editor, "chat", mode="deep", question="Evidence", reviewer={**second_model, **changes}
+        )
+
+    assert chat(editor, reviewer=second_model).status_code == 400
+    assert submit(version="0" * 64).status_code == 409
+    assert submit(reasoning="high").status_code == 403
+    assert submit(reasoning="invalid").status_code == 400
+    assert submit(base_url="https://example.invalid").status_code == 400
+    assert update(owner, action="policy", models={"default": []}).status_code == 200
+    assert submit().status_code == 403
+    assert Lab.objects.get().usage_count == 0 and not Turn.objects.exists()
+
+
+def test_reviewer_cannot_bypass_pricing_requirement(team, priced, second_model, settings):
+    owner, editor, *_ = team
+    settings.EXTRA_MODELS = {
+        "reader": make_route(id="reader", provider="ollama", model="review:cloud", levels=["low"])
+    }
+    assert budget(owner).status_code == 200
+    assert (
+        post(
+            editor, "chat", mode="deep", question="Compare surveys", reviewer=second_model
+        ).status_code
+        == 429
+    )
+    assert Lab.objects.get().usage_count == 0 and not Turn.objects.exists()
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_independent_reviewer_payload_and_charges(team, priced, second_model, monkeypatch, failure):
+    from solvio import review
+    from solvio.meter import Meter
+    from solvio.models import LabUsage
+    from solvio.outbound import before_inference
+
+    owner, editor, *_ = team
+    assert budget(owner).status_code == 200
+    quote = "Only adults completed this survey."
+    calls = []
+
+    async def records(kind, terms):
+        return [{"kind": kind, "count": 1}], [
+            {"key": "PMID 1", "kind": kind, "excerpt": quote, "title": "Private title"}
+        ]
+
+    async def check(system, messages, *, route, stage, effort):
+        calls.append((route.id, stage, effort, messages))
+        await before_inference(stage)
+        Meter(route, stage).report(100, 20)
+        if failure:
+            raise review.ProviderError("Review unavailable.")
+        yield json.dumps([dict(index=0, verdict="conflict", quote=quote)])
+
+    monkeypatch.setattr(evidence, "retrieve", records)
+    monkeypatch.setattr(review, "generate", check)
+    priced.extend(['{"terms":["survey"]}', "Children completed the survey [1]."])
+    result = post(
+        editor,
+        "chat",
+        mode="deep",
+        question="Private question",
+        tools=["PubMed"],
+        reviewer=second_model,
+        attachment={"name": "notes.txt", "text": "Private attachment"},
+    ).json()
+    assert result["reviewer"] == {**second_model, "provider": "ollama", "model": "review:cloud"}
+    turn = run_next()
+    assert turn.status == "complete" and turn.answer == "Children completed the survey [1]."
+    assert turn.review[0]["verdict"] == ("unclear" if failure else "conflict")
+    assert ("Review unavailable" in turn.notice) == failure
+    assert not priced and len(calls) == 1
+    assert calls[0][:3] == ("reader", "review", "low")
+    assert "Private" not in json.dumps(calls[0][3]) and quote in json.dumps(calls[0][3])
+    assert list(LabUsage.objects.order_by("stage").values_list("stage", "route")) == [
+        ("answer", "default"),
+        ("planning", "default"),
+        ("review", "reader"),
+    ]
+    assert LabBudget.objects.get().spent == 700 and not LabBudget.objects.get().held
+    assert Lab.objects.get().usage_count == 1
+    saved = editor.get("/api/conversations/" + result["thread"]).json()["turns"][0]
+    assert saved["reviewer"] == result["reviewer"]
+    assert owner.get("/api/lab").json()["events"][0]["detail"]["reviewer"] == "reader"
+
+
+@pytest.mark.parametrize("action", ["revoke", "change", "approve"])
+def test_checkpoint_pins_reviewer_through_reapproval(team, priced, second_model, settings, action):
+    owner, editor, *_ = team
+    priced.append('{"terms":["survey"]}')
+    assert (
+        post(
+            editor,
+            "chat",
+            mode="deep",
+            question="Survey results",
+            tools=["PubMed"],
+            reviewSearch=True,
+            reviewer=second_model,
+        ).status_code
+        == 202
+    )
+    turn = run_next()
+    assert turn.status == "awaiting"
+    if action == "revoke":
+        assert (
+            update(owner, action="policy", models={"default": [], "reader": []}).status_code == 200
+        )
+    elif action == "change":
+        settings.EXTRA_MODELS = {
+            "reader": make_route(
+                id="reader", provider="ollama", model="other:cloud", levels=["low"]
+            )
+        }
+    result = post(editor, f"runs/{turn.pk}/decision", decision="approve")
+    turn.refresh_from_db()
+    if action == "approve":
+        assert result.status_code == 200 and turn.status == "running"
+        settings.EXTRA_MODELS = {}
+        assert run_next().status == "failed"
+    else:
+        assert result.status_code == 409 and turn.status == "stopped"
+    assert not priced
+
+
+def test_default_review_follows_lab_reasoning_permissions(team):
+    owner, editor, *_ = team
+    first = post(editor, "chat", mode="investigation", question="Compare studies").json()
+    assert first["reviewer"]["route"] == "default" and first["reviewer"]["reasoning"] == "default"
+    assert update(owner, action="policy", models={"default": ["off"]}).status_code == 200
+    second = post(editor, "chat", mode="deep", question="Compare studies").json()
+    assert second["reviewer"]["reasoning"] == "off"

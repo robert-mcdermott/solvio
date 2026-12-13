@@ -16,8 +16,8 @@ from .access import role_for, visible_threads
 from .accounting import record_calls
 from .agent import REVIEW_WINDOW, run
 from .budget import admit, settle
-from .catalog import routes
-from .labs import permits
+from .catalog import reviewer_route, routes
+from .labs import permits, permits_reviewer
 from .meter import collect_calls
 from .models import Conversation, QueueDispatch, Turn
 from .outbound import AccessChanged, run_access
@@ -177,6 +177,8 @@ def job_services(turn, route, expected):
         if not thread or not thread.owner.is_active:
             return None
         lab = thread.lab
+        if not permits_reviewer(lab, turn):
+            return None
         if lab and not (
             role_for(lab, thread.owner_id)
             and permits(lab, route, turn.reasoning)
@@ -228,7 +230,13 @@ def update_job(turn, *, pending=None, holds=None, **fields):
                 lab_id = Conversation.objects.values_list("lab_id", flat=True).get(
                     pk=turn.thread_id
                 )
-                record_calls(lab_id, routes()[turn.route], pending, turn.pk)
+                for call in pending:
+                    record_calls(
+                        lab_id,
+                        call_route(turn, routes()[turn.route], call["stage"]),
+                        [call],
+                        turn.pk,
+                    )
                 settle(lab_id, pending, holds or {})
             leased = hasattr(turn, "_lease")
             if handoff and not leased:
@@ -272,6 +280,15 @@ def previous_turns(turn):
         )
 
 
+def call_route(turn, answer, stage):
+    if stage == "review" and turn.reviewer is not None:
+        reviewer = reviewer_route(turn.reviewer)
+        if not reviewer:
+            raise AccessChanged
+        return reviewer
+    return answer
+
+
 async def execute(turn):
     route = routes().get(turn.route)
     if (
@@ -279,6 +296,7 @@ async def execute(turn):
         or (turn.provider, turn.model) != (route.provider, route.model)
         or (turn.route_fingerprint and turn.route_fingerprint != route.fingerprint)
         or not route.accepts(turn.reasoning)
+        or (turn.reviewer is not None and not reviewer_route(turn.reviewer))
     ):
         await update_job(
             turn, status="failed", notice="The configured model changed. Please submit again."
@@ -305,7 +323,7 @@ async def execute(turn):
     holds = {}
 
     async def reserve(stage):
-        holds[stage] = await reserve_call(turn, route)
+        holds[stage] = await reserve_call(turn, call_route(turn, route, stage))
 
     with run_access(access.services, access.review, recheck, reserve), collect_calls(turn.usage):
         await stream_job(turn, route, holds)

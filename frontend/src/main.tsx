@@ -39,13 +39,23 @@ import {
 } from 'lucide-react'
 import { Labs, WorkspaceButton } from './Labs'
 import { api, exportChat, labQuery, investigationType, type Investigation } from './api'
-import type { Accepted, Snapshot, Mode, Workspace, Thread, Turn, Attachment, Source } from './api'
+import type {
+  Accepted,
+  Reviewer,
+  Snapshot,
+  Mode,
+  Workspace,
+  Thread,
+  Turn,
+  Attachment,
+  Source,
+} from './api'
 import { prompts, searchOptions, addWeb, withoutWeb, WEB } from './prompts'
 import { Helix } from './Art'
 import { useAppearance, Appearance, Brand } from './Appearance'
 import { Account, Catalog, Info, Modal } from './Dialogs'
 import type { Panel } from './Dialogs'
-import { ModelPicker, SourcePicker, effortName } from './ResearchOptions'
+import { ReviewerPicker, ModelPicker, SourcePicker, effortName } from './ResearchOptions'
 import { AnswerNote, ContextBar, CreateProject, ProjectPage } from './Projects'
 import type { Project, Selection } from './api'
 import { NotificationBell, Notifications, type Receipt } from './Notifications'
@@ -142,6 +152,7 @@ function App() {
   const [mode, setMode] = useState<Mode>('research')
   const [route, setRoute] = useState('default')
   const [reasoning, setReasoning] = useState('default')
+  const [reviewer, setReviewer] = useState<Reviewer>()
   const [chosenSources, select] = useState<string[]>([])
   const [extraWeb, addDiscovery] = useState(false)
   const sources = extraWeb ? addWeb(ws.tools, mode, chosenSources) : chosenSources
@@ -224,6 +235,10 @@ function App() {
         ? 'collection'
         : 'chat'
       : mode
+  const reviewMode = requestMode === 'deep' || requestMode === 'investigation'
+  useEffect(() => {
+    if (!reviewMode) setReviewer(undefined)
+  }, [reviewMode])
   const tools = requestMode === 'research' || requestMode === 'deep' ? sources : []
   const selected = turns.find((t) => t.id === reading?.turn)
   const report = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
@@ -506,6 +521,7 @@ function App() {
     setInvestigation('compare')
     setStudyTemplate('general')
     setSkipScatter(false)
+    setReviewer(undefined)
     setMode(ws.tools.length ? 'research' : 'chat')
     setSources([])
     setReading(null)
@@ -680,6 +696,19 @@ function App() {
         'Finish or clear your draft, attachment or project selection before finding linked papers.',
       )
     const submissionMode = link ? 'research' : requestMode
+    const selectedReviewer = !link && reviewMode ? reviewer : undefined
+    if (
+      selectedReviewer &&
+      !ws.models.some(
+        (m) =>
+          m.id === selectedReviewer.route &&
+          m.version === selectedReviewer.version &&
+          (selectedReviewer.reasoning === 'default' ||
+            m.levels.includes(selectedReviewer.reasoning)),
+      )
+    ) {
+      return report('Select an available citation reviewer before sending.')
+    }
     const requestedTools = link ? ['NIH RePORTER', 'PubMed'] : tools
     if (intent && !pending && !busy) return startData()
     if (!ws.model) return report('Workspace unavailable. Refresh and try again.')
@@ -746,6 +775,11 @@ function App() {
         thread: thread || null,
         route,
         reasoning,
+        reviewer: selectedReviewer && {
+          route: selectedReviewer.route,
+          version: selectedReviewer.version,
+          reasoning: selectedReviewer.reasoning,
+        },
         tools: requestedTools,
         mode: submissionMode,
         projectPapers: link ? { turn: link.turn, applicationId: link.applicationId } : undefined,
@@ -786,6 +820,7 @@ function App() {
         threads: [target, ...w.threads.filter((t) => t.id !== target.id)],
       }))
       if (serial !== generation.current) return
+      setReviewer(undefined)
       setSources(withoutWeb(chosenSources))
       if (selection) setMode('chat')
       setDraft(undefined)
@@ -853,6 +888,9 @@ function App() {
           open={thread ? () => openProject(project.id) : undefined}
           busy={busy}
         />
+      )}
+      {!busy && reviewMode && target && (
+        <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
       <Composer
         openSkills={() => show('skills')}
@@ -1245,6 +1283,7 @@ function App() {
                       setFile(t.attachment)
                       setRoute(t.route)
                       setReasoning(t.reasoning)
+                      setReviewer(t.reviewer ?? undefined)
                       setSources(withoutWeb(t.tools))
                       setDraft(undefined)
                       setMode(t.mode === 'collection' ? 'chat' : t.mode)
