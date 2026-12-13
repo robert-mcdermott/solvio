@@ -18,6 +18,11 @@ export type Environment = {
   image: string
   mode: string
   bootstrap: string
+  environment?: {
+    fingerprint: string
+    wheel: { name: string; version: string; sha256: string }
+    files: Record<string, string>
+  }
 }
 export type Ticket = { key: string; approval: string; profile: Environment }
 
@@ -61,11 +66,43 @@ export type Run = Job &
       included: number
       excluded: number
       estimate: number
+      histogram?: string
       interval95: [number, number] | null
     }
   }
 
-export async function verifyRun(table: Dataset, run: Run, template: string) {
+export async function checkFigure(profile: Environment, source: string) {
+  const env = profile.environment
+  if (
+    env &&
+    (env.wheel.name !== 'seaborn' || !source || env.files['histogram.py'] !== (await hash(source)))
+  )
+    throw Error('This runner uses a different figure program.')
+}
+
+export function histogramPNG(data: string) {
+  if (data.length > 180000) throw Error('Oversized histogram.')
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+  const view = new DataView(bytes.buffer)
+  if (
+    bytes.length < 32 ||
+    view.getUint32(0) !== 0x89504e47 ||
+    view.getUint32(4) !== 0x0d0a1a0a ||
+    view.getUint32(12) !== 0x49484452 ||
+    view.getUint32(16) !== 1800 ||
+    view.getUint32(20) !== 900 ||
+    view.getUint32(bytes.length - 8) !== 0x49454e44 ||
+    view.getUint32(bytes.length - 4) !== 0xae426082
+  )
+    throw Error('Unexpected histogram format.')
+  return new Blob([bytes], { type: 'image/png' })
+}
+
+export async function verifyRun(table: Dataset, run: Run, template: string, figureSource = '') {
+  await checkFigure(run.profile, figureSource)
+  if (!!run.profile.environment !== (run.output.histogram !== undefined))
+    throw Error('The histogram does not match the run environment.')
+  const png = run.output.histogram === undefined ? undefined : histogramPNG(run.output.histogram)
   const s = run.selection
   const plan = {
     operation: s.operation,
@@ -108,6 +145,12 @@ export async function verifyRun(table: Dataset, run: Run, template: string) {
         interval[1] > sorted[n - 1]))
   )
     throw Error('The saved result does not match this table, program or environment.')
-  return { run, values, data: projection(data), source: draftSource(template, s.operation, s.seed) }
+  return {
+    run,
+    values,
+    png,
+    data: projection(data),
+    source: draftSource(template, s.operation, s.seed),
+  }
 }
 export type Verified = Awaited<ReturnType<typeof verifyRun>>

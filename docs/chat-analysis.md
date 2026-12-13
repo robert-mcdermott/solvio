@@ -61,9 +61,9 @@ Use a new execution capability when a question needs analysis beyond the built-i
 
 ### Network access and dependencies
 
-**Available in the v0.6 preview.** Researchers can [import a verified public table](public-datasets.md) through the web service. Administrators can disable imports, allow specific files or require approval per download. Lab owners can narrow access. All current Podman jobs remain offline.
+**Available in the v0.6 preview.** Researchers can [import a verified public table](public-datasets.md) through the web service. Administrators can disable imports, allow specific files or require approval per download. Lab owners can narrow access. An administrator can also [prepare an optional Seaborn environment](analysis-environments.md) for bootstrap histograms. All current Podman analysis jobs remain offline.
 
-**Planned extensions.** Apply the same controls to agent requests and separate package builds. A failed request must never silently broaden access.
+**Planned extensions.** Extend package selection to agent requests and additional reviewed environments. A failed request must never silently broaden access.
 
 | Mode | Intended behavior |
 | --- | --- |

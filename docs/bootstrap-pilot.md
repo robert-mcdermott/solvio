@@ -2,6 +2,8 @@
 
 Estimate a mean, median or mean paired change from selected numeric columns. Solvio generates a standalone Python script from a reviewed template. A separate local Podman runner executes the same analysis function with the approved settings. This optional v0.6 development pilot accepts public, non-sensitive tables only. It is disabled by default and unavailable in labs and production.
 
+For an additional distribution plot, the [optional Seaborn environment](analysis-environments.md) adds a 300 dpi PNG, the plotting script and package provenance. It uses the same approved numeric input.
+
 ## Try the sample
 
 1. Choose **Data → Try sample data**. For a manual run select **Bootstrap**. To try model planning, ask “Estimate the mean Survey score and a 95% bootstrap interval. Treat NA as missing.” Review the question and selected column metadata, then choose **Send for planning**. Planning sends no rows or filename. The model selects a method and columns from the supported choices.
@@ -41,4 +43,4 @@ Refresh [Solvio](http://127.0.0.1:8430). Keep this single-user preview on loopba
 
 - Reopen the identical file and choose **Artifacts → Python runs**. Select a run to restore it without resubmitting values. Pending runs can be canceled. Check here before retrying a disconnected submission. Use the trash button to remove a finished record. Guests need the same browser session. Keep your own downloads before upgrading the template.
 - The runner uses a private queue at `.solvio/bootstrap.sqlite3`. Its payload holds the approved projection until the run ends. The completed record contains settings, hashes, runner profile and aggregate results. Records expire 24 hours after submission. Cleanup runs at startup and while the runner is active. Protect local files, downloads and backups.
-- Limits include 2 to 2,000 complete rows, 10,000 total rows, a single active job, eight queued and 50 stored per owner. The container runs as a non-root user with a read-only filesystem, no host mounts, no network, 1 CPU, 512 MiB memory and a 20-second deadline. The [network controls roadmap](chat-analysis.md#network-access-and-dependencies) describes future external data and package options.
+- Limits include 2 to 2,000 complete rows, 10,000 total rows, a single active job, eight queued and 50 stored per owner. The container runs as a non-root user with a read-only filesystem, no host mounts, no network, 1 CPU, 512 MiB memory and a 20-second deadline. The [network controls roadmap](chat-analysis.md#network-access-and-dependencies) describes current and planned external data and package options.

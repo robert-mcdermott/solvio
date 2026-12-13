@@ -1,5 +1,14 @@
 import template from '../../deploy/analysis/bootstrap.py?raw'
-import { describe, endpoint, projection, type Ticket, type Job, type Run } from './bootstrap'
+import figureSource from '../../deploy/analysis/histogram.py?raw'
+import {
+  checkFigure,
+  describe,
+  endpoint,
+  projection,
+  type Ticket,
+  type Job,
+  type Run,
+} from './bootstrap'
 import { hash } from './visits'
 import { useMemo, useState } from 'react'
 import { api, download } from './api'
@@ -104,6 +113,7 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
           checked.profile.bootstrap !== (await hash(template))
         )
           throw Error('This runner uses a different Python template.')
+        await checkFigure(checked.profile, figureSource)
         setTicket(checked)
       } else {
         const job = await api<Job>(endpoint, 'POST', {
@@ -174,7 +184,10 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
               value={plan.operation}
               onChange={(e) => {
                 const operation = e.target.value as PythonPlan['operation']
-                update({ operation, y: operation === 'paired_change' ? '' : null })
+                update({
+                  operation,
+                  y: operation === 'paired_change' ? '' : null,
+                })
               }}
             >
               {Object.entries(tools).map(([id, name]) => (
@@ -298,6 +311,19 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
                   Local Podman · Offline · 1 CPU · 512 MiB · 20 seconds · Image{' '}
                   {ticket.profile.image.slice(0, 12)}…
                 </div>
+                {ticket.profile.environment && (
+                  <details className="figure-review">
+                    <summary>
+                      Includes a histogram · Seaborn {ticket.profile.environment.wheel.version}
+                    </summary>
+                    <p>
+                      This image already includes Seaborn. The same approved numeric rows produce a
+                      300 dpi histogram. The run record includes the PNG.
+                    </p>
+                    <code>Wheel SHA-256 · {ticket.profile.environment.wheel.sha256}</code>
+                    <textarea readOnly aria-label="Histogram Python source" value={figureSource} />
+                  </details>
+                )}
                 <p>
                   Approval sends the complete measurements ({plan.x}
                   {plan.y ? ' and ' + plan.y : ''}) to the local runner. Missing rows and incomplete

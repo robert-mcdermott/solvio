@@ -119,3 +119,26 @@
     justify-content: flex-start;
   }
 }
+
+.figure-review {
+  overflow-wrap: anywhere;
+}
+.figure-review summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.bootstrap-histogram {
+  margin: 16px 0;
+  padding: 12px 0 18px;
+  border-block: 1px solid var(--line);
+}
+.bootstrap-histogram canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.bootstrap-histogram figcaption {
+  font-size: 13px;
+  color: #50646c;
+  text-align: center;
+}

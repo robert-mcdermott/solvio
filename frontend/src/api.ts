@@ -247,9 +247,11 @@ export type Accepted = Pick<Turn, 'id' | 'created' | 'provider' | 'model'> & {
 }
 export type Snapshot = Partial<Turn> & { stage: string; delta?: string; revoked?: boolean }
 
-export function download(name: string, content: string, mime = 'text/plain') {
+export function download(name: string, content: string | Blob, mime = 'text/plain') {
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([content], { type: mime + ';charset=utf-8' }))
+  link.href = URL.createObjectURL(
+    content instanceof Blob ? content : new Blob([content], { type: mime + ';charset=utf-8' }),
+  )
   link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)

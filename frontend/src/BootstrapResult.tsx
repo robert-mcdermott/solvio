@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Download, Trash2 } from 'lucide-react'
+import figureSource from '../../deploy/analysis/histogram.py?raw'
 import template from '../../deploy/analysis/bootstrap.py?raw'
 import { api, download } from './api'
 import { endpoint, verifyRun, type Job, type Run, type Verified } from './bootstrap'
@@ -108,7 +109,10 @@ export function BootstrapResult({
         const job = await api<Run>(path)
         if (job.key !== jobKey || job.table !== table.sha256)
           throw Error('This record belongs to another run or file.')
-        const check = job.state === 'completed' ? await verifyRun(table, job, template) : undefined
+        const check =
+          job.state === 'completed'
+            ? await verifyRun(table, job, template, figureSource)
+            : undefined
         if (!live) return
         setState(job.state)
         setVerified(check)
@@ -261,13 +265,24 @@ export function BootstrapResult({
       </svg>
       <p>
         Blue dots show {s.y === null ? 'observations' : 'paired changes (after − before)'}. Vertical
-        offsets separate points. Green shows the estimate{interval ? ' and interval' : ''}.
+        offsets separate points. Green shows the estimate
+        {interval ? ' and interval' : ''}.
       </p>
       <p>
         Exploratory · 2,000 resamples · Seed {s.seed} · Python {run.profile.python} · Independent
         rows assumed. Small samples can give unreliable intervals.
         {!interval && ' The two percentile endpoints coincided. No interval is shown.'}
       </p>
+      {verified.png && (
+        <Histogram
+          png={verified.png}
+          filename={filename}
+          label={label + ' (' + s.unit + ')'}
+          count={o.included}
+          lo={lo}
+          hi={hi}
+        />
+      )}
       <div className="analysis-actions">
         <button
           className="subtle"
@@ -293,7 +308,15 @@ export function BootstrapResult({
           onClick={() =>
             download(
               filename + '.json',
-              JSON.stringify({ ...run, source }, null, 2),
+              JSON.stringify(
+                {
+                  ...run,
+                  source,
+                  figureSource: verified.png ? figureSource : undefined,
+                },
+                null,
+                2,
+              ),
               'application/json',
             )
           }
@@ -312,5 +335,69 @@ export function BootstrapResult({
         excluded rows.
       </small>
     </section>
+  )
+}
+
+function Histogram({
+  png,
+  filename,
+  label,
+  count,
+  lo,
+  hi,
+}: {
+  png: Blob
+  filename: string
+  label: string
+  count: number
+  lo: number
+  hi: number
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let live = true
+    setFailed(false)
+    async function draw() {
+      const image = await createImageBitmap(png)
+      if (live) canvas.current?.getContext('2d')?.drawImage(image, 0, 0)
+      image.close()
+    }
+    draw().catch(() => {
+      if (live) setFailed(true)
+    })
+    return () => {
+      live = false
+    }
+  }, [png])
+  return (
+    <figure className="bootstrap-histogram">
+      {failed ? (
+        <p>Preview unavailable. Download the PNG to view the distribution.</p>
+      ) : (
+        <canvas
+          ref={canvas}
+          role="img"
+          width="1800"
+          height="900"
+          aria-label={`Histogram of ${label}, ${count} complete values from ${format(lo)} to ${format(hi)}`}
+        />
+      )}
+      <figcaption>
+        {label} · {count} complete values ·{' '}
+        {lo === hi ? 1 : Math.min(30, Math.ceil(Math.sqrt(count)))} {lo === hi ? 'bin' : 'bins'}
+      </figcaption>
+      <div className="analysis-actions">
+        <button className="subtle" onClick={() => download(filename + '-histogram.png', png)}>
+          <Download size={14} /> PNG · 300 dpi
+        </button>
+        <button
+          className="subtle"
+          onClick={() => download(filename + '-histogram.py', figureSource, 'text/x-python')}
+        >
+          <Download size={14} /> Histogram Python
+        </button>
+      </div>
+    </figure>
   )
 }

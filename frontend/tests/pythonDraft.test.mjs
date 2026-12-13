@@ -1,4 +1,4 @@
-import { describe as describeRun, verifyRun } from '../src/bootstrap.ts'
+import { checkFigure, histogramPNG, describe as describeRun, verifyRun } from '../src/bootstrap.ts'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
@@ -165,4 +165,22 @@ test('Review has only hashes and settings, replay checks the exact projection an
     await assert.rejects(verifyRun(table, { ...run, ...patch }, template))
   }
   await assert.rejects(verifyRun(table, run, template + '# changed'))
+})
+
+test('Optional figures require the same plotting program and a bounded PNG', async () => {
+  const source = 'verified histogram'
+  const profile = {
+    environment: {
+      files: { 'histogram.py': await hash(source) },
+      wheel: { name: 'seaborn' },
+    },
+  }
+  await checkFigure(profile, source)
+  await assert.rejects(checkFigure(profile, source + ' changed'))
+  await assert.rejects(checkFigure(profile, ''))
+  await assert.rejects(verifyRun(table, { profile, output: {} }, template, source), /histogram/)
+  await assert.rejects(verifyRun(table, { profile: {}, output: { histogram: 'unexpected' } }, template), /histogram/)
+  for (const value of ['invalid', btoa('not an image'), 'x'.repeat(180001)]) {
+    assert.throws(() => histogramPNG(value))
+  }
 })

@@ -1,10 +1,12 @@
 """Closed input and result formats for approved bootstrap analyses."""
 
+import base64
+import struct
 from pathlib import Path
 from statistics import fmean, median
 from typing import Annotated, Literal
 
-from pydantic import Field, TypeAdapter, model_validator
+from pydantic import Field, TypeAdapter, field_validator, model_validator
 
 from .visit_contract import SOCKET, Column, Contract, Hex, Value, digest
 
@@ -101,3 +103,17 @@ class BootstrapResult(Contract):
             if not min(values) <= low < high <= max(values):
                 raise ValueError("Invalid interval.")
         return self
+
+
+class FigureResult(BootstrapResult):
+    histogram: str = Field(max_length=180000)
+
+    @field_validator("histogram")
+    @classmethod
+    def validate_png(cls, value):
+        png = base64.b64decode(value, validate=True)
+        if not png.startswith(
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", 1800, 900)
+        ) or not png.endswith(b"IEND\xaeB`\x82"):
+            raise ValueError("Expected an 1800 by 900 pixel PNG")
+        return value

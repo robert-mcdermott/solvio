@@ -7,12 +7,18 @@ import json
 import os
 import re
 import uuid
-from pathlib import Path
 
 import uvicorn
 from fastapi import HTTPException
 
-from .bootstrap_contract import BOOTSTRAP_SOCKET, TEMPLATE, BootstrapJob, BootstrapResult
+from .analysis_packages import BUNDLE, SEABORN, specification
+from .bootstrap_contract import (
+    BOOTSTRAP_SOCKET,
+    TEMPLATE,
+    BootstrapJob,
+    BootstrapResult,
+    FigureResult,
+)
 from .scatter_contract import SCATTER_SOCKET, ScatterJob, ScatterResult
 from .visit_contract import SOCKET, Result, Submission, digest
 from .visit_jobs import service
@@ -40,7 +46,6 @@ LIMITS = [
     "--ulimit=nofile=256:256",
     "--shm-size=8m",
 ]
-BUNDLE = Path(__file__).resolve().parents[1] / "deploy" / "analysis"
 
 
 async def bounded(stream, maximum):
@@ -116,6 +121,15 @@ class Runner:
             (BUNDLE / "uv.lock").read_text()
         ):
             raise RuntimeError("Rebuild the runner image for this checkout")
+        if "environment" in meta:
+            spec = meta["environment"]
+            if (
+                self.mode != "bootstrap"
+                or spec != specification(spec["base"], meta["architecture"], meta["python"])
+                or meta.get("histogram") != spec["files"]["histogram.py"]
+                or meta["libraries"].get(SEABORN.name) != SEABORN.version
+            ):
+                raise RuntimeError("Rebuild the figure environment for the bootstrap runner")
         if self.mode == "bootstrap":
             if meta.get("bootstrap") != digest(TEMPLATE.read_text()):
                 raise RuntimeError("Rebuild the bootstrap image for this checkout")
@@ -174,7 +188,8 @@ class BootstrapRunner(Runner):
         }
         async with self.guard:
             output = await self.container(json.dumps(payload, allow_nan=False).encode())
-        return BootstrapResult.model_validate_json(output).verify(s, rows)
+        expected = FigureResult if "environment" in self.profile else BootstrapResult
+        return expected.model_validate_json(output).verify(s, rows)
 
 
 async def main():

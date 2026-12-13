@@ -1,4 +1,4 @@
-"""Bounded external read for one versioned dataset. Never forward a caller's URL or headers."""
+"""Bounded external read for versioned public files. Never forward a caller's URL or headers."""
 
 import asyncio
 import csv
@@ -6,6 +6,7 @@ import hashlib
 import io
 import ipaddress
 import socket
+from typing import Protocol
 from urllib.parse import urlsplit
 
 import httpx
@@ -31,7 +32,15 @@ async def resolve(host):
     return min(ips, key=lambda ip: ip.version)
 
 
-async def download(item: Dataset):
+class PinnedFile(Protocol):
+    @property
+    def url(self) -> str: ...
+
+    @property
+    def size(self) -> int: ...
+
+
+async def download(item: PinnedFile):
     url = urlsplit(item.url)
     if (
         url.scheme != "https"
@@ -52,7 +61,7 @@ async def download(item: Dataset):
                 headers={
                     "Host": url.hostname,
                     "Accept-Encoding": "identity",
-                    "User-Agent": "Solvio-Datasets/1",
+                    "User-Agent": "Solvio-Downloads/1",
                 },
                 extensions={"sni_hostname": url.hostname},
             ) as response:

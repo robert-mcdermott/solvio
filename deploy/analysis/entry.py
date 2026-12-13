@@ -66,6 +66,10 @@ elif sys.argv[1:] == ["bootstrap"]:
     if job["template"] != hashlib.sha256(Path("bootstrap.py").read_bytes()).hexdigest():
         raise RuntimeError("Bootstrap source changed")
     result = analyze(job["rows"], job["operation"], job["seed"])
+    if Path("environment.json").is_file():
+        from histogram import render
+
+        result["histogram"] = render(job["rows"])
 elif sys.argv[1:] == ["probe"]:
     result = {
         "code": source,
@@ -79,6 +83,14 @@ elif sys.argv[1:] == ["probe"]:
             for p in ["numpy", "pandas", "scipy", "matplotlib", "statsmodels", "pyarrow"]
         },
     }
+    if Path("environment.json").is_file():
+        from histogram import render
+
+        if not render([[1], [2]]).startswith("iVBORw0KGgo"):
+            raise RuntimeError("Figure rendering failed")
+        result["environment"] = json.loads(Path("environment.json").read_text())
+        result["libraries"]["seaborn"] = version("seaborn")
+        result["histogram"] = hashlib.sha256(Path("histogram.py").read_bytes()).hexdigest()
 else:
     from visits import analyze
 
