@@ -58,6 +58,28 @@ CATALOG = {
 }
 
 
+# Planning metadata is keyed by the pinned upstream bytes. Adding these hints
+# does not change the registered download or invalidate existing lab grants.
+SCHEMAS = {
+    "penguins": "species,island,bill_length_mm,bill_depth_mm,flipper_length_mm,body_mass_g,sex,year",
+    "iris": CATALOG["iris"].header,
+}
+CSV_HASHES = {
+    "iris": "b9c2c79bfac42185ece47e3c0ac4b646594eccc0cf279546dd336b626ec9e70c",
+}
+
+
+def fields(item):
+    return [
+        {
+            "id": f"c{i}",
+            "label": name,
+            "kind": "label" if name in {"species", "island", "sex"} else "number",
+        }
+        for i, name in enumerate((item.header or SCHEMAS[item.id]).split(","), 1)
+    ]
+
+
 def load_datasets(env):
     mode = env.get("SOLVIO_DATASET_ACCESS", "offline")
     if mode not in ("offline", "restricted", "review"):

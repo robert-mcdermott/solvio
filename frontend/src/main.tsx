@@ -1,5 +1,5 @@
 import { PublicTables } from './DatasetImport'
-import type { Snapshot as PublicSnapshot } from './publicTables'
+import { datasetIntent, type PublicSession } from './publicTables'
 import { isScatterPrompt } from './xyz'
 import type { ReviewChoice } from './followup'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -144,7 +144,7 @@ function App() {
     file: File
     initial: string
     sample: boolean
-    provenance?: PublicSnapshot
+    publicSession?: PublicSession
     restored?: Restored
   }>()
   const [choosingData, setChoosingData] = useState(false)
@@ -183,6 +183,15 @@ function App() {
     !skipScatter &&
     (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length)) &&
     isScatterPrompt(text)
+  const [skipDataset, setSkipDataset] = useState('')
+  const intent =
+    !file &&
+    !project &&
+    !scatter &&
+    skipDataset !== text &&
+    (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length))
+      ? datasetIntent(text, ws.datasets ?? [])
+      : undefined
   const requestMode = scatter
     ? 'chat'
     : selection
@@ -456,6 +465,7 @@ function App() {
 
   function navigate(id: string, projectId = '') {
     setDataset(undefined)
+    setSkipDataset('')
     setChoosingData(false)
     setDragging(false)
     setJump('')
@@ -619,6 +629,7 @@ function App() {
     }
   }
   async function send() {
+    if (intent && !pending && !busy) return startData()
     if (!ws.model) return report('Workspace unavailable. Refresh and try again.')
     if (ws.lab && !ws.models.length)
       return report('No models are enabled for this lab. Contact the owner.')
@@ -721,7 +732,7 @@ function App() {
     source?: File,
     sample = false,
     restored?: Restored,
-    provenance?: PublicSnapshot,
+    publicSession?: PublicSession,
   ) {
     setDragging(false)
     if (dataset || busy || pending || file)
@@ -734,7 +745,7 @@ function App() {
       return report('Choose a CSV or TSV file to analyze. Use the plus button for documents.')
     setChoosingData(false)
     setError('')
-    setDataset({ file: source, initial: text, sample, restored, provenance })
+    setDataset({ file: source, initial: text, sample, restored, publicSession })
     setText('')
   }
   async function useText(question: string) {
@@ -765,10 +776,20 @@ function App() {
       )}
       <Composer
         startData={startData}
+        dismissDataset={intent ? () => setSkipDataset(text) : undefined}
         dismissScatter={scatter ? () => setSkipScatter(true) : undefined}
-        privateMode={scatter ? '3D Python pilot' : selection ? 'No public search' : undefined}
+        privateMode={
+          intent
+            ? 'Public data'
+            : scatter
+              ? '3D Python pilot'
+              : selection
+                ? 'No public search'
+                : undefined
+        }
         setText={(next) => {
           setText(next)
+          setSkipDataset('')
           if (!next.trim()) setSkipScatter(false)
         }}
         {...{ input, text, mode, setMode, file, setFile, busy, send, report }}
@@ -1128,7 +1149,11 @@ function App() {
             {!!ws.datasets?.length && (
               <PublicTables
                 items={ws.datasets}
-                open={(file, snapshot) => startData(file, true, undefined, snapshot)}
+                question={text}
+                intent={intent}
+                model={target}
+                reasoning={reasoning}
+                open={(file, session) => startData(file, true, undefined, session)}
               />
             )}
             <div className="analysis-picker">

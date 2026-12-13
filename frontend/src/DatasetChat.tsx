@@ -1,5 +1,5 @@
 import { Provenance } from './DatasetImport'
-import type { Snapshot } from './publicTables'
+import { publicBundle, type PublicSession } from './publicTables'
 import { BootstrapHistory, BootstrapResult } from './BootstrapResult'
 import type { Run } from './bootstrap'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -15,7 +15,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import { request, versionLabel, type ToolVersion, type ResearchModel } from './api'
+import { download, request, versionLabel, type ToolVersion, type ResearchModel } from './api'
 import { callLabel, type CallUsage } from './usage'
 import { Modal } from './Dialogs'
 import type { ReactNode } from 'react'
@@ -47,7 +47,7 @@ import { pythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
-  provenance?: Snapshot
+  publicSession?: PublicSession
   bootstrapPilot?: boolean
   visitPilot?: boolean
   restored?: Restored
@@ -145,7 +145,7 @@ function recover({ data, artifact }: Restored): Version[] {
 }
 
 function Conversation({
-  provenance,
+  publicSession,
   restored,
   table,
   initial,
@@ -157,10 +157,31 @@ function Conversation({
   reasoning,
 }: Props & { table: Dataset }) {
   const fields = useMemo(() => schema(table), [table])
-  const [question, setQuestion] = useState(initial)
-  const [versions, setVersions] = useState<Version[]>(() => (restored ? recover(restored) : []))
-  const [current, setCurrent] = useState<number | null>(restored ? 1 : null)
-  const [draft, setDraft] = useState<Revision>()
+  const replay = publicSession?.replay
+  const proposal = publicSession?.suggestion
+  const [question, setQuestion] = useState(
+    proposal || replay ? '' : (publicSession?.question ?? initial),
+  )
+  const [versions, setVersions] = useState<Version[]>(() =>
+    restored
+      ? recover(restored)
+      : replay
+        ? [
+            {
+              question: 'Replay saved public analysis',
+              source: 'Recalculated from verified CSV',
+              plan: replay.plan,
+              parent: null,
+              figure: replay.figure ?? defaultFigure(),
+              coverage: coverage(table, replay.plan),
+            },
+          ]
+        : [],
+  )
+  const [current, setCurrent] = useState<number | null>(restored ? 1 : replay ? 0 : null)
+  const [draft, setDraft] = useState<Revision | undefined>(
+    proposal && { ...proposal, parent: null },
+  )
   const [notice, setNotice] = useState('')
   const [bootstrap, setBootstrap] = useState<string>()
   const [script, setScript] = useState<{
@@ -173,7 +194,7 @@ function Conversation({
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const revision = current === null ? undefined : versions[current]
-  const [result, setResult] = useState<Result | undefined>(restored?.data)
+  const [result, setResult] = useState<Result | undefined>(restored?.data ?? replay?.result)
   const missing = draft?.plan.missing ?? revision?.plan.missing ?? 'blank'
   const columns = useMemo(() => profile(table, missing), [table, missing])
   const problem = draft ? checkPlan(table, draft.plan, columns) : ''
@@ -272,6 +293,7 @@ function Conversation({
         key={current}
         table={table}
         analysis={result}
+        verification={current === 0 ? replay?.verification : undefined}
         controls={{
           figure: revision.figure,
           onFigure: (figure) =>
@@ -321,7 +343,7 @@ function Conversation({
               View data
             </button>
           </div>
-          {provenance && <Provenance data={provenance} />}
+          {publicSession && <Provenance data={publicSession.snapshot} replayed={!!replay} />}
           {intro && (
             <>
               <h2>What would you like to explore?</h2>
@@ -510,6 +532,27 @@ function Conversation({
                 </div>
               )}
               <div className="data-analysis inline-analysis">{view}</div>
+              {publicSession && !revision.visits && (
+                <div className="public-tables">
+                  <strong>Reproduce this analysis</strong>
+                  <p>
+                    Save the verified public CSV, settings and results together. Reopen under Data →
+                    Import a public dataset. The question and chat are omitted.
+                  </p>
+                  <button
+                    className="subtle"
+                    onClick={() =>
+                      download(
+                        publicSession.snapshot.source.id + '-analysis.json',
+                        publicBundle(publicSession.snapshot, result, revision.figure),
+                        'application/json',
+                      )
+                    }
+                  >
+                    Public analysis JSON
+                  </button>
+                </div>
+              )}
               {panel === 'python' && 'points' in result && (
                 <VisitReview
                   table={table}

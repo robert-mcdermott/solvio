@@ -84,6 +84,23 @@ class Proposal(Arguments):
     operation: Literal["summary", "counts", "groups", "scatter"]
 
 
+class DatasetSource(Contract):
+    id: str = Field(min_length=1, max_length=40)
+    title: str = Field(min_length=1, max_length=120)
+    version: str = Field(pattern="^[0-9a-f]{64}$")
+    fields: list[Column] = Field(min_length=1, max_length=100)
+
+
+class DatasetInput(Contract):
+    question: str = Field(min_length=1, max_length=2000)
+    sources: list[DatasetSource] = Field(min_length=1, max_length=20)
+
+
+class DatasetProposal(Contract):
+    dataset: str = Field(min_length=1, max_length=40)
+    analysis: Proposal | None
+
+
 class DraftProposal(Arguments):
     figure: Literal["none", "histogram"] = "none"
     operation: Literal["bootstrap_mean", "bootstrap_median", "paired_change"]
@@ -93,12 +110,21 @@ class DraftProposal(Arguments):
 class Planner:
     id: str
     name: str
-    output: type[Arguments]
+    output: type[Contract]
+    inputs: type[Contract] = PlanningInput
+    transfer: str = "Question, column IDs, labels and types"
     version: int = 1
     timeout: int = 30
 
 
 PLANNERS = {
+    "dataset": Planner(
+        "plan_dataset",
+        "Match a public dataset",
+        DatasetProposal,
+        inputs=DatasetInput,
+        transfer="Question, approved dataset IDs, titles and column descriptions",
+    ),
     "browser": Planner("plan_browser", "Propose a browser calculation", Proposal),
     "python": Planner("plan_python", "Propose a Python draft", DraftProposal, version=2),
 }
@@ -143,10 +169,10 @@ def contracts(available, review=frozenset()):
             "timeoutSeconds": planner.timeout,
             "access": "review",
             "destination": "Selected permitted model",
-            "transfer": "Question, column IDs, labels and types",
+            "transfer": planner.transfer,
             "terms": "Configured model terms apply. Solvio templates use Apache-2.0.",
             "requestLimit": 1,
             "failures": ["denied", "invalid_input", "rate_limited", "no_plan"],
-            "inputSchema": PlanningInput.model_json_schema(),
+            "inputSchema": planner.inputs.model_json_schema(),
             "outputSchema": planner.output.model_json_schema(),
         }

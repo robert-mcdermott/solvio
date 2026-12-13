@@ -34,6 +34,7 @@ export function Composer({
   selectedSources,
   privateMode,
   dismissScatter,
+  dismissDataset,
   chooseSources,
   investigation,
   setInvestigation,
@@ -46,6 +47,7 @@ export function Composer({
   setReviewSearch: (value: boolean) => void
   privateMode?: string
   dismissScatter?: () => void
+  dismissDataset?: () => void
   tools: Tool[]
   selectedSources: string[]
   chooseSources: () => void
@@ -139,6 +141,14 @@ export function Composer({
         if (!busy && !parsing && text.trim()) send()
       }}
     >
+      {dismissDataset && (
+        <div className="plot-hint">
+          Review approved tables first · No automatic download{' '}
+          <button type="button" className="link" onClick={dismissDataset}>
+            Use regular chat
+          </button>
+        </div>
+      )}
       {dismissScatter && (
         <div className="plot-hint">
           Draft from this prompt only · Review before running{' '}
@@ -289,7 +299,7 @@ export function Composer({
             key="send"
             className="send"
             type="submit"
-            title="Send message"
+            title={dismissDataset ? 'Review public datasets' : 'Send message'}
             disabled={!text.trim() || parsing}
           >
             <ArrowUp size={22} strokeWidth={2.3} />

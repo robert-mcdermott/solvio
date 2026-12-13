@@ -18,7 +18,7 @@ from django.views.decorators.http import require_POST
 
 from .access import allowed, body, error, limited, scope
 from .audit import record
-from .dataset_catalog import CATALOG
+from .dataset_catalog import CATALOG, CSV_HASHES, fields
 from .dataset_fetch import download, verified_csv
 from .db_scope import bind_workspace
 from .models import DatasetPermit
@@ -39,8 +39,22 @@ def catalog(lab=None):
                 continue
             if rule["mode"] == "review":
                 mode = "review"
-        result.append({**asdict(item), "version": item.version, "mode": mode})
+        result.append(
+            {
+                **asdict(item),
+                "version": item.version,
+                "mode": mode,
+                "fields": fields(item),
+                "csvSha256": CSV_HASHES.get(key, item.sha256),
+            }
+        )
     return result
+
+
+def planning_sources(lab):
+    return [
+        {key: item[key] for key in ("id", "version", "title", "fields")} for item in catalog(lab)
+    ]
 
 
 def configure(lab, actor, data):
@@ -160,10 +174,10 @@ def finish(request, source, revision, content):
             reason="access changed",
         )
         return error("Access changed during import. Refresh the workspace.", 409)
-    if content is None:
+    checksum = hashlib.sha256(content.encode()).hexdigest() if content is not None else None
+    if checksum != source["csvSha256"]:
         record(lab, request.user, "Dataset import failed", dataset=source["id"])
         return error("The source was unavailable or its version changed. No data imported.", 502)
-    checksum = hashlib.sha256(content.encode()).hexdigest()
     record(lab, request.user, "Dataset imported", dataset=source["id"], sha256=checksum)
     return response(
         {"source": source, "csv": content, "sha256": checksum, "retrieved": timezone.now()}

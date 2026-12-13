@@ -66,3 +66,24 @@
   flex-wrap: wrap;
   margin-top: 12px;
 }
+
+.public-tables textarea {
+  padding: 10px;
+  border: 1px solid #c7d8dc;
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+}
+.public-tables details {
+  padding-block: 6px;
+}
+.catalog-suggestion {
+  border-left: 3px solid var(--accent, #087970);
+  background: white;
+  margin-top: 10px;
+  padding: 10px;
+}
+.public-tables input[type='file'] {
+  max-width: 100%;
+}

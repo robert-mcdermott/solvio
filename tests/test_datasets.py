@@ -49,6 +49,9 @@ def test_deployment_is_offline_unless_both_settings_are_valid():
 def importer(monkeypatch, settings):
     settings.DATASET_ACCESS = {"iris": "review"}
     monkeypatch.setitem(CATALOG, "iris", ITEM)
+    monkeypatch.setitem(
+        datasets.CSV_HASHES, "iris", hashlib.sha256(b"one,two\n1,2\n3,4\n").hexdigest()
+    )
     calls = []
 
     async def stub(item):

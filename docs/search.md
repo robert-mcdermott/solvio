@@ -163,7 +163,7 @@ In **Sources**, look for the first-term label when only the first search concept
 
 ### Installation checks
 
-Run these offline commands from the checkout to list the deployment's configured tools and inspect their JSON schemas. Lab permissions can narrow this list. The two planning tools require separate user review and an allowed model route.
+Run these offline commands from the checkout to list the deployment's configured tools and inspect their JSON schemas. Lab permissions can narrow this list. The three planning tools require separate user review and an allowed model route. The [dataset planner](public-datasets.md#ask-for-a-table-in-chat) also needs at least one approved public table.
 
 ```sh
 uv run manage.py inspect_tools

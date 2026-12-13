@@ -391,9 +391,10 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       </p>
       {!!ws.datasets?.length && (
         <p>
-          Public dataset imports request a fixed file from the listed source. The source sees the
-          server’s network address. The file and source record stay in the tab until you download or
-          leave.
+          Suggest dataset and analysis shares your reviewed question and the listed catalog titles,
+          IDs and column descriptions with the model. Importing a public dataset requests a fixed
+          file from the listed source, which sees the server’s network address. Public analysis
+          JSON includes the complete CSV. Replay verifies and analyzes it in this tab.
         </p>
       )}
       <h3>Public search services</h3>

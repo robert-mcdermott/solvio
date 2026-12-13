@@ -218,3 +218,72 @@ def test_figure_proposal_is_only_a_capability(client, monkeypatch):
     assert response.json()["toolVersion"] == 2
     proposal["url"] = "https://example.org"
     assert send(client, target="python").status_code == 502
+
+
+def test_match_catalog_and_recheck_after_planning(client, settings, monkeypatch):
+    settings.DATASET_ACCESS = {"iris": "review", "penguins": "review"}
+    sources = analysis_plans.planning_sources(None)
+    request = {k: v for k, v in DATA.items() if k != "columns"}
+    request.update(target="dataset", question="Compare petal length by species", sources=sources)
+    calls = []
+    analysis = {"operation": "groups", "x": "c3", "y": "c5", "missing": "blank"}
+    proposal = {"dataset": "iris", "analysis": analysis}
+
+    async def fake(system, messages, **kwargs):
+        assert system == analysis_plans.DATASET_PROMPT
+        calls.append(json.loads(messages[0]["content"]))
+        assert calls[-1] == {
+            "question": request["question"],
+            "sources": [{k: v for k, v in s.items() if k != "version"} for s in sources],
+        }
+        yield json.dumps(proposal)
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+
+    def post(**change):
+        return client.post(URL, request | change, content_type=JSON)
+
+    for change in [
+        {"version": "0" * 64},
+        {"title": "changed"},
+        {"fields": sources[0]["fields"][:-1]},
+    ]:
+        assert post(sources=[sources[0] | change, sources[1]]).status_code == 409
+    assert post(sources=[]).status_code == 400
+    assert not calls
+    result = post().json()
+    assert result["toolId"] == "plan_dataset" and result["plan"] == proposal | {
+        "version": next(item["version"] for item in sources if item["id"] == "iris")
+    }
+    assert len(calls) == 1
+    proposal["dataset"] = "other"
+    assert post().status_code == 502
+    proposal["dataset"] = "iris"
+    proposal["analysis"] = None
+    assert post().json()["plan"]["analysis"] is None
+
+    async def revoke(*a, **kw):
+        settings.DATASET_ACCESS = {}
+        yield json.dumps(proposal)
+
+    monkeypatch.setattr(analysis_plans, "generate", revoke)
+    assert post().status_code == 403
+    assert not Turn.objects.exists()
+
+
+def test_dataset_proposal_rejects_invented_actions_and_columns(settings):
+    settings.DATASET_ACCESS = {"iris": "restricted"}
+    sources = analysis_plans.DatasetInput(
+        question="Match", sources=analysis_plans.planning_sources(None)
+    ).sources
+    valid = {"dataset": "iris", "analysis": PLAN}
+    for change in (
+        {"dataset": "other"},
+        {"url": "https://example.org"},
+        {"analysis": PLAN | {"y": "c5"}},
+        {"analysis": PLAN | {"x": "c10"}},
+        {"analysis": PLAN | {"code": "x"}},
+        {"approval": "ticket"},
+    ):
+        with pytest.raises(ValueError):
+            analysis_plans.dataset_proposal(json.dumps(valid | change), sources)
