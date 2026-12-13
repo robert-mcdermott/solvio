@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { checkedPayload } from '../browser-python/contract.mjs'
 import { runBrowser, reviewBrowser } from '../src/browserBootstrap.ts'
-import { readDataset } from '../src/dataset.ts'
+import { pairedRows } from '../src/bootstrap.ts'
+import { sampleTable, readDataset } from '../src/dataset.ts'
 
 const table = await readDataset(
   new File(['label,before,after\nprivate,1,3\nmissing,927,NA\nother,2,6\n'], 'private.csv'),
@@ -154,4 +155,29 @@ test('Deadline terminates a stalled worker and cannot invoke a server fallback',
   )
   assert.equal(worker.terminated, true)
   assert.deepEqual(worker.sent, [])
+})
+
+test('oncology example links complete observations to the correct paired changes in file order', async () => {
+  const data = await readDataset(new File([sampleTable], 'synthetic.csv'))
+  const rows = data.rows.map(([, a, b]) =>
+    a && b && b !== 'NA' ? [Number(a), Number(b)] : [null, null],
+  )
+  const values = rows.flatMap(([a, b], index) =>
+    a === null ? [] : [{ row: index + 1, value: b - a }],
+  )
+  const input = { data: JSON.stringify(rows), values }
+  const pairs = pairedRows(input)
+  assert.deepEqual(
+    pairs.map((p) => p.row),
+    [1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16],
+  )
+  assert.deepEqual(pairs[0], { row: 1, before: 62, after: 46, change: -16 })
+  assert.equal(pairs.filter((p) => p.change < 0).length, 9)
+  assert.equal(pairs.filter((p) => p.change > 0).length, 3)
+  assert.equal(
+    pairs.reduce((total, p) => total + p.change, 0),
+    -103,
+  )
+  assert.throws(() => pairedRows({ ...input, values: [{ row: 5, value: 0 }] }))
+  assert.throws(() => pairedRows({ ...input, values: [{ row: 1, value: 16 }] }))
 })

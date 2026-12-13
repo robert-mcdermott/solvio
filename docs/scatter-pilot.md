@@ -4,7 +4,7 @@ This v0.6 development pilot lets the model write a small NumPy program. You can 
 
 ## Try it
 
-1. In a personal workspace, open a new **Fast chat** and ask “Generate 500 random XYZ coordinates and plot them in a 3D scatter plot.” Alternatively, choose **Data → Try a 3D scatter plot** in an empty composer. No file is needed.
+1. In a personal workspace, open a new **Fast chat** and ask “Simulate 1,000 fluorescent bead positions in a 3D scatter plot for an imaging calibration demo. Use seed 42, independent standard normal X and Y, and Z = 0.65 X plus Gaussian noise with SD 0.7. Use arbitrary units.” Alternatively, choose **Data → Try a 3D scatter plot** in an empty composer. This synthetic imaging example illustrates a tilted reference plane with noise. It does not calibrate an instrument.
 2. Look for **3D Python pilot** before sending. **Skip pilot** keeps the ordinary conversation mode. Solvio also recognizes these requests in default Research mode without explicit sources or plan review. For a new plot, the pilot sends the current question to the selected model without chat history, project context, files or public searches.
 3. Check the proposed count, seed and distributions. Choose **Review code** to validate the exact program and see the execution environment. This step does not start a container job. Choose **Approve & run** to submit it. Editing the program clears the review. A review expires after ten minutes.
 4. Drag the plot or use the arrow keys to rotate. Hover over a point to read its row and coordinates. Change **Color by** or reset the view without recomputing. Each axis spans its own observed range, so apparent distances do not preserve the original units.
@@ -15,7 +15,7 @@ The [program format](../deploy/analysis/scatter.py) accepts seven statements wit
 
 ## Revise a plot in chat
 
-In the same chat, try “Make the points Gaussian distributed” or “Change the seed to 71.” Check the **3D Python pilot** hint before sending. Solvio uses the selected run in **Plot history** on the latest plot card, including any changes made before running it. If there are no runs, it uses the original draft. Finish or discard unsaved edits first.
+In the same chat, try “Reduce the Z noise standard deviation to 0.2 and keep the same tilt” or “Change the seed to 71.” Check the **3D Python pilot** hint before sending. Solvio uses the selected run in **Plot history** on the latest plot card, including any changes made before running it. If there are no runs, it uses the original draft. Finish or discard unsaved edits first.
 
 Revisions send the selected NumPy program and the requested change to the same model. The program becomes part of the new chat turn. Generated coordinates stay out of the model request. Check the new draft, especially the point count, distributions and seed, then choose **Review code → Approve & run**. The new card keeps its own history.
 

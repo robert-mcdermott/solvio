@@ -1,3 +1,4 @@
+import { PairedFigure, pairedFormat } from './PairedFigure'
 import { ReplayComparison } from './ReplayBootstrap'
 import { exportBootstrap } from './bootstrapReplay'
 import { RunRecovery } from './RunRecovery'
@@ -199,6 +200,7 @@ export function BootstrapFigure({
   const { selection: s, output: o } = run
   const label = s.y === null ? table.columns[s.x] : table.columns[s.y] + ' − ' + table.columns[s.x]
   const interval = o.interval95
+  const estimateLabel = s.y === null ? format : pairedFormat(interval)
   const nums = values.map((p) => p.value)
   const lo = Math.min(...nums),
     hi = Math.max(...nums)
@@ -240,12 +242,12 @@ export function BootstrapFigure({
         <div>
           <small>{tools[s.operation]}</small>
           <b>
-            {format(o.estimate)} {s.unit}
+            {estimateLabel(o.estimate)} {s.unit}
           </b>
         </div>
         <div>
           <small>95% percentile interval</small>
-          <b>{interval ? interval.map(format).join(' to ') : 'Collapsed'}</b>
+          <b>{interval ? interval.map(estimateLabel).join(' to ') : 'Collapsed'}</b>
         </div>
         <div>
           <small>Complete / excluded</small>
@@ -254,82 +256,96 @@ export function BootstrapFigure({
           </b>
         </div>
       </div>
-      <svg
-        ref={svg}
-        viewBox="0 0 640 188"
-        role="img"
-        aria-label={caption + ' with observed values and percentile interval'}
-        fontFamily="Arial, sans-serif"
-        fontSize="13"
-        fill="#30545d"
-      >
-        <title>
-          {caption} · {s.unit}
-        </title>
-        <rect width="640" height="188" fill="white" />
-        <text x="20" y="23">
-          {caption.length > 40 ? caption.slice(0, 39) + '…' : caption} · n = {o.included} ·{' '}
-          {s.unit.length > 16 ? s.unit.slice(0, 15) + '…' : s.unit}
-        </text>
-        {values.map(({ row, value }) => (
-          <circle
-            key={row}
-            cx={x(value)}
-            cy={63 + ((row * 19) % 37) - 18}
-            r={values.length > 250 ? 2.5 : 4.5}
-            opacity={values.length > 250 ? 0.36 : 0.72}
-            fill="#388caa"
+      {s.y !== null && values.length <= 60 ? (
+        <PairedFigure
+          key={run.key}
+          verified={verified}
+          before={table.columns[s.x]}
+          after={table.columns[s.y]}
+          svg={svg}
+        />
+      ) : (
+        <>
+          <svg
+            ref={svg}
+            viewBox="0 0 640 188"
+            role="img"
+            aria-label={caption + ' with observed values and percentile interval'}
+            fontFamily="Arial, sans-serif"
+            fontSize="13"
+            fill="#30545d"
           >
             <title>
-              Data row {row} · {value}
+              {caption} · {s.unit}
             </title>
-          </circle>
-        ))}
-        {s.y !== null && lo < 0 && hi > 0 && (
-          <line x1={x(0)} x2={x(0)} y1="37" y2="134" stroke="#747681" strokeDasharray="3 3" />
-        )}
-        {interval && (
-          <path
-            d={`M ${x(interval[0])} 99 v 20 m 0 -10 H ${x(interval[1])} m 0 -10 v 20`}
-            stroke="#087970"
-            fill="none"
-            style={{ strokeWidth: 3 }}
-          />
-        )}
-        <circle cx={x(o.estimate)} cy="109" r="7" fill="#095953" stroke="white" />
-        <path d="M46 138H594" stroke="#bed2d5" />
-        {hi === lo ? (
-          <text x="320" y="157" textAnchor="middle">
-            {format(lo)}
-          </text>
-        ) : (
-          <>
-            {ticks.map((f) => (
-              <g key={f}>
-                <path d={`M${46 + 548 * f} 138v4`} stroke="#80a3aa" />
-                <text x={46 + 548 * f} y="157" textAnchor="middle">
-                  {format(lo + (hi - lo) * f)}
-                </text>
-              </g>
+            <rect width="640" height="188" fill="white" />
+            <text x="20" y="23">
+              {caption.length > 40 ? caption.slice(0, 39) + '…' : caption} · n = {o.included} ·{' '}
+              {s.unit.length > 16 ? s.unit.slice(0, 15) + '…' : s.unit}
+            </text>
+            {values.map(({ row, value }) => (
+              <circle
+                key={row}
+                cx={x(value)}
+                cy={63 + ((row * 19) % 37) - 18}
+                r={values.length > 250 ? 2.5 : 4.5}
+                opacity={values.length > 250 ? 0.36 : 0.72}
+                fill="#388caa"
+              >
+                <title>
+                  Data row {row} · {value}
+                </title>
+              </circle>
             ))}
-            <text x="46" y="157">
-              {format(lo)}
+            {s.y !== null && lo < 0 && hi > 0 && (
+              <line x1={x(0)} x2={x(0)} y1="37" y2="134" stroke="#747681" strokeDasharray="3 3" />
+            )}
+            {interval && (
+              <path
+                d={`M ${x(interval[0])} 99 v 20 m 0 -10 H ${x(interval[1])} m 0 -10 v 20`}
+                stroke="#087970"
+                fill="none"
+                style={{ strokeWidth: 3 }}
+              />
+            )}
+            <circle cx={x(o.estimate)} cy="109" r="7" fill="#095953" stroke="white" />
+            <path d="M46 138H594" stroke="#bed2d5" />
+            {hi === lo ? (
+              <text x="320" y="157" textAnchor="middle">
+                {format(lo)}
+              </text>
+            ) : (
+              <>
+                {ticks.map((f) => (
+                  <g key={f}>
+                    <path d={`M${46 + 548 * f} 138v4`} stroke="#80a3aa" />
+                    <text x={46 + 548 * f} y="157" textAnchor="middle">
+                      {format(lo + (hi - lo) * f)}
+                    </text>
+                  </g>
+                ))}
+                <text x="46" y="157">
+                  {format(lo)}
+                </text>
+                <text x="594" y="157" textAnchor="end">
+                  {format(hi)}
+                </text>
+              </>
+            )}
+            <text x="320" y="179" textAnchor="middle">
+              Estimate {format(o.estimate)} ·{' '}
+              {interval
+                ? '95% interval ' + interval.map(format).join(' to ')
+                : 'Collapsed interval'}
             </text>
-            <text x="594" y="157" textAnchor="end">
-              {format(hi)}
-            </text>
-          </>
-        )}
-        <text x="320" y="179" textAnchor="middle">
-          Estimate {format(o.estimate)} ·{' '}
-          {interval ? '95% interval ' + interval.map(format).join(' to ') : 'Collapsed interval'}
-        </text>
-      </svg>
-      <p>
-        Blue dots show {s.y === null ? 'observations' : 'paired changes (after − before)'}. Vertical
-        offsets separate points. Green shows the estimate
-        {interval ? ' and interval' : ''}.
-      </p>
+          </svg>
+          <p>
+            Blue dots show {s.y === null ? 'observations' : 'paired changes (after − before)'}.
+            Vertical offsets separate points. Green shows the estimate
+            {interval ? ' and interval' : ''}.
+          </p>
+        </>
+      )}
       <p>
         {run.retryOf && 'Retry · '}Exploratory · 2,000 resamples · Seed {s.seed} · Python{' '}
         {run.profile.python} · Independent rows assumed. Small samples can give unreliable
@@ -352,7 +368,9 @@ export function BootstrapFigure({
           onClick={() =>
             download(
               filename + '.svg',
-              new XMLSerializer().serializeToString(svg.current!),
+              new XMLSerializer()
+                .serializeToString(svg.current!)
+                .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/gu, ''),
               'image/svg+xml',
             )
           }

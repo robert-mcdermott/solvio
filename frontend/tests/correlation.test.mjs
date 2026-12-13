@@ -29,8 +29,8 @@ test('both coefficients use the same complete pairs and agree with independent r
     [...points.map((p) => p.row), ...Object.values(excluded).flat()].sort((a, b) => a - b),
     Array.from({ length: 16 }, (_, i) => i + 1),
   )
-  close(report.pearson, 0.5000309790334903)
-  close(report.spearman, 0.3972417571861556)
+  close(report.pearson, 0.8076567839349246)
+  close(report.spearman, 0.8225592375816906)
   const swapped = correlate(table, 2, 1, 'common', '', '')
   close(swapped.report.pearson, report.pearson)
   assert.equal(swapped.report.missingXOnly, 2)
@@ -89,7 +89,7 @@ test('correlation exports omit observations and replay restores settings and cat
   const figure = { width: 85, palette: 'mono' }
   const json = analysisJson(sample, figure)
   const csv = correlationCsv(sample.report)
-  assert.doesNotMatch(json + csv, /sample\.csv|"points"\s*:|"excluded"\s*:|Visit,|Group/)
+  assert.doesNotMatch(json + csv, /sample\.csv|"points"\s*:|"excluded"\s*:|ID,|Site/)
   const rows = parseTable(csv, ',')
   assert.equal(rows.rows.length, 1)
   close(Number(rows.rows[0][rows.columns.indexOf('pearson_r')]), sample.report.pearson)

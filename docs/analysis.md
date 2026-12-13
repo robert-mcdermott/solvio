@@ -4,22 +4,22 @@ Open **Analyze data** in the sidebar. Use public, non-sensitive tables only. Thi
 
 ## Try a reproducible example
 
-1. Choose **Try sample data**. Download the synthetic visits if you want to check the results independently.
-2. Select **Survey score**. With **Blanks only**, the text `NA` is an observed category. Change **Missing values** to **Blanks, NA, N/A and NULL** to treat those markers as missing, ignoring case.
-3. Confirm **Numeric measurement** and select **Run summary**. Of 16 visits, 14 have an observed score. The median is 80.5 and the middle 50% of observations span quartiles 75.25 to 86.5.
+1. Choose **Try sample data**. Download the synthetic oncology cohort if you want to check the results independently.
+2. Select **Week 8 fatigue**. With **Blanks only**, the text `NA` is an observed category. Change **Missing values** to **Blanks, NA, N/A and NULL** to treat those markers as missing, ignoring case.
+3. Confirm **Numeric measurement** and select **Run summary**. Of 16 participants, 14 have a week 8 score. The median is 43 points and the middle 50% of observations span quartiles 38 to 54.25.
 4. Select the hatched **Missing** bar to see data rows 5 and 14. Row numbers start at 1 after the header and refer to records, even if a quoted cell spans multiple lines.
-5. Select **Edit analysis** and choose **Group** for category counts. Select a bar to inspect the corresponding values.
+5. Select **Edit analysis** and choose **Site** for category counts. Select a bar to inspect the corresponding values.
 
 ## Compare groups
 
-In the synthetic sample, select **Survey score**, count blanks and common missing markers as missing, then set **Group by** to **Group** and choose **Compare groups**. The results should match this table.
+In the synthetic sample, select **Week 8 fatigue**, count blanks and common missing markers as missing, then set **Group by** to **Site** and choose **Compare groups**. The results should match this table.
 
-| Group | Observed | Missing | Median | Q1 | Q3 |
+| Site | Observed | Missing | Median | Q1 | Q3 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| A | 8 | 0 | 80.5 | 74 | 87 |
-| B | 6 | 2 | 81 | 76 | 84.5 |
+| North | 8 | 0 | 47.5 | 42.75 | 58 |
+| South | 6 | 2 | 34.5 | 29.5 | 41 |
 
-Select **B** in the summary table to see all eight rows, including the two without scores. Review missingness before comparing the groups. Even a similar median can describe groups with different ranges or different amounts of missing data.
+Select **South** in the summary table to see all eight rows, including the two without scores. Review missingness before comparing the groups. Both missing scores occur at South. A difference between these medians cannot establish a site effect.
 
 - Choose a grouping column with 2 to 12 distinct, nonmissing labels. Labels are case-sensitive and appear in input order. The same missing-value rule applies to both columns. Rows with missing labels appear in an additional group at the end.
 - Each group's statistics use its observed measurements. A group without measurements keeps its count and has no plotted values. One observation or a constant range appears as a line. Every row counts once, including repeated visits.
@@ -28,7 +28,7 @@ Select **B** in the summary table to see all eight rows, including the two witho
 
 ## Scatter plots and correlation
 
-Open **Analyze data** and **Try sample data**. Choose **Scatter & correlation**, select **Follow-up (months)** for X and **Survey score** for Y, and include NA in the missing-value rule. Select **Plot pairs**. Of 16 visits, 13 have both values. Row 4 lacks X and rows 5 and 14 lack Y. The sample gives Pearson r ≈ 0.500031 and Spearman ρ ≈ 0.397242.
+Open **Analyze data** and **Try sample data**. Choose **Scatter & correlation**, select **Baseline fatigue** for X and **Week 8 fatigue** for Y, and include NA in the missing-value rule. Select **Plot pairs**. Of 16 participants, 13 have both values. Row 4 lacks X and rows 5 and 14 lack Y. The sample gives Pearson r ≈ 0.807657 and Spearman ρ ≈ 0.822559.
 
 - Select a point to inspect its data row, including all rows at the same coordinates. Drag a rectangle over the plot to select multiple points. With the plot focused, use the left and right arrows to step through complete pairs in file order, then press Enter. The **Complete pairs** and missing-value buttons expose the same records in paged tables.
 - Each row contributes at most one pair. Both axes use the same missing-value rule. Solvio reports rows missing X only, Y only or both separately. Invalid numeric text blocks analysis even if the other field is missing. Check that measurements from the same observation are aligned and that identifiers have not been mistaken for measurements.
@@ -65,7 +65,7 @@ Exports omit the filename and row lists. Column names, unit labels, category val
 
 1. Download **Analysis JSON** from a numeric summary, category count, grouped comparison or scatter plot. Keep the CSV or TSV you started with. A summary CSV or figure cannot replace the input table.
 2. Open **Analyze data** again, select **Replay analysis** and choose the JSON export. Solvio accepts UTF-8 JSON up to 2 MiB from `solvio-descriptive-1`, `solvio-grouped-1` and `solvio-correlation-1`.
-3. Select **Choose file** and open the original table. For a report made with the built-in example, choose **Try sample data**. Solvio checks the SHA-256 fingerprint, delimiter, table dimensions and column names at their saved positions. Renaming a file with the same extension is fine. Changing line endings, reordering rows or resaving in a spreadsheet can change the fingerprint.
+3. Select **Choose file** and open the original table. For the current oncology example, choose **Try sample data**. For older reports created with the visit example, use the [original synthetic visits CSV](examples/synthetic-visits.csv). Solvio checks the SHA-256 fingerprint, delimiter, table dimensions and column names at their saved positions. Renaming a file with the same extension is fine. Changing line endings, reordering rows or resaving in a spreadsheet can change the fingerprint.
 4. Review the column, groups, units and missing-value rule. Select **Recalculate** to compare the new results with the saved report. **Edit settings** starts a separate analysis using the restored choices.
 5. For grouped results or scatter plots, select **Figure SVG** to regenerate the figure. New figure-enabled JSON exports preserve the print width and palette at the time of download. Older exports use the current screen's default width and teal. These presentation settings are separate from the numerical comparison.
 

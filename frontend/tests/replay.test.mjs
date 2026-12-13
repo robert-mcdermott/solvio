@@ -116,5 +116,5 @@ test('compare only freshly calculated reports, ignoring key order but detecting 
   const altered = structuredClone(groups.report)
   altered.groups[0].statistics.q3 = 0
   assert.equal(checkReport(groups, await parse(altered)).field, 'groups[0].statistics.q3')
-  assert.equal(groups.report.groups[0].statistics.q3, 87)
+  assert.equal(groups.report.groups[0].statistics.q3, 58)
 })

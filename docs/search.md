@@ -70,7 +70,7 @@ API clients send `"mode": "investigation"` with `"adaptive": true`. Do not combi
 
 ### Revise a follow-up
 
-Use **Edit terms** when the follow-up points at the right database but misses a concept. For example, change “response rate” to “six-month response” to focus a survey search on a specific visit.
+Use **Edit terms** when the follow-up points at the right database but misses a concept. For example, change “fatigue” to “patient-reported fatigue” to focus on how a study collected outcomes.
 
 1. Enter two different public concepts, up to 55 characters each. Omit URLs and search operators. The source, motivating paper and completed search stay fixed. **Discard edits** leaves the saved proposal alone.
 2. Choose **Preview revision** to save the terms in this chat. Compare the model proposal with your revision and inspect the exact query and destination. This step makes no search or model call. Each preview replaces the previous revision and invalidates older approvals across tabs. The original deadline stays in effect.
@@ -81,7 +81,7 @@ The chat and Markdown export keep the original concepts and the latest saved ter
 API clients post the following shape to `/api/runs/<id>/decision` while the adaptive follow-up is awaiting review.
 
 ```json
-{"decision":"revise","reviewId":"<current review ID>","terms":["survey","six-month response"]}
+{"decision":"revise","reviewId":"<current review ID>","terms":["oncology","patient-reported fatigue"]}
 ```
 
 Reload the conversation on success. Review `plan.queries[1]` and use the new `plan.reviewId` for a separate approval. The model's initial terms remain in `plan.modelTerms`. A stale decision returns HTTP 409. Reload and review the current proposal before taking another action.
@@ -157,7 +157,7 @@ The API exposes `destination`, `identifiers`, `limit` and `requestLimit` on cata
 
 ## Tool registry
 
-Solvio ships with 12 read-only search tools and two tools that propose a browser calculation or a Python draft. The [registry](../solvio/tool_registry.py) describes their inputs, outputs, transfer rules and limits. These tools use fixed application code. A model cannot add a destination, change a permission or execute a draft. The optional fixed-script visit runner has its own approval flow outside this registry.
+Solvio ships with 12 read-only search tools and four planning tools for built-in table analyses, Python drafts, line fits and public datasets. The [registry](../solvio/tool_registry.py) describes their inputs, outputs, transfer rules and limits. These tools use fixed application code. A model cannot add a destination, change a permission or execute a draft. The optional fixed-script visit runner has its own approval flow outside this registry.
 
 In **Sources**, look for the first-term label when only the first search concept is used. Review screens show the destination, record and request limits, timeout, tool ID and version. Search history and Markdown exports retain the version that ran. Older turns may lack this information. A version change invalidates an outstanding approval. The tool version refers to Solvio's adapter. External records can still change over time.
 

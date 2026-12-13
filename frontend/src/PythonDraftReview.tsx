@@ -39,6 +39,7 @@ declare const __BROWSER_PYTHON__: Runtime
 const runtime = __BROWSER_PYTHON__
 
 type Props = {
+  pairedExample?: boolean
   table: Dataset
   fields: Field[]
   suggestion?: Suggestion
@@ -50,6 +51,7 @@ type Props = {
 }
 
 export function PythonDraft({
+  pairedExample,
   table,
   fields,
   suggestion,
@@ -70,14 +72,16 @@ export function PythonDraft({
           operation: saved.operation,
           missing: saved.missing,
         }
-      : (suggestion?.plan ?? {
-          operation: 'bootstrap_mean',
-          x: '',
-          y: null,
-          missing: 'blank',
-        }),
+      : pairedExample
+        ? { operation: 'paired_change', x: 'c2', y: 'c3', missing: 'common' }
+        : (suggestion?.plan ?? {
+            operation: 'bootstrap_mean',
+            x: '',
+            y: null,
+            missing: 'blank',
+          }),
   )
-  const [unit, setUnit] = useState(saved?.unit ?? '')
+  const [unit, setUnit] = useState(saved?.unit ?? (pairedExample ? 'points' : ''))
   const [edits, setEdits] = useState<string>()
   const [review, setReview] = useState('')
   const [error, setError] = useState('')

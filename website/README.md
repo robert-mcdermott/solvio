@@ -24,13 +24,14 @@ Each named scene uses one desktop capture at 1340 × 990. The [gallery](http://1
 
 ```sh
 uv run --locked --group website website/capture.py evidence
-uv run --locked --group website website/capture.py xyz groups bootstrap
+uv run --locked --group website website/capture.py paired fit groups
+uv run --locked --group website website/capture.py --readme
 uv run --locked --group website website/build.py
 ```
 
-Omit scene names to refresh all captures. The cache at `output/website-captures/` records the source fingerprint, destination page and image digest for each scene. A normal build regenerates stale or missing scenes. The check command reports them without changing the cache.
+Use `--readme` alone to render the paired fatigue analysis and copy the desktop capture to `docs/images/solvio.png`. Omit scene names and flags to refresh all website captures. The cache at `output/website-captures/` records the source fingerprint, destination page and image digest for each scene. A normal build regenerates stale or missing scenes. The check command reports them without changing the cache.
 
-The capture script copies application sources into a temporary directory, builds the UI using the installed frontend dependencies, migrates an empty SQLite database and creates a demonstration user. The chat answer and records are fixed teaching examples. The browser computes the survey plots and bootstrap interval. The 3D plot uses a fixed demo response with seeded NumPy coordinates rendered by Solvio. It does not run a container. Model choices illustrate a sample configuration. No developer database, sign-in session, model credentials or live research queries are used. The demo server listens on an ephemeral loopback port. Browser requests are limited to that origin.
+The capture script copies application sources into a temporary directory, builds the UI using the installed frontend dependencies, migrates an empty SQLite database and creates a demonstration user. The chat answer and records are fixed teaching examples. The browser computes the oncology plots and both bootstrap intervals. The capture script does not run a container. Model choices illustrate a sample configuration. No developer database, sign-in session, model credentials or live research queries are used. The demo server listens on an ephemeral loopback port. Browser requests are limited to that origin.
 
 ## Publish to gh-pages
 

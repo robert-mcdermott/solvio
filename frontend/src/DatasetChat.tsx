@@ -54,6 +54,7 @@ import { tools, pythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
+  sample?: boolean
   saveOptions?: SaveOptions
   reopened?: Reopened
   publicSession?: PublicSession
@@ -162,6 +163,7 @@ function recover({ data, artifact }: Restored): Version[] {
 }
 
 function Conversation({
+  sample,
   file,
   saveOptions,
   reopened,
@@ -176,6 +178,12 @@ function Conversation({
   model,
   reasoning,
 }: Props & { table: Dataset }) {
+  const example =
+    sample &&
+    !reopened &&
+    !publicSession &&
+    !restored &&
+    file.name === 'synthetic-oncology-fatigue.csv'
   const fields = useMemo(() => schema(table), [table])
   const [saving, setSaving] = useState(false)
   const replay = reopened?.replay ?? publicSession?.replay
@@ -216,6 +224,7 @@ function Conversation({
   }
   const [script, setScript] = useState<{
     version: number
+    pairedExample?: boolean
     suggestion?: Suggestion
     previous?: ReviewedRun
   }>({ version: 0 })
@@ -432,10 +441,29 @@ function Conversation({
           {intro && (
             <>
               <h2>What would you like to explore?</h2>
-              <p>
-                Ask for a summary, group comparison, scatter plot or line fit. You’ll review the
-                columns and missing values before anything runs.
-              </p>
+              {example ? (
+                <>
+                  <p>
+                    How did fatigue change over eight weeks in this synthetic oncology cohort? Each
+                    row represents one participant. Higher scores indicate more fatigue on a
+                    fictional 0–100 scale.
+                  </p>
+                  <button
+                    className="subtle"
+                    onClick={() => {
+                      setScript({ version: script.version + 1, pairedExample: true })
+                      setPanel('script')
+                    }}
+                  >
+                    Review paired change
+                  </button>{' '}
+                </>
+              ) : (
+                <p>
+                  Ask for a summary, group comparison, scatter plot or line fit. You’ll review the
+                  columns and missing values before anything runs.
+                </p>
+              )}
               <button className="link" onClick={() => setPanel('replay')}>
                 Replay a bootstrap run
               </button>
@@ -804,6 +832,7 @@ function Conversation({
         fields={fields}
         completed={addBrowserRun}
         launch={bootstrapPilot ? showBootstrap : undefined}
+        pairedExample={script.pairedExample}
         previous={script.previous}
         suggestion={script.suggestion}
         open={panel === 'script'}

@@ -137,13 +137,16 @@ test('categories preserve case, zero padding and literal text and remain bounded
 test('deterministic exports omit row lists, unselected columns and file names', async () => {
   const data = await readDataset(new File([sampleTable], 'private.csv'))
   const analysis = analyze(data, 2, 'numeric', 'common', 'points')
-  assert.equal(analysis.report.statistics.median, 80.5)
-  assert.equal(analysis.report.statistics.q1, 75.25)
-  assert.equal(analysis.report.statistics.q3, 86.5)
-  assert.equal(analysis.report.statistics.sampleSD, 8.473617751716077)
+  assert.equal(analysis.report.statistics.median, 43)
+  assert.equal(analysis.report.statistics.q1, 38)
+  assert.equal(analysis.report.statistics.q3, 54.25)
+  assert.equal(analysis.report.statistics.sampleSD, 14.732038794171261)
   assert.deepEqual(analysis.report, analyze(data, 2, 'numeric', 'common', 'points').report)
   const csv = summaryCsv(analysis)
-  assert.doesNotMatch(csv + JSON.stringify(analysis.report), /private\.csv|Follow-up|"rows":\[/)
+  assert.doesNotMatch(
+    csv + JSON.stringify(analysis.report),
+    /private\.csv|Baseline fatigue|"rows":\[/,
+  )
   const parsed = table(csv)
   assert.equal(parsed.rows.length, 6)
   assert.equal(

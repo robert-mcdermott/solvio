@@ -179,3 +179,27 @@
   align-items: center;
   justify-content: space-between;
 }
+
+.paired-figure {
+  overflow-x: auto;
+  margin: 12px 0;
+}
+.paired-figure svg {
+  display: block;
+  width: 100%;
+  min-width: 550px;
+  height: auto;
+}
+.paired-figure [data-pair] {
+  cursor: crosshair;
+}
+.paired-figure .muted {
+  opacity: 0.23;
+}
+.paired-figure .selected line:first-of-type {
+  stroke-width: 3px;
+  stroke-opacity: 1;
+}
+.paired-figure:focus-visible {
+  outline: 2px solid var(--teal);
+}

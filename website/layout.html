@@ -31,20 +31,20 @@
 <div class="intro">
 <div class="eyebrow"><i></i> Open-source biomedical research</div>
 <h1>From question<br>to <em>evidence.</em></h1>
-<p>Search the literature, check each citation and explore your data in a research workspace you host yourself.</p>
+<p>Compare published studies with trial records, trace claims to source passages and analyze research tables in a workspace you host.</p>
 <div class="actions"><a class="primary" href="system.html">Install Solvio <span>→</span></a><a href="research.html">Try the tutorial <span>↗</span></a></div>
 </div>
 </div>
 </section>
 <section class="wrap highlights">
-<div class="section-head"><h2>Explore the plots</h2><a href="gallery.html">View all {{features|length}} screenshots →</a></div>
-{% with names=['xyz','groups','bootstrap'] %}{% include "tiles.html" %}{% endwith %}
+<div class="section-head"><h2>Explore the cohort</h2><a href="gallery.html">View all {{features|length}} screenshots →</a></div>
+{% with names=['paired','fit','groups'] %}{% include "tiles.html" %}{% endwith %}
 </section>
 {% set tour=['evidence','review','figure'] %}
 <section class="walk wrap" id="example">
 <div class="eyebrow">Inside Solvio</div>
-<h2>How do survey scores change over time?</h2>
-<p class="lead">Work through a synthetic example, from the first reference to the last data point.</p>
+<h2>How do baseline and week 8 fatigue scores compare?</h2>
+<p class="lead">Check the protocol, pair each participant’s scores and account for missing assessments in a synthetic oncology cohort.</p>
 <div class="tour">
 <div class="steps">
 {% for name in tour %}
@@ -86,7 +86,7 @@
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
 {% for id,text in toc %}<a href="#{{id}}">{{text}}</a>{% endfor %}
-{% if page=="research" %}<a class="sample" download href="assets/synthetic-visits.csv">Download sample CSV ↓</a>{% endif %}
+{% if page=="research" %}<a class="sample" download href="assets/synthetic-oncology-fatigue.csv">Download sample CSV ↓</a>{% endif %}
 </nav></aside>
 </div>
 {% endif %}

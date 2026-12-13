@@ -102,21 +102,21 @@ export async function readDataset(file: File): Promise<Dataset> {
   return { name: file.name, sha256, delimiter, ...table }
 }
 
-export const sampleTable = `Visit,Follow-up (months),Survey score,Group
-1,1,62,A
-2,2,71,B
-3,3,68,A
-4,,75,B
-5,6,NA,B
-6,6,79,A
-7,7,87,A
-8,8,83,B
-9,9,92,A
-10,10,88,B
-11,11,87,A
-12,12,85,B
-13,12,76,A
-14,15,,B
-15,18,82,A
-16,20,79,B
+export const sampleTable = `ID,Baseline fatigue,Week 8 fatigue,Site
+1,62,46,North
+2,35,42,South
+3,78,57,North
+4,,31,South
+5,49,NA,South
+6,54,38,North
+7,41,44,North
+8,24,18,South
+9,68,61,North
+10,52,29,South
+11,86,76,North
+12,38,38,South
+13,73,49,North
+14,82,,South
+15,27,39,North
+16,58,56,South
 `

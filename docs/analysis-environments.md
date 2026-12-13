@@ -4,11 +4,11 @@ The [bootstrap pilot](bootstrap-pilot.md) can add a Seaborn histogram to Data Ch
 
 ## Ask for a histogram
 
-Choose **Data → Try sample data** and ask “Estimate a bootstrap 95% interval for the mean Survey score. Treat NA as missing. Include a histogram of the observed scores.” Choose **Ask model to plan → Python draft**, check what will be shared and select **Send for planning**. Alternatively, use **Bootstrap** to choose the method and environment yourself.
+Choose **Data → Try sample data** and ask “Estimate a bootstrap 95% interval for the mean Week 8 fatigue. Treat NA as missing. Include a histogram of the observed scores.” Choose **Ask model to plan → Python draft**, check what will be shared and select **Send for planning**. Alternatively, use **Bootstrap** to choose the method and environment yourself.
 
 The planner can request a histogram of complete measurements or paired changes. Solvio matches that choice to a local image. The model sees no image inventory and cannot supply installation commands, versions or download locations. A histogram of the 2,000 resampled estimates is outside this pilot.
 
-For **Server container**, under **Offline environment**, choose **Standard** for the estimate, interval and observation plot or **With histogram** to add the distribution plot. Enter `points` for the unit. With seed 42 both choices give a mean of 79.571 and a 95% interval of 75.286 to 83.573 for the 14 complete sample scores. Changing environments clears any pending run approval. A queued job stops if its exact profile disappears.
+For **Server container**, under **Offline environment**, choose **Standard** for the estimate, interval and observation plot or **With histogram** to add the distribution plot. Enter `points` for the unit. With seed 42 both choices give a mean of 44.571 and a 95% interval of 37.214 to 52.216 for the 14 complete sample scores. Changing environments clears any pending run approval. A queued job stops if its exact profile disappears.
 
 If the histogram image is unavailable, choose **Standard** to proceed without it, or select **Download package request**. The JSON file contains only the format, capability, purpose, package, version and checksum. You can give it to your administrator. Solvio takes no action on the file and sends nothing to an administrator.
 

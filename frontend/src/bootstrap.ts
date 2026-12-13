@@ -216,3 +216,14 @@ export async function verifyRun(table: Dataset, run: Run, template: string, figu
   }
 }
 export type Verified = Awaited<ReturnType<typeof verifyRun>> & { saved?: SavedResult }
+
+// Keep the approved row order for keyboard inspection. Only complete pairs have a value.
+export function pairedRows(verified: Pick<Verified, 'data' | 'values'>) {
+  const rows: (number | null)[][] = JSON.parse(verified.data)
+  return verified.values.map(({ row, value }) => {
+    const [before, after] = rows[row - 1]
+    if (before === null || after === null || after - before !== value)
+      throw Error('The paired values do not match this result.')
+    return { row, before, after, change: value }
+  })
+}

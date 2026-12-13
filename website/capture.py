@@ -23,33 +23,38 @@ SCENES = {
     ),
     "review": (
         "research",
-        "Review of the survey score and follow-up columns before calculating correlation.",
+        "Review of baseline and week 8 fatigue scores before calculating correlation.",
         "Check the axes and the rule for missing values before choosing Run analysis.",
     ),
     "figure": (
         "research",
-        "Survey score plotted against months of follow-up for 13 complete visits.",
-        "Thirteen of the 16 visits have both measurements. Select a dot to find its source row.",
+        "Week 8 fatigue plotted against baseline fatigue in a synthetic oncology cohort.",
+        "Thirteen of the 16 participants have both measurements. Select a dot to find its source row.",
     ),
-    "xyz": (
-        "scatter-pilot",
-        "A 3D cloud of 1,000 simulated points, colored by Z.",
-        "Rotate a synthetic point cloud and inspect the axes. This read-only example uses seeded NumPy values to show the optional 3D pilot.",
+    "paired": (
+        "research",
+        "Baseline and week 8 fatigue scores for 13 synthetic participants, linked to their individual changes and a bootstrap interval.",
+        "Nine scores fell, three rose and one stayed the same. The mean change was −7.92 points. Three participants lacked a complete pair.",
+    ),
+    "prompts": (
+        "research",
+        "Solvio’s prompt library with literature, variant evidence, clinical trial and study design questions.",
+        "Choose a starting question, specify the population and outcome, then check which sources can support the answer.",
     ),
     "groups": (
         "analysis",
-        "Two box plots show the distributions of survey scores in groups A and B.",
+        "Two box plots show the distributions of week 8 fatigue by enrollment site.",
         "The boxes cover the middle half of each group. The lines inside them mark the medians. Check the number of observed scores before comparing groups.",
     ),
     "fit": (
         "chat-analysis",
-        "A fitted line through 13 survey scores and the corresponding residuals below.",
+        "A fitted line through 13 paired fatigue scores and the corresponding residuals below.",
         "Check the trend and inspect where the line misses individual observations. The linked panels use the same complete pairs.",
     ),
     "bootstrap": (
         "chat-analysis",
         "A dot plot shows 14 observations, the sample mean and a 95% bootstrap interval.",
-        "The browser resamples 14 complete survey scores 2,000 times. Download the notebook and numeric input separately to reproduce the result.",
+        "The browser resamples 14 observed week 8 scores 2,000 times. Download the notebook and numeric input separately to reproduce the result.",
     ),
     "timeline": (
         "search",
@@ -68,8 +73,8 @@ SCENES = {
     ),
     "saved": (
         "chat-analysis",
-        "The Survey methods project lists a group comparison and the earlier scatter plot.",
-        "Reopen either version to recalculate it from the saved table. Both versions use the same 16 synthetic survey visits.",
+        "The Oncology outcomes project lists a group comparison and the earlier scatter plot.",
+        "Reopen either version to recalculate it from the saved table. Both versions use the same 16 synthetic participants.",
     ),
     "library": (
         "research",
@@ -88,13 +93,13 @@ SCENES = {
     ),
     "table": (
         "analysis",
-        "An on-screen preview of visit numbers, follow-up times, survey scores and groups.",
+        "An on-screen preview of participant IDs, baseline and week 8 fatigue scores, and sites.",
         "Inspect the input before choosing columns. A blank cell and the text NA can represent the same missing value.",
     ),
     "distribution": (
         "analysis",
-        "A histogram and summary statistics show the spread of survey scores.",
-        "Inspect a bar to trace the count to individual rows. Two visits lack a survey score.",
+        "A histogram and summary statistics show the spread of week 8 fatigue scores.",
+        "Inspect a bar to trace the count to individual rows. Two participants lack a week 8 score.",
     ),
     "python": (
         "chat-analysis",
@@ -162,13 +167,11 @@ def scene(page, name):
     if name == "evidence":
         page.locator("button.cite").first.click()
         page.locator(".record.selected .excerpt").wait_for()
-    elif name == "xyz":
-        button("Simulate a 3D point cloud").click()
-        page.locator(".xyz-chart svg").first.wait_for()
-        page.get_by_role("img", name="3D scatter of 1000").wait_for()
-        start('[aria-label="Synthetic 3D plot"]')
+    elif name == "prompts":
+        button("Prompt library").click()
+        page.get_by_text("Variant evidence", exact=True).first.wait_for()
     elif name in {"timeline", "papers", "proof"}:
-        button("Survey design over time").click()
+        button("Fatigue outcome reporting").click()
         page.get_by_text("Publication timeline", exact=True).click()
         page.locator(".timeline-body").wait_for()
         if name == "papers":
@@ -180,7 +183,7 @@ def scene(page, name):
         else:
             start(".timeline")
     elif name == "library":
-        button("Survey methods").click()
+        button("Oncology outcomes").click()
         page.locator(".project-tabs button").filter(has_text="Library").click()
         choices = page.get_by_role("checkbox", name="Select")
         choices.nth(0).check()
@@ -199,6 +202,21 @@ def scene(page, name):
         field.wait_for()
         if name == "sample":
             page.get_by_text("What would you like to explore?").wait_for()
+        elif name == "paired":
+            button("Review paired change").click()
+            button("Review browser run").click()
+            button("Approve & run in browser").click()
+            chart = page.locator(".paired-figure")
+            chart.wait_for(timeout=30000)
+            assert chart.locator("[data-pair]").count() == 13
+            chart.focus()
+            page.keyboard.press("ArrowRight")
+            assert chart.locator(".selected").get_attribute("data-pair") == "1"
+            page.keyboard.press("ArrowLeft")
+            assert chart.locator(".selected").get_attribute("data-pair") == "16"
+            page.mouse.move(1, 1)
+            chart.evaluate("el => el.blur()")
+            start(".dataset-badge")
         elif name == "fit":
             button("Fit line").click()
             button("Approve and run fit").click()
@@ -225,10 +243,12 @@ def scene(page, name):
                 start(".python-draft textarea")
         else:
             if name == "distribution":
-                field.fill("Summarize Survey score. Treat NA as missing.")
+                field.fill("Summarize Week 8 fatigue. Treat NA as missing.")
             else:
                 prefix = (
-                    "Compare Survey score by" if name == "groups" else "Plot Survey score versus"
+                    "Compare Week 8 fatigue by"
+                    if name == "groups"
+                    else "Plot Week 8 fatigue versus"
                 )
                 page.get_by_role("button", name=prefix).click()
             field.press("Enter")
@@ -247,17 +267,17 @@ def scene(page, name):
                 if name == "saved":
                     button("Save to project").click()
                     button("Save analysis").click()
-                    page.get_by_text("Saved in Survey methods", exact=False).wait_for()
+                    page.get_by_text("Saved in Oncology outcomes", exact=False).wait_for()
                 if name in {"history", "saved"}:
-                    field.fill("Compare by Group")
+                    field.fill("Compare by Site")
                     field.press("Enter")
                     run.click()
                     page.locator(".comparison-table").wait_for()
                 if name == "saved":
                     button("Save version").click()
                     button("Save version 2").click()
-                    page.get_by_text("Saved in Survey methods", exact=False).wait_for()
-                    button("Survey methods").click()
+                    page.get_by_text("Saved in Oncology outcomes", exact=False).wait_for()
+                    button("Oncology outcomes").click()
                     page.reload()
                     button("Artifacts").click()
                     page.get_by_text("Earlier versions (1)").click()
@@ -371,7 +391,14 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("scenes", nargs="*")
+    parser.add_argument(
+        "--readme", action="store_true", help="Refresh the README with the paired fatigue analysis"
+    )
     args = parser.parse_args()
     if set(args.scenes) - SCENES.keys():
         parser.error("Choose from " + ", ".join(SCENES))
-    capture(args.scenes or SCENES)
+    if args.readme and args.scenes:
+        parser.error("Use --readme on its own")
+    capture(["paired"] if args.readme else args.scenes or SCENES)
+    if args.readme:
+        shutil.copyfile(CACHE / "paired-desktop.png", ROOT / "docs/images/solvio.png")

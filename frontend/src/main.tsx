@@ -1220,9 +1220,11 @@ function App() {
             </div>
             <button
               className="sample-data"
-              onClick={() => startData(new File([sampleTable], 'synthetic-visits.csv'), true)}
+              onClick={() =>
+                startData(new File([sampleTable], 'synthetic-oncology-fatigue.csv'), true)
+              }
             >
-              Try sample data<small>16 synthetic visits</small>
+              Try sample data<small>Oncology · 16 synthetic participants</small>
             </button>
             {ws.scatterPilot && !project && !busy && !pending && !text.trim() && !file && (
               <button
@@ -1231,11 +1233,13 @@ function App() {
                   close()
                   setMode('chat')
                   setSkipScatter(false)
-                  setText('Generate 500 random XYZ coordinates and plot them in a 3D scatter plot.')
+                  setText(
+                    'Simulate 1,000 fluorescent bead positions in a 3D scatter plot for an imaging calibration demo. Use seed 42, independent standard normal X and Y, and Z = 0.65 X plus Gaussian noise with SD 0.7. Use arbitrary units.',
+                  )
                   focus()
                 }}
               >
-                Try a 3D scatter plot<small>Python pilot · Synthetic points, no file needed</small>
+                Try a 3D scatter plot<small>Simulated imaging beads · Python pilot</small>
               </button>
             )}
             {ws.visitPilot && (

@@ -51,12 +51,13 @@ class Feature(NamedTuple):
 
 
 FEATURES = {
-    "xyz": Feature("Interactive 3D scatter", "try-it", "Plots"),
+    "paired": Feature("Paired fatigue scores", "measure-within-person-change", "Plots"),
     "groups": Feature("Group comparisons", "compare-groups", "Plots"),
     "fit": Feature("Line fits and residuals", "fit-a-line-in-the-browser", "Plots"),
     "bootstrap": Feature("Bootstrap intervals", "browser-bootstrap", "Plots"),
     "figure": Feature("Scatter and correlation", "inspect-the-plot", "Plots"),
     "distribution": Feature("Score distributions", "try-a-reproducible-example", "Plots"),
+    "prompts": Feature("Research questions", "plan-the-next-review", "Evidence"),
     "proof": Feature("Publication figure", "publication-figures", "Plots"),
     "timeline": Feature("Publication timeline", "publication-timeline", "Evidence"),
     "papers": Feature("Compare papers", "compare-publications", "Evidence"),
@@ -72,8 +73,9 @@ FEATURES = {
     "models": Feature("Models and reasoning", "configure-multiple-providers", "Workspace"),
 }
 EXTRA_SHOTS = {
+    "chat-analysis": {"paired": "paired-measurements"},
     "analysis": {"figure": "scatter-plots-and-correlation"},
-    "system": {"models": "configure-providers", "xyz": "optional-python-runners"},
+    "system": {"models": "configure-providers"},
 }
 ENV = Environment(loader=FileSystemLoader(HERE), autoescape=True)
 MD = MarkdownIt("commonmark", {"html": False}).enable("table")
@@ -83,6 +85,8 @@ def link(href):
     destination, sep, fragment = href.partition("#")
     if not destination or urlsplit(destination).scheme:
         return href
+    if destination == "examples/synthetic-visits.csv":
+        return "assets/synthetic-visits.csv"
     if destination == "../README.md" and fragment == "run-locally":
         return "system.html#run-locally"
     if destination.endswith(".md") and destination[:-3] in PAGES:
@@ -224,8 +228,9 @@ def generate(folder):
         (ROOT / "frontend/src/dataset.ts").read_text(),
     )
     if not sample:
-        raise ValueError("Could not find the built-in survey example")
-    (assets / "synthetic-visits.csv").write_text(sample[1])
+        raise ValueError("Could not find the built-in oncology example")
+    (assets / "synthetic-oncology-fatigue.csv").write_text(sample[1])
+    shutil.copyfile(ROOT / "docs/examples/synthetic-visits.csv", assets / "synthetic-visits.csv")
     search = []
     if FEATURES.keys() != SCENES.keys():
         raise ValueError(f"Gallery and captures disagree on {FEATURES.keys() ^ SCENES.keys()}")

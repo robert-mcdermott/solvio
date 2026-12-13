@@ -54,63 +54,72 @@ export const prompts: {
     icon: BookOpen,
     topic: 'jade',
     mode: 'papers',
-    question: 'What drives T cell exhaustion in solid tumors?',
+    question:
+      'Which studies distinguish T cell exhaustion from transient activation in solid tumors? Compare their evidence.',
   },
   {
-    label: 'Genomics',
+    label: 'Variant evidence',
     icon: Dna,
     topic: 'purple',
     mode: 'research',
-    question: 'How do BRCA1 and BRCA2 differ in DNA repair?',
+    question:
+      'Which studies replicate colorectal cancer risk associations at 8q24, and which test a mechanism?',
   },
   {
     label: 'Clinical trials',
     icon: FlaskConical,
     topic: 'blue',
     mode: 'trials',
-    question: 'Find CAR T-cell trials for multiple myeloma.',
+    question:
+      'Compare eligibility and primary endpoints in registered CAR T-cell trials for relapsed multiple myeloma.',
   },
   {
     label: 'Biomarkers',
     icon: Microscope,
     topic: 'jade',
     mode: 'papers',
-    question: 'What does ctDNA reveal about colorectal cancer recurrence?',
+    question:
+      'How does ctDNA sampling time vary across studies of recurrence after colorectal cancer surgery?',
   },
   {
     label: 'Study design',
     icon: ChartNoAxesCombined,
     topic: 'purple',
     mode: 'chat',
-    question: 'How can immortal time bias distort a cohort study?',
+    question:
+      'Review a cohort design where exposure begins after enrollment. How could immortal time bias affect the estimate?',
   },
   {
     label: 'Immunology',
     icon: Network,
     topic: 'blue',
     mode: 'research',
-    question: 'How do macrophages shape the tumor microenvironment?',
+    question:
+      'Which studies of tumor-associated macrophages in breast cancer report independent validation cohorts?',
   },
   {
     label: 'Clinical trials',
     icon: FlaskConical,
     topic: 'jade',
     mode: 'trials',
-    question: 'Compare endpoints in melanoma immunotherapy trials.',
+    question:
+      'Which melanoma immunotherapy trials list patient-reported fatigue as an outcome? Include registry IDs.',
   },
   {
     label: 'Transcriptomics',
     icon: Dna,
     topic: 'purple',
     mode: 'papers',
-    question: 'What are the limitations of spatial transcriptomics?',
+    question:
+      'How do spatial transcriptomics studies of breast tumors account for variation between donors?',
   },
   {
     label: 'Biostatistics',
     icon: ChartNoAxesCombined,
     topic: 'blue',
     mode: 'chat',
-    question: 'When should I use a competing risks model?',
+    question:
+      'For a relapse analysis with death as a competing event, compare the questions answered by cumulative incidence and cause-specific hazards.',
   },
 ]
 

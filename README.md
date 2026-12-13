@@ -1,8 +1,10 @@
 # Solvio
 
-Solvio is an open-source, self-hosted biomedical research workspace for exploring literature and registered trials. Start with a question, inspect the underlying records, challenge the answer and take a traceable research note back to your team.
+Solvio is an open-source, self-hosted workspace for biomedical research. Compare trial registrations with published findings, trace claims to source passages and run reviewed analyses on research tables.
 
-![Solvio’s research workspace showing a 3D scatter plot of 1,000 synthetic points colored by their Z coordinate](docs/images/solvio.png)
+![Solvio showing paired fatigue scores at baseline and week 8, individual changes and a bootstrap interval in a synthetic oncology cohort](docs/images/solvio.png)
+
+**Try the figure.** How did fatigue change by week 8? Choose **Data → Try sample data → Review paired change**. Inspect the Python, select **Review browser run** and approve it. Follow a participant across both panels and check which three rows lack a complete pair. The [oncology tutorial](docs/research.md) runs in your browser with synthetic data and needs no model or account.
 
 **Local research preview.** Use public, non-sensitive material only. The default `ergo:cloud` model uses [Ollama cloud inference](https://docs.ollama.com/cloud) through a local service. Questions, recent chat history, excerpts and attachments can leave your machine. Generated terms go to the selected public databases. Do not enter PHI, confidential or unpublished work. Verify findings independently. Solvio has no clinical validation or institutional approval.
 
@@ -52,9 +54,9 @@ The optional [container pilot](docs/bootstrap-pilot.md) adds **Server container*
 
 For the optional Linux Docker adapter and the standalone Pyodide benchmark, see [analysis engine previews](docs/execution-portability.md).
 
-To [run a generated 3D scatter plot](docs/scatter-pilot.md) without uploading a table, enable the separate single-user Podman pilot. Ask Fast chat to generate 500 random XYZ points and plot them in 3D. Review the editable NumPy program, approve the run, rotate the figure in chat and export the coordinates, Python, SVG or run record. To [revise the plot in chat](docs/scatter-pilot.md#revise-a-plot-in-chat), try “Make the points Gaussian distributed” and review the new draft. Solvio can [suggest edits](docs/scatter-pilot.md#review-a-suggested-edit) for common NumPy shorthand. Failed scatter and bootstrap jobs allow [one reviewed retry](docs/chat-analysis.md#review-a-failed-run).
+For a [3D imaging simulation](docs/scatter-pilot.md), enable the optional single-user Podman pilot. Choose **Data → Try a 3D scatter plot** to simulate fluorescent bead positions with a known tilt. Review the restricted NumPy program, approve the run and rotate the plot to inspect the tilt. Solvio can [suggest edits](docs/scatter-pilot.md#review-a-suggested-edit) for common NumPy shorthand. Failed scatter and bootstrap jobs allow [one reviewed retry](docs/chat-analysis.md#review-a-failed-run).
 
-In regular chat, the plus button accepts UTF-8 TXT or Markdown up to 40,000 characters, or a public text-based PDF up to 12 MiB. Choosing a CSV or TSV opens the data chat. To send its text with a regular question, choose **Use as a text attachment instead** (40,000 characters maximum). PDF.js extracts up to 80 pages and approximately 40,000 characters in the browser. Only the extracted text and filename are stored and sent with the question. Image-only PDFs require OCR elsewhere. The model reads text. Solvio does not execute code or perform validated statistics.
+In regular chat, the plus button accepts UTF-8 TXT or Markdown up to 40,000 characters, or a public text-based PDF up to 12 MiB. Choosing a CSV or TSV opens the data chat. To send its text with a regular question, choose **Use as a text attachment instead** (40,000 characters maximum). PDF.js extracts up to 80 pages and approximately 40,000 characters in the browser. Only the extracted text and filename are stored and sent with the question. Image-only PDFs require OCR elsewhere. In regular document chat the model reads extracted text. Calculations require a separate analysis workflow.
 
 ### Track work across chats
 

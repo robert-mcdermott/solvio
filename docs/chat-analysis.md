@@ -4,7 +4,7 @@
 
 ## Design goal
 
-A researcher drops a public survey table into a chat and asks “How do scores change with follow-up? Show the missing visits and make a figure I can take to lab meeting.”
+A researcher drops a synthetic oncology outcomes table into a chat and asks “How did fatigue change at week 8? Show the missing assessments and make a figure I can take to lab meeting.”
 
 Solvio shows a dataset card with the columns, types, dimensions and missingness. It asks whether a row represents a visit or a participant if that changes the analysis. The review shows which fields leave the device, which rows qualify, units, the proposed method and where it will run. The answer includes an interactive chart, a short interpretation with limitations, and links to exact counts, methods and code. Selecting a point highlights its rows in the adjacent table. Saving a figure retains its data lineage.
 
@@ -14,10 +14,10 @@ Solvio shows a dataset card with the columns, types, dimensions and missingness.
 
 Use public, non-sensitive data only. Choose **Data → Try sample data** or drop one UTF-8 CSV or TSV on the chat. The plus button also opens this workflow for tables. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. [File rules and methods](analysis.md) are the same as in the sidebar.
 
-1. Choose **Plot Survey score versus Follow-up (months). Treat NA as missing.** or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison or scatter plot with correlation. Unrecognized questions may need manual choices. The browser does no filtering, regression or statistical testing.
-2. Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 visits.
-3. Select **Run analysis**. Explore the scatter plot and its three excluded visits. Inspect the coefficients and source rows. Change the palette or print width without rerunning the calculation. Download the figure as SVG, the summary as CSV or the analysis as JSON.
-4. Ask **Compare by Group**. The browser suggests comparing the previous Y measurement across groups. Check that Survey score and Group are selected and run it. In **Artifacts**, open **History** to restore the first result or branch from it. **Figure** displays the active result and exports, **Data** pages through the original table and **Methods** shows the settings and input fingerprint when available.
+1. Choose **Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.** or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison or scatter plot with correlation. Unrecognized questions may need manual choices. For a fitted line, use the separate [reviewed regression workflow](#fit-a-line-in-the-browser).
+2. Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 participants.
+3. Select **Run analysis**. Explore the scatter plot and its three excluded participants. Inspect the coefficients and source rows. Change the palette or print width without rerunning the calculation. Download the figure as SVG, the summary as CSV or the analysis as JSON.
+4. Ask **Compare by Site**. The browser suggests comparing the previous Y measurement across groups. Check that Week 8 fatigue and Site are selected and run it. In **Artifacts**, open **History** to restore the first result or branch from it. **Figure** displays the active result and exports, **Data** pages through the original table and **Methods** shows the settings and input fingerprint when available.
 5. Save or download results before leaving the data chat or reloading. Unsaved versions disappear. The optional Python pilot has a separate [24-hour run history](visit-pilot.md#recent-runs). To [replay a calculation](analysis.md#replay-an-analysis) later, use the original table and that version's Analysis JSON in the sidebar. The JSON does not restore the conversation.
 
 ### Save to a project
@@ -46,7 +46,7 @@ Projects hold up to 50 saved versions in total. Use localhost or HTTPS for finge
 
 ## Fit a line in the browser
 
-Choose **Data → Try sample data → Fit line**. You can also type “Fit a line for Survey score versus Follow-up. Treat NA as missing.” For help choosing a method, select **Ask model to plan → Python fit** and review the metadata before sending. The model can suggest settings. Solvio assembles the Python program locally.
+Choose **Data → Try sample data → Fit line**. You can also type “Fit a line for Week 8 fatigue versus Baseline fatigue. Treat NA as missing.” For help choosing a method, select **Ask model to plan → Python fit** and review the metadata before sending. The model can suggest settings. Solvio assembles the Python program locally.
 
 1. Confirm X (predictor), Y (response), and the missing rule. With common missing markers, the sample has 13 complete pairs and three exclusions. Blanks, NA, N/A and NULL count as missing under this rule. Every complete row counts once, even for repeated visits.
 2. Choose linear or base-10 log independently for each axis. All included values on a logged axis must be positive. X must vary. Expand **Review generated Python** and select **Approve and run fit**. Use localhost or HTTPS. The browser loads the bundled Python runtime and passes complete numeric pairs to a temporary worker. Cancel to stop the worker.
@@ -57,10 +57,10 @@ Ordinary least squares minimizes the sum of squared residuals and accepts 3–2,
 
 ## Python drafts
 
-Choose **Bootstrap** in a data chat to select a template without a model or container. Alternatively, type “Give me a bootstrap interval for the median Survey score. Treat NA as missing.” Choose **Ask model to plan → Python draft**, check the disclosure and select **Send for planning**. The server and browser validate a single choice of method, column IDs and missing rule. The browser builds the script from fixed templates. A successful request replaces your prior draft. Closing and reopening the editor preserves the current draft until you leave data chat or reload.
+Choose **Bootstrap** in a data chat to select a template without a model or container. Alternatively, type “Give me a bootstrap interval for the median Week 8 fatigue. Treat NA as missing.” Choose **Ask model to plan → Python draft**, check the disclosure and select **Send for planning**. The server and browser validate a single choice of method, column IDs and missing rule. The browser builds the script from fixed templates. A successful request replaces your prior draft. Closing and reopening the editor preserves the current draft until you leave data chat or reload.
 
 1. Choose a mean, median or mean paired change. Check the original column names and supply a unit, such as points. For paired change, each row needs the same participant's before and after measurements in the same unit. The statistic is the mean of after minus before. Never pair unrelated columns or treat repeated visits as independent people.
-2. Check the missing rule and preview. On the sample, Survey score has 14 complete rows and two exclusions with the common missing markers enabled. Input is a JSON array of rows in file order, each containing one number or a before and after pair. Missing cells become `null`. The template drops incomplete rows without imputation. It accepts 2 to 2,000 complete rows.
+2. Check the missing rule and preview. On the sample, Week 8 fatigue has 14 complete rows and two exclusions with the common missing markers enabled. Input is a JSON array of rows in file order, each containing one number or a before and after pair. Missing cells become `null`. The template drops incomplete rows without imputation. It accepts 2 to 2,000 complete rows.
 3. Review the source. The template uses Python 3.12+ and its standard library, reads the JSON array from standard input and writes a JSON object with `included`, `excluded`, `estimate` and `interval95`. It resamples independent observations or within-row differences with replacement 2,000 times using a configurable seed (default 42). The interval uses interpolated 2.5th and 97.5th percentiles and returns `null` when both endpoints coincide. Small, biased or dependent samples can produce misleading intervals. Check the sampling design and exclusions independently.
 4. Edit the script if needed. Changes invalidate review. **Discard edits** restores the template. **Mark reviewed for export** enables separate downloads of the script, a review record and optionally the numeric input. The input includes **all rows** of the selected columns, including incomplete rows. Keep it private. The record contains the template settings, optional model proposal, edit status and SHA-256 fingerprints of the file, numeric input and script. Use localhost or HTTPS for fingerprinting.
 
@@ -68,14 +68,20 @@ Choose **Bootstrap** in a data chat to select a template without a model or cont
 
 ## 2. Run reviewed Python
 
-**Prompt-only example.** Enable the [synthetic 3D scatter pilot](scatter-pilot.md) and ask Fast chat to “Generate 500 random XYZ coordinates and plot them in a 3D scatter plot.” Review and approve the generated Python. Rotate the result in chat, change the seed or distribution and rerun. This workflow accepts no files and runs a restricted NumPy program in a dedicated Podman container.
+For a simulation without a file, the [imaging example](scatter-pilot.md#try-it) uses a restricted NumPy program in a dedicated Podman container to visualize the effect of a simulated tilt on bead positions.
+
+### Paired measurements
+
+Choose **Data → Try sample data → Review paired change**. Inspect the proposed method and select **Review browser run → Approve & run in browser**. The [oncology tutorial](research.md#measure-within-person-change) explains why the calculation uses 13 matched participants while the week 8 mean below uses 14.
+
+For your own table choose **Bootstrap → Mean paired change**. Each row must represent an independent pair with measurements in the same units. Solvio subtracts before from after. For up to 60 complete pairs, the SVG links measurements to ranked changes. Hover or use the arrow keys to inspect original row numbers. Larger runs use the change distribution plot. The SVG includes individual data. The numeric export masks both values of incomplete rows.
 
 ### Browser bootstrap
 
 1. Choose **Data → Try sample data → Bootstrap**. Keep **This browser** selected if a server container is available.
-2. Select **Mean**, **Survey score** and **Blanks, NA, N/A, NULL**. Enter `points` and keep seed 42. Check that 14 rows are complete and two excluded.
+2. Select **Mean**, **Week 8 fatigue** and **Blanks, NA, N/A, NULL**. Enter `points` and keep seed 42. Check that 14 rows are complete and two excluded.
 3. Inspect the generated script. Select **Review browser run**, check the settings and fingerprints, then **Approve & run in browser**. The first run loads about 13 MiB of runtime files. Use **Cancel run** to stop the worker. A changed setting, script or destination requires another review.
-4. The synthetic mean is **79.571 points** with a 95% percentile interval of **75.286 to 83.573**. Hover over a dot for the original row number and value. Choose **Revise analysis** and try **Median** to get 80.5 points with an interval of 75 to 86.
+4. The synthetic mean is **44.571 points** with a 95% percentile interval of **37.214 to 52.216**. Hover over a dot for the original row number and value. Choose **Revise analysis** and try **Median** to get 43 points with an interval of 38 to 53.
 5. Use **Artifacts → Python runs** to reopen the last ten browser results in this data chat. Leaving or reloading clears them. Download **SVG**, **Python**, **Run JSON**, **Numeric input** or [**Notebook ZIP**](#reproduce-in-jupyter) to keep your work. The SVG includes observations. Numeric input preserves row order and masks both cells of an incomplete pair. Run JSON includes the settings, hashes, script, runtime identity and summary statistics.
 
 The [browser worker](execution-portability.md#browser-execution) takes a fixed method, seed and projected numeric rows. It accepts no free-form Python. A failure stops the run. Solvio never resubmits to a server on your behalf. For a background job or an optional Seaborn histogram, choose [Server container](bootstrap-pilot.md) where available and review its separate data transfer.
@@ -102,7 +108,7 @@ A collaborator with permission to use the measurements can reproduce a reviewed 
 4. Review the code and choose **Restart Kernel and Run All Cells**. The calculation runs offline using the recorded Python version. It checks the numeric file’s SHA-256 before parsing it, runs 2,000 resamples and checks the counts, estimate and both endpoints at full precision. A collapsed interval must also match. On success, inspect the table and observation plot. Keep any container histogram separately.
 5. If a check fails, verify the file, interpreter and code against the original run. Even an added newline changes the file fingerprint. The **Origin** section identifies the exact **Run JSON** by SHA-256. For a replay, the notebook checks the new calculation. A checksum alone cannot establish who created the archive.
 
-For the sample mean above, expect 14 complete rows, two excluded rows and an estimate of 79.571 points after rounding. **Saving the executed notebook can retain observed values in the figure.** Treat it like the numeric input.
+For the sample mean above, expect 14 complete rows, two excluded rows and an estimate of 44.571 points after rounding. **Saving the executed notebook can retain observed values in the figure.** Treat it like the numeric input.
 
 ### Container execution
 

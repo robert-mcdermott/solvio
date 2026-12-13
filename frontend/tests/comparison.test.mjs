@@ -27,19 +27,19 @@ test('sample denominators, units, order and group statistics reconcile', () => {
   assert.deepEqual(
     series.map((g) => [g.value, g.observed, g.missing]),
     [
-      ['A', 8, 0],
-      ['B', 6, 2],
+      ['North', 8, 0],
+      ['South', 6, 2],
     ],
   )
   assert.deepEqual(
     series.map((g) => g.statistics.median),
-    [80.5, 81],
+    [47.5, 34.5],
   )
   assert.deepEqual(
     series.flatMap((g) => g.rows).sort((a, b) => a - b),
     Array.from({ length: 16 }, (_, i) => i + 1),
   )
-  assert.deepEqual(report.groupBy, { name: 'Group', position: 4 })
+  assert.deepEqual(report.groupBy, { name: 'Site', position: 4 })
 })
 test('missing labels stay separate from literal labels and empty groups are retained', () => {
   const { series, report } = mixed

@@ -128,11 +128,13 @@ export function DataAnalysis() {
           <button
             className="sample-data"
             disabled={loading}
-            onClick={() => open(new File([sampleTable], 'synthetic-visits.csv'), 'sample')}
+            onClick={() =>
+              open(new File([sampleTable], 'synthetic-oncology-fatigue.csv'), 'sample')
+            }
           >
             <Table2 size={20} aria-hidden="true" />
             <span>
-              Try sample data<small>16 synthetic survey visits · 4 columns</small>
+              Try sample data<small>Oncology · 16 synthetic participants · 4 columns</small>
             </span>
             <ArrowRight size={18} aria-hidden="true" />
           </button>
@@ -542,7 +544,7 @@ function ReviewTable({
             {sample ? (
               <button
                 className="link"
-                onClick={() => download('synthetic-visits.csv', sampleTable, 'text/csv')}
+                onClick={() => download('synthetic-oncology-fatigue.csv', sampleTable, 'text/csv')}
               >
                 Download sample
               </button>

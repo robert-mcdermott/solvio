@@ -17,7 +17,7 @@ uv run manage.py check
 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log
 ```
 
-Open [Solvio on this computer](http://127.0.0.1:8430). Try the [sample survey](research.md#check-the-inputs) and confirm that 13 of 16 visits appear in the plot. Test model access separately with a short **Fast chat** question using public information.
+Open [Solvio on this computer](http://127.0.0.1:8430). Try the [oncology example](research.md#check-the-inputs) and confirm that 13 of 16 synthetic participants appear in the plot. Test model access separately with a short **Fast chat** question using public information.
 
 ## Configure providers
 

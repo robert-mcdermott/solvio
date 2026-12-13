@@ -18,9 +18,9 @@ const plan = { ...scatter, unit: '', yUnit: '' }
 
 test('chat reviews axis order and complete cases before running a scatter plot', () => {
   for (const question of [
-    'Plot Survey score versus Follow-up (months). Treat NA as missing.',
-    'Plot scores against follow-up, omit N/A',
-    'Plot follow-up and score. Ignore null',
+    'Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.',
+    'Plot Week 8 against baseline, omit N/A',
+    'Plot baseline and week 8. Ignore null',
   ]) {
     const draft = localPlan(question, fields)
     assert.deepEqual(draft, { plan, notice: '' })
@@ -31,8 +31,8 @@ test('chat reviews axis order and complete cases before running a scatter plot',
 })
 
 test('group comparison follow-up reuses the outcome and unit, preserving the first plan', () => {
-  const previous = Object.freeze({ ...plan, unit: 'months', yUnit: 'points' })
-  for (const q of ['Compare by Group', 'Compare Survey score by Group']) {
+  const previous = Object.freeze({ ...plan, unit: 'points', yUnit: 'points' })
+  for (const q of ['Compare by Site', 'Compare Week 8 fatigue by Site']) {
     const { plan: next } = localPlan(q, fields, previous)
     assert.deepEqual(next, {
       operation: 'groups',
@@ -52,10 +52,10 @@ test('group comparison follow-up reuses the outcome and unit, preserving the fir
 })
 
 test('numeric and categorical summaries use different calculations', () => {
-  const summary = localPlan('Summarize survey score, NA is missing', fields).plan
+  const summary = localPlan('Summarize week 8 fatigue, NA is missing', fields).plan
   assert.equal(coverage(data, summary), '14 of 16 observed rows')
   assert.equal(calculate(data, summary).report.method, 'numeric')
-  const counts = localPlan('Count categories in Group', fields).plan
+  const counts = localPlan('Count categories in Site', fields).plan
   assert.equal(counts.x, 'c4')
   assert.deepEqual(
     calculate(data, counts).groups.map((g) => g.rows.length),
@@ -68,10 +68,10 @@ test('unrecognized, unsupported or ambiguous questions require column review', (
     'Run regression on score',
     'Summarize follow-up where score > 60',
     'Summarize a new measurement',
-    'Compare height by Group',
-    'Scatter score vs follow-up by Group',
+    'Compare height by Site',
+    'Scatter Week 8 fatigue vs baseline fatigue by Site',
     'Tell me what to do',
-    'Summarize score and visit',
+    'Summarize baseline fatigue and ID',
   ]) {
     const draft = localPlan(q, fields, plan)
     assert.ok(draft.notice, q)
@@ -80,7 +80,7 @@ test('unrecognized, unsupported or ambiguous questions require column review', (
 })
 
 test('local validation uses the actual data under the selected missing rule', () => {
-  assert.match(checkPlan(data, { ...plan, missing: 'blank' }), /Survey score in data row 5/)
+  assert.match(checkPlan(data, { ...plan, missing: 'blank' }), /Week 8 fatigue in data row 5/)
   assert.match(checkPlan(data, { ...plan, y: 'c2' }), /different/)
   assert.match(checkPlan(data, { ...plan, y: 'z2' }), /required columns/)
   assert.match(checkPlan(data, { ...plan, operation: 'groups', y: 'c1' }), /2 to 12/)
