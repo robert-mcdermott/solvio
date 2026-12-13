@@ -116,6 +116,29 @@ class Paper(models.Model):
         ]
 
 
+class ArtifactRevision(models.Model):
+    """Immutable Data Chat snapshot. Only the first revision holds the table bytes."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="artifacts")
+    series = models.UUIDField()
+    version = models.PositiveIntegerField()
+    title = models.CharField(max_length=100)
+    operation = models.CharField(max_length=16)
+    rows = models.PositiveIntegerField()
+    table = models.BinaryField(null=True)
+    sha256 = models.CharField(max_length=64)
+    report = models.TextField()
+    report_sha256 = models.CharField(max_length=64)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created"]
+        constraints = [
+            models.UniqueConstraint(fields=["project", "series", "version"], name="artifact_version")
+        ]
+
+
 class Conversation(LabScoped):
     project = models.ForeignKey(
         Project, null=True, on_delete=models.SET_NULL, related_name="threads"

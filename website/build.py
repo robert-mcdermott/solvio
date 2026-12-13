@@ -66,6 +66,7 @@ FEATURES = {
     "table": Feature("Inspect input rows", "prepare-a-table", "Data Chat"),
     "python": Feature("Review Python", "python-drafts", "Data Chat"),
     "history": Feature("Analysis history", "keep-a-record", "Data Chat"),
+    "saved": Feature("Saved analysis versions", "save-to-a-project", "Workspace"),
     "library": Feature("Project library", "keep-a-project-record", "Workspace"),
     "models": Feature("Models and reasoning", "configure-multiple-providers", "Workspace"),
 }

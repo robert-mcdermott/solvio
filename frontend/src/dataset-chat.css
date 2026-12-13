@@ -185,7 +185,17 @@
 .plan-card .notice {
   color: #893925;
 }
+.artifact-caption .subtle {
+  margin-left: auto;
+  font-size: 13px;
+}
+.artifact-saved {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 .artifact-caption {
+  flex-wrap: wrap;
   font-size: 13px;
   color: var(--teal);
   font-weight: 600;

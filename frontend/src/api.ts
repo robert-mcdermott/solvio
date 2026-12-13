@@ -218,10 +218,10 @@ export async function request(path: string, method = 'GET', data?: unknown, sign
     signal,
     headers: {
       ...(labId !== null ? { 'X-Solvio-Lab': labId } : {}),
-      'Content-Type': 'application/json',
+      ...(data instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       'X-CSRFToken': token || '',
     },
-    body: data === undefined ? undefined : JSON.stringify(data),
+    body: data instanceof FormData ? data : JSON.stringify(data),
   })
   if (!response.ok && response.status === 404 && labId !== null && path === 'workspace') {
     window.location.replace('/?access=ended')

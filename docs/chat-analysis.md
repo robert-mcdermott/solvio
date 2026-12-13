@@ -1,6 +1,6 @@
 # Research analysis in chat
 
-**Preview.** Use [data chat](#1-ask-about-a-table) for four descriptive methods on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [run a bootstrap analysis in the browser](#browser-bootstrap), [export Python](#python-drafts) or enable [container execution](bootstrap-pilot.md) for selected numeric columns. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. Execution of edited table analyses, persistent project artifacts and managed execution are future releases.
+**Preview.** Use [data chat](#1-ask-about-a-table) for four descriptive methods on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [run a bootstrap analysis in the browser](#browser-bootstrap), [export Python](#python-drafts) or enable [container execution](bootstrap-pilot.md) for selected numeric columns. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. You can [save a browser analysis to a project](#save-to-a-project). Execution of edited table scripts and managed execution are planned.
 
 ## Design goal
 
@@ -18,9 +18,22 @@ Use public, non-sensitive data only. Choose **Data → Try sample data** or drop
 2. Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 visits.
 3. Select **Run analysis**. Explore the scatter plot and its three excluded visits. Inspect the coefficients and source rows. Change the palette or print width without rerunning the calculation. Download the figure as SVG, the summary as CSV or the analysis as JSON.
 4. Ask **Compare by Group**. The browser suggests comparing the previous Y measurement across groups. Check that Survey score and Group are selected and run it. In **Artifacts**, open **History** to restore the first result or branch from it. **Figure** displays the active result and exports, **Data** pages through the original table and **Methods** shows the settings and input fingerprint when available.
-5. Download any results you need before leaving the data chat or reloading. This clears the table and its in-tab version history. The optional Python pilot has a separate [24-hour run history](visit-pilot.md#recent-runs). To [replay a calculation](analysis.md#replay-an-analysis) later, use the original table and that version's Analysis JSON in the sidebar. The JSON does not restore the conversation.
+5. Save or download results before leaving the data chat or reloading. Unsaved versions disappear. The optional Python pilot has a separate [24-hour run history](visit-pilot.md#recent-runs). To [replay a calculation](analysis.md#replay-an-analysis) later, use the original table and that version's Analysis JSON in the sidebar. The JSON does not restore the conversation.
+
+### Save to a project
+
+Sign in, run a numeric summary, category count, group comparison or scatter plot and choose **Save to project**. Select a project or create one, name the analysis and review the destination. Use public, non-sensitive data only. Saving uploads **the entire CSV or TSV**, including unused columns, along with the analysis name, settings and results. It omits your original filename, question and chat. Saving makes no model request.
+
+1. Open the project in the sidebar and select **Artifacts**. Select a version. The server verifies the stored table and report hashes. Your browser checks the file fingerprint, recalculates the result and compares it with the saved report. If the numbers differ, inspect the warning. Only recalculated values appear in plots and exports.
+2. Ask a follow-up such as **Compare by Group** or change the print settings on a chart. Choose **Save version** to add a revision using the original table. The session history and saved version numbers are independent.
+3. Select **Earlier versions** to revisit an older result. To branch from it, choose **Save version → Save as a separate analysis in this project**. Only the latest saved version can be extended. If a collaborator saved first, reopen their latest result or save separately.
+4. A private project is visible to its owner. In a lab, everyone with project access can open the full table. Editors and owners can save. Only the owner can delete a saved analysis, which removes all its versions and its table. Deleting a project removes its analyses. Copies already opened, downloaded or saved separately remain independent.
+
+Projects hold up to 50 saved versions in total. Use localhost or HTTPS for fingerprints. Guests, imported catalog sessions and Python run results retain their existing download workflows.
 
 ### What leaves the tab
+
+- **Save to project** stores the full table and analysis on your Solvio server until deletion. Chat retention settings do not expire project saves.
 
 - When enabled, [public dataset imports](public-datasets.md) request a specific file through the web service. Only the registered file request goes to the source. The optional [catalog planner](public-datasets.md#ask-for-a-table-in-chat) sends the question, listed dataset IDs, titles and column descriptions to the selected model for one suggestion. Fetching the table requires a separate action. [Public analysis replay](public-datasets.md#replay-a-public-analysis) uses the saved CSV in the browser.
 - Dropping a file, using the default question button, reviewing, calculating and exploring results send no table or question to a model or the Solvio server.
@@ -124,7 +137,7 @@ Restart the web process, worker and pilot runners when upgrading. Each runner up
 
 Use immutable dataset versions, analysis revisions and artifacts. Each revision points to the originating turn, parent revision, dataset digest, reviewed plan, code hash, environment, seed, warnings, exclusions, job record and output checksums. Keep render settings separate from computation. A new chart can reuse a permitted result without another job. Recompute if source bytes or analytical choices change.
 
-For explicit project saves, store metadata and grants in SQLite or PostgreSQL and bytes in a private object store with opaque keys. Scope each read and write to user, project and lab. Recheck all input permissions before preview, download or sharing. Define revocation, expiry, deletion and backup rules for derived results as well as raw data. Record audit events without logging cells. Leave guest results transient by default.
+This preview stores the first table and all version reports in SQLite or PostgreSQL. A future deployment option will keep larger inputs in a private object store with opaque keys. Scope each read and write to user, project and lab. Recheck all input permissions before preview, download or sharing. Define revocation, expiry, deletion and backup rules for derived results as well as raw data. Record audit events without logging cells. Leave guest results transient by default.
 
 [Portable notebook export](#reproduce-in-jupyter) covers reviewed bootstrap runs. Extend it to additional methods as they gain independent numerical checks. Include stable links to saved project revisions once those are available.
 

@@ -8,7 +8,8 @@ Open **Workspaces → Activity** as a lab owner. Choose **All events**, **Projec
 
 | Event | What Solvio recorded |
 | --- | --- |
-| Project data served | A successful request for shared notes and instructions. The record count indicates whether the response included a library. A null count means the library was omitted. A zero means it was empty. |
+| Project data served | A successful request for shared materials. An artifact ID and version identify a saved analysis read. An artifacts count identifies a listing of saved versions. For notes and instructions, the event includes a revision. The record count indicates whether the response included a library. A null count means the library was omitted. A zero means it was empty. |
+| Analysis saved or deleted | Project ID, analysis revision ID and version. Deletes include every version of that analysis. No table values, names or calculations appear in the event. |
 | Run queued | When a researcher explicitly selects shared materials, this includes the project ID, kinds of context selected, applicable revision and number of records. A job may be stopped before it reaches a provider. |
 | Project export prepared | The server checked current membership and project access, then prepared Markdown notes for the requested revision or citation metadata for the current library. The browser formats the RIS file. Stale selections require a reload. |
 | Other events | The full history also includes changes to membership, project grants, shared materials and lab policies, as well as other queued runs and related term requests. |

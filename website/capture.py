@@ -61,6 +61,11 @@ SCENES = {
         "A printable chart summarizes the distribution of publication years.",
         "Review the print width and labels before exporting the figure as SVG. Counts come from fictional records.",
     ),
+    "saved": (
+        "chat-analysis",
+        "The Survey methods project lists a group comparison and the earlier scatter plot.",
+        "Reopen either version to recalculate it from the saved table. Both versions use the same 16 synthetic survey visits.",
+    ),
     "library": (
         "research",
         "A project library with two teaching records selected for a question.",
@@ -227,11 +232,30 @@ def scene(page, name):
                     )
                 ).wait_for()
                 start(".inline-analysis h3")
-                if name == "history":
+                if name == "saved":
+                    button("Save to project").click()
+                    button("Save analysis").click()
+                    page.get_by_text("Saved in Survey methods", exact=False).wait_for()
+                if name in {"history", "saved"}:
                     field.fill("Compare by Group")
                     field.press("Enter")
                     run.click()
                     page.locator(".comparison-table").wait_for()
+                if name == "saved":
+                    button("Save version").click()
+                    button("Save version 2").click()
+                    page.get_by_text("Saved in Survey methods", exact=False).wait_for()
+                    button("Survey methods").click()
+                    page.reload()
+                    button("Artifacts").click()
+                    page.get_by_text("Earlier versions (1)").click()
+                    page.locator(".saved-analysis details button").click()
+                    page.get_by_text(
+                        "Table fingerprint and recalculated results match", exact=False
+                    ).wait_for()
+                    button("Back to project").click()
+                    page.get_by_text("Earlier versions (1)").click()
+                if name == "history":
                     page.get_by_role("button", name="Artifacts").click()
                     button("History").click()
     page.mouse.move(1, 1)

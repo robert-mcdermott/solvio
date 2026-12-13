@@ -26,7 +26,9 @@ Pearson r is about **0.500** and Spearman ρ is about **0.397**. Scores generall
 
 ## Save and reproduce
 
-Download **Figure SVG**, **Summary CSV** and **Analysis JSON** before leaving the data chat. Keep an unchanged copy of the table. The [sidebar replay guide](analysis.md#replay-an-analysis) explains how to check the same calculation against the original file.
+If signed in, choose **Save to project** to store the full table and result. Everyone with project access can view all columns. Reopen the analysis under **Project → Artifacts** after reloading and check for the message that the fingerprint and results match. [Review sharing and version history](chat-analysis.md#save-to-a-project).
+
+For an offline copy, download **Figure SVG**, **Summary CSV** and **Analysis JSON** before leaving the data chat. Keep an unchanged copy of the table. The [sidebar replay guide](analysis.md#replay-an-analysis) explains how to check the same calculation against the original file.
 
 To try another view, ask **Compare by Group** and review the proposed columns. Open **Artifacts → History** to revisit the first plot. For a mean, median or paired change, [review a Python bootstrap run](chat-analysis.md#browser-bootstrap) and [reproduce it in Jupyter](chat-analysis.md#reproduce-in-jupyter).
 
@@ -34,4 +36,4 @@ To try another view, ask **Compare by Group** and review the proposed columns. O
 
 Sign in to retain your work across devices. In a research chat, save a source with its bookmark button. Choose **New project**, open **Library** and add the saved source. In **Notes**, record the question, unit of analysis, exclusions and what the data cannot establish. Use **Add project context** to choose the material sent to the model on each turn.
 
-Keep your downloads separately. Data Chat results clear when you leave the tab or reload. [Project storage and access](architecture.md#private-projects) explains what remains after removing material.
+Keep your downloads separately. Unsaved Data Chat results clear when you leave the tab or reload. [Project storage and access](architecture.md#private-projects) explains what remains after removing material.

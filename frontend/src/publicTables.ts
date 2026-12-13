@@ -1,15 +1,7 @@
-import {
-  calculate,
-  checkPlan,
-  id,
-  localPlan,
-  modelPlan,
-  type Field,
-  type Plan,
-} from './dataPlans.ts'
+import { localPlan, modelPlan, type Field, type Plan } from './dataPlans.ts'
 import {
   analysisJson,
-  checkInput,
+  replayTable,
   checkReport,
   readReplay,
   type FigureSettings,
@@ -178,30 +170,5 @@ export async function replayPublic(
   const file = await checkSnapshot(snapshot, source)
   const table = await readDataset(file)
   const replay = await readReplay(new File([JSON.stringify(data.analysis)], 'analysis.json'))
-  checkInput(table, replay)
-  const other = replay.yColumn ?? replay.groupBy
-  const plan: Plan = {
-    operation: replay.yColumn
-      ? 'scatter'
-      : replay.groupBy
-        ? 'groups'
-        : replay.method === 'numeric'
-          ? 'summary'
-          : 'counts',
-    x: id(replay.column.position - 1),
-    y: other ? id(other.position - 1) : null,
-    unit: replay.unit,
-    yUnit: replay.yColumn?.unit ?? '',
-    missing: replay.rule,
-  }
-  const problem = checkPlan(table, plan)
-  if (problem) throw Error(problem)
-  const result = calculate(table, plan)
-  return {
-    file,
-    session: {
-      snapshot,
-      replay: { plan, figure: replay.figure, result, verification: checkReport(result, replay) },
-    },
-  }
+  return { file, session: { snapshot, replay: replayTable(table, replay) } }
 }

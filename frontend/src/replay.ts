@@ -1,3 +1,4 @@
+import { calculate, checkPlan, id, type Plan } from './dataPlans.ts'
 import type { Correlation } from './correlation'
 import type { Dataset } from './dataset'
 import type { Analysis, Method, MissingRule } from './descriptive'
@@ -189,4 +190,27 @@ function difference(fresh: unknown, saved: unknown, path: string): string | unde
 export function checkReport(result: Result, replay: Replay) {
   const field = difference(result.report, replay.saved, '')
   return { matched: !field, field }
+}
+
+export function replayTable(table: Dataset, replay: Replay) {
+  checkInput(table, replay)
+  const other = replay.yColumn ?? replay.groupBy
+  const plan: Plan = {
+    operation: replay.yColumn
+      ? 'scatter'
+      : replay.groupBy
+        ? 'groups'
+        : replay.method === 'numeric'
+          ? 'summary'
+          : 'counts',
+    x: id(replay.column.position - 1),
+    y: other ? id(other.position - 1) : null,
+    unit: replay.unit,
+    yUnit: replay.yColumn?.unit ?? '',
+    missing: replay.rule,
+  }
+  const problem = checkPlan(table, plan)
+  if (problem) throw Error(problem)
+  const result = calculate(table, plan)
+  return { plan, figure: replay.figure, result, verification: checkReport(result, replay) }
 }

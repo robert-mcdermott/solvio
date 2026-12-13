@@ -1,3 +1,4 @@
+import type { Reopened } from './artifacts'
 import { PublicTables } from './DatasetImport'
 import { datasetIntent, type PublicSession } from './publicTables'
 import { isScatterPrompt, plotFollowup, type PlotSource } from './xyz'
@@ -146,7 +147,9 @@ function App() {
     sample: boolean
     publicSession?: PublicSession
     restored?: Restored
+    reopened?: Reopened
   }>()
+  const [showArtifacts, setShowArtifacts] = useState(false)
   const [choosingData, setChoosingData] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [file, setFile] = useState<Attachment | null>(null)
@@ -262,6 +265,7 @@ function App() {
         ) {
           setDraft(undefined)
           setMode('chat')
+          setDataset((old) => (old?.reopened ? undefined : old))
           setProjectHome('')
           setError(
             'This project changed in another tab. Review the chat and select any context again.',
@@ -473,6 +477,7 @@ function App() {
     setChoosingData(false)
     setDragging(false)
     setJump('')
+    setShowArtifacts(false)
     setProjectHome(projectId)
     setDraft(undefined)
     generation.current++
@@ -1049,6 +1054,9 @@ function App() {
         {dataset ? (
           <DatasetChat
             {...dataset}
+            saveOptions={
+              ws.name && editable ? { ws, current: project?.id, created: updateProject } : undefined
+            }
             bootstrapPilot={ws.bootstrapPilot}
             visitPilot={ws.visitPilot}
             model={target}
@@ -1062,6 +1070,16 @@ function App() {
           />
         ) : home && project ? (
           <ProjectPage
+            showArtifacts={showArtifacts}
+            openArtifact={({ file: source, reopened }) => {
+              if (file || busy || pending)
+                return report(
+                  'Remove the current attachment or finish the active request before opening an analysis.',
+                )
+              setShowArtifacts(true)
+              setDataset({ file: source, reopened, initial: text, sample: true })
+              setText('')
+            }}
             searchRoute={target ? { project: project.id, model: target, reasoning } : undefined}
             key={project.id}
             id={project.id}

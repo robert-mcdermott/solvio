@@ -350,8 +350,9 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         <p>
           Drop a public CSV or TSV into chat or choose Data to try the sample table. Ask for a
           summary, group comparison or scatter plot. Check the columns and missing values before
-          running. Revisit versions in Artifacts. Download Analysis JSON before leaving and use
-          Replay analysis in the sidebar with the original table to recalculate a result.
+          running. Sign in and choose Save to project to keep a table and analysis on the server.
+          For offline replay, download Analysis JSON and use Replay analysis in the sidebar with the
+          original table to recalculate a result.
         </p>
         <h3>Check the evidence</h3>
         <p>
@@ -377,11 +378,12 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       </p>
       <h3>Analyze data</h3>
       <p>
-        Standard table analyses and browser bootstrap runs keep measurements in this tab. Leaving
-        the data chat or reloading clears browser results. Downloads can contain column names and
-        values. In data chat, Send for planning shares the reviewed question and selected column
-        IDs, labels and types with the model. Attach as text sends and stores the table text and
-        filename when you submit a regular question.{' '}
+        Standard table analyses and browser bootstrap runs start in this tab. Save to project
+        uploads the entire table, settings and results to the server for everyone with project
+        access. Leaving the data chat or reloading clears unsaved browser results. Downloads can
+        contain column names and values. In data chat, Send for planning shares the reviewed
+        question and selected column IDs, labels and types with the model. Attach as text sends and
+        stores the table text and filename when you submit a regular question.{' '}
         {ws.bootstrapPilot &&
           'For Server container, review sends settings and fingerprints to Solvio. Approval sends selected numeric values to the offline runner. Container results remain available for 24 hours. '}
         {ws.scatterPilot &&

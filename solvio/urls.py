@@ -10,6 +10,7 @@ from django.urls import path, re_path
 
 from . import (
     analysis_plans,
+    artifacts,
     bootstrap_pilot,
     checkpoints,
     datasets,
@@ -94,6 +95,8 @@ urlpatterns = [
     path("api/conversations/<uuid:pk>", views.conversation),
     path("api/projects", projects.create_project),
     path("api/projects/<uuid:pk>", projects.project_detail),
+    path("api/projects/<uuid:pk>/artifacts", artifacts.collection),
+    path("api/projects/<uuid:pk>/artifacts/<uuid:revision>", artifacts.detail),
     path("api/projects/<uuid:pk>/export", projects.export_project),
     path("api/projects/<uuid:pk>/terms", terms.suggest_terms),
     path("api/projects/<uuid:pk>/papers", projects.add_papers),

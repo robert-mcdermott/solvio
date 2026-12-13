@@ -21,6 +21,7 @@ from solvio.catalog import routes
 from solvio.db_scope import bind_workspace
 from solvio.meter import Meter
 from solvio.models import (
+    ArtifactRevision,
     Bookmark,
     Conversation,
     Lab,
@@ -96,6 +97,7 @@ def dataset_approval(browser):
 
 
 def empty():
+    assert not ArtifactRevision.objects.exists()
     assert not Project.objects.exists()
     assert not Paper.objects.exists()
     assert not Bookmark.objects.exists()
@@ -315,6 +317,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/adaptive.sql").read_text())
         cursor.execute(Path("deploy/postgres/followup.sql").read_text())
         cursor.execute(Path("deploy/postgres/datasets.sql").read_text())
+        cursor.execute(Path("deploy/postgres/artifacts.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -409,6 +412,22 @@ def main():
 
     # These probes deliberately omit the ORM's normal workspace filters.
     people = dict(User.objects.values_list("username", "id"))
+    with transaction.atomic():
+        bind_workspace(people["editor"], lab)
+        artifact = ArtifactRevision.objects.create(
+            project_id=project,
+            series=uuid4(),
+            version=1,
+            title="Test",
+            operation="summary",
+            rows=1,
+            table=b"x\n1",
+            report="{}",
+            sha256="test",
+            report_sha256="test",
+        )
+        assert ArtifactRevision.objects.all().delete()[0] == 0
+        denied(lambda: ArtifactRevision.objects.update(title="changed"))
     empty()
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_backend_pid()")
@@ -430,6 +449,8 @@ def main():
     with transaction.atomic():
         bind_workspace(people["reader"], lab)
         assert str(Project.objects.get().pk) == project
+        assert ArtifactRevision.objects.get().pk == artifact.pk
+        assert ArtifactRevision.objects.all().delete()[0] == 0
         assert Paper.objects.count() == Bookmark.objects.count() == 1
         assert Project.objects.update(notes="denied") == 0
         assert Paper.objects.all().delete()[0] == 0
@@ -473,7 +494,7 @@ def main():
         empty()
     connect("solvio_worker")
     rejected_login("web")
-    for model in (Project, Paper, Bookmark, OIDCIdentity):
+    for model in (Project, Paper, ArtifactRevision, Bookmark, OIDCIdentity):
         denied(lambda model=model: model.objects.exists())
     denied(lambda: list(User.objects.values("password")))
     denied(lambda: Membership.objects.all().update(role="editor"))

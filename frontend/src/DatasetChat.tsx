@@ -1,3 +1,5 @@
+import { SaveAnalysis, type SaveOptions } from './ProjectArtifacts'
+import type { Saved, Reopened } from './artifacts'
 import { ReplayBootstrap } from './ReplayBootstrap'
 import { compareBootstrap } from './bootstrapReplay'
 import { Provenance } from './DatasetImport'
@@ -11,6 +13,7 @@ import {
   ChartNoAxesCombined,
   ChevronLeft,
   FileSpreadsheet,
+  FolderPlus,
   Layers,
   MonitorCheck,
   Settings2,
@@ -49,6 +52,8 @@ import { tools, pythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
+  saveOptions?: SaveOptions
+  reopened?: Reopened
   publicSession?: PublicSession
   bootstrapPilot?: boolean
   visitPilot?: boolean
@@ -110,7 +115,13 @@ function promptExamples(fields: Field[]) {
   return examples.slice(0, 3)
 }
 
-type Version = Revision & { figure: FigureSettings; coverage: string; visits?: VisitArtifact }
+type Version = Revision & {
+  saved?: Saved
+  base?: Saved
+  figure: FigureSettings
+  coverage: string
+  visits?: VisitArtifact
+}
 function title(v: Version) {
   return v.visits ? 'Repeated visits' : operations[v.plan.operation]
 }
@@ -147,6 +158,9 @@ function recover({ data, artifact }: Restored): Version[] {
 }
 
 function Conversation({
+  file,
+  saveOptions,
+  reopened,
   publicSession,
   restored,
   table,
@@ -159,7 +173,8 @@ function Conversation({
   reasoning,
 }: Props & { table: Dataset }) {
   const fields = useMemo(() => schema(table), [table])
-  const replay = publicSession?.replay
+  const [saving, setSaving] = useState(false)
+  const replay = reopened?.replay ?? publicSession?.replay
   const proposal = publicSession?.suggestion
   const [question, setQuestion] = useState(
     proposal || replay ? '' : (publicSession?.question ?? initial),
@@ -170,8 +185,11 @@ function Conversation({
       : replay
         ? [
             {
-              question: 'Replay saved public analysis',
-              source: 'Recalculated from verified CSV',
+              question: reopened ? reopened.item.title : 'Replay saved public analysis',
+              saved: reopened,
+              source: reopened
+                ? 'Recalculated from project table'
+                : 'Recalculated from verified CSV',
               plan: replay.plan,
               parent: null,
               figure: replay.figure ?? defaultFigure(),
@@ -270,6 +288,7 @@ function Conversation({
         ...versions,
         {
           ...draft,
+          base: revision?.saved ?? revision?.base,
           coverage: coverage(table, draft.plan),
           figure: revision?.figure ?? defaultFigure(),
         },
@@ -312,7 +331,11 @@ function Conversation({
         controls={{
           figure: revision.figure,
           onFigure: (figure) =>
-            setVersions((all) => all.map((v, i) => (i === current ? { ...v, figure } : v))),
+            setVersions((all) =>
+              all.map((v, i) =>
+                i === current ? { ...v, figure, base: v.saved ?? v.base, saved: undefined } : v,
+              ),
+            ),
         }}
         back={() => review(revision.question, revision.plan, 'Revising v' + (current + 1))}
       />
@@ -326,10 +349,13 @@ function Conversation({
       <div className="dataset-bar">
         <button className="link" onClick={exit}>
           <ChevronLeft size={16} />
-          Back to chat
+          {reopened ? 'Back to project' : 'Back to chat'}
         </button>
         <span>
-          <MonitorCheck size={16} /> Temporary session
+          <MonitorCheck size={16} />{' '}
+          {revision?.saved && !draft
+            ? 'Saved · v' + revision.saved.item.version
+            : 'Temporary session'}
         </span>
         {fields.some((f) => f.kind === 'number') && (
           <button className="subtle" onClick={() => setPanel('script')}>
@@ -394,10 +420,13 @@ function Conversation({
                 ))}
               </div>
               <small>
-                Leaving or reloading clears this data chat.{' '}
+                Leaving or reloading clears unsaved results.{' '}
                 {(visitPilot || bootstrapPilot) &&
                   'Container runs are saved locally for 24 hours. '}
-                Download results to keep them. Use public, non-sensitive data only.
+                {saveOptions && !publicSession
+                  ? 'Save a browser analysis to a project or download results to keep them.'
+                  : 'Download results to keep them.'}{' '}
+                Use public, non-sensitive data only.
               </small>
               {attachText && (
                 <details>
@@ -543,9 +572,37 @@ function Conversation({
             <>
               <div className="artifact-caption">
                 <Layers size={16} />
-                Version {current + 1} · {title(revision)}
+                Session v{current + 1} · {title(revision)}
                 {revision.parent !== null ? ' · from v' + (revision.parent + 1) : ''}
+                {saveOptions && !publicSession && !revision.visits && (
+                  <button className="subtle" onClick={() => setSaving(true)}>
+                    <FolderPlus size={15} />
+                    {revision.saved || revision.base ? 'Save version' : 'Save to project'}
+                  </button>
+                )}
               </div>
+              {revision.saved && (
+                <p className="artifact-saved" role="status">
+                  Saved in{' '}
+                  {saveOptions?.ws.projects.find((p) => p.id === revision.saved?.project)?.title ??
+                    'project'}{' '}
+                  → Artifacts · {revision.saved.item.title} · v{revision.saved.item.version}
+                </p>
+              )}
+              {saving && saveOptions && (
+                <SaveAnalysis
+                  options={saveOptions}
+                  base={revision.saved ?? revision.base}
+                  file={file}
+                  result={result}
+                  figure={revision.figure}
+                  close={() => setSaving(false)}
+                  done={(saved) => {
+                    setVersions((all) => all.map((v, i) => (i === current ? { ...v, saved } : v)))
+                    setSaving(false)
+                  }}
+                />
+              )}
               {canCompareVisits && (
                 <div className="visit-action">
                   <span>Multiple visits per participant?</span>
@@ -778,7 +835,7 @@ function Artifacts({
       <div className="artifact-drawer">
         <strong>{table.name}</strong>
         <p>
-          Chat versions stay in this tab. Download results before leaving.
+          Unsaved versions stay in this tab. Download results before leaving.
           {versions.some((v) => v.visits) &&
             ' Saved Python runs are available under Data → Recent runs for 24 hours.'}
         </p>

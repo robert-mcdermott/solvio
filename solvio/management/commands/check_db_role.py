@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 
 POLICIES = {
+    "solvio_artifactrevision": {"artifact_read", "artifact_add", "artifact_remove"},
     "solvio_project": {"project_read", "project_create", "project_edit", "project_delete"},
     "solvio_paper": {"paper_read", "paper_add", "paper_remove"},
     "solvio_bookmark": {"bookmark_private"},

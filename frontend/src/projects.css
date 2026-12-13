@@ -595,3 +595,58 @@ input[type='checkbox']:disabled {
   background: #dcefeb;
   border-radius: 5px;
 }
+
+.save-disclosure {
+  padding: 14px 16px;
+  background: var(--soft);
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.save-disclosure p {
+  margin: 6px 0 0;
+}
+.saved-analysis {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+.artifact-open {
+  flex: 1;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  border-radius: 10px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.artifact-open:hover {
+  background: var(--soft);
+  color: var(--teal);
+}
+.artifact-open small {
+  display: block;
+  color: var(--muted);
+  margin-top: 6px;
+  font-size: 13px;
+}
+.saved-analysis details {
+  margin: 0 12px 8px;
+  color: var(--teal);
+  font-size: 14px;
+}
+.saved-analysis summary {
+  cursor: pointer;
+}
+.saved-analysis details button {
+  margin-top: 6px;
+}
+@media (max-width: 560px) {
+  .project-tabs {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .project-tabs svg {
+    display: none;
+  }
+}

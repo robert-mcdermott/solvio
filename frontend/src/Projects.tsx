@@ -1,3 +1,4 @@
+import { ProjectArtifacts, type OpenArtifact } from './ProjectArtifacts'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
@@ -8,6 +9,7 @@ import {
   Folder,
   FolderOpen,
   Library,
+  Layers,
   LockKeyhole,
   MessageSquare,
   NotebookPen,
@@ -306,9 +308,9 @@ function ProjectEditor({
       >
         {isDelete ? (
           <p>
-            Delete “{project.title}”, its library, instructions and notes permanently? Existing chat
-            copies and saved sources will remain. Access restrictions on those chats will stay in
-            effect.
+            Delete “{project.title}”, its saved analyses, tables, library, instructions and notes
+            permanently? Existing chat copies and saved sources will remain. Access restrictions on
+            those chats will stay in effect.
           </p>
         ) : notes ? (
           <label>
@@ -418,6 +420,8 @@ export function AnswerNote({
 }
 
 export function ProjectPage({
+  openArtifact,
+  showArtifacts,
   id,
   searchRoute,
   ws,
@@ -429,6 +433,8 @@ export function ProjectPage({
 }: {
   id: string
   ws: Workspace
+  openArtifact: OpenArtifact
+  showArtifacts: boolean
   searchRoute?: SearchRoute
   composer: ReactNode
   open: (id: string) => void
@@ -437,7 +443,7 @@ export function ProjectPage({
   usePapers: (s: Selection) => void
 }) {
   const { project, setProject, refresh, error } = useProject(id)
-  const [tab, setTab] = useState('Chats')
+  const [tab, setTab] = useState(showArtifacts ? 'Artifacts' : 'Chats')
   const [edit, setEdit] = useState<Edit>()
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState('')
@@ -486,6 +492,7 @@ export function ProjectPage({
     { label: 'Chats', icon: MessageSquare, count: threads.length },
     { label: 'Library', icon: Library, count: project.papers.length },
     { label: 'Notes', icon: NotebookPen },
+    ...(ws.name ? [{ label: 'Artifacts', icon: Layers }] : []),
   ]
   return (
     <div className="project-page">
@@ -551,6 +558,12 @@ export function ProjectPage({
               </p>
             )}
           </>
+        ) : tab === 'Artifacts' ? (
+          <ProjectArtifacts
+            id={id}
+            canDelete={!ws.lab || ws.lab.role === 'owner'}
+            open={openArtifact}
+          />
         ) : tab === 'Library' ? (
           <ProjectLibrary
             editable={editable}

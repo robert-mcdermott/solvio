@@ -13,6 +13,9 @@ type Event = {
     members?: string[]
     project?: string
     context?: string[]
+    artifact?: string
+    artifacts?: number
+    version?: number
     records?: number | null
     added?: number
     revision?: number
@@ -89,7 +92,13 @@ function describe(event: Event) {
     d.mode,
     d.tools?.join(', '),
     d.format === 'markdown' ? 'Notes (Markdown)' : d.format === 'ris' ? 'Library (RIS)' : undefined,
-    event.action === 'Project data served' ? 'Notes and instructions' : d.context?.join(', '),
+    d.artifact
+      ? 'Analysis · v' + d.version
+      : d.artifacts !== undefined
+        ? 'Analysis list · ' + d.artifacts + ' saved versions'
+        : event.action === 'Project data served'
+          ? 'Notes and instructions'
+          : d.context?.join(', '),
     d.revision && 'Revision ' + d.revision,
     d.records != null &&
       (d.records > 0 || !d.context) &&

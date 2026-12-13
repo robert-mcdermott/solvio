@@ -43,6 +43,8 @@ Browser bootstrap calculations work without a container. The [3D scatter pilot](
 
 ## Back up and upgrade
 
+[Saved analyses](chat-analysis.md#save-to-a-project) include full tables in the database. Include them in backup planning. The optional restricted PostgreSQL profile needs [artifact policies](postgres.md#upgrade-for-saved-analyses) after migration 0019.
+
 1. Record the running commit and configuration. Stop new submissions, let jobs finish and stop the web and worker processes.
 2. For SQLite, back up the stopped installation’s `.solvio/` directory and protect it like the research data. For PostgreSQL, take a database backup using your deployment’s backup process. Keep configuration and secrets separately protected. Test a restore on an isolated instance.
 3. Review the changes and database policy upgrades for your target revision. Update the checkout, repeat the dependency, build, migration and check commands above, then restart the services. Verify sign-in and a sample calculation before reopening access.
