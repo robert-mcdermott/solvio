@@ -1,10 +1,15 @@
-import { studyMarkdown, type ReviewTable } from './reviewTable.ts'
+import {
+  screeningMarkdown,
+  type Screening,
+  studyMarkdown,
+  type ReviewTable,
+} from './reviewTable.ts'
 import type { PublicTable } from './publicTables'
 import { revisionLabel } from './followup.ts'
 import { alertText, exclusionText, type PublicationAlert } from './publications.ts'
 import { callLabel, type CallUsage } from './usage.ts'
 
-export type Investigation = 'compare' | 'trial' | 'adaptive' | 'study'
+export type Investigation = 'compare' | 'trial' | 'adaptive' | 'study' | 'screen'
 export type EvidenceDecision =
   | { action: 'finish' | 'unavailable' }
   | { action: 'clarify'; question: string; gap: string }
@@ -31,7 +36,7 @@ export function decisionLabel(d?: EvidenceDecision) {
 }
 
 export function investigationType(plan: Turn['plan']): Investigation {
-  if (plan.studyReview) return 'study'
+  if (plan.studyReview) return plan.screenStudies ? 'screen' : 'study'
   return plan.adaptive ? 'adaptive' : plan.traceTrial ? 'trial' : 'compare'
 }
 
@@ -136,6 +141,8 @@ export type Turn = {
     scatterCode?: string
     scatterRepair?: import('./xyz').Repair
     studyReview?: boolean
+    screenStudies?: boolean
+    screening?: Screening
     studyTable?: ReviewTable
     traceTrial?: boolean
     adaptive?: boolean
@@ -354,6 +361,7 @@ export function exportChat(title: string, turns: Turn[]) {
         t.plan.scatterCode
           ? '### Original Python draft\n\n```python\n' + t.plan.scatterCode + '\n```'
           : '',
+        screeningMarkdown(t.plan.screening),
         studyMarkdown(t.plan.studyTable),
         recoveryLabel(t.plan),
         t.usage?.length ? '### Model usage (estimated USD)' : '',

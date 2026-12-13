@@ -1,5 +1,6 @@
 """Owner decisions for a saved search plan. Clients never supply executable queries."""
 
+import json
 from uuid import uuid4
 
 from django.db import connection, transaction
@@ -8,7 +9,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import adaptive
+from . import adaptive, study_review
 from .access import body, error, owned, scope
 from .agent import REVIEW_WINDOW
 from .audit import record
@@ -89,6 +90,35 @@ def save_revision(turn, updated):
     ).update(plan=updated)
 
 
+def save_screening(turn, criteria, choices, count):
+    if restricted():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT public.solvio_screen_studies(%s,%s,%s,%s::jsonb)",
+                [turn.pk, turn.plan["reviewId"], criteria, json.dumps(choices)],
+            )
+            return cursor.fetchone()[0]
+    plan = {
+        **turn.plan,
+        "checkpoint": "approved",
+        "screening": {
+            **turn.plan["screening"],
+            "criteria": criteria,
+            "choices": choices,
+        },
+    }
+    waiting = Turn.objects.filter(
+        pk=turn.pk, status="awaiting", plan__reviewId=turn.plan["reviewId"]
+    )
+    if not count:
+        return waiting.update(
+            status="stopped", plan=plan, notice="No studies included. Screening saved."
+        )
+    return waiting.update(
+        status="running", stage="Queued", started=None, plan={**plan, "resumeAt": "extraction"}
+    )
+
+
 def invalid_reason(turn, target, lab):
     if not turn.started or turn.started + REVIEW_WINDOW <= timezone.now():
         return "Search approval expired. Submit the question again to start a new search."
@@ -110,7 +140,14 @@ def invalid_reason(turn, target, lab):
 def decision(request, pk):
     data = body(request)
     revising = data.get("decision") == "revise"
-    if revising:
+    selecting = data.get("decision") == "select"
+    if selecting:
+        if set(data) != {"decision", "reviewId", "criteria", "choices"}:
+            return error("Provide screening criteria and one decision for each eligible study.")
+        criteria = data["criteria"]
+        if not isinstance(criteria, str) or len(criteria) > 500:
+            return error("Use up to 500 characters for screening criteria.")
+    elif revising:
         if set(data) != {"decision", "reviewId", "terms"}:
             return error("Supply only two replacement terms and the current review ID.")
     elif set(data) - {"decision", "reviewId"} or data.get("decision") not in ("approve", "cancel"):
@@ -127,6 +164,25 @@ def decision(request, pk):
     ):
         return error("The search proposal changed. Review the current step.", 409)
     canceled = data["decision"] == "cancel"
+    screening = "screening" in turn.plan
+    if not canceled and selecting != screening:
+        return error("Review the current step before continuing.", 409)
+    if selecting:
+        if (
+            not turn.plan.get("reviewId")
+            or not turn.plan.get("screenStudies")
+            or not turn.plan.get("studyReview")
+            or turn.mode != "investigation"
+            or turn.answer
+            or turn.retrieval is not None
+        ):
+            return error(conflict, 409)
+        try:
+            count = study_review.validate_selection(
+                turn.sources, turn.plan["screening"], data["choices"]
+            )
+        except ValueError:
+            return error("Decide on every eligible study and include at most five.")
     target = routes().get(turn.route)
     follow_up = (
         turn.plan.get("registration") or turn.plan.get("decision", {}).get("action") == "search"
@@ -136,6 +192,8 @@ def decision(request, pk):
         if follow_up
         else "Search canceled before retrieval."
     )
+    if screening:
+        cancel_notice = "Screening canceled. The retrieved papers are still available."
     reason = cancel_notice if canceled else invalid_reason(turn, target, lab)
     if reason:
         changed = Turn.objects.filter(pk=pk, status="awaiting").update(
@@ -144,10 +202,14 @@ def decision(request, pk):
         action = "Search plan canceled" if canceled else "Search plan invalidated"
     else:
         try:
-            admit(lab.pk if lab else None, target, reserve=False)
+            if not selecting or count:
+                admit(lab.pk if lab else None, target, reserve=False)
         except BudgetDenied as exc:
             return error(str(exc), 429)
-        if revising:
+        if selecting:
+            changed = save_screening(turn, criteria.strip(), data["choices"], count)
+            action = "Study screening saved"
+        elif revising:
             try:
                 updated = revised_plan(turn, data["terms"], enabled_services(lab))
             except ValueError:

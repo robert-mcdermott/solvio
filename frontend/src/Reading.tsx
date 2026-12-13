@@ -1,3 +1,4 @@
+import { StudyScreen, ScreeningLog } from './StudyScreen'
 import { StudyReview } from './StudyReview'
 import { ReviewActions } from './ReviewActions'
 import { revisionLabel, type ReviewChoice } from './followup'
@@ -206,7 +207,16 @@ export function Exchange({
           ))}
         </details>
       )}
-      {turn.status === 'awaiting' ? (
+      {turn.status === 'awaiting' && turn.plan.screening ? (
+        <StudyScreen
+          key={turn.plan.reviewId}
+          screen={turn.plan.screening}
+          sources={turn.sources}
+          expires={turn.plan.expires}
+          decide={decide}
+          deciding={deciding}
+        />
+      ) : turn.status === 'awaiting' ? (
         <section className="search-review" aria-label="Review search plan">
           <h3>
             {proposal
@@ -270,10 +280,12 @@ export function Exchange({
             </>
           ) : turn.plan.studyReview ? (
             <p>
-              Approval sends the queries below to the listed services. The selected model then
-              selects passages from up to five abstracts, compares the selections and checks up to
-              eight citations against their original excerpts. These three additional calls may
-              incur charges. Results stay in this chat.
+              Approval sends the queries below to the listed services.{' '}
+              {turn.plan.screenStudies &&
+                'Solvio pauses for you to screen the results before sending any abstracts to the model. '}
+              The selected model then selects passages from up to five abstracts, compares the
+              selections and checks up to eight citations against their original excerpts. These
+              three additional calls may incur charges. Results stay in this chat.
             </p>
           ) : turn.plan.adaptive ? (
             <p>
@@ -443,8 +455,16 @@ export function Exchange({
           </p>
         </details>
       )}
+      {turn.plan.screening?.choices && (
+        <ScreeningLog screen={turn.plan.screening} sources={turn.sources} />
+      )}
       {turn.plan.studyTable && (
-        <StudyReview table={turn.plan.studyTable} sources={turn.sources} inspect={inspect} />
+        <StudyReview
+          screened={!!turn.plan.screening}
+          table={turn.plan.studyTable}
+          sources={turn.sources}
+          inspect={inspect}
+        />
       )}
       {turn.notice && <p className="notice">{turn.notice}</p>}
       {running && (

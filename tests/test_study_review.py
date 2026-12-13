@@ -36,7 +36,7 @@ def record(i):
 
 
 @pytest.fixture
-def ready(client, monkeypatch):
+def ready(client, monkeypatch, request):
     client.force_login(User.objects.create_user("reviewer"))
     lab = post(client, "labs", name="Outcomes").json()["id"]
     client.defaults["HTTP_X_SOLVIO_LAB"] = lab
@@ -56,7 +56,12 @@ def ready(client, monkeypatch):
     monkeypatch.setattr(evidence, "generate", plan)
     monkeypatch.setattr(evidence, "retrieve", fetch)
     response = post(
-        client, "chat", mode="investigation", studyReview=True, question="Compare fatigue"
+        client,
+        "chat",
+        mode="investigation",
+        studyReview=True,
+        screenStudies=getattr(request, "param", False),
+        question="Compare fatigue",
     )
     execute(claim())
     turn = Turn.objects.get(pk=response.json()["id"])
@@ -182,6 +187,7 @@ def test_quantities_keep_signs_and_percentages():
     assert review.reported_numbers("2 [1]") != review.reported_numbers("20 [1]")
 
 
+@pytest.mark.parametrize("ready", [False, True], indirect=True)
 def test_all_flagged_searches_skip_inference(ready, monkeypatch):
     for _, sources in ready.retrieval.values():
         for source in sources:
@@ -215,3 +221,105 @@ def test_interrupted_reviewer_discards_partial_verdict_and_keeps_table(ready, mo
     assert "output limit" in ready.notice and "manually" in ready.notice
     assert ready.plan["studyTable"]["rows"] and ready.answer
     assert ready.review[0]["verdict"] == "unclear" and not ready.review[0]["quote"]
+
+
+@pytest.fixture
+def screening(ready, monkeypatch):
+    async def forbidden(*args, **kwargs):
+        pytest.fail("Unexpected lookup or model call")
+
+    monkeypatch.setattr(evidence, "retrieve", forbidden)
+    monkeypatch.setattr(study_review, "generate", forbidden)
+    execute(claim())
+    ready.refresh_from_db()
+    assert ready.status == "awaiting" and ready.retrieval is None and claim() is None
+    assert ready.plan["screening"]["blocked"] == {"2": "Publication alert"}
+    assert ready.plan["screening"]["eligible"] == [1, 3, 4, 5, 6, 7, 8]
+    return ready
+
+
+def decisions(turn):
+    return dict(
+        decision="select",
+        reviewId=turn.plan["reviewId"],
+        criteria="Private note",
+        choices={str(n): "Outcome" for n in turn.plan["screening"]["eligible"]},
+    )
+
+
+@pytest.mark.parametrize("ready", [True], indirect=True)
+def test_screen_studies(client, screening, monkeypatch):
+    turn = screening
+    url = f"runs/{turn.pk}/decision"
+    data = decisions(turn)
+    outsider = type(client)()
+    outsider.force_login(User.objects.create_user("other"))
+    assert post(outsider, url, **data).status_code == 404
+    data["choices"]["6"] = "Include"
+    for invalid in (
+        {"decision": "approve"},
+        {"decision": "approve", "reviewId": data["reviewId"]},
+        {"reviewId": "stale"},
+        {"criteria": "x" * 501},
+        {"choices": {"6": "Include"}},
+        {"choices": dict.fromkeys(data["choices"], "Include")},
+        {"choices": data["choices"] | {"2": "Include"}},
+        {"choices": data["choices"] | {"3": True}},
+        {"choices": data["choices"] | {"3": "Unknown"}},
+    ):
+        assert post(client, url, **(data | invalid)).status_code in (400, 409)
+    assert post(client, url, **data).status_code == 200
+    assert post(client, url, **data).status_code == 409
+
+    async def selected(prompt, messages, **kwargs):
+        records = json.loads(messages[0]["content"])
+        assert list(records) == ["R1"] and "106 participants" in records["R1"]["R1.1"]
+        assert "Private note" not in messages[0]["content"]
+        yield json.dumps({"R1": EMPTY | {"size": "R1.1"}})
+
+    async def compare(system, messages, **kwargs):
+        assert len(messages) == 1 and "Private note" not in messages[0]["content"]
+        assert "101 participants" not in messages[0]["content"]
+        assert [r["number"] for r in json.loads(messages[0]["content"])["records"]] == [6]
+        yield "Enrollment [6]."
+
+    monkeypatch.setattr(study_review, "generate", selected)
+    monkeypatch.setattr(agent, "generate", compare)
+    execute(claim())
+    turn.refresh_from_db()
+    assert turn.plan["screening"]["criteria"] == "Private note"
+    assert turn.plan["studyTable"]["rows"][0]["source"] == 6
+    assert turn.plan["studyTable"]["skipped"][0]["reason"] == "Excluded · Outcome"
+    execute(claim())
+    turn.refresh_from_db()
+    assert turn.answer == "Enrollment [6]." and turn.plan["resumeAt"] == "review"
+
+
+@pytest.mark.parametrize("ready", [True], indirect=True)
+@pytest.mark.parametrize("action", ["cancel", "exclude", "tamper"])
+def test_screening_stops_without_inference(client, screening, action):
+    turn = screening
+    data = decisions(turn)
+    if action == "cancel":
+        data = {"decision": "cancel", "reviewId": data["reviewId"]}
+    if action == "tamper":
+        data["choices"]["1"] = "Include"
+    assert post(client, f"runs/{turn.pk}/decision", **data).status_code == 200
+    if action == "tamper":
+        turn.sources[0]["excerpt"] = "Changed after approval."
+        turn.save(update_fields=["sources"])
+        execute(claim())
+    turn.refresh_from_db()
+    assert turn.status == "stopped" and len(turn.sources) == 8 and claim() is None
+    assert ("choices" in turn.plan["screening"]) == (action != "cancel")
+    assert [c["stage"] for c in turn.usage] == ["planning"]
+
+
+def test_screening_requires_study_review(client):
+    client.force_login(User.objects.create_user("reader"))
+    assert (
+        post(
+            client, "chat", mode="investigation", screenStudies=True, question="Review"
+        ).status_code
+        == 400
+    )

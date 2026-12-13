@@ -75,6 +75,7 @@ export function Composer({
   const [open, setOpen] = useState(false)
   const { pubmed, trials, available } = searchOptions(tools)
   const { required, conditional } = labReview(tools, mode, selectedSources)
+  const study = investigation === 'study' || investigation === 'screen'
   const mandatory = mode === 'investigation' || required.length > 0
   const Icon = modes[mode].icon
   useLayoutEffect(() => {
@@ -333,8 +334,8 @@ export function Composer({
           </button>
           <button
             type="button"
-            aria-pressed={investigation === 'study'}
-            onClick={() => setInvestigation('study')}
+            aria-pressed={study}
+            onClick={() => !study && setInvestigation('study')}
           >
             Study review
           </button>
@@ -356,16 +357,28 @@ export function Composer({
           )}
         </div>
       )}
+      {!privateMode && !busy && mode === 'investigation' && study && (
+        <label className="screen-toggle">
+          <input
+            type="checkbox"
+            checked={investigation === 'screen'}
+            onChange={(e) => setInvestigation(e.target.checked ? 'screen' : 'study')}
+          />
+          Screen studies before extraction
+        </label>
+      )}
       {(reviewSearch || mandatory || conditional) && !busy && !privateMode && mode !== 'chat' && (
         <p className="review-hint">
           {mode === 'investigation'
-            ? investigation === 'study'
-              ? 'Review 2–3 PubMed searches before extracting passages from up to five abstracts, comparing findings and checking citations. Up to four model calls.'
-              : investigation === 'adaptive'
-                ? 'Start with PubMed. One extra model call can suggest a follow-up search or ask for clarification. Review each search before it runs.'
-                : investigation === 'trial'
-                  ? 'Review one PubMed search. If the abstracts mention a single trial ID, you can approve a separate ClinicalTrials.gov lookup.'
-                  : 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
+            ? investigation === 'screen'
+              ? 'Approve the searches, then choose up to five abstracts to compare. Up to four model calls.'
+              : study
+                ? 'Review 2–3 PubMed searches before extracting passages from up to five abstracts, comparing findings and checking citations. Up to four model calls.'
+                : investigation === 'adaptive'
+                  ? 'Start with PubMed. One extra model call can suggest a follow-up search or ask for clarification. Review each search before it runs.'
+                  : investigation === 'trial'
+                    ? 'Review one PubMed search. If the abstracts mention a single trial ID, you can approve a separate ClinicalTrials.gov lookup.'
+                    : 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
             : required.length
               ? 'Your lab requires plan review before searching ' +
                 required.join(', ') +

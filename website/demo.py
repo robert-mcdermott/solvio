@@ -3,6 +3,7 @@
 import json
 import os
 import socket
+from datetime import timedelta
 from pathlib import Path
 
 
@@ -40,9 +41,13 @@ model="us.amazon.nova-2-lite-v1:0"
     from django.contrib.auth.models import User
     from django.core.management import call_command
     from django.test import Client
+    from django.utils import timezone
 
+    from solvio.catalog import routes
+    from solvio.evidence import preview_search
     from solvio.models import Conversation, Paper, Project, Turn
-    from solvio.study_review import sample, snapshot
+    from solvio.search_policy import enabled_services, signature
+    from solvio.study_review import candidates, sample, snapshot
     from solvio.visit_contract import digest
 
     if Path(settings.DATABASES["default"]["NAME"]) != root / ".solvio/solvio.sqlite3":
@@ -232,6 +237,33 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
             synthesisSaved=True,
         ),
         answer="**These fictional cohorts measure different outcomes.** The week 8 estimate uses 96 paired scores from 120 participants [1]. The month 12 survey completion rate uses the 100 eligible participants as its denominator [2]. Keep the two estimates separate.",
+    )
+    screening_plan = dict(
+        studyReview=True,
+        screenStudies=True,
+        screening=candidates(sources[:2]),
+        reviewId="demo-screen",
+        policy=signature(),
+        sources=["PubMed"],
+        steps=[dict(focus=q["focus"], terms=q["query"].split(" AND ")) for q in queries],
+        checkpoint="ready",
+        expires=(timezone.now() + timedelta(hours=24)).isoformat(),
+        finished=[q["focus"] for q in queries],
+    )
+    screening_plan["queries"] = preview_search(screening_plan, enabled_services())
+    Turn.objects.create(
+        thread=Conversation.objects.create(owner=user, title="Screen fatigue studies"),
+        route_fingerprint=routes()["default"].fingerprint,
+        mode="investigation",
+        status="awaiting",
+        stage="Screen studies",
+        started=timezone.now(),
+        question="Which studies report changes in fatigue scores at week 8?",
+        provider="ollama",
+        model="ergo:cloud",
+        sources=sources[:2],
+        searches=searches,
+        plan=screening_plan,
     )
     client = Client()
     client.force_login(user)

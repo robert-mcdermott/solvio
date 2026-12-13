@@ -27,7 +27,7 @@ const groups = {
 type Group = keyof typeof groups
 const states = {
   running: [Activity, 'Running'],
-  awaiting: [ClipboardCheck, 'Review plan'],
+  awaiting: [ClipboardCheck, 'Needs review'],
   complete: [CircleCheck, 'Complete'],
   failed: [CircleX, 'Failed'],
   stopped: [CirclePause, 'Stopped'],

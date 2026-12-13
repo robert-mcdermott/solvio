@@ -69,6 +69,7 @@ FEATURES = {
     "python": Feature("Review Python", "python-drafts", "Data Chat"),
     "history": Feature("Analysis history", "keep-a-record", "Data Chat"),
     "saved": Feature("Saved analysis versions", "save-to-a-project", "Workspace"),
+    "screening": Feature("Screen studies", "screen-studies", "Evidence"),
     "studyreview": Feature("Study review", "study-review", "Evidence"),
     "skills": Feature("Research skills", "choose-a-research-skill", "Workspace"),
     "studies": Feature("Evidence table", "build-an-evidence-table", "Evidence"),

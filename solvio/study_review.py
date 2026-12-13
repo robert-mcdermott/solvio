@@ -1,5 +1,8 @@
 """One bounded, citation-preserving extraction for an approved PubMed investigation."""
 
+import hashlib
+import json
+
 from .outbound import AccessChanged
 from .providers import ProviderError, generate
 from .sources import PUBMED
@@ -23,8 +26,21 @@ Keep each number exactly as reported, including signs, units and percentages. Do
 derive rates or counts. Cite every quantitative statement. Do not repeat the table."""
 
 
-def sample(sources, searches):
-    """Take one eligible, previously unseen result per focus per round, in plan order."""
+EXCLUSIONS = [
+    "Population",
+    "Intervention or exposure",
+    "Comparator",
+    "Outcome",
+    "Study design",
+    "Follow-up period",
+    "Duplicate cohort",
+    "Insufficient detail",
+    "Five-study limit",
+    "Other",
+]
+
+
+def eligibility(sources):
     eligible = {}
     reasons = {}
     for n, record in enumerate(sources, 1):
@@ -35,6 +51,61 @@ def sample(sources, searches):
             reasons[n] = "Requires 1–100 abstract passages"
         else:
             eligible[n] = parts
+    return eligible, reasons
+
+
+def candidates(sources):
+    eligible, reasons = eligibility(sources)
+    # A record number is meaningful only within the exact set the author saw.
+    digest = hashlib.sha256(json.dumps(sources, sort_keys=True).encode()).hexdigest()
+    return {
+        "eligible": list(eligible),
+        "blocked": {str(n): reason for n, reason in reasons.items()},
+        "digest": digest,
+        "limit": LIMIT,
+        "exclusions": EXCLUSIONS,
+    }
+
+
+def validate_selection(sources, pending, choices):
+    if (
+        pending != candidates(sources)
+        or not pending["eligible"]
+        or not isinstance(choices, dict)
+        or set(choices) != {str(n) for n in pending["eligible"]}
+        or any(reason != "Include" and reason not in EXCLUSIONS for reason in choices.values())
+    ):
+        raise ValueError
+    count = list(choices.values()).count("Include")
+    if count > LIMIT:
+        raise ValueError
+    return count
+
+
+def selection(turn):
+    if not turn.plan.get("screenStudies"):
+        return sample(turn.sources, turn.searches)
+    try:
+        pending = turn.plan["screening"].copy()
+        choices = pending.pop("choices")
+        pending.pop("criteria")
+        if not validate_selection(turn.sources, pending, choices):
+            raise AccessChanged
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise AccessChanged from exc
+    eligible, reasons = eligibility(turn.sources)
+    selected = {}
+    for n, parts in eligible.items():
+        if choices[str(n)] == "Include":
+            selected[n] = parts
+        else:
+            reasons[n] = "Excluded · " + choices[str(n)]
+    return selected, [{"source": n, "reason": reasons[n]} for n in sorted(reasons)]
+
+
+def sample(sources, searches):
+    """Take one eligible, previously unseen result per focus per round, in plan order."""
+    eligible, reasons = eligibility(sources)
     groups = [iter(s["citations"]) for s in searches if "citations" in s]
     selected = {}
     while len(selected) < LIMIT:
@@ -72,7 +143,7 @@ def snapshot(selected, skipped, choices):
 
 
 async def extract(turn, route):
-    selected, skipped = sample(turn.sources, turn.searches)
+    selected, skipped = selection(turn)
     records = {
         f"R{i}": {f"R{i}.{j}": text for j, text in enumerate(parts, 1)}
         for i, parts in enumerate(selected.values(), 1)
@@ -90,7 +161,7 @@ def checked_records(turn):
     """Rebuild the saved quotation map from the original excerpts before another call."""
     table = turn.plan.get("studyTable")
     try:
-        selected, skipped = sample(turn.sources, turn.searches)
+        selected, skipped = selection(turn)
         choices = [r["fields"] for r in table["rows"]]
         if snapshot(selected, skipped, choices) != table:
             raise AccessChanged

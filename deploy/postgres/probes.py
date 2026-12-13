@@ -320,6 +320,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/artifacts.sql").read_text())
         cursor.execute(Path("deploy/postgres/evidence.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_review.sql").read_text())
+        cursor.execute(Path("deploy/postgres/screening.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -772,10 +773,15 @@ def main():
     async def answer(*args, **kwargs):
         yield "Example [1]"
 
-    for study in (False, True):
+    for study, screen in [(False, False), (True, False), (True, True)]:
         connect("solvio_web")
         queued = request(
-            owner, "chat", mode="investigation", studyReview=study, question="Compare outcomes"
+            owner,
+            "chat",
+            mode="investigation",
+            studyReview=study,
+            screenStudies=screen,
+            question="Compare outcomes",
         )
         with connection.cursor() as cur:
             denied(
@@ -807,11 +813,16 @@ def main():
             patch("solvio.agent.generate", answer),
             patch("solvio.agent.assess", return_value=([], "")),
         ):
-            for stage in (None, "search", "extraction", "synthesis", "review"):
+            stages = [None, "search", "extraction", "synthesis", "review"]
+            if screen:
+                stages.insert(2, "screen")
+            for stage in stages:
                 if stage == "extraction" and not study:
                     continue
                 job = claim()
-                assert str(job.pk) == queued["id"] and job.plan.get("resumeAt") == stage
+                assert str(job.pk) == queued["id"] and job.plan.get("resumeAt") == (
+                    "extraction" if stage == "screen" else stage
+                )
                 assert job._lease not in leases
                 leases.add(job._lease)
                 with worker.job_scope(job), connection.cursor() as cur:
@@ -819,6 +830,35 @@ def main():
                     assert not cur.fetchone()[0]
                 async_to_sync(worker.execute)(job)
                 assert not async_to_sync(worker.update_job)(job, answer="Late output")
+                if stage == "screen":
+                    assert claim() is None
+                    connect("solvio_web")
+                    paused = owner.get("/api/conversations/" + queued["thread"]).json()["turns"][0]
+                    assert paused["status"] == "awaiting" and not paused["usage"]
+                    for actor, choices in [
+                        ("reader", '{"1":"Include"}'),
+                        ("owner", '{"2":"Include"}'),
+                        ("owner", '{"1":"invalid"}'),
+                        ("owner", '{"1":null}'),
+                    ]:
+                        with transaction.atomic(), connection.cursor() as cur:
+                            bind_workspace(people[actor], lab)
+                            cur.execute("SELECT public.solvio_approve_search(%s)", [queued["id"]])
+                            assert not cur.fetchone()[0]
+                            cur.execute(
+                                "SELECT public.solvio_screen_studies(%s,%s,'',%s::jsonb)",
+                                [queued["id"], paused["plan"]["reviewId"], choices],
+                            )
+                            assert not cur.fetchone()[0]
+                    request(
+                        owner,
+                        "runs/" + queued["id"] + "/decision",
+                        decision="select",
+                        reviewId=paused["plan"]["reviewId"],
+                        criteria="Sample",
+                        choices={"1": "Include"},
+                    )
+                    connect("solvio_worker")
         assert claim() is None
         connect("solvio_web")
         result = owner.get("/api/conversations/" + queued["thread"]).json()["turns"][0]

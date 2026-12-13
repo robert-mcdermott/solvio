@@ -22,7 +22,7 @@ type Inbox = { items: Alert[]; unread: number }
 type Acknowledge = (items: Receipt[]) => Promise<void>
 
 const labels = {
-  awaiting: [ClipboardCheck, 'Search plan ready for review'],
+  awaiting: [ClipboardCheck, 'Your review is needed'],
   complete: [CircleCheck, 'Answer ready'],
   failed: [CircleX, 'Run failed'],
 } as const
@@ -205,7 +205,7 @@ export function Notifications({
           <div className="inbox-empty">
             <CircleCheck size={26} />
             <h3>No unread notifications</h3>
-            <p>New answers, failed runs and search plans awaiting review will appear here.</p>
+            <p>New answers, failed runs and requests for review will appear here.</p>
           </div>
         ))}
       {inbox && inbox.unread > inbox.items.length && (

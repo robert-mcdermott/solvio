@@ -6,10 +6,12 @@ import { passage, reviewCsv, type ReviewTable } from './reviewTable'
 import './study-review.css'
 
 export function StudyReview({
+  screened,
   table,
   sources,
   inspect,
 }: {
+  screened: boolean
   table: ReviewTable
   sources: Source[]
   inspect: (index: number) => void
@@ -32,8 +34,11 @@ export function StudyReview({
         </button>
       </div>
       <p>
-        Solvio sampled up to five abstracts across the searches. Check the proposed passages against
-        the original records. A missing selection does not mean the paper omitted the detail.
+        {screened
+          ? 'You selected these abstracts during screening.'
+          : 'Solvio sampled up to five abstracts across the searches.'}{' '}
+        Check the proposed passages against the original records. A missing selection does not mean
+        the paper omitted the detail.
       </p>
       {!!table.rows.length && (
         <>

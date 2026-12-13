@@ -258,6 +258,7 @@ class Question(BaseModel):
     route: str = "default"
     reasoning: str = "default"
     adaptive: bool = Field(default=False, strict=True)
+    screen_studies: bool = Field(default=False, alias="screenStudies", strict=True)
     study_review: bool = Field(default=False, alias="studyReview", strict=True)
     scatter: bool = Field(default=False, strict=True)
     scatter_revision: ScatterRevision | None = Field(default=None, alias="scatterRevision")
@@ -311,6 +312,8 @@ def chat(request):
         return error(
             "Use the local 3D plot pilot in a personal chat without files or sources.", 400
         )
+    if data.screen_studies and not data.study_review:
+        return error("Screening requires Study review.")
     if data.study_review and (
         data.mode != "investigation" or data.adaptive or data.trace_trial or data.attachment
     ):
@@ -421,6 +424,8 @@ def chat(request):
                         plan["scatterRevision"]["instruction"] = change.question
             if data.study_review:
                 plan["studyReview"] = True
+                if data.screen_studies:
+                    plan["screenStudies"] = True
             if data.adaptive:
                 plan["adaptive"] = True
             if data.trace_trial:

@@ -181,6 +181,14 @@ class Command(BaseCommand):
             if cursor.fetchone() != (True, service == "web"):
                 raise CommandError("Missing follow-up revision function or unexpected privileges.")
             cursor.execute("""
+                SELECT p.prosecdef AND p.proowner=c.relowner,has_function_privilege(p.oid,'EXECUTE')
+                FROM pg_proc p CROSS JOIN pg_class c
+                WHERE c.oid='public.solvio_turn'::regclass
+                AND p.oid=to_regprocedure('public.solvio_screen_studies(uuid,text,text,jsonb)')
+            """)
+            if cursor.fetchone() != (True, service == "web"):
+                raise CommandError("Missing study screening function or unexpected privileges.")
+            cursor.execute("""
                 SELECT p.prosecdef AND p.proowner=c.relowner,has_function_privilege(p.oid,'EXECUTE'),
                        has_column_privilege(c.oid,'unread_since','UPDATE')
                 FROM pg_proc p CROSS JOIN pg_class c

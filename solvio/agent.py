@@ -218,6 +218,7 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
         tracing = turn.plan.get("traceTrial")
         adapting = turn.plan.get("adaptive")
         studying = turn.plan.get("studyReview")
+        screening = turn.plan.get("screenStudies")
         if tracing and (turn.mode != "investigation" or TRIALS not in services()):
             raise AccessChanged
         turn.plan = await prepare(
@@ -234,6 +235,8 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
             return
         if studying:
             turn.plan["studyReview"] = True
+            if screening:
+                turn.plan["screenStudies"] = True
         if tracing or adapting:
             turn.plan["traceTrial" if tracing else "adaptive"] = True
             turn.plan["steps"] = [{"focus": PAPER_FOCUS, "terms": turn.plan.pop("terms")}]
@@ -428,6 +431,18 @@ async def run(turn, history, route):
         async with asyncio.timeout(210):
             resume_at = turn.plan.pop("resumeAt", None)
             studying = turn.plan.get("studyReview")
+            screened = "screening" in turn.plan
+            if screened:
+                if (
+                    not studying
+                    or not turn.plan.get("screenStudies")
+                    or resume_at not in ("extraction", "synthesis", "review")
+                    or turn.plan.get("checkpoint") != "approved"
+                    or turn.retrieval is not None
+                ):
+                    raise AccessChanged
+                if resume_at == "extraction":
+                    verify_approval(turn)
             if studying:
                 if (
                     turn.mode != "investigation"
@@ -466,7 +481,7 @@ async def run(turn, history, route):
                 ):
                     raise AccessChanged
                 if turn.mode not in ("chat", "collection") and not (
-                    studying and resume_at == "synthesis"
+                    studying and (resume_at == "synthesis" or screened)
                 ):
                     async with aclosing(search(turn, history, route, resume_at)) as steps:
                         async for step in steps:
@@ -479,6 +494,27 @@ async def run(turn, history, route):
                     yield turn
                     return
                 if studying and resume_at != "synthesis":
+                    if turn.plan.get("screenStudies") and not screened:
+                        candidates = study_review.candidates(turn.sources)
+                        if candidates["eligible"]:
+                            turn.plan.update(
+                                screening=candidates,
+                                checkpoint="ready",
+                                reviewId=uuid.uuid4().hex,
+                                expires=(turn.started + REVIEW_WINDOW).isoformat(),
+                            )
+                            turn.stage = "Screen studies"
+                            turn.status = "awaiting"
+                        else:
+                            turn.status = "complete"
+                            turn.notice = (
+                                turn.notice + " No eligible abstracts to screen."
+                            ).strip()
+                            turn.plan["studyTable"] = study_review.snapshot(
+                                {}, study_review.sample(turn.sources, turn.searches)[1], []
+                            )
+                        yield turn
+                        return
                     # Clearing retrieval before billing prevents automatic replay after a crash.
                     turn.stage = "Extracting study passages"
                     yield turn

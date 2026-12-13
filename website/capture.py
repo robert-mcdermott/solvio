@@ -76,6 +76,11 @@ SCENES = {
         "The Oncology outcomes project lists a group comparison and the earlier scatter plot.",
         "Reopen either version to recalculate it from the saved table. Both versions use the same 16 synthetic participants.",
     ),
+    "screening": (
+        "search",
+        "A researcher selects a paired fatigue study and excludes a survey completion study.",
+        "Read the abstracts before committing to a comparison. These fictional cohorts report different outcomes.",
+    ),
     "studyreview": (
         "search",
         "An investigation compares participant counts and eligibility in two fictional oncology abstracts.",
@@ -182,6 +187,21 @@ def scene(page, name):
     if name == "evidence":
         page.locator("button.cite").first.click()
         page.locator(".record.selected .excerpt").wait_for()
+    elif name == "screening":
+        page.get_by_title("Screen fatigue studies", exact=True).click()
+        screen = page.get_by_role("region", name="Screen studies")
+        submit = screen.get_by_role("button", name="Extract selected studies")
+        assert submit.is_disabled()
+        screen.get_by_role("textbox").fill(
+            "Adults receiving cancer care with paired fatigue scores at baseline and week 8."
+        )
+        screen.get_by_label("Decision for record 1").select_option("Include")
+        assert submit.is_disabled()
+        screen.get_by_label("Decision for record 2").select_option("Outcome")
+        assert submit.is_enabled()
+        screen.locator("summary").first.click()
+        screen.get_by_text("Of 120 enrolled", exact=False).wait_for()
+        screen.evaluate("el => el.scrollIntoView({block:'center'})")
     elif name == "studyreview":
         button("Fatigue study review").click()
         sample = page.get_by_role("region", name="Study review")
@@ -433,7 +453,8 @@ def capture(names):
             origin = f"http://127.0.0.1:{port}"
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
-                for name in names:
+                # Submit the screening fixture last so it stays pending in other scenes.
+                for name in sorted(names, key=lambda item: item == "screening"):
                     images = {}
                     for size, (w, h) in SIZES.items():
                         context = browser.new_context(
@@ -467,6 +488,14 @@ def capture(names):
                         data = page.screenshot(path=path, animations="disabled", caret="hide")
                         if name == "skills":
                             check_skills(page)
+                        if name == "screening":
+                            # The disposable server has no worker. Only save the decision.
+                            page.get_by_role("button", name="Extract selected studies").click()
+                            page.get_by_text("Study screening ·", exact=False).click()
+                            with page.expect_download() as download:
+                                page.get_by_role("button", name="Screening log CSV").click()
+                            log = download.value.path().read_text()
+                            assert '"Included"' in log and '"Excluded","Outcome"' in log
                         images[size] = hashlib.sha256(data).hexdigest()
                         print("Captured", path.name, flush=True)
                         context.close()

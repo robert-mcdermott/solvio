@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { reviewCsv, studyMarkdown, passage } from '../src/reviewTable.ts'
+import {
+  screeningProgress,
+  screeningCsv,
+  screeningMarkdown,
+  reviewCsv,
+  studyMarkdown,
+  passage,
+} from '../src/reviewTable.ts'
 globalThis.window = { location: { search: '' } }
 const { investigationType } = await import('../src/api.ts')
 delete globalThis.window
@@ -41,4 +48,27 @@ test('investigation exports preserve original record numbers and escape spreadsh
   assert.match(csv, /"Proposed","Outcomes","3","'-4 points at week 8\."/)
   assert.match(csv, /"'=A2"/)
   assert.match(csv, /"Correction published","Publication alert"/)
+})
+
+test('screening preserves the original numbers, excluded reasons and private criteria in exports', () => {
+  assert.equal(investigationType({ studyReview: true, screenStudies: true }), 'screen')
+  const screen = {
+    eligible: [2, 3],
+    blocked: { 1: 'Publication alert' },
+    limit: 1,
+    criteria: '=private',
+    choices: { 2: 'Include', 3: 'Outcome' },
+  }
+  assert.equal(screeningProgress(screen, { 2: 'Include' }).ready, false)
+  assert.equal(screeningProgress(screen, { 2: 'Include', 3: 'Include' }).ready, false)
+  assert.deepEqual(screeningProgress(screen, screen.choices), {
+    included: 1,
+    remaining: 0,
+    ready: true,
+  })
+  const csv = screeningCsv(screen, [...sources, { title: 'Survey completion' }])
+  assert.match(csv, /"Ineligible","Publication alert","'=private"/)
+  assert.match(csv, /"Excluded","Outcome"/)
+  assert.match(screeningMarkdown(screen), /\[2\] Included\n- \[3\] Excluded · Outcome/)
+  assert.equal(screeningMarkdown({ ...screen, choices: undefined }), '')
 })

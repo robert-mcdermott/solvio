@@ -348,6 +348,7 @@ function App() {
               },
         ),
       )
+      if (data.status === 'awaiting' && data.plan?.screening) setJump(runID)
       if (data.status !== 'running') {
         connection.close()
         refreshCounts((n) => n + 1)
@@ -443,9 +444,8 @@ function App() {
     setError('')
     try {
       await api('runs/' + pending.id + '/decision', 'POST', {
-        decision,
+        ...(typeof decision === 'string' ? { decision, terms } : decision),
         reviewId: pending.plan.reviewId,
-        terms,
       })
     } catch (e) {
       if (serial === generation.current) report(e)
@@ -576,8 +576,8 @@ function App() {
       const data = await api<{ turns: Turn[] }>('conversations/' + id)
       if (serial === generation.current) {
         setTurns(data.turns)
-        setJump(run)
         const last = data.turns.at(-1)
+        setJump(run || (last?.status === 'awaiting' && last.plan.screening ? last.id : ''))
         setMode(
           last?.mode === 'collection' || Object.keys(last?.project_context || {}).length
             ? 'chat'
@@ -655,7 +655,11 @@ function App() {
       return show('sources')
     }
     if (!ws.name && !ws.guests) return show('account')
-    if (requestMode === 'investigation' && investigation === 'study' && file)
+    if (
+      requestMode === 'investigation' &&
+      (investigation === 'study' || investigation === 'screen') &&
+      file
+    )
       return report('Remove the attachment to review published abstracts.')
     const question = text.trim()
     if (!question || busy || pending) return
@@ -711,7 +715,10 @@ function App() {
                 change: followup.change?.id,
               }
             : undefined,
-        studyReview: requestMode === 'investigation' && investigation === 'study',
+        studyReview:
+          requestMode === 'investigation' &&
+          (investigation === 'study' || investigation === 'screen'),
+        screenStudies: requestMode === 'investigation' && investigation === 'screen',
         traceTrial: requestMode === 'investigation' && trials && investigation === 'trial',
         adaptive: requestMode === 'investigation' && investigation === 'adaptive',
         reviewSearch:
@@ -940,7 +947,7 @@ function App() {
                 {t.awaiting ? (
                   <ClipboardCheck
                     size={16}
-                    aria-label="Awaiting search approval"
+                    aria-label="Awaiting review"
                     color="var(--teal)"
                   />
                 ) : t.running ? (

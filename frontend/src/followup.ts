@@ -1,6 +1,10 @@
 import type { Turn } from './api'
 
-export type ReviewChoice = 'approve' | 'cancel' | 'revise'
+export type ReviewChoice =
+  | 'approve'
+  | 'cancel'
+  | 'revise'
+  | { decision: 'select'; choices: Record<string, string>; criteria: string }
 
 export function sameConcepts(left: string[], right: string[]) {
   const normalize = (terms: string[]) =>

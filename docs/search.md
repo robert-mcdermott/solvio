@@ -59,7 +59,7 @@ API clients send `"mode": "investigation"` to `POST /api/chat`. Approval is mand
 
 Choose **Investigation → Study review** to search and compare published studies in one chat. Try “How do oncology studies define the denominator for fatigue at follow-up, and what changes do they report?” Use a public question without attachments. The model proposes two or three PubMed searches. Inspect the terms, destinations and possible retries before approving them.
 
-1. **Search.** Solvio saves results and merges overlapping records under their original citation numbers. It takes one eligible abstract per search in turn, up to five distinct records. Records with publication alerts or outside the range of 1–100 passages are skipped. Open **Outside the sample** to see exclusions. This small sample follows retrieval order and does not establish study quality or comprehensive coverage.
+1. **Search.** Solvio saves results and merges overlapping records under their original citation numbers. By default it takes one eligible abstract per search in turn, up to five distinct records. Records with publication alerts or outside the range of 1–100 passages are skipped. Open **Outside the sample** to see exclusions. This small sample follows retrieval order and does not establish study quality or comprehensive coverage.
 2. **Extract.** A single model call selects one passage or none for each of six fields. Solvio checks passage references against their own records and saves the table before requesting a comparison. Choose **Sample size**, **Outcomes** or another field, then open the paper title to check context. A missing selection means no passage was chosen. It cannot establish that a result was absent.
 3. **Compare.** The selected model receives the question, search context, proposed fields and full saved excerpts of sampled abstracts with selections. This lets it check denominators in adjacent sentences. Check for different populations, time windows or definitions before interpreting a discrepancy.
 4. **Review.** Up to eight claim and citation pairs are checked against their original excerpts. A citation outside the sample cannot receive support. When the supporting quote lacks a number used in the claim, Solvio marks it for review. This literal check can flag equivalent formats and miss errors of interpretation. Treat every verdict as provisional.
@@ -69,6 +69,17 @@ Planning runs before approval. Approval covers public searches and up to three f
 **CSV** includes the proposed passages, record numbers, source links and reasons for skipping records. The Markdown transcript includes the table, queries and citation checks. Results stay in the chat. For collaborative corrections use the separate [project evidence table](research.md#build-an-evidence-table).
 
 API clients send `"mode": "investigation"` and `"studyReview": true` without `adaptive`, `traceTrial` or attachments. Use the same approval endpoint as Compare searches. After retrieval, `plan.resumeAt` advances through `extraction`, `synthesis` and `review`. The versioned `plan.studyTable` contains rows with one-based source numbers, per-field passage numbers and the referenced quotes, plus skipped records.
+
+### Screen studies
+
+In **Investigation → Study review**, turn on **Screen studies before extraction** before sending your question. After you approve the searches, Solvio pauses with the merged records for up to 24 hours. This review covers only the records retained by these searches. It cannot establish systematic coverage.
+
+1. Open each title to inspect its saved abstract. Optionally record your criteria, such as “Adults receiving cancer care with paired fatigue scores at baseline and week 8.”
+2. Choose **Include** for up to five abstracts. Give a reason for each exclusion. For example, a paper reporting only survey completion could be excluded for **Outcome**. Use **Five-study limit** to distinguish additional relevant papers from those outside your criteria. Solvio marks publication alerts and unusable abstracts ineligible automatically.
+3. Choose **Extract selected studies**. Only the included abstracts go to extraction, with the original citation numbers preserved for comparison. If none qualify, **Save exclusions and stop** records the decisions without another model call. **Discard decisions and stop** keeps the papers alone. Unsubmitted edits are lost if you leave the chat.
+4. Expand **Study screening** to inspect the decisions or download **Screening log CSV**. Criteria and decisions are saved in the chat and included in the Markdown export. The model does not receive your criteria or exclusion reasons. A separate Research follow-up referencing a record can reuse the full search results.
+
+API clients add `"screenStudies": true` to the study review request. After initial approval, wait for a new `awaiting` state with `plan.screening`. Submit `decision` set to `select`, the current `reviewId`, a `criteria` string of up to 500 characters (empty is allowed), and a `choices` object mapping each eligible record number to `Include` or a reason from `plan.screening.exclusions`. Omit blocked records. For example, if only records 1 and 3 are eligible, use `"choices": {"1": "Include", "3": "Outcome"}`. Selecting studies resumes the saved investigation without repeating the searches.
 
 ### Adaptive investigation
 
