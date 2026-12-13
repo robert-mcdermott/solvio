@@ -101,6 +101,11 @@ SCENES = {
         "A researcher selects a paired fatigue study and excludes a survey completion study.",
         "Read the abstracts before committing to a comparison. These fictional cohorts report different outcomes.",
     ),
+    "comparison": (
+        "search",
+        "Two fictional oncology cohorts report opposite changes in mean fatigue at week 8.",
+        "Compare treatment timing and eligibility in the original excerpts. A third cohort reports a later visit and stays separate.",
+    ),
     "outcomes": (
         "search",
         "Methods checks link the enrollment and analysis counts to their passages in a fictional fatigue study.",
@@ -332,6 +337,26 @@ def scene(page, name):
         screen.locator("summary").first.click()
         screen.get_by_text("Of 120 enrolled", exact=False).wait_for()
         screen.evaluate("el => el.scrollIntoView({block:'center'})")
+    elif name == "comparison":
+        button("Compare fatigue trajectories").click()
+        panel = page.locator(".cross-study")
+        panel.get_by_text("Opposite directions · mean fatigue").wait_for()
+        picker = panel.get_by_role("combobox", name="Study pair")
+        picker.select_option("1")
+        panel.get_by_text("Reported visits differ.", exact=False).wait_for()
+        picker.select_option("0")
+        panel.locator(".pair-context summary").click()
+        panel.get_by_text("64 participants", exact=False).wait_for()
+        panel.locator(".pair-context summary").click()
+        with page.expect_download() as exported:
+            button("Pairs CSV").click()
+        csv = exported.value.path().read_text()
+        assert (
+            len(csv.splitlines()) == 4
+            and '"Opposite directions"' in csv
+            and '"Check comparability"' in csv
+        )
+        start(".cross-study")
     elif name == "outcomes":
         button("Follow-up denominators").click()
         sample = page.get_by_role("region", name="Study review")
@@ -950,6 +975,13 @@ def capture(names):
                             ).click()
                             page.locator(".record.selected .excerpt").filter(
                                 has_text="at week 8" if name == "citations" else "Satellite clinics"
+                            ).wait_for()
+                        if name == "comparison":
+                            page.locator(".cross-study").get_by_role(
+                                "button", name="Open excerpt [2]"
+                            ).click()
+                            page.locator(".record.selected .excerpt").filter(
+                                has_text="64 participants"
                             ).wait_for()
                         if name == "outcomes":
                             page.get_by_role("button", name="Open excerpt [1]").click()

@@ -8,6 +8,8 @@ import {
   outcomeQuestions,
   outcomeLabels,
   methodQuestions,
+  studyPairs,
+  pairCsv,
   type OutcomeField,
   type ReviewField,
   passage,
@@ -159,6 +161,122 @@ function MethodsChecks({
   )
 }
 
+function CrossStudyChecks({
+  table,
+  sources,
+  inspect,
+}: {
+  table: ReviewTable
+  sources: Source[]
+  inspect: (index: number) => void
+}) {
+  const items = studyPairs(table)
+  const [index, select] = useState(0)
+  if (!items.length) return null
+  const { pair, label, rows } = items[index] ?? items[0]
+  const opposing = items.filter((item) => item.pair.signal === 'opposite').length
+  const context: [ReviewField, string][] =
+    table.template === 'outcomes'
+      ? [
+          ['population', 'Population'],
+          ['instrument', 'Instrument'],
+          ['window', 'Assessment window'],
+          ['analyzed', 'Analyzed'],
+          ['missing', 'Missing data'],
+        ]
+      : [
+          ['population', 'Population'],
+          ['design', 'Study design'],
+          ['methods', 'Methods'],
+          ['size', 'Sample size'],
+          ['limitations', 'Limitations'],
+        ]
+  return (
+    <details className="cross-study" open={opposing > 0}>
+      <summary>
+        Cross-study checks · {items.length} {items.length === 1 ? 'pair' : 'pairs'}
+        {opposing > 0 && <span> · {opposing} with opposite directions</span>}
+      </summary>
+      <p>
+        These checks compare wording in selected results. A difference alone cannot establish a
+        contradiction. Check the full reports and whether participants overlap.
+      </p>
+      <div className="pair-controls">
+        <label>
+          Study pair
+          <select value={index} onChange={(e) => select(Number(e.target.value))}>
+            {items.map(({ pair: p, label: l }, i) => (
+              <option key={i} value={i}>
+                [{p.left}] and [{p.right}] · {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          className="subtle"
+          onClick={() => download('solvio-study-pairs.csv', pairCsv(table, sources), 'text/csv')}
+        >
+          <Download size={15} />
+          Pairs CSV
+        </button>
+      </div>
+      <div className="pair-finding" aria-live="polite">
+        <strong>
+          {label}
+          {pair.outcome && ' · ' + pair.outcome}
+        </strong>
+        <div>{pair.reason}</div>
+      </div>
+      <div className="pair-passages">
+        {rows.map((row, i) => {
+          const direction = pair.directions?.[i]
+          return (
+            <section key={row.source}>
+              <button className="link" onClick={() => inspect(row.source - 1)}>
+                Open excerpt [{row.source}]
+              </button>
+              <h4>{sources[row.source - 1].title}</h4>
+              <div className="pair-quote">
+                {row.fields.outcomes ? (
+                  <>
+                    <b>
+                      §{row.fields.outcomes}
+                      {direction && (direction === 'up' ? ' · ↑ Increased' : ' · ↓ Decreased')}
+                    </b>
+                    <div>{passage(row, 'outcomes')}</div>
+                  </>
+                ) : (
+                  <em>No result passage selected</em>
+                )}
+              </div>
+            </section>
+          )
+        })}
+      </div>
+      <details className="pair-context">
+        <summary>Compare populations and methods</summary>
+        {context.map(([key, title]) => (
+          <div key={key}>
+            <strong>{title}</strong>
+            <div className="pair-passages">
+              {rows.map((row) => (
+                <div key={row.source}>
+                  <b>[{row.source}] </b>
+                  {passage(row, key) ? (
+                    '§' + row.fields[key] + ' ' + passage(row, key)
+                  ) : (
+                    <em>No passage selected</em>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </details>
+    </details>
+  )
+}
+
 export function StudyReview({
   projects,
   run,
@@ -245,6 +363,7 @@ export function StudyReview({
           })}
         </>
       )}
+      <CrossStudyChecks table={table} sources={sources} inspect={inspect} />
       {outcomes && <MethodsChecks table={table} inspect={inspect} />}
       {!!table.skipped.length && (
         <details>

@@ -167,6 +167,18 @@ Planning runs before approval. Approval covers public searches and up to three f
 
 API clients send `"mode": "investigation"` and `"studyReview": true` without `adaptive`, `traceTrial` or attachments. Use the same approval endpoint as Compare searches. After retrieval, `plan.resumeAt` advances through `extraction`, `synthesis` and `review`. The versioned `plan.studyTable` contains rows with one-based source numbers, per-field passage numbers and the referenced quotes, plus skipped records.
 
+### Compare study results
+
+In **Investigation → Study review**, try “Which studies report changes in patient-reported fatigue at week 8? Compare scoring direction, treatment timing and who contributed paired scores.” Choose **Outcomes & follow-up** for instrument and denominator passages. Both study templates support **Cross-study checks** on new runs with at least two sampled abstracts.
+
+1. Open **Cross-study checks** and choose a **Study pair**. Solvio compares every pair in the sample, up to ten. The panel opens automatically for **Opposite directions**. Check both quotations and select **Open excerpt** to read their context.
+2. Open **Compare populations and methods**. For example, two fictional cohorts report a fall and a rise in mean fatigue at week 8. Did both count weeks from treatment start? Does a higher score mean worse fatigue in both? Did they analyze similar patients? A week 24 result belongs in a separate comparison.
+3. Choose **Pairs CSV** for one row per pair with IDs, links, passage numbers, quotations and reasons for review. The Markdown transcript includes pair checks alongside each record's selections. These checks stay with the original chat. Project evidence corrections are separate.
+
+The local rules look for a single explicit increase or decrease in a short English result sentence. **Opposite directions** requires matching outcome wording, matching unit labels when present and the same explicit day, week or month. **Check comparability** covers differences in timing, units or missing context. A shared identifier, registration or identical abstract prompts an overlap check. Complex results, null findings and missing selections may require manual review. Different wording can refer to the same endpoint.
+
+These signals do not establish a contradiction, agreement, comparable effect sizes or independent cohorts. Read the full studies and check uncertainty. Solvio rechecks the stored comparisons against the selected passages before synthesis and project import. The synthesis model receives review prompts for possible conflicts, overlap and comparability within its existing call. Older reviews retain their original output.
+
 ### Save and review evidence
 
 After extracting studies, sign in as the author and open the **Study review** in the same workspace. Choose **Save to project**, select a project you can edit, then choose **Save and review evidence**. Create a project first if you need one. This step makes no model call.

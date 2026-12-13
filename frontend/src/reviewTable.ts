@@ -50,7 +50,25 @@ type StudyRow = {
   fields: Partial<Record<ReviewField, number | null>>
   quotes: Record<string, string>
 }
+export const pairLabels = {
+  opposite: 'Opposite directions',
+  context: 'Check comparability',
+  overlap: 'Possible overlap',
+  different: 'Different wording',
+  unclear: 'Manual review',
+  same: 'Same direction',
+}
+
+type StudyPair = {
+  left: number
+  right: number
+  signal: keyof typeof pairLabels
+  reason: string
+  outcome?: string
+  directions?: ('up' | 'down')[]
+}
 export type ReviewTable = {
+  comparison?: { version: number; pairs: StudyPair[] }
   template?: StudyTemplate
   version: number
   rows: StudyRow[]
@@ -83,6 +101,70 @@ function checkText(row: StudyRow, check: MethodCheck) {
   return check.fields.map((key) => reference(row, key)).join(' · ') + ' — ' + check.question
 }
 
+export function studyPairs(table: ReviewTable) {
+  if (table.comparison?.version !== 1) return []
+  const rows = new Map(table.rows.map((row) => [row.source, row]))
+  return table.comparison.pairs.flatMap((pair) => {
+    const a = rows.get(pair.left),
+      b = rows.get(pair.right)
+    if (!a || !b || a === b) return []
+    const references = [a, b]
+      .map(
+        (row) =>
+          '[' +
+          row.source +
+          ']' +
+          (row.fields.outcomes ? ' §' + row.fields.outcomes : ' (no selection)'),
+      )
+      .join(' and ')
+    const label = pairLabels[pair.signal]
+    return [{ pair, rows: [a, b], label, text: references + ' · ' + label + ' — ' + pair.reason }]
+  })
+}
+
+export function pairCsv(table: ReviewTable, sources: Source[]) {
+  const headers = [
+    'Record',
+    'Identifier',
+    'Title',
+    'URL',
+    'DOI',
+    'Passage',
+    'Selected result',
+    'Reported direction',
+  ]
+  const lines: (string | number | null)[][] = [
+    [
+      'Comparison version',
+      'Review signal',
+      'Review question',
+      ...headers.map((x) => 'A ' + x),
+      ...headers.map((x) => 'B ' + x),
+    ],
+  ]
+  for (const { pair, rows, label } of studyPairs(table)) {
+    lines.push([
+      table.comparison!.version,
+      label,
+      pair.reason,
+      ...rows.flatMap((row, i) => {
+        const source = sources[row.source - 1]
+        return [
+          row.source,
+          source.key,
+          source.title,
+          source.url,
+          source.doi,
+          row.fields.outcomes ?? null,
+          passage(row, 'outcomes') ?? '',
+          pair.directions?.[i] ?? '',
+        ]
+      }),
+    ])
+  }
+  return lines.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
+}
+
 export function studyMarkdown(table?: ReviewTable) {
   if (!table) return ''
   const lines = [
@@ -107,6 +189,13 @@ export function studyMarkdown(table?: ReviewTable) {
       '#### Methods checks',
       'Rule-based questions for manual review. A missing selection does not establish absence in the paper.',
       ...checks.map(({ row, check }) => '- [' + row.source + '] ' + checkText(row, check)),
+    )
+  const pairs = studyPairs(table)
+  if (pairs.length)
+    lines.push(
+      '#### Cross-study checks',
+      'Provisional comparisons of selected passages. Check the full reports before concluding that studies conflict.',
+      ...pairs.map((item) => '- ' + item.text),
     )
   if (table.skipped.length)
     lines.push(

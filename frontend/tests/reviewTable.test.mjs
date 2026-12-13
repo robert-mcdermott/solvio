@@ -7,6 +7,8 @@ import {
   screeningCsv,
   screeningMarkdown,
   reviewCsv,
+  pairCsv,
+  studyPairs,
   studyMarkdown,
   passage,
 } from '../src/reviewTable.ts'
@@ -151,4 +153,31 @@ test('methods questions remain attached to the sampled record and the two passag
   assert.ok(lines.at(-1).endsWith('"Outcomes & follow-up",""'))
   assert.equal(methodQuestions({ ...sampled, version: 1 }).length, 0)
   assert.equal(methodQuestions({ ...sampled, template: 'general' }).length, 0)
+})
+
+test('cross-study results retain original record numbers, quotes and safe spreadsheet text', () => {
+  const a = { ...row, quotes: { 3: 'Mean fatigue fell by 4 points at week 8.' } }
+  const b = {
+    source: 4,
+    fields: { outcomes: 1 },
+    quotes: { 1: 'Mean fatigue increased by 3 points at week 8.' },
+  }
+  const pair = {
+    left: 2,
+    right: 4,
+    signal: 'opposite',
+    directions: ['down', 'up'],
+    reason: 'Check the populations.',
+  }
+  const reviewed = { ...table, rows: [a, b], comparison: { version: 1, pairs: [pair] } }
+  assert.equal(studyPairs(table).length, 0)
+  assert.equal(studyPairs({ ...reviewed, rows: [a] }).length, 0)
+  assert.equal(studyPairs({ ...reviewed, comparison: { version: 2, pairs: [pair] } }).length, 0)
+  const md = studyMarkdown(reviewed)
+  assert.ok(md.includes('[2] §3 and [4] §1 · Opposite directions — Check the populations.'))
+  const csv = pairCsv(reviewed, [...sources, {}, { key: 'FOUR', title: '=test' }])
+  assert.ok(csv.includes('"2","demo"') && csv.includes('"4","FOUR","\'=test"'))
+  assert.ok(csv.includes('"3","' + a.quotes[3] + '","down"'))
+  assert.ok(csv.includes('"1","' + b.quotes[1] + '","up"'))
+  assert.equal(csv.trim().split('\r\n').length, 2)
 })

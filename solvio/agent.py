@@ -119,6 +119,15 @@ def dialogue(turn, history):
         messages = []
         payload["records"] = study_review.checked_records(turn)
         used = {r["number"] for r in payload["records"]}
+        # Only send validated review prompts for records already in this synthesis.
+        checks = [
+            {"records": [pair["left"], pair["right"]], "prompt": pair["reason"]}
+            for pair in turn.plan["studyTable"].get("comparison", {}).get("pairs", [])
+            if pair["signal"] in ("opposite", "context", "overlap")
+            and {pair["left"], pair["right"]} <= used
+        ]
+        if checks:
+            payload["crossStudyChecks"] = checks
         for search in payload["searches"]:
             search["citations"] = [n for n in search["citations"] if n in used]
     if turn.plan.get("traceTrial"):

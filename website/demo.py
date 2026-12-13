@@ -512,6 +512,65 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         ),
         answer="**The two fictional cohorts answer different questions.** The fatigue analysis used 96 paired scores [1]. The survey completion denominator was 100 eligible participants [2].",
     )
+    comparison_sources = [
+        outcome_sources[0],
+        sources[1]
+        | dict(
+            key="DEMO-COMPARE-B",
+            title="Fatigue during an outpatient treatment course",
+            excerpt="The cohort included 80 adults starting outpatient treatment. We administered the Example Fatigue Scale at baseline and week 8. Paired scores were available for 64 participants. We excluded incomplete pairs. Mean fatigue rose by 2 points at week 8.",
+        ),
+        sources[2]
+        | dict(
+            key="DEMO-COMPARE-C",
+            title="Longer follow-up after outpatient treatment",
+            excerpt="We enrolled 90 adults after treatment. We administered the Example Fatigue Scale at baseline and week 24. We analyzed 72 participants. We excluded incomplete pairs. Mean fatigue rose by 1 point at week 24.",
+        ),
+    ]
+    comparison_searches = [
+        searches[0] | dict(citations=[1, 2], count=2, kept=2),
+        searches[1]
+        | dict(citations=[3], focus="Later visits", query="fatigue AND outpatient AND follow-up"),
+    ]
+    selected, skipped = sample(comparison_sources, comparison_searches)
+    comparison_table = snapshot(
+        selected,
+        skipped,
+        [
+            dict(
+                population=1,
+                instrument=2,
+                window=2,
+                enrolled=1,
+                analyzed=3,
+                missing=4,
+                planned=2 if i == 1 else None,
+                outcomes=5,
+            )
+            for i in selected
+        ],
+        template="outcomes",
+        sources=comparison_sources,
+    )
+    Turn.objects.create(
+        thread=Conversation.objects.create(owner=user, title="Compare fatigue trajectories"),
+        question="Do fatigue scores change in opposite directions at the same follow-up visit?",
+        mode="investigation",
+        status="complete",
+        stage="Complete",
+        provider="ollama",
+        model="ergo:cloud",
+        sources=comparison_sources,
+        searches=comparison_searches,
+        plan=dict(
+            studyReview=True,
+            studyTemplate="outcomes",
+            studyTable=comparison_table,
+            checkpoint="approved",
+            synthesisSaved=True,
+        ),
+        answer="In these fictional cohorts, mean fatigue fell by 4 points at week 8 [1]. It rose by 2 points at week 8 during treatment [2]. Check the timing of treatment before interpreting this difference. The third report describes week 24 [3].",
+    )
     screening_plan = dict(
         studyReview=True,
         screenStudies=True,

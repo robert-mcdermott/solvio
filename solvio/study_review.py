@@ -7,6 +7,7 @@ from .method_checks import outcome_checks
 from .outbound import AccessChanged
 from .providers import ProviderError, generate
 from .sources import PUBMED
+from .study_comparison import comparison
 from .study_passages import fields_for, possible_count, select_passages, split_passages
 
 LIMIT = 5
@@ -24,7 +25,15 @@ Use up to eight short bullets. Keep each factual claim simple enough to check ag
 one contiguous quote. End each bullet with one bracketed citation before the period.
 Use the citation instead of a numbered heading. Avoid combining findings in one sentence.
 Keep each number exactly as reported, including signs, units and percentages. Do not
-derive rates or counts. Cite every quantitative statement. Do not repeat the table."""
+derive rates or counts. Cite every quantitative statement. Do not repeat the table.
+If crossStudyChecks are present, independently inspect each referenced excerpt.
+These prompts are provisional, never evidence. Describe each observation separately
+with its own citation. Compare populations, comparators, scale orientation, uncertainty,
+missingness and follow-up before interpreting apparent conflicts. Do not assume that
+two publications describe independent cohorts or that a null test implies no change.
+Prioritize the observed changes. Put each study's result in its own short sentence
+with one citation. Keep enrollment details in the table unless specifically requested.
+The citation review covers eight claim-source pairs in total. Stay within that limit."""
 
 
 OUTCOME_GUIDANCE = """
@@ -138,7 +147,7 @@ def sample(sources, searches):
     return selected, skipped
 
 
-def snapshot(selected, skipped, choices, *, template="general", legacy=False):
+def snapshot(selected, skipped, choices, *, template="general", legacy=False, sources=None):
     with_checks = template == "outcomes" and not legacy
     rows = []
     for (number, passages), fields in zip(selected.items(), choices, strict=True):
@@ -160,6 +169,8 @@ def snapshot(selected, skipped, choices, *, template="general", legacy=False):
     table = {"version": 2 if with_checks else 1, "rows": rows, "skipped": skipped}
     if template != "general":
         table["template"] = template
+    if sources is not None and len(rows) >= 2:
+        table["comparison"] = comparison(rows, sources)
     return table
 
 
@@ -180,7 +191,9 @@ async def extract(turn, route):
         raise ProviderError(
             "Study extraction failed. The searches are saved. No comparison was generated."
         ) from exc
-    turn.plan["studyTable"] = snapshot(selected, skipped, choices, template=template)
+    turn.plan["studyTable"] = snapshot(
+        selected, skipped, choices, template=template, sources=turn.sources
+    )
 
 
 def checked_records(turn):
@@ -196,6 +209,7 @@ def checked_records(turn):
                 choices,
                 template=turn.plan.get("studyTemplate", "general"),
                 legacy=table["version"] == 1,
+                sources=turn.sources if "comparison" in table else None,
             )
             != table
         ):
