@@ -297,6 +297,7 @@ def upgrade():
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/investigations.sql").read_text())
         cursor.execute(Path("deploy/postgres/analysis.sql").read_text())
+        cursor.execute(Path("deploy/postgres/adaptive.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -470,6 +471,7 @@ def main():
         denied(lambda: LabBudget.objects.update(allowance=999))
         assert LabBudget.objects.filter(pk=second_lab).update(held=10) == 0
         denied(lambda: LabUsage.objects.exists())
+        denied(lambda: record_calls(lab, route, [Meter(route, "followup").entry], claimed.pk))
         denied(lambda: record_calls(second_lab, route, [probe], claimed.pk))
         denied(lambda: record_calls(lab, route, [probe], uuid4()))
 
@@ -744,3 +746,47 @@ def main():
     result = owner.get("/api/conversations/" + queued["thread"]).json()["turns"][0]
     assert result["status"] == "complete" and result["answer"] == "Example [1]"
     print("Investigation stages released old leases and resumed on the same private run")
+
+    queued = request(owner, "chat", mode="investigation", adaptive=True, question="Example")
+    connect("solvio_worker")
+    with patch("solvio.evidence.plan", return_value=(["example", "survey"], False)):
+        async_to_sync(worker.execute)(claim())
+
+    async def followup(*args, **kwargs):
+        await before_inference("followup")
+        Meter(kwargs["route"], "followup").report(20, 12)
+        yield '{"action":"search","tool":"search_pubmed","terms":["example","period"],"basis":1,"gap":"follow_up"}'
+
+    path = "/api/conversations/" + queued["thread"]
+    for index in (1, 2):
+        connect("solvio_web")
+        turn = owner.get(path).json()["turns"][0]
+        assert turn["status"] == "awaiting" and len(turn["plan"]["queries"]) == index
+        request(
+            owner,
+            "runs/" + queued["id"] + "/decision",
+            decision="approve",
+            reviewId=turn["plan"]["reviewId"],
+        )
+        connect("solvio_worker")
+        with (
+            patch(
+                "solvio.evidence.retrieve",
+                return_value=(
+                    [{"kind": "PubMed", "count": 1}],
+                    [{"key": str(index), "kind": "PubMed", "title": "Title", "excerpt": "Example"}],
+                ),
+            ),
+            patch("solvio.adaptive.generate", followup),
+            patch("solvio.agent.generate", answer),
+            patch("solvio.agent.assess", return_value=([], "")),
+        ):
+            for _ in range(2 if index == 1 else 3):
+                async_to_sync(worker.execute)(claim())
+    connect("solvio_web")
+    turn = owner.get(path).json()["turns"][0]
+    assert turn["status"] == "complete" and len(turn["sources"]) == 2
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        assert LabUsage.objects.filter(run_id=queued["id"], stage="followup").count() == 1
+    print("Adaptive follow-up passed both reviews with a single leased accounting entry")

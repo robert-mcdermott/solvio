@@ -21,7 +21,7 @@ import type { Source, Turn } from './api'
 import { providerNames, effortName } from './ResearchOptions'
 import { Mark } from './Art'
 import { callLabel } from './usage'
-import { recoveryLabel, searchLabel, searchPolicyLabel, requestLabel } from './api'
+import { decisionLabel, recoveryLabel, searchLabel, searchPolicyLabel, requestLabel } from './api'
 import { useVisibleRead, type Receipt } from './Notifications'
 import { Timeline } from './PublicationTimeline'
 import { modes, trialMention } from './prompts'
@@ -72,11 +72,18 @@ function stepStatus(turn: Turn, focus: string, active: boolean) {
   return active ? 'Searching…' : 'Pending'
 }
 
+function waitingForFollowUp(turn: Turn) {
+  const last = turn.plan.queries?.at(-1)
+  return (
+    (turn.plan.registration || turn.plan.decision?.action === 'search') &&
+    !turn.searches.some((s) => s.focus === last?.focus)
+  )
+}
+
 function InvestigationStages({ turn }: { turn: Turn }) {
   const { resumeAt, synthesisSaved } = turn.plan
   let synthesis =
-    turn.sources.length &&
-    (!turn.plan.registration || turn.searches.some((s) => s.kind === 'ClinicalTrials.gov'))
+    turn.sources.length && !waitingForFollowUp(turn) && (!turn.plan.adaptive || turn.plan.decision)
       ? 'Writing…'
       : 'Pending'
   if (synthesisSaved) synthesis = 'Saved'
@@ -124,11 +131,11 @@ export function Exchange({
   const [copied, setCopied] = useState(false)
   const running = turn.status === 'running'
   const registration = turn.plan.registration
+  const decision = turn.plan.decision
+  const proposal = decision?.action === 'search' ? decision : undefined
+  const basis = proposal && turn.sources[proposal.basis - 1]
   const searching =
-    running &&
-    turn.plan.finished &&
-    (!turn.searches.length ||
-      (registration && !turn.searches.some((s) => s.kind === 'ClinicalTrials.gov')))
+    running && turn.plan.finished && (!turn.searches.length || waitingForFollowUp(turn))
   const recovery = recoveryLabel(turn.plan)
   async function copy() {
     await navigator.clipboard.writeText(
@@ -177,15 +184,34 @@ export function Exchange({
       {turn.status === 'awaiting' ? (
         <section className="search-review" aria-label="Review search plan">
           <h3>
-            {registration
-              ? 'Review registry lookup'
-              : turn.plan.traceTrial
-                ? 'Review PubMed search'
-                : turn.mode === 'investigation'
-                  ? 'Review investigation'
-                  : 'Review search plan'}
+            {proposal
+              ? 'Review follow-up search'
+              : registration
+                ? 'Review registry lookup'
+                : turn.plan.traceTrial || turn.plan.adaptive
+                  ? 'Review PubMed search'
+                  : turn.mode === 'investigation'
+                    ? 'Review investigation'
+                    : 'Review search plan'}
           </h3>
-          {registration ? (
+          {proposal && basis ? (
+            <>
+              <p>
+                {decisionLabel(proposal)} Inspect the paper and check the proposed terms before
+                sending them to the public service.
+              </p>
+              <button className="trial-mention" onClick={() => inspect(proposal.basis - 1)}>
+                <strong>
+                  [{proposal.basis}] {basis.title}
+                </strong>
+                <span>
+                  {basis.excerpt.slice(0, 220)}
+                  {basis.excerpt.length > 220 && '…'}
+                </span>
+              </button>
+              <p>Stopping keeps the papers and ends the investigation without writing a summary.</p>
+            </>
+          ) : registration ? (
             <>
               <p>
                 Solvio found one distinct trial ID in the retrieved abstracts. Check the mention
@@ -217,6 +243,11 @@ export function Exchange({
               })}
               <p>Only the ID will be searched. Your papers stay available if you stop here.</p>
             </>
+          ) : turn.plan.adaptive ? (
+            <p>
+              Review the first search. The model will receive your question and up to six abstract
+              excerpts to assess gaps. Any follow-up search requires a second approval.
+            </p>
           ) : turn.plan.traceTrial ? (
             <p>
               Review the terms before sending them. A registry lookup needs separate approval after
@@ -233,10 +264,10 @@ export function Exchange({
               public services.
             </p>
           )}
-          {turn.plan.queries?.slice(registration ? 1 : 0).map((q, i) => (
+          {turn.plan.queries?.slice(registration || proposal ? 1 : 0).map((q, i) => (
             <div className="proposal" key={q.focus ?? q.kind}>
               <strong>
-                {q.focus && !turn.plan.traceTrial && i + 1 + '. '}
+                {q.focus && !turn.plan.traceTrial && !turn.plan.adaptive && i + 1 + '. '}
                 {searchLabel(q)}
               </strong>
               {q.destination && (
@@ -264,7 +295,7 @@ export function Exchange({
               )}
             </small>
             <button className="subtle" disabled={deciding} onClick={() => decide('cancel')}>
-              {registration ? 'Keep papers and stop' : 'Cancel search'}
+              {registration || proposal ? 'Keep papers and stop' : 'Cancel search'}
             </button>
             <button
               className="primary"
@@ -278,6 +309,7 @@ export function Exchange({
       ) : turn.plan.terms || turn.plan.queries?.length ? (
         <div className="plan">
           <b>{turn.plan.checkpoint === 'approved' ? 'Approved search plan' : 'Search plan'}</b>{' '}
+          {decision && decision.action !== 'unavailable' && <p>{decisionLabel(decision)}</p>}
           {turn.plan.terms?.join(' · ')}
           {turn.mode === 'investigation' ? (
             <ol className="investigation-steps" aria-label="Investigation progress">
@@ -288,6 +320,7 @@ export function Exchange({
                   <li key={q.focus}>
                     <span>
                       {q.focus}
+                      {proposal && i === 1 && ' · ' + q.kind}
                       {registration && i === 1 && ' · ' + registration.id}
                     </span>
                     {result?.citations?.length ? (

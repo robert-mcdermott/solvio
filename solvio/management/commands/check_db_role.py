@@ -9,7 +9,13 @@ POLICIES = {
     "solvio_paper": {"paper_read", "paper_add", "paper_remove"},
     "solvio_bookmark": {"bookmark_private"},
     "solvio_labbudget": {"budget_workspace", "budget_job"},
-    "solvio_labusage": {"usage_owner", "usage_terms", "usage_analysis", "usage_job"},
+    "solvio_labusage": {
+        "usage_owner",
+        "usage_terms",
+        "usage_analysis",
+        "usage_job",
+        "usage_followup",
+    },
     "solvio_labevent": {"event_owner", "event_record"},
     "solvio_conversation": {"conversation_private", "conversation_internal", "conversation_job"},
     "solvio_turn": {
@@ -58,7 +64,7 @@ class Command(BaseCommand):
                         array_agg(p.polname),
                         bool_and(p.polroles = ARRAY[CASE
                             WHEN p.polname IN ('conversation_internal','turn_internal') THEN c.relowner
-                            WHEN p.polname IN ('conversation_job','turn_job_read','turn_job_write','usage_job','budget_job') THEN 'solvio_worker'::regrole::oid
+                            WHEN p.polname IN ('conversation_job','turn_job_read','turn_job_write','usage_job','usage_followup','budget_job') THEN 'solvio_worker'::regrole::oid
                             ELSE 'solvio_web'::regrole::oid END])
                     FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
                     WHERE c.relnamespace = 'public'::regnamespace AND c.relname = %s

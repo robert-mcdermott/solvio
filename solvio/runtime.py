@@ -17,9 +17,10 @@ from fastapi.responses import StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .access import owned, workspace_transaction
+from .adaptive import FOLLOW_UP
+from .evidence import TRIAL_FOCUS
 from .models import Turn
 from .oidc import session_valid
-from .sources import TRIALS
 from .worker import serve
 
 
@@ -92,12 +93,15 @@ async def events(run_id: UUID, request: Request):
                     return
                 last_sent = monotonic()
                 previous = row
-                # A registry follow-up keeps the papers visible while adding a second
-                # evidence set. Keep polling for records until that lookup is committed.
-                waiting_for_registry = row["plan"].get("registration") and not any(
-                    s.get("kind") == TRIALS for s in row.get("searches", [])
+                # Keep polling until all evidence sets are available, even if the first
+                # papers were already visible at a follow-up approval.
+                plan = row["plan"]
+                waiting = (
+                    plan.get("registration") or plan.get("decision", {}).get("action") == "search"
+                ) and not any(
+                    s.get("focus") in (TRIAL_FOCUS, FOLLOW_UP) for s in row.get("searches", [])
                 )
-                has_records = has_records or (bool(row.get("sources")) and not waiting_for_registry)
+                has_records = has_records or (bool(row.get("sources")) and not waiting)
             elif monotonic() - last_sent > 12:
                 yield ": keep-alive\n\n"
                 last_sent = monotonic()

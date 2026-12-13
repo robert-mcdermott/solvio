@@ -30,7 +30,7 @@ import {
   X,
 } from 'lucide-react'
 import { Labs, WorkspaceButton } from './Labs'
-import { api, exportChat, labQuery } from './api'
+import { api, exportChat, labQuery, investigationType, type Investigation } from './api'
 import type { Accepted, Snapshot, Mode, Workspace, Thread, Turn, Attachment, Source } from './api'
 import { prompts, searchOptions } from './prompts'
 import { Mark, Helix } from './Art'
@@ -156,7 +156,7 @@ function App() {
   const active = turns.find((t) => t.status === 'running')
   const busy = !!active
   const pending = turns.find((t) => t.status === 'awaiting')
-  const [traceTrial, setTraceTrial] = useState(false)
+  const [investigation, setInvestigation] = useState<Investigation>('compare')
   const [reviewSearch, setReviewSearch] = useState(false)
   const [deciding, setDeciding] = useState('')
   const [error, setError] = useState('')
@@ -444,7 +444,7 @@ function App() {
     setProgress('')
     setFile(null)
     setText('')
-    setTraceTrial(false)
+    setInvestigation('compare')
     setMode(ws.tools.length ? 'research' : 'chat')
     setSources([])
     setReading(null)
@@ -540,7 +540,7 @@ function App() {
             : last?.mode || 'research',
         )
         if (last) {
-          setTraceTrial(!!last.plan.traceTrial)
+          setInvestigation(investigationType(last.plan))
           if (requestedReview(last)) setReviewSearch(true)
           setSources(last.tools)
           setRoute(last.route)
@@ -649,7 +649,8 @@ function App() {
         reasoning,
         tools,
         mode: requestMode,
-        traceTrial: requestMode === 'investigation' && trials && traceTrial,
+        traceTrial: requestMode === 'investigation' && trials && investigation === 'trial',
+        adaptive: requestMode === 'investigation' && investigation === 'adaptive',
         reviewSearch:
           requestMode === 'investigation' ||
           (reviewSearch && requestMode !== 'chat' && requestMode !== 'collection'),
@@ -737,8 +738,8 @@ function App() {
         startData={startData}
         privateMode={selection ? 'No public search' : undefined}
         {...{ input, text, setText, mode, setMode, file, setFile, busy, send, report }}
-        traceTrial={traceTrial && trials}
-        setTraceTrial={setTraceTrial}
+        investigation={!trials && investigation === 'trial' ? 'compare' : investigation}
+        setInvestigation={setInvestigation}
         reviewSearch={reviewSearch}
         setReviewSearch={setReviewSearch}
         stop={stop}
@@ -1049,7 +1050,7 @@ function App() {
                     deciding={!!deciding}
                     inspect={(index) => setReading({ turn: t.id, index })}
                     retry={() => {
-                      setTraceTrial(!!t.plan.traceTrial)
+                      setInvestigation(investigationType(t.plan))
                       if (requestedReview(t)) setReviewSearch(true)
                       setText(t.question)
                       setFile(t.attachment)

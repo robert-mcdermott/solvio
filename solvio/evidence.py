@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 import httpx
 
+from . import adaptive
 from .ncbi import NCBI
 from .outbound import services
 from .providers import generate
@@ -250,19 +251,33 @@ def trial_link(records):
 def matches_review(turn, available):
     plan = turn.plan
     try:
-        if plan.get("traceTrial"):
+        if plan.get("traceTrial") or plan.get("adaptive"):
             steps = plan["steps"]
             terms = steps[0]["terms"]
             if (
                 turn.mode != "investigation"
-                or TRIALS not in available
+                or (plan.get("traceTrial") and TRIALS not in available)
                 or not terms
                 or search_terms(terms) != terms
             ):
                 return False
             expected = [{"focus": PAPER_FOCUS, "terms": terms}]
             sources = [PUBMED]
-            if "registration" in plan:
+            if plan.get("adaptive"):
+                if plan.get("traceTrial") or "registration" in plan:
+                    return False
+                decision = plan.get("decision", {})
+                if decision.get("action") == "search":
+                    choice = adaptive.Search.model_validate(decision)
+                    kind = adaptive.validate_search(choice, available, turn.sources, terms)
+                    if (
+                        choice.model_dump() != decision
+                        or turn.sources[choice.basis - 1]["key"] != plan["basisKey"]
+                    ):
+                        return False
+                    expected.append({"focus": adaptive.FOLLOW_UP, "terms": choice.terms})
+                    sources.append(kind)
+            elif "registration" in plan:
                 link, _ = trial_link(turn.sources)
                 if not link or link != plan["registration"]:
                     return False
@@ -271,7 +286,7 @@ def matches_review(turn, available):
             if steps != expected or plan["sources"] != sources:
                 return False
         return bool(plan.get("policy")) and preview_search(plan, available) == plan.get("queries")
-    except (KeyError, TypeError, ValueError, IndexError):
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError):
         return False
 
 
@@ -279,7 +294,11 @@ def lookups(plan):
     """Use the same ordered searches for approval, progress and retrieval."""
     if "steps" in plan:
         for index, step in enumerate(plan["steps"]):
-            kind = TRIALS if plan.get("traceTrial") and index == 1 else PUBMED
+            kind = (
+                plan["sources"][index]
+                if plan.get("adaptive")
+                else (TRIALS if plan.get("traceTrial") and index == 1 else PUBMED)
+            )
             yield step["focus"], kind, step["terms"]
     else:
         for kind in plan["sources"]:
@@ -377,7 +396,7 @@ async def collect(plan, completed):
             if name in completed:
                 continue
             attempts, records = await retrieve(kind, terms)
-            if kind == TRIALS:
+            if kind == TRIALS and plan.get("traceTrial"):
                 # A registry text search can also return studies that mention the ID.
                 records = [r for r in records if r["key"] == terms[0]]
                 attempts[-1]["kept"] = len(records)

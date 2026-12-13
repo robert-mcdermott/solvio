@@ -1,5 +1,35 @@
 import { callLabel, type CallUsage } from './usage.ts'
 
+export type Investigation = 'compare' | 'trial' | 'adaptive'
+export type EvidenceDecision =
+  | { action: 'finish' | 'unavailable' }
+  | { action: 'clarify'; question: string; gap: string }
+  | { action: 'search'; basis: number; gap: string; terms: string[]; tool: string }
+
+export function decisionLabel(d?: EvidenceDecision) {
+  if (!d) return ''
+  switch (d.action) {
+    case 'finish':
+      return 'The model chose to answer from the initial search.'
+    case 'unavailable':
+      return 'No usable follow-up proposal. Only the initial search was used.'
+    case 'clarify':
+      return d.question
+    case 'search':
+      return (
+        'The model proposed checking ' +
+        d.gap.replaceAll('_', '-') +
+        ' after reading record [' +
+        d.basis +
+        '].'
+      )
+  }
+}
+
+export function investigationType(plan: Turn['plan']): Investigation {
+  return plan.adaptive ? 'adaptive' : plan.traceTrial ? 'trial' : 'compare'
+}
+
 export type Mode = 'research' | 'deep' | 'investigation' | 'papers' | 'trials' | 'chat'
 export type Attachment = { name: string; text: string }
 export type Source = {
@@ -95,6 +125,8 @@ export type Turn = {
   tools: string[]
   plan: {
     traceTrial?: boolean
+    adaptive?: boolean
+    decision?: EvidenceDecision
     registration?: { id: string; citations: number[] }
     reviewId?: string
     reviewTools?: string[]
@@ -308,6 +340,7 @@ export function exportChat(title: string, turns: Turn[]) {
           (r) =>
             r.claim + ' — [' + r.source + '] ' + r.verdict + ' (requires human review) ' + r.quote,
         ),
+        decisionLabel(t.plan?.decision),
         t.plan?.registration
           ? 'Trial ID ' +
             t.plan.registration.id +
@@ -321,7 +354,9 @@ export function exportChat(title: string, turns: Turn[]) {
               ? 'approved'
               : t.plan.registration
                 ? 'papers approved, registry lookup unapproved'
-                : 'unapproved')
+                : t.plan.decision?.action === 'search'
+                  ? 'papers approved, follow-up unapproved'
+                  : 'unapproved')
           : '',
         t.plan?.reviewTools?.length
           ? 'Lab review required for ' + t.plan.reviewTools.join(', ')

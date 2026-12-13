@@ -43,6 +43,19 @@ An investigation always starts a fresh plan, even for a numbered follow-up. Swit
 
 API clients send `"mode": "investigation"` to `POST /api/chat`. Approval is mandatory even if `reviewSearch` is false. Use the [decision endpoint](#review-a-search-plan) below. Match `plan.queries[].focus` to `plan.finished` during retrieval. Between stages, the run stays in `running` status and `plan.resumeAt` identifies the queued work as `search`, `synthesis` or `review`. The final attempt for each focus includes `citations`, a list of one-based record numbers.
 
+### Adaptive investigation
+
+Use **Investigation → Adaptive** when the next search depends on what the first papers report. For example, ask “How do studies of cancer survivorship measure return to work, and what follow-up periods do they use?”
+
+1. Check the PubMed query, its destination and any fallback. Approval covers this search only. If no usable abstracts are retained, the investigation ends without another model call.
+2. One extra call to the selected model assesses the available evidence. The model receives the question, initial terms, permitted tool descriptions, and up to six numbered titles with the first 1,200 characters of each retained excerpt. This step excludes the attachment, prior chat and project notes. The usual synthesis call still receives its normal chat context.
+3. The model can finish, identify a question that needs clarification, or propose **one follow-up**. A clarification accompanies the partial answer. Refine your question in a new turn. A proposal names a gap and points to a motivating record. Open it, check the terms and destination, then approve the second search or choose **Keep papers and stop**. Stopping preserves the first search without requesting synthesis.
+4. Follow-ups can refine PubMed, seek open-access excerpts through PubMed Central, or search ClinicalTrials.gov for related registrations. Only enabled tools are offered. Check that each retrieved study actually answers the question. A registry topic search may return unrelated trials. Use [Trace a trial](#trace-a-trial) for an exact identifier check.
+
+The limit is one initial query, one possible zero-hit retry and one follow-up with two distinct terms. Each search attempt has its own [request limits](#public-request-limits). Solvio rejects unknown tools, duplicate PubMed queries, invalid record references and malformed decisions. A rejected or timed-out proposal leaves the initial evidence available for synthesis. If the lab budget blocks another call, the run stops with the saved evidence. The investigation counts as one lab request and can incur up to four model charges, including **Follow-up planning**.
+
+API clients send `"mode": "investigation"` with `"adaptive": true`. Do not combine it with `traceTrial`. Each pause requires the current `plan.reviewId` alongside `decision` at the [decision endpoint](#review-a-search-plan). A proposed follow-up appears in `plan.decision` with a one-based `basis` record number. Only the last query needs fresh approval. Check `plan.checkpoint` and the actual search history before treating a proposal as executed.
+
 ### Trace a trial
 
 Choose **Investigation → Trace a trial** to compare reported outcomes with a registry entry. This option appears when both PubMed and ClinicalTrials.gov are enabled. Ask a focused question about a named study, such as “Which primary outcomes does this study report, and how do they compare with its registration?” Include the public study name in your question.

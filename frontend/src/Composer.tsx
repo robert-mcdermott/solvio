@@ -13,7 +13,7 @@ import {
   Square,
   X,
 } from 'lucide-react'
-import type { Attachment, Mode, Tool } from './api'
+import type { Attachment, Mode, Tool, Investigation } from './api'
 import { readDocument, fileTypes } from './documents'
 import { labReview, modes, searchOptions } from './prompts'
 
@@ -34,13 +34,13 @@ export function Composer({
   selectedSources,
   privateMode,
   chooseSources,
-  traceTrial,
-  setTraceTrial,
+  investigation,
+  setInvestigation,
   reviewSearch,
   setReviewSearch,
 }: {
-  traceTrial: boolean
-  setTraceTrial: (value: boolean) => void
+  investigation: Investigation
+  setInvestigation: (value: Investigation) => void
   reviewSearch: boolean
   setReviewSearch: (value: boolean) => void
   privateMode?: string
@@ -286,22 +286,41 @@ export function Composer({
           </button>
         )}
       </div>
-      {!privateMode && !busy && mode === 'investigation' && trials && (
+      {!privateMode && !busy && mode === 'investigation' && (
         <div className="investigation-kind" role="group" aria-label="Investigation type">
-          <button type="button" aria-pressed={!traceTrial} onClick={() => setTraceTrial(false)}>
+          <button
+            type="button"
+            aria-pressed={investigation === 'compare'}
+            onClick={() => setInvestigation('compare')}
+          >
             Compare searches
           </button>
-          <button type="button" aria-pressed={traceTrial} onClick={() => setTraceTrial(true)}>
-            Trace a trial
+          <button
+            type="button"
+            aria-pressed={investigation === 'adaptive'}
+            onClick={() => setInvestigation('adaptive')}
+          >
+            Adaptive
           </button>
+          {trials && (
+            <button
+              type="button"
+              aria-pressed={investigation === 'trial'}
+              onClick={() => setInvestigation('trial')}
+            >
+              Trace a trial
+            </button>
+          )}
         </div>
       )}
       {(reviewSearch || mandatory || conditional) && !busy && !privateMode && mode !== 'chat' && (
         <p className="review-hint">
           {mode === 'investigation'
-            ? traceTrial
-              ? 'Review one PubMed search. If the abstracts mention a single trial ID, you can approve a separate ClinicalTrials.gov lookup.'
-              : 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
+            ? investigation === 'adaptive'
+              ? 'Start with PubMed. One extra model call can suggest a follow-up search or ask for clarification. Review each search before it runs.'
+              : investigation === 'trial'
+                ? 'Review one PubMed search. If the abstracts mention a single trial ID, you can approve a separate ClinicalTrials.gov lookup.'
+                : 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
             : required.length
               ? 'Your lab requires plan review before searching ' +
                 required.join(', ') +

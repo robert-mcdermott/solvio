@@ -65,14 +65,17 @@ def decision(request, pk):
         return error(conflict, 409)
 
     if data.get("reviewId") != turn.plan.get("reviewId") or (
-        turn.plan.get("traceTrial") and not turn.plan.get("reviewId")
+        (turn.plan.get("traceTrial") or turn.plan.get("adaptive")) and not turn.plan.get("reviewId")
     ):
         return error("The search proposal changed. Review the current step.", 409)
     canceled = data["decision"] == "cancel"
     target = routes().get(turn.route)
+    follow_up = (
+        turn.plan.get("registration") or turn.plan.get("decision", {}).get("action") == "search"
+    )
     cancel_notice = (
-        "Registry search canceled. The retrieved papers are still available."
-        if turn.plan.get("registration")
+        "Follow-up canceled. The retrieved papers are still available."
+        if follow_up
         else "Search canceled before retrieval."
     )
     reason = cancel_notice if canceled else invalid_reason(turn, target, lab)
@@ -96,7 +99,7 @@ def decision(request, pk):
         action,
         run=str(pk),
         route=turn.route,
-        tools=turn.plan["sources"][-1:] if turn.plan.get("registration") else turn.plan["sources"],
+        tools=turn.plan["sources"][-1:] if follow_up else turn.plan["sources"],
     )
     if reason and not canceled:
         return error(reason, 409)

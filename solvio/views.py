@@ -246,6 +246,7 @@ class Question(BaseModel):
     question: str = Field(min_length=1, max_length=6000)
     route: str = "default"
     reasoning: str = "default"
+    adaptive: bool = Field(default=False, strict=True)
     trace_trial: bool = Field(default=False, alias="traceTrial", strict=True)
     review_search: bool = Field(default=False, alias="reviewSearch", strict=True)
     search_policy: str | None = Field(default=None, alias="searchPolicy", max_length=64)
@@ -283,6 +284,8 @@ def chat(request):
     if not permitted_search(data.mode, data.tools):
         return error("Search unavailable. Choose enabled sources or switch to Fast chat.")
     search = data.mode not in ("chat", "collection")
+    if data.adaptive and (data.mode != "investigation" or data.trace_trial):
+        return error("Choose one investigation type.")
     if data.trace_trial and data.mode != "investigation":
         return error("Trial tracing requires Investigation mode.")
     if data.review_search and not search:
@@ -356,6 +359,8 @@ def chat(request):
                     title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
             plan = {"policy": signature(lab)} if search else {}
+            if data.adaptive:
+                plan["adaptive"] = True
             if data.trace_trial:
                 plan["traceTrial"] = True
             if data.review_search or data.mode == "investigation":

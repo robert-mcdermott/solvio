@@ -19,3 +19,15 @@ test('missing rates and missing usage never look free', () => {
     /0 input · — output/,
   )
 })
+
+test('adaptive decisions and the extra charge are distinguishable from search results', async () => {
+  globalThis.window = { location: { search: '' } }
+  const { decisionLabel, investigationType } = await import('../src/api.ts')
+  delete globalThis.window
+  assert.equal(investigationType({ adaptive: true }), 'adaptive')
+  assert.equal(investigationType({ traceTrial: true }), 'trial')
+  assert.equal(investigationType({}), 'compare')
+  assert.equal(decisionLabel({ action: 'clarify', question: 'Which group?' }), 'Which group?')
+  assert.match(decisionLabel({ action: 'search', basis: 2, gap: 'follow_up' }), /follow-up.*\[2\]/)
+  assert.match(callLabel({ stage: 'followup', input: 120, output: 20, usd: null }), /^Follow-up planning/)
+})

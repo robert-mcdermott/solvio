@@ -341,7 +341,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
           {ws.tools.length > 0 &&
             'Deep research adds a model-assisted review of up to eight cited claims.'}{' '}
           {pubmed &&
-            'Investigation always asks you to approve two or three PubMed searches before comparing results and reviewing citations. '}
+            'Investigation lets you compare PubMed searches or choose Adaptive to review one model-proposed follow-up after the first search. '}
           Fast chat skips retrieval. Use the plus button to attach a public, text-based PDF.
         </p>
         <h3>Explore a table</h3>
