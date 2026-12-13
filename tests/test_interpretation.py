@@ -1,0 +1,162 @@
+import json
+from io import StringIO
+from types import SimpleNamespace
+
+import pytest
+from django.core.management import call_command
+
+from solvio import review
+from solvio.interpretation import interpretation_checks
+from solvio.management.commands import benchmark_review
+from solvio.sources import PUBMED, REPORTER, TRIALS, WEB
+
+
+@pytest.mark.parametrize(
+    "kind,claim,quote,reason",
+    [
+        (
+            PUBMED,
+            "Reminders improved retention.",
+            "Reminders were associated with higher retention.",
+            "causality",
+        ),
+        (
+            PUBMED,
+            "The groups were equivalent.",
+            "There was no statistically significant difference.",
+            "uncertainty",
+        ),
+        (PUBMED, "There was no effect.", "The change was nonsignificant.", "uncertainty"),
+        (
+            PUBMED,
+            "Scores rose across all sites.",
+            "The sample was restricted to one site.",
+            "population",
+        ),
+        (PUBMED, "Scores fell.", "The protocol will measure scores.", "planned assessment"),
+        (TRIALS, "Fatigue declined.", "Primary outcome: change in fatigue.", "trial description"),
+        (
+            REPORTER,
+            "Reminders reduced attrition.",
+            "Aim: compare reminder schedules.",
+            "funding record",
+        ),
+        (
+            PUBMED,
+            "There may be bias, but attendance caused the drop.",
+            "Attendance correlated with lower scores.",
+            "causality",
+        ),
+        (
+            PUBMED,
+            "We cannot say reminders improved retention.",
+            "Reminders were associated with higher retention.",
+            None,
+        ),
+        (
+            PUBMED,
+            "Scores were not attributable to attendance.",
+            "This was a cross-sectional analysis.",
+            None,
+        ),
+        (
+            PUBMED,
+            "The groups did not differ significantly.",
+            "The difference was not statistically significant.",
+            None,
+        ),
+        (
+            PUBMED,
+            "Scores improved at follow-up.",
+            "Scores improved at follow-up in this observational study.",
+            None,
+        ),
+        (
+            PUBMED,
+            "The groups were equivalent.",
+            "The prespecified equivalence criterion was met.",
+            None,
+        ),
+        (
+            PUBMED,
+            "Results may not generalize across all sites.",
+            "The sample was limited to one site.",
+            None,
+        ),
+        (
+            TRIALS,
+            "The primary outcome is improved retention.",
+            "The primary outcome is improved retention.",
+            None,
+        ),
+        (
+            REPORTER,
+            "The project will evaluate whether retention improved.",
+            "This proposal concerns retention.",
+            None,
+        ),
+    ],
+)
+def test_interpretation_boundaries(kind, claim, quote, reason):
+    flags = interpretation_checks(claim, quote, kind)
+    if reason:
+        assert len(flags) == 1 and reason in flags[0]
+    else:
+        assert flags == []
+
+
+async def test_combined_flags_and_provenance(monkeypatch):
+    quote = "Attendance was associated with a 4-point drop at week 8."
+    claim = "Attendance caused a 4-point drop at month 8"
+    calls = []
+
+    async def proposals(*args, **kwargs):
+        calls.append(kwargs["stage"])
+        yield json.dumps(
+            [
+                dict(index=i, verdict="conflict" if i == 1 else "support", quote=quote)
+                for i in [0, 1, 2, 3, 4, 5, 5]
+            ]
+        )
+
+    monkeypatch.setattr(review, "generate", proposals)
+    source = {"kind": PUBMED, "excerpt": quote}
+    turn = SimpleNamespace(
+        answer="\n".join(f"{claim} [{i}]." for i in range(1, 7)),
+        sources=[
+            source,
+            source,
+            {**source, "kind": WEB},
+            {**source, "publicationAlerts": ["notice"]},
+            {**source, "excerpt": "A different study reported a decrease."},
+            source,
+        ],
+    )
+    rows, warning = await review.assess(turn, SimpleNamespace(levels=[]))
+    assert calls == ["review"]
+    assert rows[0]["quote"] == "" and rows[0]["candidateQuote"] == quote
+    assert "causality" in rows[0]["interpretationChecks"][0]
+    assert "units" in rows[0]["quantityChecks"][0]
+    assert "beyond the cited evidence" in warning
+    assert [row["verdict"] for row in rows] == [
+        "unclear",
+        "conflict",
+        "unclear",
+        "unclear",
+        "unclear",
+        "unclear",
+    ]
+    assert rows[1]["quote"] == quote
+    assert all(
+        "candidateQuote" not in row and "interpretationChecks" not in row for row in rows[1:]
+    )
+
+
+def test_offline_review_never_resolves_routes(monkeypatch):
+    monkeypatch.setattr(benchmark_review, "routes", lambda: pytest.fail("must not load routes"))
+    stream = StringIO()
+    call_command("benchmark_review", "--offline", stdout=stream)
+    assert "Offline citation checks" in stream.getvalue()
+    report = benchmark_review.offline_report()
+    assert report["pairs"] == 20 and not report["falseAlarms"]
+    assert set(report["missed"]) <= {"outcome-swap", "implicit-restriction"}

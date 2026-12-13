@@ -169,7 +169,7 @@ SCENES = {
     "citations": (
         "search",
         "A flagged fatigue estimate appears beside the fictional abstract reporting week 8.",
-        "The answer says month 8. The passage says week 8. Inspect the full excerpt before using the result.",
+        "The summary turns an association at week 8 into a causal claim at month 8. Compare both statements before quoting the study.",
     ),
     "watches": (
         "search",
@@ -448,14 +448,21 @@ def scene(page, name):
         panel = page.locator(".claim-review")
         panel.locator("summary").click()
         panel.get_by_text("Check the units for 8", exact=False).wait_for()
+        panel.get_by_text("Check causality.", exact=False).wait_for()
         assert "at month 8" in panel.locator(".claim-comparison").inner_text()
         assert "at week 8" in panel.locator(".claim-comparison").inner_text()
         with page.expect_download() as exported:
             button("Citation CSV").click()
         csv = exported.value.path().read_text()
-        assert '"Needs review","","Mean fatigue fell by 4 points at week 8."' in csv
+        assert (
+            '"Needs review","","Attendance was associated with a 4-point drop in fatigue at week 8."'
+            in csv
+        )
+        assert "Interpretation checks" in csv and "Check causality." in csv
         assert '"Possible support"' in csv and "DEMO-02" in csv
-        panel.evaluate("el=>{el.style.scrollMarginTop='64px'; el.scrollIntoView({block:'center'})}")
+        panel.evaluate(
+            "el=>{el.style.scrollMarginTop='152px'; el.scrollIntoView({block:'center'})}"
+        )
     elif name == "watches":
         page.locator(".notification-bell").click()
         page.locator(".inbox-row.watch .alert-open").filter(has_text="2 new matches").click()

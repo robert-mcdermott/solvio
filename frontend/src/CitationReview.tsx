@@ -1,6 +1,6 @@
 import { Download } from 'lucide-react'
 import type { Turn } from './api'
-import { citationCsv, verdictLabels } from './citations'
+import { citationCsv, reviewQuestions, verdictLabels } from './citations'
 import { sourceLabel } from './publications'
 import { useEvidenceDownload } from './useEvidenceDownload'
 
@@ -13,14 +13,14 @@ export function CitationReview({
 }) {
   const { save, error, exporting } = useEvidenceDownload(turn, true)
   const conflicts = turn.review.filter((c) => c.verdict === 'conflict').length
-  const flagged = turn.review.filter((c) => c.quantityChecks?.length).length
+  const flagged = turn.review.filter((c) => reviewQuestions(c).length > 0).length
   return (
     <details className="claim-review">
       <summary>
         Citation review · {turn.review.length} {turn.review.length === 1 ? 'citation' : 'citations'}
         {conflicts > 0 &&
           ' · ' + conflicts + ' potential ' + (conflicts === 1 ? 'conflict' : 'conflicts')}
-        {flagged > 0 && <span> · {flagged} with quantitative flags</span>}
+        {flagged > 0 && <span> · {flagged} flagged for review</span>}
       </summary>
       <div className="claim-intro">
         <p className="fine">
@@ -63,8 +63,8 @@ export function CitationReview({
                     <p>{row.candidateQuote}</p>
                   </div>
                 </div>
-                <ul className="quantity-checks">
-                  {row.quantityChecks?.map((q, n) => (
+                <ul className="citation-checks">
+                  {reviewQuestions(row).map((q, n) => (
                     <li key={n}>{q}</li>
                   ))}
                 </ul>

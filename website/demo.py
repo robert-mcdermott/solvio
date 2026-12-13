@@ -47,7 +47,7 @@ model="us.amazon.nova-2-lite-v1:0"
     from solvio.evidence import preview_search
     from solvio.models import Conversation, Lab, LiteratureWatch, Membership, Paper, Project, Turn
     from solvio.reporter import project as award_record
-    from solvio.review import check_quantities, cited_claims, validate_review
+    from solvio.review import cited_claims, validate_review
     from solvio.search_policy import enabled_services, signature
     from solvio.study_review import candidates, sample, snapshot
     from solvio.visit_contract import digest
@@ -348,18 +348,22 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         dict(**q, time="2026-01-12T10:30:00Z", count=1, kept=1, limit=6, citations=[n])
         for n, q in enumerate(queries, 1)
     ]
-    # Seed a timing error in a fictional synthesis. Exercise the same source
-    # matching and quantitative checks used for an actual model response.
-    claim_text = "Mean fatigue fell by 4 points at month 8 [1].\n\nAt month 12, 78 of 100 eligible participants returned a survey [2]."
+    # Deliberately overstate timing and causality in a fictional synthesis.
+    passage = "Attendance was associated with a 4-point drop in fatigue at week 8."
+    review_sources = [
+        {**sources[0], "excerpt": sources[0]["excerpt"] + " " + passage},
+        sources[1],
+    ]
+    claim_text = "Attendance caused a 4-point drop in fatigue at month 8 [1].\n\nAt month 12, 78 of 100 eligible participants returned a survey [2]."
     claims = validate_review(
         cited_claims(claim_text),
-        sources[:2],
+        review_sources,
         json.dumps(
             [
                 {
                     "index": 0,
                     "verdict": "support",
-                    "quote": "Mean fatigue fell by 4 points at week 8.",
+                    "quote": passage,
                 },
                 {
                     "index": 1,
@@ -369,7 +373,7 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
             ]
         ),
     )
-    check_quantities(claims)
+    assert claims[0]["interpretationChecks"] and claims[0]["quantityChecks"]
     assert [row["verdict"] for row in claims] == ["unclear", "support"]
     Turn.objects.create(
         thread=Conversation.objects.create(owner=user, title="Check assessment timing"),
@@ -379,11 +383,11 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         question="When did the two fictional cohorts measure fatigue and survey completion?",
         provider="ollama",
         model="ergo:cloud",
-        sources=sources[:2],
+        sources=review_sources,
         searches=searches,
         answer=claim_text,
         review=claims,
-        notice="Check the assessment window against the original abstract.",
+        notice="Check the timing and causal wording against the original abstract.",
     )
     selected, skipped = sample(sources[:2], searches)
     first = dict(design=1, population=2, size=3, methods=4, outcomes=5, limitations=6)

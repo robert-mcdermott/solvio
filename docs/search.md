@@ -79,7 +79,20 @@ For a proposed supporting quotation, Solvio also compares numbers and their surr
 
 The rules check literal numbers and signs, percentages versus percentage points, common time units, some enrollment and analysis labels, and explicit changes such as “rose by” versus “fell by.” They can flag equivalent formats, miss paraphrases or confuse groups when a number appears more than once. They do not convert units, calculate rates or establish that a study supports the interpretation. **Possible support** still needs human review. A flagged passage alone does not establish a contradiction.
 
-Choose **Citation CSV** for a row per reviewed pair with the record identifier, claim, assessment, quotation and any quantitative flags. A flagged passage appears in a separate column. Solvio checks workspace access and the saved review before download. The Markdown transcript includes the flags too. These checks add no model calls and apply to new reviews. Older answers retain their saved assessments.
+Choose **Citation CSV** for a row per reviewed pair with the record identifier, claim, assessment, quotation and separate columns for quantitative and interpretation flags. A flagged passage appears in a separate column. Solvio checks workspace access and the saved review before download. The Markdown transcript includes the flags too. These checks add no model calls and apply to new reviews. Older answers retain their saved assessments.
+
+## Check for overclaims
+
+When a reviewer proposes **Possible support**, Solvio also compares the claim's wording with the matched passage and checks the record type. If the interpretation looks stronger than the evidence, the verdict changes to **Needs review**. Open **Inspect** to check the context. A single citation can raise several questions and counts once in the flagged total.
+
+| If the answer says… | Look for… |
+| --- | --- |
+| “Attendance caused a drop in fatigue” | Does the excerpt describe an association? Check the study design and the comparison group. |
+| “The groups were equivalent” | Did the authors evaluate equivalence or report a nonsignificant difference? Check the interval and prespecified margin. |
+| “Completion rose across all sites” | Which sites and groups were included in the reported analysis? |
+| “Reminders improved follow-up” | Does the citation report results or describe a planned assessment? For trial descriptions and funding records, find the results report. |
+
+These English wording checks can miss paraphrases, qualifications across sentences and values assigned to the wrong outcome. They may also flag justified claims. They never promote a claim to support, reclassify a conflict or change the original answer. The model still reviews the evidence. The local rules require no additional model call.
 
 ## Publication alerts
 

@@ -109,6 +109,7 @@ export type Claim = {
   quote: string
   candidateQuote?: string
   quantityChecks?: string[]
+  interpretationChecks?: string[]
 }
 export type Search = ToolVersion & {
   destination?: string

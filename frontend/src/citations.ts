@@ -8,6 +8,10 @@ export const verdictLabels = {
   unclear: 'Needs review',
 }
 
+export function reviewQuestions(row: Claim) {
+  return [...(row.quantityChecks ?? []), ...(row.interpretationChecks ?? [])]
+}
+
 export function claimMarkdown(row: Claim) {
   return [
     row.claim +
@@ -17,7 +21,7 @@ export function claimMarkdown(row: Claim) {
       verdictLabels[row.verdict] +
       ' (requires human review)',
     row.quote,
-    ...(row.quantityChecks ?? []).map((note) => '- ' + note),
+    ...reviewQuestions(row).map((note) => '- ' + note),
     row.candidateQuote && 'Passage to check — ' + row.candidateQuote,
   ]
     .filter(Boolean)
@@ -40,6 +44,7 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review'>) {
       row.quote,
       row.candidateQuote,
       row.quantityChecks?.join(' | '),
+      row.interpretationChecks?.join(' | '),
     ]
   })
   const header = [
@@ -55,6 +60,7 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review'>) {
     'Matched quotation',
     'Passage to check',
     'Quantitative checks',
+    'Interpretation checks',
   ]
   return (
     [header, ...rows]

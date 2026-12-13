@@ -38,3 +38,17 @@ test('exports handle legacy reviews and citations with no matching source', () =
   assert.match(csv, /"9","","","","","","","Another \[9\]"/)
   assert.doesNotMatch(csv, /undefined|null/)
 })
+
+test('interpretation flags appear beside quantitative questions and in a separate CSV column', () => {
+  const overclaim = { ...row, interpretationChecks: ['Check causality.'] }
+  const md = claimMarkdown(overclaim)
+  assert.match(md, /Check the units for 8\.\n- Check causality\./)
+  const csv = citationCsv({
+    sources: [],
+    review: [overclaim, { ...overclaim, quantityChecks: undefined }],
+  })
+  assert.match(csv, /"Quantitative checks","Interpretation checks"/)
+  assert.match(csv, /"Check the units for 8\.","Check causality\."/)
+  assert.match(csv, /"","Check causality\."/)
+  assert.doesNotMatch(csv, /Possible support/)
+})

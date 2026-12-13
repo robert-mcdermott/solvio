@@ -40,7 +40,7 @@ Open **Skills** in the chat composer. **Compare studies** opens a project librar
 4. In **Research**, ask “What are the limitations of study 2?” to reuse the prior evidence set. A new subject triggers a fresh search. **Stop** ends the run. Closing the tab leaves it running. Open the same chat again to reconnect. If a worker stops mid-search, Solvio can [resume unfinished public lookups](docs/search.md#recover-an-interrupted-search) once and keep saved source responses.
 5. Export a transcript as Markdown with source excerpts and query history. Attachments are omitted from the export. Saved sources survive deleting a chat and can be exported separately as text, RIS or BibTeX. Verify author lists and truncated fields before importing into a manuscript.
 
-Open **Sources** to check [publication alerts](docs/search.md#publication-alerts) for corrections, concerns and conflicting identifiers. Follow the linked notices before citing a finding. In Deep research and Investigation, open [**Citation review**](docs/search.md#check-quantitative-claims) to compare flagged numbers and time points with the quoted passage and download the review as CSV.
+Open **Sources** to check [publication alerts](docs/search.md#publication-alerts) for corrections, concerns and conflicting identifiers. Follow the linked notices before citing a finding. In Deep research and Investigation, open [**Citation review**](docs/search.md#check-quantitative-claims) to compare flagged numbers, time points and [potential overclaims](docs/search.md#check-for-overclaims) with the quoted passage and download the review as CSV.
 
 For a funding review, choose [**Sources → NIH RePORTER**](docs/search.md#research-funding) and ask “Which funded projects study cancer-related fatigue in survivorship?” Inspect the recipients, contact investigators and individual fiscal-year amounts. Export the award records as CSV. Choose [**Find papers**](docs/search.md#find-papers-linked-to-a-project) to review project links and retrieve the associated PubMed abstracts.
 
@@ -161,7 +161,7 @@ npm run build --prefix frontend
 
 Tests use a separate Django test database, simulated model responses and synthetic records. To repeat against PostgreSQL, point `DATABASE_URL` at an isolated development server with permission to create a test database. Keep live credentials out of tests.
 
-The offline suite tests authorization, evidence handling, provider request formats, worker behavior and deployment policy. To score a configured model on six synthetic citation cases, run `uv run manage.py benchmark_review`. This optional command makes a live inference request and may incur charges. The examples test a few expected behaviors. Human evaluation is still required before scientific use.
+The offline suite tests authorization, evidence handling, provider request formats, worker behavior and deployment policy. Run `uv run manage.py benchmark_review --offline` to check for missed errors and false alarms on 20 pairs of fictional claims. To score a configured model on six synthetic citation cases, run `uv run manage.py benchmark_review`. This optional command makes a live inference request and may incur charges. The examples test a few expected behaviors. Human evaluation is still required before scientific use.
 
 Run `uv run manage.py benchmark_investigations` to [compare Fixed and Adaptive investigations](docs/investigation-evaluation.md) on eight synthetic cases offline. Use `--json` for per-case traces. Adding `--route` sends synthetic content to the chosen model and may incur charges.
 

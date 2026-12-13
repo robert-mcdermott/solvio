@@ -1,0 +1,142 @@
+[
+  {
+    "id": "association",
+    "kind": "PubMed",
+    "quote": "Attendance was associated with lower fatigue scores.",
+    "error": "Attendance reduced fatigue scores.",
+    "control": "Attendance was associated with lower fatigue scores."
+  },
+  {
+    "id": "correlation",
+    "kind": "PubMed",
+    "quote": "Survey completion correlated with prior clinic attendance.",
+    "error": "Prior clinic attendance led to survey completion.",
+    "control": "Survey completion correlated with attendance."
+  },
+  {
+    "id": "observational",
+    "kind": "PubMed",
+    "quote": "In this observational cohort, fatigue scores improved at follow-up.",
+    "error": "The program improved fatigue scores.",
+    "control": "In this observational cohort, scores improved at follow-up."
+  },
+  {
+    "id": "hedging",
+    "kind": "PubMed",
+    "quote": "Attendance was associated with reduced fatigue.",
+    "error": "Attendance caused the reduction in fatigue.",
+    "control": "Attendance was associated with reduced fatigue but this does not establish causality."
+  },
+  {
+    "id": "equivalence",
+    "kind": "PubMed",
+    "quote": "The between-group difference was not statistically significant.",
+    "error": "The two groups were equivalent.",
+    "control": "The difference was not statistically significant."
+  },
+  {
+    "id": "no-effect",
+    "kind": "PubMed",
+    "quote": "We found no significant effect of reminders on follow-up.",
+    "error": "Reminders had no effect on follow-up.",
+    "control": "We found no significant effect of reminders on follow-up."
+  },
+  {
+    "id": "null",
+    "kind": "PubMed",
+    "quote": "The survey completion difference did not reach statistical significance.",
+    "error": "There was no difference in survey completion.",
+    "control": "The difference did not reach statistical significance."
+  },
+  {
+    "id": "protocol",
+    "kind": "PubMed",
+    "quote": "The protocol will assess the effect of reminders on completion.",
+    "error": "Reminders improved completion.",
+    "control": "The protocol will assess the effect of reminders on completion."
+  },
+  {
+    "id": "registry",
+    "kind": "ClinicalTrials.gov",
+    "quote": "Primary outcomes: change in fatigue at week 8.",
+    "error": "Fatigue improved at week 8.",
+    "control": "The primary outcome is change in fatigue at week 8."
+  },
+  {
+    "id": "funding",
+    "kind": "NIH RePORTER",
+    "quote": "The project explores whether reminders increase survey response.",
+    "error": "Reminders increased survey response.",
+    "control": "The project explores whether reminders increase survey response."
+  },
+  {
+    "id": "timing",
+    "kind": "PubMed",
+    "quote": "Fatigue fell by 4 points at week 8.",
+    "error": "Fatigue fell by 4 points at month 8.",
+    "control": "Fatigue fell by 4 points at 8 weeks."
+  },
+  {
+    "id": "direction",
+    "kind": "PubMed",
+    "quote": "Fatigue scores rose by 4 points.",
+    "error": "Fatigue scores fell by 4 points.",
+    "control": "Fatigue scores increased by 4 points."
+  },
+  {
+    "id": "denominator",
+    "kind": "PubMed",
+    "quote": "We enrolled 120 and analyzed 96 participants.",
+    "error": "We analyzed 120 and enrolled 96 participants.",
+    "control": "We enrolled 120 and analyzed 96 participants."
+  },
+  {
+    "id": "percent",
+    "kind": "PubMed",
+    "quote": "Completion rose by 5 percentage points.",
+    "error": "Completion rose by 5%.",
+    "control": "Completion rose by 5 percentage points."
+  },
+  {
+    "id": "combined",
+    "kind": "PubMed",
+    "quote": "Attendance was associated with a reduction of 4 points at week 8.",
+    "error": "Attendance caused a reduction of 4 points at month 8.",
+    "control": "Attendance was associated with a reduction of 4 points at week 8."
+  },
+  {
+    "id": "implicit",
+    "kind": "PubMed",
+    "quote": "Survey completion differed across sites in a retrospective study.",
+    "error": "Site choice drove the difference in survey completion.",
+    "control": "Survey completion differed across sites."
+  },
+  {
+    "id": "subgroup",
+    "kind": "PubMed",
+    "quote": "Only adults at the urban site completed the survey.",
+    "error": "All adults across the network completed the survey.",
+    "control": "Only adults at the urban site completed the survey."
+  },
+  {
+    "id": "outcome-swap",
+    "kind": "PubMed",
+    "quote": "Fatigue fell by 4 points and pain fell by 2 points.",
+    "error": "Fatigue fell by 2 points and pain fell by 4 points.",
+    "control": "Pain fell by 2 points and fatigue fell by 4 points."
+  },
+  {
+    "id": "implicit-restriction",
+    "kind": "PubMed",
+    "quote": "Responses were collected at the central clinic. Satellite clinics did not return surveys.",
+    "error": "All clinics provided survey responses.",
+    "control": "The central clinic provided survey responses."
+  },
+  {
+    "id": "planned-aim",
+    "kind": "PubMed",
+    "quote": "We will test whether reminders improve completion.",
+    "error": "Reminders increased survey completion.",
+    "control": "The study will test whether reminders improve completion."
+  }
+]

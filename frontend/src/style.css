@@ -1272,7 +1272,7 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
 .claim-review .claim-comparison p {
   margin: 4px 0;
 }
-.quantity-checks {
+.citation-checks {
   background: var(--warning-bg);
   color: var(--warning);
   padding: 10px 14px 10px 30px;
