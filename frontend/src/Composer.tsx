@@ -34,9 +34,13 @@ export function Composer({
   selectedSources,
   privateMode,
   chooseSources,
+  traceTrial,
+  setTraceTrial,
   reviewSearch,
   setReviewSearch,
 }: {
+  traceTrial: boolean
+  setTraceTrial: (value: boolean) => void
   reviewSearch: boolean
   setReviewSearch: (value: boolean) => void
   privateMode?: string
@@ -60,7 +64,7 @@ export function Composer({
   const menu = useRef<HTMLDivElement>(null)
   const [parsing, setParsing] = useState(false)
   const [open, setOpen] = useState(false)
-  const { pubmed, available } = searchOptions(tools)
+  const { pubmed, trials, available } = searchOptions(tools)
   const { required, conditional } = labReview(tools, mode, selectedSources)
   const mandatory = mode === 'investigation' || required.length > 0
   const Icon = modes[mode].icon
@@ -282,10 +286,22 @@ export function Composer({
           </button>
         )}
       </div>
+      {!privateMode && !busy && mode === 'investigation' && trials && (
+        <div className="investigation-kind" role="group" aria-label="Investigation type">
+          <button type="button" aria-pressed={!traceTrial} onClick={() => setTraceTrial(false)}>
+            Compare searches
+          </button>
+          <button type="button" aria-pressed={traceTrial} onClick={() => setTraceTrial(true)}>
+            Trace a trial
+          </button>
+        </div>
+      )}
       {(reviewSearch || mandatory || conditional) && !busy && !privateMode && mode !== 'chat' && (
         <p className="review-hint">
           {mode === 'investigation'
-            ? 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
+            ? traceTrial
+              ? 'Review one PubMed search. If the abstracts mention a single trial ID, you can approve a separate ClinicalTrials.gov lookup.'
+              : 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
             : required.length
               ? 'Your lab requires plan review before searching ' +
                 required.join(', ') +

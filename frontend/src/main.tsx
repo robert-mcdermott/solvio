@@ -129,7 +129,7 @@ function App() {
   const [reasoning, setReasoning] = useState('default')
   const [sources, setSources] = useState<string[]>([])
   const [group, setGroup] = useState(0)
-  const { suggestions, pubmed } = searchOptions(ws.tools)
+  const { suggestions, pubmed, trials } = searchOptions(ws.tools)
   const shownSuggestions = Array.from(
     { length: Math.min(3, suggestions.length) },
     (_, i) => suggestions[(group + i) % suggestions.length],
@@ -156,6 +156,7 @@ function App() {
   const active = turns.find((t) => t.status === 'running')
   const busy = !!active
   const pending = turns.find((t) => t.status === 'awaiting')
+  const [traceTrial, setTraceTrial] = useState(false)
   const [reviewSearch, setReviewSearch] = useState(false)
   const [deciding, setDeciding] = useState('')
   const [error, setError] = useState('')
@@ -347,11 +348,16 @@ function App() {
       if (!document.hidden) {
         const serial = generation.current
         try {
-          const { open, unread } = await api<{ open: Record<string, string>; unread: number }>(
-            'runs/open',
-          )
+          const { open, unread, reviews } = await api<{
+            open: Record<string, string>
+            unread: number
+            reviews?: Record<string, string>
+          }>('runs/open')
           if (disposed || serial !== generation.current) return
-          if (awaiting && open[thread] !== 'awaiting') {
+          if (
+            awaiting &&
+            (open[thread] !== 'awaiting' || reviews?.[thread] !== pending?.plan.reviewId)
+          ) {
             const detail = await api<{ turns: Turn[] }>('conversations/' + thread)
             if (disposed || serial !== generation.current) return
             setProgress('')
@@ -377,7 +383,18 @@ function App() {
       disposed = true
       window.clearTimeout(timer)
     }
-  }, [thread, background, awaiting, active?.id, deciding, ws.name, ws.guest, sync, panel])
+  }, [
+    thread,
+    background,
+    awaiting,
+    pending?.plan.reviewId,
+    active?.id,
+    deciding,
+    ws.name,
+    ws.guest,
+    sync,
+    panel,
+  ])
 
   async function decide(decision: 'approve' | 'cancel') {
     if (!pending || deciding) return
@@ -385,7 +402,10 @@ function App() {
     setDeciding(pending.id)
     setError('')
     try {
-      await api('runs/' + pending.id + '/decision', 'POST', { decision })
+      await api('runs/' + pending.id + '/decision', 'POST', {
+        decision,
+        reviewId: pending.plan.reviewId,
+      })
     } catch (e) {
       if (serial === generation.current) report(e)
     }
@@ -424,6 +444,7 @@ function App() {
     setProgress('')
     setFile(null)
     setText('')
+    setTraceTrial(false)
     setMode(ws.tools.length ? 'research' : 'chat')
     setSources([])
     setReading(null)
@@ -519,6 +540,7 @@ function App() {
             : last?.mode || 'research',
         )
         if (last) {
+          setTraceTrial(!!last.plan.traceTrial)
           if (requestedReview(last)) setReviewSearch(true)
           setSources(last.tools)
           setRoute(last.route)
@@ -627,6 +649,7 @@ function App() {
         reasoning,
         tools,
         mode: requestMode,
+        traceTrial: requestMode === 'investigation' && trials && traceTrial,
         reviewSearch:
           requestMode === 'investigation' ||
           (reviewSearch && requestMode !== 'chat' && requestMode !== 'collection'),
@@ -714,6 +737,8 @@ function App() {
         startData={startData}
         privateMode={selection ? 'No public search' : undefined}
         {...{ input, text, setText, mode, setMode, file, setFile, busy, send, report }}
+        traceTrial={traceTrial && trials}
+        setTraceTrial={setTraceTrial}
         reviewSearch={reviewSearch}
         setReviewSearch={setReviewSearch}
         stop={stop}
@@ -1024,6 +1049,7 @@ function App() {
                     deciding={!!deciding}
                     inspect={(index) => setReading({ turn: t.id, index })}
                     retry={() => {
+                      setTraceTrial(!!t.plan.traceTrial)
                       if (requestedReview(t)) setReviewSearch(true)
                       setText(t.question)
                       setFile(t.attachment)

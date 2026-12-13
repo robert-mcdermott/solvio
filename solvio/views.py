@@ -246,6 +246,7 @@ class Question(BaseModel):
     question: str = Field(min_length=1, max_length=6000)
     route: str = "default"
     reasoning: str = "default"
+    trace_trial: bool = Field(default=False, alias="traceTrial", strict=True)
     review_search: bool = Field(default=False, alias="reviewSearch", strict=True)
     search_policy: str | None = Field(default=None, alias="searchPolicy", max_length=64)
     tools: list[str] = Field(default_factory=list, max_length=5)
@@ -282,6 +283,8 @@ def chat(request):
     if not permitted_search(data.mode, data.tools):
         return error("Search unavailable. Choose enabled sources or switch to Fast chat.")
     search = data.mode not in ("chat", "collection")
+    if data.trace_trial and data.mode != "investigation":
+        return error("Trial tracing requires Investigation mode.")
     if data.review_search and not search:
         return error("Plan review requires a public search mode.")
     if (
@@ -305,6 +308,8 @@ def chat(request):
                 return error("This model or reasoning level is disabled for the lab.", 403)
             if not permitted_search(data.mode, data.tools, lab):
                 return error("This search is disabled for the lab. Review available sources.", 403)
+            if data.trace_trial and not permitted_search("trials", [], lab):
+                return error("Trial tracing requires access to ClinicalTrials.gov.", 403)
             if search and data.search_policy is not None and data.search_policy != signature(lab):
                 return error("Search settings changed. Refresh the workspace and try again.", 409)
             project = None
@@ -351,6 +356,8 @@ def chat(request):
                     title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
             plan = {"policy": signature(lab)} if search else {}
+            if data.trace_trial:
+                plan["traceTrial"] = True
             if data.review_search or data.mode == "investigation":
                 plan["checkpoint"] = "requested"
             turn = Turn.objects.create(

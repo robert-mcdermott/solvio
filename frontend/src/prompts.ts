@@ -23,7 +23,7 @@ export const modes = {
   investigation: {
     label: 'Investigation',
     icon: ListTree,
-    detail: 'Review and compare 2–3 PubMed searches',
+    detail: 'Review a plan and investigate the evidence',
   },
   papers: {
     label: 'Literature',
@@ -142,5 +142,20 @@ export function labReview(tools: Tool[], mode: Mode, selected: string[]) {
     required: planned.filter((name) => review.includes(name)),
     conditional:
       !manual && (mode === 'deep' || mode === 'research') && review.includes('ClinicalTrials.gov'),
+  }
+}
+
+// Keep indices in the original string, even if the surrounding text expands in uppercase.
+export function trialMention(text: string, id: string) {
+  const matches = text.matchAll(/(?<![\p{L}\p{N}_])NCT[0-9]{8}(?![\p{L}\p{N}_])/giu)
+  for (const match of matches) {
+    if (match[0].toUpperCase() !== id) continue
+    const start = match.index!
+    const end = start + match[0].length
+    return {
+      before: (start > 85 ? '…' : '') + text.slice(Math.max(0, start - 85), start),
+      id: match[0],
+      after: text.slice(end, end + 85) + (text.length > end + 85 ? '…' : ''),
+    }
   }
 }

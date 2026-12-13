@@ -50,11 +50,13 @@ def open_runs(request):
     rows = (
         runs.filter(status__in=("running", "awaiting"))
         .order_by()
-        .values_list("thread_id", "status")
+        .values_list("thread_id", "status", "plan__reviewId")
     )
+    reviews = {str(key): token for key, state, token in rows if state == "awaiting" and token}
     return JsonResponse(
         {
-            "open": {str(key): state for key, state in rows},
+            "open": {str(key): state for key, state, _ in rows},
+            **({"reviews": reviews} if reviews else {}),
             "unread": runs.filter(Turn.UNREAD).count(),
         },
         headers={"Cache-Control": "no-store"},

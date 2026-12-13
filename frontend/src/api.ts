@@ -94,6 +94,9 @@ export type Turn = {
   reasoning: string
   tools: string[]
   plan: {
+    traceTrial?: boolean
+    registration?: { id: string; citations: number[] }
+    reviewId?: string
     reviewTools?: string[]
     reviewRequested?: boolean
     synthesisSaved?: boolean
@@ -305,9 +308,20 @@ export function exportChat(title: string, turns: Turn[]) {
           (r) =>
             r.claim + ' — [' + r.source + '] ' + r.verdict + ' (requires human review) ' + r.quote,
         ),
+        t.plan?.registration
+          ? 'Trial ID ' +
+            t.plan.registration.id +
+            ' mentioned in ' +
+            t.plan.registration.citations.map((n) => '[' + n + ']').join(' ') +
+            '. Verify the study match independently.'
+          : '',
         t.plan?.queries?.length
           ? '### Proposed searches · ' +
-            (t.plan.checkpoint === 'approved' ? 'approved' : 'unapproved')
+            (t.plan.checkpoint === 'approved'
+              ? 'approved'
+              : t.plan.registration
+                ? 'papers approved, registry lookup unapproved'
+                : 'unapproved')
           : '',
         t.plan?.reviewTools?.length
           ? 'Lab review required for ' + t.plan.reviewTools.join(', ')

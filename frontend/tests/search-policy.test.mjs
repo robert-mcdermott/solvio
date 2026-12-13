@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { labReview, searchOptions } from '../src/prompts.ts'
+import { labReview, searchOptions, trialMention } from '../src/prompts.ts'
 
 test('search modes reflect enabled services', () => {
   const ncbi = searchOptions([{ name: 'PubMed', service: 'NCBI' }])
@@ -95,4 +95,13 @@ test('versions travel with reviews and requests, while health checks are dated',
     elapsedMs: 87,
   }
   assert.match(healthLabel(health), /rate limited .*87 ms · Last passed/)
+})
+
+test('trial review highlights only the exact mention in the original excerpt', () => {
+  const before = 'Maß. NCT012345678 and αNCT01234567 are different. See '
+  const after = ' for registration.'
+  assert.deepEqual(trialMention(before + 'nct01234567' + after, 'NCT01234567'), {
+    before, id: 'nct01234567', after,
+  })
+  assert.equal(trialMention(before, 'NCT01234567'), undefined)
 })

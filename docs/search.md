@@ -28,7 +28,7 @@ The inbox shows the chat title, which can contain the beginning of the question.
 
 ## Investigation
 
-Choose **Investigation** when a question has multiple outcomes or perspectives. For example, ask “How do studies of cancer survivorship measure return to work and quality of life?” The selected model receives your question and up to two earlier questions. It proposes two or three distinct PubMed abstract searches. This mode requires an enabled PubMed route and accepts no extra source selections.
+Choose **Investigation → Compare searches** when a question has multiple outcomes or perspectives. For example, ask “How do studies of cancer survivorship measure return to work and quality of life?” The selected model receives your question and up to two earlier questions. It proposes two or three distinct PubMed abstract searches. This mode requires an enabled PubMed route and accepts no extra source selections.
 
 1. Review each focus, destination, exact query and possible fallback. Approval covers the whole plan. Cancel and revise the question if anything looks sensitive or off topic. No public lookup runs before approval.
 2. Follow progress in the chat. Solvio saves each response before starting the next search. A three-term search with zero matches can retry once with its first two terms. Each step retrieves up to six abstracts. The [recovery rules](#recover-an-interrupted-search) apply to unfinished steps.
@@ -42,6 +42,19 @@ If a worker stops between stages, another worker can pick up the queued stage. A
 An investigation always starts a fresh plan, even for a numbered follow-up. Switch to **Research** and reference a record by number to discuss the previous evidence. The Markdown transcript includes the proposed searches, actual queries and record numbers for each focus.
 
 API clients send `"mode": "investigation"` to `POST /api/chat`. Approval is mandatory even if `reviewSearch` is false. Use the [decision endpoint](#review-a-search-plan) below. Match `plan.queries[].focus` to `plan.finished` during retrieval. Between stages, the run stays in `running` status and `plan.resumeAt` identifies the queued work as `search`, `synthesis` or `review`. The final attempt for each focus includes `citations`, a list of one-based record numbers.
+
+### Trace a trial
+
+Choose **Investigation → Trace a trial** to compare reported outcomes with a registry entry. This option appears when both PubMed and ClinicalTrials.gov are enabled. Ask a focused question about a named study, such as “Which primary outcomes does this study report, and how do they compare with its registration?” Include the public study name in your question.
+
+1. Review one proposed PubMed query and any zero-result fallback. **Approve and search** authorizes only this part. Solvio considers at most six retained abstract excerpts. Each excerpt can be truncated.
+2. Solvio looks for a standalone NCT identifier with eight digits in those excerpts. It ignores IDs supplied only by the question, titles, attachments or planner. If the abstracts contain zero or several distinct IDs, Solvio summarizes the available evidence and explains why it stopped. Narrow the question to one study if needed.
+3. For a single distinct ID, **Review registry lookup** shows the mentions and the proposed query. Open each excerpt and check whether it actually describes the study. **Keep papers and stop** preserves the records without a registry call or synthesis. **Look up trial** sends the ID as the only search term to ClinicalTrials.gov. Each review has its own 24-hour window.
+4. The search examines up to five registry results and keeps only a record with the exact ID. If the service fails or the record is absent, Solvio reports the gap and uses the papers alone. Open the numbered records to verify the comparison and the sources for each claim. A paper can mention a different trial, and a current registration may have changed since enrollment. Verify the original protocol, registration history and full paper before interpreting discrepancies.
+
+This is a bounded, evidence-driven follow-up. The model proposes the initial query and synthesizes the evidence. A fixed rule selects or declines one registry lookup. The workflow uses the existing planning, synthesis and citation review budgets and counts as one lab request. It does not grant a model arbitrary tool access.
+
+For API use, send `"mode": "investigation"` with `"traceTrial": true`. On **each** pause, read the latest `plan.reviewId` and include it as `reviewId` alongside `decision` in the decision request. When `plan.registration` appears, its `citations` identify the papers that mention the ID and only the last query needs approval. Reconnect after each approval. The open-runs response includes a `reviews` map keyed by thread for pending trial decisions. A superseded review ID returns HTTP 409.
 
 ## Publication timeline
 
@@ -79,7 +92,7 @@ Solvio pauses before contacting any public search service. Review each destinati
 
 The plan belongs to the chat author. Return to the saved chat within 24 hours of the worker starting the plan. The chat accepts another question once the pending run ends. A different chat can run while this one waits. Approval rechecks access, model, search settings and budget. It resumes the same run without repeating planning or counting a second request against the lab limit. Canceling leaves the original request and planning usage on record. Lab activity records decisions with run, model route and source names, excluding questions and queries.
 
-API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The event stream closes at `awaiting`. Inspect `plan.queries` and `plan.expires`, then POST only `{"decision":"approve"}` or `{"decision":"cancel"}` to `/api/runs/<id>/decision` in the same workspace. Reload the chat and reconnect to the same event stream for a running turn. A stale decision returns 409. A budget denial leaves the plan pending. A saved plan survives a worker restart. Interrupted model calls still require manual retry because the original provider charge can be unknown.
+API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The event stream closes at `awaiting`. Inspect `plan.queries` and `plan.expires`, then, for a standard search plan, POST `{"decision":"approve"}` or `{"decision":"cancel"}` to `/api/runs/<id>/decision` in the same workspace. Reload the chat and reconnect to the same event stream for a running turn. A stale decision returns 409. A budget denial leaves the plan pending. A saved plan survives a worker restart. Interrupted model calls still require manual retry because the original provider charge can be unknown.
 
 ## Public request limits
 

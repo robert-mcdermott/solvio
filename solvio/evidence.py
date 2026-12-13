@@ -218,11 +218,69 @@ def can_relax(kind, terms):
     return len(terms) > 2 and not TOOLS[kind].single
 
 
+PAPER_FOCUS = "Published evidence"
+TRIAL_FOCUS = "Trial registration"
+
+
+def trial_link(records):
+    """Only use complete NCT identifiers in retained abstracts, never planner output."""
+    mentions = {}
+    for number, record in enumerate(records, 1):
+        if record["kind"] != PUBMED:
+            continue
+        for match in re.finditer(r"\b[Nn][Cc][Tt][0-9]{8}\b", record["excerpt"]):
+            key = match.group().upper()
+            if key == "NCT00000000":
+                continue
+            mentions.setdefault(key, set()).add(number)
+    if len(mentions) > 1:
+        return (
+            None,
+            "Multiple trial IDs appear in the abstracts. Narrow the question to one study. No registry search was sent.",
+        )
+    if not mentions:
+        return (
+            None,
+            "No complete trial ID was found in the retrieved abstracts. No registry search was sent.",
+        )
+    key, citations = next(iter(mentions.items()))
+    return {"id": key, "citations": sorted(citations)}, ""
+
+
+def matches_review(turn, available):
+    plan = turn.plan
+    try:
+        if plan.get("traceTrial"):
+            steps = plan["steps"]
+            terms = steps[0]["terms"]
+            if (
+                turn.mode != "investigation"
+                or TRIALS not in available
+                or not terms
+                or search_terms(terms) != terms
+            ):
+                return False
+            expected = [{"focus": PAPER_FOCUS, "terms": terms}]
+            sources = [PUBMED]
+            if "registration" in plan:
+                link, _ = trial_link(turn.sources)
+                if not link or link != plan["registration"]:
+                    return False
+                expected.append({"focus": TRIAL_FOCUS, "terms": [link["id"]]})
+                sources.append(TRIALS)
+            if steps != expected or plan["sources"] != sources:
+                return False
+        return bool(plan.get("policy")) and preview_search(plan, available) == plan.get("queries")
+    except (KeyError, TypeError, ValueError, IndexError):
+        return False
+
+
 def lookups(plan):
     """Use the same ordered searches for approval, progress and retrieval."""
     if "steps" in plan:
-        for step in plan["steps"]:
-            yield step["focus"], PUBMED, step["terms"]
+        for index, step in enumerate(plan["steps"]):
+            kind = TRIALS if plan.get("traceTrial") and index == 1 else PUBMED
+            yield step["focus"], kind, step["terms"]
     else:
         for kind in plan["sources"]:
             yield kind, kind, plan["terms"]
@@ -319,6 +377,10 @@ async def collect(plan, completed):
             if name in completed:
                 continue
             attempts, records = await retrieve(kind, terms)
+            if kind == TRIALS:
+                # A registry text search can also return studies that mention the ID.
+                records = [r for r in records if r["key"] == terms[0]]
+                attempts[-1]["kept"] = len(records)
             for trace in attempts:
                 trace["focus"] = name
             yield name, (attempts, records)

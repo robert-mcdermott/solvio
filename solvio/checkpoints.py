@@ -12,7 +12,7 @@ from .audit import record
 from .budget import BudgetDenied, admit
 from .catalog import routes
 from .db_scope import bind_workspace
-from .evidence import preview_search
+from .evidence import matches_review
 from .labs import permits
 from .models import Turn
 from .search_policy import enabled_services, permitted_search, signature
@@ -41,7 +41,7 @@ def invalid_reason(turn, target, lab):
         or not permits(lab, target, turn.reasoning)
         or not permitted_search(turn.mode, turn.tools, lab)
         or signature(lab) != turn.plan.get("policy")
-        or preview_search(turn.plan, enabled_services(lab)) != turn.plan.get("queries")
+        or not matches_review(turn, enabled_services(lab))
     ):
         return "Model or search settings changed. Submit the question again."
     return ""
@@ -51,7 +51,11 @@ def invalid_reason(turn, target, lab):
 @transaction.atomic
 def decision(request, pk):
     data = body(request)
-    if data not in ({"decision": "approve"}, {"decision": "cancel"}):
+    if (
+        not isinstance(data, dict)
+        or set(data) - {"decision", "reviewId"}
+        or data.get("decision") not in ("approve", "cancel")
+    ):
         return error("Choose whether to approve or cancel this search plan.")
     lab = scope(request, lock=True)
     bind_workspace(request.user.pk, lab.pk if lab else None)
@@ -60,9 +64,18 @@ def decision(request, pk):
     if turn.status != "awaiting" or turn.plan.get("checkpoint") != "ready":
         return error(conflict, 409)
 
+    if data.get("reviewId") != turn.plan.get("reviewId") or (
+        turn.plan.get("traceTrial") and not turn.plan.get("reviewId")
+    ):
+        return error("The search proposal changed. Review the current step.", 409)
     canceled = data["decision"] == "cancel"
     target = routes().get(turn.route)
-    reason = "Search canceled before retrieval." if canceled else invalid_reason(turn, target, lab)
+    cancel_notice = (
+        "Registry search canceled. The retrieved papers are still available."
+        if turn.plan.get("registration")
+        else "Search canceled before retrieval."
+    )
+    reason = cancel_notice if canceled else invalid_reason(turn, target, lab)
     if reason:
         changed = Turn.objects.filter(pk=pk, status="awaiting").update(
             status="stopped", notice=reason
@@ -77,7 +90,14 @@ def decision(request, pk):
         action = "Search plan approved"
     if not changed:
         return error(conflict, 409)
-    record(lab, request.user, action, run=str(pk), route=turn.route, tools=turn.plan["sources"])
+    record(
+        lab,
+        request.user,
+        action,
+        run=str(pk),
+        route=turn.route,
+        tools=turn.plan["sources"][-1:] if turn.plan.get("registration") else turn.plan["sources"],
+    )
     if reason and not canceled:
         return error(reason, 409)
     return JsonResponse({"ok": True})

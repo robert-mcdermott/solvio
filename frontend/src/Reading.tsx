@@ -24,7 +24,7 @@ import { callLabel } from './usage'
 import { recoveryLabel, searchLabel, searchPolicyLabel, requestLabel } from './api'
 import { useVisibleRead, type Receipt } from './Notifications'
 import { Timeline } from './PublicationTimeline'
-import { modes } from './prompts'
+import { modes, trialMention } from './prompts'
 
 function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => void }) {
   const text = turn.answer.replace(/\[(\d{1,8})\](?!\()/g, '[$1](#record-$1)')
@@ -74,7 +74,11 @@ function stepStatus(turn: Turn, focus: string, active: boolean) {
 
 function InvestigationStages({ turn }: { turn: Turn }) {
   const { resumeAt, synthesisSaved } = turn.plan
-  let synthesis = turn.sources.length ? 'Writing…' : 'Pending'
+  let synthesis =
+    turn.sources.length &&
+    (!turn.plan.registration || turn.searches.some((s) => s.kind === 'ClinicalTrials.gov'))
+      ? 'Writing…'
+      : 'Pending'
   if (synthesisSaved) synthesis = 'Saved'
   else if (resumeAt === 'synthesis') synthesis = 'Queued'
   let review = synthesisSaved ? 'Checking…' : 'Pending'
@@ -119,7 +123,12 @@ export function Exchange({
   useVisibleRead(turn, visible && !!turn.unread, acknowledge)
   const [copied, setCopied] = useState(false)
   const running = turn.status === 'running'
-  const searching = running && turn.plan.finished && !turn.searches.length
+  const registration = turn.plan.registration
+  const searching =
+    running &&
+    turn.plan.finished &&
+    (!turn.searches.length ||
+      (registration && !turn.searches.some((s) => s.kind === 'ClinicalTrials.gov')))
   const recovery = recoveryLabel(turn.plan)
   async function copy() {
     await navigator.clipboard.writeText(
@@ -167,8 +176,53 @@ export function Exchange({
       )}
       {turn.status === 'awaiting' ? (
         <section className="search-review" aria-label="Review search plan">
-          <h3>{turn.mode === 'investigation' ? 'Review investigation' : 'Review search plan'}</h3>
-          {turn.plan.reviewTools?.length ? (
+          <h3>
+            {registration
+              ? 'Review registry lookup'
+              : turn.plan.traceTrial
+                ? 'Review PubMed search'
+                : turn.mode === 'investigation'
+                  ? 'Review investigation'
+                  : 'Review search plan'}
+          </h3>
+          {registration ? (
+            <>
+              <p>
+                Solvio found one distinct trial ID in the retrieved abstracts. Check the mention
+                before looking up <strong>{registration.id}</strong> on ClinicalTrials.gov. A
+                mention alone cannot confirm a study match.
+              </p>
+              {registration.citations.map((n) => {
+                const source = turn.sources[n - 1]
+                if (!source) return null
+                const mention = trialMention(source.excerpt, registration.id)
+                return (
+                  <button key={n} className="trial-mention" onClick={() => inspect(n - 1)}>
+                    <strong>
+                      [{n}] {source.title}
+                    </strong>
+                    <span>
+                      {mention ? (
+                        <>
+                          {mention.before}
+                          <mark>{mention.id}</mark>
+                          {mention.after}
+                        </>
+                      ) : (
+                        source.excerpt
+                      )}
+                    </span>
+                  </button>
+                )
+              })}
+              <p>Only the ID will be searched. Your papers stay available if you stop here.</p>
+            </>
+          ) : turn.plan.traceTrial ? (
+            <p>
+              Review the terms before sending them. A registry lookup needs separate approval after
+              the papers are retrieved.
+            </p>
+          ) : turn.plan.reviewTools?.length ? (
             <p>
               Your lab requires review for <strong>{turn.plan.reviewTools.join(', ')}</strong>.
               Approval covers all searches below. Check each query for sensitive details.
@@ -179,10 +233,10 @@ export function Exchange({
               public services.
             </p>
           )}
-          {turn.plan.queries?.map((q, i) => (
+          {turn.plan.queries?.slice(registration ? 1 : 0).map((q, i) => (
             <div className="proposal" key={q.focus ?? q.kind}>
               <strong>
-                {q.focus && i + 1 + '. '}
+                {q.focus && !turn.plan.traceTrial && i + 1 + '. '}
                 {searchLabel(q)}
               </strong>
               {q.destination && (
@@ -210,14 +264,14 @@ export function Exchange({
               )}
             </small>
             <button className="subtle" disabled={deciding} onClick={() => decide('cancel')}>
-              Cancel search
+              {registration ? 'Keep papers and stop' : 'Cancel search'}
             </button>
             <button
               className="primary"
               disabled={deciding || !turn.plan.queries?.length}
               onClick={() => decide('approve')}
             >
-              Approve and search
+              {registration ? 'Look up trial' : 'Approve and search'}
             </button>
           </div>
         </section>
@@ -232,7 +286,10 @@ export function Exchange({
                 const active = !!searching && turn.plan.finished?.length === i
                 return (
                   <li key={q.focus}>
-                    <span>{q.focus}</span>
+                    <span>
+                      {q.focus}
+                      {registration && i === 1 && ' · ' + registration.id}
+                    </span>
                     {result?.citations?.length ? (
                       <span className="step-records">
                         {result.citations.map((n) => (
