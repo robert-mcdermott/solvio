@@ -395,9 +395,7 @@ export function exportChat(title: string, turns: Turn[]) {
                   ? 'papers approved, follow-up unapproved'
                   : 'unapproved')
           : '',
-        t.plan?.reviewTools?.length
-          ? 'Lab review required for ' + t.plan.reviewTools.join(', ')
-          : '',
+        t.plan?.reviewTools?.length ? 'Review required for ' + t.plan.reviewTools.join(', ') : '',
         ...(t.plan?.queries || []).map(
           (q) =>
             '- ' +
@@ -420,7 +418,12 @@ export function exportChat(title: string, turns: Turn[]) {
             ' · ' +
             (s.count === null
               ? s.error || 'unavailable'
-              : s.kept + ' retained from ' + s.count + ' hits (limit ' + s.limit + ')') +
+              : s.kept +
+                ' retained from ' +
+                s.count +
+                (s.kind === 'Web search' ? ' listings (limit ' : ' hits (limit ') +
+                s.limit +
+                ')') +
             exclusionText(s) +
             (s.citations?.length ? ' · records ' + s.citations.map((n) => `[${n}]`).join(' ') : ''),
         ),
@@ -430,6 +433,8 @@ export function exportChat(title: string, turns: Turn[]) {
             '[' +
             (i + 1) +
             '] ' +
+            (s.kind === 'Web search' ? 'Unverified web snippet' : s.kind) +
+            ' · ' +
             s.title +
             ' · ' +
             s.authors +

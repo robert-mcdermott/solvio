@@ -2,6 +2,32 @@
 
 Solvio uses Europe PMC for PubMed abstracts by default. Choose direct NCBI PubMed to send abstract searches to the US National Library of Medicine. Both routes cover international publications. Neither filters by author affiliation or study location. A search never switches services after a failure.
 
+## General web search
+
+**Web starts off.** In **Research** or **Deep research**, click **Web off** to add discovery for one question. With automatic sources, this selects PubMed and, in Deep research, PubMed Central when available. To include a study registry or choose another combination, use **Sources**. You can choose **Web search** alone. The switch returns to off after submission and when you reopen a chat. Fast chat, Literature, Clinical trials and Investigation never add a general web lookup.
+
+For example, ask “Where does the funding agency post changes to grant reporting requirements? Point me to the original notices and identify what I still need to check.” Use the resulting links to read the full notices and confirm their effective dates.
+
+1. The selected model sees the question first and proposes terms. Check the terms and destinations before approval. Cancel if they contain sensitive details. Approval covers the listed searches, including any biomedical sources you selected.
+2. Solvio requests one page of results from the configured search provider. It retains up to five distinct HTTPS links with titles and snippets. Solvio never follows these links automatically. A listing count describes the returned page. Retrieval time records when Solvio searched. It cannot establish publication time or guarantee the newest result.
+3. **Web** citations are labeled in amber. Open one to see the domain, provider, retrieval date and unverified snippet. Select **Open original page** to visit that site in your browser. Check authorship, publication date and subsequent changes before relying on a claim. Even a link to a journal or agency remains a web snippet when found this way.
+4. **PubMed** marks an indexed abstract, **PMC** an article excerpt and **Trial registry** a registration. Review study quality and applicability separately. A registration describes planned work and does not establish results. Deep research leaves web citations for manual review. Publication timelines and study evidence tables exclude web snippets.
+
+Web-assisted answers remain visible in chat history. With Web off, Solvio excludes them from later answer context and does not silently reuse a mixed set of numbered sources. To revisit a specific source, open its citation in the original answer. Material you explicitly attach or select as project context can still include web content.
+
+### Configure the web provider
+
+Set the same variables on the web and worker processes. Restart them together. The default is the [DuckDuckGo HTML interface](https://duckduckgo.com/duckduckgo-help-pages/features/non-javascript/) without an API key. It is a public results page. Markup changes, throttling and challenges can interrupt retrieval. Solvio reports failures and never switches providers automatically.
+
+For [Serper](https://serper.dev/), configure the API key as a server secret and select the provider explicitly. Each executed query can consume credits.
+
+```sh
+SOLVIO_WEB_SEARCH_PROVIDER=serper
+SERPER_API_KEY=your-server-secret
+```
+
+Use `SOLVIO_WEB_SEARCH_PROVIDER=off` to remove web search for the installation. An explicit [service allowlist](#allowed-services) must also include the selected provider for it to appear. Lab owners can disable **Web search** in **Workspaces → Limits → Only selected sources**. When enabled, web search always requires review. Changing providers invalidates a lab’s pinned selection until the owner approves the new service.
+
 ## Publication alerts
 
 When you inspect an answer, open **Sources** and look for an amber notice above the excerpt. Open the linked PMID to check what changed. A correction may cover anything from an author name to a result. The alert alone cannot tell you which conclusions still hold.
@@ -182,7 +208,7 @@ The SVG embeds a JSON metadata block with original citation numbers grouped by y
 
 ## Review a search plan
 
-Turn on **Review plan** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first) and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. This step can incur a model charge. Use only public, non-sensitive material.
+Turn on **Review plan** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first), general web search and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. This step can incur a model charge. Use only public, non-sensitive material.
 
 Solvio pauses before contacting any public search service. Review each destination, the query and any shorter query that may run if the first returns zero matches. Approval also allows fetching records and available excerpts from the listed services. Choose **Approve and search** to resume or **Cancel search** to stop. To change a plan, cancel and edit the question. Follow-ups that reuse an existing set of numbered sources skip public retrieval and need no approval. Fast chat and project-only questions have no public search step.
 
@@ -200,6 +226,7 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | PubMed via NCBI | One query and, if records match, one request with up to six PubMed IDs |
 | PubMed Central | One query and up to two open-access article requests by PMC ID |
 | NCBI Gene and GEO | One query per source and up to one summary request per source with up to three record IDs |
+| Web search | One query to the selected provider, up to five retained snippets, no automatic visits to results |
 | Other public sources | One query each, with the record cap shown in the source picker |
 
 Search history and Markdown exports show how many requests Solvio attempted for each saved search, including failures. For example, a direct PubMed search with no hits followed by a successful fallback shows one request for the first attempt and two for the second. These counts exclude model calls and any attempts interrupted before the worker saved its result. The daily lab limit still counts the whole question once.
@@ -210,7 +237,7 @@ The API exposes `destination`, `identifiers`, `limit` and `requestLimit` on cata
 
 ## Tool registry
 
-Solvio ships with 12 read-only search tools and five planning tools for built-in table analyses, Python drafts, line fits, public datasets and [research skill suggestions](research.md#choose-a-research-skill). The [registry](../solvio/tool_registry.py) describes their inputs, outputs, transfer rules and limits. These tools use fixed application code. A model cannot add a destination, change a permission or execute a draft. The optional fixed-script visit runner has its own approval flow outside this registry.
+Solvio ships with 13 read-only search tools and five planning tools for built-in table analyses, Python drafts, line fits, public datasets and [research skill suggestions](research.md#choose-a-research-skill). The [registry](../solvio/tool_registry.py) describes their inputs, outputs, transfer rules and limits. These tools use fixed application code. A model cannot add a destination, change a permission or execute a draft. The optional fixed-script visit runner has its own approval flow outside this registry.
 
 In **Sources**, look for the first-term label when only the first search concept is used. Review screens show the destination, record and request limits, timeout, tool ID and version. Search history and Markdown exports retain the version that ran. Older turns may lack this information. A version change invalidates an outstanding approval. The tool version refers to Solvio's adapter. External records can still change over time.
 
@@ -266,7 +293,7 @@ Drain queued work and restart every web and worker process together. Refresh ope
 
 ### Allowed services
 
-Omitting `SOLVIO_SEARCH_SERVICES` enables all supported services. An empty value disables all public searches. Use a comma-separated list to enable specific services. Unknown entries prevent startup. Only the selected PubMed provider can supply abstracts. If it is excluded, Literature and automatic research are unavailable. Researchers can still explicitly choose enabled tools in Research and Deep research. With no tools enabled, use Fast chat or project context.
+Omitting `SOLVIO_SEARCH_SERVICES` enables the supported databases and the selected web provider. An empty value disables all public searches. Use a comma-separated list to enable specific services. Unknown entries prevent startup. Only the selected PubMed provider can supply abstracts. If it is excluded, Literature and automatic research are unavailable. Researchers can still explicitly choose enabled tools in Research and Deep research. With no tools enabled, use Fast chat or project context.
 
 | Service | Enabled sources |
 | --- | --- |
@@ -280,6 +307,8 @@ Omitting `SOLVIO_SEARCH_SERVICES` enables all supported services. An empty value
 | `reactome` | Reactome |
 | `open_targets` | Open Targets |
 | `chembl` | ChEMBL |
+| `duckduckgo` | Web search when selected (default provider) |
+| `serper` | Web search when selected with a configured server key |
 
 These controls apply to Solvio's retrieval requests across the deployment. Model traffic, sign-in providers and links opened by users are separate. ChEMBL and Europe PMC share an EMBL-EBI hostname. Use a network policy as well if your organization needs a hard boundary. Only use public, non-sensitive research questions. Generated search terms can reveal information from a question.
 

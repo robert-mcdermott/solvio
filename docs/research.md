@@ -38,6 +38,17 @@ If you already have a [study review in chat](search.md#save-and-review-evidence)
 
 Reviews belong to the project’s copy of each record. Everyone with project access can read and export them. Lab owners and editors can change them. Removing a record also removes its reviews. If another reviewer saves while you work, reopen the table before editing or exporting.
 
+### Resolve reviewer disagreements
+
+A lab can ask two researchers to select evidence independently for a field. For instance, one reviewer may select the 120 participants enrolled and another may select the 96 with scores at both visits. The right denominator depends on the question.
+
+1. A lab owner or editor opens a field without a saved human review, selects a passage or marks it missing, checks **Request an independent second review** and selects **Submit first review**. The field now shows **Awaiting second review**.
+2. Ask a different owner or editor with project access to open the same publication and field in the library. They choose independently and select **Submit second review**. Until then, the table and its exports hide the first decision, the note and the model’s selection for that field. Other fields, the original chat and previous downloads may still provide context. This workflow does not ensure complete blinding.
+3. Matching passage and status choices show **Agreed**. Different selections and any conflict flag show **Disagreement**. Open the field to read both decisions. A lab owner or editor, including either reviewer, can select a final passage or mark the field missing. Write a rationale and choose **Resolve disagreement**.
+4. Both decisions remain in the project record alongside the resolution. CSV and printable briefs include them. Pending and disputed fields do not count as reviewed. Completed paired decisions are locked against replacement. Removing the paper removes its review record.
+
+Personal projects keep the single-review workflow. No model call or external search is involved in saving or resolving a human review.
+
 ## Measure within-person change
 
 Choose **Data → Try sample data → Review paired change**. Check **Mean paired change**, **Baseline fatigue** before, **Week 8 fatigue** after, common missing markers, points and seed 42. Inspect the Python. Select **Review browser run → Approve & run in browser**.

@@ -276,7 +276,18 @@ export function Catalog({
                   download(
                     'solvio-sources.txt',
                     saved
-                      .map((s) => [s.title, s.authors, s.detail, s.key, s.url].join('\n'))
+                      .map((s) =>
+                        [
+                          s.title,
+                          s.kind === 'Web search'
+                            ? 'Unverified web snippet · ' + s.service
+                            : s.kind,
+                          s.authors,
+                          s.detail,
+                          s.key,
+                          s.url,
+                        ].join('\n'),
+                      )
                       .join('\n\n'),
                   )
                 }
@@ -296,7 +307,7 @@ export function Catalog({
             <section className="saved" key={s.key}>
               <div className="row">
                 <small>
-                  {s.key} · {s.detail}
+                  {s.kind === 'Web search' ? 'Unverified web snippet' : s.key} · {s.detail}
                 </small>
                 <button
                   className="icon"
@@ -313,7 +324,11 @@ export function Catalog({
               </details>
               {s.url && (
                 <a target="_blank" href={s.url} rel="noreferrer">
-                  {s.kind === 'Zotero' ? 'Open DOI' : 'Open in ' + s.kind}{' '}
+                  {s.kind === 'Web search'
+                    ? 'Open original page'
+                    : s.kind === 'Zotero'
+                      ? 'Open DOI'
+                      : 'Open in ' + s.kind}{' '}
                   <ExternalLink size={14} />
                 </a>
               )}
@@ -361,6 +376,8 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
             'Deep research adds a model-assisted review of up to eight cited claims.'}{' '}
           {pubmed &&
             'Investigation lets you compare PubMed searches or choose Adaptive to review one model-proposed follow-up after the first search. '}
+          {ws.tools.some((t) => t.toolId === 'search_web') &&
+            'For current announcements, choose Sources → Web search in Research or Deep research and approve the generated query. Verify snippets on the original sites. '}
           Fast chat skips retrieval. Use the plus button to attach a public, text-based PDF.
         </p>
         <h3>Explore a table</h3>
@@ -424,6 +441,8 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         {fullText && 'PubMed Central excerpts come from Europe PMC.'}{' '}
         {trials &&
           'ClinicalTrials.gov provides study descriptions, recruitment status and planned outcomes.'}{' '}
+        {ws.tools.some((t) => t.toolId === 'search_web') &&
+          'General web search starts off. Enabling it sends approved search terms to the listed provider for this question. Result snippets go to the model. '}
         Fast chat skips those searches. The configured model still processes your request. Selecting
         project context turns off public searches for that question. Project materials and the
         answers that used them are excluded from automatic follow-up context.

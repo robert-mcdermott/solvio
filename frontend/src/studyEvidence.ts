@@ -14,7 +14,17 @@ export type Review = {
   by: string
   at: string
 }
+export type ReviewPair =
+  | { state: 'pending'; canSecond: boolean }
+  | { state: 'agreed' | 'disputed' | 'resolved'; first: Review; second: Review }
+
+export function decisions(pair?: ReviewPair) {
+  return pair && pair.state !== 'pending' ? [pair.first, pair.second] : []
+}
+
 export type Study = {
+  collaborative?: boolean
+  pairs?: Partial<Record<Field, ReviewPair>>
   id: string
   template?: StudyTemplate
   version: number
@@ -35,6 +45,15 @@ export type Study = {
 export function cell(row: Study, key: Field) {
   const review = row.reviews[key]
   const original = row.original[key]
+  const pair = row.pairs?.[key]
+  if (pair?.state === 'pending' || pair?.state === 'disputed') {
+    return {
+      label: pair.state === 'pending' ? 'Awaiting second review' : 'Disagreement',
+      passage: undefined,
+      text: '',
+      originalText: original ? row.passages[original - 1] : '',
+    }
+  }
   const passage = review ? review.passage : original
   const label =
     review?.status === 'conflict'
@@ -51,7 +70,7 @@ export function cell(row: Study, key: Field) {
               ? 'Proposed'
               : 'Unreviewed'
   return {
-    label,
+    label: pair ? (pair.state === 'agreed' ? 'Agreed' : 'Resolved') + ' · ' + label : label,
     passage,
     text: passage ? row.passages[passage - 1] : '',
     originalText: original ? row.passages[original - 1] : '',
@@ -90,6 +109,12 @@ export function evidenceCsv(papers: Paper[], rows: Study[], skill = '') {
     'Skill',
     'Template',
     'Source record',
+    'Paired review',
+    ...['First', 'Second'].flatMap((who) =>
+      ['reviewer', 'decision', 'passage', 'quote', 'note', 'time'].map(
+        (field) => who + ' ' + field,
+      ),
+    ),
   ]
   const body = rows.flatMap((row) => {
     const { source } = papers.find((p) => p.id === row.id)!
@@ -128,6 +153,18 @@ export function evidenceCsv(papers: Paper[], rows: Study[], skill = '') {
         skill,
         row.template ?? 'general',
         m?.record,
+        row.pairs?.[key]?.state,
+        ...[0, 1].flatMap((i) => {
+          const item = decisions(row.pairs?.[key])[i]
+          return [
+            item?.by,
+            item?.status,
+            item?.passage,
+            item?.passage ? row.passages[item.passage - 1] : '',
+            item?.note,
+            item?.at,
+          ]
+        }),
       ]
     })
   })

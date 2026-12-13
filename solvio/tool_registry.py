@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .search_http import route_for
-from .sources import PMC, PUBMED, TOOLS
+from .sources import PMC, PUBMED, TOOLS, WEB
 
 
 def unique_object(items):
@@ -164,9 +164,9 @@ def search_manifest(name, service, review):
     return {
         "name": name,
         **route_for(name, service).disclosure(name),
-        "reviewRequired": name in review,
+        "reviewRequired": name in review or name == WEB,
         "service": service,
-        "description": tool.description + (f" via {service}" if name in (PMC, PUBMED) else ""),
+        "description": tool.description + (f" via {service}" if name in (PMC, PUBMED, WEB) else ""),
         "transfer": "first term" if tool.single else "search terms",
     }
 
@@ -177,7 +177,7 @@ def contracts(available, review=frozenset()):
         if service := available.get(name):
             yield {
                 **search_manifest(name, service, review),
-                "access": "review" if name in review else "read",
+                "access": "review" if name in review or name == WEB else "read",
                 "terms": "Provider terms and individual record licenses apply.",
                 "failures": [
                     "disabled",

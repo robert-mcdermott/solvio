@@ -869,7 +869,7 @@ def test_review_permissions_are_provider_bound_and_versioned(team, settings):
     for member in owner, editor, reader:
         assert {t["name"] for t in workspace(member)["tools"] if t["reviewRequired"]} == {"PubMed"}
     reader.defaults.clear()
-    assert not any(t["reviewRequired"] for t in workspace(reader)["tools"])
+    assert {t["name"] for t in workspace(reader)["tools"] if t["reviewRequired"]} == {"Web search"}
     settings.SEARCH_SERVICES = load_search({"SOLVIO_PUBMED_PROVIDER": "ncbi"})
     assert owner.get("/api/lab").json()["unavailableSources"] == ["PubMed"]
     assert post(editor, "chat", mode="papers", question="changed").status_code == 403

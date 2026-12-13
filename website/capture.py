@@ -81,6 +81,11 @@ SCENES = {
         "The workspace in dark mode with the Violet palette selected.",
         "Use the display settings on this browser or follow the operating system as the light changes.",
     ),
+    "adjudication": (
+        "research",
+        "Two reviewers selected different passages for the sample size in a fictional fatigue study.",
+        "Decide which population answers the question. Preserve both original selections and explain the final choice.",
+    ),
     "reviewed": (
         "search",
         "An evidence table shows the verified number of paired observations and a reviewer note.",
@@ -151,10 +156,15 @@ SCENES = {
         "The Artifacts panel lists the first scatter plot and a follow-up group comparison.",
         "Switch between analyses of the same table. Download any versions you want to keep before leaving Data Chat.",
     ),
+    "web": (
+        "search",
+        "A research answer distinguishes a PubMed citation from an unverified web snippet.",
+        "The study supplies the sample size. The web result points to a page to inspect. Both records in this example are fictional.",
+    ),
     "sources": (
         "search",
-        "The source picker lists available research databases and their search settings.",
-        "Choose the databases that receive search terms. Your administrator controls which services appear.",
+        "The source picker pairs PubMed with web search and shows the destination for each query.",
+        "Use PubMed for study findings and web search for recent announcements. Verify dates on the original pages.",
     ),
 }
 
@@ -226,6 +236,26 @@ def scene(page, name):
         assert (
             page.locator("html").evaluate("el => el.style.getPropertyValue('--accent')")
             == "#cea6ff"
+        )
+        return
+    if name == "adjudication":
+        page.get_by_title("Switch or manage workspaces").click()
+        button("Outcomes lab").click()
+        button("Fatigue follow-up").click()
+        page.locator(".project-tabs button").filter(has_text="Library").click()
+        page.get_by_role("checkbox", name="Select").first.check()
+        button("Evidence table").click()
+        page.get_by_text("Awaiting second review", exact=True).click()
+        assert not page.get_by_text("Enrollment count at baseline.").count()
+        page.get_by_role("radio").nth(2).check()
+        page.locator(".study-review textarea").fill("Analysis count for paired change.")
+        button("Submit second review").click()
+        page.get_by_text("Disagreement", exact=True).click()
+        page.get_by_text("Enrollment count at baseline.").wait_for()
+        page.get_by_role("radio").nth(2).check()
+        assert button("Resolve disagreement").is_disabled()
+        page.locator(".study-review textarea").fill(
+            "Use 96 paired observations for change at week 8. Record 120 separately for enrollment."
         )
         return
     if name == "reviewed":
@@ -340,9 +370,25 @@ def scene(page, name):
         page.get_by_title("Model and reasoning").click()
         page.get_by_role("button", name="gpt-5.4").click()
         button("Medium").click()
+    elif name == "web":
+        button("Check source types").click()
+        page.get_by_role("button", name="Open PubMed source 1").wait_for()
+        page.get_by_role("button", name="Open Web source 2").click()
+        page.get_by_text("Unverified web snippet", exact=False).wait_for()
+        assert page.locator(".web-toggle").get_attribute("aria-pressed") == "false"
     elif name == "sources":
+        toggle = page.locator(".web-toggle")
+        assert toggle.get_attribute("aria-pressed") == "false"
+        toggle.click()
+        page.locator(".review-hint").filter(has_text="PubMed, Web search").wait_for()
+        toggle.click()
+        assert toggle.get_attribute("aria-pressed") == "false"
         button("Sources").click()
         page.get_by_text("Searches send generated", exact=False).wait_for()
+        choices = page.locator(".source-choices")
+        choices.get_by_role("button", name="PubMed").first.click()
+        choices.get_by_role("button", name="Web search").click()
+        page.get_by_text("Review the web query", exact=False).wait_for()
     else:
         page.get_by_title("Analyze a table in chat").click()
         page.get_by_role("button", name="Try sample data").click()
@@ -605,6 +651,19 @@ def capture(names):
                                     "el => el.style.getPropertyValue('--accent')"
                                 )
                                 == "#cea6ff"
+                            )
+                        if name == "sources":
+                            page.get_by_role("button", name="Apply sources").click()
+                            page.locator(".review-hint").filter(has_text="Web search").wait_for()
+                        if name == "adjudication":
+                            page.get_by_role("button", name="Resolve disagreement").click()
+                            page.get_by_text("Resolved · Verified · §3").wait_for()
+                            with page.expect_download() as download:
+                                page.get_by_role("button", name="Printable brief").click()
+                            html = download.value.path().read_text()
+                            assert (
+                                "Enrollment count at baseline." in html
+                                and "Analysis count for paired change." in html
                             )
                         if name == "skills":
                             check_skills(page)

@@ -28,11 +28,13 @@ from .sources import (
     TOOLS,
     TRIALS,
     UNIPROT,
+    WEB,
     annotation,
     full_text,
     literature,
     summaries_for,
 )
+from .web_search import DUCK, SERPER, listings
 
 EUROPE = "Europe PMC"
 EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest"
@@ -67,6 +69,8 @@ def ncbi_route(database, identifiers):
 
 
 ROUTES = {
+    (WEB, DUCK): Route("https://html.duckduckgo.com/html/"),
+    (WEB, SERPER): Route("https://google.serper.dev/search", method="POST"),
     (PUBMED, EUROPE): Route(f"{EPMC}/search"),
     (PMC, EUROPE): Route(f"{EPMC}/search", f"{EPMC}/{{id}}/fullTextXML", "PMC IDs"),
     (PUBMED, NCBI): ncbi_route("pubmed", "PubMed IDs"),
@@ -147,11 +151,15 @@ class PublicSearch:
             response.raise_for_status()
             raw = bytearray()
             cap = 5_000_000 if xml or self.service == NCBI else 10_000_000
+            if self.kind == WEB:
+                cap = 1_000_000
+                if response.status_code != 200:
+                    raise ValueError("Unexpected search response")
             async for chunk in response.aiter_bytes():
                 if len(raw) + len(chunk) > cap:
                     raise ValueError("Oversized search response")
                 raw.extend(chunk)
-            return bytes(raw) if xml else json.loads(raw)
+            return bytes(raw) if xml or self.service == DUCK else json.loads(raw)
         finally:
             await response.aclose()
 
@@ -233,6 +241,15 @@ class PublicSearch:
             return await self._ncbi()
         if self.service == EUROPE:
             return await self._europe()
+        if kind == WEB:
+            if self.service == SERPER:
+                key = os.getenv("SERPER_API_KEY", "").strip()
+                if not key:
+                    raise AccessChanged
+                data = await self._send(body={"q": q, "num": limit}, headers={"X-API-KEY": key})
+            else:
+                data = await self._send(params={"q": q})
+            return listings(self.service, data, limit)
         if kind == TRIALS:
             data = await self._send(
                 params={"query.term": q, "pageSize": limit, "countTotal": "true"}

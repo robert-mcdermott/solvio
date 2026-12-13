@@ -40,7 +40,7 @@ import {
 import { Labs, WorkspaceButton } from './Labs'
 import { api, exportChat, labQuery, investigationType, type Investigation } from './api'
 import type { Accepted, Snapshot, Mode, Workspace, Thread, Turn, Attachment, Source } from './api'
-import { prompts, searchOptions } from './prompts'
+import { prompts, searchOptions, addWeb, withoutWeb, WEB } from './prompts'
 import { Helix } from './Art'
 import { useAppearance, Appearance, Brand } from './Appearance'
 import { Account, Catalog, Info, Modal } from './Dialogs'
@@ -139,7 +139,13 @@ function App() {
   const [mode, setMode] = useState<Mode>('research')
   const [route, setRoute] = useState('default')
   const [reasoning, setReasoning] = useState('default')
-  const [sources, setSources] = useState<string[]>([])
+  const [chosenSources, select] = useState<string[]>([])
+  const [extraWeb, addDiscovery] = useState(false)
+  const sources = extraWeb ? addWeb(ws.tools, mode, chosenSources) : chosenSources
+  function setSources(items: string[]) {
+    select(items)
+    addDiscovery(false)
+  }
   const [group, setGroup] = useState(0)
   const { suggestions, pubmed, trials } = searchOptions(ws.tools)
   const shownSuggestions = Array.from(
@@ -594,7 +600,7 @@ function App() {
           setInvestigation(investigationType(last.plan))
           setStudyTemplate(last.plan.studyTemplate ?? 'general')
           if (requestedReview(last)) setReviewSearch(true)
-          setSources(last.tools)
+          setSources(withoutWeb(last.tools))
           setRoute(last.route)
           setReasoning(last.reasoning)
         }
@@ -751,6 +757,7 @@ function App() {
         threads: [target, ...w.threads.filter((t) => t.id !== target.id)],
       }))
       if (serial !== generation.current) return
+      setSources(withoutWeb(chosenSources))
       if (selection) setMode('chat')
       setDraft(undefined)
       setProjectHome('')
@@ -858,6 +865,9 @@ function App() {
         stop={stop}
         tools={ws.tools}
         selectedSources={tools}
+        toggleWeb={() =>
+          sources.includes(WEB) ? setSources(withoutWeb(chosenSources)) : addDiscovery(true)
+        }
         chooseSources={() => show('sources')}
       />
     </>
@@ -1188,7 +1198,7 @@ function App() {
                       setFile(t.attachment)
                       setRoute(t.route)
                       setReasoning(t.reasoning)
-                      setSources(t.tools)
+                      setSources(withoutWeb(t.tools))
                       setDraft(undefined)
                       setMode(t.mode === 'collection' ? 'chat' : t.mode)
                       if (t.mode === 'collection' || Object.keys(t.project_context || {}).length)

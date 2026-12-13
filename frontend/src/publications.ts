@@ -28,3 +28,20 @@ export function exclusionText(search: Search) {
   const count = (search.excludedPublications ?? 0) + (search.excludedMatches ?? 0)
   return count ? ' · ' + count + ' excluded by publication status' : ''
 }
+
+export function sourceLabel(source: Source) {
+  if (source.kind === 'Web search') return 'Web'
+  if (source.kind === 'ClinicalTrials.gov') return 'Trial registry'
+  if (source.kind === 'PubMed Central') return 'PMC'
+  return source.kind
+}
+
+export function referenceLine(source: Source, index: number) {
+  const origin =
+    source.kind === 'Web search'
+      ? 'Unverified web snippet · ' + source.service + ' · ' + source.detail
+      : sourceLabel(source)
+  return (
+    '[' + (index + 1) + '] ' + origin + ' · ' + source.title + ' · ' + (source.url || source.key)
+  )
+}

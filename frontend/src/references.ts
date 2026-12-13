@@ -1,5 +1,5 @@
 import type { Source } from './api'
-import { download } from './api'
+import { download } from './api.ts'
 
 function clean(value: string) {
   return value.replace(/[\r\n]+/g, ' ').trim()
@@ -15,14 +15,16 @@ export type Reference = Pick<
   'key' | 'title' | 'authors' | 'url' | 'detail' | 'kind' | 'doi'
 >
 
-export function references(sources: Reference[], format: 'bib' | 'ris') {
+export function formatReferences(sources: Reference[], format: 'bib' | 'ris') {
   const records = sources.map((s, index) => {
-    const year = s.detail.match(/\b(?:19|20)\d{2}\b/)?.[0]
+    const web = s.kind === 'Web search'
+    const note = (web ? 'Unverified web snippet · ' : '') + s.key + ' · ' + s.detail
+    const year = web ? undefined : s.detail.match(/\b(?:19|20)\d{2}\b/)?.[0]
     const key = s.key.replace(/[^a-zA-Z0-9]/g, '')
     const authors = s.authors.split(', ').filter((name) => name && !name.includes('…'))
     if (format === 'ris')
       return [
-        'TY  - GEN',
+        web ? 'TY  - ELEC' : 'TY  - GEN',
         'ID  - ' + key,
         'TI  - ' + clean(s.title),
         ...authors.map((a) => 'AU  - ' + clean(a)),
@@ -30,7 +32,7 @@ export function references(sources: Reference[], format: 'bib' | 'ris') {
         s.doi && 'DO  - ' + clean(s.doi),
         s.url && 'UR  - ' + s.url,
         'DB  - ' + s.kind,
-        'N1  - ' + clean(s.key + ' · ' + s.detail),
+        'N1  - ' + clean(note),
         'ER  - ',
       ]
         .filter(Boolean)
@@ -41,7 +43,7 @@ export function references(sources: Reference[], format: 'bib' | 'ris') {
       ['year', year],
       ['doi', s.doi],
       ['url', s.url],
-      ['note', s.key + ' · ' + s.detail],
+      ['note', note],
     ]
     return (
       '@misc{solvio' +
@@ -55,5 +57,8 @@ export function references(sources: Reference[], format: 'bib' | 'ris') {
       '\n}'
     )
   })
-  download('solvio-sources.' + format, records.join('\r\n\r\n') + '\r\n')
+  return records.join('\r\n\r\n') + '\r\n'
+}
+export function references(sources: Reference[], format: 'bib' | 'ris') {
+  download('solvio-sources.' + format, formatReferences(sources, format))
 }

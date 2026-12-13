@@ -22,11 +22,15 @@ from .sources import (
     TOOLS,
     TRIALS,
     UNIPROT,
+    WEB,
 )
 from .tool_health import latest
 from .tool_registry import search_manifest
+from .web_search import DUCK, SERPER
 
 SERVICES = {
+    "duckduckgo": (DUCK, (WEB,)),
+    "serper": (SERPER, (WEB,)),
     "ncbi": (NCBI, (GENE, GEO)),
     "europe_pmc": (EUROPE, (PMC,)),
     "clinical_trials": (TRIALS, (TRIALS,)),
@@ -44,16 +48,23 @@ def load_search(env):
     provider = env.get("SOLVIO_PUBMED_PROVIDER", "europe_pmc")
     if provider not in {"ncbi", "europe_pmc"}:
         raise ImproperlyConfigured("SOLVIO_PUBMED_PROVIDER must be ncbi or europe_pmc.")
+    web = env.get("SOLVIO_WEB_SEARCH_PROVIDER", "duckduckgo")
+    if web not in {"duckduckgo", "serper", "off"}:
+        raise ImproperlyConfigured("SOLVIO_WEB_SEARCH_PROVIDER must be duckduckgo, serper or off.")
     raw = env.get("SOLVIO_SEARCH_SERVICES")
     enabled = set(SERVICES) if raw is None else {s.strip() for s in raw.split(",") if s.strip()}
     if enabled - SERVICES.keys():
         raise ImproperlyConfigured("Unknown SOLVIO_SEARCH_SERVICES entry. See docs/search.md.")
     routes = {}
     for key, (label, tools) in SERVICES.items():
+        if WEB in tools and key != web:
+            continue
         if key in enabled:
             routes.update(dict.fromkeys(tools, label))
             if key == provider:
                 routes[PUBMED] = label
+    if routes.get(WEB) == SERPER and not env.get("SERPER_API_KEY", "").strip():
+        raise ImproperlyConfigured("Serper web search needs SERPER_API_KEY.")
     if routes.items() - ROUTES.keys():
         raise ImproperlyConfigured("A search service has no public request policy.")
     return routes
@@ -68,7 +79,7 @@ def search_access(lab=None) -> SearchAccess:
     """Bind both direct and review-first permissions to the approved provider."""
     available = settings.SEARCH_SERVICES
     if lab is None or lab.search_policy is None:
-        return SearchAccess(available, frozenset())
+        return SearchAccess(available, frozenset({WEB} & available.keys()))
     enabled, review = {}, set()
     for name, service in available.items():
         rule = lab.search_policy.get(name)
@@ -76,6 +87,8 @@ def search_access(lab=None) -> SearchAccess:
             review.add(name)
         elif rule != service:
             continue
+        if name == WEB:
+            review.add(name)
         enabled[name] = service
     return SearchAccess(enabled, frozenset(review))
 

@@ -72,3 +72,25 @@ test('portable brief preserves the trail of an outcome correction and escapes un
   assert.match(pdf, /Chat record \[4\]/)
   assert.equal(evidenceCsv([paper], [selected]).trim().split('\r\n').length, 9)
 })
+
+test('pending and disputed decisions stay distinct from final evidence in both exports', () => {
+  const first = { by: 'Editor A', status: 'verified', passage: 1, note: 'Enrollment' }
+  const second = { by: 'Editor B', status: 'verified', passage: 2, note: '<other>' }
+  const study = { ...row, original: {}, pairs: { size: { state: 'pending', canSecond: true } } }
+  assert.equal(cell(study, 'size').label, 'Awaiting second review')
+  assert.equal(cell(study, 'size').passage, undefined)
+  study.pairs.size = { state: 'disputed', first, second }
+  assert.equal(cell(study, 'size').label, 'Disagreement')
+  const brief = evidenceBrief([paper], [study])
+  assert.match(brief, /0 of 6 fields reviewed/)
+  assert.match(brief, /Review 1 · Editor A/)
+  assert.match(brief, /Review 2 · Editor B/)
+  assert.match(brief, /&lt;other&gt;/)
+  study.pairs.size.state = 'resolved'
+  study.reviews = { size: { ...first, note: 'Denominator defined at enrollment' } }
+  assert.match(cell(study, 'size').label, /Resolved/)
+  const csv = evidenceCsv([paper], [study])
+  assert.match(csv, /"resolved","Editor A","verified","1","Enrolled 31\.","Enrollment"/)
+  assert.match(csv, /"Editor B","verified","2","Analyzed 24\."/)
+  assert.match(evidenceBrief([paper], [study]), /Denominator defined at enrollment/)
+})

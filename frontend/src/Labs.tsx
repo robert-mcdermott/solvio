@@ -486,7 +486,9 @@ function Limits({
                     : Object.fromEntries(
                         admin.searchCatalog.map((t) => [
                           t.name,
-                          admin.reviewTools.includes(t.name) ? 'review' : 'allow',
+                          t.reviewRequired || admin.reviewTools.includes(t.name)
+                            ? 'review'
+                            : 'allow',
                         ]),
                       ),
                 )
@@ -538,7 +540,7 @@ function Limits({
                   }}
                 >
                   <option value="off">Disabled</option>
-                  <option value="allow">Allowed</option>
+                  {!t.reviewRequired && <option value="allow">Allowed</option>}
                   <option value="review">Review first</option>
                 </select>
               </label>

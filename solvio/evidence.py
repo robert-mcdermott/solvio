@@ -1,4 +1,4 @@
-"""Bounded read-only searches. Only validated registry identifiers become outbound links."""
+"""Bounded read-only searches. Discovery links are for manual inspection."""
 
 import asyncio
 import json
@@ -13,7 +13,7 @@ from .outbound import services
 from .providers import generate
 from .publications import add_alerts, conflicting_ids, doi, pmid, publication_alerts
 from .search_http import PublicSearch, route_for
-from .sources import PMC, PUBMED, TOOLS, TRIALS, plain, publication_year, query_for
+from .sources import PMC, PUBMED, TOOLS, TRIALS, WEB, plain, publication_year, query_for
 from .tool_registry import SearchArguments, validate_result
 
 PLANNER = """Extract search concepts from the latest biomedical question, using previous
@@ -198,6 +198,8 @@ async def search(client, kind, terms):
         for record in records:
             if not record or not record["excerpt"] or not record["title"]:
                 continue
+            if kind == WEB:
+                record["detail"] += " · Search snippet · Retrieved " + trace["time"][:10] + " UTC"
             key = record["key"]
             if key in sources and kind in (PUBMED, PMC):
                 old = sources[key]
@@ -239,7 +241,7 @@ async def search(client, kind, terms):
 
 
 def can_relax(kind, terms):
-    return len(terms) > 2 and not TOOLS[kind].single
+    return kind != WEB and len(terms) > 2 and not TOOLS[kind].single
 
 
 PAPER_FOCUS = "Published evidence"
@@ -431,6 +433,10 @@ def combine(results):
         if omitted:
             last["excludedMatches"] = omitted
         last["kept"] = kept
+    if any(r.get("kind") == WEB for r in sources):
+        warnings.append(
+            "Web results are search snippets. Open the original pages to verify dates and claims."
+        )
     if any(t.get("excludedPublications") for t in traces):
         warnings.append("Excluded retracted records or editorial notices. See search history.")
     flagged = [f"[{i}]" for i, r in enumerate(sources, 1) if r.get("publicationAlerts")]

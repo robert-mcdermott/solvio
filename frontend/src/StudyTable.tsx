@@ -8,12 +8,14 @@ import { PublicationAlerts } from './PublicationAlerts'
 import { callLabel, type CallUsage } from './usage'
 import { reviewFields, type ReviewField as Field } from './reviewTable'
 import { evidenceBrief } from './evidenceBrief'
-import { cell, evidenceCsv, columns, type Review, type Study } from './studyEvidence'
+import { cell, decisions, evidenceCsv, columns, type Review, type Study } from './studyEvidence'
 import './study-table.css'
 
 type Result = { rows: Study[]; usage: CallUsage[] }
 type Position = { index: number; field: Field }
-type Edit = Pick<Review, 'passage' | 'note' | 'status'>
+type Edit = Pick<Review, 'passage' | 'note' | 'status'> & {
+  stage: 'single' | 'first' | 'second' | 'resolve'
+}
 const versions = (rows: Study[]) => rows.map(({ id, version }) => ({ id, version }))
 
 function PaperTitle({ paper }: { paper: Paper }) {
@@ -52,6 +54,19 @@ function Inspect({
 }) {
   const current = cell(row, field)
   const review = row.reviews[field]
+  const [requestSecond, request] = useState(false)
+  const pair = row.pairs?.[field]
+  const pending = pair?.state === 'pending'
+  const resolving = pair?.state === 'disputed'
+  const edit =
+    save && (!pair || resolving || (pair.state === 'pending' && pair.canSecond)) ? save : undefined
+  const stage: Edit['stage'] = pending
+    ? 'second'
+    : resolving
+      ? 'resolve'
+      : requestSecond
+        ? 'first'
+        : 'single'
   const [passage, pick] = useState(current.passage)
   const [conflict, flag] = useState(review?.status === 'conflict')
   const [note, write] = useState(review?.note ?? '')
@@ -62,16 +77,16 @@ function Inspect({
     <div className="study-inspect">
       <div>
         <PaperTitle paper={paper} />
-        <p>{save ? 'Choose the passage that supports this field.' : 'Saved excerpt'}</p>
+        <p>{edit ? 'Choose the passage that supports this field.' : 'Saved excerpt'}</p>
         <div className="study-passages">
-          {(save || current.passage === null
+          {(edit || current.passage === null
             ? [...row.passages, 'Not reported in excerpt']
             : row.passages
           ).map((text, i) => {
             const id = i === row.passages.length ? null : i + 1
             return (
               <label key={i} className={passage === id ? 'chosen' : ''}>
-                {save && (
+                {edit && (
                   <input
                     type="radio"
                     name="passage"
@@ -91,7 +106,39 @@ function Inspect({
       </div>
       <div className="study-review">
         <h3>{reviewFields(row.template).find(([key]) => key === field)?.[1]}</h3>
-        {origin && (
+        {pair && (
+          <div className="study-decisions">
+            <b>{current.label}</b>
+            {pending && (
+              <p>
+                {edit
+                  ? 'Choose a passage independently. The first decision and the model selection stay hidden until you submit.'
+                  : 'Another lab editor must complete this review. The first decision stays hidden until then.'}
+              </p>
+            )}
+            {decisions(pair).map((decision, i) => (
+              <div key={i}>
+                <strong>
+                  Review {i + 1} · {decision.by}
+                </strong>{' '}
+                · {decision.status} · {new Date(decision.at).toLocaleString()}
+                {decision.passage && (
+                  <p>
+                    §{decision.passage} {row.passages[decision.passage - 1]}
+                  </p>
+                )}
+                {decision.note && <p>{decision.note}</p>}
+              </div>
+            ))}
+            {resolving && edit && (
+              <p>
+                Choose the best supported conclusion and explain your decision. Both reviews will be
+                retained.
+              </p>
+            )}
+          </div>
+        )}
+        {origin && !pending && (
           <>
             <small>
               {origin.record ? 'Review run · record [' + origin.record + ']' : 'Original selection'}{' '}
@@ -104,8 +151,8 @@ function Inspect({
             </p>
           </>
         )}
-        {!origin && !review && <p>Unreviewed</p>}
-        {review && (
+        {!origin && !review && !pair && <p>Unreviewed</p>}
+        {review && pair?.state !== 'agreed' && (
           <>
             <small>
               {current.label}
@@ -115,8 +162,19 @@ function Inspect({
             <p>{review.note}</p>
           </>
         )}
-        {save && (
+        {edit && (
           <>
+            {row.collaborative && !review && !pair && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={requestSecond}
+                  disabled={busy}
+                  onChange={(e) => request(e.target.checked)}
+                />{' '}
+                Request an independent second review
+              </label>
+            )}
             <label>
               <input
                 type="checkbox"
@@ -127,7 +185,8 @@ function Inspect({
               Flag conflicting evidence
             </label>
             <label>
-              Reviewer note {status === 'conflict' ? '(required)' : '(optional)'}
+              {resolving ? 'Resolution rationale' : 'Reviewer note'}{' '}
+              {resolving || status === 'conflict' ? '(required)' : '(optional)'}
               <textarea
                 value={note}
                 maxLength={500}
@@ -138,7 +197,11 @@ function Inspect({
               />
             </label>
             <p>
-              {status ? (
+              {requestSecond ? (
+                'Your decision stays hidden until another lab editor reviews this field. Ask them to open the same paper in the project library.'
+              ) : pair ? (
+                'Submitting locks this decision in the project record.'
+              ) : status ? (
                 <>
                   Save as{' '}
                   {status === 'missing'
@@ -154,10 +217,18 @@ function Inspect({
             </p>
             <button
               className="primary"
-              disabled={!status || busy || (status === 'conflict' && !note.trim())}
-              onClick={() => status && passage !== undefined && save({ status, passage, note })}
+              disabled={!status || busy || ((resolving || status === 'conflict') && !note.trim())}
+              onClick={() =>
+                status && passage !== undefined && edit({ stage, status, passage, note })
+              }
             >
-              Save review
+              {resolving
+                ? 'Resolve disagreement'
+                : pending
+                  ? 'Submit second review'
+                  : requestSecond
+                    ? 'Submit first review'
+                    : 'Save review'}
             </button>
           </>
         )}
@@ -418,7 +489,7 @@ export function StudyTable({
                             <td key={row.id}>
                               <button
                                 disabled={!row.passages.length || !!busy}
-                                data-status={review?.status}
+                                data-status={review?.status ?? row.pairs?.[field]?.state}
                                 onClick={() => focus({ index, field })}
                               >
                                 <small>

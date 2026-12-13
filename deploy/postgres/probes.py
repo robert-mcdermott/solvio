@@ -420,6 +420,41 @@ def main():
         note="No design given",
     )
     assert reviewed["rows"][0]["version"] == 1
+    cell = dict(action="review", id=paper["id"], field="population")
+    awaiting = request(
+        editor,
+        path + "/evidence",
+        **cell,
+        stage="first",
+        version=1,
+        passage=1,
+        status="verified",
+        note="First review",
+    )["rows"][0]
+    assert awaiting["pairs"]["population"] == {"state": "pending", "canSecond": False}
+    assert "First review" not in str(awaiting)
+    disputed = request(
+        owner,
+        path + "/evidence",
+        **cell,
+        stage="second",
+        version=2,
+        passage=None,
+        status="missing",
+        note="No population reported",
+    )["rows"][0]
+    assert disputed["pairs"]["population"]["state"] == "disputed"
+    resolved = request(
+        owner,
+        path + "/evidence",
+        **cell,
+        stage="resolve",
+        version=3,
+        passage=None,
+        status="missing",
+        note="The excerpt has no population details",
+    )["rows"][0]
+    assert resolved["pairs"]["population"]["state"] == "resolved"
     request(reader, "bookmarks", key=paper["source"]["key"], turn=run["id"])
     assert len(workspace(reader)["bookmarks"]) == 1
     assert not workspace(editor)["bookmarks"]

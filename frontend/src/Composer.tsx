@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   ChevronDown,
   FileText,
+  Globe,
   Library,
   Plus,
   Table2,
@@ -17,7 +18,7 @@ import {
 } from 'lucide-react'
 import type { Attachment, Mode, Tool, Investigation } from './api'
 import { readDocument, fileTypes } from './documents'
-import { labReview, modes, searchOptions } from './prompts'
+import { labReview, modes, searchOptions, WEB } from './prompts'
 
 export function Composer({
   input,
@@ -40,6 +41,7 @@ export function Composer({
   plotHint,
   dismissDataset,
   chooseSources,
+  toggleWeb,
   investigation,
   setInvestigation,
   studyTemplate,
@@ -60,6 +62,7 @@ export function Composer({
   tools: Tool[]
   selectedSources: string[]
   chooseSources: () => void
+  toggleWeb: () => void
   input: RefObject<HTMLTextAreaElement | null>
   text: string
   setText: (t: string) => void
@@ -81,6 +84,8 @@ export function Composer({
   const { pubmed, trials, available } = searchOptions(tools)
   const { required, conditional } = labReview(tools, mode, selectedSources)
   const study = investigation === 'study' || investigation === 'screen'
+  const web = tools.find((t) => t.name === WEB)
+  const webOn = selectedSources.includes(WEB)
   const mandatory = mode === 'investigation' || required.length > 0
   const Icon = modes[mode].icon
   useLayoutEffect(() => {
@@ -298,6 +303,27 @@ export function Composer({
             {selectedSources.length || null}
           </button>
         )}
+        {!privateMode && (mode === 'research' || mode === 'deep') && web && (
+          <button
+            type="button"
+            className="source-button web-toggle"
+            aria-label="Include general web search for this question"
+            aria-pressed={webOn}
+            title={
+              !webOn && selectedSources.length >= 5
+                ? 'Select fewer than five sources to add web search'
+                : (webOn ? 'Remove' : 'Add') +
+                  ' general web search via ' +
+                  web.service +
+                  ' for this question'
+            }
+            disabled={busy || (!webOn && selectedSources.length >= 5)}
+            onClick={toggleWeb}
+          >
+            <Globe size={16} />
+            <span>Web {webOn ? 'on' : 'off'}</span>
+          </button>
+        )}
         {!privateMode && mode !== 'chat' && !mandatory && (
           <button
             type="button"
@@ -398,13 +424,19 @@ export function Composer({
                   : investigation === 'trial'
                     ? 'Review one PubMed search. If the abstracts mention a single trial ID, you can approve a separate ClinicalTrials.gov lookup.'
                     : 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
-            : required.length
-              ? 'Your lab requires plan review before searching ' +
-                required.join(', ') +
-                '. The model receives your question first.'
-              : reviewSearch
-                ? 'The model receives your question first. Public searches wait for your approval.'
-                : 'Your lab requires review if the plan includes ClinicalTrials.gov.'}
+            : webOn && web
+              ? 'This question will use ' +
+                selectedSources.join(', ') +
+                '. Review the terms before sending them to ' +
+                web.service +
+                '. Web snippets are unverified.'
+              : required.length
+                ? 'Review the plan before searching ' +
+                  required.join(', ') +
+                  '. The model receives your question first.'
+                : reviewSearch
+                  ? 'The model receives your question first. Public searches wait for your approval.'
+                  : 'Your lab requires review if the plan includes ClinicalTrials.gov.'}
         </p>
       )}
     </form>

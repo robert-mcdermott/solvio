@@ -26,6 +26,7 @@ from .evidence import (
 from .outbound import AccessChanged, required_reviews, services
 from .providers import ProviderError, generate
 from .review import assess
+from .sources import WEB
 
 REVIEW_WINDOW = timedelta(hours=24)
 logger = logging.getLogger(__name__)
@@ -42,6 +43,10 @@ Use only THIS turn's numbered records for citations. Cite each supported claim i
 separate bracketed numbers like [1] [2]. Do not include a bibliography or links.
 In evidence modes use only details explicitly present in the supplied records.
 Never supply a missing number, author or result from memory, even with a disclaimer.
+Web search records are discovery leads. Identify them as snippets, not verified findings.
+Their retrieval time does not establish when a page was published or updated. Never claim
+to have opened these pages or confirmed the latest guidance, deadlines or clinical results
+from snippets. Prefer primary records and state what the reader should verify.
 A paper mentioning a guideline does not establish the contents of that guideline.
 When a search misses the requested source, lead with what could not be verified.
 Call out publicationAlerts. Do not assume a linked notice has been read, that a
@@ -70,6 +75,13 @@ For a PDF attachment, cite its page labels as (p. 1), distinct from retrieved re
 def dialogue(turn, history):
     messages = []
     for prior in reversed(history):
+        if (
+            any(s.get("kind") == WEB for s in getattr(prior, "sources", []))
+            and WEB not in turn.tools
+        ):
+            # Preserve context for planning, but don't pass a web-assisted answer
+            # into a subsequent synthesis when the researcher switched web off.
+            continue
         # Keep earlier citation numbering out of this turn's namespace.
         message = prior.question
         if prior.attachment:
@@ -127,21 +139,25 @@ def check_markers(answer, count):
 
 def reuse_records(turn, history):
     """Preserve the numbering of an explicitly referenced prior evidence set."""
-    if (
-        not history
-        or not history[0].sources
-        or (turn.tools and any(s["kind"] not in turn.tools for s in history[0].sources))
-    ):
+    if not history or not history[0].sources:
         return False
     prior = history[0]
-    kind = {"papers": PUBMED, "trials": TRIALS}.get(turn.mode)
-    if kind and any(s["kind"] != kind for s in prior.sources):
-        return False
     if not re.search(
         r"\[\d+\]|\b(?:source|record|study|citation|trial|paper|reference)\s*#?\d+\b",
         turn.question,
         re.I,
     ):
+        return False
+    if WEB not in turn.tools and any(s.get("kind") == WEB for s in prior.sources):
+        turn.notice = (
+            "The numbered sources in the previous answer include web snippets. "
+            "Enable Web to reuse that set or ask a new question without a source number."
+        )
+        return True
+    if turn.tools and any(s["kind"] not in turn.tools for s in prior.sources):
+        return False
+    kind = {"papers": PUBMED, "trials": TRIALS}.get(turn.mode)
+    if kind and any(s["kind"] != kind for s in prior.sources):
         return False
     turn.sources, turn.searches = prior.sources, prior.searches
     turn.plan = {k: prior.plan[k] for k in ("terms", "sources") if k in prior.plan}

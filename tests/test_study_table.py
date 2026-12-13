@@ -238,3 +238,94 @@ def test_duplicate_reference_and_invalid_shapes():
     for raw in ['{"R1":null,"R1":{}}', '["R1"]', "not json", '{"R1":{}}']:
         with pytest.raises(ValueError):
             parse_choices(raw, {"R1": {"R1.1": "Excerpt."}})
+
+
+@pytest.mark.parametrize("second,expected", [(1, "agreed"), (2, "disputed"), (None, "disputed")])
+def test_independent_lab_review_and_resolution(client, second, expected):
+    owner = User.objects.create_user("first")
+    editor = User.objects.create_user("second")
+    reader = User.objects.create_user("reader")
+    lab = Lab.objects.create(owner=owner, name="Evidence review")
+    Membership.objects.create(user=editor, lab=lab, role="editor")
+    Membership.objects.create(user=reader, lab=lab, role="reader")
+    url, items = make_project(owner, lab)
+    client.defaults["HTTP_X_SOLVIO_LAB"] = str(lab.pk)
+    key = items[0]["id"]
+    paper = Paper.objects.get(pk=key)
+    studies.save(paper, {"reviews": {}, "original": {"size": 1}, "passages": [ABSTRACT, OTHER]})
+
+    def choose(stage, version, passage=1, note=""):
+        return post(
+            client,
+            url,
+            action="review",
+            id=key,
+            version=version,
+            stage=stage,
+            field="size",
+            passage=passage,
+            note=note,
+            status="verified" if passage else "missing",
+        )
+
+    def read(version):
+        return post(client, url, action="export", papers=[{"id": key, "version": version}]).json()[
+            "rows"
+        ][0]
+
+    client.force_login(owner)
+    saved = choose("first", 1, note="Private first decision")
+    assert saved.status_code == 200
+    assert b"Private first" not in saved.content
+    assert read(2)["pairs"]["size"] == {"state": "pending", "canSecond": False}
+    assert choose("second", 2).status_code == 403
+    assert choose("single", 2).status_code == 409
+    client.force_login(reader)
+    assert choose("second", 2).status_code == 403
+    client.force_login(editor)
+    pending = read(2)
+    assert pending["pairs"]["size"] == {"state": "pending", "canSecond": True}
+    assert "size" not in pending["original"] and not pending["reviews"]
+    assert "Private first" not in str(pending)
+    assert choose("second", 1).status_code == 409
+    assert choose("second", 2, second, "Independent decision").status_code == 200
+    reviewed = read(3)
+    pair = reviewed["pairs"]["size"]
+    assert pair["state"] == expected and "author" not in pair
+    assert pair["first"]["note"] == "Private first decision"
+    assert pair["second"]["by"] == "second"
+    assert reviewed["original"]["size"] == 1
+    assert choose("single", 3).status_code == 409
+    assert choose("second", 3).status_code == 409
+    if expected == "disputed":
+        assert not reviewed["reviews"]
+        assert choose("resolve", 3, note="  ").status_code == 400
+        client.force_login(owner)
+        assert choose("resolve", 3, note="Use the enrollment passage").status_code == 200
+        final = read(4)
+        assert final["pairs"]["size"] == {**pair, "state": "resolved"}
+        assert final["reviews"]["size"]["note"] == "Use the enrollment passage"
+        assert choose("resolve", 4, note="overwrite").status_code == 409
+    else:
+        assert reviewed["reviews"]["size"]["passage"] == 1
+        assert choose("resolve", 3, note="overwrite").status_code == 409
+    assert "Private first" not in str(list(lab.events.values_list("detail", flat=True)))
+
+
+def test_personal_projects_cannot_request_second_reviewer(client, setup):
+    url, papers = setup
+    assert (
+        post(
+            client,
+            url,
+            action="review",
+            stage="first",
+            **papers[0],
+            field="size",
+            passage=1,
+            status="verified",
+            note="",
+        ).status_code
+        == 400
+    )
+    assert not Paper.objects.exclude(evidence_version=0).exists()

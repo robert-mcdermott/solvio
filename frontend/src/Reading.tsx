@@ -3,7 +3,7 @@ import { StudyScreen, ScreeningLog } from './StudyScreen'
 import { StudyReview } from './StudyReview'
 import { ReviewActions } from './ReviewActions'
 import { revisionLabel, type ReviewChoice } from './followup'
-import { exclusionText } from './publications'
+import { exclusionText, sourceLabel, referenceLine } from './publications'
 import { PublicationAlerts } from './PublicationAlerts'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
@@ -54,8 +54,14 @@ function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => voi
                 <>{children}</>
               )
             return (
-              <button className="cite" title={record.title} onClick={() => inspect(index)}>
-                {index + 1}
+              <button
+                className="cite"
+                data-web={record.kind === 'Web search'}
+                title={record.title}
+                aria-label={'Open ' + sourceLabel(record) + ' source ' + (index + 1)}
+                onClick={() => inspect(index)}
+              >
+                {sourceLabel(record)} {index + 1}
               </button>
             )
           },
@@ -170,7 +176,7 @@ export function Exchange({
       turn.answer +
         (turn.plan.scatterCode ? '\n\n' + turn.plan.scatterCode : '') +
         '\n\n' +
-        turn.sources.map((s, i) => '[' + (i + 1) + '] ' + s.title + ' ' + s.url).join('\n'),
+        turn.sources.map(referenceLine).join('\n'),
     )
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
@@ -312,8 +318,8 @@ export function Exchange({
             </p>
           ) : turn.plan.reviewTools?.length ? (
             <p>
-              Your lab requires review for <strong>{turn.plan.reviewTools.join(', ')}</strong>.
-              Approval covers all searches below. Check each query for sensitive details.
+              Review required for <strong>{turn.plan.reviewTools.join(', ')}</strong>. Approval
+              covers all searches below. Check each query for sensitive details.
             </p>
           ) : (
             <p>
@@ -336,6 +342,12 @@ export function Exchange({
                 <small className="search-destination">{searchPolicyLabel(q)}</small>
               )}
               <code>{q.query}</code>
+              {q.toolId === 'search_web' && (
+                <small>
+                  Up to five snippets. Solvio does not open the linked pages.
+                  {q.service === 'Serper' && ' This search can use Serper credits.'}
+                </small>
+              )}
               {q.retry && (
                 <>
                   <small>If there are no matches, retry with</small>
@@ -445,7 +457,7 @@ export function Exchange({
                 : s.kept +
                   ' retained from ' +
                   s.count.toLocaleString() +
-                  ' matches · limit ' +
+                  (s.kind === 'Web search' ? ' listings · limit ' : ' matches · limit ') +
                   s.limit}
               {exclusionText(s)}
               {!!s.duplicates && ' · ' + s.duplicates + ' duplicate(s) removed'}
@@ -514,8 +526,9 @@ export function Exchange({
             {turn.review.filter((c) => c.verdict === 'conflict').length} potential conflicts
           </summary>
           <p className="fine">
-            The model checks eligible citations against excerpts. Publication alerts require manual
-            review. Quoted passages are matched to source text. Check interpretation independently.
+            The model checks eligible citations against excerpts. Web snippets and publication
+            alerts require manual review. Quoted passages are matched to source text. Check
+            interpretation independently.
           </p>
           {turn.review.map((c, i) => (
             <section key={i}>
@@ -532,7 +545,7 @@ export function Exchange({
               {c.quote && <blockquote>{c.quote}</blockquote>}
               {turn.sources[c.source - 1] && (
                 <button className="link" onClick={() => inspect(c.source - 1)}>
-                  Inspect source {c.source}
+                  Inspect {sourceLabel(turn.sources[c.source - 1])} source {c.source}
                 </button>
               )}
             </section>
@@ -625,8 +638,11 @@ export function Records({
             }}
           >
             <div className="row">
-              <span className="record-key">
-                {i + 1} · {s.key}
+              <span className="record-key" data-web={s.kind === 'Web search'}>
+                {i + 1} ·{' '}
+                {s.kind === 'Web search'
+                  ? 'Unverified web snippet'
+                  : sourceLabel(s) + ' · ' + s.key}
               </span>
               <button
                 title={
@@ -659,7 +675,11 @@ export function Records({
                 <p className="excerpt">{s.excerpt || 'Metadata only. No abstract supplied.'}</p>
                 {s.url && (
                   <a target="_blank" rel="noreferrer" href={s.url}>
-                    {s.kind === 'Zotero' ? 'Open DOI' : 'Open in ' + s.kind}
+                    {s.kind === 'Web search'
+                      ? 'Open original page'
+                      : s.kind === 'Zotero'
+                        ? 'Open DOI'
+                        : 'Open in ' + s.kind}
                     <ArrowUpRight size={15} />
                   </a>
                 )}

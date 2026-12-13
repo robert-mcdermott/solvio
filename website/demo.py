@@ -45,7 +45,7 @@ model="us.amazon.nova-2-lite-v1:0"
 
     from solvio.catalog import routes
     from solvio.evidence import preview_search
-    from solvio.models import Conversation, Paper, Project, Turn
+    from solvio.models import Conversation, Lab, Membership, Paper, Project, Turn
     from solvio.search_policy import enabled_services, signature
     from solvio.study_review import candidates, sample, snapshot
     from solvio.visit_contract import digest
@@ -182,6 +182,37 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
     ]
     for entry in reversed(sources[:5]):
         Paper.objects.create(project=project, source=entry, fingerprint=digest(entry["key"]))
+    Turn.objects.create(
+        thread=Conversation.objects.create(owner=user, title="Check source types"),
+        mode="research",
+        status="complete",
+        stage="Complete",
+        question="What does this study report, and where should I check for updates to the questionnaire?",
+        provider="ollama",
+        model="ergo:cloud",
+        tools=["PubMed", "Web search"],
+        sources=[
+            {
+                **sources[0],
+                "title": "Fatigue after outpatient treatment",
+                "excerpt": "The analysis included 96 paired observations at week 8.",
+            },
+            dict(
+                kind="Web search",
+                key="Web demo",
+                detail="example.org · Search snippet · Retrieved 2026-02-12 UTC",
+                service="DuckDuckGo",
+                type="Search snippet",
+                title="Example Fatigue Scale · Release notes",
+                url="https://example.org/",
+                excerpt="Fictional example. The instrument team lists questionnaire updates and release notes.",
+                doi="",
+                authors="",
+            ),
+        ],
+        answer="The study reports **96 paired observations** at week 8 [1]. A web snippet points to release notes for the questionnaire [2]. Check the original release notes and the instrument version used by the study before comparing scores.",
+        notice="Web results are search snippets. Open the original pages to verify dates and claims.",
+    )
     papers = Conversation.objects.create(owner=user, title="Fatigue outcome reporting")
     Turn.objects.create(
         thread=papers,
@@ -328,6 +359,31 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         searches=searches,
         plan=screening_plan,
     )
+    # A second reviewer opens a different lab's shared evidence table.
+    lead = User.objects.create_user("kai")
+    lab = Lab.objects.create(owner=lead, name="Outcomes lab")
+    Membership.objects.create(lab=lab, user=user, role="editor")
+    shared = Project.objects.create(owner=lead, lab=lab, title="Fatigue follow-up")
+    source = outcome_sources[0]
+    paper = Paper.objects.create(project=shared, source=source, fingerprint=digest(source["key"]))
+    reviewer = Client(HTTP_HOST="localhost")
+    reviewer.force_login(lead)
+    result = reviewer.post(
+        f"/api/projects/{shared.pk}/evidence",
+        dict(
+            action="review",
+            id=str(paper.pk),
+            version=0,
+            field="size",
+            stage="first",
+            passage=1,
+            status="verified",
+            note="Enrollment count at baseline.",
+        ),
+        content_type="application/json",
+        HTTP_X_SOLVIO_LAB=str(lab.pk),
+    )
+    assert result.status_code == 200
     client = Client()
     client.force_login(user)
     operator = Client()

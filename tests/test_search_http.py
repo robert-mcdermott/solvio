@@ -12,12 +12,17 @@ from solvio import sources as src
 from solvio.outbound import AccessChanged
 from solvio.search_http import EUROPE, ROUTES, PublicSearch
 from solvio.search_policy import load_search, public_tools, signature
+from solvio.web_search import DUCK, SERPER
 
 
 @pytest.mark.parametrize(("kind", "service"), list(ROUTES))
 async def test_catalog_to_wire(kind, service, settings, monkeypatch):
     provider = "ncbi" if service == ncbi.NCBI else "europe_pmc"
-    settings.SEARCH_SERVICES = load_search({"SOLVIO_PUBMED_PROVIDER": provider})
+    env = {"SOLVIO_PUBMED_PROVIDER": provider}
+    if service == SERPER:
+        monkeypatch.setenv("SERPER_API_KEY", "private-serper")
+        env.update(SOLVIO_WEB_SEARCH_PROVIDER="serper", SERPER_API_KEY="private-serper")
+    settings.SEARCH_SERVICES = load_search(env)
     settings.NCBI_EMAIL = "operator@example.org"
     monkeypatch.setenv("OPENALEX_API_KEY", "private-alex")
     monkeypatch.setenv("SEMANTIC_SCHOLAR_API_KEY", "private-scholar")
@@ -38,7 +43,12 @@ async def test_catalog_to_wire(kind, service, settings, monkeypatch):
         assert "ambient" not in req.url.params
         assert ("email" in req.url.params) == (service == ncbi.NCBI)
         assert ("api_key" in req.url.params) == (kind == src.ALEX)
-        assert ("x-api-key" in req.headers) == (kind == src.SEMANTIC)
+        assert ("x-api-key" in req.headers) == (kind == src.SEMANTIC or service == SERPER)
+        if service == SERPER:
+            assert req.method == "POST" and not req.url.params
+            assert req.headers["X-API-KEY"] == "private-serper"
+            assert json.loads(req.content) == {"q": preview["query"], "num": 5}
+            return httpx.Response(200, json={"organic": []})
         if kind == src.TARGETS:
             assert req.method == "POST" and not req.url.params
             body = json.loads(req.content)
@@ -50,6 +60,8 @@ async def test_catalog_to_wire(kind, service, settings, monkeypatch):
             assert req.url.path.endswith("/" + preview["query"])
             return httpx.Response(404)
         assert preview["query"] in req.url.params.values()
+        if service == DUCK:
+            return httpx.Response(200, text='<div class="no-results"></div>')
         if service == ncbi.NCBI:
             assert (
                 req.url.params["db"]

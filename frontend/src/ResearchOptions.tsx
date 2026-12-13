@@ -87,7 +87,9 @@ export function SourcePicker({
     <>
       <p>
         Choose up to five sources. Searches send generated terms and public record IDs to the
-        selected services.
+        selected services.{' '}
+        {names.includes('Web search') &&
+          'Review the web query before sending it. Solvio reads search snippets and leaves the linked pages for you to inspect.'}
       </p>
       <div className="row">
         <button className="link" onClick={() => set([])}>
@@ -111,7 +113,7 @@ export function SourcePicker({
                 {t.name}
                 <small>
                   {t.description}
-                  {t.reviewRequired && ' · Lab review required'}
+                  {t.reviewRequired && ' · Review required'}
                 </small>
                 {t.destination && <small className="search-destination">{transferLabel(t)}</small>}
                 {t.health && <small>{healthLabel(t.health)}</small>}

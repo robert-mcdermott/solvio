@@ -203,3 +203,20 @@ dialog:has(.study-table) {
   padding: 12px 14px;
   color: var(--muted);
 }
+
+.study-decisions {
+  border-left: 3px solid var(--accent);
+  padding: 10px 14px;
+  background: var(--soft);
+}
+.study-decisions > div {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.study-scroll button[data-status='disputed'] small {
+  color: var(--error);
+}
+.study-scroll button[data-status='pending'] small {
+  color: var(--warning);
+}

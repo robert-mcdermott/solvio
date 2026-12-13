@@ -49,6 +49,7 @@ class Extraction(Batch):
 
 
 class Review(Selection):
+    stage: Literal["single", "first", "second", "resolve"] = "single"
     field: str
     passage: int | None = Field(ge=1)
     status: Literal["verified", "missing", "conflict"]
@@ -67,9 +68,30 @@ def snapshot(paper):
     }
 
 
-def response(papers, calls=None):
+def visible_snapshot(paper, reviewer_id):
+    row = snapshot(paper)
+    if reviewer_id is not None:
+        row["collaborative"] = True
+    if pairs := row.get("pairs"):
+        row["original"] = dict(row["original"])
+        row["pairs"] = {}
+        for field, pair in pairs.items():
+            if pair["state"] == "pending":
+                # Keep the first judgment off the wire, including exports. Suppress
+                # the model's suggestion in this field during the independent read.
+                row["original"].pop(field, None)
+                row["pairs"][field] = {
+                    "state": "pending",
+                    "canSecond": reviewer_id is not None and reviewer_id != pair["author"],
+                }
+            else:
+                row["pairs"][field] = {k: v for k, v in pair.items() if k != "author"}
+    return row
+
+
+def response(papers, reviewer_id, calls=None):
     return JsonResponse(
-        {"rows": [snapshot(p) for p in papers], "usage": calls or []},
+        {"rows": [visible_snapshot(p, reviewer_id) for p in papers], "usage": calls or []},
         headers={"Cache-Control": "no-store"},
     )
 
@@ -198,6 +220,57 @@ def import_review(request, pk, data):
     return JsonResponse({"papers": result}, headers={"Cache-Control": "no-store"})
 
 
+def apply_review(updated, edit, reviewer, lab):
+    field = edit.field
+    pair = updated.get("pairs", {}).get(field)
+    reviews = updated["reviews"]
+    entry = {
+        "passage": edit.passage,
+        "status": edit.status,
+        "note": edit.note.strip(),
+        "at": timezone.now().isoformat(),
+        "by": reviewer.username if lab else "Owner",
+    }
+    if edit.stage == "single":
+        if pair:
+            return error("A paired review cannot be overwritten.", 409)
+        reviews[field] = entry
+        return
+    if not lab:
+        return error("Independent review requires a lab project.")
+    if edit.stage == "first":
+        if pair or field in reviews:
+            return error("Start an independent review on an unreviewed field.", 409)
+        updated.setdefault("pairs", {})[field] = {
+            "author": reviewer.pk,
+            "state": "pending",
+            "first": entry,
+        }
+    elif edit.stage == "second":
+        if not pair or pair["state"] != "pending":
+            return conflict()
+        if pair["author"] == reviewer.pk:
+            return error("A different lab editor must review this field.", 403)
+        first = pair["first"]
+        pair["second"] = entry
+        if (
+            first["passage"] == edit.passage
+            and first["status"] == edit.status
+            and edit.status != "conflict"
+        ):
+            pair["state"] = "agreed"
+            reviews[field] = entry
+        else:
+            pair["state"] = "disputed"
+    elif edit.stage == "resolve":
+        if not pair or pair["state"] != "disputed":
+            return conflict()
+        if not entry["note"]:
+            return error("Explain how you resolved the different decisions.")
+        pair["state"] = "resolved"
+        reviews[field] = entry
+
+
 @require_POST
 @transaction.atomic
 @workspace_transaction
@@ -228,13 +301,8 @@ def table(request, pk):
                 "original": {},
                 "reviews": {},
             }
-            updated["reviews"][edit.field] = {
-                "passage": edit.passage,
-                "status": edit.status,
-                "note": edit.note.strip(),
-                "at": timezone.now().isoformat(),
-                "by": request.user.username if lab else "Owner",
-            }
+            if failure := apply_review(updated, edit, request.user, lab):
+                return failure
             save(paper, updated)
             record(
                 lab,
@@ -243,7 +311,8 @@ def table(request, pk):
                 project=str(pk),
                 paper=edit.id,
                 field=edit.field,
-                status=edit.status,
+                status="pending" if edit.stage == "first" else edit.status,
+                stage=edit.stage,
                 version=paper.evidence_version,
             )
         elif action in ("open", "export"):
@@ -266,7 +335,7 @@ def table(request, pk):
             raise ValueError
     except ValueError:
         return error("Choose up to five different publications from this project.")
-    return response(papers)
+    return response(papers, request.user.pk if lab and lab.role in ("owner", "editor") else None)
 
 
 def numbered(papers):
@@ -350,7 +419,7 @@ def finish(request, pk, data, route, records, choices, calls):
         records=len(papers),
         route=route.id,
     )
-    return response(papers, calls)
+    return response(papers, request.user.pk if lab else None, calls)
 
 
 @require_POST

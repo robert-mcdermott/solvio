@@ -1499,3 +1499,37 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   color: var(--strong-accent);
   font-size: 13px;
 }
+
+.composer:has(.web-toggle) { container-type: inline-size; }
+@container (max-width: 740px) {
+  .compose-actions .source-button {
+    padding-inline: 6px;
+  }
+  .compose-actions .source-button:not(.web-toggle, [title="Choose research sources"]) span {
+    display: none;
+  }
+}
+@container (max-width: 540px) {
+  .compose-actions .source-button:not(.web-toggle) span { display:none; }
+}
+.compose-actions:has(.web-toggle) {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.compose-actions .web-toggle {
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+.web-toggle[aria-pressed='true'],
+.cite[data-web='true'],
+.record-key[data-web='true'] {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+.cite {
+  white-space: nowrap;
+}
+.cite[data-web='true']:hover { text-decoration: underline; }
+@media (max-width: 680px) {
+  .web-toggle span { display: inline; }
+}

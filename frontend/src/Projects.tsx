@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { api, download } from './api'
+import { referenceLine } from './publications'
 import { references, type Reference } from './references'
 import type { Project, ProjectDetail, Paper, ProjectNotes, Selection, Turn, Workspace } from './api'
 import type { SearchRoute } from './LibrarySearch'
@@ -396,9 +397,7 @@ export function AnswerNote({
         <p>{error || 'Loading notes…'}</p>
       </Modal>
     )
-  const citations = turn.sources.map(
-    (s, i) => '[' + (i + 1) + '] ' + s.title + ' · ' + (s.url || s.key),
-  )
+  const citations = turn.sources.map(referenceLine)
   const notes = [
     project.notes,
     '## ' + turn.question,

@@ -147,6 +147,31 @@ export function searchOptions(tools: Tool[]) {
   return { pubmed, trials, fullText, available, suggestions }
 }
 
+export const WEB = 'Web search'
+export function withoutWeb(selected: string[]) {
+  return selected.filter((name) => name !== WEB)
+}
+
+// The shortcut adds web discovery to the usual literature sources. Explicit
+// selections (including web alone) remain available in the source picker.
+export function addWeb(tools: Tool[], mode: Mode, selected: string[]) {
+  if (
+    !['research', 'deep'].includes(mode) ||
+    !tools.some((t) => t.name === WEB) ||
+    selected.includes(WEB) ||
+    selected.length >= 5
+  )
+    return selected
+  const { pubmed, fullText } = searchOptions(tools)
+  const base = selected.length
+    ? selected
+    : [
+        ...(pubmed && fullText && mode === 'deep' ? ['PubMed Central'] : []),
+        ...(pubmed ? ['PubMed'] : []),
+      ]
+  return [...base, WEB]
+}
+
 export function labReview(tools: Tool[], mode: Mode, selected: string[]) {
   if (mode === 'chat') return { required: [], conditional: false }
   const manual = (mode === 'deep' || mode === 'research') && selected.length > 0

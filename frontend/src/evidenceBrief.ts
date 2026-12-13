@@ -1,5 +1,5 @@
 import type { Paper } from './api'
-import { cell, type Study } from './studyEvidence.ts'
+import { cell, decisions, type Study } from './studyEvidence.ts'
 import { reviewFields } from './reviewTable.ts'
 import { alertText } from './publications.ts'
 
@@ -32,20 +32,42 @@ export function evidenceBrief(papers: Paper[], rows: Study[]) {
                 text(entry.originalText) +
                 '</div>'
               : ''
-          const note = review
-            ? '<div class="meta">' +
-              text([review.by, review.at, review.note].filter(Boolean).join(' · ')) +
-              '</div>'
-            : ''
+          const pair = row.pairs?.[key]
+          const trail = decisions(pair)
+            .map(
+              (item, i) =>
+                '<div class="meta">' +
+                text(
+                  [
+                    'Review ' + (i + 1),
+                    item.by,
+                    item.at,
+                    item.status,
+                    item.passage ? '§' + item.passage + ' ' + row.passages[item.passage - 1] : '',
+                    item.note,
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
+                ) +
+                '</div>',
+            )
+            .join('')
+          const note =
+            review && pair?.state !== 'agreed'
+              ? '<div class="meta">' +
+                text([review.by, review.at, review.note].filter(Boolean).join(' · ')) +
+                '</div>'
+              : ''
           return (
             '<tr><th>' +
             text(label) +
             '</th><td><strong class="' +
-            (review?.status === 'conflict' ? 'flag' : '') +
+            (review?.status === 'conflict' || pair?.state === 'disputed' ? 'flag' : '') +
             '">' +
             entry.label +
             '</strong>' +
             (entry.passage ? ' · §' + entry.passage + ' ' + text(entry.text) : '') +
+            trail +
             note +
             original +
             '</td></tr>'
