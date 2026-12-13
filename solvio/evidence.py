@@ -163,13 +163,18 @@ def trial(row):
     }
 
 
-async def search(client, kind, terms, *, linked=False):
+async def search(client, kind, terms, *, linked=False, created=None):
     service = services().get(kind)
     tool = TOOLS[kind]
     terms = project_papers.identifiers(kind, terms) if linked else search_terms(terms)
     query = ""
     if terms:
         query = ",".join(terms) if linked else query_for(kind, terms, service=service)
+    if created and query:
+        if linked or kind != PUBMED or service != NCBI:
+            raise ValueError("Date windows require direct PubMed search.")
+        start, end = created
+        query += f" AND {start:%Y/%m/%d}:{end:%Y/%m/%d}[crdt]"
     trace = {
         "kind": kind,
         "query": query,

@@ -166,6 +166,11 @@ SCENES = {
         "The Artifacts panel lists the first scatter plot and a follow-up group comparison.",
         "Switch between analyses of the same table. Download any versions you want to keep before leaving Data Chat.",
     ),
+    "watches": (
+        "search",
+        "A weekly PubMed watch shows newly found fictional abstracts for a cancer survivorship project.",
+        "Check the number of matches, read the abstract and save relevant papers to the library. These are fictional teaching records.",
+    ),
     "funding": (
         "search",
         "Three fictional awards with recipients, contact investigators, fiscal years and reported amounts.",
@@ -424,6 +429,11 @@ def scene(page, name):
         page.get_by_title("Model and reasoning").click()
         page.get_by_role("button", name="gpt-5.4").click()
         button("Medium").click()
+    elif name == "watches":
+        button("Oncology outcomes").click()
+        page.locator(".project-tabs button").filter(has_text="Watches").click()
+        page.get_by_text("2 new", exact=True).wait_for()
+        page.get_by_text("Read abstract", exact=True).first.click()
     elif name == "funding":
         button("Research funding").click()
         page.locator(".funding summary").click()
@@ -646,7 +656,14 @@ def capture(names):
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 # Save new project records, submit screening and change defaults after other scenes.
-                order = {"templates": 1, "fields": 2, "reviewed": 3, "screening": 4, "branding": 5}
+                order = {
+                    "templates": 1,
+                    "fields": 2,
+                    "reviewed": 3,
+                    "screening": 4,
+                    "watches": 5,
+                    "branding": 6,
+                }
                 for name in sorted(names, key=lambda item: order.get(item, 0)):
                     images = {}
                     for size, (w, h) in SIZES.items():
@@ -764,6 +781,33 @@ def capture(names):
                                 '"Follow-up denominator","Verified","3","Of 120 enrolled, 96 provided paired scores."'
                                 in csv
                             )
+                        if name == "watches":
+
+                            def watch_button(label, page=page):
+                                return page.get_by_role("button", name=label, exact=True)
+
+                            watch_button("Add to library").first.click()
+                            page.get_by_text("In library", exact=True).wait_for()
+                            watch_button("Mark seen").click()
+                            page.get_by_text("Digest marked as seen", exact=False).wait_for()
+                            watch_button("Pause").click()
+                            watch_button("Resume").click()
+                            assert watch_button("Resume watch").is_disabled()
+                            page.get_by_role("checkbox", name="I approve these recurring").check()
+                            watch_button("Resume watch").click()
+                            page.get_by_text("Watch resumed.", exact=False).wait_for()
+                            watch_button("New watch").click()
+                            page.get_by_label("Search terms", exact=True).fill(
+                                "oncology, fatigue, missing data"
+                            )
+                            page.get_by_label("Check frequency").select_option("1")
+                            assert watch_button("Start watch").is_disabled()
+                            page.get_by_role("checkbox", name="I approve these recurring").check()
+                            watch_button("Start watch").click()
+                            page.get_by_text("First check queued.", exact=True).wait_for()
+                            page.get_by_text(
+                                "oncology AND fatigue AND missing data", exact=True
+                            ).wait_for()
                         if name == "funding":
                             page.locator(".award-scroll tbody button").first.click()
                             page.locator(".record.selected").filter(has_text="DEMO-01").wait_for()

@@ -89,6 +89,9 @@ def project_detail(request, pk):
                 "instructions": project.instructions,
                 "notes": project.notes,
                 "papers": papers,
+                "watchUnread": sum(project.watches.values_list("unread", flat=True))
+                if library
+                else 0,
             },
             headers={"Cache-Control": "no-store"},
         )

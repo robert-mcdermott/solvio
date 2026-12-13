@@ -131,7 +131,8 @@ export type Search = ToolVersion & {
 export type Project = { id: string; title: string; restricted?: boolean }
 export type Paper = { id: string; source: Source; evidence_version?: number }
 export type ProjectNotes = { instructions: string; notes: string }
-export type ProjectDetail = Project & ProjectNotes & { revision: number; papers: Paper[] }
+export type ProjectDetail = Project &
+  ProjectNotes & { revision: number; papers: Paper[]; watchUnread?: number }
 export type Selection = {
   project: string
   revision: number

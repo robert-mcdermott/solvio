@@ -1,8 +1,10 @@
+import { LiteratureWatches } from './LiteratureWatches'
 import { ProjectArtifacts, type OpenArtifact } from './ProjectArtifacts'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   ArrowUpRight,
+  Radar,
   ChevronRight,
   Download,
   FilePenLine,
@@ -491,7 +493,12 @@ export function ProjectPage({
     { label: 'Chats', icon: MessageSquare, count: threads.length },
     { label: 'Library', icon: Library, count: project.papers.length },
     { label: 'Notes', icon: NotebookPen },
-    ...(ws.name ? [{ label: 'Artifacts', icon: Layers }] : []),
+    ...(ws.name
+      ? [
+          { label: 'Artifacts', icon: Layers },
+          { label: 'Watches', icon: Radar, count: project.watchUnread || undefined },
+        ]
+      : []),
   ]
   return (
     <div className="project-page">
@@ -557,6 +564,20 @@ export function ProjectPage({
               </p>
             )}
           </>
+        ) : tab === 'Watches' ? (
+          <LiteratureWatches
+            key={id}
+            project={project}
+            editable={editable}
+            owner={!ws.lab || ws.lab.role === 'owner'}
+            shared={!!ws.lab}
+            refresh={refresh}
+            count={(total) =>
+              setProject((p) =>
+                p?.id === id && p.watchUnread !== total ? { ...p, watchUnread: total } : p,
+              )
+            }
+          />
         ) : tab === 'Artifacts' ? (
           <ProjectArtifacts
             id={id}

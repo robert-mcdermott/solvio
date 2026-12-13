@@ -5,6 +5,15 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 
 POLICIES = {
+    "solvio_literaturewatch": {
+        "watch_read",
+        "watch_add",
+        "watch_edit",
+        "watch_delete",
+        "watch_internal",
+        "watch_due",
+        "watch_run",
+    },
     "solvio_evidencetemplate": {"template_read", "template_add", "template_remove"},
     "solvio_artifactrevision": {"artifact_read", "artifact_add", "artifact_remove"},
     "solvio_project": {"project_read", "project_create", "project_edit", "project_delete"},
@@ -87,6 +96,29 @@ class Command(BaseCommand):
             """)
             if cursor.fetchone() != (service == "web", service == "web", False):
                 raise CommandError("Unexpected evidence template privileges. Check templates.sql.")
+            cursor.execute("""
+                SELECT has_table_privilege('solvio_literaturewatch','INSERT'),
+                       has_table_privilege('solvio_literaturewatch','DELETE'),
+                       has_column_privilege('solvio_literaturewatch','terms','UPDATE'),
+                       has_column_privilege('solvio_literaturewatch','authorized_by','UPDATE'),
+                       has_column_privilege('solvio_literaturewatch','digest','UPDATE')
+            """)
+            if cursor.fetchone() != (
+                service == "web",
+                service == "web",
+                False,
+                service == "web",
+                service == "worker",
+            ):
+                raise CommandError("Unexpected literature watch privileges. Check watches.sql.")
+            cursor.execute("""
+                SELECT p.prosecdef AND p.proowner=c.relowner,has_function_privilege(p.oid,'EXECUTE'),
+                       has_column_privilege(c.oid,'next_run','UPDATE')
+                FROM pg_proc p CROSS JOIN pg_class c WHERE c.oid='solvio_literaturewatch'::regclass
+                AND p.oid=to_regprocedure('public.solvio_advance_watch(uuid,timestamptz,boolean)')
+            """)
+            if cursor.fetchone() != (True, service == "worker", service == "web"):
+                raise CommandError("Unexpected watch scheduling privileges. Check watches.sql.")
             for table, policies in POLICIES.items():
                 cursor.execute(
                     """
@@ -95,8 +127,8 @@ class Command(BaseCommand):
                         has_table_privilege(c.oid, 'TRUNCATE'),
                         array_agg(p.polname),
                         bool_and(p.polroles = ARRAY[CASE
-                            WHEN p.polname IN ('conversation_internal','turn_internal') THEN c.relowner
-                            WHEN p.polname IN ('conversation_job','turn_job_read','turn_job_write','usage_job','usage_followup','usage_study_review','budget_job') THEN 'solvio_worker'::regrole::oid
+                            WHEN p.polname IN ('conversation_internal','turn_internal','watch_internal') THEN c.relowner
+                            WHEN p.polname IN ('conversation_job','turn_job_read','turn_job_write','usage_job','usage_followup','usage_study_review','budget_job','watch_due','watch_run') THEN 'solvio_worker'::regrole::oid
                             ELSE 'solvio_web'::regrole::oid END])
                     FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
                     WHERE c.relnamespace = 'public'::regnamespace AND c.relname = %s
@@ -107,6 +139,7 @@ class Command(BaseCommand):
                 )
                 row = cursor.fetchone()
                 readable = service == "web" or table in (
+                    "solvio_literaturewatch",
                     "solvio_turn",
                     "solvio_conversation",
                     "solvio_labbudget",

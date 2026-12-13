@@ -102,6 +102,30 @@ class Project(LabScoped):
         ordering = ["-updated"]
 
 
+class LiteratureWatch(models.Model):
+    """Shared project subscription. The worker never needs to read project notes or papers."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="watches")
+    lab_id = models.UUIDField(null=True)
+    authorized_by = models.PositiveBigIntegerField()
+    policy = models.CharField(max_length=64)
+    terms = models.JSONField()
+    days = models.PositiveSmallIntegerField()
+    created = models.DateTimeField(auto_now_add=True)
+    version = models.PositiveIntegerField(default=1)
+    next_run = models.DateTimeField(null=True, db_index=True)
+    started = models.DateTimeField(null=True)
+    success = models.DateTimeField(null=True)
+    last = models.JSONField(default=dict, blank=True)
+    seen = models.JSONField(default=list, blank=True)
+    digest = models.JSONField(default=list, blank=True)
+    unread = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-created"]
+
+
 class EvidenceTemplate(models.Model):
     """An immutable set of evidence questions shared through its parent project."""
 

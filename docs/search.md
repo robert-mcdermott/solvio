@@ -50,6 +50,18 @@ SERPER_API_KEY=your-server-secret
 
 Use `SOLVIO_WEB_SEARCH_PROVIDER=off` to remove web search for the installation. An explicit [service allowlist](#allowed-services) must also include the selected provider for it to appear. Lab owners can disable **Web search** in **Workspaces → Limits → Only selected sources**. When enabled, web search always requires review. Changing providers invalidates a lab’s pinned selection until the owner approves the new service.
 
+## Monitor PubMed
+
+Open a project and choose **Watches → New watch**. For a weekly review of fatigue research, try `cancer survivorship, fatigue, patient reported outcomes`. Enter up to four public terms, separated by commas. Solvio joins them with AND, requires an abstract and filters by [PubMed record creation date](https://pubmed.ncbi.nlm.nih.gov/help/#pubmedhelp.Dates). An older publication may appear when its record is added.
+
+1. Review the search preview, destination and daily or weekly frequency. Keep identifying and confidential information out of the terms. Approve the recurring search and select **Start watch**. A signed-in personal user or a lab editor or owner can schedule up to eight watches per project.
+2. The worker queues the first check immediately. Subsequent checks run one or seven days after completion. The first window covers today and the preceding one or seven days in UTC. Later checks include one day before the last successful check, looking back at most 30 days. A missed check or longer outage can leave gaps. A failed check keeps the previous digest and retries at the next interval.
+3. Compare **matches** with **retained**. Solvio requests the first six results by relevance and [screens publication metadata](#publication-alerts). A broad search can miss papers. Expand **Search details** to inspect the exact date range and open the complete search in PubMed. Narrow the terms for better coverage. A digest is a discovery aid and cannot establish that a systematic search is complete.
+4. **New** means the watch has not seen this PMID among its last 500 distinct records. The first check establishes the initial set. The project keeps up to 30 recent matches per watch. Read the abstract, follow the PMID and choose **Add to library** to retain a paper for [evidence review](research.md#build-an-evidence-table). These snapshots do not refresh when publication metadata changes.
+5. Anyone with access to this project can see the terms and digest. The **Watches** tab count shows unseen entries across watches when you open the project. **Mark seen** clears the watch's count for the whole project. Alerts stay in Solvio. Editors can pause or approve resumption. The owner can remove a watch and its digest without affecting papers already saved to the library.
+
+**Access and scheduling.** This preview needs a running worker and direct PubMed access through NCBI. Each check sends the search to NCBI and may return up to six IDs to NCBI to fetch abstracts, with one transient retry across both steps. The worker uses no language model or general web search. It checks the approving account, project access and source policy before requests and before saving. If access is lost or per-search approval becomes required, the next check pauses the watch. Resuming requires fresh approval. Pausing discards unfinished results. A request already sent cannot be recalled.
+
 ## Publication alerts
 
 When you inspect an answer, open **Sources** and look for an amber notice above the excerpt. Open the linked PMID to check what changed. A correction may cover anything from an author name to a result. The alert alone cannot tell you which conclusions still hold.

@@ -11,6 +11,7 @@ from django.conf import settings
 from django.db import DatabaseError, close_old_connections, connection, transaction
 from django.utils import timezone
 
+from . import watches
 from .access import role_for, visible_threads
 from .accounting import record_calls
 from .agent import REVIEW_WINDOW, run
@@ -371,9 +372,18 @@ async def serve():
     """Run outside request lifetimes, with atomic claims across worker processes."""
     workers = {}
     last_sweep = 0
+    monitor = None
+    next_poll = 0
     try:
         while True:
             try:
+                if monitor is not None and monitor.done():
+                    if not monitor.cancelled() and (failure := monitor.exception()):
+                        log.error("PubMed watch failed (%s)", type(failure).__name__)
+                    monitor = None
+                if monitor is None and monotonic() >= next_poll:
+                    monitor = asyncio.create_task(watches.poll())
+                    next_poll = monotonic() + 15
                 if monotonic() - last_sweep > 15:
                     await expire()
                     last_sweep = monotonic()
@@ -395,6 +405,9 @@ async def serve():
                 await asyncio.sleep(2)
             await asyncio.sleep(0.4)
     finally:
+        if monitor is not None:
+            monitor.cancel()
+            await asyncio.gather(monitor, return_exceptions=True)
         for _, task in workers.values():
             task.cancel()
         await asyncio.gather(*(task for _, task in workers.values()), return_exceptions=True)

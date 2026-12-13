@@ -46,6 +46,8 @@ For a funding review, choose [**Sources → NIH RePORTER**](docs/search.md#resea
 
 [General web search](docs/search.md#general-web-search) starts off. In Research or Deep research, enable **Web** for one question and approve the exact query. Solvio labels unverified web snippets separately from indexed abstracts and trial registrations. Choose DuckDuckGo without a key, configure Serper or disable web search for the installation.
 
+[**Project → Watches**](docs/search.md#monitor-pubmed) runs approved daily or weekly PubMed searches. Review newly found abstracts in the project digest and add relevant studies to your library. Each check covers up to six matches.
+
 Choose [**Investigation → Study review**](docs/search.md#study-review) to approve PubMed searches, extract passages from up to five abstracts, compare findings and check citations in one chat. Use the automatic sample or [screen studies](docs/search.md#screen-studies) yourself and export your decisions. The [Outcomes & follow-up template](docs/search.md#compare-outcomes-and-follow-up) separates enrollment from analysis denominators and planned endpoints from observed results. Verify the source text, [save the selections to a project](docs/search.md#save-and-review-evidence), [add your own evidence questions](docs/research.md#custom-evidence-fields), [save a reusable template](docs/research.md#reuse-evidence-templates) and export a corrected CSV or printable evidence brief. Lab members can [compare two independent passage selections](docs/research.md#resolve-reviewer-disagreements) and record a resolution. Restricted PostgreSQL installations need the [study review upgrade](docs/postgres.md#upgrade-for-study-review).
 
 Choose [**Investigation → Adaptive**](docs/search.md#adaptive-investigation) to let the model assess the first PubMed results and propose one additional search. Inspect the paper that prompted it, [revise the terms](docs/search.md#revise-a-follow-up) if needed, and approve or decline the lookup. Restricted PostgreSQL deployments need the [updated accounting policy and revision function](docs/postgres.md#upgrade-existing-profiles-for-adaptive-investigations).
@@ -143,7 +145,7 @@ Copy [.env.example](.env.example) to `.env` if needed. Restart the web service a
 | `anthropic` | Set `SOLVIO_MODEL` and `SOLVIO_API_KEY`. Uses streaming Messages under `https://api.anthropic.com/v1`. |
 | `bedrock` | Set `SOLVIO_MODEL` to a ConverseStream-compatible model or inference profile ID and `AWS_REGION`. Uses the AWS SDK credential chain. |
 
-For PostgreSQL, set `DATABASE_URL=postgresql://user:password@host:5432/solvio` and run `uv run manage.py migrate` against an existing database. For restricted database roles, follow the [profile upgrade instructions](docs/postgres.md#upgrade-for-evidence-templates) before restarting either service. Changing the URL does not transfer records. SQLite is intended for local development. See the [architecture guide](docs/architecture.md) before any network deployment.
+For PostgreSQL, set `DATABASE_URL=postgresql://user:password@host:5432/solvio` and run `uv run manage.py migrate` against an existing database. For restricted database roles, follow the [profile upgrade instructions](docs/postgres.md#upgrade-for-pubmed-watches) before restarting either service. Changing the URL does not transfer records. SQLite is intended for local development. See the [architecture guide](docs/architecture.md) before any network deployment.
 
 ## Verification
 

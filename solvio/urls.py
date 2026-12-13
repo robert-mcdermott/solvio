@@ -26,6 +26,7 @@ from . import (
     terms,
     views,
     visit_pilot,
+    watches,
 )
 
 
@@ -103,6 +104,7 @@ urlpatterns = [
     path("api/projects/<uuid:pk>/artifacts/<uuid:revision>", artifacts.detail),
     path("api/projects/<uuid:pk>/export", projects.export_project),
     path("api/projects/<uuid:pk>/evidence/templates", evidence_templates.templates),
+    path("api/projects/<uuid:pk>/watches", watches.watches),
     path("api/projects/<uuid:pk>/evidence", study_table.table),
     path("api/projects/<uuid:pk>/evidence/extract", study_table.extract),
     path("api/projects/<uuid:pk>/terms", terms.suggest_terms),

@@ -15,7 +15,7 @@ from django.db import DatabaseError, connection, transaction
 from django.test import Client, override_settings
 from django.utils import timezone
 
-from solvio import worker
+from solvio import watches, worker
 from solvio.accounting import record_calls
 from solvio.catalog import routes
 from solvio.db_scope import bind_workspace
@@ -29,6 +29,7 @@ from solvio.models import (
     LabBudget,
     LabEvent,
     LabUsage,
+    LiteratureWatch,
     Membership,
     OIDCIdentity,
     Paper,
@@ -98,6 +99,7 @@ def dataset_approval(browser):
 
 
 def empty():
+    assert not LiteratureWatch.objects.exists()
     assert not EvidenceTemplate.objects.exists()
     assert not ArtifactRevision.objects.exists()
     assert not Project.objects.exists()
@@ -325,6 +327,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/screening.sql").read_text())
         cursor.execute(Path("deploy/postgres/branding.sql").read_text())
         cursor.execute(Path("deploy/postgres/templates.sql").read_text())
+        cursor.execute(Path("deploy/postgres/watches.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -458,6 +461,28 @@ def main():
         note="The excerpt has no population details",
     )["rows"][0]
     assert resolved["pairs"]["population"]["state"] == "resolved"
+    scheduled = request(
+        editor,
+        path + "/watches",
+        action="create",
+        terms=["oncology", "fatigue"],
+        days=7,
+        policy=watches.POLICY,
+        approved=True,
+    )
+    assert "queued" in scheduled["message"]
+    assert request(reader, path + "/watches", method="get")["items"][0]["terms"] == [
+        "oncology",
+        "fatigue",
+    ]
+    connect("solvio_worker")
+    watch = watches.claim()
+    assert watch and watches.permitted(watch)
+    denied(lambda: LiteratureWatch.objects.update(terms=["changed"]))
+    watches.finish(watch, {"count": 0}, [])
+    assert not LiteratureWatch.objects.exists()
+    connect("solvio_web")
+    assert request(reader, path + "/watches", method="get")["items"][0]["last"]["added"] == 0
     catalog = path + "/evidence/templates"
     saved = request(
         editor,
@@ -528,6 +553,8 @@ def main():
     with transaction.atomic():
         bind_workspace(people["reader"], lab)
         assert str(Project.objects.get().pk) == project
+        assert LiteratureWatch.objects.update(next_run=None) == 0
+        assert LiteratureWatch.objects.all().delete()[0] == 0
         assert ArtifactRevision.objects.get().pk == artifact.pk
         assert str(EvidenceTemplate.objects.get().pk) == saved["id"]
         denied(

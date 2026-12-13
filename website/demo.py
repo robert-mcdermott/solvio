@@ -45,11 +45,12 @@ model="us.amazon.nova-2-lite-v1:0"
 
     from solvio.catalog import routes
     from solvio.evidence import preview_search
-    from solvio.models import Conversation, Lab, Membership, Paper, Project, Turn
+    from solvio.models import Conversation, Lab, LiteratureWatch, Membership, Paper, Project, Turn
     from solvio.reporter import project as award_record
     from solvio.search_policy import enabled_services, signature
     from solvio.study_review import candidates, sample, snapshot
     from solvio.visit_contract import digest
+    from solvio.watches import POLICY
 
     if Path(settings.DATABASES["default"]["NAME"]) != root / ".solvio/solvio.sqlite3":
         raise RuntimeError("Only disposable SQLite is supported")
@@ -181,6 +182,28 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         )
         for i, (year, title, excerpt) in enumerate(studies, 1)
     ]
+    checked = timezone.now().replace(hour=8, minute=30, second=0, microsecond=0) - timedelta(days=1)
+    matches = [sources[5], sources[6]]
+    LiteratureWatch.objects.create(
+        project=project,
+        authorized_by=user.pk,
+        policy=POLICY,
+        days=7,
+        terms=["cancer survivorship", "fatigue"],
+        next_run=checked + timedelta(days=7),
+        success=checked,
+        unread=len(matches),
+        last={
+            "time": checked.isoformat(),
+            "query": f"(cancer survivorship AND fatigue) AND hasabstract AND {checked - timedelta(days=8):%Y/%m/%d}:{checked:%Y/%m/%d}[crdt]",
+            "count": 3,
+            "kept": 3,
+            "added": len(matches),
+            "requests": 2,
+        },
+        digest=[{"source": item, "found": checked.isoformat()} for item in matches],
+        seen=[item["key"] for item in matches],
+    )
     for entry in reversed(sources[:5]):
         Paper.objects.create(project=project, source=entry, fingerprint=digest(entry["key"]))
     Turn.objects.create(
