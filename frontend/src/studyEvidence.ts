@@ -2,10 +2,28 @@ import type { Paper } from './api'
 import { csvCell } from './csv.ts'
 import { alertText } from './publications.ts'
 
-import { reviewFields, type StudyTemplate, type ReviewField as Field } from './reviewTable.ts'
+import { reviewFields, type StudyTemplate, type ReviewField } from './reviewTable.ts'
+
+export type Field = ReviewField | `custom_${string}`
+export type Definition = { label: string; question: string }
+type CustomField = Definition & { id: `custom_${string}`; origin: Study['origin'] }
+
+export function customField(row: Study, key: Field) {
+  return row.customFields?.find((f) => f.id === key)
+}
+
+export function studyFields(row: Study): [Field, string][] {
+  return [
+    ...(row.customFields ?? []).map(({ id, label }): [Field, string] => [id, label]),
+    ...reviewFields(row.template),
+  ]
+}
 
 export function columns(rows: Study[]) {
-  return [...new Map(rows.flatMap((row) => reviewFields(row.template)))]
+  const all = new Map(rows.flatMap(studyFields))
+  return [...all].sort(
+    ([a], [b]) => Number(b.startsWith('custom_')) - Number(a.startsWith('custom_')),
+  )
 }
 export type Review = {
   status: 'verified' | 'missing' | 'conflict'
@@ -23,6 +41,8 @@ export function decisions(pair?: ReviewPair) {
 }
 
 export type Study = {
+  baseStarted: boolean
+  customFields?: CustomField[]
   collaborative?: boolean
   pairs?: Partial<Record<Field, ReviewPair>>
   id: string
@@ -63,7 +83,7 @@ export function cell(row: Study, key: Field) {
         : !row.passages.length
           ? 'No excerpt'
           : passage === null
-            ? review || !row.origin?.record
+            ? review || (!row.origin?.record && !customField(row, key))
               ? 'Not reported in excerpt'
               : 'No passage selected'
             : passage
@@ -115,11 +135,14 @@ export function evidenceCsv(papers: Paper[], rows: Study[], skill = '') {
         (field) => who + ' ' + field,
       ),
     ),
+    'Field ID',
+    'Field question',
   ]
   const body = rows.flatMap((row) => {
     const { source } = papers.find((p) => p.id === row.id)!
-    const m = row.origin
-    return reviewFields(row.template).map(([key, name]) => {
+    return studyFields(row).map(([key, name]) => {
+      const field = customField(row, key)
+      const m = field ? field.origin : row.origin
       const { label, passage, text, originalText } = cell(row, key)
       const r = row.reviews[key]
       return [
@@ -151,7 +174,7 @@ export function evidenceCsv(papers: Paper[], rows: Study[], skill = '') {
         m?.at,
         m?.version,
         skill,
-        row.template ?? 'general',
+        field ? 'custom' : (row.template ?? 'general'),
         m?.record,
         row.pairs?.[key]?.state,
         ...[0, 1].flatMap((i) => {
@@ -165,6 +188,8 @@ export function evidenceCsv(papers: Paper[], rows: Study[], skill = '') {
             item?.at,
           ]
         }),
+        key,
+        field?.question,
       ]
     })
   })

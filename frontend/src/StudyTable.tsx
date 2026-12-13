@@ -1,14 +1,24 @@
 import { skills } from './skillCatalog'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Download, ScanText, FileText } from 'lucide-react'
+import { ArrowLeft, Download, ScanText, FileText, Plus, Trash2 } from 'lucide-react'
 import { api, download, type Paper } from './api'
 import { Modal } from './Dialogs'
 import type { SearchRoute } from './LibrarySearch'
 import { PublicationAlerts } from './PublicationAlerts'
 import { callLabel, type CallUsage } from './usage'
-import { reviewFields, type ReviewField as Field } from './reviewTable'
 import { evidenceBrief } from './evidenceBrief'
-import { cell, decisions, evidenceCsv, columns, type Review, type Study } from './studyEvidence'
+import {
+  cell,
+  decisions,
+  evidenceCsv,
+  columns,
+  customField,
+  studyFields,
+  type Definition,
+  type Field,
+  type Review,
+  type Study,
+} from './studyEvidence'
 import './study-table.css'
 
 type Result = { rows: Study[]; usage: CallUsage[] }
@@ -67,12 +77,15 @@ function Inspect({
       : requestSecond
         ? 'first'
         : 'single'
-  const [passage, pick] = useState(current.passage)
+  const definition = customField(row, field)
+  const [passage, pick] = useState(
+    definition && !review && current.passage === null ? undefined : current.passage,
+  )
   const [conflict, flag] = useState(review?.status === 'conflict')
   const [note, write] = useState(review?.note ?? '')
   const status =
     passage === undefined ? undefined : !passage ? 'missing' : conflict ? 'conflict' : 'verified'
-  const origin = row.origin
+  const origin = definition ? definition.origin : row.origin
   return (
     <div className="study-inspect">
       <div>
@@ -105,7 +118,8 @@ function Inspect({
         </div>
       </div>
       <div className="study-review">
-        <h3>{reviewFields(row.template).find(([key]) => key === field)?.[1]}</h3>
+        <h3>{studyFields(row).find(([key]) => key === field)?.[1]}</h3>
+        {definition && <p>{definition.question}</p>}
         {pair && (
           <div className="study-decisions">
             <b>{current.label}</b>
@@ -237,6 +251,125 @@ function Inspect({
   )
 }
 
+type Draft = { targets: Study[]; fields: Definition[] }
+const blank = { label: '', question: '' }
+const normalize = (value: string) => value.normalize().trim().replace(/\s+/g, ' ')
+
+function FieldEditor({
+  papers,
+  draft,
+  update,
+  busy,
+  model,
+  preview,
+  manual,
+}: {
+  papers: Paper[]
+  draft: Draft
+  update: (draft: Draft) => void
+  busy: boolean
+  model: boolean
+  preview: () => void
+  manual: () => void
+}) {
+  const { targets, fields } = draft
+  const capacity = Math.min(...targets.map((row) => 8 - (row.customFields?.length ?? 0)))
+  const labels = fields.map((f) => normalize(f.label).toLowerCase())
+  const incomplete = fields.some((f) => !f.question.trim() || !f.label.trim())
+  const duplicate =
+    new Set(labels).size !== labels.length ||
+    targets.some((row) =>
+      studyFields(row).some(([, label]) => labels.includes(label.toLowerCase())),
+    )
+  const ready = !busy && !incomplete && !duplicate
+  const canExtract = model && targets.every((row) => row.passages.length <= 100)
+  function edit(index: number, value: Partial<Definition>) {
+    update({
+      ...draft,
+      fields: fields.map((field, i) => (i === index ? { ...field, ...value } : field)),
+    })
+  }
+  return (
+    <div className="study-editor">
+      <h3>Custom evidence fields</h3>
+      <p>
+        Define questions for{' '}
+        {targets.length === 1 ? 'this publication' : 'these ' + targets.length + ' publications'}.
+        Each answer links to a saved passage. Everyone with project access can see the fields.
+      </p>
+      <ul>
+        {targets.map((row) => (
+          <li key={row.id}>{papers.find((p) => p.id === row.id)!.source.title}</li>
+        ))}
+      </ul>
+      {fields.map((field, i) => (
+        <div className="study-definition" key={i}>
+          <label>
+            Field name
+            <input
+              value={field.label}
+              maxLength={60}
+              disabled={busy}
+              placeholder="Paired observations"
+              onChange={(e) => edit(i, { label: e.target.value })}
+            />
+          </label>
+          <label>
+            What to look for
+            <textarea
+              rows={2}
+              maxLength={240}
+              value={field.question}
+              disabled={busy}
+              placeholder="How many participants had scores at both baseline and week 8?"
+              onChange={(e) => edit(i, { question: e.target.value.replace(/[\r\n\t]/g, ' ') })}
+            />
+          </label>
+          {fields.length > 1 && (
+            <button
+              className="subtle"
+              aria-label={'Remove field ' + (i + 1)}
+              disabled={busy}
+              onClick={() => update({ ...draft, fields: fields.filter((_, index) => i !== index) })}
+            >
+              <Trash2 />
+            </button>
+          )}
+        </div>
+      ))}
+      {fields.length < capacity && (
+        <button
+          className="subtle"
+          disabled={busy}
+          onClick={() => update({ ...draft, fields: [...fields, blank] })}
+        >
+          <Plus />
+          Add another field
+        </button>
+      )}
+      {duplicate && !incomplete && <p role="alert">Choose a distinct name for each new field.</p>}
+      <p className="fine">
+        Up to eight custom fields per paper. Saved questions are permanent for that paper. Manual
+        review sends nothing to a model.
+      </p>
+      <div className="study-toolbar">
+        <button className={canExtract ? 'subtle' : 'primary'} disabled={!ready} onClick={manual}>
+          Save for manual review
+        </button>
+        {canExtract && (
+          <button className="primary" disabled={!ready} onClick={preview}>
+            <ScanText />
+            Preview extraction
+          </button>
+        )}
+        {model && !canExtract && (
+          <span>Model extraction requires at most 100 passages per paper.</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function StudyTable({
   guided = false,
   papers,
@@ -255,6 +388,7 @@ export function StudyTable({
   const endpoint = 'projects/' + project + '/evidence'
   const [rows, setRows] = useState<Study[]>([])
   const [inspect, focus] = useState<Position>()
+  const [draft, setDraft] = useState<Draft>()
   const [preview, showPreview] = useState(false)
   const [busy, setBusy] = useState('Opening table…')
   const [error, setError] = useState('')
@@ -279,19 +413,31 @@ export function StudyTable({
       active = false
     }
   }, [endpoint, papers])
-  const fresh = rows.filter((r) => !r.version && r.passages.length && r.passages.length <= 100)
+  const fresh = rows.filter((r) => !r.baseStarted && r.passages.length && r.passages.length <= 100)
+  const eligible = rows.filter((row) => row.passages.length && (row.customFields?.length ?? 0) < 8)
+  const targets = draft?.targets ?? fresh
+  const fields = draft?.fields.map((f) => ({
+    label: normalize(f.label),
+    question: normalize(f.question),
+  }))
   function back() {
+    setDraft(undefined)
     focus(undefined)
     showPreview(false)
     setError('')
   }
-  async function perform(action: 'review' | 'extract' | 'export' | 'brief', payload: object) {
+  async function perform(
+    action: 'fields' | 'review' | 'extract' | 'export' | 'brief',
+    payload: object,
+  ) {
     setBusy(
       action === 'extract'
         ? 'Selecting passages…'
         : action === 'review'
           ? 'Saving review…'
-          : 'Preparing export…',
+          : action === 'fields'
+            ? 'Saving fields…'
+            : 'Preparing export…',
     )
     setError('')
     try {
@@ -336,7 +482,7 @@ export function StudyTable({
       }}
     >
       <div className="study-table">
-        {(inspect || preview) && (
+        {(inspect || preview || draft) && (
           <button className="subtle" disabled={!!busy} onClick={back}>
             <ArrowLeft /> Back to comparison
           </button>
@@ -360,11 +506,24 @@ export function StudyTable({
                 : undefined
             }
           />
+        ) : draft && (!preview || !route) ? (
+          <FieldEditor
+            papers={papers}
+            draft={draft}
+            busy={!!busy}
+            model={!!route}
+            update={setDraft}
+            preview={() => {
+              setError('')
+              showPreview(true)
+            }}
+            manual={() => perform('fields', { papers: versions(targets), fields })}
+          />
         ) : preview && route ? (
           <>
             <h3>Review excerpts before sending</h3>
             <p>
-              Send these numbered excerpts in one call to{' '}
+              Send {fields ? 'these questions and ' : ''}the numbered excerpts in one call to{' '}
               <b>
                 {route.model.provider} / {route.model.model}
               </b>{' '}
@@ -372,7 +531,26 @@ export function StudyTable({
               project. Everyone with project access can see them. Check the selections against each
               publication.
             </p>
-            {fresh.map((row) => (
+            {fields && (
+              <div className="study-questions">
+                {fields.map(({ label, question }, i) => (
+                  <p key={i}>
+                    <strong>{label}</strong> · {question}
+                  </p>
+                ))}
+                <button
+                  className="subtle"
+                  disabled={!!busy}
+                  onClick={() => {
+                    setError('')
+                    showPreview(false)
+                  }}
+                >
+                  Edit fields
+                </button>
+              </div>
+            )}
+            {targets.map((row) => (
               <details key={row.id}>
                 <summary>
                   {papers.find((p) => p.id === row.id)!.source.title} · {row.passages.length}{' '}
@@ -390,7 +568,8 @@ export function StudyTable({
               disabled={!!busy}
               onClick={() =>
                 perform('extract', {
-                  papers: versions(fresh),
+                  papers: versions(targets),
+                  fields,
                   route: route.model.id,
                   model: route.model.model,
                   provider: route.model.provider,
@@ -418,14 +597,23 @@ export function StudyTable({
                   <b>
                     {rows.length} {rows.length === 1 ? 'publication' : 'publications'} ·{' '}
                     {rows.reduce((n, row) => n + Object.keys(row.reviews).length, 0)} of{' '}
-                    {rows.reduce((n, row) => n + reviewFields(row.template).length, 0)} fields
-                    reviewed
+                    {rows.reduce((n, row) => n + studyFields(row).length, 0)} fields reviewed
                   </b>
                   <p>
                     Select a cell to {editable ? 'review' : 'inspect'} the saved excerpt. § marks
                     its passage number.
                   </p>
                 </div>
+                {editable && eligible.length === rows.length && (
+                  <button
+                    className="subtle"
+                    disabled={!!busy}
+                    onClick={() => setDraft({ targets: rows, fields: [blank] })}
+                  >
+                    <Plus />
+                    Add fields
+                  </button>
+                )}
                 <button
                   className="subtle"
                   disabled={!!busy}
@@ -446,10 +634,16 @@ export function StudyTable({
                   </button>
                 )}
               </div>
+              {editable && eligible.length !== rows.length && (
+                <p className="fine">
+                  To add fields, select papers with excerpts and fewer than eight custom fields
+                  each.
+                </p>
+              )}
               {editable && route && !!fresh.length && (
                 <p className="fine">
-                  Model extraction is optional. Only new papers with 1–100 passages qualify. Saving
-                  a manual review first skips extraction for that paper.
+                  Optional extraction covers the built-in fields on papers with 1–100 passages and
+                  no prior built-in selection or review.
                 </p>
               )}
               {usage.map((u, i) => (
@@ -473,37 +667,64 @@ export function StudyTable({
                     </tr>
                   </thead>
                   <tbody>
-                    {columns(rows).map(([field, name]) => (
-                      <tr key={field}>
-                        <th scope="row">{name}</th>
-                        {rows.map((row, index) => {
-                          if (!reviewFields(row.template).some(([key]) => key === field))
+                    {columns(rows).map(([field, name]) => {
+                      const definition = rows.map((row) => customField(row, field)).find(Boolean)
+                      return (
+                        <tr key={field}>
+                          <th scope="row">
+                            {name}
+                            {definition && (
+                              <small className="study-question">{definition.question}</small>
+                            )}
+                          </th>
+                          {rows.map((row, index) => {
+                            if (!studyFields(row).some(([key]) => key === field))
+                              return (
+                                <td key={row.id}>
+                                  {definition &&
+                                  editable &&
+                                  eligible.includes(row) &&
+                                  !row.customFields?.some(
+                                    (f) => f.label.toLowerCase() === name.toLowerCase(),
+                                  ) ? (
+                                    <button
+                                      disabled={!!busy}
+                                      onClick={() =>
+                                        setDraft({
+                                          targets: [row],
+                                          fields: [{ label: name, question: definition.question }],
+                                        })
+                                      }
+                                    >
+                                      <Plus /> Add to this paper
+                                    </button>
+                                  ) : (
+                                    <small className="outside-template">Outside template</small>
+                                  )}
+                                </td>
+                              )
+                            const { text, label, passage } = cell(row, field)
+                            const review = row.reviews[field]
                             return (
                               <td key={row.id}>
-                                <small className="outside-template">Outside template</small>
+                                <button
+                                  disabled={!row.passages.length || !!busy}
+                                  data-status={review?.status ?? row.pairs?.[field]?.state}
+                                  onClick={() => focus({ index, field })}
+                                >
+                                  <small>
+                                    {label}
+                                    {passage ? ' · §' + passage : ''}
+                                  </small>
+                                  {text && <span>{text}</span>}
+                                  {review?.note && <em>{review.note}</em>}
+                                </button>
                               </td>
                             )
-                          const { text, label, passage } = cell(row, field)
-                          const review = row.reviews[field]
-                          return (
-                            <td key={row.id}>
-                              <button
-                                disabled={!row.passages.length || !!busy}
-                                data-status={review?.status ?? row.pairs?.[field]?.state}
-                                onClick={() => focus({ index, field })}
-                              >
-                                <small>
-                                  {label}
-                                  {passage ? ' · §' + passage : ''}
-                                </small>
-                                {text && <span>{text}</span>}
-                                {review?.note && <em>{review.note}</em>}
-                              </button>
-                            </td>
-                          )
-                        })}
-                      </tr>
-                    ))}
+                          })}
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>

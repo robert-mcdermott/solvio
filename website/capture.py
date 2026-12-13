@@ -121,6 +121,11 @@ SCENES = {
         "An evidence table comparing fatigue measures, denominators and outcomes across two fictional oncology studies.",
         "Trace each review to a passage. These two fictional cohorts report different outcomes, fatigue change and survey completion.",
     ),
+    "fields": (
+        "research",
+        "Custom questions about the follow-up denominator and assessment timing across two fictional oncology cohorts.",
+        "Specify the denominator and time point you want to compare. Review the excerpts before sending them to a model or select passages manually.",
+    ),
     "library": (
         "research",
         "A project library with two teaching records selected for a question.",
@@ -346,12 +351,32 @@ def scene(page, name):
             page.get_by_label("Figure preview").wait_for()
         else:
             start(".timeline")
-    elif name in {"library", "studies"}:
+    elif name in {"library", "studies", "fields"}:
         button("Oncology outcomes").click()
         page.locator(".project-tabs button").filter(has_text="Library").click()
         choices = page.get_by_role("checkbox", name="Select")
         choices.nth(0).check()
         choices.nth(1).check()
+        if name == "fields":
+            button("Evidence table").click()
+            button("Add fields").click()
+            page.get_by_label("Field name", exact=True).fill("Follow-up denominator")
+            page.get_by_label("What to look for", exact=True).fill(
+                "How many participants contributed paired scores or were eligible for the follow-up survey?"
+            )
+            button("Add another field").click()
+            page.get_by_label("Field name", exact=True).last.fill("Assessment timing")
+            page.get_by_label("What to look for", exact=True).last.fill(
+                "When did the investigators measure fatigue or record survey completion?"
+            )
+            button("Preview extraction").click()
+            page.get_by_text("Review excerpts before sending", exact=True).wait_for()
+            page.locator(".study-table summary").first.click()
+            page.locator(".study-table").get_by_text(
+                "96 provided paired scores", exact=False
+            ).wait_for()
+            button("Edit fields").click()
+            button("Save for manual review").wait_for()
         if name == "studies":
             button("Evidence table").click()
             table = page.locator(".study-scroll")
@@ -597,7 +622,7 @@ def capture(names):
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 # Save new project records, submit screening and change defaults after other scenes.
-                order = {"reviewed": 1, "screening": 2, "branding": 3}
+                order = {"fields": 1, "reviewed": 2, "screening": 3, "branding": 4}
                 for name in sorted(names, key=lambda item: order.get(item, 0)):
                     images = {}
                     for size, (w, h) in SIZES.items():
@@ -669,6 +694,23 @@ def capture(names):
                                     "el => el.style.getPropertyValue('--accent')"
                                 )
                                 == "#cea6ff"
+                            )
+                        if name == "fields":
+                            page.get_by_role("button", name="Save for manual review").click()
+                            row = page.locator(".study-scroll tbody tr").filter(
+                                has_text="Follow-up denominator"
+                            )
+                            row.get_by_role("button").first.click()
+                            page.get_by_role("radio").nth(2).check()
+                            page.get_by_role("button", name="Save review").click()
+                            row.get_by_text("Verified · §3").wait_for()
+                            with page.expect_download() as download:
+                                page.get_by_role("button", name="CSV", exact=True).click()
+                            csv = download.value.path().read_text()
+                            assert "contributed paired scores" in csv and "Assessment timing" in csv
+                            assert (
+                                '"Follow-up denominator","Verified","3","Of 120 enrolled, 96 provided paired scores."'
+                                in csv
                             )
                         if name == "funding":
                             page.locator(".award-scroll tbody button").first.click()

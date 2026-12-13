@@ -398,6 +398,15 @@ def test_outcome_template_survives_screening_extraction_and_comparison(
     assert reviewed["template"] == "outcomes" and reviewed["original"]["enrolled"] == 1
     assert reviewed["reviews"]["analyzed"]["note"] == "No paired count"
     assert "Private note" not in json.dumps(reviewed)
+    extra = post(
+        client,
+        path,
+        action="fields",
+        papers=[{"id": paper["id"], "version": 2}],
+        fields=[{"label": "Cohort", "question": "Which cohort contributed to follow-up?"}],
+    ).json()["rows"][0]
+    assert extra["template"] == "outcomes" and extra["reviews"] == reviewed["reviews"]
+    assert post(client, path, **save).json()["papers"][0]["evidence_version"] == 3
     turn.plan.pop("studyTemplate")
     with pytest.raises(study_review.AccessChanged):
         study_review.checked_records(turn)

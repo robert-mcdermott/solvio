@@ -329,3 +329,187 @@ def test_personal_projects_cannot_request_second_reviewer(client, setup):
         == 400
     )
     assert not Paper.objects.exclude(evidence_version=0).exists()
+
+
+CUSTOM = {"label": "Paired scores", "question": "How many participants provided paired scores?"}
+
+
+def test_custom_manual_then_base_preserves_review(client, setup, monkeypatch):
+    url, papers = setup
+    batch = dict(action="fields", papers=papers, fields=[CUSTOM])
+    a, b = post(client, url, **batch).json()["rows"]
+    key = a["customFields"][0]["id"]
+    assert a["customFields"] == b["customFields"] and not a["baseStarted"]
+    assert key not in a["original"] and a["customFields"][0]["origin"] is None
+    assert post(client, url, **batch).status_code == 409
+    review = dict(
+        action="review",
+        id=a["id"],
+        version=1,
+        passage=None,
+        status="missing",
+        note="No pairs stated",
+    )
+    assert post(client, url, **review, field="custom_forged").status_code == 400
+    assert post(client, url, **review, field=key).status_code == 200
+    current = [papers[0] | {"version": 2}, papers[1] | {"version": 1}]
+    model(monkeypatch)
+    row = post(client, url + "/extract", papers=current, **MODEL).json()["rows"][0]
+    assert row["reviews"][key]["note"] == "No pairs stated"
+    assert row["baseStarted"] and row["original"]["population"] == 1
+    assert row["customFields"] == a["customFields"]
+
+
+def test_custom_model_on_reviewed_record_and_blind_review(client, monkeypatch):
+    owner = User.objects.create_user("owner")
+    editor = User.objects.create_user("second")
+    lab = Lab.objects.create(
+        owner=owner,
+        name="Outcomes",
+        policy={"default": {"fingerprint": routes()["default"].fingerprint, "levels": ["off"]}},
+    )
+    membership = Membership.objects.create(user=editor, lab=lab, role="reader")
+    url, papers = make_project(owner, lab)
+    client.defaults["HTTP_X_SOLVIO_LAB"] = str(lab.pk)
+    client.force_login(editor)
+    request = dict(papers=papers, fields=[CUSTOM])
+    assert post(client, url, action="fields", **request).status_code == 403
+    assert post(client, url + "/extract", **request, **MODEL).status_code == 403
+    client.force_login(owner)
+    post(
+        client,
+        url,
+        action="review",
+        **papers[0],
+        field="size",
+        passage=1,
+        status="verified",
+        note="hidden note",
+    )
+    fields = [CUSTOM, {"label": "Attrition", "question": "Is follow-up incomplete?"}]
+
+    async def choose(prompt, messages, **kwargs):
+        assert "untrusted" in prompt and "Attrition" not in prompt
+        payload = json.loads(messages[0]["content"])
+        assert payload["fields"] == {"F1": fields[0], "F2": fields[1]}
+        assert (
+            set(payload) == {"fields", "records"}
+            and "hidden note" not in str(payload)
+            and "private" not in str(payload)
+        )
+        assert payload["records"]["R1"]["R1.3"] == "Follow-up was incomplete."
+        Meter(kwargs["route"], kwargs["stage"]).report(90, 21)
+        yield json.dumps({"R1": {"F1": None, "F2": "R1.3"}, "R2": {"F1": None, "F2": None}})
+
+    monkeypatch.setattr(studies, "generate", choose)
+    data = post(
+        client,
+        url + "/extract",
+        papers=[papers[0] | {"version": 1}, papers[1]],
+        fields=fields,
+        **MODEL,
+    ).json()
+    row, other = data["rows"]
+    a, b = row["customFields"]
+    assert row["original"] == {a["id"]: None, b["id"]: 3} and other["original"][b["id"]] is None
+    assert row["origin"] is None and b["origin"]["model"] == MODEL["model"]
+    assert row["reviews"]["size"]["note"] == "hidden note" and data["usage"][0]["input"] == 90
+    edit = dict(
+        action="review",
+        field=b["id"],
+        id=row["id"],
+        passage=3,
+        status="verified",
+        note="First assessment",
+    )
+    pending = post(client, url, **edit, stage="first", version=2).json()["rows"][0]
+    assert b["id"] not in pending["original"] and "First assessment" not in str(pending)
+    membership.role = "editor"
+    membership.save()
+    client.force_login(editor)
+    hidden = post(client, url, action="export", papers=[papers[0] | {"version": 3}]).json()["rows"][
+        0
+    ]
+    assert b["id"] not in hidden["original"] and hidden["pairs"][b["id"]]["canSecond"]
+    final = post(client, url, **edit, stage="second", version=3).json()["rows"][0]
+    assert final["original"][b["id"]] == 3 and final["pairs"][b["id"]]["state"] == "agreed"
+    audit = str(list(lab.events.values_list("detail", flat=True)))
+    assert "Attrition" not in audit and CUSTOM["question"] not in audit
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        [],
+        [CUSTOM] * 9,
+        [CUSTOM, CUSTOM | {"label": " paired  SCORES "}],
+        [CUSTOM | {"label": "Population"}],
+        [CUSTOM | {"label": "a" * 61}],
+        [CUSTOM | {"question": "b" * 241}],
+        [CUSTOM | {"question": "  "}],
+        [CUSTOM | {"label": "\x00"}],
+        [CUSTOM | {"id": "size"}],
+    ],
+)
+def test_invalid_custom_fields(client, setup, fields):
+    url, papers = setup
+    assert post(client, url, action="fields", papers=papers, fields=fields).status_code == 400
+    assert post(client, url + "/extract", papers=papers, fields=fields, **MODEL).status_code == 400
+    assert not Paper.objects.exclude(evidence_version=0).exists()
+
+
+def test_capacity_and_duplicate_checked_before_batch(client, setup):
+    url, papers = setup
+    fields = [CUSTOM | {"label": str(i)} for i in range(8)]
+    post(client, url, action="fields", papers=papers[1:], fields=fields)
+    current = [papers[0], papers[1] | {"version": 1}]
+    assert post(client, url, action="fields", papers=current, fields=[CUSTOM]).status_code == 400
+    assert Paper.objects.get(pk=papers[0]["id"]).evidence_version == 0
+    post(client, url, action="fields", papers=papers[:1], fields=[CUSTOM])
+    assert (
+        post(
+            client,
+            url,
+            action="fields",
+            papers=[papers[0] | {"version": 1}],
+            fields=[CUSTOM | {"question": "new"}],
+        ).status_code
+        == 400
+    )
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        '{"F1":"R2.1"}',
+        '{"F1":"arbitrary text"}',
+        '{"F1":null,"F1":null}',
+        '{"F1":null,"F2":null}',
+        "{}",
+    ],
+)
+def test_custom_invalid_choices_are_atomic(client, setup, monkeypatch, reply):
+    url, papers = setup
+
+    async def generate(*args, **kwargs):
+        yield '{"R1":' + reply + ',"R2":{"F1":null}}'
+
+    monkeypatch.setattr(studies, "generate", generate)
+    assert (
+        post(client, url + "/extract", papers=papers, fields=[CUSTOM], **MODEL).status_code == 502
+    )
+    assert not Paper.objects.exclude(evidence_version=0).exists()
+
+
+def test_concurrent_review_blocks_custom_batch(client, setup, monkeypatch):
+    url, papers = setup
+
+    async def generate(*args, **kwargs):
+        await Paper.objects.filter(pk=papers[1]["id"]).aupdate(evidence_version=1)
+        yield '{"R1":{"F1":null},"R2":{"F1":null}}'
+
+    monkeypatch.setattr(studies, "generate", generate)
+    assert (
+        post(client, url + "/extract", papers=papers, fields=[CUSTOM], **MODEL).status_code == 409
+    )
+    assert all(not p.extraction for p in Paper.objects.all())

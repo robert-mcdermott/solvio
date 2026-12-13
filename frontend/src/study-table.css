@@ -220,3 +220,68 @@ dialog:has(.study-table) {
 .study-scroll button[data-status='pending'] small {
   color: var(--warning);
 }
+
+.study-editor {
+  margin: 20px auto;
+  max-width: 890px;
+}
+.study-editor h3 {
+  margin: 0;
+}
+.study-editor p {
+  line-height: 1.55;
+}
+.study-definition,
+.study-questions {
+  background: var(--soft);
+  padding: 16px;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.study-definition {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  gap: 14px;
+  align-items: center;
+}
+.study-definition label {
+  font-weight: 600;
+  align-self: start;
+}
+.study-definition :is(input, textarea) {
+  display: block;
+  font: inherit;
+  font-weight: 400;
+  width: 100%;
+  margin-top: 7px;
+}
+.study-definition textarea {
+  border: 1px solid var(--outline);
+  background: var(--panel);
+  border-radius: 10px;
+  resize: vertical;
+  line-height: 1.45;
+  padding: 10px 13px;
+}
+.study-definition textarea:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.study-question {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.study-scroll:has(.study-question) th:first-child {
+  width: 180px;
+}
+@media (max-width: 650px) {
+  .study-definition {
+    grid-template-columns: 1fr;
+  }
+  .study-scroll:has(.study-question) th:first-child {
+    width: 120px;
+  }
+}

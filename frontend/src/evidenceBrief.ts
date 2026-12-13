@@ -1,6 +1,5 @@
 import type { Paper } from './api'
-import { cell, decisions, type Study } from './studyEvidence.ts'
-import { reviewFields } from './reviewTable.ts'
+import { cell, decisions, studyFields, customField, type Study } from './studyEvidence.ts'
 import { alertText } from './publications.ts'
 
 function text(value: string) {
@@ -14,15 +13,25 @@ function text(value: string) {
 // A portable, script-free snapshot. Render every source and reviewer string as text.
 export function evidenceBrief(papers: Paper[], rows: Study[]) {
   const reviewed = rows.reduce((n, row) => n + Object.keys(row.reviews).length, 0)
-  const total = rows.reduce((n, row) => n + reviewFields(row.template).length, 0)
+  const total = rows.reduce((n, row) => n + studyFields(row).length, 0)
   const sections = rows
     .map((row, i) => {
       const source = papers.find((p) => p.id === row.id)!.source
       const origin = row.origin
       const alert = alertText(source)
-      const details = reviewFields(row.template)
+      const details = studyFields(row)
         .map(([key, label]) => {
           const entry = cell(row, key)
+          const field = customField(row, key)
+          const definition = field
+            ? '<div class="meta">' +
+              text(field.question) +
+              '</div><div class="meta">' +
+              (field.origin
+                ? text([field.origin.provider, field.origin.model, field.origin.at].join(' · '))
+                : 'Manual review') +
+              '</div>'
+            : ''
           const review = row.reviews[key]
           const original =
             review && entry.passage !== row.original[key] && entry.originalText
@@ -61,6 +70,7 @@ export function evidenceBrief(papers: Paper[], rows: Study[]) {
           return (
             '<tr><th>' +
             text(label) +
+            definition +
             '</th><td><strong class="' +
             (review?.status === 'conflict' || pair?.state === 'disputed' ? 'flag' : '') +
             '">' +

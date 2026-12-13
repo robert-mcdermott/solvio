@@ -455,6 +455,18 @@ def main():
         note="The excerpt has no population details",
     )["rows"][0]
     assert resolved["pairs"]["population"]["state"] == "resolved"
+    extended = request(
+        editor,
+        path + "/evidence",
+        action="fields",
+        papers=[{"id": paper["id"], "version": 4}],
+        fields=[{"label": "Attrition", "question": "How many participants withdrew?"}],
+    )["rows"][0]
+    reopened = request(
+        reader, path + "/evidence", action="export", papers=[{"id": paper["id"], "version": 5}]
+    )["rows"][0]
+    assert reopened["customFields"] == extended["customFields"]
+    assert reopened["pairs"] == resolved["pairs"]
     request(reader, "bookmarks", key=paper["source"]["key"], turn=run["id"])
     assert len(workspace(reader)["bookmarks"]) == 1
     assert not workspace(editor)["bookmarks"]

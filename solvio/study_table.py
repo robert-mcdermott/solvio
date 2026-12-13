@@ -1,5 +1,7 @@
 """Extractive project evidence. The model can select passages, never write cell text."""
 
+import hashlib
+import unicodedata
 from typing import Literal
 from uuid import UUID
 
@@ -9,7 +11,7 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from . import study_review
 from .access import body, error, is_guest, limited, projects, scope, workspace_transaction, writable
@@ -41,7 +43,51 @@ class Batch(Contract):
     papers: list[Selection] = Field(min_length=1, max_length=5)
 
 
+MAX_CUSTOM = 8
+RESERVED = {
+    "study design",
+    "population",
+    "sample size",
+    "methods",
+    "outcomes",
+    "limitations",
+    "instrument",
+    "assessment window",
+    "enrolled",
+    "analyzed",
+    "missing data",
+    "planned endpoint",
+    "observed result",
+}
+
+
+class Definition(Contract):
+    label: str = Field(min_length=1, max_length=60)
+    question: str = Field(min_length=1, max_length=240)
+
+    @field_validator("label", "question")
+    @classmethod
+    def clean(cls, value):
+        if any(unicodedata.category(c) in {"Cc", "Cf", "Cs"} for c in value):
+            raise ValueError
+        value = " ".join(unicodedata.normalize("NFC", value).split())
+        if not value:
+            raise ValueError
+        return value
+
+    @property
+    def key(self):
+        # Align identical definitions across papers, never just matching labels.
+        data = (self.label + "\n" + self.question).encode()
+        return "custom_" + hashlib.sha256(data).hexdigest()[:24]
+
+
+class AddFields(Batch):
+    fields: list[Definition] = Field(min_length=1, max_length=MAX_CUSTOM)
+
+
 class Extraction(Batch):
+    fields: list[Definition] | None = Field(default=None, min_length=1, max_length=MAX_CUSTOM)
     route: str
     provider: str
     model: str
@@ -68,8 +114,25 @@ def snapshot(paper):
     }
 
 
+def has_base(paper):
+    row = paper.extraction
+    return bool(
+        paper.evidence_version
+        and (
+            not row.get("customFields")
+            or row.get("origin")
+            or any(
+                not key.startswith("custom_")
+                for group in ("original", "reviews", "pairs")
+                for key in row.get(group, {})
+            )
+        )
+    )
+
+
 def visible_snapshot(paper, reviewer_id):
     row = snapshot(paper)
+    row["baseStarted"] = has_base(paper)
     if reviewer_id is not None:
         row["collaborative"] = True
     if pairs := row.get("pairs"):
@@ -130,6 +193,49 @@ def save(paper, extraction):
     paper.save(update_fields=["extraction", "evidence_version"])
 
 
+def check_fields(papers, fields):
+    labels = {f.label.casefold() for f in fields}
+    if len(labels) != len(fields) or labels & RESERVED:
+        return error("Use distinct names that differ from the built-in fields.")
+    for paper in papers:
+        previous = paper.extraction.get("customFields", [])
+        if len(previous) + len(fields) > MAX_CUSTOM:
+            return error("Each paper can have up to eight custom fields.")
+        if any(f["label"].casefold() in labels for f in previous):
+            return error("A paper already has that field name. Choose a different name.")
+        if not snapshot(paper)["passages"]:
+            return error("Choose publications with saved excerpts.")
+
+
+def add_fields(paper, fields, choices=None, origin=None):
+    row = paper.extraction or {
+        "passages": snapshot(paper)["passages"],
+        "original": {},
+        "reviews": {},
+    }
+    for i, field in enumerate(fields, 1):
+        row.setdefault("customFields", []).append(
+            {"id": field.key, **field.model_dump(), "origin": origin}
+        )
+        if choices is not None:
+            row["original"][field.key] = choices[f"F{i}"]
+    save(paper, row)
+
+
+def save_base(paper, base):
+    # Only called before the first built-in selection or review. Retain custom work.
+    existing = paper.extraction
+    save(
+        paper,
+        {
+            **existing,
+            **base,
+            "original": {**existing.get("original", {}), **base["original"]},
+            "reviews": existing.get("reviews", {}),
+        },
+    )
+
+
 def import_review(request, pk, data):
     """Copy only public records and checked selections from the author's saved review."""
     if set(data) != {"run"} or not isinstance(data["run"], str) or is_guest(request.user):
@@ -168,9 +274,14 @@ def import_review(request, pk, data):
     for key, paper in existing.items():
         source, row = candidates[key]
         if paper.source != source or (
-            paper.evidence_version
+            has_base(paper)
             and (
-                paper.extraction.get("original") != row["fields"]
+                {
+                    k: v
+                    for k, v in paper.extraction.get("original", {}).items()
+                    if not k.startswith("custom_")
+                }
+                != row["fields"]
                 or paper.extraction.get("template", "general") != template
             )
         ):
@@ -183,8 +294,8 @@ def import_review(request, pk, data):
         paper = existing.get(key)
         if not paper:
             paper = Paper.objects.create(project=project, source=source, fingerprint=key)
-        if not paper.evidence_version:
-            save(
+        if not has_base(paper):
+            save_base(
                 paper,
                 {
                     "template": template,
@@ -280,7 +391,25 @@ def table(request, pk):
     try:
         if action == "import":
             return import_review(request, pk, data)
-        if action == "review":
+        if action == "fields":
+            lab = writable(request)
+            batch = AddFields.model_validate(data)
+            papers = selected(request, pk, [item.id for item in batch.papers], lock=True)
+            if stale(papers, batch.papers):
+                return conflict()
+            if failure := check_fields(papers, batch.fields):
+                return failure
+            for paper in papers:
+                add_fields(paper, batch.fields)
+            record(
+                lab,
+                request.user,
+                "Evidence fields added",
+                project=str(pk),
+                records=len(papers),
+                fields=len(batch.fields),
+            )
+        elif action == "review":
             lab = writable(request)
             edit = Review.model_validate(data)
             papers = selected(request, pk, [edit.id], lock=True)
@@ -290,7 +419,10 @@ def table(request, pk):
             row = snapshot(paper)
             if (
                 not row["passages"]
-                or edit.field not in fields_for(row.get("template", "general"))
+                or (
+                    edit.field not in fields_for(row.get("template", "general"))
+                    and not any(f["id"] == edit.field for f in row.get("customFields", []))
+                )
                 or (edit.passage is None) != (edit.status == "missing")
                 or (edit.passage and edit.passage > len(row["passages"]))
                 or (edit.status == "conflict" and not edit.note.strip())
@@ -351,8 +483,10 @@ def numbered(papers):
 def authorize(request, pk, data, route, holds):
     lab = writable(request)
     papers = selected(request, pk, [p.id for p in data.papers], lock=True)
-    if stale(papers, data.papers) or any(p.evidence_version for p in papers):
+    if stale(papers, data.papers) or (not data.fields and any(has_base(p) for p in papers)):
         return conflict()
+    if data.fields and (failure := check_fields(papers, data.fields)):
+        return failure
     records = numbered(papers)
     if any(not parts or len(parts) > 100 for parts in records.values()):
         return error("Each paper needs 1–100 passages. Review other records manually.")
@@ -402,7 +536,10 @@ def finish(request, pk, data, route, records, choices, calls):
         "version": 1,
     }
     for p, original in zip(papers, choices, strict=True):
-        save(
+        if data.fields:
+            add_fields(p, data.fields, original, origin)
+            continue
+        save_base(
             p,
             {
                 "passages": snapshot(p)["passages"],
@@ -442,7 +579,8 @@ async def extract(request, pk):
     calls = []
     try:
         with collect_calls(calls):
-            choices = await select_passages(records, route, data.reasoning, generate)
+            custom = {f"F{i}": field.model_dump() for i, field in enumerate(data.fields or [], 1)}
+            choices = await select_passages(records, route, data.reasoning, generate, custom=custom)
     except (ProviderError, TimeoutError, ValueError, RecursionError):
         return error(
             "No valid passage selection returned. Nothing saved. Review manually or try fewer papers.",

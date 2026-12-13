@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { evidenceBrief } from '../src/evidenceBrief.ts'
-import { cell, evidenceCsv } from '../src/studyEvidence.ts'
+import { cell, columns, evidenceCsv } from '../src/studyEvidence.ts'
 
 const row = {
   id: 'a',
@@ -93,4 +93,42 @@ test('pending and disputed decisions stay distinct from final evidence in both e
   assert.match(csv, /"resolved","Editor A","verified","1","Enrolled 31\.","Enrollment"/)
   assert.match(csv, /"Editor B","verified","2","Analyzed 24\."/)
   assert.match(evidenceBrief([paper], [study]), /Denominator defined at enrollment/)
+})
+
+test('custom questions align by definition and retain their own source in both exports', () => {
+  const field = {
+    id: 'custom_a',
+    label: '=Return',
+    question: '@week <8> count?',
+    origin: { provider: 'provider', model: 'separate', at: 'Monday' },
+  }
+  const study = {
+    ...row,
+    customFields: [field, { id: 'custom_b', label: 'Baseline', question: 'Who?', origin: null }],
+    original: { custom_a: null },
+  }
+  assert.equal(cell(study, 'custom_a').label, 'No passage selected')
+  assert.equal(cell(study, 'custom_b').label, 'Unreviewed')
+  const second = {
+    ...study,
+    customFields: [field, { ...field, id: 'custom_c', question: 'Other question' }],
+  }
+  assert.deepEqual(
+    columns([study, second])
+      .slice(0, 3)
+      .map(([id]) => id),
+    ['custom_a', 'custom_b', 'custom_c'],
+  )
+  study.passages = ['0 participants withdrew.']
+  study.original.custom_a = 1
+  const csv = evidenceCsv([paper], [study]).split('\r\n')
+  assert.match(csv[1], /"'=Return","Proposed","1","0 participants withdrew\."/)
+  assert.match(csv[1], /"provider","separate"/)
+  assert.match(csv[1], /"custom_a","'@week <8> count\?"/)
+  assert.doesNotMatch(csv[2], /demo|separate/)
+  const brief = evidenceBrief([paper], [study])
+  assert.match(brief, /0 of 8 fields reviewed/)
+  assert.match(brief, /@week &lt;8&gt; count\?/)
+  assert.match(brief, /provider · separate/)
+  assert.match(brief, /Manual review/)
 })
