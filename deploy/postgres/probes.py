@@ -24,6 +24,7 @@ from solvio.models import (
     ArtifactRevision,
     Bookmark,
     Conversation,
+    EvidenceTemplate,
     Lab,
     LabBudget,
     LabEvent,
@@ -97,6 +98,7 @@ def dataset_approval(browser):
 
 
 def empty():
+    assert not EvidenceTemplate.objects.exists()
     assert not ArtifactRevision.objects.exists()
     assert not Project.objects.exists()
     assert not Paper.objects.exists()
@@ -322,6 +324,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/study_review.sql").read_text())
         cursor.execute(Path("deploy/postgres/screening.sql").read_text())
         cursor.execute(Path("deploy/postgres/branding.sql").read_text())
+        cursor.execute(Path("deploy/postgres/templates.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -455,9 +458,19 @@ def main():
         note="The excerpt has no population details",
     )["rows"][0]
     assert resolved["pairs"]["population"]["state"] == "resolved"
+    catalog = path + "/evidence/templates"
+    saved = request(
+        editor,
+        catalog,
+        name="Retention",
+        audience="lab",
+        fields=[{"label": "Attrition", "question": "How many participants withdrew?"}],
+    )
+    assert request(reader, catalog, method="get")["templates"] == [saved]
     extended = request(
         editor,
         path + "/evidence",
+        templateId=saved["id"],
         action="fields",
         papers=[{"id": paper["id"], "version": 4}],
         fields=[{"label": "Attrition", "question": "How many participants withdrew?"}],
@@ -466,6 +479,7 @@ def main():
         reader, path + "/evidence", action="export", papers=[{"id": paper["id"], "version": 5}]
     )["rows"][0]
     assert reopened["customFields"] == extended["customFields"]
+    assert reopened["customFields"][0]["template"]["id"] == saved["id"]
     assert reopened["pairs"] == resolved["pairs"]
     request(reader, "bookmarks", key=paper["source"]["key"], turn=run["id"])
     assert len(workspace(reader)["bookmarks"]) == 1
@@ -491,6 +505,8 @@ def main():
         )
         assert ArtifactRevision.objects.all().delete()[0] == 0
         denied(lambda: ArtifactRevision.objects.update(title="changed"))
+        assert EvidenceTemplate.objects.all().delete()[0] == 0
+        denied(lambda: EvidenceTemplate.objects.update(name="changed"))
     empty()
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_backend_pid()")
@@ -513,6 +529,10 @@ def main():
         bind_workspace(people["reader"], lab)
         assert str(Project.objects.get().pk) == project
         assert ArtifactRevision.objects.get().pk == artifact.pk
+        assert str(EvidenceTemplate.objects.get().pk) == saved["id"]
+        denied(
+            lambda: EvidenceTemplate.objects.create(project_id=project, name="Denied", fields=[])
+        )
         assert ArtifactRevision.objects.all().delete()[0] == 0
         assert Paper.objects.count() == Bookmark.objects.count() == 1
         assert Project.objects.update(notes="denied") == 0
@@ -559,7 +579,7 @@ def main():
         empty()
     connect("solvio_worker")
     rejected_login("web")
-    for model in (Project, Paper, ArtifactRevision, Bookmark, OIDCIdentity):
+    for model in (Project, Paper, ArtifactRevision, EvidenceTemplate, Bookmark, OIDCIdentity):
         denied(lambda model=model: model.objects.exists())
     denied(lambda: list(User.objects.values("password")))
     denied(lambda: Membership.objects.all().update(role="editor"))

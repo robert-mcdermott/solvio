@@ -47,6 +47,19 @@ In **Library → Evidence table**, choose **Add fields** to ask the same questio
 - Each paper can have eight custom fields. Check the wording before saving. Questions are fixed once saved, and you can revise your passage selections through review. Matching names and questions appear in the same row. To extend a question to a new paper, open both records and choose **Add to this paper** in the empty cell.
 - Existing selections and independent reviews stay in place. The CSV and printable brief include the question, quote, review status and any model attribution for that field.
 
+### Reuse evidence templates
+
+For a monthly review of fatigue outcomes, save questions about score change and the measurement scale once. Apply the same wording to each new batch of publications.
+
+1. In **Evidence table → Add fields**, enter the questions and choose **Save as template**. To start with custom questions already on a paper, open **Templates** and select the paper under **Save questions from this comparison**.
+2. Give the template a distinct name, check the audience and review the wording. Keep confidential information out of the name and questions. Only those definitions are shared. Saving a template leaves the papers unchanged and makes no model call.
+3. Open another comparison and choose **Templates**. If other projects have eligible templates, use **Templates from** to select one. Choose **Use questions**, check the papers, then choose **Save for manual review** or **Preview extraction**. The model receives the new questions and numbered excerpts after approval. It receives no template name, ID or previous reviews.
+4. Editing a question creates an independent draft. Save it under another name to reuse the change. Applying an unchanged template records its name and unique ID alongside each field in the CSV and printable brief.
+
+Personal templates stay in your personal workspace. Lab editors and owners can share templates, and readers can inspect them. A template follows its project's current visibility. A restricted project's templates can only be used there. Templates in lab-wide projects are available across the lab. Existing copies on papers keep their own project permissions.
+
+Each project holds up to 30 templates. A personal project owner or lab owner can remove a template from its original project. Removing it preserves questions, provenance and reviews already saved on papers.
+
 ### Resolve reviewer disagreements
 
 A lab can ask two researchers to select evidence independently for a field. For instance, one reviewer may select the 120 participants enrolled and another may select the 96 with scores at both visits. The right denominator depends on the question.

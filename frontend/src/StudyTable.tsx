@@ -1,6 +1,7 @@
+import { EvidenceTemplates, type SavedTemplate } from './EvidenceTemplates'
 import { skills } from './skillCatalog'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Download, ScanText, FileText, Plus, Trash2 } from 'lucide-react'
+import { BookMarked, ArrowLeft, Download, ScanText, FileText, Plus, Trash2 } from 'lucide-react'
 import { api, download, type Paper } from './api'
 import { Modal } from './Dialogs'
 import type { SearchRoute } from './LibrarySearch'
@@ -120,6 +121,11 @@ function Inspect({
       <div className="study-review">
         <h3>{studyFields(row).find(([key]) => key === field)?.[1]}</h3>
         {definition && <p>{definition.question}</p>}
+        {definition?.template && (
+          <p>
+            Template · <strong>{definition.template.name}</strong>
+          </p>
+        )}
         {pair && (
           <div className="study-decisions">
             <b>{current.label}</b>
@@ -251,7 +257,7 @@ function Inspect({
   )
 }
 
-type Draft = { targets: Study[]; fields: Definition[] }
+type Draft = { targets: Study[]; fields: Definition[]; template?: SavedTemplate }
 const blank = { label: '', question: '' }
 const normalize = (value: string) => value.normalize().trim().replace(/\s+/g, ' ')
 
@@ -263,6 +269,7 @@ function FieldEditor({
   model,
   preview,
   manual,
+  saveTemplate,
 }: {
   papers: Paper[]
   draft: Draft
@@ -271,6 +278,7 @@ function FieldEditor({
   model: boolean
   preview: () => void
   manual: () => void
+  saveTemplate: () => void
 }) {
   const { targets, fields } = draft
   const capacity = Math.min(...targets.map((row) => 8 - (row.customFields?.length ?? 0)))
@@ -281,7 +289,7 @@ function FieldEditor({
     targets.some((row) =>
       studyFields(row).some(([, label]) => labels.includes(label.toLowerCase())),
     )
-  const ready = !busy && !incomplete && !duplicate
+  const ready = !busy && !incomplete && !duplicate && fields.length <= capacity
   const canExtract = model && targets.every((row) => row.passages.length <= 100)
   function edit(index: number, value: Partial<Definition>) {
     update({
@@ -291,7 +299,13 @@ function FieldEditor({
   }
   return (
     <div className="study-editor">
-      <h3>Custom evidence fields</h3>
+      <h3>{draft.template ? draft.template.name : 'Custom evidence fields'}</h3>
+      {draft.template && (
+        <p className="fine">
+          Saved template · Changing a field creates a separate draft. The original template stays
+          unchanged.
+        </p>
+      )}
       <p>
         Define questions for{' '}
         {targets.length === 1 ? 'this publication' : 'these ' + targets.length + ' publications'}.
@@ -347,6 +361,12 @@ function FieldEditor({
           Add another field
         </button>
       )}
+      {fields.length > capacity && (
+        <p role="alert">
+          Only {capacity} more fields fit on all selected papers. Remove questions or select fewer
+          papers.
+        </p>
+      )}
       {duplicate && !incomplete && <p role="alert">Choose a distinct name for each new field.</p>}
       <p className="fine">
         Up to eight custom fields per paper. Saved questions are permanent for that paper. Manual
@@ -360,6 +380,15 @@ function FieldEditor({
           <button className="primary" disabled={!ready} onClick={preview}>
             <ScanText />
             Preview extraction
+          </button>
+        )}
+        {!draft.template && (
+          <button
+            className="subtle"
+            disabled={busy || incomplete || new Set(labels).size !== labels.length}
+            onClick={saveTemplate}
+          >
+            <BookMarked /> Save as template
           </button>
         )}
         {model && !canExtract && (
@@ -389,6 +418,7 @@ export function StudyTable({
   const [rows, setRows] = useState<Study[]>([])
   const [inspect, focus] = useState<Position>()
   const [draft, setDraft] = useState<Draft>()
+  const [templates, showTemplates] = useState(false)
   const [preview, showPreview] = useState(false)
   const [busy, setBusy] = useState('Opening table…')
   const [error, setError] = useState('')
@@ -421,6 +451,7 @@ export function StudyTable({
     question: normalize(f.question),
   }))
   function back() {
+    showTemplates(false)
     setDraft(undefined)
     focus(undefined)
     showPreview(false)
@@ -482,14 +513,33 @@ export function StudyTable({
       }}
     >
       <div className="study-table">
-        {(inspect || preview || draft) && (
+        {(inspect || preview || draft || templates) && (
           <button className="subtle" disabled={!!busy} onClick={back}>
             <ArrowLeft /> Back to comparison
           </button>
         )}
         {busy && <p role="status">{busy}</p>}
         {error && <p role="alert">{error}</p>}
-        {inspect ? (
+        {templates ? (
+          <EvidenceTemplates
+            project={project}
+            rows={rows}
+            papers={papers}
+            editable={editable}
+            busy={!!busy}
+            setBusy={setBusy}
+            saveFields={fields}
+            useTemplate={(template) => {
+              setDraft({ targets: rows, fields: template.fields, template })
+              showTemplates(false)
+            }}
+            saved={(template) => {
+              setDraft({ targets, fields: template.fields, template })
+              showTemplates(false)
+            }}
+            cancel={() => showTemplates(false)}
+          />
+        ) : inspect ? (
           <Inspect
             row={rows[inspect.index]}
             field={inspect.field}
@@ -512,12 +562,25 @@ export function StudyTable({
             draft={draft}
             busy={!!busy}
             model={!!route}
-            update={setDraft}
+            update={(next) => {
+              setError('')
+              setDraft({ ...next, template: undefined })
+            }}
+            saveTemplate={() => {
+              setError('')
+              showTemplates(true)
+            }}
             preview={() => {
               setError('')
               showPreview(true)
             }}
-            manual={() => perform('fields', { papers: versions(targets), fields })}
+            manual={() =>
+              perform('fields', {
+                papers: versions(targets),
+                fields,
+                templateId: draft.template?.id,
+              })
+            }
           />
         ) : preview && route ? (
           <>
@@ -570,6 +633,7 @@ export function StudyTable({
                 perform('extract', {
                   papers: versions(targets),
                   fields,
+                  templateId: draft?.template?.id,
                   route: route.model.id,
                   model: route.model.model,
                   provider: route.model.provider,
@@ -604,6 +668,16 @@ export function StudyTable({
                     its passage number.
                   </p>
                 </div>
+                <button
+                  className="subtle"
+                  disabled={!!busy}
+                  onClick={() => {
+                    setError('')
+                    showTemplates(true)
+                  }}
+                >
+                  <BookMarked /> Templates
+                </button>
                 {editable && eligible.length === rows.length && (
                   <button
                     className="subtle"

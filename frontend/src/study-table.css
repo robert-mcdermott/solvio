@@ -285,3 +285,56 @@ dialog:has(.study-table) {
     width: 120px;
   }
 }
+
+.template-editor h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.template-editor label {
+  display: block;
+  max-width: 460px;
+  font-weight: 600;
+}
+.template-editor select {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+  padding: 10px;
+  border-radius: 9px;
+  border: 1px solid var(--outline);
+  background: var(--panel);
+  color: inherit;
+}
+.template-card {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  padding: 16px;
+  margin: 14px 0;
+}
+.template-card .study-toolbar strong {
+  font-size: 16px;
+}
+.template-questions {
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 14px 16px 14px 38px;
+  line-height: 1.5;
+  margin: 12px 0 0;
+}
+.template-questions li + li {
+  margin-top: 12px;
+}
+.template-questions span {
+  display: block;
+}
+.template-questions li::marker {
+  color: var(--accent);
+  font-weight: 600;
+}
+.template-editor > button {
+  white-space: normal;
+  height: auto;
+  text-align: left;
+  margin: 4px 8px 4px 0;
+}

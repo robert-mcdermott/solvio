@@ -102,6 +102,24 @@ class Project(LabScoped):
         ordering = ["-updated"]
 
 
+class EvidenceTemplate(models.Model):
+    """An immutable set of evidence questions shared through its parent project."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="evidence_templates"
+    )
+    name = models.CharField(max_length=80)
+    fields = models.JSONField()
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["project", "name"], name="unique_evidence_template")
+        ]
+
+
 class Paper(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="papers")

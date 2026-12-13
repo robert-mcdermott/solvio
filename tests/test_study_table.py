@@ -8,7 +8,7 @@ from django.test import Client
 from solvio import study_table as studies
 from solvio.catalog import routes
 from solvio.meter import Meter
-from solvio.models import Lab, Membership, Paper, Project
+from solvio.models import EvidenceTemplate, Lab, Membership, Paper, Project
 from solvio.study_passages import parse_choices
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -513,3 +513,145 @@ def test_concurrent_review_blocks_custom_batch(client, setup, monkeypatch):
         post(client, url + "/extract", papers=papers, fields=[CUSTOM], **MODEL).status_code == 409
     )
     assert all(not p.extraction for p in Paper.objects.all())
+
+
+PROPOSAL = dict(name="Fatigue follow-up", fields=[CUSTOM], audience="personal")
+
+
+def test_reuse_template_across_personal_projects_and_remove(client, setup):
+    url, _ = setup
+    source = url.split("/")[3]
+    catalog = url + "/templates"
+    dest, papers = make_project(User.objects.get(username="author"))
+    saved = post(client, catalog, **PROPOSAL).json()
+    assert saved["fields"] == [CUSTOM] and set(saved) == {"name", "fields", "created", "id"}
+    assert (
+        post(client, catalog, **(PROPOSAL | {"name": "  FATIGUE   follow-up "})).status_code == 409
+    )
+    listed = client.get(dest + "/templates", {"source": source})
+    assert listed["Cache-Control"] == "no-store" and listed.json()["templates"] == [saved]
+    assert not listed.json()["canRemove"]
+    batch = dict(papers=papers, templateId=saved["id"], fields=saved["fields"])
+    applied = post(client, dest, action="fields", **batch).json()["rows"]
+    for row in applied:
+        assert row["customFields"][0]["template"] == {"name": saved["name"], "id": saved["id"]}
+        assert not row["reviews"] and not row["original"]
+    assert (
+        client.delete(
+            dest + "/templates", {"id": saved["id"]}, content_type="application/json"
+        ).status_code
+        == 404
+    )
+    assert (
+        client.delete(catalog, {"id": saved["id"]}, content_type="application/json").status_code
+        == 200
+    )
+    assert not client.get(catalog).json()["templates"]
+    assert (
+        post(client, dest, action="export", papers=[p | {"version": 1} for p in papers]).json()[
+            "rows"
+        ]
+        == applied
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"fields": []},
+        {"fields": [CUSTOM | {"note": "private"}]},
+        {"fields": [CUSTOM, CUSTOM]},
+        {"fields": [CUSTOM | {"label": "Study design"}]},
+        {"name": "\t"},
+        {"name": "  "},
+        {"name": "x" * 81},
+        {"papers": ["private"]},
+        {"fields": [CUSTOM | {"origin": {}}]},
+    ],
+)
+def test_template_schema_only_accepts_questions(client, setup, change):
+    url, _ = setup
+    assert post(client, url + "/templates", **(PROPOSAL | change)).status_code == 400
+    assert not EvidenceTemplate.objects.exists()
+
+
+def test_lab_template_scope_and_audit(client):
+    owner = User.objects.create_user("owner")
+    member = User.objects.create_user("member")
+    lab = Lab.objects.create(owner=owner, name="Lab")
+    membership = Membership.objects.create(user=member, lab=lab, role="editor")
+    url, papers = make_project(owner, lab)
+    source = url.split("/")[3]
+    catalog = url + "/templates"
+    dest, other = make_project(owner, lab)
+    client.force_login(member)
+    client.defaults["HTTP_X_SOLVIO_LAB"] = str(lab.pk)
+    assert post(client, catalog, **PROPOSAL).status_code == 409
+    shared = PROPOSAL | {"audience": "lab"}
+    saved = post(client, catalog, **shared).json()
+    assert (
+        client.delete(catalog, {"id": saved["id"]}, content_type="application/json").status_code
+        == 403
+    )
+    membership.role = "reader"
+    membership.save()
+    assert client.get(catalog).json()["templates"] == [saved]
+    assert post(client, catalog, **shared).status_code == 403
+    batch = dict(action="fields", papers=other, templateId=saved["id"], fields=[CUSTOM])
+    assert post(client, dest, **batch).status_code == 403
+    restricted = lab.restrictions.create(project_id=source)
+    assert client.get(catalog).status_code == 404
+    assert client.get(dest + "/templates", {"source": source}).status_code == 404
+    assert source not in str(client.get(dest + "/templates").json())
+    restricted.members.add(membership)
+    membership.role = "editor"
+    membership.save()
+    assert client.get(catalog).json()["audience"] == "project"
+    assert post(client, catalog, **shared).status_code == 409
+    assert client.get(dest + "/templates", {"source": source}).status_code == 404
+    assert post(client, dest, **batch).status_code == 409
+    assert post(client, url, **(batch | {"papers": papers})).status_code == 200
+    audit = str(list(lab.events.values_list("detail", flat=True)))
+    assert saved["name"] not in audit and CUSTOM["question"] not in audit
+    del client.defaults["HTTP_X_SOLVIO_LAB"]
+    assert client.get(catalog).status_code == 404
+    personal, items = make_project(member)
+    assert post(client, personal, **(batch | {"papers": items})).status_code == 409
+
+
+def test_template_provenance_verified_before_and_after_model(client, setup, monkeypatch):
+    url, papers = setup
+    saved = post(client, url + "/templates", **PROPOSAL).json()
+    args = dict(papers=papers[:1], templateId=saved["id"])
+    forged = [CUSTOM | {"question": "different"}]
+    assert post(client, url, action="fields", **args, fields=forged).status_code == 409
+    assert post(client, url + "/extract", **args, fields=forged, **MODEL).status_code == 409
+    assert post(client, url + "/extract", **args, **MODEL).status_code == 409
+
+    async def generate(prompt, messages, **kw):
+        assert saved["id"] not in str(messages) and saved["name"] not in str(messages)
+        assert json.loads(messages[0]["content"])["fields"] == {"F1": CUSTOM}
+        await EvidenceTemplate.objects.filter(pk=saved["id"]).adelete()
+        yield '{"R1":{"F1":null}}'
+
+    monkeypatch.setattr(studies, "generate", generate)
+    assert post(client, url + "/extract", **args, fields=[CUSTOM], **MODEL).status_code == 409
+    assert not Paper.objects.exclude(evidence_version=0).exists()
+    newer = post(client, url + "/templates", **PROPOSAL).json()
+    assert newer["id"] != saved["id"]
+    assert post(client, url, action="fields", **args, fields=[CUSTOM]).status_code == 409
+
+    async def valid(prompt, messages, **kw):
+        yield '{"R1":{"F1":null}}'
+
+    monkeypatch.setattr(studies, "generate", valid)
+    row = post(
+        client,
+        url + "/extract",
+        papers=papers[:1],
+        templateId=newer["id"],
+        fields=[CUSTOM],
+        **MODEL,
+    ).json()["rows"][0]
+    assert row["customFields"][0]["template"]["id"] == newer["id"]
+    assert row["customFields"][0]["origin"]["model"] == MODEL["model"]

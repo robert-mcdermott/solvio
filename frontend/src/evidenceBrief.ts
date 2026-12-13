@@ -26,6 +26,12 @@ export function evidenceBrief(papers: Paper[], rows: Study[]) {
           const definition = field
             ? '<div class="meta">' +
               text(field.question) +
+              (field.template
+                ? '</div><div class="meta">Template · ' +
+                  text(field.template.name) +
+                  ' · ' +
+                  text(field.template.id)
+                : '') +
               '</div><div class="meta">' +
               (field.origin
                 ? text([field.origin.provider, field.origin.model, field.origin.at].join(' · '))

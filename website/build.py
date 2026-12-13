@@ -81,6 +81,7 @@ FEATURES = {
     "skills": Feature("Research skills", "choose-a-research-skill", "Workspace"),
     "studies": Feature("Evidence table", "build-an-evidence-table", "Evidence"),
     "fields": Feature("Custom evidence fields", "custom-evidence-fields", "Evidence"),
+    "templates": Feature("Evidence templates", "reuse-evidence-templates", "Evidence"),
     "library": Feature("Project library", "keep-a-project-record", "Workspace"),
     "models": Feature("Models and reasoning", "configure-multiple-providers", "Workspace"),
 }

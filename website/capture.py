@@ -126,6 +126,11 @@ SCENES = {
         "Custom questions about the follow-up denominator and assessment timing across two fictional oncology cohorts.",
         "Specify the denominator and time point you want to compare. Review the excerpts before sending them to a model or select passages manually.",
     ),
+    "templates": (
+        "research",
+        "The evidence template library shows two questions about change in fatigue scores and the scale used to measure them.",
+        "Review the questions before reusing them. Each paper keeps its own passage selections, reviewer notes and decisions.",
+    ),
     "library": (
         "research",
         "A project library with two teaching records selected for a question.",
@@ -351,12 +356,31 @@ def scene(page, name):
             page.get_by_label("Figure preview").wait_for()
         else:
             start(".timeline")
-    elif name in {"library", "studies", "fields"}:
+    elif name in {"library", "studies", "fields", "templates"}:
         button("Oncology outcomes").click()
         page.locator(".project-tabs button").filter(has_text="Library").click()
         choices = page.get_by_role("checkbox", name="Select")
         choices.nth(0).check()
         choices.nth(1).check()
+        if name == "templates":
+            button("Evidence table").click()
+            button("Add fields").click()
+            page.get_by_label("Field name", exact=True).fill("Fatigue score change")
+            page.get_by_label("What to look for", exact=True).fill(
+                "What change from baseline did the authors report? Include direction, units and time point."
+            )
+            button("Add another field").click()
+            page.get_by_label("Field name", exact=True).last.fill("Measurement scale")
+            page.get_by_label("What to look for", exact=True).last.fill(
+                "Which questionnaire measured fatigue, and do higher scores indicate more severe symptoms?"
+            )
+            button("Save as template").click()
+            page.get_by_label("Template name").fill("Fatigue outcomes after treatment")
+            button("Save template").click()
+            page.get_by_role("heading", name="Fatigue outcomes after treatment").wait_for()
+            button("Back to comparison").click()
+            button("Templates").click()
+            button("Use questions").wait_for()
         if name == "fields":
             button("Evidence table").click()
             button("Add fields").click()
@@ -622,7 +646,7 @@ def capture(names):
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 # Save new project records, submit screening and change defaults after other scenes.
-                order = {"fields": 1, "reviewed": 2, "screening": 3, "branding": 4}
+                order = {"templates": 1, "fields": 2, "reviewed": 3, "screening": 4, "branding": 5}
                 for name in sorted(names, key=lambda item: order.get(item, 0)):
                     images = {}
                     for size, (w, h) in SIZES.items():
@@ -694,6 +718,34 @@ def capture(names):
                                     "el => el.style.getPropertyValue('--accent')"
                                 )
                                 == "#cea6ff"
+                            )
+                        if name == "templates":
+                            page.get_by_role("button", name="Use questions").click()
+                            page.get_by_role(
+                                "button", name="Preview extraction", exact=True
+                            ).click()
+                            page.locator(".study-questions").get_by_text(
+                                "Measurement scale", exact=True
+                            ).wait_for()
+                            page.get_by_role("button", name="Edit fields").click()
+                            page.get_by_role("button", name="Save for manual review").click()
+                            page.locator(".study-scroll").get_by_text(
+                                "Fatigue score change", exact=False
+                            ).first.wait_for()
+                            page.get_by_role("button", name="Templates", exact=True).click()
+                            page.get_by_role(
+                                "button", name="Remove Fatigue outcomes after treatment"
+                            ).click()
+                            page.get_by_role("button", name="Remove template", exact=True).click()
+                            page.get_by_text("Template removed.", exact=False).wait_for()
+                            page.get_by_role("button", name="Back to comparison").click()
+                            with page.expect_download() as download:
+                                page.get_by_role("button", name="CSV", exact=True).click()
+                            assert (
+                                download.value.path()
+                                .read_text()
+                                .count('"Fatigue outcomes after treatment"')
+                                == 4
                             )
                         if name == "fields":
                             page.get_by_role("button", name="Save for manual review").click()

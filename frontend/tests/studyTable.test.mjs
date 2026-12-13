@@ -132,3 +132,20 @@ test('custom questions align by definition and retain their own source in both e
   assert.match(brief, /provider · separate/)
   assert.match(brief, /Manual review/)
 })
+
+test('template provenance travels with individual custom fields, escaping spreadsheet and HTML content', () => {
+  const ref = { name: '=test <b>', id: '7e55b38e-d470-4ce5-b744-f201950a47cf' }
+  const custom = {
+    ...row,
+    customFields: [
+      { id: 'custom_a', label: 'Timing', question: 'Which day?', origin: null, template: ref },
+    ],
+  }
+  const csv = evidenceCsv([paper], [custom]).trim().split('\r\n')
+  assert.match(csv[0], /Evidence template ID/)
+  assert.ok(csv[1].includes('"' + ref.id + '","\'=test <b>"'))
+  assert.ok(!csv[2].includes(ref.id))
+  const html = evidenceBrief([paper], [custom])
+  assert.ok(html.includes(ref.id))
+  assert.match(html, /=test &lt;b&gt;/)
+})

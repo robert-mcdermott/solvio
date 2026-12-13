@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 
 POLICIES = {
+    "solvio_evidencetemplate": {"template_read", "template_add", "template_remove"},
     "solvio_artifactrevision": {"artifact_read", "artifact_add", "artifact_remove"},
     "solvio_project": {"project_read", "project_create", "project_edit", "project_delete"},
     "solvio_paper": {"paper_read", "paper_add", "paper_remove", "paper_evidence"},
@@ -79,6 +80,13 @@ class Command(BaseCommand):
             """)
             if cursor.fetchone() != (service == "web", service == "web", False):
                 raise CommandError("Unexpected branding privileges. Check branding.sql.")
+            cursor.execute("""
+                SELECT has_table_privilege('solvio_evidencetemplate','INSERT'),
+                       has_table_privilege('solvio_evidencetemplate','DELETE'),
+                       has_any_column_privilege('solvio_evidencetemplate','UPDATE')
+            """)
+            if cursor.fetchone() != (service == "web", service == "web", False):
+                raise CommandError("Unexpected evidence template privileges. Check templates.sql.")
             for table, policies in POLICIES.items():
                 cursor.execute(
                     """

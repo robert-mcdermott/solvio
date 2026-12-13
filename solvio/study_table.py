@@ -1,7 +1,5 @@
 """Extractive project evidence. The model can select passages, never write cell text."""
 
-import hashlib
-import unicodedata
 from typing import Literal
 from uuid import UUID
 
@@ -11,7 +9,7 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from pydantic import Field, field_validator
+from pydantic import Field
 
 from . import study_review
 from .access import body, error, is_guest, limited, projects, scope, workspace_transaction, writable
@@ -19,6 +17,13 @@ from .accounting import record_calls
 from .audit import record
 from .budget import settle
 from .catalog import routes
+from .evidence_templates import (
+    MAX_CUSTOM,
+    Definition,
+    TemplateChanged,
+    check_names,
+    resolve_template,
+)
 from .labs import PROJECT_EXPORT, PROJECT_READ, permits, reserve_request
 from .library import fingerprint
 from .meter import collect_calls
@@ -43,50 +48,13 @@ class Batch(Contract):
     papers: list[Selection] = Field(min_length=1, max_length=5)
 
 
-MAX_CUSTOM = 8
-RESERVED = {
-    "study design",
-    "population",
-    "sample size",
-    "methods",
-    "outcomes",
-    "limitations",
-    "instrument",
-    "assessment window",
-    "enrolled",
-    "analyzed",
-    "missing data",
-    "planned endpoint",
-    "observed result",
-}
-
-
-class Definition(Contract):
-    label: str = Field(min_length=1, max_length=60)
-    question: str = Field(min_length=1, max_length=240)
-
-    @field_validator("label", "question")
-    @classmethod
-    def clean(cls, value):
-        if any(unicodedata.category(c) in {"Cc", "Cf", "Cs"} for c in value):
-            raise ValueError
-        value = " ".join(unicodedata.normalize("NFC", value).split())
-        if not value:
-            raise ValueError
-        return value
-
-    @property
-    def key(self):
-        # Align identical definitions across papers, never just matching labels.
-        data = (self.label + "\n" + self.question).encode()
-        return "custom_" + hashlib.sha256(data).hexdigest()[:24]
-
-
 class AddFields(Batch):
+    templateId: str | None = Field(default=None, max_length=36)
     fields: list[Definition] = Field(min_length=1, max_length=MAX_CUSTOM)
 
 
 class Extraction(Batch):
+    templateId: str | None = Field(default=None, max_length=36)
     fields: list[Definition] | None = Field(default=None, min_length=1, max_length=MAX_CUSTOM)
     route: str
     provider: str
@@ -182,6 +150,12 @@ def stale(papers, items):
     return any(p.evidence_version != item.version for p, item in zip(papers, items, strict=True))
 
 
+def template_conflict():
+    return error(
+        "The template changed or is no longer available. Reopen the template library.", 409
+    )
+
+
 def conflict():
     return error("The evidence table changed. Reopen it to review the latest cells.", 409)
 
@@ -194,9 +168,9 @@ def save(paper, extraction):
 
 
 def check_fields(papers, fields):
+    if failure := check_names(fields):
+        return failure
     labels = {f.label.casefold() for f in fields}
-    if len(labels) != len(fields) or labels & RESERVED:
-        return error("Use distinct names that differ from the built-in fields.")
     for paper in papers:
         previous = paper.extraction.get("customFields", [])
         if len(previous) + len(fields) > MAX_CUSTOM:
@@ -207,7 +181,7 @@ def check_fields(papers, fields):
             return error("Choose publications with saved excerpts.")
 
 
-def add_fields(paper, fields, choices=None, origin=None):
+def add_fields(paper, fields, template, choices=None, origin=None):
     row = paper.extraction or {
         "passages": snapshot(paper)["passages"],
         "original": {},
@@ -215,7 +189,12 @@ def add_fields(paper, fields, choices=None, origin=None):
     }
     for i, field in enumerate(fields, 1):
         row.setdefault("customFields", []).append(
-            {"id": field.key, **field.model_dump(), "origin": origin}
+            {
+                "id": field.key,
+                **field.model_dump(),
+                "origin": origin,
+                **({"template": template} if template else {}),
+            }
         )
         if choices is not None:
             row["original"][field.key] = choices[f"F{i}"]
@@ -399,8 +378,9 @@ def table(request, pk):
                 return conflict()
             if failure := check_fields(papers, batch.fields):
                 return failure
+            template = resolve_template(request, pk, batch)
             for paper in papers:
-                add_fields(paper, batch.fields)
+                add_fields(paper, batch.fields, template)
             record(
                 lab,
                 request.user,
@@ -465,6 +445,8 @@ def table(request, pk):
                 )
         else:
             raise ValueError
+    except TemplateChanged:
+        return template_conflict()
     except ValueError:
         return error("Choose up to five different publications from this project.")
     return response(papers, request.user.pk if lab and lab.role in ("owner", "editor") else None)
@@ -487,6 +469,7 @@ def authorize(request, pk, data, route, holds):
         return conflict()
     if data.fields and (failure := check_fields(papers, data.fields)):
         return failure
+    resolve_template(request, pk, data)
     records = numbered(papers)
     if any(not parts or len(parts) > 100 for parts in records.values()):
         return error("Each paper needs 1–100 passages. Review other records manually.")
@@ -535,9 +518,10 @@ def finish(request, pk, data, route, records, choices, calls):
         "at": timezone.now().isoformat(),
         "version": 1,
     }
+    template = resolve_template(request, pk, data)
     for p, original in zip(papers, choices, strict=True):
         if data.fields:
-            add_fields(p, data.fields, original, origin)
+            add_fields(p, data.fields, template, original, origin)
             continue
         save_base(
             p,
@@ -572,6 +556,8 @@ async def extract(request, pk):
             return error("Model settings changed. Refresh before extracting.", 409)
         holds = {}
         records = await authorize(request, pk, data, route, holds)
+    except TemplateChanged:
+        return template_conflict()
     except ValueError:
         return error("Check the publications and model settings.")
     if not isinstance(records, dict):
@@ -589,4 +575,7 @@ async def extract(request, pk):
     finally:
         if calls:
             await account(request, route, calls, holds)
-    return await finish(request, pk, data, route, records, choices, calls)
+    try:
+        return await finish(request, pk, data, route, records, choices, calls)
+    except TemplateChanged:
+        return template_conflict()

@@ -6,7 +6,12 @@ import { reviewFields, type StudyTemplate, type ReviewField } from './reviewTabl
 
 export type Field = ReviewField | `custom_${string}`
 export type Definition = { label: string; question: string }
-type CustomField = Definition & { id: `custom_${string}`; origin: Study['origin'] }
+export type TemplateRef = { id: string; name: string }
+type CustomField = Definition & {
+  template?: TemplateRef
+  id: `custom_${string}`
+  origin: Study['origin']
+}
 
 export function customField(row: Study, key: Field) {
   return row.customFields?.find((f) => f.id === key)
@@ -137,6 +142,8 @@ export function evidenceCsv(papers: Paper[], rows: Study[], skill = '') {
     ),
     'Field ID',
     'Field question',
+    'Evidence template ID',
+    'Evidence template name',
   ]
   const body = rows.flatMap((row) => {
     const { source } = papers.find((p) => p.id === row.id)!
@@ -190,6 +197,8 @@ export function evidenceCsv(papers: Paper[], rows: Study[], skill = '') {
         }),
         key,
         field?.question,
+        field?.template?.id,
+        field?.template?.name,
       ]
     })
   })
