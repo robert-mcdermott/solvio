@@ -2,6 +2,8 @@
 
 Solvio is an open-source, self-hosted biomedical research workspace for exploring literature and registered trials. Start with a question, inspect the underlying records, challenge the answer and take a traceable research note back to your team.
 
+![Solvio’s research workspace showing a 3D scatter plot of 1,000 synthetic points colored by their Z coordinate](docs/images/solvio.png)
+
 **Local research preview.** Use public, non-sensitive material only. The default `ergo:cloud` model uses [Ollama cloud inference](https://docs.ollama.com/cloud) through a local service. Questions, recent chat history, excerpts and attachments can leave your machine. Generated terms go to the selected public databases. Do not enter PHI, confidential or unpublished work. Verify findings independently. Solvio has no clinical validation or institutional approval.
 
 Solvio is available under the [Apache License 2.0](LICENSE). You choose where to host it, which model endpoints to enable and which public sources to query. External models, datasets and optional tools have their own terms. See the [product roadmap](docs/product.md).
