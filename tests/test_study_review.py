@@ -356,6 +356,9 @@ def test_outcome_template_survives_screening_extraction_and_comparison(
         assert record["fields"]["enrolled"] == "We enrolled 106 participants."
         assert record["fields"]["analyzed"] is None and record["fields"]["planned"] is None
         assert record["fields"]["outcomes"] == RESULT
+        assert len(record["methodQuestions"]) == 2
+        assert "No analysis denominator" in record["methodQuestions"][0]
+        assert "not evidence of bias" in system
         yield "Mean fatigue fell by 2 points at week 8 [6]."
 
     async def check(system, messages, **kwargs):
@@ -371,6 +374,8 @@ def test_outcome_template_survives_screening_extraction_and_comparison(
         assert turn.plan.get("resumeAt") == stage
         assert turn.plan["studyTable"]["template"] == "outcomes"
     assert turn.status == "complete" and turn.review[0]["verdict"] == "support"
+    assert turn.plan["studyTable"]["version"] == 2
+    assert turn.plan["studyTable"]["rows"][0]["checks"][0]["fields"] == ["analyzed", "outcomes"]
     # Only the selected public record can leave the chat, without screening metadata.
     project = post(client, "projects", title="Follow-up").json()["id"]
     path = f"projects/{project}/evidence"

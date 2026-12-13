@@ -6,6 +6,8 @@ import { Modal } from './Dialogs'
 import {
   fieldCoverage,
   outcomeQuestions,
+  outcomeLabels,
+  methodQuestions,
   type OutcomeField,
   type ReviewField,
   passage,
@@ -90,6 +92,70 @@ function SaveReview({ run, projects }: { run: string; projects: Project[] }) {
         <StudyTable project={project} papers={papers} editable close={() => setPapers(undefined)} />
       )}
     </>
+  )
+}
+
+const methodLabels: Record<string, string> = {
+  different_counts: 'Enrollment and analysis',
+  larger_count: 'Larger analysis count',
+  shared_count: 'Shared count passage',
+  denominator: 'Analysis denominator',
+  enrollment: 'Enrollment',
+  completion: 'Survey completion',
+  missing_method: 'Missing data',
+  endpoint: 'Endpoint or result',
+  planned_only: 'Planned endpoint',
+  visit: 'Follow-up timing',
+}
+
+function MethodsChecks({
+  table,
+  inspect,
+}: {
+  table: ReviewTable
+  inspect: (index: number) => void
+}) {
+  const items = methodQuestions(table)
+  const [index, setIndex] = useState(0)
+  if (!items.length) return null
+  const { row, check } = items[index] ?? items[0]
+  return (
+    <details className="methods-checks">
+      <summary>
+        Methods checks · {items.length} {items.length === 1 ? 'question' : 'questions'}
+      </summary>
+      <p>These rules flag passages to review. Check the full study before drawing conclusions.</p>
+      <div role="group" aria-label="Methods questions" className="sample-fields">
+        {items.map(({ row: r, check: c }, i) => (
+          <button
+            key={r.source + '-' + c.code}
+            aria-pressed={c === check}
+            onClick={() => setIndex(i)}
+          >
+            [{r.source}] {methodLabels[c.code] ?? 'Check passages'}
+          </button>
+        ))}
+      </div>
+      <div className="methods-evidence">
+        <strong>{check.question}</strong>
+        <dl>
+          {check.fields.map((key) => {
+            const text = passage(row, key)
+            return (
+              <div key={key}>
+                <dt>
+                  {outcomeLabels[key]} {text && '· §' + row.fields[key]}
+                </dt>
+                <dd>{text ?? <em>No passage selected</em>}</dd>
+              </div>
+            )
+          })}
+        </dl>
+        <button className="link" onClick={() => inspect(row.source - 1)}>
+          Open excerpt [{row.source}]
+        </button>
+      </div>
+    </details>
   )
 }
 
@@ -179,6 +245,7 @@ export function StudyReview({
           })}
         </>
       )}
+      {outcomes && <MethodsChecks table={table} inspect={inspect} />}
       {!!table.skipped.length && (
         <details>
           <summary>Outside the sample · {table.skipped.length}</summary>

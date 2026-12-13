@@ -330,6 +330,8 @@ export function Exchange({
               The selected model then selects passages from up to five abstracts, compares the
               selections and checks up to eight citations against their original excerpts. These
               three additional calls may incur charges. Results stay in this chat.
+              {turn.plan.studyTemplate === 'outcomes' &&
+                ' Solvio adds rule-based methods questions to the comparison without an extra model call.'}
             </p>
           ) : turn.plan.adaptive ? (
             <p>

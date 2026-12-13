@@ -103,8 +103,8 @@ SCENES = {
     ),
     "outcomes": (
         "search",
-        "The analyzed field shows a paired fatigue analysis and a survey completion denominator side by side with their source titles.",
-        "Compare the denominators in these fictional abstracts. Only one describes a method for handling missing observations.",
+        "Methods checks link the enrollment and analysis counts to their passages in a fictional fatigue study.",
+        "Compare the 120 enrolled participants with the 96 contributing paired scores. Open the excerpt to check why the counts differ.",
     ),
     "studyreview": (
         "search",
@@ -324,13 +324,22 @@ def scene(page, name):
         sample.get_by_text("No passage selected").wait_for()
         sample.get_by_text("complete-case analysis", exact=False).wait_for()
         sample.get_by_role("button", name="Analyzed").click()
-        sample.get_by_text("96 participants", exact=False).wait_for()
+        sample.locator(".sample-row").get_by_text("96 participants", exact=False).wait_for()
+        methods = sample.locator(".methods-checks")
+        methods.locator("summary").click()
+        methods.get_by_role("button", name="[2] Survey completion").click()
+        methods.get_by_text("78 returned", exact=False).wait_for()
+        methods.get_by_role("button", name="[2] Missing data").click()
+        methods.get_by_text("No passage selected", exact=True).wait_for()
+        methods.get_by_role("button", name="[1] Enrollment and analysis").click()
+        assert "120 adults" in methods.inner_text() and "96 participants" in methods.inner_text()
         with page.expect_download() as download:
             sample.get_by_role("button", name="CSV").click()
         log = download.value.path().read_text()
+        assert "Enrolled §1 · Analyzed §3" in log and "Missing data (no selection)" in log
         assert '"Analyzed","3"' in log and '"No passage selected","Planned endpoint"' in log
         assert page.get_by_role("combobox", name="Extraction template").input_value() == "outcomes"
-        sample.evaluate("el => el.scrollIntoView({block:'center'})")
+        start(".outcome-fields")
     elif name == "studyreview":
         button("Fatigue study review").click()
         sample = page.get_by_role("region", name="Study review")
@@ -823,6 +832,11 @@ def capture(names):
                             page.get_by_text("First check queued.", exact=True).wait_for()
                             page.get_by_text(
                                 "oncology AND fatigue AND missing data", exact=True
+                            ).wait_for()
+                        if name == "outcomes":
+                            page.get_by_role("button", name="Open excerpt [1]").click()
+                            page.locator(".record.selected .excerpt").filter(
+                                has_text="120 adults"
                             ).wait_for()
                         if name == "funding":
                             page.locator(".award-scroll tbody button").first.click()

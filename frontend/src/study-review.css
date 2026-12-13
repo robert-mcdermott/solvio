@@ -195,7 +195,7 @@
 .outcome-fields button:hover {
   border-color: var(--accent);
 }
-.outcome-fields button[aria-pressed="true"] {
+.outcome-fields button[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--strong-accent);
   background: var(--selected);
@@ -206,4 +206,34 @@
   font-size: 14px;
   font-weight: 600;
   margin: 18px 0 9px;
+}
+
+.methods-checks {
+  margin: 6px 0 10px;
+}
+.methods-checks summary {
+  color: var(--strong-accent);
+}
+.methods-checks .sample-fields {
+  flex-wrap: wrap;
+}
+.methods-evidence {
+  border-radius: 12px;
+  background: var(--soft);
+  padding: 14px;
+  font-size: 13px;
+}
+.methods-evidence dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 14px;
+  margin: 12px 0;
+}
+.methods-evidence dt {
+  color: var(--strong-accent);
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+.methods-evidence dd {
+  margin: 0;
 }

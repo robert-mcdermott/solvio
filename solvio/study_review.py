@@ -3,6 +3,7 @@
 import hashlib
 import json
 
+from .method_checks import outcome_checks
 from .outbound import AccessChanged
 from .providers import ProviderError, generate
 from .sources import PUBMED
@@ -32,7 +33,9 @@ Keep actual enrollment separate from the denominator analyzed at each time point
 assume all enrolled participants contributed or infer an imputation method from attrition.
 Distinguish planned endpoints from observed results. Never interpret a protocol as a result.
 Flag differing scales or windows before comparing studies. Do not infer a change from a
-survey completion rate. Only claim prespecification if the excerpt explicitly supports it."""
+survey completion rate. Only claim prespecification if the excerpt explicitly supports it.
+When methodQuestions are supplied, use them as prompts to recheck the excerpt. They
+are not evidence of bias, errors or missing information. Never cite the questions."""
 
 
 EXCLUSIONS = [
@@ -135,7 +138,8 @@ def sample(sources, searches):
     return selected, skipped
 
 
-def snapshot(selected, skipped, choices, *, template="general"):
+def snapshot(selected, skipped, choices, *, template="general", legacy=False):
+    with_checks = template == "outcomes" and not legacy
     rows = []
     for (number, passages), fields in zip(selected.items(), choices, strict=True):
         if set(fields) != set(fields_for(template)):
@@ -149,8 +153,11 @@ def snapshot(selected, skipped, choices, *, template="general"):
             if key in ("enrolled", "analyzed") and not possible_count(passages[ref - 1]):
                 raise ValueError
             quotes[str(ref)] = passages[ref - 1]
-        rows.append({"source": number, "fields": fields, "quotes": quotes})
-    table = {"version": 1, "rows": rows, "skipped": skipped}
+        row = {"source": number, "fields": fields, "quotes": quotes}
+        if with_checks:
+            row["checks"] = outcome_checks(fields, quotes)
+        rows.append(row)
+    table = {"version": 2 if with_checks else 1, "rows": rows, "skipped": skipped}
     if template != "general":
         table["template"] = template
     return table
@@ -183,7 +190,13 @@ def checked_records(turn):
         selected, skipped = selection(turn)
         choices = [r["fields"] for r in table["rows"]]
         if (
-            snapshot(selected, skipped, choices, template=turn.plan.get("studyTemplate", "general"))
+            snapshot(
+                selected,
+                skipped,
+                choices,
+                template=turn.plan.get("studyTemplate", "general"),
+                legacy=table["version"] == 1,
+            )
             != table
         ):
             raise AccessChanged
@@ -192,6 +205,11 @@ def checked_records(turn):
     return [
         {
             "number": row["source"],
+            **(
+                {"methodQuestions": [check["question"] for check in row["checks"]]}
+                if row.get("checks")
+                else {}
+            ),
             "kind": PUBMED,
             "excerpt": turn.sources[row["source"] - 1]["excerpt"],
             "fields": {key: row["quotes"].get(str(value)) for key, value in row["fields"].items()},

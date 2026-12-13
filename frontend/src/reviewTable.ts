@@ -11,7 +11,7 @@ const fields = {
   outcomes: 'Outcomes',
   limitations: 'Limitations',
 }
-const outcomeLabels = {
+export const outcomeLabels = {
   population: 'Population',
   instrument: 'Instrument',
   window: 'Assessment window',
@@ -38,7 +38,14 @@ export function reviewFields(template: StudyTemplate = 'general') {
   return Object.entries(template === 'outcomes' ? outcomeLabels : fields) as [ReviewField, string][]
 }
 
+export type MethodCheck = {
+  code: string
+  question: string
+  fields: OutcomeField[]
+}
+
 type StudyRow = {
+  checks?: MethodCheck[]
   source: number
   fields: Partial<Record<ReviewField, number | null>>
   quotes: Record<string, string>
@@ -63,6 +70,19 @@ export function fieldCoverage(table: ReviewTable) {
   }))
 }
 
+export function methodQuestions(table: ReviewTable) {
+  if (table.template !== 'outcomes' || table.version !== 2) return []
+  return table.rows.flatMap((row) => (row.checks ?? []).map((check) => ({ row, check })))
+}
+
+function reference(row: StudyRow, key: OutcomeField) {
+  return outcomeLabels[key] + ' ' + (passage(row, key) ? '§' + row.fields[key] : '(no selection)')
+}
+
+function checkText(row: StudyRow, check: MethodCheck) {
+  return check.fields.map((key) => reference(row, key)).join(' · ') + ' — ' + check.question
+}
+
 export function studyMarkdown(table?: ReviewTable) {
   if (!table) return ''
   const lines = [
@@ -81,6 +101,13 @@ export function studyMarkdown(table?: ReviewTable) {
       )
     }
   }
+  const checks = methodQuestions(table)
+  if (checks.length)
+    lines.push(
+      '#### Methods checks',
+      'Rule-based questions for manual review. A missing selection does not establish absence in the paper.',
+      ...checks.map(({ row, check }) => '- [' + row.source + '] ' + checkText(row, check)),
+    )
   if (table.skipped.length)
     lines.push(
       '#### Outside the sample',
@@ -109,6 +136,10 @@ export function reviewCsv(table: ReviewTable, sources: Source[]) {
     const s = sources[n - 1]
     return [table.version, n, s.key, s.title, s.url, s.doi, alertText(s)]
   }
+  const outcomes = table.template === 'outcomes'
+  const includeChecks = outcomes && table.version === 2
+  if (outcomes) lines[0].push('Template')
+  if (includeChecks) lines[0].push('Methods questions for review')
   for (const row of table.rows) {
     for (const [key, label] of reviewFields(table.template)) {
       const text = passage(row, key)
@@ -118,13 +149,28 @@ export function reviewCsv(table: ReviewTable, sources: Source[]) {
         label,
         row.fields[key] ?? null,
         text ?? '',
+        ...(outcomes ? ['Outcomes & follow-up'] : []),
+        ...(includeChecks
+          ? [
+              (row.checks ?? [])
+                .filter((check) => check.fields.includes(key as OutcomeField))
+                .map((check) => checkText(row, check))
+                .join(' | '),
+            ]
+          : []),
       ])
     }
   }
   for (const item of table.skipped)
-    lines.push([...identity(item.source), item.reason, '', null, ''])
-  if (table.template === 'outcomes')
-    lines.forEach((row, i) => row.push(i === 0 ? 'Template' : 'Outcomes & follow-up'))
+    lines.push([
+      ...identity(item.source),
+      item.reason,
+      '',
+      null,
+      '',
+      ...(outcomes ? ['Outcomes & follow-up'] : []),
+      ...(includeChecks ? [''] : []),
+    ])
   return lines.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
 }
 

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   fieldCoverage,
+  methodQuestions,
   screeningProgress,
   screeningCsv,
   screeningMarkdown,
@@ -106,4 +107,48 @@ test('outcome coverage and exports separate observed results from plans and miss
   assert.match(text, /Observed result — No passage selected/)
   assert.doesNotMatch(text, /Study design/)
   assert.equal(fieldCoverage(table).length, 6)
+})
+
+test('methods questions remain attached to the sampled record and the two passages', () => {
+  const study = {
+    source: 2,
+    fields: { enrolled: 1, analyzed: 3, outcomes: 4, missing: null },
+    quotes: {
+      1: '120 enrolled.',
+      3: '96 participants provided scores.',
+      4: 'Fatigue scores fell.',
+    },
+    checks: [
+      { code: 'different_counts', fields: ['enrolled', 'analyzed'], question: 'Who contributed?' },
+      {
+        code: 'missing_method',
+        fields: ['missing', 'outcomes'],
+        question: 'How were missing scores handled?',
+      },
+    ],
+  }
+  const sampled = {
+    version: 2,
+    template: 'outcomes',
+    rows: [study],
+    skipped: [{ source: 1, reason: 'Excluded' }],
+  }
+  assert.deepEqual(
+    methodQuestions(sampled).map((q) => q.row.source),
+    [2, 2],
+  )
+  const markdown = studyMarkdown(sampled)
+  assert.match(markdown, /\[2\] Enrolled §1 · Analyzed §3 — Who contributed\?/)
+  assert.match(markdown, /\[2\] Missing data \(no selection\) · Observed result §4/)
+  const lines = reviewCsv(sampled, sources).trim().split('\r\n')
+  assert.equal(lines.length, 10)
+  assert.ok(lines[0].endsWith('"Methods questions for review"'))
+  assert.ok(lines.every((line) => line.split('","').length === 13))
+  assert.equal(lines.filter((l) => l.includes('Who contributed?')).length, 2)
+  assert.ok(
+    lines.filter((l) => l.includes('Who contributed?')).every((l) => l.includes('"2","demo"')),
+  )
+  assert.ok(lines.at(-1).endsWith('"Outcomes & follow-up",""'))
+  assert.equal(methodQuestions({ ...sampled, version: 1 }).length, 0)
+  assert.equal(methodQuestions({ ...sampled, template: 'general' }).length, 0)
 })
