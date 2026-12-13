@@ -43,6 +43,8 @@ Refresh [Solvio](http://127.0.0.1:8430). Keep this single-user preview on loopba
 
 ## Recovery and retention
 
+With the original table and a **Run JSON** export, you can [check a saved calculation in the browser](chat-analysis.md#replay-a-bootstrap-run) after the runner record expires. This compares the estimate and interval. For the original Seaborn plot, keep its PNG download.
+
 - Reopen the identical file and choose **Artifacts → Python runs**. Select a run to restore it without resubmitting values. Pending runs can be canceled. Check here before retrying a disconnected submission. Use the trash button to remove a finished record. Guests need the same browser session. Keep your own downloads before upgrading the template.
 - For a failed run, choose **Review retry**. Confirm the original settings and select an installed offline image. You can switch to **Standard** to omit the histogram. Review the environment again and choose **Approve retry**. Only then does the browser resubmit the same numeric input. Changed data or a different template requires a new analysis. See [retry limits](chat-analysis.md#review-a-failed-run).
 - The runner uses a private queue at `.solvio/bootstrap.sqlite3`. Its payload holds the approved projection until the run ends. The completed record contains settings, hashes, runner profile and aggregate results. Records expire 24 hours after submission. Cleanup runs at startup and while the runner is active. Protect local files, downloads and backups.

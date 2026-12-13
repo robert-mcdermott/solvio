@@ -1,3 +1,5 @@
+import { ReplayComparison } from './ReplayBootstrap'
+import { exportBootstrap } from './bootstrapReplay'
 import { RunRecovery } from './RunRecovery'
 import { useEffect, useRef, useState } from 'react'
 import { Download, Trash2 } from 'lucide-react'
@@ -215,6 +217,7 @@ export function BootstrapFigure({
           In this browser · Pyodide {run.profile.version} · Download before leaving this data chat.
         </p>
       )}
+      {verified.saved && <ReplayComparison saved={verified.saved} run={run} />}
       <div className="boot-stat">
         <div>
           <small>{tools[s.operation]}</small>
@@ -350,15 +353,7 @@ export function BootstrapFigure({
           onClick={() =>
             download(
               filename + '.json',
-              JSON.stringify(
-                {
-                  ...run,
-                  source,
-                  figureSource: verified.png ? figureSource : undefined,
-                },
-                null,
-                2,
-              ),
+              exportBootstrap(verified, figureSource),
               'application/json',
             )
           }

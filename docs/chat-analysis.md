@@ -56,6 +56,18 @@ Choose **Bootstrap** in a data chat to select a template without a model or cont
 
 The [browser worker](execution-portability.md#browser-execution) takes a fixed method, seed and projected numeric rows. It accepts no free-form Python. A failure stops the run. Solvio never resubmits to a server on your behalf. For a background job or an optional Seaborn histogram, choose [Server container](bootstrap-pilot.md) where available and review its separate data transfer.
 
+### Replay a bootstrap run
+
+Keep the original CSV or TSV and the **Run JSON** download from a completed bootstrap analysis. You can check a browser or container run after its session ends, even without a container runner or a model. Use public, non-sensitive data.
+
+1. Reopen the original table in Data Chat. For the example above, choose **Data → Try sample data** again. Select **Replay a bootstrap run** on the welcome screen or under **Artifacts → Python runs**.
+2. Choose the matching **Run JSON** file, up to 256 KiB. Solvio checks the exact table bytes, projected numeric values, row counts and Python against the installed template. A different delimiter, edited cell or changed line ending can break the match. If a check fails, use the original files or start a new analysis. The separate numeric input, draft review and public analysis downloads serve different purposes.
+3. Review the method, columns, unit, missing rule, exclusions, seed and saved results. Inspect the bundled Python and fingerprints. Check for a changed Python version, Pyodide build or execution environment. Fingerprints establish consistency with the open table and template. They do not authenticate an author or establish that saved results are correct.
+4. Choose **Approve & replay in browser**. The browser runs only Solvio’s fixed routine and keeps both files on device. No embedded code runs. A container histogram is skipped. Canceling leaves previous results intact.
+5. Open **Compare unrounded values** to see both estimates and 95% intervals. The comparison uses exact numeric equality, including whether each interval collapsed. Differences open the comparison automatically. The chart always displays the new calculation. Check the source of the saved file and the environment before relying on a difference.
+
+The replay gets its own entry in **Artifacts → Python runs**. Its **Run JSON** includes the new result, the prior run ID, the imported file’s SHA-256, the saved environment and numbers, and comparison flags. Reopening that export uses the latest run as the baseline. Keep the earlier file separately for its full history. Older bootstrap exports without a format tag remain supported when the script matches.
+
 ### Container execution
 
 **Repeated observations.** [Compare repeated visits](visit-pilot.md) covers the fixed-script example, isolated execution, linked views, independent numerical checks and downloads. The local runner queues approved jobs and keeps results in [Recent runs](visit-pilot.md#recent-runs) for 24 hours. Additional analysis methods, stronger isolation and longer shared workloads remain planned.

@@ -13,7 +13,7 @@ const template = readFileSync(
   'utf8',
 )
 const plan = { operation: 'paired_change', missing: 'common', x: 'c2', y: 'c3' }
-const runtime = { digest: 'a'.repeat(64), version: '314.0.8', bytes: 123 }
+const runtime = { digest: 'a'.repeat(64), version: '314.0.8', python: '3.14.2', bytes: 123 }
 const args = {
   table,
   plan,
@@ -81,7 +81,12 @@ test('Any changed analysis must be reviewed again before loading Python', async 
 })
 
 test('A stale interpreter or script receives no measurements', async () => {
-  for (const changes of [{ version: 'old' }, { bootstrap: 'changed' }, { python: null }]) {
+  for (const changes of [
+    { version: 'old' },
+    { bootstrap: 'changed' },
+    { python: null },
+    { python: '3.13.0' },
+  ]) {
     const worker = fake({ ...ready, ...changes })
     await assert.rejects(runBrowser(request, worker.create), /could not start/)
     assert.equal(worker.terminated, true)

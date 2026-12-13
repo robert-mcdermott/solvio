@@ -26,10 +26,13 @@ function browserPython(): Plugin {
   const digest = hash(manifest)
   const folder = 'assets/python-' + digest + '/'
   const version = JSON.parse(read('./node_modules/pyodide/package.json').toString()).version
+  const python = JSON.parse(files.get('pyodide-lock.json')!.toString()).info.python
   const bytes = [...files.values()].reduce((n, data) => n + data.length, 0)
   return {
     name: 'solvio-browser-python',
-    config: () => ({ define: { __BROWSER_PYTHON__: JSON.stringify({ digest, version, bytes }) } }),
+    config: () => ({
+      define: { __BROWSER_PYTHON__: JSON.stringify({ digest, version, python, bytes }) },
+    }),
     generateBundle() {
       for (const [name, source] of files)
         this.emitFile({ type: 'asset', fileName: folder + name, source })

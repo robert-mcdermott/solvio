@@ -1,3 +1,5 @@
+import { ReplayBootstrap } from './ReplayBootstrap'
+import { compareBootstrap } from './bootstrapReplay'
 import { Provenance } from './DatasetImport'
 import { publicBundle, type PublicSession } from './publicTables'
 import { BootstrapHistory, BootstrapResult, BootstrapFigure } from './BootstrapResult'
@@ -195,7 +197,9 @@ function Conversation({
     suggestion?: Suggestion
     previous?: ReviewedRun
   }>({ version: 0 })
-  const [panel, setPanel] = useState<'script' | 'model' | 'artifacts' | 'data' | 'python'>()
+  const [panel, setPanel] = useState<
+    'replay' | 'script' | 'model' | 'artifacts' | 'data' | 'python'
+  >()
   const [error, setError] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -208,6 +212,10 @@ function Conversation({
     scroll.current?.scrollTo(0, 0)
     if (!draft && !revision) input.current?.focus()
   }, [draft?.question, current])
+  function addBrowserRun(entry: Verified) {
+    setBrowserRuns((previous) => [entry, ...previous].slice(0, 10))
+    showBootstrap(entry.run.key)
+  }
   function showBootstrap(key: string) {
     if (script.previous?.failure) setScript({ version: script.version + 1 })
     setBootstrap(key)
@@ -361,6 +369,9 @@ function Conversation({
                 Ask for a summary, group comparison or scatter plot. You’ll review the columns and
                 missing values before anything runs.
               </p>
+              <button className="link" onClick={() => setPanel('replay')}>
+                Replay a bootstrap run
+              </button>
               <div className="dataset-columns">
                 {fields.slice(0, 8).map((f) => (
                   <span key={f.id}>{f.label}</span>
@@ -655,6 +666,7 @@ function Conversation({
       )}
       {(panel === 'artifacts' || panel === 'data') && (
         <Artifacts
+          replayRun={() => setPanel('replay')}
           browserRuns={browserRuns}
           openBrowser={showBootstrap}
           openBootstrap={bootstrapPilot ? showBootstrap : undefined}
@@ -681,14 +693,18 @@ function Conversation({
           close={() => setPanel(undefined)}
         />
       )}
+      {panel === 'replay' && (
+        <ReplayBootstrap
+          table={table}
+          completed={addBrowserRun}
+          close={() => setPanel(undefined)}
+        />
+      )}
       <PythonDraft
         key={script.version}
         table={table}
         fields={fields}
-        completed={(entry) => {
-          setBrowserRuns((previous) => [entry, ...previous].slice(0, 10))
-          showBootstrap(entry.run.key)
-        }}
+        completed={addBrowserRun}
         launch={bootstrapPilot ? showBootstrap : undefined}
         previous={script.previous}
         suggestion={script.suggestion}
@@ -717,6 +733,7 @@ function Conversation({
 }
 
 function Artifacts({
+  replayRun,
   local,
   browserRuns,
   openBrowser,
@@ -734,6 +751,7 @@ function Artifacts({
   close,
 }: {
   table: Dataset
+  replayRun: () => void
   local?: Verified
   browserRuns: Verified[]
   openBrowser: (key: string) => void
@@ -766,19 +784,22 @@ function Artifacts({
         </p>
         {!dataOnly && (
           <div className="analysis-mode">
-            {['History', 'Figure', 'Data', 'Methods', ...(hasRuns ? ['Python runs'] : [])].map(
-              (label) => (
-                <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}>
-                  {label}
-                </button>
-              ),
-            )}
+            {['History', 'Figure', 'Data', 'Methods', 'Python runs'].map((label) => (
+              <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}>
+                {label}
+              </button>
+            ))}
           </div>
+        )}
+        {tab === 'Python runs' && (
+          <button className="subtle" onClick={replayRun}>
+            Replay a bootstrap run
+          </button>
         )}
         {tab === 'Python runs' && browserRuns.length > 0 && (
           <div className="boot-history">
             <p>This tab · Last 10 browser runs · Cleared when you leave</p>
-            {browserRuns.map(({ run }) => (
+            {browserRuns.map(({ run, saved }) => (
               <div key={run.key} className="row">
                 <button className="artifact-entry" onClick={() => openBrowser(run.key)}>
                   <strong>
@@ -786,6 +807,10 @@ function Artifacts({
                     {run.selection.y !== null && ' → ' + table.columns[run.selection.y]}
                   </strong>
                   <small>
+                    {saved &&
+                      (compareBootstrap(saved, run.output).match
+                        ? 'Replay matched · '
+                        : 'Replay differed · ')}
                     {run.pairs} complete · Seed {run.selection.seed} ·{' '}
                     {new Date(run.created * 1000).toLocaleTimeString()}
                   </small>

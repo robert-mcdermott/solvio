@@ -4,7 +4,7 @@ import { schema } from './dataPlans.ts'
 import type { Dataset } from './dataset'
 import { hash } from './visits.ts'
 
-export type Runtime = { digest: string; version: string; bytes: number }
+export type Runtime = { digest: string; version: string; python: string; bytes: number }
 export type BrowserReview = { spec: Spec; runtime: Runtime; bootstrap: string }
 export async function reviewBrowser(
   table: Dataset,
@@ -42,6 +42,7 @@ export async function runBrowser(
     review.bootstrap !== bootstrap ||
     review.runtime.digest !== runtime.digest ||
     review.runtime.version !== runtime.version ||
+    review.runtime.python !== runtime.python ||
     !/^[0-9a-f]{64}$/.test(runtime.digest) ||
     (await hash(data)) !== spec.sha256
   )
@@ -73,7 +74,7 @@ export async function runBrowser(
             if (
               message?.version !== runtime.version ||
               message.bootstrap !== bootstrap ||
-              typeof message.python !== 'string' ||
+              message.python !== runtime.python ||
               !/^3\.\d+\.\d+$/.test(message.python)
             )
               return reject(Error(unavailable))

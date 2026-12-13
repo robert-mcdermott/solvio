@@ -1,3 +1,4 @@
+import type { SavedResult } from './bootstrapReplay'
 import type { EngineProfile } from './runner'
 import type { Recovery } from './RunRecovery'
 import type { Dataset } from './dataset'
@@ -214,4 +215,4 @@ export async function verifyRun(table: Dataset, run: Run, template: string, figu
     source: draftSource(template, s.operation, s.seed),
   }
 }
-export type Verified = Awaited<ReturnType<typeof verifyRun>>
+export type Verified = Awaited<ReturnType<typeof verifyRun>> & { saved?: SavedResult }
