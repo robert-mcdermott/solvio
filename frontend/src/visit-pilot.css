@@ -4,7 +4,7 @@
   margin-top: 6px;
 }
 .visit-review pre {
-  background: #f3f7f6;
+  background: var(--soft);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding: 12px;
@@ -18,7 +18,7 @@
   cursor: pointer;
   font-weight: 550;
   padding: 9px 0;
-  color: var(--dark);
+  color: var(--strong-accent);
 }
 .visit-charts {
   display: grid;
@@ -52,7 +52,7 @@
   align-items: center;
   justify-content: space-between;
   margin: 12px 0;
-  color: var(--dark);
+  color: var(--strong-accent);
   font-size: 14px;
 }
 .visit-action button {
@@ -112,5 +112,5 @@
   cursor: pointer;
 }
 .visit-list label:focus-within {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--accent);
 }

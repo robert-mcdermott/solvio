@@ -66,9 +66,19 @@ Choose **Investigation → Study review** to search and compare published studie
 
 Planning runs before approval. Approval covers public searches and up to three further calls for extraction, comparison and review. Lab model policy and spending limits apply at each call. The queue releases its slot between stages. When no passages are selected, Solvio skips synthesis and review. A malformed extraction stops the workflow with its searches saved. If synthesis or review fails, reopen the chat to inspect completed work. An interrupted reviewer discards partial verdicts and leaves citations marked for manual review.
 
-**CSV** includes the proposed passages, record numbers, source links and reasons for skipping records. The Markdown transcript includes the table, queries and citation checks. Results stay in the chat. For collaborative corrections use the separate [project evidence table](research.md#build-an-evidence-table).
+**CSV** includes the proposed passages, record numbers, source links and reasons for skipping records. The Markdown transcript includes the table, queries and citation checks. The original results stay in the chat. [Save the selections to a project](#save-and-review-evidence) for collaborative review.
 
 API clients send `"mode": "investigation"` and `"studyReview": true` without `adaptive`, `traceTrial` or attachments. Use the same approval endpoint as Compare searches. After retrieval, `plan.resumeAt` advances through `extraction`, `synthesis` and `review`. The versioned `plan.studyTable` contains rows with one-based source numbers, per-field passage numbers and the referenced quotes, plus skipped records.
+
+### Save and review evidence
+
+After extracting studies, sign in as the author and open the **Study review** in the same workspace. Choose **Save to project**, select a project you can edit, then choose **Save and review evidence**. Create a project first if you need one. This step makes no model call.
+
+Everyone with project access can read the selected publications, excerpts, model details and original passage choices. Your question, answer, screening notes and skipped papers stay in the chat. Saving the same selections again preserves the project’s corrections. If a paper already has a different excerpt, template or selection, the import stops before writing any papers. Use a separate project to retain both comparisons.
+
+Check **Analyzed** against **Enrolled**. For example, a study might enroll 120 participants and analyze just 96 paired observations. Select the passage supporting the analysis count and add a reviewer note about the missing pairs. **Save review** updates the project copy. Reopen the [evidence table](research.md#build-an-evidence-table) from the project library to continue.
+
+Choose **Printable brief** for a standalone HTML file with source details, review status, passages and notes. Open it locally to print or save as PDF. A brief can span several pages. Check unreviewed fields and conflicts before sharing. The **CSV** in the project table includes the latest corrections.
 
 ### Compare outcomes and follow-up
 
@@ -85,7 +95,7 @@ Check the fields on the search approval screen. After extraction, select a field
 
 Open a study title to read the excerpt. Solvio checks passage references and filters some unsuitable count passages, such as a percentage with only a visit time. It cannot establish that a number is the correct denominator. Check selections against the full paper before using them. Each field has room for one passage per abstract. Multiple arms or visits may need further review.
 
-**CSV** and the Markdown transcript retain the template, field names, citations and missing selections. The original general template remains the default for study reviews. Project evidence tables retain their own six fields. API clients can add `"studyTemplate": "outcomes"` to a study review. This changes the extraction and comparison instructions without adding model calls.
+**CSV** and the Markdown transcript retain the template, field names, citations and missing selections. The original general template remains the default for study reviews. New project extractions use six fields. Saved outcome reviews keep all eight. API clients can add `"studyTemplate": "outcomes"` to a study review. This changes the extraction and comparison instructions without adding model calls.
 
 ### Screen studies
 

@@ -76,6 +76,21 @@ SCENES = {
         "The Oncology outcomes project lists a group comparison and the earlier scatter plot.",
         "Reopen either version to recalculate it from the saved table. Both versions use the same 16 synthetic participants.",
     ),
+    "appearance": (
+        "system",
+        "The workspace in dark mode with the Violet palette selected.",
+        "Use the display settings on this browser or follow the operating system as the light changes.",
+    ),
+    "reviewed": (
+        "search",
+        "An evidence table shows the verified number of paired observations and a reviewer note.",
+        "In this fictional cohort, 96 of 120 enrolled adults contributed paired scores. Keep that distinction next to the source passage.",
+    ),
+    "branding": (
+        "system",
+        "An administrator previews a research center’s name and custom colors against light and dark backgrounds.",
+        "Check the contrast of each accent before applying organization defaults to the workspace.",
+    ),
     "screening": (
         "search",
         "A researcher selects a paired fatigue study and excludes a survey completion study.",
@@ -169,7 +184,9 @@ def sources():
         .split("\0")
     )
     return [
-        name for name in files if name and (name.startswith("frontend/") or name.endswith(".py"))
+        name
+        for name in files
+        if name and (name.startswith(("frontend/", "solvio/templates/")) or name.endswith(".py"))
     ]
 
 
@@ -188,7 +205,50 @@ def scene(page, name):
     def start(selector):
         page.locator(selector).first.evaluate("el=>el.scrollIntoView({block:'start'})")
 
+    if name == "branding":
+        page.get_by_role("button", name="Appearance").click()
+        with page.expect_popup() as popup:
+            page.get_by_role("link", name="Organization branding").click()
+        editor = popup.value
+        editor.locator("#id_organization").fill("Example Research Center")
+        editor.locator("#id_palette").select_option("blue")
+        editor.locator("#id_light_accent").fill("#204e96")
+        editor.locator("#id_dark_accent").fill("#93beff")
+        editor.locator("#preview-dark strong").get_by_text("Example Research Center").wait_for()
+        assert editor.locator(".identity-preview output").filter(has_text="Pass").count() == 2
+        return editor
     page.locator("button.cite").first.wait_for()
+    if name == "appearance":
+        button("Appearance").click()
+        button("Dark").click()
+        button("Violet").click()
+        page.locator("html[data-mode=dark]").wait_for()
+        assert (
+            page.locator("html").evaluate("el => el.style.getPropertyValue('--accent')")
+            == "#cea6ff"
+        )
+        return
+    if name == "reviewed":
+        page.emulate_media(color_scheme="dark")
+        page.locator("html[data-mode=dark]").wait_for()
+        button("Follow-up denominators").click()
+        sample = page.get_by_role("region", name="Study review")
+        sample.get_by_role("button", name="Save to project").click()
+        page.get_by_label("Destination project").select_option(label="Oncology outcomes")
+        button("Save and review evidence").click()
+        table = page.locator(".study-scroll")
+        analyzed = table.locator("tbody tr").filter(has_text="Analyzed").first
+        analyzed.get_by_role("button").first.click()
+        note = "Use the 96 paired observations at week 8. The enrollment total was 120."
+        page.locator(".study-review textarea").fill(note)
+        button("Save review").click()
+        table.get_by_text("Verified · §3").wait_for()
+        with page.expect_download() as download:
+            button("Printable brief").click()
+        brief = download.value.path().read_text()
+        assert note in brief and "1 of 16 fields reviewed" in brief
+        table.evaluate("el => el.scrollTop = 0")
+        return
     if name == "evidence":
         page.locator("button.cite").first.click()
         page.locator(".record.selected .excerpt").wait_for()
@@ -468,12 +528,13 @@ def capture(names):
             first = process.stdout.readline()
             if not first:
                 raise RuntimeError("Demo application failed to start")
-            port, thread, session = json.loads(first)
+            port, thread, session, admin_session = json.loads(first)
             origin = f"http://127.0.0.1:{port}"
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
-                # Submit the screening fixture last so it stays pending in other scenes.
-                for name in sorted(names, key=lambda item: item == "screening"):
+                # Save new project records, submit screening and change defaults after other scenes.
+                order = {"reviewed": 1, "screening": 2, "branding": 3}
+                for name in sorted(names, key=lambda item: order.get(item, 0)):
                     images = {}
                     for size, (w, h) in SIZES.items():
                         context = browser.new_context(
@@ -492,19 +553,59 @@ def capture(names):
                             ),
                         )
                         context.add_cookies(
-                            [{"url": origin, "name": "solvio_session", "value": session}]
+                            [
+                                {
+                                    "url": origin,
+                                    "name": "solvio_session",
+                                    "value": admin_session if name == "branding" else session,
+                                }
+                            ]
                         )
                         page = context.new_page()
                         page.set_default_timeout(10000)
                         page.on("pageerror", lambda err: print(err, file=sys.stderr))
                         page.goto(origin + "/#" + thread)
                         try:
-                            scene(page, name)
+                            editor = scene(page, name)
                         except Exception:
                             print(page.locator("body").inner_text()[-900:], file=sys.stderr)
                             raise
                         path = CACHE / f"{name}-{size}.png"
-                        data = page.screenshot(path=path, animations="disabled", caret="hide")
+                        target = editor if name == "branding" else page
+                        data = target.screenshot(
+                            path=path,
+                            animations="disabled",
+                            caret="hide",
+                        )
+                        if name == "branding":
+                            with editor.expect_response(
+                                lambda response: response.request.method == "POST"
+                            ) as saved:
+                                editor.locator('input[name="_save"]').click()
+                            assert saved.value.status == 302
+                            assert saved.value.request.headers.get("origin") == origin
+                            editor.wait_for_url(origin + "/admin/solvio/branding/", timeout=5000)
+                            page.reload()
+                            page.locator(".brand").filter(
+                                has_text="Example Research Center"
+                            ).wait_for()
+                            page.emulate_media(color_scheme="dark")
+                            page.locator("html[data-mode=dark]").wait_for()
+                            assert (
+                                page.locator("html").evaluate(
+                                    "el => el.style.getPropertyValue('--accent')"
+                                )
+                                == "#93beff"
+                            )
+                        if name == "appearance":
+                            page.reload()
+                            page.locator("html[data-mode=dark]").wait_for()
+                            assert (
+                                page.locator("html").evaluate(
+                                    "el => el.style.getPropertyValue('--accent')"
+                                )
+                                == "#cea6ff"
+                            )
                         if name == "skills":
                             check_skills(page)
                         if name == "prompts":

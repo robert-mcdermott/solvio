@@ -72,6 +72,13 @@ class Command(BaseCommand):
             """)
             if cursor.fetchone() != (service == "web", service == "web", False):
                 raise CommandError("Unexpected paper review privileges. Check evidence.sql.")
+            cursor.execute("""
+                SELECT has_table_privilege('solvio_branding','SELECT'),
+                       has_table_privilege('solvio_branding','UPDATE'),
+                       has_table_privilege('solvio_branding','INSERT,DELETE,TRUNCATE')
+            """)
+            if cursor.fetchone() != (service == "web", service == "web", False):
+                raise CommandError("Unexpected branding privileges. Check branding.sql.")
             for table, policies in POLICIES.items():
                 cursor.execute(
                     """

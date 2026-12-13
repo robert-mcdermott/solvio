@@ -31,6 +31,25 @@ Local sign-in works without an identity provider. Development enables guests and
 
 Review [lab roles and policies](architecture.md#lab-preview), [activity](activity.md) and [retention](retention.md) before inviting anyone. A self-hosted installation can still send prompts, excerpts, attachments or search terms to external services.
 
+Staff can open **Administration** from the account menu in the sidebar. The console at `/admin/` shows the records that their account may manage, including users and groups. Lab owners manage membership and research policies in **Workspaces**. That role alone does not grant access to the deployment console.
+
+## Workspace appearance
+
+Open **Appearance** near the bottom of the sidebar. **System** follows the computer’s display setting. Choose **Light** or **Dark** to keep one mode throughout the day. Select **Cobalt**, **Violet**, **Copper** or **Solvio teal**, or choose **Default** to follow your organization’s palette.
+
+These choices apply to tabs sharing this browser profile on the same site. They persist across sign-ins on a shared computer when browser storage is available. Publication figures and printable briefs keep their export colors.
+
+## Organization branding
+
+Sign in as a superuser and open **Appearance → Organization branding** or **Administration → Organization branding**. This changes the public workspace identity for the entire deployment, including the sign-in view. All labs share it.
+
+1. Enter a public organization name and choose the default palette. Leave the name blank to use Solvio.
+2. Optionally enter separate six-digit hex accents for light and dark backgrounds. The preview checks each against a tinted surface. Each accent needs a contrast ratio of at least 4.5 to 1. Clear an override to use the palette color.
+3. Upload a horizontal wordmark for each background, or use one for both. Use a still PNG, JPEG or WebP up to 2 MiB and 2400 × 1200 pixels. Solvio stores a PNG up to 640 × 160 pixels. Check that lettering on transparent logos stays legible in both previews.
+4. **Save** and reload the workspace. Choose **Default** to see the organization colors if you previously picked a palette. A wordmark replaces the sidebar name. The organization name remains in the tab title and image description.
+
+The branding settings and logo files are part of the database backup. For installations using restricted PostgreSQL roles, apply the [branding upgrade](postgres.md#upgrade-for-organization-branding) before starting the updated web service.
+
 ## Database and workers
 
 Development stores the SQLite database and generated secret in `.solvio/`. For PostgreSQL, create the target database, configure `DATABASE_URL` and run migrations against it. Changing the URL does not move existing data. The [restricted database profile](postgres.md) has additional staged setup and upgrade steps.

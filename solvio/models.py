@@ -319,3 +319,32 @@ class OIDCIdentity(models.Model):
 
     def __str__(self):
         return f"{self.user.username} · {self.issuer}"
+
+
+class Branding(models.Model):
+    """One public appearance profile for the entire deployment."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    organization = models.CharField(max_length=60, blank=True)
+    palette = models.CharField(
+        max_length=16,
+        default="teal",
+        choices=[
+            ("teal", "Solvio teal"),
+            ("blue", "Cobalt"),
+            ("violet", "Violet"),
+            ("rust", "Copper"),
+        ],
+    )
+    light_accent = models.CharField(max_length=7, blank=True)
+    dark_accent = models.CharField(max_length=7, blank=True)
+    light_logo = models.BinaryField(default=bytes, blank=True)
+    dark_logo = models.BinaryField(default=bytes, blank=True)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "Organization branding"
+        constraints = [models.CheckConstraint(condition=models.Q(id=1), name="one_brand_profile")]
+
+    def __str__(self):
+        return self.organization or "Solvio"

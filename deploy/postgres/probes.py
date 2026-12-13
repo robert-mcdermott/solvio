@@ -321,6 +321,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/evidence.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_review.sql").read_text())
         cursor.execute(Path("deploy/postgres/screening.sql").read_text())
+        cursor.execute(Path("deploy/postgres/branding.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -810,7 +811,7 @@ def main():
                 "solvio.evidence.retrieve",
                 return_value=(
                     [{"kind": "PubMed", "count": 1}],
-                    [{"key": "Example", "kind": "PubMed", "excerpt": "Sample"}],
+                    [{"key": "Example", "kind": "PubMed", "doi": "", "excerpt": "Sample"}],
                 ),
             ),
             patch("solvio.study_review.generate", extract),
@@ -869,6 +870,21 @@ def main():
         assert result["status"] == "complete" and result["answer"] == "Example [1]"
         if screen:
             assert result["plan"]["studyTable"]["template"] == "outcomes"
+            destination = request(owner, "projects", title="Study evidence")["id"]
+            endpoint = f"projects/{destination}/evidence"
+            item = request(owner, endpoint, action="import", run=queued["id"])["papers"][0]
+            corrected = request(
+                owner,
+                endpoint,
+                action="review",
+                id=item["id"],
+                version=1,
+                field="analyzed",
+                passage=None,
+                status="missing",
+                note="Count unavailable.",
+            )
+            assert corrected["rows"][0]["version"] == 2
         if study:
             assert result["plan"]["studyTable"]["rows"][0]["quotes"] == {"1": "Sample"}
             assert result["usage"][0]["stage"] == "extraction"

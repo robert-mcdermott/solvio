@@ -1,20 +1,14 @@
 import { skills } from './skillCatalog'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Download, ScanText } from 'lucide-react'
+import { ArrowLeft, Download, ScanText, FileText } from 'lucide-react'
 import { api, download, type Paper } from './api'
 import { Modal } from './Dialogs'
 import type { SearchRoute } from './LibrarySearch'
 import { PublicationAlerts } from './PublicationAlerts'
 import { callLabel, type CallUsage } from './usage'
-import {
-  cell,
-  evidenceCsv,
-  fields,
-  fieldKeys,
-  type Field,
-  type Review,
-  type Study,
-} from './studyEvidence'
+import { reviewFields, type ReviewField as Field } from './reviewTable'
+import { evidenceBrief } from './evidenceBrief'
+import { cell, evidenceCsv, columns, type Review, type Study } from './studyEvidence'
 import './study-table.css'
 
 type Result = { rows: Study[]; usage: CallUsage[] }
@@ -96,17 +90,17 @@ function Inspect({
         </div>
       </div>
       <div className="study-review">
-        <h3>{fields[field]}</h3>
+        <h3>{reviewFields(row.template).find(([key]) => key === field)?.[1]}</h3>
         {origin && (
           <>
             <small>
-              Original selection · {origin.provider} / {origin.model} ·{' '}
-              {new Date(origin.at).toLocaleString()}
+              {origin.record ? 'Review run · record [' + origin.record + ']' : 'Original selection'}{' '}
+              · {origin.provider} / {origin.model} · {new Date(origin.at).toLocaleString()}
             </small>
             <p>
               {current.originalText
                 ? '§' + row.original[field] + ' ' + current.originalText
-                : 'Not reported in excerpt'}
+                : 'No passage selected'}
             </p>
           </>
         )}
@@ -220,21 +214,27 @@ export function StudyTable({
     showPreview(false)
     setError('')
   }
-  async function perform(action: 'review' | 'extract' | 'export', payload: object) {
+  async function perform(action: 'review' | 'extract' | 'export' | 'brief', payload: object) {
     setBusy(
       action === 'extract'
         ? 'Selecting passages…'
         : action === 'review'
           ? 'Saving review…'
-          : 'Preparing CSV…',
+          : 'Preparing export…',
     )
     setError('')
     try {
       const data = await api<Result>(
         endpoint + (action === 'extract' ? '/extract' : ''),
         'POST',
-        action === 'extract' ? payload : { action, ...payload },
+        action === 'extract'
+          ? payload
+          : { action: action === 'brief' ? 'export' : action, ...payload },
       )
+      if (action === 'brief') {
+        download('solvio-evidence-brief.html', evidenceBrief(papers, data.rows), 'text/html')
+        return
+      }
       if (action === 'export') {
         download(
           'solvio-evidence.csv',
@@ -347,7 +347,8 @@ export function StudyTable({
                   <b>
                     {rows.length} {rows.length === 1 ? 'publication' : 'publications'} ·{' '}
                     {rows.reduce((n, row) => n + Object.keys(row.reviews).length, 0)} of{' '}
-                    {rows.length * fieldKeys.length} fields reviewed
+                    {rows.reduce((n, row) => n + reviewFields(row.template).length, 0)} fields
+                    reviewed
                   </b>
                   <p>
                     Select a cell to {editable ? 'review' : 'inspect'} the saved excerpt. § marks
@@ -360,6 +361,13 @@ export function StudyTable({
                   onClick={() => perform('export', { papers: versions(rows) })}
                 >
                   <Download /> CSV
+                </button>
+                <button
+                  className="subtle"
+                  disabled={!!busy}
+                  onClick={() => perform('brief', { papers: versions(rows) })}
+                >
+                  <FileText /> Printable brief
                 </button>
                 {editable && route && !!fresh.length && (
                   <button className="primary" disabled={!!busy} onClick={() => showPreview(true)}>
@@ -394,10 +402,16 @@ export function StudyTable({
                     </tr>
                   </thead>
                   <tbody>
-                    {fieldKeys.map((field) => (
+                    {columns(rows).map(([field, name]) => (
                       <tr key={field}>
-                        <th scope="row">{fields[field]}</th>
+                        <th scope="row">{name}</th>
                         {rows.map((row, index) => {
+                          if (!reviewFields(row.template).some(([key]) => key === field))
+                            return (
+                              <td key={row.id}>
+                                <small className="outside-template">Outside template</small>
+                              </td>
+                            )
                           const { text, label, passage } = cell(row, field)
                           const review = row.reviews[field]
                           return (

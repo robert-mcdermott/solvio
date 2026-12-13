@@ -42,7 +42,7 @@ Open **Skills** in the chat composer. **Compare studies** opens a project librar
 
 Open **Sources** to check [publication alerts](docs/search.md#publication-alerts) for corrections, concerns and conflicting identifiers. Follow the linked notices before citing a finding.
 
-Choose [**Investigation → Study review**](docs/search.md#study-review) to approve PubMed searches, extract passages from up to five abstracts, compare findings and check citations in one chat. Use the automatic sample or [screen studies](docs/search.md#screen-studies) yourself and export your decisions. The [Outcomes & follow-up template](docs/search.md#compare-outcomes-and-follow-up) separates enrollment from analysis denominators and planned endpoints from observed results. Verify the source text and download the evidence CSV. Restricted PostgreSQL installations need the [study review upgrade](docs/postgres.md#upgrade-for-study-review).
+Choose [**Investigation → Study review**](docs/search.md#study-review) to approve PubMed searches, extract passages from up to five abstracts, compare findings and check citations in one chat. Use the automatic sample or [screen studies](docs/search.md#screen-studies) yourself and export your decisions. The [Outcomes & follow-up template](docs/search.md#compare-outcomes-and-follow-up) separates enrollment from analysis denominators and planned endpoints from observed results. Verify the source text, [save the selections to a project](docs/search.md#save-and-review-evidence) and export a corrected CSV or printable evidence brief. Restricted PostgreSQL installations need the [study review upgrade](docs/postgres.md#upgrade-for-study-review).
 
 Choose [**Investigation → Adaptive**](docs/search.md#adaptive-investigation) to let the model assess the first PubMed results and propose one additional search. Inspect the paper that prompted it, [revise the terms](docs/search.md#revise-a-follow-up) if needed, and approve or decline the lookup. Restricted PostgreSQL deployments need the [updated accounting policy and revision function](docs/postgres.md#upgrade-existing-profiles-for-adaptive-investigations).
 
@@ -122,7 +122,9 @@ Each guest session gets a private history after creating a project or asking the
 
 **Local accounts are the default for every deployment.** Development allows self-registration. Production defaults to administrator-created accounts with guests and registration disabled. Small organizations can run entirely with usernames and passwords. An administrator can optionally enable [Microsoft Entra ID](docs/entra.md), one or more [OpenID Connect providers](docs/oidc.md), or both. Each identity requires explicit linking to a Solvio account. Offline tests cover simulated issuers. Live provider pilots are pending.
 
-Create an administrator with `uv run manage.py createsuperuser` and visit [Django admin](http://127.0.0.1:8430/admin/). Use lowercase usernames for researcher accounts. The admin includes users and groups. It also shows read-only run metadata on installations without the optional PostgreSQL policies. Research content is stored in the database and accessible to its operators.
+Create an administrator with `uv run manage.py createsuperuser` and visit [Django admin](http://127.0.0.1:8430/admin/). Staff can also open **Administration** from the account menu. In [Appearance](docs/system.md#workspace-appearance), researchers can follow their system display or choose a light or dark theme and palette. Superusers can [configure the organization name, wordmarks and colors](docs/system.md#organization-branding) for the installation.
+
+Use lowercase usernames for researcher accounts. The admin includes users and groups. It also shows read-only run metadata on installations without the optional PostgreSQL policies. Research content is stored in the database and accessible to its operators.
 
 ## Configuration
 

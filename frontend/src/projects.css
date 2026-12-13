@@ -5,7 +5,7 @@
   padding-bottom: 5px;
 }
 .project-list .thread svg {
-  color: var(--teal);
+  color: var(--accent);
 }
 .project-list .thread > button:first-child {
   padding-right: 10px;
@@ -27,9 +27,9 @@
   gap: 18px;
 }
 .folder-art {
-  color: var(--teal);
-  background: linear-gradient(135deg, #e9f7f4, #d9f1eb);
-  border: 1px solid #c8e7df;
+  color: var(--accent);
+  background: linear-gradient(135deg, var(--hover), var(--selected));
+  border: 1px solid var(--accent-border);
   border-radius: 16px;
   flex: none;
   width: 56px;
@@ -85,14 +85,14 @@
   font-weight: 550;
 }
 .project-tabs button[aria-pressed='true'] {
-  color: var(--teal);
-  border-color: var(--teal);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .project-tabs button[aria-pressed='true'] small {
-  background: #dcf3ed;
+  background: var(--selected);
 }
 .project-tabs button:hover {
-  color: var(--teal);
+  color: var(--accent);
 }
 .project-page h3 {
   font-size: 16px;
@@ -130,7 +130,7 @@
 }
 .project-chat svg,
 .saved-choice svg {
-  color: var(--teal);
+  color: var(--accent);
 }
 .project-chat:hover,
 .saved-choice:hover {
@@ -146,13 +146,13 @@
   white-space: nowrap;
 }
 .project-actions .subtle svg {
-  color: var(--teal);
+  color: var(--accent);
 }
 .project-actions .subtle:hover,
 .context-bar > button:hover,
 .project-hero .icon:hover {
-  background: #eaf4f1;
-  color: var(--dark);
+  background: var(--hover);
+  color: var(--strong-accent);
 }
 .project-empty {
   display: flex;
@@ -163,15 +163,15 @@
   margin: 32px auto;
   padding: 46px 22px;
   border-radius: 16px;
-  background: #f6faf9;
-  border: 1px dashed #c8ddda;
+  background: var(--soft);
+  border: 1px dashed var(--outline);
 }
 .project-empty b {
   font-size: 17px;
   font-weight: 570;
 }
 .project-empty svg {
-  color: var(--teal);
+  color: var(--accent);
   margin-bottom: 5px;
 }
 .project-empty p {
@@ -181,7 +181,7 @@
 .library-result {
   margin-top: 15px;
   font-weight: 530;
-  color: var(--teal);
+  color: var(--accent);
   font-size: 14px;
 }
 .library-input {
@@ -189,8 +189,8 @@
   font-size: 14px;
 }
 .library-input::file-selector-button {
-  background: var(--teal);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   border: none;
   border-radius: 9px;
   cursor: pointer;
@@ -205,7 +205,7 @@
   position: sticky;
   top: -6vh;
   z-index: 1;
-  background: white;
+  background: var(--panel);
 }
 .paper-choose button {
   white-space: nowrap;
@@ -231,17 +231,17 @@
   height: 43px;
 }
 .terms-button {
-  background: #f5faf9;
-  color: var(--dark);
+  background: var(--soft);
+  color: var(--strong-accent);
   height: 43px;
   justify-content: center;
 }
 .terms-button:hover:not(:disabled) {
-  background: #e3f3ee;
+  background: var(--selected);
 }
 .terms-button:disabled {
   color: var(--muted);
-  background: white;
+  background: var(--panel);
 }
 .rank-controls,
 .rank-mode,
@@ -263,7 +263,7 @@
 .rank-controls select {
   font: inherit;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--panel);
   color: inherit;
   border-radius: 8px;
   padding: 6px 9px;
@@ -281,8 +281,8 @@
   border-radius: 7px;
 }
 .rank-mode button[aria-pressed='true'] {
-  background: white;
-  color: var(--dark);
+  background: var(--panel);
+  color: var(--strong-accent);
   box-shadow: 0 1px 4px #23494b1a;
 }
 .term-dialog blockquote {
@@ -312,22 +312,22 @@
 }
 .term-options.included button,
 .term-options button[aria-pressed='true'] {
-  border-color: #a4d6cf;
-  color: var(--dark);
-  background: #edfaf6;
+  border-color: var(--accent-border);
+  color: var(--strong-accent);
+  background: var(--hover);
 }
 .paper-row .match-text {
   font-size: 13px;
   line-height: 1.6;
   margin: 8px 0 0;
-  color: #405558;
+  color: var(--body-text);
 }
 .paper-row details[open] ~ .match-text {
   display: none;
 }
 .match-text mark,
 .paper-row summary mark {
-  background: #fff0b9;
+  background: var(--warning-bg);
   color: inherit;
   border-radius: 3px;
 }
@@ -364,7 +364,7 @@
   overflow-wrap: anywhere;
 }
 .paper-row.checked {
-  background: #f4faf9;
+  background: var(--soft);
 }
 .paper-row .icon {
   margin-left: auto;
@@ -375,7 +375,7 @@ input[type='checkbox'] {
   width: 16px;
   height: 16px;
   flex: none;
-  accent-color: var(--teal);
+  accent-color: var(--accent);
   cursor: pointer;
   padding: 0;
 }
@@ -384,7 +384,7 @@ input[type='checkbox']:disabled {
 }
 .paper-row small {
   display: block;
-  color: var(--teal);
+  color: var(--accent);
   font-weight: 550;
   font-size: 12px;
   margin-bottom: 6px;
@@ -413,7 +413,7 @@ input[type='checkbox']:disabled {
 .paper-row details p,
 .context-choice p {
   font-size: 14px;
-  color: #45595f;
+  color: var(--body-text);
   margin: 12px 0;
   max-height: 300px;
   overflow: auto;
@@ -423,21 +423,21 @@ input[type='checkbox']:disabled {
   line-height: 1.85;
   margin: 20px 0;
   padding: 19px 22px;
-  background: #fbfcfa;
+  background: var(--soft);
   border: 1px solid var(--line);
   border-radius: 12px;
 }
 .stack textarea,
 .stack select {
   margin-top: 6px;
-  border: 1px solid #cddbd9;
+  border: 1px solid var(--outline);
   border-radius: 10px;
   padding: 11px 13px;
   width: 100%;
-  background: white;
+  background: var(--panel);
   color: inherit;
   font: inherit;
-  outline-color: var(--teal);
+  outline-color: var(--accent);
 }
 .stack textarea {
   resize: vertical;
@@ -454,7 +454,7 @@ input[type='checkbox']:disabled {
 }
 .context-bar > button {
   padding: 6px 10px;
-  color: var(--teal);
+  color: var(--accent);
   background: var(--soft);
   border-radius: 8px;
   font-size: 13px;
@@ -468,7 +468,7 @@ input[type='checkbox']:disabled {
   max-width: 260px;
 }
 .context-bar > button.with-context {
-  background: #ddf4ed;
+  background: var(--selected);
 }
 .context-heading {
   margin: 22px 0 11px;
@@ -478,7 +478,7 @@ input[type='checkbox']:disabled {
   bottom: -24px;
   padding: 14px 0 18px;
   margin-bottom: -18px;
-  background: white;
+  background: var(--panel);
   border-top: 1px solid var(--line);
 }
 .context-submit button {
@@ -569,11 +569,11 @@ input[type='checkbox']:disabled {
 .chosen-records {
   padding: 10px 12px;
   border-radius: 12px;
-  border: 1px solid #c8e4df;
-  color: var(--dark);
+  border: 1px solid var(--accent-border);
+  color: var(--strong-accent);
   font-size: 13px;
   margin-bottom: 10px;
-  background: #f3faf8;
+  background: var(--soft);
 }
 .chosen-records .row {
   gap: 10px;
@@ -586,13 +586,13 @@ input[type='checkbox']:disabled {
 }
 .chosen-records button {
   white-space: nowrap;
-  color: var(--teal);
+  color: var(--accent);
   padding: 4px;
   font-size: 12px;
   font-weight: 580;
 }
 .chosen-records button:hover {
-  background: #dcefeb;
+  background: var(--selected);
   border-radius: 5px;
 }
 
@@ -622,7 +622,7 @@ input[type='checkbox']:disabled {
 }
 .artifact-open:hover {
   background: var(--soft);
-  color: var(--teal);
+  color: var(--accent);
 }
 .artifact-open small {
   display: block;
@@ -632,7 +632,7 @@ input[type='checkbox']:disabled {
 }
 .saved-analysis details {
   margin: 0 12px 8px;
-  color: var(--teal);
+  color: var(--accent);
   font-size: 14px;
 }
 .saved-analysis summary {

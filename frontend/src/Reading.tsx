@@ -136,6 +136,7 @@ export function Exchange({
   inspect,
   retry,
   saveNote,
+  evidenceProjects,
   busy,
   decide,
   deciding,
@@ -150,6 +151,7 @@ export function Exchange({
   progress: string
   inspect: (index: number) => void
   retry: () => void
+  evidenceProjects?: import('./api').Project[]
   saveNote?: () => void
   busy: boolean
 }) {
@@ -471,6 +473,8 @@ export function Exchange({
       )}
       {turn.plan.studyTable && (
         <StudyReview
+          run={turn.id}
+          projects={running ? undefined : evidenceProjects}
           screened={!!turn.plan.screening}
           table={turn.plan.studyTable}
           sources={turn.sources}

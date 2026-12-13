@@ -7,15 +7,15 @@
 .dataset-drop {
   position: absolute;
   inset: 12px;
-  background: #f0fbf9f5;
-  border: 2px dashed var(--teal);
+  background: var(--tint);
+  border: 2px dashed var(--accent);
   border-radius: 18px;
   display: grid;
   place-items: center;
   z-index: 5;
   pointer-events: none;
   font-size: 18px;
-  color: var(--dark);
+  color: var(--strong-accent);
   text-align: center;
   padding: 20px;
 }
@@ -34,7 +34,7 @@
   cursor: pointer;
 }
 .analysis-picker label.primary:focus-within {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 .dataset-bar,
@@ -54,15 +54,15 @@
 .dataset-bar {
   justify-content: space-between;
   flex-wrap: wrap;
-  background: #f7faf9;
+  background: var(--soft);
   border-block: 1px solid var(--line);
   padding: 9px 25px;
-  color: var(--dark);
+  color: var(--strong-accent);
   font-size: 13px;
 }
 .dataset-bar .subtle {
   padding: 6px 11px;
-  background: white;
+  background: var(--panel);
 }
 .dataset-body {
   padding: 19px 0 28px;
@@ -82,8 +82,8 @@
   height: 40px;
   flex: none;
   border-radius: 11px;
-  background: #e6f5ef;
-  color: var(--teal);
+  background: var(--selected);
+  color: var(--accent);
 }
 .dataset-badge .link {
   margin-left: auto;
@@ -93,7 +93,7 @@
 .dataset-body small,
 .artifact-drawer small {
   display: block;
-  color: #53666a;
+  color: var(--body-text);
   line-height: 1.5;
 }
 .dataset-body h2 {
@@ -105,14 +105,14 @@
   margin: 32px 0 10px;
 }
 .dataset-body p {
-  color: #496167;
+  color: var(--body-text);
   line-height: 1.55;
   font-size: 14px;
   margin: 10px 0 14px;
 }
 .dataset-body details {
   font-size: 13px;
-  color: var(--dark);
+  color: var(--strong-accent);
   margin-top: 14px;
 }
 .dataset-body summary {
@@ -129,7 +129,7 @@
   border-radius: 8px;
   font-size: 13px;
   background: var(--soft);
-  color: var(--dark);
+  color: var(--strong-accent);
   max-width: 100%;
 }
 .dataset-examples {
@@ -147,7 +147,7 @@
   overflow-wrap: anywhere;
 }
 .dataset-examples svg {
-  color: var(--teal);
+  color: var(--accent);
 }
 .dataset-examples svg:last-child {
   margin-left: auto;
@@ -157,21 +157,21 @@
 .artifact-entry:hover,
 .artifact-entry[aria-pressed='true'] {
   background: var(--soft);
-  border-color: #96c2bd;
+  border-color: var(--accent-border);
 }
 .dataset-local,
 .dataset-chat .source-button {
   font-size: 13px;
-  color: var(--teal);
+  color: var(--accent);
 }
 .dataset-chat .dock {
   padding: 10px 0 0;
 }
 .dataset-chat .source-button:disabled {
-  color: #697e82;
+  color: var(--muted);
 }
 .plan-card {
-  border: 1px solid #cee2de;
+  border: 1px solid var(--outline);
   border-radius: 16px;
   padding: 20px;
   box-shadow: 0 6px 18px #17364108;
@@ -183,7 +183,7 @@
   flex: 1 1 220px;
 }
 .plan-card .notice {
-  color: #893925;
+  color: var(--error);
 }
 .artifact-caption .subtle {
   margin-left: auto;
@@ -197,7 +197,7 @@
 .artifact-caption {
   flex-wrap: wrap;
   font-size: 13px;
-  color: var(--teal);
+  color: var(--accent);
   font-weight: 600;
 }
 .inline-analysis {
@@ -266,17 +266,17 @@ dialog:has(.dialog-body > .artifact-drawer .data-analysis) {
   font-size: 14px;
 }
 .artifact-entry strong {
-  color: var(--dark);
+  color: var(--strong-accent);
 }
 .model-disclosure textarea {
-  border: 1px solid #bed8d3;
+  border: 1px solid var(--outline);
   border-radius: 10px;
   padding: 10px;
   font-size: 14px;
   margin-top: 6px;
 }
 .model-disclosure textarea:focus {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--accent);
 }
 .field-projection {
   max-height: 32vh;

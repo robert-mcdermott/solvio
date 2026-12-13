@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { Download, Table2 } from 'lucide-react'
-import { download, type Source } from './api'
+import { Download, Table2, FolderPlus } from 'lucide-react'
+import { api, download, type Source, type Paper, type Project } from './api'
+import { StudyTable } from './StudyTable'
+import { Modal } from './Dialogs'
 import {
   fieldCoverage,
   outcomeQuestions,
@@ -12,12 +14,95 @@ import {
 } from './reviewTable'
 import './study-review.css'
 
+function SaveReview({ run, projects }: { run: string; projects: Project[] }) {
+  const [open, show] = useState(false)
+  const [project, choose] = useState('')
+  const [papers, setPapers] = useState<Paper[]>()
+  const [busy, working] = useState(false)
+  const [error, report] = useState('')
+  async function save() {
+    working(true)
+    report('')
+    try {
+      const result = await api<{ papers: Paper[] }>('projects/' + project + '/evidence', 'POST', {
+        action: 'import',
+        run,
+      })
+      setPapers(result.papers)
+      show(false)
+    } catch (e) {
+      report((e as Error).message)
+    } finally {
+      working(false)
+    }
+  }
+  return (
+    <>
+      <button
+        className="subtle"
+        onClick={() => {
+          report('')
+          show(true)
+        }}
+      >
+        <FolderPlus size={15} />
+        Save to project
+      </button>
+      {open && (
+        <Modal
+          title="Save study review"
+          close={() => {
+            if (!busy) show(false)
+          }}
+        >
+          {projects.length ? (
+            <div className="stack">
+              <label>
+                Destination project
+                <select value={project} onChange={(e) => choose(e.target.value)} disabled={busy}>
+                  <option value="">Choose a project</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>
+                Everyone with project access can see these publications, excerpts, original passage
+                choices and model details. Your question, answer, screening notes and skipped papers
+                stay in this chat.
+              </p>
+              <p>
+                Opening the evidence table preserves existing corrections and makes no model call.
+              </p>
+              {error && <p role="alert">{error}</p>}
+              <button className="primary" onClick={save} disabled={busy || !project}>
+                {busy ? 'Saving…' : 'Save and review evidence'}
+              </button>
+            </div>
+          ) : (
+            <p>Create a project in this workspace first, then reopen this chat.</p>
+          )}
+        </Modal>
+      )}
+      {papers && (
+        <StudyTable project={project} papers={papers} editable close={() => setPapers(undefined)} />
+      )}
+    </>
+  )
+}
+
 export function StudyReview({
+  projects,
+  run,
   screened,
   table,
   sources,
   inspect,
 }: {
+  run: string
+  projects?: Project[]
   screened: boolean
   table: ReviewTable
   sources: Source[]
@@ -40,6 +125,7 @@ export function StudyReview({
         >
           <Download size={15} /> CSV
         </button>
+        {projects && !!table.rows.length && <SaveReview run={run} projects={projects} />}
       </div>
       <p>
         {screened

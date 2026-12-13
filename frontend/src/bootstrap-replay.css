@@ -4,7 +4,7 @@ dialog:has(.bootstrap-replay) {
 }
 .bootstrap-replay {
   line-height: 1.55;
-  color: var(--dark);
+  color: var(--strong-accent);
   font-size: 14px;
   overflow-wrap: anywhere;
 }
@@ -31,8 +31,8 @@ dialog:has(.bootstrap-replay) {
 }
 .replay-check,
 .replay-comparison {
-  background: #eef8f5;
-  color: #125952;
+  background: var(--hover);
+  color: var(--strong-accent);
   border-radius: 12px;
   padding: 14px;
   margin-block: 14px;
@@ -50,7 +50,7 @@ dialog:has(.bootstrap-replay) {
 }
 .replay-engines small {
   display: block;
-  color: #526b72;
+  color: var(--body-text);
 }
 .replay-comparison summary {
   margin-top: 6px;
@@ -70,7 +70,7 @@ dialog:has(.bootstrap-replay) {
 .bootstrap-replay pre {
   max-height: 220px;
   overflow: auto;
-  background: #f2f6f6;
+  background: var(--soft);
   padding: 12px;
 }
 .replay-actions {
@@ -104,8 +104,8 @@ dialog:has(.bootstrap-replay) {
 }
 .replay-comparison.different,
 .bootstrap-replay .replay-warning {
-  color: #76480f;
-  background: #fff5e4;
+  color: var(--warning);
+  background: var(--warning-bg);
 }
 .bootstrap-replay .replay-warning {
   padding: 9px 12px;

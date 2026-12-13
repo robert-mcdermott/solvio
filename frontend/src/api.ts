@@ -196,6 +196,9 @@ export type Lab = {
   revision: number
 }
 export type Workspace = {
+  branding?: import('./Appearance').Branding
+  staff?: boolean
+  canBrand?: boolean
   unread: number
   lab: Lab | null
   labs: Pick<Lab, 'id' | 'name'>[]

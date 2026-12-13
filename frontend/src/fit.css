@@ -40,7 +40,7 @@
 }
 .fit-view summary,
 .fit-review summary {
-  color: var(--dark);
+  color: var(--strong-accent);
   cursor: pointer;
 }
 .fit-view .summary-stats dd {
@@ -50,12 +50,12 @@
   cursor: crosshair;
 }
 .fit-view .box-proof:focus-visible {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--accent);
 }
 .model-disclosure .analysis-mode {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .fit-view .fit-cursor {
-  stroke: #d2541e;
+  stroke: var(--error);
 }

@@ -23,6 +23,7 @@ export type Panel =
   | 'notifications'
   | 'labs'
   | 'createProject'
+  | 'appearance'
   | 'account'
   | 'sources'
   | 'model'
@@ -119,6 +120,20 @@ export function Account({ ws, failed }: { ws: Workspace; failed: boolean }) {
             You signed in with {provider.label}. Signing out of Solvio leaves that session open.
           </p>
         )}
+        {ws.staff && (
+          <p>
+            <a href="/admin/" target="_blank" rel="noreferrer">
+              Administration <ExternalLink size={15} />
+            </a>
+          </p>
+        )}
+        {ws.canBrand && (
+          <p>
+            <a href="/admin/solvio/branding/1/change/" target="_blank" rel="noreferrer">
+              Organization branding <ExternalLink size={15} />
+            </a>
+          </p>
+        )}
         <button className="primary" disabled={working} onClick={() => submit('logout')}>
           <LogOut />
           Sign out
@@ -134,6 +149,7 @@ export function Account({ ws, failed }: { ws: Workspace; failed: boolean }) {
         submit(signup ? 'register' : 'login', Object.fromEntries(new FormData(e.currentTarget)))
       }}
     >
+      {ws.branding?.name && <strong>{ws.branding.name}</strong>}
       {ws.guest && (
         <div className="notice">
           {signup

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { evidenceBrief } from '../src/evidenceBrief.ts'
 import { cell, evidenceCsv } from '../src/studyEvidence.ts'
 
 const row = {
@@ -38,4 +39,36 @@ test('export retains original and reviewed evidence, notes, source alerts and fo
     csv,
     /"Sample size","Conflict","2","Analyzed 24.","1","Enrolled 31.","conflict","'@two, ""counts""","Editor"/,
   )
+})
+
+test('portable brief preserves the trail of an outcome correction and escapes untrusted text', () => {
+  const selected = {
+    ...row,
+    template: 'outcomes',
+    origin: { record: 4, model: 'model' },
+    original: { analyzed: 1, enrolled: 1, planned: null },
+    reviews: {
+      analyzed: {
+        status: 'conflict',
+        note: '<img src=a> & count',
+        passage: 2,
+        by: 'Reader',
+        at: 'Yesterday',
+      },
+    },
+  }
+  const pdf = evidenceBrief(
+    [{ ...paper, source: { ...paper.source, title: '</header><script>example</script>' } }],
+    [selected],
+  )
+  assert.match(pdf, /1 of 8 fields reviewed/)
+  assert.match(pdf, /Original §1 · Enrolled 31\./)
+  assert.match(pdf, /§2 Analyzed 24\./)
+  assert.match(pdf, /Conflict/)
+  assert.match(pdf, /Expression of concern/)
+  assert.match(pdf, /No passage selected/)
+  assert.doesNotMatch(pdf, /<script|<img/)
+  assert.match(pdf, /&lt;img src=a&gt; &amp; count/)
+  assert.match(pdf, /Chat record \[4\]/)
+  assert.equal(evidenceCsv([paper], [selected]).trim().split('\r\n').length, 9)
 })

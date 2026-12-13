@@ -2,16 +2,11 @@ import type { Paper } from './api'
 import { csvCell } from './csv.ts'
 import { alertText } from './publications.ts'
 
-export const fields = {
-  design: 'Study design',
-  population: 'Population',
-  size: 'Sample size',
-  methods: 'Methods',
-  outcomes: 'Outcomes',
-  limitations: 'Limitations',
+import { reviewFields, type StudyTemplate, type ReviewField as Field } from './reviewTable.ts'
+
+export function columns(rows: Study[]) {
+  return [...new Map(rows.flatMap((row) => reviewFields(row.template)))]
 }
-export type Field = keyof typeof fields
-export const fieldKeys = Object.keys(fields) as Field[]
 export type Review = {
   status: 'verified' | 'missing' | 'conflict'
   passage: number | null
@@ -21,11 +16,13 @@ export type Review = {
 }
 export type Study = {
   id: string
+  template?: StudyTemplate
   version: number
   passages: string[]
   original: Partial<Record<Field, number | null>>
   reviews: Partial<Record<Field, Review>>
   origin: null | {
+    record?: number
     provider: string
     model: string
     route: string
@@ -47,7 +44,9 @@ export function cell(row: Study, key: Field) {
         : !row.passages.length
           ? 'No excerpt'
           : passage === null
-            ? 'Not reported in excerpt'
+            ? review || !row.origin?.record
+              ? 'Not reported in excerpt'
+              : 'No passage selected'
             : passage
               ? 'Proposed'
               : 'Unreviewed'
@@ -86,14 +85,16 @@ export function evidenceCsv(papers: Paper[], rows: Study[], skill = '') {
     'Model',
     'Route',
     'Reasoning',
-    'Extracted at',
+    'Review run started or extracted at',
     'Extraction version',
     'Skill',
+    'Template',
+    'Source record',
   ]
   const body = rows.flatMap((row) => {
     const { source } = papers.find((p) => p.id === row.id)!
     const m = row.origin
-    return fieldKeys.map((key) => {
+    return reviewFields(row.template).map(([key, name]) => {
       const { label, passage, text, originalText } = cell(row, key)
       const r = row.reviews[key]
       return [
@@ -108,7 +109,7 @@ export function evidenceCsv(papers: Paper[], rows: Study[], skill = '') {
         source.doi,
         alertText(source),
         row.version,
-        fields[key],
+        name,
         label,
         passage,
         text,
@@ -125,6 +126,8 @@ export function evidenceCsv(papers: Paper[], rows: Study[], skill = '') {
         m?.at,
         m?.version,
         skill,
+        row.template ?? 'general',
+        m?.record,
       ]
     })
   })

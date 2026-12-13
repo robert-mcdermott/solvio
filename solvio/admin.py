@@ -2,7 +2,8 @@ from django import forms
 from django.conf import settings
 from django.contrib import admin
 
-from .models import EntraIdentity, OIDCIdentity, Turn
+from .branding import BrandingForm
+from .models import Branding, EntraIdentity, OIDCIdentity, Turn
 from .oidc_config import valid_subject
 
 admin.site.site_header = "Solvio administration"
@@ -123,3 +124,38 @@ class OIDCAdmin(IdentityAdmin):
                 username__startswith="guest-"
             )
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
+@admin.register(Branding)
+class BrandingAdmin(admin.ModelAdmin):
+    form = BrandingForm
+    change_form_template = "solvio/branding.html"
+    list_display = ("__str__", "palette", "updated")
+    fieldsets = (
+        (
+            "Public workspace identity",
+            {"fields": ("organization", "palette", "light_accent", "dark_accent")},
+        ),
+        (
+            "Logos",
+            {
+                "description": "Use a horizontal PNG, JPEG or WebP up to 2 MB. A single logo is shown on both backgrounds.",
+                "fields": ("upload_light", "remove_light", "upload_dark", "remove_dark"),
+            },
+        ),
+    )
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

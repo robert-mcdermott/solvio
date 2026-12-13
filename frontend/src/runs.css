@@ -16,7 +16,7 @@ dialog:has(.run-center) {
   gap: 6px;
 }
 .run-controls {
-  color: #50686b;
+  color: var(--body-text);
   font-size: 13px;
   flex-wrap: wrap;
 }
@@ -30,10 +30,10 @@ dialog:has(.run-center) {
   border-radius: 8px;
 }
 .run-controls select {
-  background: white;
+  background: var(--panel);
   font: inherit;
   font-size: 13px;
-  color: #334e52;
+  color: var(--body-text);
   max-width: min(220px, 58vw);
   border: 0;
   padding: 2px;
@@ -47,22 +47,22 @@ dialog:has(.run-center) {
 .run-filters button {
   padding: 7px 10px;
   border-radius: 9px;
-  color: #4a6166;
+  color: var(--body-text);
   font-size: 13px;
   font-weight: 550;
   gap: 6px;
-  background: #f3f6f6;
+  background: var(--soft);
 }
 .run-filters button span {
   font-variant-numeric: tabular-nums;
   font-size: 12px;
 }
 .run-filters button:hover {
-  background: #e4eeed;
+  background: var(--selected);
 }
 .run-filters button[aria-pressed='true'] {
-  color: white;
-  background: var(--dark);
+  color: var(--on-accent);
+  background: var(--strong-accent);
 }
 .run-list {
   max-height: min(54dvh, 540px);
@@ -77,7 +77,7 @@ dialog:has(.run-center) {
   padding: 16px 10px;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  color: #18373b;
+  color: var(--ink);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -85,12 +85,12 @@ dialog:has(.run-center) {
   outline-offset: -3px;
 }
 .run-row:hover {
-  background: #f6f9f9;
+  background: var(--soft);
 }
 .run-row time,
 .run-open,
 .run-context {
-  color: #576b70;
+  color: var(--body-text);
 }
 .run-row time {
   font-size: 12px;
@@ -119,22 +119,22 @@ dialog:has(.run-center) {
 }
 .run-state,
 .run-detail {
-  color: var(--teal);
+  color: var(--accent);
 }
 .run-row.awaiting .run-state,
 .run-row.awaiting .run-detail {
-  color: #93550b;
+  color: var(--warning);
 }
 .run-row.failed .run-state {
-  color: #ac3f2e;
+  color: var(--error);
 }
 .run-row.stopped .run-state,
 .run-row.queued .run-state {
-  color: #5b696d;
+  color: var(--body-text);
 }
 .run-row.running .run-state,
 .run-row.running .run-detail {
-  color: #285e9a;
+  color: var(--blue-ink);
 }
 .run-pages {
   justify-content: space-between;
@@ -145,17 +145,17 @@ dialog:has(.run-center) {
   text-decoration: none;
 }
 .run-empty {
-  color: var(--teal);
+  color: var(--accent);
   text-align: center;
   padding: 32px 12px;
 }
 .run-empty h3 {
   margin-top: 12px;
-  color: #264449;
+  color: var(--ink);
 }
 nav .run-count {
-  background: #d9eeeb;
-  color: var(--dark);
+  background: var(--selected);
+  color: var(--strong-accent);
   font-weight: 650;
   padding: 1px 7px;
   border-radius: 10px;
@@ -164,7 +164,7 @@ nav .run-count {
   outline: none;
 }
 .exchange:focus > .question {
-  box-shadow: 0 0 0 2px #5da69f;
+  box-shadow: 0 0 0 2px var(--accent);
 }
 @media (max-width: 550px) {
   .run-controls > span {

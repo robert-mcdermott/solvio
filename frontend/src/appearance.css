@@ -1,0 +1,174 @@
+:root {
+  color-scheme: light;
+  --accent: #087970;
+  --page: #fff;
+  --panel: #fff;
+  --ink: #182b35;
+  --body-text: #405461;
+  --muted: #576977;
+  --on-accent: #fff;
+  --strong-accent: color-mix(in srgb, var(--accent) 78%, black);
+  --line: #dfe5e9;
+  --outline: #becdd5;
+  --error: #a0361d;
+  --error-bg: #ffefeb;
+  --warning: #794708;
+  --warning-bg: #fff3dd;
+  --blue-ink: #285e9a;
+  --blue-bg: #e7f1ff;
+  --purple-ink: #7145a6;
+  --purple-bg: #f2ebff;
+  --overlay: #0c1f354f;
+  --soft: color-mix(in srgb, var(--accent) 4%, var(--panel));
+  --hover: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  --selected: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  --hover-strong: color-mix(in srgb, var(--accent) 13%, var(--panel));
+  --tint: color-mix(in srgb, var(--accent) 6%, var(--panel));
+  --accent-border: color-mix(in srgb, var(--accent) 45%, var(--panel));
+}
+:root[data-mode='dark'] {
+  color-scheme: dark;
+  --page: #101722;
+  --panel: #182230;
+  --ink: #ecf1fa;
+  --body-text: #d0dbe6;
+  --muted: #adbdce;
+  --line: #354354;
+  --outline: #526479;
+  --strong-accent: color-mix(in srgb, var(--accent) 76%, white);
+  --on-accent: #0e1724;
+  --error: #ffb8a5;
+  --error-bg: #472a2b;
+  --warning: #ffcf8f;
+  --warning-bg: #3d3021;
+  --blue-ink: #a1ceff;
+  --blue-bg: #1c3654;
+  --purple-ink: #d4b8ff;
+  --purple-bg: #362853;
+  --overlay: #030812ac;
+}
+:root[data-mode='dark'] .sidebar {
+  background: #131d2a;
+}
+:root[data-mode='dark'] :is(input, select, textarea) {
+  color-scheme: dark;
+}
+:root[data-mode='dark'] .composer {
+  box-shadow: 0 12px 32px #0002;
+}
+input,
+select {
+  accent-color: var(--accent);
+}
+select,
+option {
+  color: var(--ink);
+}
+.brand,
+.mobile-logo {
+  min-width: 0;
+}
+.org-name {
+  font-size: 17px;
+  line-height: 1.12;
+  letter-spacing: -0.35px;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.org-logo {
+  display: block;
+  width: 100%;
+  max-width: 169px;
+  height: 42px;
+  object-fit: contain;
+  object-position: left center;
+}
+.mobile-logo .org-logo {
+  max-width: 93px;
+  height: 30px;
+}
+.mobile-logo .org-name {
+  font-size: 13px;
+  max-width: 92px;
+}
+.appearance-link {
+  justify-content: flex-start;
+  padding: 10px;
+  font-weight: 540;
+  font-size: 14px;
+  gap: 10px;
+  border-radius: 10px;
+  margin: 6px 0;
+}
+.appearance-link:hover {
+  background: var(--hover);
+}
+.appearance-link small {
+  margin-left: auto;
+  color: var(--muted);
+  text-transform: capitalize;
+}
+.appearance h3 {
+  margin: 18px 0 10px;
+}
+.appearance :is(.mode-choices, .palette-choices) {
+  display: grid;
+  gap: 8px;
+}
+.mode-choices {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.palette-choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.appearance button {
+  font-size: 14px;
+  font-weight: 550;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 8px;
+  overflow-wrap: anywhere;
+}
+.appearance button:is(:hover, [aria-pressed='true']) {
+  border-color: var(--accent);
+  background: var(--selected);
+  color: var(--strong-accent);
+}
+.palette-choices button {
+  justify-content: flex-start;
+  padding: 12px;
+}
+.palette-choices button:first-child {
+  grid-column: 1/-1;
+}
+.palette-choices button svg {
+  margin-left: auto;
+}
+.color-pair {
+  display: flex;
+  flex-shrink: 0;
+}
+.color-pair i {
+  display: block;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 1px solid var(--panel);
+}
+.color-pair i + i {
+  margin-left: -6px;
+}
+@media (max-width: 430px) {
+  .appearance button {
+    font-size: 13px;
+    gap: 4px;
+    padding: 10px 4px;
+  }
+  .mode-choices button {
+    flex-direction: column;
+  }
+}

@@ -17,8 +17,8 @@
   width: 100%;
 }
 .draft-contract {
-  background: #eef8f5;
-  color: var(--dark);
+  background: var(--hover);
+  color: var(--strong-accent);
   padding: 12px 15px;
   margin: 14px 0;
   line-height: 1.65;
@@ -71,7 +71,7 @@
   margin: 10px auto;
 }
 .boot-stat {
-  background: #f1f8f7;
+  background: var(--soft);
   padding: 14px;
   border-radius: 10px;
   display: flex;
@@ -85,13 +85,13 @@
 .boot-history p {
   font-size: 13px;
   line-height: 1.5;
-  color: #50646c;
+  color: var(--body-text);
   margin: 6px 0;
 }
 .boot-stat b {
   display: block;
   font-size: 19px;
-  color: var(--dark);
+  color: var(--strong-accent);
   font-variant-numeric: tabular-nums;
 }
 .boot-result .analysis-actions {
@@ -139,7 +139,7 @@
 }
 .bootstrap-histogram figcaption {
   font-size: 13px;
-  color: #50646c;
+  color: var(--body-text);
   text-align: center;
 }
 
@@ -157,7 +157,7 @@
   margin: 6px 0;
 }
 .runner-choice small {
-  color: #45616b;
+  color: var(--body-text);
 }
 
 .execution-choice .analysis-mode button {
@@ -201,5 +201,5 @@
   stroke-opacity: 1;
 }
 .paired-figure:focus-visible {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--accent);
 }

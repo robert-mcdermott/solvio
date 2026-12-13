@@ -7,7 +7,7 @@ dialog:has(.study-table) {
   overflow-wrap: anywhere;
 }
 .study-table [role='alert'] {
-  color: #9e3821;
+  color: var(--error);
 }
 .study-toolbar,
 .paper-choose {
@@ -51,7 +51,7 @@ dialog:has(.study-table) {
   border-right: 0;
 }
 .study-scroll th {
-  background: #f5f8f8;
+  background: var(--soft);
   padding: 14px;
   position: sticky;
   left: 0;
@@ -65,7 +65,7 @@ dialog:has(.study-table) {
   top: 0;
   left: auto;
   z-index: 2;
-  background: #eaf4f1;
+  background: var(--hover);
 }
 .study-scroll thead th:first-child {
   left: 0;
@@ -108,13 +108,13 @@ dialog:has(.study-table) {
 .study-scroll button[data-status='verified'] small,
 .study-source small,
 .study-passages b {
-  color: var(--teal);
+  color: var(--accent);
 }
 .study-scroll button[data-status='conflict'] {
-  background: #fff7e8;
+  background: var(--warning-bg);
 }
 .study-scroll button[data-status='conflict'] small {
-  color: #954407;
+  color: var(--warning);
 }
 .study-scroll button :is(span, em) {
   display: -webkit-box;
@@ -125,7 +125,7 @@ dialog:has(.study-table) {
 .study-scroll button em {
   margin-top: 5px;
   font-size: 13px;
-  color: #51656a;
+  color: var(--body-text);
 }
 .study-inspect {
   margin-top: 20px;
@@ -151,7 +151,7 @@ dialog:has(.study-table) {
 }
 .study-inspect input {
   width: auto;
-  accent-color: var(--teal);
+  accent-color: var(--accent);
 }
 .study-review {
   border-radius: 14px;
@@ -169,7 +169,7 @@ dialog:has(.study-table) {
   width: 100%;
   margin-top: 6px;
   resize: vertical;
-  background: white;
+  background: var(--panel);
   border: 1px solid var(--line);
   padding: 10px;
   border-radius: 8px;
@@ -196,4 +196,10 @@ dialog:has(.study-table) {
   .paper-choose span {
     flex-basis: 100%;
   }
+}
+
+.study-scroll .outside-template {
+  display: block;
+  padding: 12px 14px;
+  color: var(--muted);
 }

@@ -11,14 +11,17 @@ export function Mark({ size = 32 }: { size?: number }) {
       strokeLinecap="round"
       strokeWidth="4.6"
     >
-      <path stroke="#128b81" d="M6 19C6 10 14 4 22 4c5 0 9 2 12 6M7 26C7 14 21 9 30 16" />
-      <path stroke="#065854" d="M34 21C34 30 26 36 18 36c-5 0-9-2-12-6M33 14C33 26 19 31 10 24" />
+      <path stroke="var(--accent)" d="M6 19C6 10 14 4 22 4c5 0 9 2 12 6M7 26C7 14 21 9 30 16" />
+      <path
+        stroke="var(--strong-accent)"
+        d="M34 21C34 30 26 36 18 36c-5 0-9-2-12-6M33 14C33 26 19 31 10 24"
+      />
     </svg>
   )
 }
 
 // Two helical ribbons sampled in 3D. Depth affects dot weight, hue and opacity.
-export function Helix() {
+export function Helix({ accent, night }: { accent: string; night: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const ctx = canvas.current!.getContext('2d')!
@@ -70,12 +73,12 @@ export function Helix() {
       }
     }
     for (const [x, y, z, r, alpha, side] of points.sort((a, b) => a[2] - b[2])) {
-      ctx.fillStyle = side ? (z > 0 ? '#007c73' : '#39b7a3') : z > 0 ? '#0a6278' : '#47a8bf'
-      ctx.globalAlpha = alpha
+      ctx.fillStyle = side ? accent : night ? '#88bcff' : '#276f9b'
+      ctx.globalAlpha = z > 0 ? alpha : alpha * 0.68
       ctx.beginPath()
       ctx.arc(x, y, r, 0, tau)
       ctx.fill()
     }
-  }, [])
+  }, [accent, night])
   return <canvas aria-hidden="true" className="helix" width="2160" height="450" ref={canvas} />
 }

@@ -27,6 +27,7 @@ import {
   ClipboardCheck,
   MessageSquare,
   PanelLeft,
+  Palette,
   PencilLine,
   Plus,
   RefreshCw,
@@ -40,7 +41,8 @@ import { Labs, WorkspaceButton } from './Labs'
 import { api, exportChat, labQuery, investigationType, type Investigation } from './api'
 import type { Accepted, Snapshot, Mode, Workspace, Thread, Turn, Attachment, Source } from './api'
 import { prompts, searchOptions } from './prompts'
-import { Mark, Helix } from './Art'
+import { Helix } from './Art'
+import { useAppearance, Appearance, Brand } from './Appearance'
 import { Account, Catalog, Info, Modal } from './Dialogs'
 import type { Panel } from './Dialogs'
 import { ModelPicker, SourcePicker, effortName } from './ResearchOptions'
@@ -70,6 +72,7 @@ const labels: Record<Panel, string> = {
   labs: 'Workspaces',
   createProject: 'New project',
   account: 'Researcher account',
+  appearance: 'Appearance',
   model: 'Model and reasoning',
   sources: 'Research sources',
   privacy: 'Data privacy',
@@ -106,6 +109,7 @@ const empty: Workspace = {
 
 function App() {
   const [ws, setWs] = useState(empty)
+  const appearance = useAppearance(ws.branding)
   const [sync, refreshCounts] = useState(0)
   const changeCount = useCallback((unread: number) => {
     setWs((w) => (w.unread === unread ? w : { ...w, unread }))
@@ -871,8 +875,7 @@ function App() {
       <aside className="sidebar" aria-label="Workspace navigation">
         <div className="brand-row">
           <button className="brand" onClick={newChat}>
-            <Mark size={35} />
-            Solvio
+            <Brand brand={ws.branding} night={appearance.night} />
           </button>
           <button
             className="icon desktop"
@@ -951,9 +954,9 @@ function App() {
             <div className={'thread ' + (t.id === thread ? 'current' : '')} key={t.id}>
               <button title={t.title} onClick={() => loadChat(t.id)}>
                 {t.awaiting ? (
-                  <ClipboardCheck size={16} aria-label="Awaiting review" color="var(--teal)" />
+                  <ClipboardCheck size={16} aria-label="Awaiting review" color="var(--accent)" />
                 ) : t.running ? (
-                  <Activity size={15} color="var(--teal)" aria-label="Run in progress" />
+                  <Activity size={15} color="var(--accent)" aria-label="Run in progress" />
                 ) : (
                   <MessageSquare size={15} />
                 )}
@@ -972,6 +975,13 @@ function App() {
             </div>
           ))}
         </div>
+        <button
+          className="appearance-link"
+          aria-label="Appearance"
+          onClick={() => show('appearance')}
+        >
+          <Palette size={17} /> Appearance <small>{appearance.preference.mode}</small>
+        </button>
         <button className="account" onClick={() => show('account')}>
           <span className="avatar">
             {ws.name ? ws.name.slice(0, 2).toUpperCase() : <UserRound size={19} />}
@@ -1019,8 +1029,7 @@ function App() {
             <Menu />
           </button>
           <button className="mobile mobile-logo" title="Solvio · New chat" onClick={newChat}>
-            <Mark size={24} />
-            Solvio
+            <Brand brand={ws.branding} night={appearance.night} small />
           </button>
           {collapsed && (
             <button
@@ -1110,7 +1119,7 @@ function App() {
         ) : home ? (
           <div className="home">
             <div className="welcome">
-              <Helix />
+              <Helix accent={appearance.color} night={appearance.night} />
               <h1>What are you researching?</h1>
               {composer}
               <div className="suggestion-title row">
@@ -1160,6 +1169,7 @@ function App() {
                     plotSource={t.id === latestPlot ? setPlotSource : undefined}
                     acknowledge={acknowledge}
                     visible={!panel && !mobile && !note && !reading}
+                    evidenceProjects={ws.name && editable ? ws.projects : undefined}
                     saveNote={
                       editable && project
                         ? () => setNote({ turn: t, project: project.id })
@@ -1370,6 +1380,8 @@ function App() {
                 close()
               }}
             />
+          ) : panel === 'appearance' ? (
+            <Appearance settings={appearance} canBrand={ws.canBrand} />
           ) : panel === 'account' ? (
             <Account ws={ws} failed={signinFailed} />
           ) : panel === 'edit' ? (

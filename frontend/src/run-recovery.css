@@ -2,17 +2,17 @@
 .retry-review {
   margin: 12px 0;
   padding: 12px 14px;
-  border: 1px solid #dccbb3;
+  border: 1px solid var(--outline);
   border-radius: 12px;
-  background: #fffbf4;
+  background: var(--warning-bg);
   font-size: 14px;
   line-height: 1.5;
-  color: #674719;
+  color: var(--warning);
   overflow-wrap: anywhere;
 }
 .retry-review {
-  background: white;
-  color: var(--dark);
+  background: var(--panel);
+  color: var(--strong-accent);
   border-color: var(--line);
 }
 .retry-review strong {
@@ -36,10 +36,10 @@
   border-radius: 6px;
 }
 .recovery .removed {
-  color: #8c3029;
-  background: #fce9e4;
+  color: var(--error);
+  background: var(--error-bg);
 }
 .recovery .added {
-  color: #14554e;
-  background: #e0f4ed;
+  color: var(--strong-accent);
+  background: var(--selected);
 }

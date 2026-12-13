@@ -30,6 +30,7 @@ def record(i):
     return {
         "kind": "PubMed",
         "key": f"PMID {i}",
+        "doi": "",
         "title": f"Study {i}",
         "excerpt": f"We enrolled {100 + i} participants. {RESULT} Unselected sentence.",
     }
@@ -370,6 +371,33 @@ def test_outcome_template_survives_screening_extraction_and_comparison(
         assert turn.plan.get("resumeAt") == stage
         assert turn.plan["studyTable"]["template"] == "outcomes"
     assert turn.status == "complete" and turn.review[0]["verdict"] == "support"
+    # Only the selected public record can leave the chat, without screening metadata.
+    project = post(client, "projects", title="Follow-up").json()["id"]
+    path = f"projects/{project}/evidence"
+    save = {"action": "import", "run": str(turn.pk)}
+    assert post(client, path, **save, choices={}).status_code == 400
+    response = post(client, path, **save)
+    (paper,) = response.json()["papers"]
+    assert paper["source"]["key"] == "PMID 6"
+    assert b"Private note" not in response.content
+    edit = {
+        "action": "review",
+        "id": paper["id"],
+        "field": "analyzed",
+        "passage": None,
+        "status": "missing",
+        "note": "No paired count",
+        "version": 1,
+    }
+    assert post(client, path, **(edit | {"field": "design"})).status_code == 400
+    assert post(client, path, **edit).status_code == 200
+    assert post(client, path, **save).json()["papers"][0]["evidence_version"] == 2
+    reviewed = post(
+        client, path, action="export", papers=[{"id": paper["id"], "version": 2}]
+    ).json()["rows"][0]
+    assert reviewed["template"] == "outcomes" and reviewed["original"]["enrolled"] == 1
+    assert reviewed["reviews"]["analyzed"]["note"] == "No paired count"
+    assert "Private note" not in json.dumps(reviewed)
     turn.plan.pop("studyTemplate")
     with pytest.raises(study_review.AccessChanged):
         study_review.checked_records(turn)
@@ -421,3 +449,31 @@ def test_template_validation(client):
             ).status_code
             == 400
         )
+
+
+def test_project_import_requires_author_and_rejects_conflicting_batch(ready, client, monkeypatch):
+    from django.test import Client
+
+    from solvio.library import fingerprint
+    from solvio.models import Membership, Paper, Project
+
+    monkeypatch.setattr(study_review, "generate", extract)
+    execute(claim())
+    ready.refresh_from_db()
+    ready.status = "stopped"
+    ready.save(update_fields=["status"])
+    pk = post(client, "projects", title="Review").json()["id"]
+    path = f"projects/{pk}/evidence"
+    lab = Project.objects.get(pk=pk).lab
+    other = Client(HTTP_X_SOLVIO_LAB=str(lab.pk))
+    member = User.objects.create_user("second")
+    Membership.objects.create(user=member, lab=lab, role="editor")
+    other.force_login(member)
+    data = dict(action="import", run=str(ready.pk))
+    assert post(other, path, **data).status_code == 404
+    last = ready.sources[ready.plan["studyTable"]["rows"][-1]["source"] - 1]
+    Paper.objects.create(
+        project_id=pk, source={**last, "excerpt": "Different"}, fingerprint=fingerprint(last)
+    )
+    assert post(client, path, **data).status_code == 409
+    assert Paper.objects.filter(project_id=pk).count() == 1

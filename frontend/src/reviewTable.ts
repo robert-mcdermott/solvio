@@ -1,9 +1,16 @@
 import type { Source } from './api'
-import { fields, type Field } from './studyEvidence.ts'
 import { csvCell } from './csv.ts'
 import { alertText } from './publications.ts'
 
 export type StudyTemplate = 'general' | 'outcomes'
+const fields = {
+  design: 'Study design',
+  population: 'Population',
+  size: 'Sample size',
+  methods: 'Methods',
+  outcomes: 'Outcomes',
+  limitations: 'Limitations',
+}
 const outcomeLabels = {
   population: 'Population',
   instrument: 'Instrument',
@@ -15,7 +22,7 @@ const outcomeLabels = {
   outcomes: 'Observed result',
 }
 export type OutcomeField = keyof typeof outcomeLabels
-export type ReviewField = Field | OutcomeField
+export type ReviewField = keyof typeof fields | OutcomeField
 export const outcomeQuestions: Record<OutcomeField, string> = {
   population: 'Who was studied, and how did eligibility differ?',
   instrument: 'Which instrument or scale measured the outcome?',

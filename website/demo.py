@@ -330,6 +330,8 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
     )
     client = Client()
     client.force_login(user)
+    operator = Client()
+    operator.force_login(User.objects.create_superuser("demo-admin"))
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         print(
@@ -338,6 +340,7 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
                     sock.getsockname()[1],
                     str(thread.pk),
                     client.cookies[settings.SESSION_COOKIE_NAME].value,
+                    operator.cookies[settings.SESSION_COOKIE_NAME].value,
                 ]
             ),
             flush=True,

@@ -16,7 +16,7 @@ dialog:has(.research-skills) {
   width: 100%;
   border: 1px solid var(--line);
   padding: 11px;
-  background: white;
+  background: var(--panel);
   border-radius: 10px;
   font-weight: 400;
   resize: vertical;
@@ -36,11 +36,11 @@ dialog:has(.research-skills) {
   display: block;
 }
 .skill-suggest button {
-  background: white;
+  background: var(--panel);
   margin-top: 12px;
 }
 .skill-suggest [role='alert'] {
-  color: #953215;
+  color: var(--error);
 }
 .skill-item {
   width: 100%;
@@ -55,25 +55,25 @@ dialog:has(.research-skills) {
   text-align: left;
   text-wrap: wrap;
   line-height: 1.45;
-  color: var(--teal);
+  color: var(--accent);
 }
 .skill-item strong {
-  color: var(--dark);
+  color: var(--strong-accent);
   font-size: 16px;
 }
 .skill-item span span {
   display: block;
-  color: #44595e;
+  color: var(--body-text);
   font-weight: 400;
   margin: 3px 0;
 }
 .skill-item.recommended,
 .skill-item:hover {
-  border-color: var(--teal);
-  background: #f4faf8;
+  border-color: var(--accent);
+  background: var(--soft);
 }
 .skill-item.recommended small:first-of-type {
-  color: var(--teal);
+  color: var(--accent);
   font-weight: 700;
 }
 .skill-start {
@@ -84,7 +84,7 @@ dialog:has(.research-skills) {
 }
 .research-skills .skill-file {
   padding: 18px;
-  border: 1px dashed var(--teal);
+  border: 1px dashed var(--accent);
   border-radius: 12px;
   background: var(--soft);
   margin-bottom: 15px;
@@ -104,7 +104,7 @@ dialog:has(.research-skills) {
 }
 .python-draft label.skill-confirm input {
   width: auto;
-  accent-color: var(--teal);
+  accent-color: var(--accent);
 }
 @media (max-width: 800px) {
   .compose-actions {

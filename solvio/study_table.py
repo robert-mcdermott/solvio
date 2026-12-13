@@ -1,6 +1,7 @@
 """Extractive project evidence. The model can select passages, never write cell text."""
 
 from typing import Literal
+from uuid import UUID
 
 from asgiref.sync import sync_to_async
 from django.db import transaction
@@ -10,16 +11,22 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from pydantic import Field
 
-from .access import body, error, limited, projects, scope, workspace_transaction, writable
+from . import study_review
+from .access import body, error, is_guest, limited, projects, scope, workspace_transaction, writable
 from .accounting import record_calls
 from .audit import record
 from .budget import settle
 from .catalog import routes
 from .labs import PROJECT_EXPORT, PROJECT_READ, permits, reserve_request
+from .library import fingerprint
 from .meter import collect_calls
+from .models import Paper
+from .outbound import AccessChanged
 from .providers import ProviderError, generate
+from .runs import visible_runs
 from .sources import ALEX, PMC, PUBMED, SEMANTIC
-from .study_passages import FIELDS, STAGE, select_passages, split_passages
+from .study_passages import FIELDS as FIELDS
+from .study_passages import STAGE, fields_for, select_passages, split_passages
 from .tool_registry import Contract
 
 PUBLICATIONS = {PUBMED, PMC, ALEX, SEMANTIC, "Zotero"}
@@ -101,6 +108,96 @@ def save(paper, extraction):
     paper.save(update_fields=["extraction", "evidence_version"])
 
 
+def import_review(request, pk, data):
+    """Copy only public records and checked selections from the author's saved review."""
+    if set(data) != {"run"} or not isinstance(data["run"], str) or is_guest(request.user):
+        return error("Sign in and select one study review.")
+    lab = writable(request)
+    project = get_object_or_404(projects(request).select_for_update(), pk=pk)
+    turn = get_object_or_404(
+        visible_runs(request),
+        pk=UUID(data["run"]),
+        mode="investigation",
+        status__in=("complete", "failed", "stopped"),
+    )
+    table = turn.plan.get("studyTable")
+    if not turn.plan.get("studyReview") or not table or not 1 <= len(table["rows"]) <= 5:
+        return error("Choose a study review with extracted records.")
+    try:
+        study_review.checked_records(turn)
+    except AccessChanged:
+        return error("The saved passages no longer match the review.", 409)
+
+    # Validate the entire batch before writing any row, including on a retry.
+    candidates = {}
+    for row in table["rows"]:
+        source = turn.sources[row["source"] - 1]
+        key = fingerprint(source)
+        if key in candidates:
+            return error("Two selected studies have the same project identifier.", 409)
+        candidates[key] = (source, row)
+    existing = {
+        p.fingerprint: p
+        for p in project.papers.select_for_update().filter(fingerprint__in=candidates)
+    }
+    if project.papers.count() + len(candidates) - len(existing) > 200:
+        return error("A project holds up to 200 papers and documents.")
+    template = table.get("template", "general")
+    for key, paper in existing.items():
+        source, row = candidates[key]
+        if paper.source != source or (
+            paper.evidence_version
+            and (
+                paper.extraction.get("original") != row["fields"]
+                or paper.extraction.get("template", "general") != template
+            )
+        ):
+            return error(
+                "A paper already has different source data or evidence. Choose another project to preserve both versions.",
+                409,
+            )
+    result = []
+    for key, (source, row) in candidates.items():
+        paper = existing.get(key)
+        if not paper:
+            paper = Paper.objects.create(project=project, source=source, fingerprint=key)
+        if not paper.evidence_version:
+            save(
+                paper,
+                {
+                    "template": template,
+                    "original": row["fields"],
+                    "reviews": {},
+                    "passages": split_passages(source["excerpt"]),
+                    "origin": {
+                        "model": turn.model,
+                        "provider": turn.provider,
+                        "route": turn.route,
+                        "reasoning": turn.reasoning,
+                        "at": turn.created.isoformat(),
+                        "version": table["version"],
+                        "record": row["source"],
+                    },
+                },
+            )
+        result.append(
+            {
+                "id": str(paper.pk),
+                "source": paper.source,
+                "evidence_version": paper.evidence_version,
+            }
+        )
+    record(
+        lab,
+        request.user,
+        "Study review saved",
+        project=str(pk),
+        records=len(result),
+        added=len(result) - len(existing),
+    )
+    return JsonResponse({"papers": result}, headers={"Cache-Control": "no-store"})
+
+
 @require_POST
 @transaction.atomic
 @workspace_transaction
@@ -108,6 +205,8 @@ def table(request, pk):
     data = body(request)
     action = data.pop("action", None)
     try:
+        if action == "import":
+            return import_review(request, pk, data)
         if action == "review":
             lab = writable(request)
             edit = Review.model_validate(data)
@@ -118,7 +217,7 @@ def table(request, pk):
             row = snapshot(paper)
             if (
                 not row["passages"]
-                or edit.field not in FIELDS
+                or edit.field not in fields_for(row.get("template", "general"))
                 or (edit.passage is None) != (edit.status == "missing")
                 or (edit.passage and edit.passage > len(row["passages"]))
                 or (edit.status == "conflict" and not edit.note.strip())

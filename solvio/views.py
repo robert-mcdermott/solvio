@@ -34,6 +34,7 @@ from .access import (
     workspace_transaction,
 )
 from .audit import record
+from .branding import public_brand
 from .catalog import routes
 from .db_scope import bind_workspace
 from .labs import describe, permits, public_routes, reserve_request
@@ -76,6 +77,9 @@ def workspace(request):
     return JsonResponse(
         {
             **identity(request.user, lab),
+            "branding": public_brand(),
+            "staff": request.user.is_staff,
+            "canBrand": request.user.is_staff and request.user.is_superuser,
             "visitPilot": visit_pilot.available(request),
             "datasets": datasets.catalog(lab) if settings.GUESTS or allowed(request.user) else [],
             "bootstrapPilot": bootstrap_pilot.available(request),
