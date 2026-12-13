@@ -120,10 +120,26 @@ class LiteratureWatch(models.Model):
     last = models.JSONField(default=dict, blank=True)
     seen = models.JSONField(default=list, blank=True)
     digest = models.JSONField(default=list, blank=True)
-    unread = models.PositiveSmallIntegerField(default=0)
+    delivered = models.PositiveIntegerField(default=0)
+    through = models.DateField(null=True)
+    last_match = models.DateTimeField(null=True)
 
     class Meta:
         ordering = ["-created"]
+
+
+class WatchRead(models.Model):
+    """How many watch results one researcher has acknowledged."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    watch = models.ForeignKey(LiteratureWatch, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    delivered = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["watch", "user"], name="one_watch_receipt_per_user")
+        ]
 
 
 class EvidenceTemplate(models.Model):

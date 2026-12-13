@@ -97,7 +97,7 @@ export function CreateProject({
   )
 }
 
-export function useProject(id: string, withLibrary = true) {
+export function useProject(id: string, withLibrary = true, sync = 0) {
   const [project, setProject] = useState<ProjectDetail>()
   const [error, setError] = useState('')
   async function refresh() {
@@ -107,7 +107,7 @@ export function useProject(id: string, withLibrary = true) {
   }
   useEffect(() => {
     refresh().catch((e) => setError(e.message))
-  }, [id, withLibrary])
+  }, [id, withLibrary, sync])
   return { project, setProject, refresh, error }
 }
 
@@ -421,6 +421,9 @@ export function AnswerNote({
 }
 
 export function ProjectPage({
+  watchTarget,
+  watchSync,
+  onWatchChange,
   openArtifact,
   showArtifacts,
   id,
@@ -435,6 +438,9 @@ export function ProjectPage({
   id: string
   ws: Workspace
   openArtifact: OpenArtifact
+  watchTarget?: string
+  watchSync: number
+  onWatchChange: () => void
   showArtifacts: boolean
   searchRoute?: SearchRoute
   composer: ReactNode
@@ -443,8 +449,8 @@ export function ProjectPage({
   deleted: () => void
   usePapers: (s: Selection) => void
 }) {
-  const { project, setProject, refresh, error } = useProject(id)
-  const [tab, setTab] = useState(showArtifacts ? 'Artifacts' : 'Chats')
+  const { project, setProject, refresh, error } = useProject(id, true, watchSync)
+  const [tab, setTab] = useState(showArtifacts ? 'Artifacts' : watchTarget ? 'Watches' : 'Chats')
   const [edit, setEdit] = useState<Edit>()
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState('')
@@ -567,6 +573,9 @@ export function ProjectPage({
         ) : tab === 'Watches' ? (
           <LiteratureWatches
             key={id}
+            target={watchTarget}
+            sync={watchSync}
+            changed={onWatchChange}
             project={project}
             editable={editable}
             owner={!ws.lab || ws.lab.role === 'owner'}

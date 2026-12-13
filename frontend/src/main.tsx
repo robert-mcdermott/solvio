@@ -110,13 +110,15 @@ const empty: Workspace = {
 function App() {
   const [ws, setWs] = useState(empty)
   const appearance = useAppearance(ws.branding)
+  const [watchTarget, setWatchTarget] = useState<{ id: string; key: number }>()
+  const [watchSync, refreshWatches] = useState(0)
   const [sync, refreshCounts] = useState(0)
   const changeCount = useCallback((unread: number) => {
     setWs((w) => (w.unread === unread ? w : { ...w, unread }))
   }, [])
   const acknowledge = useCallback(
     async (items: Receipt[]) => {
-      const receipts = items.map(({ id, status }) => ({ id, status }))
+      const receipts = items.map(({ id, status, delivered }) => ({ id, status, delivered }))
       const result = await api<{ unread: number }>('notifications/read', 'POST', {
         items: receipts,
       })
@@ -127,6 +129,7 @@ function App() {
             : t,
         ),
       )
+      if (receipts.some((r) => r.status === 'watch')) refreshWatches((n) => n + 1)
       changeCount(result.unread)
       refreshCounts((n) => n + 1)
     },
@@ -493,6 +496,7 @@ function App() {
     setDragging(false)
     setJump('')
     setShowArtifacts(false)
+    setWatchTarget(undefined)
     setProjectHome(projectId)
     setDraft(undefined)
     generation.current++
@@ -542,18 +546,23 @@ function App() {
     navigate('')
     focus()
   }
-  async function openRun(id: string, run: string) {
-    if (id === thread && turns.some((t) => t.id === run) && busy) {
+  function openRun(id: string, run: string) {
+    return openNotification('chat', id, run)
+  }
+  async function openNotification(kind: 'chat' | 'watch', id: string, run: string) {
+    if (kind === 'chat' && id === thread && turns.some((t) => t.id === run) && busy) {
       setReading(null)
       close()
       setJump(run)
       return
     }
     if (
-      id !== thread &&
+      (kind === 'watch' || id !== thread) &&
       (text.trim() || file || draft) &&
       !window.confirm(
-        'Leave this draft and open another chat? Your unsent message and attachments will be cleared.',
+        kind === 'watch'
+          ? 'Open this watch? Your unsent message and attachments will be cleared.'
+          : 'Leave this draft and open another chat? Your unsent message and attachments will be cleared.',
       )
     )
       return
@@ -568,6 +577,13 @@ function App() {
         return
       }
       setWs(latest)
+      if (kind === 'watch') {
+        if (!latest.projects.some((p) => p.id === id))
+          return report('This project is no longer available.')
+        openProject(id)
+        setWatchTarget({ id: run, key: generation.current })
+        return
+      }
       if (!latest.threads.some((t) => t.id === id))
         return report('This chat is no longer available.')
       if (id === thread) {
@@ -1130,7 +1146,10 @@ function App() {
               setText('')
             }}
             searchRoute={target ? { project: project.id, model: target, reasoning } : undefined}
-            key={project.id}
+            key={project.id + (watchTarget?.key ?? '')}
+            watchTarget={watchTarget?.id}
+            watchSync={watchSync}
+            onWatchChange={() => refreshCounts((n) => n + 1)}
             id={project.id}
             ws={ws}
             composer={composer}
@@ -1363,6 +1382,7 @@ function App() {
             <Notifications
               workspace={ws.lab?.name || 'Personal'}
               open={openRun}
+              openWatch={(projectId, id) => openNotification('watch', projectId, id)}
               activity={() => show('runs')}
               acknowledge={acknowledge}
               onCount={changeCount}

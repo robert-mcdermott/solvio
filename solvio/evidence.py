@@ -194,7 +194,9 @@ async def search(client, kind, terms, *, linked=False, created=None):
         trace.update(failure="invalid_input", error="Invalid search terms")
         return trace, []
     started = monotonic()
-    lookup = PublicSearch(client, kind, service, query, linked=linked)
+    lookup = PublicSearch(client, kind, service, query, linked=linked, watch=created is not None)
+    if lookup.watch:
+        trace["limit"] = lookup.limit
     trace["destination"] = lookup.route.disclosure(kind)["destination"]
     if linked and kind == PUBMED:
         trace["limit"] = len(terms)
@@ -203,7 +205,7 @@ async def search(client, kind, terms, *, linked=False, created=None):
     if not linked and kind == REPORTER:
         trace["sort"] = "award notice date (newest first)"
     try:
-        async with asyncio.timeout(tool.timeout):
+        async with asyncio.timeout(lookup.policy["timeoutSeconds"]):
             count, records = await lookup.run()
         if kind == PUBMED:
             records = [publication(row) for row in records]
@@ -225,7 +227,7 @@ async def search(client, kind, terms, *, linked=False, created=None):
             sources[key] = record
         for source in sources.values():
             source["service"] = service
-        result = validate_result(kind, service, count, list(sources.values()))
+        result = validate_result(kind, service, count, list(sources.values()), watch=lookup.watch)
         trace.update(count=result.count, kept=len(result.records))
         if linked and kind == REPORTER:
             trace.update(linkedPmids=lookup.linked_pmids, kept=len(lookup.linked_pmids))
@@ -250,6 +252,8 @@ async def search(client, kind, terms, *, linked=False, created=None):
     ):
         trace.update(failure="invalid_response", error="No usable response")
     finally:
+        if lookup.watch:
+            trace.update(pages=lookup.pages, checked=lookup.checked)
         trace["requests"] = lookup.requests
         trace["elapsedMs"] = round((monotonic() - started) * 1000)
         if lookup.retries:

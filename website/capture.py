@@ -430,8 +430,8 @@ def scene(page, name):
         page.get_by_role("button", name="gpt-5.4").click()
         button("Medium").click()
     elif name == "watches":
-        button("Oncology outcomes").click()
-        page.locator(".project-tabs button").filter(has_text="Watches").click()
+        page.locator(".notification-bell").click()
+        page.locator(".inbox-row.watch .alert-open").filter(has_text="2 new matches").click()
         page.get_by_text("2 new", exact=True).wait_for()
         page.get_by_text("Read abstract", exact=True).first.click()
     elif name == "funding":

@@ -5,6 +5,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 from pydantic import ValidationError
 
+from . import watch_reads
 from .access import (
     Attachment,
     body,
@@ -89,9 +90,7 @@ def project_detail(request, pk):
                 "instructions": project.instructions,
                 "notes": project.notes,
                 "papers": papers,
-                "watchUnread": sum(project.watches.values_list("unread", flat=True))
-                if library
-                else 0,
+                "watchUnread": watch_reads.project_count(project, request.user) if library else 0,
             },
             headers={"Cache-Control": "no-store"},
         )

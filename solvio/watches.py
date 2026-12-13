@@ -16,7 +16,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from pydantic import Field
 
-from . import evidence
+from . import evidence, watch_reads
 from .access import (
     body,
     denied_projects,
@@ -34,16 +34,16 @@ from .library import fingerprint
 from .models import Lab, LiteratureWatch, Paper
 from .ncbi import NCBI
 from .outbound import AccessChanged, run_access
-from .search_http import route_for
+from .search_http import WATCH_LIMIT, route_for, watch_disclosure
 from .search_policy import search_access
 from .sources import PUBMED, TOOLS
 from .tool_registry import Contract, SearchArguments
 
 MAX_WATCHES = 8
-DIGEST_LIMIT = 30
+DIGEST_LIMIT = WATCH_LIMIT
 LEASE = timedelta(minutes=2)
 ROUTE = route_for(PUBMED, NCBI)
-POLICY = sha256(repr((ROUTE, TOOLS[PUBMED], "crdt-v1")).encode()).hexdigest()
+POLICY = sha256(repr((ROUTE, TOOLS[PUBMED], watch_disclosure(), "crdt-v2")).encode()).hexdigest()
 
 
 class Subscription(SearchArguments):
@@ -77,7 +77,9 @@ def describe(watch):
         "last": watch.last,
         "success": watch.success,
         "digest": watch.digest,
-        "unread": watch.unread,
+        "unread": watch_reads.unread(watch),
+        "through": watch.through,
+        "needsApproval": watch.policy != POLICY,
     }
 
 
@@ -100,22 +102,27 @@ def save_paper(project, watch, key):
 @workspace_transaction
 def watches(request, pk):
     reading = request.method == "GET"
-    lab = scope(request) if reading else writable(request)
+    data = {} if reading else body(request)
+    personal_read = data.get("action") == "read"
+    lab = scope(request, lock=personal_read) if reading or personal_read else writable(request)
     if is_guest(request.user):
         return error("Sign in to use literature watches.", 403)
     query = projects(request)
-    project = get_object_or_404(query if reading else query.select_for_update(), pk=pk)
+    project = get_object_or_404(
+        query if reading or personal_read else query.select_for_update(), pk=pk
+    )
     headers = {"Cache-Control": "no-store"}
     if reading:
         return JsonResponse(
             {
-                "items": [describe(w) for w in project.watches.all()],
+                "items": [
+                    describe(w) for w in watch_reads.annotated(project.watches.all(), request.user)
+                ],
                 "policy": POLICY if available(lab) else None,
-                "route": ROUTE.disclosure(PUBMED),
+                "route": watch_disclosure(),
             },
             headers=headers,
         )
-    data = body(request)
     try:
         action = data.get("action")
         if action == "create":
@@ -124,13 +131,19 @@ def watches(request, pk):
                 raise ValueError
         else:
             proposal = Action.model_validate(data)
-            watch = get_object_or_404(project.watches.select_for_update(), pk=UUID(proposal.id))
+            watch = get_object_or_404(
+                project.watches.all() if personal_read else project.watches.select_for_update(),
+                pk=UUID(proposal.id),
+            )
             if watch.version != proposal.version:
                 return error("The watch changed. Refresh it before continuing.", 409)
     except ValueError:
         return error(
             "Check the watch and use up to four distinct search terms, each up to 55 characters."
         )
+    if personal_read:
+        watch_reads.mark(request.user, watch)
+        return JsonResponse({"message": "Digest marked as seen for you."}, headers=headers)
     if action in ("create", "resume"):
         if not proposal.approved or proposal.policy != POLICY or not available(lab):
             return error("Scheduled checks require approval and direct NCBI PubMed access.", 403)
@@ -164,25 +177,22 @@ def watches(request, pk):
         if not isinstance(message, str):
             return message
     else:
-        changes = ["version"]
-        if action == "read":
-            watch.unread = 0
-            changes.append("unread")
-            message = "Digest marked as seen for the project."
+        if action == "resume":
+            if watch.next_run and watch.policy == POLICY:
+                return error("This watch is already active.", 409)
+            watch.authorized_by = request.user.pk
+            watch.policy = POLICY
+            watch.next_run = timezone.now()
+            changes = ["authorized_by", "policy"]
+            message = "Watch resumed. Next check queued."
         else:
-            if (action == "resume") != (watch.next_run is None):
-                return error("Check whether the watch is paused.", 409)
-            watch.started = None
-            changes.extend(["next_run", "started"])
-            if action == "resume":
-                watch.authorized_by = request.user.pk
-                watch.policy = POLICY
-                watch.next_run = timezone.now()
-                changes.extend(["authorized_by", "policy"])
-                message = "Watch resumed. Next check queued."
-            else:
-                watch.next_run = None
-                message = "Watch paused."
+            if not watch.next_run:
+                return error("This watch is already paused.", 409)
+            watch.next_run = None
+            changes = []
+            message = "Watch paused."
+        watch.started = None
+        changes.extend(["version", "started", "next_run"])
         watch.version += 1
         watch.save(update_fields=changes)
     record(
@@ -242,14 +252,21 @@ def current(watch):
 
 @sync_to_async
 def authorized(watch):
-    return current(watch).exists() and permitted(watch)
+    # Recheck the exact approval held at claim time before every page and retry.
+    unchanged = current(watch).filter(
+        policy=watch.policy, authorized_by=watch.authorized_by, version=watch.version
+    )
+    return unchanged.exists() and permitted(watch)
 
 
 def window(watch):
     end = watch.started.date()
-    # Repeat one extra day to catch indexing delays, including across UTC midnight.
-    since = watch.success.date() if watch.success else end - timedelta(days=watch.days - 1)
-    return max(since - timedelta(days=1), end - timedelta(days=30)), end
+    # Walk forward from the last committed window, including one overlap day.
+    previous = watch.through or (watch.success.date() if watch.success else None)
+    if previous:
+        return previous - timedelta(days=1), min(end, previous + timedelta(days=7))
+    first = watch.created.date() if watch.created else end
+    return first - timedelta(days=watch.days), min(end, first + timedelta(days=7 - watch.days))
 
 
 @transaction.atomic
@@ -258,6 +275,7 @@ def finish(watch, trace, records):
     if not row:
         return
     now = timezone.now()
+    start, end = window(watch)
     row.started = None
     row.version += 1
     row.next_run = now + timedelta(days=row.days)
@@ -268,7 +286,7 @@ def finish(watch, trace, records):
             "error": "Search access changed. Review before resuming.",
         }
     else:
-        row.last = trace
+        row.last = {**trace, "from": start.isoformat(), "through": end.isoformat()}
         if not trace.get("failure"):
             seen = set(row.seen)
             additions = []
@@ -281,8 +299,14 @@ def finish(watch, trace, records):
             row.success = watch.started
             row.seen = ([item["source"]["key"] for item in additions] + row.seen)[:500]
             row.digest = (additions + row.digest)[:DIGEST_LIMIT]
-            row.unread = min(len(row.digest), row.unread + len(additions))
-    fields = ["version", "last", "success", "seen", "digest", "unread"]
+            row.through = end
+            if end < watch.started.date():
+                row.last["catchingUp"] = True
+                row.next_run = now + timedelta(minutes=15)
+            if additions:
+                row.last_match = now
+                row.delivered += len(additions)
+    fields = ["version", "last", "success", "seen", "digest", "delivered", "last_match", "through"]
     if connection.vendor == "postgresql":
         with connection.cursor() as cursor:
             cursor.execute(

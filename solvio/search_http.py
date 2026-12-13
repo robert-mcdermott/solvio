@@ -114,10 +114,29 @@ def linked_route(kind, service):
     raise AccessChanged
 
 
+WATCH_PAGES = 10
+WATCH_LIMIT = WATCH_PAGES * TOOLS[PUBMED].limit
+
+
+def watch_disclosure():
+    return {
+        **route_for(PUBMED, NCBI).disclosure(PUBMED),
+        "limit": WATCH_LIMIT,
+        "pageSize": TOOLS[PUBMED].limit,
+        "requestLimit": WATCH_PAGES + 2,
+        "timeoutSeconds": 90,
+    }
+
+
 class PublicSearch:
     """One attempt, including only follow-ups derived from its own search response."""
 
-    def __init__(self, client, kind, service, query, *, linked=False):
+    def __init__(self, client, kind, service, query, *, linked=False, watch=False):
+        if watch and (linked or kind != PUBMED or service != NCBI):
+            raise AccessChanged
+        self.watch = watch
+        self.pages = 0
+        self.checked = 0
         self.linked = linked
         self.linked_pmids = []
         self.route = (linked_route if linked else route_for)(kind, service)
@@ -125,7 +144,9 @@ class PublicSearch:
         self.kind = kind
         self.service = service
         self.query = query
-        self.limit = TOOLS[kind].limit
+        self.limit = WATCH_LIMIT if watch else TOOLS[kind].limit
+        self.max_steps = 1 + WATCH_PAGES if watch else self.route.steps(kind)
+        self.policy = watch_disclosure() if watch else self.route.disclosure(kind)
         self.requests = 0
         self.steps = 0
         self.retries = 0
@@ -149,10 +170,10 @@ class PublicSearch:
                 params["email"] = settings.NCBI_EMAIL
 
         # A retry repeats only the failed step. It cannot authorize a new lookup or fetch.
-        if self.steps >= route.steps(self.kind) or bool(self.steps) != follow_up:
+        if self.steps >= self.max_steps or bool(self.steps) != follow_up:
             raise AccessChanged
         self.steps += 1
-        policy = route.disclosure(self.kind)
+        policy = self.policy
         while True:
             if self.service == NCBI:
                 await ncbi.pace()
@@ -245,6 +266,21 @@ class PublicSearch:
         )
         if not ids:
             raise ValueError("No valid NCBI identifiers")
+        if self.watch:
+            # Freeze one ranked PMID list. Fetching by ID avoids shifting offsets
+            # between pages when PubMed indexes new records mid-check.
+            rows = []
+            size = TOOLS[PUBMED].limit
+            for start in range(0, len(ids), size):
+                page = ids[start : start + size]
+                data = await self._send(identifier=",".join(page), xml=True)
+                fetched = ncbi.articles(data, page)
+                if not fetched:
+                    raise ValueError("Empty PubMed batch")
+                rows.extend(row for row, _ in self._screen(fetched))
+                self.pages += 1
+                self.checked += len(fetched)
+            return count, rows
         data = await self._send(identifier=",".join(ids), xml=self.kind == PUBMED)
         if self.kind == PUBMED:
             return count, [row for row, _ in self._screen(ncbi.articles(data, ids))]

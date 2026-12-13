@@ -16,7 +16,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as InputError
 
-from . import bootstrap_pilot, datasets, project_papers, scatter_pilot, visit_pilot
+from . import bootstrap_pilot, datasets, project_papers, scatter_pilot, visit_pilot, watch_reads
 from .access import (
     Attachment,
     allowed,
@@ -93,7 +93,8 @@ def workspace(request):
             "labs": list(labs_for(request.user).values("id", "name")),
             "lab": describe(lab) if lab else None,
             "models": public_routes(lab),
-            "unread": Turn.objects.filter(Turn.UNREAD, thread__in=owned(request)).count(),
+            "unread": Turn.objects.filter(Turn.UNREAD, thread__in=owned(request)).count()
+            + watch_reads.pending(request).count(),
             "threads": list(
                 owned(request)
                 .annotate(

@@ -35,6 +35,7 @@ from solvio.models import (
     Paper,
     Project,
     Turn,
+    WatchRead,
 )
 from solvio.outbound import before_inference
 from solvio.runtime import snapshot
@@ -328,6 +329,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/branding.sql").read_text())
         cursor.execute(Path("deploy/postgres/templates.sql").read_text())
         cursor.execute(Path("deploy/postgres/watches.sql").read_text())
+        cursor.execute(Path("deploy/postgres/watch_digests.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -479,10 +481,18 @@ def main():
     watch = watches.claim()
     assert watch and watches.permitted(watch)
     denied(lambda: LiteratureWatch.objects.update(terms=["changed"]))
-    watches.finish(watch, {"count": 0}, [])
+    denied(lambda: WatchRead.objects.exists())
+    watches.finish(watch, {"count": 1}, [{"key": "PMID 23"}])
     assert not LiteratureWatch.objects.exists()
     connect("solvio_web")
-    assert request(reader, path + "/watches", method="get")["items"][0]["last"]["added"] == 0
+    digest = request(reader, path + "/watches", method="get")["items"][0]
+    assert digest["unread"] == 1
+    request(reader, path + "/watches", action="read", id=digest["id"], version=digest["version"])
+    assert request(reader, path + "/watches", method="get")["items"][0]["unread"] == 0
+    assert request(owner, path + "/watches", method="get")["items"][0]["unread"] == 1
+    request(
+        owner, "notifications/read", items=[{"id": digest["id"], "status": "watch", "delivered": 1}]
+    )
     catalog = path + "/evidence/templates"
     saved = request(
         editor,
@@ -554,7 +564,11 @@ def main():
         bind_workspace(people["reader"], lab)
         assert str(Project.objects.get().pk) == project
         assert LiteratureWatch.objects.update(next_run=None) == 0
-        assert LiteratureWatch.objects.all().delete()[0] == 0
+        assert WatchRead.objects.get().user_id == people["reader"]
+        denied(lambda: WatchRead.objects.update(delivered=2))
+        with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM solvio_literaturewatch")
+            assert cursor.rowcount == 0
         assert ArtifactRevision.objects.get().pk == artifact.pk
         assert str(EvidenceTemplate.objects.get().pk) == saved["id"]
         denied(

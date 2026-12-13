@@ -12,11 +12,17 @@ type Watch = {
   next: string | null
   running: boolean
   unread: number
+  needsApproval: boolean
+  through: string | null
   last: {
     time?: string
     query?: string
     count?: number
     kept?: number
+    checked?: number
+    pages?: number
+    limit?: number
+    catchingUp?: boolean
     requests?: number
     error?: string
     initial?: boolean
@@ -29,7 +35,7 @@ type Watch = {
 type Catalog = {
   items: Watch[]
   policy: string | null
-  route: { destination: string; requestLimit: number; limit: number }
+  route: { destination: string; requestLimit: number; limit: number; pageSize: number }
 }
 const date = (s: string) =>
   new Date(s).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -118,9 +124,10 @@ function Schedule({
       <p>
         Solvio sends these terms and a rolling record creation date range to{' '}
         <strong>{catalog.route.destination}</strong> now and {days === 1 ? 'daily' : 'weekly'} until
-        paused or removed. Each check retrieves up to {catalog.route.limit} PubMed IDs and sends
-        them back to NCBI for abstracts. Up to {catalog.route.requestLimit} requests including a
-        retry. No model call.
+        paused or removed. After a gap, checks can run every 15 minutes until caught up. Each check
+        sends up to {catalog.route.limit} matched IDs back to NCBI in batches of{' '}
+        {catalog.route.pageSize} for abstracts. Up to {catalog.route.requestLimit} requests per
+        check including one retry. No model call.
       </p>
       <p>
         {shared ? 'Everyone with project access can see the search and digest. ' : ''}Keep private
@@ -148,6 +155,9 @@ function Schedule({
 }
 
 export function LiteratureWatches({
+  target,
+  sync,
+  changed,
   project,
   editable,
   owner,
@@ -155,6 +165,9 @@ export function LiteratureWatches({
   refresh,
   count,
 }: {
+  target?: string
+  sync: number
+  changed: () => void
   project: ProjectDetail
   editable: boolean
   owner: boolean
@@ -169,6 +182,8 @@ export function LiteratureWatches({
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
   const [notice, say] = useState('')
+  const [shown, show] = useState<Record<string, number>>({})
+  const jump = useRef(target)
   const request = useRef(0)
   async function load() {
     const id = ++request.current
@@ -189,7 +204,14 @@ export function LiteratureWatches({
     return () => {
       request.current++
     }
-  }, [path])
+  }, [path, sync])
+  useEffect(() => {
+    if (!catalog || !jump.current) return
+    const node = document.getElementById('watch-' + jump.current)
+    jump.current = undefined
+    if (node) node.focus()
+    else say('This watch is no longer available.')
+  }, [catalog])
   useEffect(() => {
     if (!catalog || busy || edit || removing || !catalog.items.some((w) => w.next)) return
     const timer = setInterval(
@@ -210,6 +232,7 @@ export function LiteratureWatches({
       setEdit(undefined)
       confirm(undefined)
       say(data.message)
+      changed()
       if (library) await refresh()
     } catch (e) {
       fail((e as Error).message)
@@ -292,38 +315,49 @@ export function LiteratureWatches({
             )}
             {!!catalog.items.length && (
               <p className="fine">
-                New means first seen by a watch. The digest keeps its 30 most recent matches.{' '}
-                {shared && 'Seen status is shared with the project.'}
+                Each digest keeps up to {catalog.route.limit} recent matches. Marking a digest seen
+                clears its notification only for you.
               </p>
             )}
             {catalog.items.map((w) => {
               const update = (action: string, key?: string) =>
                 change({ id: w.id, version: w.version, action, key }, action === 'save')
               const last = w.last
+              const checked = last.checked ?? Math.min(last.count ?? 0, last.limit ?? 6)
+              const unusable =
+                (last.checked ?? 0) - (last.kept ?? 0) - (last.excludedPublications ?? 0)
+              const visible = shown[w.id] ?? catalog.route.pageSize
               return (
-                <section className="watch-card" key={w.id}>
+                <section className="watch-card" key={w.id} id={'watch-' + w.id} tabIndex={-1}>
                   <div className="watch-row">
                     <div className="watch-title">
                       <small>
                         {cadence(w.days)} ·{' '}
-                        {w.next
-                          ? w.running
-                            ? 'Checking…'
-                            : due(w)
-                              ? 'Queued'
-                              : 'Next ' + date(w.next)
-                          : 'Paused'}
+                        {w.needsApproval
+                          ? 'Approval required'
+                          : w.next
+                            ? w.running
+                              ? 'Checking…'
+                              : due(w)
+                                ? 'Queued'
+                                : 'Next ' + date(w.next)
+                            : 'Paused'}
                       </small>
                       <h3>{w.terms.join(' AND ')}</h3>
                     </div>
                     {!!w.unread && <strong className="watch-badge">{w.unread} new</strong>}
-                    {editable && w.unread > 0 && (
-                      <button disabled={busy} className="subtle" onClick={() => update('read')}>
+                    {w.unread > 0 && (
+                      <button
+                        disabled={busy}
+                        className="subtle"
+                        title="Mark all matches in this digest as seen for you"
+                        onClick={() => update('read')}
+                      >
                         Mark seen
                       </button>
                     )}
                     {editable &&
-                      (w.next ? (
+                      (w.next && !w.needsApproval ? (
                         <button className="subtle" disabled={busy} onClick={() => update('pause')}>
                           <Pause />
                           Pause
@@ -331,7 +365,7 @@ export function LiteratureWatches({
                       ) : (
                         catalog.policy && (
                           <button className="subtle" disabled={busy} onClick={() => open(w)}>
-                            Resume
+                            {w.needsApproval ? 'Review changes' : 'Resume'}
                           </button>
                         )
                       ))}
@@ -357,6 +391,12 @@ export function LiteratureWatches({
                       </button>
                     </div>
                   )}
+                  {w.needsApproval && (
+                    <p>
+                      Checks are paused pending approval of the new retrieval limit and catch-up
+                      schedule.
+                    </p>
+                  )}
                   {last.time && (
                     <div className="watch-summary">
                       {last.error ? (
@@ -367,24 +407,43 @@ export function LiteratureWatches({
                       ) : (
                         <>
                           <strong>{last.initial ? 'First check' : 'Last check'}</strong> ·{' '}
-                          {date(last.time)} · {last.count} matches · {last.kept} retained ·{' '}
-                          {last.added} added
+                          {date(last.time)} · {last.count} matches · {checked} checked · {last.kept}{' '}
+                          retained · {last.added} added
+                          {w.through && (
+                            <div>
+                              Checked through {w.through} UTC.
+                              {last.catchingUp &&
+                                w.next &&
+                                !w.needsApproval &&
+                                ' Catching up on missed dates.'}
+                            </div>
+                          )}
                           {!!last.excludedPublications && (
                             <div>
                               {last.excludedPublications} excluded by publication screening.
                             </div>
                           )}
-                          {(last.count ?? 0) > catalog.route.limit && (
+                          {unusable > 0 && (
                             <div>
-                              Partial coverage. Only the first {catalog.route.limit} matches were
-                              checked. Narrow the terms or review the complete search.
+                              {unusable} omitted because a usable title or abstract was missing.
+                            </div>
+                          )}
+                          {(last.count ?? 0) > checked && (
+                            <div>
+                              Partial coverage. Checked {checked} of {last.count} matches. Narrow
+                              the terms or review the complete search.
                             </div>
                           )}
                         </>
                       )}
                       {last.query && (
                         <details>
-                          <summary>Search details · {last.requests} requests</summary>
+                          <summary>
+                            Search details · {last.requests} requests
+                            {last.pages
+                              ? ' · ' + last.pages + (last.pages === 1 ? ' batch' : ' batches')
+                              : ''}
+                          </summary>
                           <code>{last.query}</code>
                           <a
                             href={
@@ -400,7 +459,7 @@ export function LiteratureWatches({
                       )}
                     </div>
                   )}
-                  {w.digest.map(({ source: s, found }, i) => (
+                  {w.digest.slice(0, visible).map(({ source: s, found }, i) => (
                     <article key={s.key}>
                       <small>
                         {i < w.unread && <b>New · </b>}
@@ -441,6 +500,14 @@ export function LiteratureWatches({
                       )}
                     </article>
                   ))}
+                  {visible < w.digest.length && (
+                    <button
+                      className="subtle"
+                      onClick={() => show({ ...shown, [w.id]: visible + catalog.route.pageSize })}
+                    >
+                      Show more abstracts · {visible} of {w.digest.length}
+                    </button>
+                  )}
                 </section>
               )
             })}

@@ -3,9 +3,17 @@ BEGIN;
 SET LOCAL search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON solvio_literaturewatch FROM PUBLIC, solvio_web, solvio_worker;
 GRANT SELECT, INSERT, DELETE ON solvio_literaturewatch TO solvio_web;
-GRANT UPDATE (next_run, started, version, unread, authorized_by, policy) ON solvio_literaturewatch TO solvio_web;
+GRANT UPDATE (next_run, started, version, authorized_by, policy) ON solvio_literaturewatch TO solvio_web;
 GRANT SELECT ON solvio_literaturewatch TO solvio_worker;
-GRANT UPDATE (started, version, unread, success, last, seen, digest) ON solvio_literaturewatch TO solvio_worker;
+GRANT UPDATE (started, version, success, last, seen, digest) ON solvio_literaturewatch TO solvio_worker;
+-- On a fresh install Django may already have renamed unread in 0024.
+DO $permissions$
+BEGIN
+  IF EXISTS (SELECT FROM pg_attribute WHERE attrelid='solvio_literaturewatch'::regclass
+      AND attname='unread' AND NOT attisdropped) THEN
+    GRANT UPDATE (unread) ON solvio_literaturewatch TO solvio_web, solvio_worker;
+  END IF;
+END $permissions$;
 ALTER TABLE solvio_literaturewatch ENABLE ROW LEVEL SECURITY;
 ALTER TABLE solvio_literaturewatch FORCE ROW LEVEL SECURITY;
 CREATE POLICY watch_read ON solvio_literaturewatch FOR SELECT TO solvio_web

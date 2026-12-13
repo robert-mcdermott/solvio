@@ -5,8 +5,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .ncbi import NCBI
 from .reporter import CORE
-from .search_http import route_for
+from .search_http import WATCH_LIMIT, route_for
 from .sources import PMC, PUBMED, REPORTER, TOOLS, WEB
 
 
@@ -77,9 +78,10 @@ class SearchResult(Contract):
     records: list[EvidenceRecord]
 
 
-def validate_result(kind, service, count, records):
+def validate_result(kind, service, count, records, *, watch=False):
+    limit = WATCH_LIMIT if watch and kind == PUBMED and service == NCBI else TOOLS[kind].limit
     result = SearchResult(count=count, records=records)
-    if len(result.records) > min(result.count, TOOLS[kind].limit) or any(
+    if len(result.records) > min(result.count, limit) or any(
         row.kind != kind or row.service != service or (kind == REPORTER) != (row.award is not None)
         for row in result.records
     ):

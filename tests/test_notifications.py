@@ -7,8 +7,8 @@ from django.contrib.auth.models import User
 from django.test import Client
 from django.utils import timezone
 
-from solvio import worker
-from solvio.models import Turn
+from solvio import watches, worker
+from solvio.models import LiteratureWatch, Project, Turn
 from solvio.runs import PAGE_SIZE
 from solvio.runtime import snapshot
 
@@ -136,3 +136,45 @@ def test_bad_input_and_csrf(client):
             client.post(url, {"items": items}, content_type="application/json").status_code == 400
         )
     assert inbox(client)["unread"] == 1
+
+
+def test_mixed_alerts_share_one_page_and_only_acknowledge_selected_items(client):
+    user = User.objects.create_user("researcher")
+    client.force_login(user)
+    job = send(client)
+    finish(job, "complete")
+    Turn.objects.bulk_create(
+        [
+            Turn(
+                thread_id=job.thread_id,
+                mode="chat",
+                question="Hidden",
+                status="failed",
+                unread_since=timezone.now(),
+            )
+            for _ in range(PAGE_SIZE - 1)
+        ]
+    )
+    project = Project.objects.create(owner=user, title="Survivorship")
+    watch = LiteratureWatch.objects.create(
+        project=project,
+        authorized_by=user.pk,
+        days=1,
+        terms=["fatigue"],
+        policy=watches.POLICY,
+        next_run=timezone.now(),
+    )
+    watches.finish(watches.claim(), {"count": 1}, [{"key": "PMID 1"}])
+    page = inbox(client)
+    assert len(page["items"]) == PAGE_SIZE and page["unread"] == PAGE_SIZE + 1
+    assert page["items"][0]["status"] == "watch"
+    watch_item = dict(id=str(watch.pk), status="watch", delivered=1)
+    assert read(client, watch_item) == PAGE_SIZE
+    assert all(item["status"] != "watch" for item in inbox(client)["items"])
+    LiteratureWatch.objects.update(next_run=timezone.now())
+    watches.finish(watches.claim(), {"count": 1}, [{"key": "PMID 2"}])
+    assert (
+        read(client, watch_item | {"delivered": 2}, dict(id=str(job.pk), status="complete"))
+        == PAGE_SIZE - 1
+    )
+    assert all(item["status"] == "failed" for item in inbox(client)["items"])

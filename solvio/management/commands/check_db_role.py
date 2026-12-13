@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 
 POLICIES = {
+    "solvio_watchread": {"receipt_private"},
     "solvio_literaturewatch": {
         "watch_read",
         "watch_add",
@@ -101,7 +102,14 @@ class Command(BaseCommand):
                        has_table_privilege('solvio_literaturewatch','DELETE'),
                        has_column_privilege('solvio_literaturewatch','terms','UPDATE'),
                        has_column_privilege('solvio_literaturewatch','authorized_by','UPDATE'),
-                       has_column_privilege('solvio_literaturewatch','digest','UPDATE')
+                       has_column_privilege('solvio_literaturewatch','digest','UPDATE'),
+                       has_column_privilege('solvio_literaturewatch','through','UPDATE'),
+                       has_column_privilege('solvio_literaturewatch','last_match','UPDATE'),
+                       has_column_privilege('solvio_literaturewatch','delivered','UPDATE'),
+                       has_column_privilege('solvio_watchread','delivered','UPDATE'),
+                       has_column_privilege('solvio_watchread','user_id','UPDATE'),
+                       has_table_privilege('solvio_watchread','INSERT'),
+                       has_table_privilege('solvio_watchread','DELETE')
             """)
             if cursor.fetchone() != (
                 service == "web",
@@ -109,8 +117,17 @@ class Command(BaseCommand):
                 False,
                 service == "web",
                 service == "worker",
+                service == "worker",
+                service == "worker",
+                service == "worker",
+                service == "web",
+                False,
+                service == "web",
+                service == "web",
             ):
-                raise CommandError("Unexpected literature watch privileges. Check watches.sql.")
+                raise CommandError(
+                    "Unexpected literature watch privileges. Check watch_digests.sql."
+                )
             cursor.execute("""
                 SELECT p.prosecdef AND p.proowner=c.relowner,has_function_privilege(p.oid,'EXECUTE'),
                        has_column_privilege(c.oid,'next_run','UPDATE')

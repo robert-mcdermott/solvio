@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Activity,
   Bell,
+  Radar,
   Check,
   CheckCheck,
   CircleCheck,
@@ -11,17 +12,19 @@ import {
 import { request } from './api'
 import './notifications.css'
 
-export type Receipt = { id: string; status: string }
+export type Receipt = { id: string; status: string; delivered?: number }
 type Alert = Receipt & {
-  status: 'awaiting' | 'failed' | 'complete'
-  thread_id: string
   unread_since: string
   title: string
-}
+} & (
+    | { status: 'watch'; project_id: string; matches: number; delivered: number }
+    | { status: 'awaiting' | 'failed' | 'complete'; thread_id: string }
+  )
 type Inbox = { items: Alert[]; unread: number }
 type Acknowledge = (items: Receipt[]) => Promise<void>
 
 const labels = {
+  watch: [Radar, 'PubMed'],
   awaiting: [ClipboardCheck, 'Your review is needed'],
   complete: [CircleCheck, 'Answer ready'],
   failed: [CircleX, 'Run failed'],
@@ -86,11 +89,13 @@ export function useVisibleRead(item: Receipt, enabled: boolean, acknowledge: Ack
 export function Notifications({
   workspace,
   open,
+  openWatch,
   activity,
   acknowledge,
   onCount,
 }: {
   workspace: string
+  openWatch: (project: string, watch: string) => void
   open: (thread: string, run: string) => void
   activity: () => void
   acknowledge: Acknowledge
@@ -172,13 +177,24 @@ export function Notifications({
                   <button
                     className="alert-open"
                     disabled={saving}
-                    onClick={() => open(item.thread_id, item.id)}
+                    onClick={() =>
+                      item.status === 'watch'
+                        ? openWatch(item.project_id, item.id)
+                        : open(item.thread_id, item.id)
+                    }
                   >
                     <span className="alert-icon">
                       <Icon size={18} />
                     </span>
                     <span>
-                      <strong>{label}</strong>
+                      <strong>
+                        {label}
+                        {item.status === 'watch' &&
+                          ' · ' +
+                            item.matches +
+                            ' new ' +
+                            (item.matches === 1 ? 'match' : 'matches')}
+                      </strong>
                       <span>{item.title}</span>
                       <time dateTime={item.unread_since}>
                         {date.toLocaleString(undefined, {
@@ -205,7 +221,7 @@ export function Notifications({
           <div className="inbox-empty">
             <CircleCheck size={26} />
             <h3>No unread notifications</h3>
-            <p>New answers, failed runs and requests for review will appear here.</p>
+            <p>New answers, PubMed matches, failed runs and review requests will appear here.</p>
           </div>
         ))}
       {inbox && inbox.unread > inbox.items.length && (

@@ -81,7 +81,7 @@ def test_scheduled_search_screening_dedup_and_save(client, project, monkeypatch)
     query = f"(fatigue AND survivorship) AND hasabstract AND {first:%Y/%m/%d}:{last:%Y/%m/%d}[crdt]"
     assert requests[0].url.params["term"] == query == row.last["query"]
     assert row.last["count"] == 15 and row.last["excludedPublications"] == 1
-    assert row.last["added"] == row.unread == 1 and row.last["initial"]
+    assert row.last["added"] == row.delivered == 1 and row.last["initial"]
     assert row.digest[0]["source"]["key"] == "PMID 23"
     assert not watches.claim()
     assert not p.papers.exists()
@@ -95,7 +95,11 @@ def test_scheduled_search_screening_dedup_and_save(client, project, monkeypatch)
     LiteratureWatch.objects.update(next_run=timezone.now())
     async_to_sync(watches.poll)()
     row.refresh_from_db()
-    assert len(requests) == 4 and row.unread == row.last["added"] == 0 and not row.last["initial"]
+    assert (
+        len(requests) == 4
+        and client.get(path).json()["items"][0]["unread"] == row.last["added"] == 0
+        and not row.last["initial"]
+    )
     assert len(row.digest) == 1
     assert edit(client, path, "remove").status_code == 200
     assert not LiteratureWatch.objects.exists() and p.papers.count() == 1
@@ -212,15 +216,132 @@ def test_window_and_digest_bounds(client, project):
     post(client, path, **CREATE)
     LiteratureWatch.objects.update(
         success=timezone.now() - timedelta(days=90),
-        unread=30,
+        delivered=30,
         digest=[{"source": {"key": str(i)}} for i in range(30)],
         seen=[str(i) for i in range(500)],
     )
     watch = watches.claim()
     first, last = watches.window(watch)
-    assert (last - first).days == 30
+    assert first == watch.success.date() - timedelta(days=1)
+    assert (last - first).days == 8
     watches.finish(watch, {"count": 2}, [{"key": "A"}, {"key": "B"}])
     row = LiteratureWatch.objects.get()
     assert (
-        row.seen[:2] == ["A", "B"] and len(row.seen) == 500 and len(row.digest) == row.unread == 30
+        row.seen[:2] == ["A", "B"]
+        and len(row.seen) == 500
+        and len(row.digest) == row.delivered == 32
     )
+    assert row.through == last and row.last["catchingUp"]
+    assert timedelta(minutes=14) < row.next_run - timezone.now() <= timedelta(minutes=15)
+    LiteratureWatch.objects.update(next_run=timezone.now())
+    next_check = watches.claim()
+    assert watches.window(next_check) == (last - timedelta(days=1), last + timedelta(days=7))
+    watches.finish(next_check, {"failure": "timeout"}, [])
+    assert LiteratureWatch.objects.get().through == last
+
+
+@pytest.mark.parametrize("scenario", ["complete", "malformed", "revoked", "retry"])
+def test_bounded_pages_are_one_check(client, project, monkeypatch, scenario):
+    _, path = project
+    route = client.get(path).json()["route"]
+    assert (route["limit"], route["pageSize"], route["requestLimit"]) == (60, 6, 12)
+    post(client, path, **CREATE)
+    pages = []
+    ids = [str(n) for n in range(1, 61)]
+
+    async def send(self, request, **kw):
+        params = request.url.params
+        if "term" in params:
+            assert params["retmax"] == "60" and not pages
+            return httpx.Response(
+                200, request=request, json={"esearchresult": {"count": "120", "idlist": ids}}
+            )
+        batch = params["id"].split(",")
+        pages.append(batch)
+        if scenario == "revoked" and len(pages) == 1:
+            await LiteratureWatch.objects.aupdate(policy="revoked")
+        if len(pages) == 2:
+            if scenario == "malformed":
+                return httpx.Response(200, request=request, content=b"broken")
+            if scenario == "retry":
+                return httpx.Response(503, request=request)
+        entries = "".join(
+            f"<PubmedArticle><MedlineCitation><PMID>{pid}</PMID><Article><ArticleTitle>Study {pid}</ArticleTitle><Abstract><AbstractText>Fictional cohort.</AbstractText></Abstract></Article></MedlineCitation></PubmedArticle>"
+            for pid in reversed(batch)
+        )
+        return httpx.Response(
+            200, request=request, content=f"<PubmedArticleSet>{entries}</PubmedArticleSet>".encode()
+        )
+
+    async def pace():
+        pass
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    monkeypatch.setattr("solvio.ncbi.pace", pace)
+    async_to_sync(watches.poll)()
+    row = LiteratureWatch.objects.get()
+    if scenario in ("malformed", "revoked"):
+        assert not row.digest and not row.through and not row.success and not row.delivered
+        if scenario == "revoked":
+            assert len(pages) == 1 and row.next_run is None
+        else:
+            assert len(pages) == 2 and row.last["failure"] == "invalid_response"
+        return
+    if scenario == "retry":
+        assert pages.pop(1) == pages[1] and row.last["retries"] == 1
+    assert pages == [ids[i : i + 6] for i in range(0, 60, 6)]
+    assert [r["source"]["key"] for r in row.digest] == ["PMID " + pid for pid in ids]
+    assert row.last["checked"] == row.delivered == 60 and row.last["count"] == 120
+    assert row.last["pages"] == 10 and row.last["requests"] == (12 if scenario == "retry" else 11)
+
+
+def test_previous_policy_needs_fresh_consent(client, project, monkeypatch):
+    _, path = project
+    calls = fixture_network(monkeypatch)
+    post(client, path, **CREATE)
+    LiteratureWatch.objects.update(policy="old")
+    assert client.get(path).json()["items"][0]["needsApproval"]
+    async_to_sync(watches.poll)()
+    assert not calls and LiteratureWatch.objects.get().next_run is None
+    assert edit(client, path, "resume", approved=True, policy="old").status_code == 403
+    assert edit(client, path, "resume", approved=True, policy=watches.POLICY).status_code == 200
+    async_to_sync(watches.poll)()
+    assert len(calls) == 2
+
+
+def test_shared_watch_private_receipts_and_stale_bell(client, project):
+    p, path = project
+    lab = Lab.objects.create(owner=p.owner, name="Outcomes")
+    p.lab = lab
+    p.save()
+    reader = Client()
+    user = User.objects.create_user("reader")
+    Membership.objects.create(user=user, role="reader", lab=lab)
+    reader.force_login(user)
+    for browser in (client, reader):
+        browser.defaults["HTTP_X_SOLVIO_LAB"] = str(lab.pk)
+    post(client, path, **CREATE)
+    watches.finish(watches.claim(), {"count": 1}, [{"key": "PMID 23"}])
+    inbox = "/api/notifications"
+    (item,) = reader.get(inbox).json()["items"]
+    assert item["matches"] == 1 and item["title"] == p.title and "fatigue" not in str(item)
+    assert reader.get("/api/workspace").json()["unread"] == 1
+    assert reader.get("/api/runs/open").json()["unread"] == 1
+    assert edit(reader, path, "read").status_code == 200
+    assert reader.get(inbox).json()["unread"] == 0
+    assert client.get(inbox).json()["unread"] == 1
+    LiteratureWatch.objects.update(next_run=timezone.now())
+    watches.finish(watches.claim(), {"count": 1}, [{"key": "PMID 24"}])
+    receipt = {key: item[key] for key in ("id", "status", "delivered")}
+    assert post(reader, inbox + "/read", items=[receipt]).json()["unread"] == 1
+    assert post(client, inbox + "/read", items=[receipt]).json()["unread"] == 1
+    assert client.get(inbox).json()["items"][0]["matches"] == 2
+    assert reader.get(inbox).json()["items"][0]["matches"] == 1
+    receipt["delivered"] = 2
+    assert post(reader, inbox + "/read", items=[receipt]).json()["unread"] == 0
+    assert client.get(path.removesuffix("/watches")).json()["watchUnread"] == 2
+    assert post(client, inbox + "/read", items=[receipt | {"delivered": True}]).status_code == 400
+    lab.restrictions.create(project_id=p.pk)
+    assert reader.get(path).status_code == 404
+    assert not reader.get(inbox).json()["items"]
+    assert client.get(inbox).json()["unread"] == 1

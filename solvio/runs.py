@@ -8,6 +8,7 @@ from django.db.models.functions import Substr
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
+from . import watch_reads
 from .access import body, error, owned, projects, scope, workspace_transaction
 from .models import Turn
 
@@ -57,7 +58,7 @@ def open_runs(request):
         {
             "open": {str(key): state for key, state, _ in rows},
             **({"reviews": reviews} if reviews else {}),
-            "unread": runs.filter(Turn.UNREAD).count(),
+            "unread": runs.filter(Turn.UNREAD).count() + watch_reads.pending(request).count(),
         },
         headers={"Cache-Control": "no-store"},
     )
@@ -160,7 +161,12 @@ def notifications(request):
     total = rows[0]["total"] if rows else 0
     for row in rows:
         del row["total"]
-    return JsonResponse({"items": rows, "unread": total}, headers={"Cache-Control": "no-store"})
+    digests, n = watch_reads.alerts(request, PAGE_SIZE)
+    rows.extend(digests)
+    rows.sort(key=lambda item: (item["unread_since"], item["id"]), reverse=True)
+    return JsonResponse(
+        {"items": rows[:PAGE_SIZE], "unread": total + n}, headers={"Cache-Control": "no-store"}
+    )
 
 
 def clear_unread(runs, items):
@@ -194,23 +200,42 @@ def acknowledge(request):
     ):
         return error("Choose one page of notifications or fewer.")
     items = {}
+    watches = {}
     for item in pending:
         if (
             not isinstance(item, dict)
-            or set(item) != {"id", "status"}
-            or not isinstance(item["id"], str)
-            or item["status"] not in Turn.NOTIFIABLE
+            or not isinstance(item.get("id"), str)
+            or not isinstance(item.get("status"), str)
         ):
             return error("Invalid notification.")
         try:
             key = UUID(item["id"])
         except ValueError:
             return error("Invalid notification ID.")
-        if key in items:
+        if key in items or key in watches:
             return error("Choose each notification once.")
-        items[key] = item["status"]
+        if item["status"] == "watch":
+            if (
+                set(item) != {"id", "status", "delivered"}
+                or type(item["delivered"]) is not int
+                or item["delivered"] <= 0
+            ):
+                return error("Invalid digest.")
+            watches[key] = item["delivered"]
+        elif set(item) == {"id", "status"} and item["status"] in Turn.NOTIFIABLE:
+            items[key] = item["status"]
+        else:
+            return error("Invalid notification.")
     # A delayed read of a plan must never clear a newer answer on the same run.
-    clear_unread(runs, items)
+    if items:
+        clear_unread(runs, items)
+    if watches:
+        for watch in (
+            watch_reads.pending(request).filter(pk__in=watches).only("delivered").order_by("id")
+        ):
+            if watches[watch.pk] == watch.delivered:
+                watch_reads.mark(request.user, watch)
     return JsonResponse(
-        {"unread": runs.filter(Turn.UNREAD).count()}, headers={"Cache-Control": "no-store"}
+        {"unread": runs.filter(Turn.UNREAD).count() + watch_reads.pending(request).count()},
+        headers={"Cache-Control": "no-store"},
     )
