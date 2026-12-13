@@ -1,9 +1,17 @@
+import { RunRecovery } from './RunRecovery'
 import { useEffect, useRef, useState } from 'react'
 import { Download, Trash2 } from 'lucide-react'
 import figureSource from '../../deploy/analysis/histogram.py?raw'
 import template from '../../deploy/analysis/bootstrap.py?raw'
 import { api, download } from './api'
-import { endpoint, verifyRun, type Job, type Run, type Verified } from './bootstrap'
+import {
+  endpoint,
+  verifyRun,
+  type ReviewedRun,
+  type Job,
+  type Run,
+  type Verified,
+} from './bootstrap'
 import type { Dataset } from './dataset'
 import { tools } from './pythonDraft'
 
@@ -92,8 +100,9 @@ export function BootstrapResult({
 }: {
   jobKey: string
   table: Dataset
-  revise: (run: Run) => void
+  revise: (run: ReviewedRun) => void
 }) {
+  const [failed, setFailed] = useState<ReviewedRun>()
   const [verified, setVerified] = useState<Verified>()
   const [state, setState] = useState('loading')
   const [error, setError] = useState('')
@@ -115,6 +124,14 @@ export function BootstrapResult({
             : undefined
         if (!live) return
         setState(job.state)
+        setFailed(
+          job.failure &&
+            job.selection?.table === table.sha256 &&
+            job.profile?.mode === 'bootstrap' &&
+            job.sha256
+            ? job
+            : undefined,
+        )
         setVerified(check)
         if (running(job)) timer = window.setTimeout(poll, 900)
       } catch (e) {
@@ -143,6 +160,17 @@ export function BootstrapResult({
           Refresh
         </button>
       </p>
+    )
+  if (failed)
+    return (
+      <section className="boot-result">
+        <RunRecovery run={failed} />
+        {failed.canRetry && (
+          <button className="subtle" onClick={() => revise(failed)}>
+            Review retry
+          </button>
+        )}
+      </section>
     )
   if (!verified)
     return (
@@ -269,8 +297,9 @@ export function BootstrapResult({
         {interval ? ' and interval' : ''}.
       </p>
       <p>
-        Exploratory · 2,000 resamples · Seed {s.seed} · Python {run.profile.python} · Independent
-        rows assumed. Small samples can give unreliable intervals.
+        {run.retryOf && 'Retry · '}Exploratory · 2,000 resamples · Seed {s.seed} · Python{' '}
+        {run.profile.python} · Independent rows assumed. Small samples can give unreliable
+        intervals.
         {!interval && ' The two percentile endpoints coincided. No interval is shown.'}
       </p>
       {verified.png && (

@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Braces, Check, Download, Play, Trash2 } from 'lucide-react'
 import { api, download } from './api'
 import { hash } from './visits'
-import { validRun, type PlotProfile, type Summary, type Run } from './xyz'
+import { RunRecovery, RetryReview, type Recovery } from './RunRecovery'
+import {
+  checkChanges,
+  type Repair,
+  validRun,
+  type PlotProfile,
+  type Summary,
+  type Run,
+} from './xyz'
 import ScatterPlot from './ScatterPlot'
 import './scatter.css'
 
@@ -16,18 +24,41 @@ type Review = {
 const active = (job?: Summary) => job?.state === 'queued' || job?.state === 'running'
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-export default function ScatterLab({ id, initial }: { id: string; initial: string }) {
+async function verifyChanges(code: string, repair: Repair) {
+  if (
+    !checkChanges(code, repair) ||
+    repair.original !== (await hash(code)) ||
+    repair.sha256 !== (await hash(repair.code))
+  ) {
+    throw Error('The suggested edits did not match the draft.')
+  }
+}
+
+type RecordDetail = Summary &
+  Recovery & { profile?: PlotProfile; selection?: Run['selection']; sha256?: string }
+
+export default function ScatterLab({
+  id,
+  initial,
+  suggestion,
+}: {
+  id: string
+  initial: string
+  suggestion?: Repair
+}) {
   const path = 'analysis/scatter/' + id
   const [code, setCode] = useState(initial)
   const [preview, setPreview] = useState<Review>()
   const [jobs, setJobs] = useState<Summary[]>([])
-  const [job, setJob] = useState<Summary>()
+  const [job, setJob] = useState<RecordDetail>()
+  const [repair, setRepair] = useState<Repair>()
   const [result, setResult] = useState<Run>()
   const [request, select] = useState({ key: '' })
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
   const running = active(job)
+  const failedRun = job?.failure && !editing ? job : undefined
   const panel = useRef<HTMLElement>(null)
   useEffect(() => {
     const box = panel.current
@@ -48,13 +79,23 @@ export default function ScatterLab({ id, initial }: { id: string; initial: strin
     setPreview(undefined)
     setResult(undefined)
     setJob(undefined)
+    setRepair(undefined)
     setEditing(false)
     async function poll(key: string) {
       const item = await api<Run>(path + '/' + key)
       if (item.key !== key) throw Error('Unexpected run identifier.')
       if (item.state === 'completed' && !validRun(item, await hash(item.selection.code)))
         throw Error('The coordinates could not be verified.')
+      const detail: RecordDetail = item
+      if (
+        detail.failure &&
+        (!detail.selection ||
+          !detail.profile ||
+          detail.sha256 !== (await hash(detail.selection.code)))
+      )
+        throw Error('The saved program could not be verified.')
       if (!current) return
+      if (detail.failure && detail.selection) setCode(detail.selection.code)
       setJob(item)
       setJobs((list) => list.map((row) => (row.key === key ? { ...row, state: item.state } : row)))
       if (item.state === 'completed') {
@@ -72,11 +113,17 @@ export default function ScatterLab({ id, initial }: { id: string; initial: strin
       }
     }
     api<{ jobs: Summary[] }>(path)
-      .then(({ jobs }) => {
+      .then(async ({ jobs }) => {
         if (!current) return
         setJobs(jobs)
         const key = request.key || jobs[0]?.key
         if (key) return poll(key)
+        setCode(initial)
+        if (suggestion) {
+          await verifyChanges(initial, suggestion)
+          if (!current) return
+          setRepair(suggestion)
+        }
         setBusy(false)
       })
       .catch(failed)
@@ -84,9 +131,10 @@ export default function ScatterLab({ id, initial }: { id: string; initial: strin
       current = false
       window.clearTimeout(timer)
     }
-  }, [path, request])
+  }, [path, request, initial, suggestion])
 
   function edit(next: string) {
+    setRepair(undefined)
     setPreview(undefined)
     setError('')
     setCode(next)
@@ -97,7 +145,16 @@ export default function ScatterLab({ id, initial }: { id: string; initial: strin
     setBusy(true)
     try {
       if (which === 'review') {
-        const data = await api<Review>(path + '/review', 'POST', { code })
+        const data = await api<Review | { repair: Repair }>(path + '/review', 'POST', {
+          code,
+          retry_of: failedRun?.key,
+        })
+        if ('repair' in data) {
+          await verifyChanges(code, data.repair)
+          setRepair(data.repair)
+          setBusy(false)
+          return
+        }
         if (data.profile.mode !== 'scatter' || data.sha256 !== (await hash(code)))
           throw Error('The program changed. Review it again.')
         setPreview(data)
@@ -194,7 +251,7 @@ export default function ScatterLab({ id, initial }: { id: string; initial: strin
             </button>
           </div>
           <p>
-            Axes scaled independently · Local run expires{' '}
+            {job?.retryOf && 'Retry · '}Axes scaled independently · Local run expires{' '}
             {new Date(result.expires * 1000).toLocaleString()}
           </p>
         </>
@@ -206,10 +263,17 @@ export default function ScatterLab({ id, initial }: { id: string; initial: strin
               runner.
             </p>
           )}
-          {job && !result && <p role="status">Run {job.state}. Review the draft to try again.</p>}
+          {failedRun ? (
+            <RunRecovery run={failedRun} />
+          ) : (
+            job &&
+            !result &&
+            !editing && <p role="status">Run {job.state}. Review the draft to try again.</p>
+          )}
           <textarea
             aria-label="Python program"
             rows={7}
+            readOnly={!!failedRun}
             value={code}
             disabled={busy}
             spellCheck={false}
@@ -226,8 +290,29 @@ export default function ScatterLab({ id, initial }: { id: string; initial: strin
               lines and use decimal numbers.
             </p>
           </details>
+          {repair && (
+            <section className="recovery" aria-label="Suggested code changes">
+              <strong>Review suggested changes</strong>
+              <p>
+                The draft uses unsupported NumPy syntax. These local edits keep the point count,
+                seed and distributions. No code has run.
+              </p>
+              {repair.changes.map((change) => (
+                <div key={change.line}>
+                  <p>
+                    Line {change.line} · {change.reason}
+                  </p>
+                  <pre className="removed">− {change.before}</pre>
+                  <pre className="added">+ {change.after}</pre>
+                </div>
+              ))}
+            </section>
+          )}
           {preview && (
             <div className="xyz-review" role="status">
+              {failedRun?.profile && (
+                <RetryReview prior={failedRun.profile} current={preview.profile} />
+              )}
               <strong>
                 <Check size={17} />
                 Checked · {preview.count} points · Seed {preview.seed}
@@ -243,23 +328,48 @@ export default function ScatterLab({ id, initial }: { id: string; initial: strin
             </div>
           )}
           <div className="xyz-bar">
-            {preview ? (
+            {repair ? (
+              <>
+                <button className="xyz-primary" disabled={busy} onClick={() => edit(repair.code)}>
+                  Apply changes
+                </button>
+                <button disabled={busy} onClick={() => setRepair(undefined)}>
+                  Keep editing
+                </button>
+              </>
+            ) : preview ? (
               <button className="xyz-primary" disabled={busy} onClick={() => action('run')}>
                 <Play size={15} />
-                Approve &amp; run
+                {failedRun ? 'Approve retry' : 'Approve & run'}
               </button>
-            ) : (
+            ) : !failedRun || failedRun.canRetry ? (
               <button
                 className="xyz-primary"
                 disabled={busy || !code.trim()}
                 onClick={() => action('review')}
               >
-                Review code
+                {failedRun ? 'Review retry' : 'Review code'}
+              </button>
+            ) : null}
+            {failedRun && (
+              <button
+                disabled={busy}
+                onClick={() => {
+                  edit(code)
+                  setEditing(true)
+                }}
+              >
+                Start separate draft
               </button>
             )}
-            {code !== initial && (
+            {!failedRun && code !== initial && (
               <button disabled={busy} onClick={() => edit(initial)}>
                 Restore draft
+              </button>
+            )}
+            {editing && job?.failure && (
+              <button disabled={busy} onClick={() => select({ key: job.key })}>
+                Back to failed run
               </button>
             )}
             {result && (

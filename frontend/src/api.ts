@@ -132,6 +132,7 @@ export type Turn = {
   plan: {
     scatter?: boolean
     scatterCode?: string
+    scatterRepair?: import('./xyz').Repair
     traceTrial?: boolean
     adaptive?: boolean
     decision?: EvidenceDecision

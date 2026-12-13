@@ -8,7 +8,7 @@ from datetime import timedelta
 
 from deploy.analysis.scatter import validate as validate_scatter
 
-from . import adaptive
+from . import adaptive, scatter_repair
 from .budget import BudgetDenied
 from .evidence import (
     PAPER_FOCUS,
@@ -359,6 +359,11 @@ async def draft_scatter(turn, route):
     try:
         count, seed = validate_scatter(code)
     except ValueError as exc:
+        if suggestion := scatter_repair.propose(code):
+            turn.plan["scatterCode"] = code
+            turn.plan["scatterRepair"] = suggestion
+            turn.answer = "The draft needs a syntax change. Check the proposed edits before reviewing the program."
+            return
         raise ProviderError(
             "No compatible plot draft. Ask for 2–2,000 synthetic XYZ points with uniform or normal coordinates."
         ) from exc

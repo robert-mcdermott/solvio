@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 SOCKET = Path(__file__).resolve().parents[1] / ".solvio" / "visits.sock"
+RunKey = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Value = Annotated[float, Field(allow_inf_nan=False, ge=-1e100, le=1e100)]
 Index = Annotated[int, Field(ge=1, le=2000)]

@@ -6,13 +6,14 @@ from pydantic import Field
 
 from deploy.analysis.scatter import validate
 
-from .visit_contract import SOCKET, Contract, Hex, Value, digest
+from .visit_contract import SOCKET, Contract, Hex, RunKey, Value, digest
 
 SCATTER_SOCKET = SOCKET.with_name("scatter.sock")
 
 
 class ScatterJob(Contract):
-    key: str = Field(pattern=r"^[0-9a-f]{32}$")
+    key: RunKey
+    retry_of: RunKey | None = None
     profile: Hex
     sha256: Hex
     code: str = Field(min_length=1, max_length=1000)

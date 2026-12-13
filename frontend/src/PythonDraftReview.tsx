@@ -1,3 +1,4 @@
+import { RunRecovery, RetryReview } from './RunRecovery'
 import template from '../../deploy/analysis/bootstrap.py?raw'
 import figureSource from '../../deploy/analysis/histogram.py?raw'
 import {
@@ -10,7 +11,8 @@ import {
   projection,
   type Ticket,
   type Job,
-  type Run,
+  type ReviewedRun,
+  matchesReview,
 } from './bootstrap'
 import { hash } from './visits'
 import { useEffect, useMemo, useState } from 'react'
@@ -34,13 +36,14 @@ type Props = {
   fields: Field[]
   suggestion?: Suggestion
   open: boolean
-  previous?: Run
+  previous?: ReviewedRun
   launch?: (key: string) => void
   close: () => void
 }
 
 export function PythonDraft({ table, fields, suggestion, open, close, launch, previous }: Props) {
   const eligible = (suggestion?.fields ?? fields).filter((f) => f.kind === 'number')
+  const retry = previous?.failure && previous.canRetry ? previous : undefined
   const saved = previous?.selection
   const [plan, setPlan] = useState<PythonPlan>(
     saved
@@ -133,10 +136,14 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
     try {
       if (!ticket) {
         const spec = await describe(table, plan, unit, seed, template)
-        if (spec.sha256 !== (await hash(projection(data))))
+        if (
+          (retry && !matchesReview(spec, retry)) ||
+          spec.sha256 !== (await hash(projection(data)))
+        )
           throw Error('The input changed. Check the table again.')
         const checked = await api<Ticket>(endpoint + '/review', 'POST', {
           ...spec,
+          retry_of: retry?.key,
           profile: installed.profile,
         })
         checkSelection(installed, checked.profile, catalog.request)
@@ -209,7 +216,8 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
             available.
           </p>
         )}
-        <fieldset disabled={busy || changed}>
+        {retry && <RunRecovery run={retry} />}
+        <fieldset disabled={busy || changed || !!retry}>
           <label>
             Estimate
             <select
@@ -396,7 +404,7 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
           value={source}
           maxLength={30000}
           disabled={busy}
-          readOnly={!data || !unit.trim() || !validSeed}
+          readOnly={!!retry || !data || !unit.trim() || !validSeed}
           onChange={(e) => {
             invalidate()
             setEdits(e.target.value)
@@ -412,6 +420,7 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
           <section className="draft-contract">
             {ticket ? (
               <>
+                {retry && <RetryReview prior={retry.profile} current={ticket.profile} />}
                 <strong>Ready for your approval · Python {ticket.profile.python}</strong>
                 <div>
                   Local Podman · Offline · 1 CPU · 512 MiB · 20 seconds · Image{' '}
@@ -449,7 +458,15 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
               disabled={busy || !data || !unit.trim() || !validSeed}
               onClick={submit}
             >
-              {busy ? 'Working…' : ticket ? 'Approve & run in Podman' : 'Review local run'}
+              {busy
+                ? 'Working…'
+                : ticket
+                  ? retry
+                    ? 'Approve retry'
+                    : 'Approve & run in Podman'
+                  : retry
+                    ? 'Review retry'
+                    : 'Review local run'}
             </button>
           </section>
         )}

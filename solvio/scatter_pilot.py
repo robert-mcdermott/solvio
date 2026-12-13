@@ -8,17 +8,24 @@ from django.conf import settings
 from django.core import signing
 from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_http_methods, require_POST
+from pydantic import ValidationError
 
 from deploy.analysis.scatter import validate
 
+from . import scatter_repair
 from .access import body, error, limited, owned, workspace_transaction
 from .models import Turn
 from .pilot_http import runner_request, runner_response
 from .scatter_contract import SCATTER_SOCKET, ScatterJob
-from .visit_contract import digest
+from .visit_contract import Contract, RunKey, digest
 from .visit_pilot import local_access
 
 SALT = "solvio.synthetic.xyz.v1"
+
+
+class CodeReview(Contract):
+    code: str
+    retry_of: RunKey | None = None
 
 
 def available(request):
@@ -51,20 +58,33 @@ async def send(method, path, payload=None):
 
 async def dispatch(request, owner, key, review):
     if review:
-        data = body(request)
-        if set(data) != {"code"} or not isinstance(data["code"], str):
+        try:
+            spec = CodeReview.model_validate(body(request))
+        except ValidationError:
             return error("Provide the Python program to review.")
-        code = data["code"]
+        code = spec.code
         try:
             count, seed = validate(code)
         except ValueError as exc:
+            if not spec.retry_of and (repair := scatter_repair.propose(code)):
+                return {"repair": repair}
             return error(str(exc))
+        if spec.retry_of:
+            previous = await send("GET", owner + "/" + spec.retry_of)
+            if not previous.get("canRetry") or previous["sha256"] != digest(code):
+                return error(
+                    "This run cannot be retried with this program. Refresh plot history.", 409
+                )
         profile = await send("GET", "")
         job = ScatterJob(
-            key=uuid.uuid4().hex, profile=profile["profile"], code=code, sha256=digest(code)
+            key=uuid.uuid4().hex,
+            profile=profile["profile"],
+            code=code,
+            sha256=digest(code),
+            retry_of=spec.retry_of,
         )
         return {
-            "approval": signing.dumps(job.model_dump(), salt=SALT + owner),
+            "approval": signing.dumps(job.model_dump(exclude_none=True), salt=SALT + owner),
             "profile": profile,
             "sha256": job.sha256,
             "count": count,

@@ -428,7 +428,11 @@ export function Exchange({
       )}
       {turn.status === 'complete' && turn.plan.scatterCode && scatterPilot ? (
         <Suspense fallback={<p role="status">Loading 3D workspace…</p>}>
-          <ScatterLab id={turn.id} initial={turn.plan.scatterCode} />
+          <ScatterLab
+            id={turn.id}
+            initial={turn.plan.scatterCode}
+            suggestion={turn.plan.scatterRepair}
+          />
         </Suspense>
       ) : (
         <>

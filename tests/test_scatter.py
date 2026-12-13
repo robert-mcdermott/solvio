@@ -4,12 +4,14 @@ from types import SimpleNamespace
 import pytest
 from asgiref.sync import async_to_sync
 from django.test import Client
+from fastapi import HTTPException
 
 from deploy.analysis.scatter import validate
 from solvio import agent, scatter_pilot, worker
 from solvio.models import Turn
 from solvio.podman_runner import ScatterRunner
 from solvio.scatter_contract import ScatterJob, ScatterResult
+from solvio.scatter_repair import propose
 from solvio.visit_contract import digest
 from solvio.visit_jobs import Queue
 
@@ -87,9 +89,89 @@ async def test_queue_and_output(monkeypatch, tmp_path):
         queue.delete("one", job.key)
         queue.submit("two", job)
         assert queue.cancel("two", job.key)["state"] == "canceled"
+        retry = job.model_copy(update={"key": "e" * 32, "retry_of": job.key})
+        with pytest.raises(HTTPException) as rejected:
+            queue.submit("two", retry)
+        assert rejected.value.status_code == 409
         assert not await queue.process_one()
     finally:
         queue.db.close()
+
+
+async def test_interrupted_legacy_plot_can_be_retried_once(tmp_path, monkeypatch):
+    path = tmp_path / "old-queue.sqlite3"
+    runner = ScatterRunner("local", "b" * 64)
+    runner.profile = PROFILE
+    code = PROGRAM.replace("500", "2")
+    job = ScatterJob(key="d" * 32, profile=PROFILE["profile"], sha256=digest(code), code=code)
+
+    async def container(payload):
+        return json.dumps(
+            {"sha256": job.sha256, "seed": 42, "points": [[0, 1, 2], [2, 3, 4]]}
+        ).encode()
+
+    monkeypatch.setattr(runner, "container", container)
+    old = Queue(runner, path, ScatterJob)
+    try:
+        old.submit("one", job)
+        with old.db:
+            old.db.execute("UPDATE jobs SET state='running'")
+            for column in ("failure", "retry_of", "retry_key"):
+                old.db.execute(f"ALTER TABLE jobs DROP COLUMN {column}")
+    finally:
+        old.db.close()
+    queue = Queue(runner, path, ScatterJob)
+    try:
+        interrupted = queue.submit("one", job)
+        assert interrupted["failure"] == "interrupted" and interrupted["canRetry"]
+        assert interrupted["selection"] == {"code": code, "seed": 42}
+        retry = job.model_copy(update={"key": "a" * 32, "retry_of": job.key})
+        queue.submit("one", retry)
+        with pytest.raises(HTTPException) as rejected:
+            queue.submit("one", retry.model_copy(update={"key": "f" * 32}))
+        assert rejected.value.status_code == 409
+        assert await queue.process_one()
+        saved = queue.get("one", retry.key)
+        assert saved["state"] == "completed" and saved["retryOf"] == job.key
+        assert "failure" not in saved and not await queue.process_one()
+    finally:
+        queue.db.close()
+
+
+SHORT = PROGRAM.replace("uniform(0, 1, n)", "random(n)").replace("((x, y, z))", "([x, y, z])")
+
+
+async def test_model_draft_preserves_original_and_explains_each_change(monkeypatch):
+    async def fake(*args, **kwargs):
+        yield SHORT
+
+    monkeypatch.setattr(agent, "generate", fake)
+    turn = SimpleNamespace(question="random scatter", reasoning="default", plan={})
+    await agent.draft_scatter(turn, None)
+    assert turn.plan["scatterCode"] == SHORT
+    repair = turn.plan["scatterRepair"]
+    assert repair["code"] == PROGRAM
+    assert repair["original"] == digest(SHORT)
+    assert repair["sha256"] == digest(PROGRAM)
+    assert [change["line"] for change in repair["changes"]] == [4, 7]
+
+
+@pytest.mark.parametrize(
+    "expr", ["normal(n)", "uniform(n)", "random(501)", "random(n) + 1", "random(n)\t"]
+)
+def test_no_partial_repair(expr):
+    assert propose(SHORT.replace("random(n)", expr)) is None
+    assert propose(SHORT + "\nprint(1)") is None
+
+
+def test_preserve_distribution_and_axis_order():
+    draft = (
+        SHORT.replace("random(n)", "uniform(size=n)")
+        .replace("normal(0, 0.1, n)", "standard_normal(n)")
+        .replace("column_stack([x, y, z])", "stack((x,y,z),axis=1)")
+    )
+    assert propose(draft)["code"] == PROGRAM.replace("normal(0, 0.1, n)", "normal(0, 1, n)")
+    assert propose(draft.replace("x,y,z", "x,z,y")) is None
 
 
 async def test_bad_draft_is_never_executable(monkeypatch):
@@ -147,6 +229,7 @@ def test_chat_draft_owned_review_and_expiry(monkeypatch, settings):
     assert Client(HTTP_HOST="localhost").get(path).status_code == 404
     assert post(path + "/review", {"code": PROGRAM + "\nprint(1)"}).status_code == 400
     assert post(path, {"code": PROGRAM}).status_code == 400
+    assert post(path + "/review", {"code": SHORT}).json() == {"repair": propose(SHORT)}
     assert not calls
     edit = PROGRAM.replace("500", "123")
     receipt = post(path + "/review", {"code": edit}).json()
@@ -164,6 +247,19 @@ def test_chat_draft_owned_review_and_expiry(monkeypatch, settings):
         ctx.setattr(scatter_pilot.signing.TimestampSigner, "timestamp", lambda self: "1")
         old = post(path + "/review", {"code": edit}).json()
     assert post(path, {"approval": old["approval"]}).status_code == 409
+    parent = "d" * 32
+
+    async def prior(method, target, payload=None):
+        if method == "GET" and target:
+            assert target.endswith("/" + parent)
+            return {"canRetry": True, "sha256": digest(edit)}
+        return await send(method, target, payload)
+
+    monkeypatch.setattr(scatter_pilot, "send", prior)
+    assert post(path + "/review", {"code": PROGRAM, "retry_of": parent}).status_code == 409
+    retry = post(path + "/review", {"code": edit, "retry_of": parent}).json()
+    assert post(path, {"approval": retry["approval"]}).status_code == 200
+    assert calls[-1][2]["retry_of"] == parent
     settings.SCATTER_PILOT = False
     assert client.get(path).status_code == 404
     assert post("/api/chat", request).status_code == 400

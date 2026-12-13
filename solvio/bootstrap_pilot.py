@@ -11,7 +11,7 @@ from .access import body, error
 from .analysis_packages import package_request
 from .bootstrap_contract import BOOTSTRAP_SOCKET, TEMPLATE, BootstrapJob, Review
 from .pilot_http import runner_request, runner_response
-from .visit_contract import Hex, digest
+from .visit_contract import Hex, RunKey, digest
 from .visit_pilot import local_access, permitted
 
 SALT = "solvio.bootstrap.v1"
@@ -19,6 +19,7 @@ SALT = "solvio.bootstrap.v1"
 
 class RunReview(Review):
     profile: Hex | None = None
+    retry_of: RunKey | None = None
 
 
 async def installed():
@@ -51,6 +52,16 @@ async def dispatch(request, owner, *, review=False, key=None):
             spec = RunReview.model_validate(body(request))
         except ValueError:
             return error("Check the template, column selection, counts and unit.")
+        if spec.retry_of:
+            prior = await runner_request(BOOTSTRAP_SOCKET, "GET", owner + "/" + spec.retry_of)
+            if (
+                not prior.get("canRetry")
+                or prior["sha256"] != spec.sha256
+                or prior["selection"] != spec.selection.model_dump()
+            ):
+                return error(
+                    "Retry requires the same table, settings, input and unused failed run.", 409
+                )
         if spec.profile is None:
             # Older clients review the administrator's primary image.
             profile = await runner_request(BOOTSTRAP_SOCKET, "GET", "")
@@ -63,7 +74,7 @@ async def dispatch(request, owner, *, review=False, key=None):
         ):
             return error("The local runner needs an updated bootstrap image.", 409)
         ticket = {
-            **spec.model_dump(exclude={"profile"}),
+            **spec.model_dump(exclude={"profile"}, exclude_unset=True),
             "key": uuid.uuid4().hex,
             "profile": profile["profile"],
         }
@@ -86,7 +97,7 @@ async def dispatch(request, owner, *, review=False, key=None):
         job.rows()
     except (ValueError, signing.BadSignature):
         return error("The input changed or the approval expired. Review the analysis again.", 409)
-    return await runner_request(BOOTSTRAP_SOCKET, "POST", owner, job.model_dump())
+    return await runner_request(BOOTSTRAP_SOCKET, "POST", owner, job.model_dump(exclude_unset=True))
 
 
 async def forward(request, **kwargs):

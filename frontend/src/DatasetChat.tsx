@@ -1,7 +1,7 @@
 import { Provenance } from './DatasetImport'
 import { publicBundle, type PublicSession } from './publicTables'
 import { BootstrapHistory, BootstrapResult } from './BootstrapResult'
-import type { Run } from './bootstrap'
+import type { ReviewedRun } from './bootstrap'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -187,7 +187,7 @@ function Conversation({
   const [script, setScript] = useState<{
     version: number
     suggestion?: Suggestion
-    previous?: Run
+    previous?: ReviewedRun
   }>({ version: 0 })
   const [panel, setPanel] = useState<'script' | 'model' | 'artifacts' | 'data' | 'python'>()
   const [error, setError] = useState('')
@@ -203,6 +203,7 @@ function Conversation({
     if (!draft && !revision) input.current?.focus()
   }, [draft?.question, current])
   function showBootstrap(key: string) {
+    if (script.previous?.failure) setScript({ version: script.version + 1 })
     setBootstrap(key)
     setPanel(undefined)
     setCurrent(null)
@@ -667,7 +668,10 @@ function Conversation({
         previous={script.previous}
         suggestion={script.suggestion}
         open={panel === 'script'}
-        close={() => setPanel(undefined)}
+        close={() => {
+          if (script.previous?.failure) setScript({ version: script.version + 1 })
+          setPanel(undefined)
+        }}
       />
       {panel === 'model' && model && (
         <ModelReview

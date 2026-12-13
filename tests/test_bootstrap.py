@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 from django.test import Client
+from fastapi import HTTPException
 
 from deploy.analysis.bootstrap import analyze
 from solvio import bootstrap_pilot as pilot
@@ -157,6 +158,20 @@ def test_approvals_and_workspace_boundaries(settings, monkeypatch):
     assert not any(method == "POST" for method, *_ in calls)
     assert post(body).json()["key"] == receipt["key"]
     assert calls[-1][2] == JOB | {"key": receipt["key"]}
+
+    async def prior(endpoint, method, path, payload=None):
+        if method == "GET" and path:
+            assert path.endswith("/" + receipt["key"])
+            return SPEC | {"canRetry": True}
+        return await send(endpoint, method, path, payload)
+
+    monkeypatch.setattr(pilot, "runner_request", prior)
+    repeat = SPEC | {"retry_of": receipt["key"]}
+    assert post(repeat | {"selection": SETTINGS | {"unit": "other"}}, "/review").status_code == 409
+    retry = post(repeat, "/review").json()
+    assert retry["key"] != receipt["key"]
+    assert post({"approval": retry["approval"], "data": DATA}).json()["key"] == retry["key"]
+    assert calls[-1][2]["retry_of"] == receipt["key"]
     settings.BOOTSTRAP_PILOT = False
     assert post(body).status_code == 404
     settings.BOOTSTRAP_PILOT = True
@@ -215,3 +230,54 @@ def test_review_binds_only_an_installed_environment(settings, monkeypatch):
     profiles.pop()
     assert review(profile=figure["profile"]).status_code == 409
     assert review(profile=standard["profile"]).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "exception,reason",
+    [(TimeoutError, "timeout"), (RuntimeError, "runner"), (ValueError, "validation")],
+)
+async def test_one_reviewed_retry_per_failed_job(tmp_path, monkeypatch, exception, reason):
+    runner = BootstrapRunner(None, "a" * 64)
+    runner.profile = PROFILE
+
+    async def fail(payload):
+        raise exception("PRIVATE")
+
+    monkeypatch.setattr(runner, "container", fail)
+    db = tmp_path / "retry.sqlite3"
+    queue = Queue(runner, db, BootstrapJob)
+    parent = JOB["key"]
+    retry = JOB | {"key": "e" * 32, "retry_of": parent}
+
+    def reject(owner, values):
+        with pytest.raises(HTTPException) as exc:
+            queue.submit(owner, BootstrapJob(**values))
+        assert exc.value.status_code == 409
+
+    try:
+        queue.submit("user", BootstrapJob(**JOB))
+        reject("user", retry)
+        assert await queue.process_one()
+        record = queue.get("user", parent)
+        assert record["failure"] == reason and record["canRetry"]
+        assert "PRIVATE" not in json.dumps(record) and DATA not in json.dumps(record)
+        assert queue.db.execute("SELECT payload FROM jobs").fetchone()[0] is None
+        reject("other", retry)
+        reject("user", retry | {"selection": SETTINGS | {"unit": "other"}})
+        rows = DATA.replace("5", "4")
+        reject("user", retry | {"data": rows, "sha256": digest(rows)})
+        runner.profile = PROFILE | {"profile": "f" * 64}
+        retry["profile"] = runner.profile["profile"]
+        child = BootstrapJob(**retry)
+        assert queue.submit("user", child)["retryOf"] == parent
+        assert queue.submit("user", child)["state"] == "queued"
+        assert await queue.process_one()
+        queue.db.close()
+        queue = Queue(runner, db, BootstrapJob)
+        assert not queue.get("user", child.key)["canRetry"]
+        reject("user", retry | {"key": "a" * 32, "retry_of": child.key})
+        queue.delete("user", child.key)
+        assert not queue.get("user", parent)["canRetry"]
+        reject("user", retry | {"key": "a" * 32})
+    finally:
+        queue.db.close()

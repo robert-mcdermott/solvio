@@ -75,7 +75,15 @@ Use a new execution capability when a question needs analysis beyond the built-i
 1. **Policy enforcement.** Check the final destination outside generated code, including redirects and resolved addresses. Bound methods, response sizes, time, retries and quotas. Record allow and deny decisions without logging credentials or sensitive query strings. Test against controlled fixtures before exposing the setting.
 2. **Package requests.** Try a prebuilt image first. Let the agent request a missing library by name and reason. Resolve approved packages and transitive dependencies against configured indexes with uv in a separate build environment without study files. Review unfamiliar packages and native builds. Cache by lockfile, interpreter, architecture and policy. Record package hashes and the immutable image ID. Show the new environment before execution.
 3. **Dataset requests.** Prefer a registered public source and a stable accession or version. Present any outbound parameters and terms of use. Capture the retrieval date, source, license, checksum and file size. Validate the response and present the snapshot for review before an offline calculation. Reuse the same snapshot for replay.
-4. **Recovery.** Offer a bounded repair using redacted diagnostics. Present code, input, dependency and network changes together and require a new approval before rerunning.
+4. **Recovery.** Extend the current review flow to show changes in requested datasets and outbound permissions before any future network-enabled retry.
+
+### Review a failed run
+
+The single-user [synthetic scatter](scatter-pilot.md#review-a-suggested-edit) and [bootstrap](bootstrap-pilot.md#recovery-and-retention) pilots allow one separately approved retry per failed run. This includes interrupted jobs, queue timeouts and a changed runner image. Check history after a disconnect. A pending, completed, canceled or deleted job cannot be retried. A retry cannot start a retry chain, even across tabs or after restarting the runner. Deleting the retry keeps the original attempt marked as used.
+
+The runner drops the submitted payload when the job ends. For recovery it retains the reviewed program or bootstrap settings, hashes, environment and a failure category. No raw logs, numeric rows or coordinates go to the model. A retry must match the original program and input. You can review a different installed image. The container stays offline. To change an analysis, create a separate draft and review it as a new job.
+
+Restart the web process, worker and pilot runners when upgrading. Each runner updates its private SQLite queue on startup. No image rebuild is needed for this change.
 
 ## 3. Publish and reproduce
 

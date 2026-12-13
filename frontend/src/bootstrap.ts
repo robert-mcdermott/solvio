@@ -1,10 +1,11 @@
+import type { Recovery } from './RunRecovery'
 import type { Dataset } from './dataset'
 import { id, index, schema } from './dataPlans.ts'
 import { draftInput, draftSource, type PythonPlan, type Figure } from './pythonDraft.ts'
 import { hash } from './visits.ts'
 
 export const endpoint = 'analysis/bootstrap'
-export type Job = {
+export type Job = Recovery & {
   key: string
   state: string
   created: number
@@ -15,6 +16,7 @@ export type Job = {
 export type Environment = {
   profile: string
   python: string
+  libraries?: Record<string, string>
   image: string
   mode: string
   bootstrap: string
@@ -39,7 +41,7 @@ export type Catalog = {
   }
 }
 
-export function selectedFigure(options: Installed[], choice?: Figure, prior?: Run): Figure {
+export function selectedFigure(options: Installed[], choice?: Figure, prior?: ReviewedRun): Figure {
   if (choice) return choice
   if (prior) return prior.profile.environment ? 'histogram' : 'none'
   return options[0]?.figure ?? 'none'
@@ -96,17 +98,29 @@ export async function describe(
   }
 }
 
-export type Run = Job &
+export type ReviewedRun = Job &
   Awaited<ReturnType<typeof describe>> & {
     profile: Environment
-    output: {
-      included: number
-      excluded: number
-      estimate: number
-      histogram?: string
-      interval95: [number, number] | null
-    }
   }
+
+export function matchesReview(spec: Awaited<ReturnType<typeof describe>>, prior: ReviewedRun) {
+  return (
+    spec.sha256 === prior.sha256 &&
+    Object.entries(spec.selection).every(
+      ([k, v]) => prior.selection[k as keyof typeof prior.selection] === v,
+    )
+  )
+}
+
+export type Run = ReviewedRun & {
+  output: {
+    included: number
+    excluded: number
+    estimate: number
+    histogram?: string
+    interval95: [number, number] | null
+  }
+}
 
 export async function checkFigure(profile: Environment, source: string) {
   const env = profile.environment
@@ -166,8 +180,7 @@ export async function verifyRun(table: Dataset, run: Run, template: string, figu
     run.table !== table.sha256 ||
     run.profile.mode !== 'bootstrap' ||
     run.profile.bootstrap !== (await hash(template)) ||
-    spec.sha256 !== run.sha256 ||
-    Object.entries(spec.selection).some(([k, v]) => s[k as keyof typeof s] !== v) ||
+    !matchesReview(spec, run) ||
     n !== run.pairs ||
     n !== run.output.included ||
     run.output.excluded !== rows.length - n ||

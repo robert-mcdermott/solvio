@@ -13,6 +13,7 @@ from .visit_contract import SOCKET, Hex, Submission, digest
 KEEP = 24 * 60 * 60
 QUEUE_LIMIT = 8
 QUEUE_LIFETIME = 300
+RECOVERABLE = ("failed", "changed", "interrupted", "expired")
 
 
 class Queue:
@@ -28,6 +29,11 @@ class Queue:
             created INTEGER NOT NULL, state TEXT NOT NULL, pairs INTEGER NOT NULL,
             selection TEXT NOT NULL, sha256 TEXT NOT NULL, profile TEXT NOT NULL,
             payload TEXT, result TEXT, finished INTEGER, PRIMARY KEY(owner,key))""")
+        # Older private spools predate retry tracking. Startup holds the runner lock.
+        columns = {row["name"] for row in self.db.execute("PRAGMA table_info(jobs)")}
+        for name in ("failure", "retry_of", "retry_key"):
+            if name not in columns:
+                self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} TEXT")
         self.active = None
         self.wake = asyncio.Event()
         # With the exclusive runner socket, a running row here lost its worker.
@@ -57,7 +63,10 @@ class Queue:
 
     def submit(self, owner, job):
         self.purge()
-        fingerprint = digest(job.model_dump_json())
+        parent = getattr(job, "retry_of", None)
+        # Preserve fingerprints for submissions made before retry support.
+        payload = job.model_dump_json(exclude={"retry_of"} if parent is None else set())
+        fingerprint = digest(payload)
         prior = self.db.execute(
             "SELECT fingerprint FROM jobs WHERE owner=? AND key=?", (owner, job.key)
         ).fetchone()
@@ -75,10 +84,20 @@ class Queue:
         if self.db.execute("SELECT count(*) FROM jobs WHERE owner=?", (owner,)).fetchone()[0] >= 50:
             raise HTTPException(429)
         with self.db:
+            if parent:
+                # Claim and enqueue together. Deleting a child never replenishes the parent's retry.
+                claimed = self.db.execute(
+                    """UPDATE jobs SET retry_key=? WHERE owner=? AND key=?
+                    AND state IN (?,?,?,?) AND retry_of IS NULL AND retry_key IS NULL
+                    AND sha256=? AND selection=?""",
+                    (job.key, owner, parent, *RECOVERABLE, job.sha256, json.dumps(selection)),
+                )
+                if claimed.rowcount != 1:
+                    raise HTTPException(409)
             self.db.execute(
                 """INSERT INTO jobs
-                (owner,key,fingerprint,created,state,pairs,selection,sha256,profile,payload)
-                VALUES (?,?,?,?,'queued',?,?,?,?,?)""",
+                (owner,key,fingerprint,created,state,pairs,selection,sha256,profile,payload,retry_of)
+                VALUES (?,?,?,?,'queued',?,?,?,?,?,?)""",
                 (
                     owner,
                     job.key,
@@ -88,7 +107,8 @@ class Queue:
                     json.dumps(selection),
                     job.sha256,
                     json.dumps(selected.profile),
-                    job.model_dump_json(),
+                    payload,
+                    parent,
                 ),
             )
         self.wake.set()
@@ -119,21 +139,28 @@ class Queue:
         if not row:
             raise HTTPException(404)
         item = self.summary(row)
-        if row["state"] == "completed":
+        recoverable = row["state"] in RECOVERABLE and "retry_of" in self.submission.model_fields
+        if row["retry_of"]:
+            item["retryOf"] = row["retry_of"]
+        if recoverable:
+            item["failure"] = row["failure"] or row["state"]
+            item["canRetry"] = not row["retry_of"] and not row["retry_key"]
+        if recoverable or row["state"] == "completed":
             item.update(
                 profile=json.loads(row["profile"]),
                 sha256=row["sha256"],
                 selection=json.loads(row["selection"]),
-                output=json.loads(row["result"]),
             )
+        if row["state"] == "completed":
+            item["output"] = json.loads(row["result"])
         return item
 
-    def finish(self, identity, state, output=None):
+    def finish(self, identity, state, output=None, *, failure=None):
         with self.db:
             self.db.execute(
-                """UPDATE jobs SET state=?,result=?,finished=?,payload=NULL
+                """UPDATE jobs SET state=?,result=?,failure=?,finished=?,payload=NULL
                 WHERE owner=? AND key=? AND state='running'""",
-                (state, output, int(time.time()), *identity),
+                (state, output, failure, int(time.time()), *identity),
             )
 
     def cancel(self, owner, key):
@@ -177,8 +204,12 @@ class Queue:
                 raise
         except HTTPException as exc:
             self.finish(identity, "changed" if exc.status_code == 409 else "failed")
-        except (OSError, RuntimeError, ValueError, KeyError):
-            self.finish(identity, "failed")
+        except TimeoutError:
+            self.finish(identity, "failed", failure="timeout")
+        except (OSError, RuntimeError):
+            self.finish(identity, "failed", failure="runner")
+        except (ValueError, KeyError):
+            self.finish(identity, "failed", failure="validation")
         finally:
             self.active = None
         return True

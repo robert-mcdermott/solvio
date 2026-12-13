@@ -13,6 +13,14 @@ This v0.6 development pilot lets the model write a small NumPy program. You can 
 
 The [program format](../deploy/analysis/scatter.py) accepts seven statements with an integer point count from 2 to 2,000, an unsigned 32-bit seed, a uniform or normal draw for each axis, and a final column stack. A draw can include a numeric multiple of one earlier axis. Keep the displayed variable names and use plain decimal literals. Other imports, arbitrary expressions, file access, custom plotting code and package installs are outside this pilot. Check that a valid draft represents what you asked for.
 
+## Review a suggested edit
+
+Try replacing `x = rng.uniform(0, 1, n)` with `x = rng.random(n)` and choose **Review code**. Solvio shows each original line, its proposed replacement and the reason. **Keep editing** leaves the text alone. **Apply changes** updates the editor. Check the result, choose **Review code** again and approve separately.
+
+The local checker recognizes shorthand for unit uniform and standard normal draws and two equivalent ways to stack the three axes. It only suggests a change if the entire revised program passes validation. Ambiguous calls such as `rng.normal(n)` stay blocked. A suggestion makes no model request and starts no job.
+
+For a failed run, reopen **Plot history**, check the reason and choose **Review retry**. Compare the offline environment and choose **Approve retry** to run the same code and seed once more. **Start separate draft** opens an editable copy for a new analysis. [Retry limits](chat-analysis.md#review-a-failed-run) apply across browser tabs.
+
 ## Start on macOS
 
 Complete the [local setup](../README.md#run-locally) and start a rootless Podman machine. Replace `podman-machine` below with the rootless connection name on your machine. The build can use the network. The runner uses an immutable local image ID. Run these commands from the checkout.

@@ -11,6 +11,32 @@ export function isScatterPrompt(text: string) {
   )
 }
 
+export type Repair = {
+  original: string
+  sha256: string
+  code: string
+  changes: { line: number; before: string; after: string; reason: string }[]
+}
+
+export function checkChanges(original: string, repair: Repair) {
+  const lines = original.split('\n')
+  const changed = new Set<number>()
+  for (const change of repair.changes) {
+    const index = change.line - 1
+    if (
+      !Number.isInteger(index) ||
+      changed.has(index) ||
+      lines[index] !== change.before ||
+      change.after.includes('\n') ||
+      change.after === change.before
+    )
+      return false
+    changed.add(index)
+    lines[index] = change.after
+  }
+  return changed.size > 0 && lines.join('\n') === repair.code
+}
+
 export type Point = [number, number, number]
 export type PlotProfile = {
   image: string

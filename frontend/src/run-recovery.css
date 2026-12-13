@@ -1,0 +1,45 @@
+.recovery,
+.retry-review {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid #dccbb3;
+  border-radius: 12px;
+  background: #fffbf4;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #674719;
+  overflow-wrap: anywhere;
+}
+.retry-review {
+  background: white;
+  color: var(--dark);
+  border-color: var(--line);
+}
+.retry-review strong {
+  display: block;
+}
+.recovery p,
+.boot-result .recovery p,
+.xyz .recovery p {
+  margin: 4px 0;
+  color: inherit;
+  font-size: 13px;
+}
+.xyz .recovery {
+  margin: 14px 16px;
+}
+.recovery pre {
+  padding: 7px 10px;
+  margin: 4px 0;
+  white-space: pre-wrap;
+  font-size: 13px;
+  border-radius: 6px;
+}
+.recovery .removed {
+  color: #8c3029;
+  background: #fce9e4;
+}
+.recovery .added {
+  color: #14554e;
+  background: #e0f4ed;
+}

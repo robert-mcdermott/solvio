@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter, field_validator, model_validator
 
-from .visit_contract import SOCKET, Column, Contract, Hex, Value, digest
+from .visit_contract import SOCKET, Column, Contract, Hex, RunKey, Value, digest
 
 BOOTSTRAP_SOCKET = SOCKET.with_name("bootstrap.sock")
 TEMPLATE = Path(__file__).resolve().parents[1] / "deploy" / "analysis" / "bootstrap.py"
@@ -58,7 +58,8 @@ class Review(Contract):
 
 
 class BootstrapJob(Review):
-    key: str = Field(pattern=r"^[0-9a-f]{32}$")
+    key: RunKey
+    retry_of: RunKey | None = None
     profile: Hex
     data: str = Field(max_length=240000)
 
