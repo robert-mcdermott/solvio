@@ -1,3 +1,4 @@
+import { engineName } from './runner'
 import { useEffect, useRef, useState } from 'react'
 import { Braces, Check, Download, Play, Trash2 } from 'lucide-react'
 import { api, download } from './api'
@@ -322,8 +323,9 @@ export default function ScatterLab({
                 SHA-256 {preview.sha256.slice(0, 12)}… · Image {preview.profile.image.slice(0, 12)}…
               </p>
               <p>
-                Local Podman · No network or input files · 1 CPU · 512 MiB · 20 seconds. Runs stay
-                on this machine for 24 hours. Coordinates are never sent to the model.
+                Local {engineName(preview.profile)} · No network or input files · 1 CPU · 512 MiB ·
+                20 seconds. Runs stay on this machine for 24 hours. Coordinates are never sent to
+                the model.
               </p>
             </div>
           )}

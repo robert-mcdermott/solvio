@@ -1,3 +1,4 @@
+import type { EngineProfile } from './runner'
 import { correlate, coefficients, type Correlation } from './correlation.ts'
 import { isMissing } from './descriptive.ts'
 import type { Dataset } from './dataset'
@@ -22,7 +23,7 @@ P05,48,NA
 P06,,33
 `
 
-export type Profile = {
+export type Profile = EngineProfile & {
   profile: string
   code: string
   script: string

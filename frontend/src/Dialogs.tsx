@@ -387,14 +387,14 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         {ws.scatterPilot &&
           'The 3D pilot sends just the current question to the model. Approved code runs locally. '}
         {ws.visitPilot &&
-          'Run in Podman saves numbered pairs locally until the job ends. Run settings and results are available for 24 hours under Data → Recent runs.'}
+          'The repeated visits runner saves numbered pairs locally until the job ends. Run settings and results are available for 24 hours under Data → Recent runs.'}
       </p>
       {!!ws.datasets?.length && (
         <p>
           Suggest dataset and analysis shares your reviewed question and the listed catalog titles,
           IDs and column descriptions with the model. Importing a public dataset requests a fixed
-          file from the listed source, which sees the server’s network address. Public analysis
-          JSON includes the complete CSV. Replay verifies and analyzes it in this tab.
+          file from the listed source, which sees the server’s network address. Public analysis JSON
+          includes the complete CSV. Replay verifies and analyzes it in this tab.
         </p>
       )}
       <h3>Public search services</h3>

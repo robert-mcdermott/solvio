@@ -1,3 +1,4 @@
+import type { EngineProfile } from './runner'
 import type { Recovery } from './RunRecovery'
 import type { Dataset } from './dataset'
 import { id, index, schema } from './dataPlans.ts'
@@ -13,7 +14,7 @@ export type Job = Recovery & {
   pairs: number
   table: string
 }
-export type Environment = {
+export type Environment = EngineProfile & {
   profile: string
   python: string
   libraries?: Record<string, string>

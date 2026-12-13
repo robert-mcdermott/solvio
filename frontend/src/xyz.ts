@@ -1,3 +1,4 @@
+import type { EngineProfile } from './runner'
 export function isScatterPrompt(text: string) {
   return (
     /\b(3[ -]?d|three[ -]dimensional|x[ ,]*y[ ,]*z)\b/i.test(text) &&
@@ -38,7 +39,7 @@ export function checkChanges(original: string, repair: Repair) {
 }
 
 export type Point = [number, number, number]
-export type PlotProfile = {
+export type PlotProfile = EngineProfile & {
   image: string
   python: string
   libraries: { numpy: string }

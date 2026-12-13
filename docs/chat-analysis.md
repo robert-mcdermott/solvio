@@ -97,6 +97,8 @@ Prioritize linked multi-panel cohort plots, forest plots with declared intervals
 
 ## 4. Offer managed execution
 
+See [execution previews and reproducible checks](execution-portability.md) for the Docker adapter and browser benchmark.
+
 Choose a runner by policy, package needs and data location. Never silently move a local analysis to a remote service or switch providers on failure.
 
 | Option | Recommended use and trade-offs |

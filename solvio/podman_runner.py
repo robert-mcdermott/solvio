@@ -19,17 +19,17 @@ from .bootstrap_contract import (
     BootstrapResult,
     FigureResult,
 )
+from .docker_runtime import ENTRY, EXTRA_LIMITS, Docker
 from .scatter_contract import SCATTER_SOCKET, ScatterJob, ScatterResult
 from .visit_contract import SOCKET, Result, Submission, digest
 from .visit_jobs import service
 
-LIMITS = [
+COMMON_LIMITS = [
     "--rm",
     "--interactive",
     "--pull=never",
     "--network=none",
     "--read-only",
-    "--read-only-tmpfs=false",
     "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777",
     "--user=65532:65532",
     "--cap-drop=ALL",
@@ -38,14 +38,20 @@ LIMITS = [
     "--cpus=1",
     "--memory=512m",
     "--memory-swap=512m",
-    "--http-proxy=false",
     "--log-driver=none",
-    "--timeout=20",
-    "--image-volume=ignore",
     "--ulimit=core=0:0",
     "--ulimit=nofile=256:256",
     "--shm-size=8m",
 ]
+
+LIMITS = [
+    *COMMON_LIMITS,
+    "--read-only-tmpfs=false",
+    "--http-proxy=false",
+    "--timeout=20",
+    "--image-volume=ignore",
+]
+DOCKER_LIMITS = [*COMMON_LIMITS, *EXTRA_LIMITS]
 
 
 async def bounded(stream, maximum):
@@ -57,9 +63,10 @@ async def bounded(stream, maximum):
     return bytes(output)
 
 
-async def command(args, data=b"", timeout=10, limit=192000):
+async def command(args, data=b"", timeout=10, limit=192000, *, env=None):
     process = await asyncio.create_subprocess_exec(
         *args,
+        env=env,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
@@ -71,7 +78,7 @@ async def command(args, data=b"", timeout=10, limit=192000):
             process.stdin.close()
             output = await bounded(process.stdout, limit)
             if await process.wait():
-                raise RuntimeError("Podman command failed")
+                raise RuntimeError("Container command failed")
             return output
     finally:
         if process.returncode is None:
@@ -83,14 +90,19 @@ async def command(args, data=b"", timeout=10, limit=192000):
 class Runner:
     mode = "visits"
 
-    def __init__(self, connection, image):
+    def __init__(self, connection, image, *, docker_socket=None):
         if not re.fullmatch("[0-9a-f]{64}", image):
             raise ValueError("Supply an immutable local image ID")
+        if connection is not None and docker_socket is not None:
+            raise ValueError("Choose one container engine")
+        self.docker = Docker(docker_socket, image) if docker_socket is not None else None
         self.image = image
         self.engine = ["podman"] + (["--connection", connection] if connection else [])
         self.guard = asyncio.Lock()
 
     async def check(self):
+        if self.docker:
+            return await self.docker.check(command)
         info = await command(
             [*self.engine, "info", "--format", "{{json .Host.Security}} {{.Host.CgroupsVersion}}"]
         )
@@ -102,11 +114,10 @@ class Runner:
     async def container(self, data=None):
         await self.check()
         name = f"solvio-{self.mode}-" + uuid.uuid4().hex
-        args = [*self.engine, "run", *LIMITS, "--name", name, self.image]
-        if data is None:
-            args.append("probe")
-        elif self.mode != "visits":
-            args.append(self.mode)
+        action = ["probe"] if data is None else [] if self.mode == "visits" else [self.mode]
+        if self.docker:
+            return await self.docker.run(command, DOCKER_LIMITS, name, action, data or b"")
+        args = [*self.engine, "run", *LIMITS, "--name", name, self.image, *action]
         try:
             return await command(args, data or b"", timeout=25)
         except BaseException:
@@ -141,6 +152,10 @@ class Runner:
                 raise RuntimeError("Rebuild the scatter runner image for this checkout")
             del meta["code"]
         info = {**meta, "image": self.image, "limits": LIMITS, "mode": self.mode}
+        if self.docker:
+            info.update(engine="docker", limits=DOCKER_LIMITS, entry=ENTRY)
+        else:
+            info["engine"] = "podman"
         if self.mode == "visits":
             info["script"] = self.script
             info.pop("mode")
@@ -193,7 +208,9 @@ class BootstrapRunner(Runner):
 
 
 async def figure_runner(connection, base, image):
-    runner = BootstrapRunner(connection, image)
+    runner = BootstrapRunner(
+        connection, image, docker_socket=base.docker.socket if base.docker else None
+    )
     await runner.prepare()
     if (
         "environment" in base.profile
@@ -205,7 +222,9 @@ async def figure_runner(connection, base, image):
 
 async def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--connection")
+    runtime = parser.add_mutually_exclusive_group()
+    runtime.add_argument("--connection", help="Podman connection name (default engine)")
+    runtime.add_argument("--docker-socket", help="Use rootless Docker on this local Unix socket")
     parser.add_argument("--image", required=True)
     parser.add_argument("--figure-image", help="Optional Seaborn image for the bootstrap pilot")
     pilot = parser.add_mutually_exclusive_group()
@@ -228,7 +247,7 @@ async def main():
     endpoint.parent.mkdir(mode=0o700, exist_ok=True)
     if endpoint.parent.stat().st_mode & 0o077 or endpoint.parent.stat().st_uid != os.getuid():
         raise RuntimeError("Runner directory must be private")
-    runner = engine(args.connection, args.image)
+    runner = engine(args.connection, args.image, docker_socket=args.docker_socket)
     await runner.prepare()
     alternative = None
     if args.figure_image:

@@ -1,3 +1,4 @@
+import { engineName } from './runner'
 import { RunRecovery, RetryReview } from './RunRecovery'
 import template from '../../deploy/analysis/bootstrap.py?raw'
 import figureSource from '../../deploy/analysis/histogram.py?raw'
@@ -200,7 +201,7 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
           {launch ? (
             <>
               Review a local Python run or export the draft. Only the generated template can run in
-              Podman. Free-form edits are download-only.
+              the offline container. Free-form edits are download-only.
             </>
           ) : (
             <>
@@ -423,8 +424,8 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
                 {retry && <RetryReview prior={retry.profile} current={ticket.profile} />}
                 <strong>Ready for your approval · Python {ticket.profile.python}</strong>
                 <div>
-                  Local Podman · Offline · 1 CPU · 512 MiB · 20 seconds · Image{' '}
-                  {ticket.profile.image.slice(0, 12)}…
+                  Local {engineName(ticket.profile)} · Offline · 1 CPU · 512 MiB · 20 seconds ·
+                  Image {ticket.profile.image.slice(0, 12)}…
                 </div>
                 {ticket.profile.environment && (
                   <details className="figure-review">
@@ -463,7 +464,7 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
                 : ticket
                   ? retry
                     ? 'Approve retry'
-                    : 'Approve & run in Podman'
+                    : 'Approve & run in ' + engineName(ticket.profile)
                   : retry
                     ? 'Review retry'
                     : 'Review local run'}

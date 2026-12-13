@@ -1,3 +1,4 @@
+import { engineName, type EngineProfile } from './runner'
 import './run-recovery.css'
 
 export type Recovery = {
@@ -8,7 +9,7 @@ export type Recovery = {
 
 const reasons: Record<string, string> = {
   runner:
-    'The local runner could not finish the container job. Check that Podman is running and the image is still available.',
+    'The local runner could not finish the container job. Check that the container engine is running and the image is still available.',
   timeout: 'The local runner reached its time limit. Check the machine load before retrying.',
   validation:
     'The job or its output did not pass verification. Check the selected image and program before retrying.',
@@ -37,7 +38,7 @@ export function RunRecovery({ run }: { run: Recovery }) {
   )
 }
 
-type Image = {
+type Image = EngineProfile & {
   image: string
   profile: string
   python: string
@@ -58,10 +59,12 @@ export function RetryReview({ prior, current }: { prior: Image; current: Image }
       ) : (
         <>
           <div>
-            Previous · Python {prior.python} · Image {prior.image.slice(0, 12)}…
+            Previous · {engineName(prior)} · Python {prior.python} · Image{' '}
+            {prior.image.slice(0, 12)}…
           </div>
           <div>
-            Selected · Python {current.python} · Image {current.image.slice(0, 12)}…
+            Selected · {engineName(current)} · Python {current.python} · Image{' '}
+            {current.image.slice(0, 12)}…
           </div>
           {changed.map((name) => (
             <div key={name}>

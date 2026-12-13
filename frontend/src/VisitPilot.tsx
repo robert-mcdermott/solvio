@@ -1,3 +1,4 @@
+import { engineName } from './runner'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Download, FlaskConical } from 'lucide-react'
 import { download, request } from './api'
@@ -159,7 +160,7 @@ export function VisitReview({
             <p>
               Run sends a temporary participant number, {data.report.column.name} and{' '}
               {data.report.yColumn.name} for each complete pair to the local Solvio server and its
-              Podman runner. Original IDs, file name and column names stay here. No model receives
+              offline runner. Original IDs, file name and column names stay here. No model receives
               this request. The runner saves pairs until the job ends. Results, settings (including
               units), script and file fingerprint stay on this machine for 24 hours unless you
               remove them sooner.
@@ -174,7 +175,8 @@ export function VisitReview({
           <>
             <p className="analysis-local">
               <FlaskConical size={17} />
-              Rootless Podman · Python {profile.python} · SciPy {profile.libraries.scipy}
+              Rootless {engineName(profile)} · Python {profile.python} · SciPy{' '}
+              {profile.libraries.scipy}
             </p>
             <small>One CPU · 512 MiB · 20 seconds · No network · Temporary storage</small>
             <details open>
@@ -196,8 +198,12 @@ export function VisitReview({
         )}
         {busy && (
           <p role="status">
-            {job?.state === 'running' ? 'Running in Podman' : job ? 'Queued' : 'Submitting'} ·
-            Reopen from Data → Recent runs after leaving.
+            {job?.state === 'running'
+              ? 'Running in ' + engineName(profile)
+              : job
+                ? 'Queued'
+                : 'Submitting'}{' '}
+            · Reopen from Data → Recent runs after leaving.
           </p>
         )}
         <div className="analysis-actions">
@@ -214,7 +220,7 @@ export function VisitReview({
               onClick={run}
               disabled={typeof input === 'string' || !profile || busy}
             >
-              {busy ? 'Submitting…' : 'Run in Podman'}
+              {busy ? 'Submitting…' : 'Run in ' + engineName(profile)}
               <ArrowRight size={16} />
             </button>
           )}

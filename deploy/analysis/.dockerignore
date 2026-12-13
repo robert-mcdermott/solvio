@@ -1,0 +1,8 @@
+*
+!pyproject.toml
+!uv.lock
+!entry.py
+!Containerfile
+!visits.py
+!scatter.py
+!bootstrap.py
