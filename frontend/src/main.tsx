@@ -655,6 +655,8 @@ function App() {
       return show('sources')
     }
     if (!ws.name && !ws.guests) return show('account')
+    if (requestMode === 'investigation' && investigation === 'study' && file)
+      return report('Remove the attachment to review published abstracts.')
     const question = text.trim()
     if (!question || busy || pending) return
     if (followup && !base)
@@ -709,6 +711,7 @@ function App() {
                 change: followup.change?.id,
               }
             : undefined,
+        studyReview: requestMode === 'investigation' && investigation === 'study',
         traceTrial: requestMode === 'investigation' && trials && investigation === 'trial',
         adaptive: requestMode === 'investigation' && investigation === 'adaptive',
         reviewSearch:

@@ -42,6 +42,8 @@ Open **Skills** in the chat composer. **Compare studies** opens a project librar
 
 Open **Sources** to check [publication alerts](docs/search.md#publication-alerts) for corrections, concerns and conflicting identifiers. Follow the linked notices before citing a finding.
 
+Choose [**Investigation → Study review**](docs/search.md#study-review) to approve PubMed searches, extract passages from up to five abstracts, compare findings and check citations in one chat. Inspect the sample, verify the source text and download the evidence CSV. Restricted PostgreSQL installations need the [study review upgrade](docs/postgres.md#upgrade-for-study-review).
+
 Choose [**Investigation → Adaptive**](docs/search.md#adaptive-investigation) to let the model assess the first PubMed results and propose one additional search. Inspect the paper that prompted it, [revise the terms](docs/search.md#revise-a-follow-up) if needed, and approve or decline the lookup. Restricted PostgreSQL deployments need the [updated accounting policy and revision function](docs/postgres.md#upgrade-existing-profiles-for-adaptive-investigations).
 
 To check a study against its registration, use [**Investigation → Trace a trial**](docs/search.md#trace-a-trial). Review a PubMed search, inspect the highlighted trial ID in the retrieved abstracts and decide whether to look it up on ClinicalTrials.gov. Each search needs separate approval.

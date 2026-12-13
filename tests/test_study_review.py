@@ -1,0 +1,217 @@
+"""Follow the approved question from mocked searches through separate worker claims."""
+
+import json
+
+import pytest
+from asgiref.sync import async_to_sync
+from django.contrib.auth.models import User
+
+from solvio import agent, evidence, review, study_review, worker
+from solvio.meter import Meter
+from solvio.models import LabUsage, Turn
+from solvio.study_passages import FIELDS
+
+pytestmark = pytest.mark.django_db(transaction=True)
+claim = async_to_sync(worker.claim)
+execute = async_to_sync(worker.execute)
+EMPTY = dict.fromkeys(FIELDS)
+STEPS = [
+    {"focus": "Symptoms", "terms": ["fatigue", "score"]},
+    {"focus": "Follow-up", "terms": ["fatigue", "completion"]},
+]
+RESULT = "Mean fatigue fell by 2 points at week 8."
+
+
+def post(client, path, **data):
+    return client.post("/api/" + path, data, content_type="application/json")
+
+
+def record(i):
+    return {
+        "kind": "PubMed",
+        "key": f"PMID {i}",
+        "title": f"Study {i}",
+        "excerpt": f"We enrolled {100 + i} participants. {RESULT} Unselected sentence.",
+    }
+
+
+@pytest.fixture
+def ready(client, monkeypatch):
+    client.force_login(User.objects.create_user("reviewer"))
+    lab = post(client, "labs", name="Outcomes").json()["id"]
+    client.defaults["HTTP_X_SOLVIO_LAB"] = lab
+    calls = []
+
+    async def plan(*args, **kwargs):
+        Meter(kwargs["route"], "planning").report(10, 5)
+        yield json.dumps({"steps": STEPS})
+
+    async def fetch(kind, terms):
+        calls.append(terms)
+        rows = [record(i) for i in (range(1, 7) if terms[-1] == "score" else [1, 7, 8])]
+        if terms[-1] == "score":
+            rows[1]["publicationAlerts"] = [{"kind": "correction"}]
+        return [{"kind": kind, "count": len(rows)}], rows
+
+    monkeypatch.setattr(evidence, "generate", plan)
+    monkeypatch.setattr(evidence, "retrieve", fetch)
+    response = post(
+        client, "chat", mode="investigation", studyReview=True, question="Compare fatigue"
+    )
+    execute(claim())
+    turn = Turn.objects.get(pk=response.json()["id"])
+    assert turn.plan["studyReview"] and turn.status == "awaiting" and not calls
+    assert post(client, f"runs/{turn.pk}/decision", decision="approve").status_code == 200
+    for expected in ["search", "extraction"]:
+        execute(claim())
+        turn.refresh_from_db()
+        assert turn.started is None and turn.plan["resumeAt"] == expected
+    assert len(calls) == 2
+    return turn
+
+
+async def extract(prompt, messages, **kwargs):
+    assert kwargs["stage"] == "extraction"
+    records = json.loads(messages[0]["content"])
+    assert len(records) == 5 and "107 participants" in records["R2"]["R2.1"]
+    assert "102 participants" not in messages[0]["content"]
+    Meter(kwargs["route"], "extraction").report(300, 100)
+    yield json.dumps({k: EMPTY | {"size": k + ".1", "outcomes": k + ".2"} for k in records})
+
+
+def test_review_stages_preserve_original_citations_and_sample_across_searches(ready, monkeypatch):
+    turn = ready
+
+    async def answer(system, messages, **kwargs):
+        data = json.loads(messages[-1]["content"])
+        assert len(messages) == 1 and "Do not pool" in system
+        assert [r["number"] for r in data["records"]] == [1, 7, 3, 8, 4]
+        assert data["records"][1]["fields"]["outcomes"] == RESULT
+        assert data["records"][1]["fields"]["methods"] is None
+        assert "Unselected sentence" in data["records"][1]["excerpt"]
+        assert "102 participants" not in messages[0]["content"]
+        assert data["searches"][0]["citations"] == [1, 3, 4]
+        Meter(kwargs["route"], "answer").report(300, 15)
+        yield "Fatigue fell [7]. Another claim [6]. Scores fell by 20 points [1]."
+
+    async def check(system, messages, **kwargs):
+        assert "denominators" in system
+        data = json.loads(messages[0]["content"])
+        assert list(data["sources"]) == ["7", "1"]
+        assert "Unselected sentence" in data["sources"]["7"]["excerpt"]
+        Meter(kwargs["route"], "review").report(50, 12)
+        yield json.dumps([{"index": i, "verdict": "support", "quote": RESULT} for i in range(3)])
+
+    monkeypatch.setattr(study_review, "generate", extract)
+    monkeypatch.setattr(agent, "generate", answer)
+    monkeypatch.setattr(review, "generate", check)
+    for stage in ("synthesis", "review", None):
+        job = claim()
+        execute(job)
+        turn.refresh_from_db()
+        assert turn.plan.get("resumeAt") == stage
+        assert not async_to_sync(worker.update_job)(job, answer="late")
+        assert turn.retrieval is None
+        table = turn.plan["studyTable"]
+        assert table["rows"][1]["quotes"]["2"] == RESULT
+        assert table["skipped"] == [
+            {"source": 2, "reason": "Publication alert"},
+            {"source": 5, "reason": "Five-study limit"},
+            {"source": 6, "reason": "Five-study limit"},
+        ]
+    assert turn.status == "complete" and claim() is None
+    assert [row["verdict"] for row in turn.review] == ["support", "unclear", "unclear"]
+    assert "outside the study table" in turn.notice
+    assert "absent from" in turn.notice
+    assert [item["stage"] for item in turn.usage] == ["planning", "extraction", "answer", "review"]
+    assert LabUsage.objects.filter(run_id=turn.id).count() == 4
+
+
+@pytest.mark.parametrize("invalid", [True, False])
+def test_no_synthesis_from_invalid_or_empty_extraction(ready, monkeypatch, invalid):
+    async def empty(prompt, messages, **kwargs):
+        records = json.loads(messages[0]["content"])
+        result = dict.fromkeys(records, EMPTY)
+        if invalid:
+            result["R1"] = EMPTY | {"outcomes": "R2.1"}
+        yield json.dumps(result)
+
+    monkeypatch.setattr(study_review, "generate", empty)
+    execute(claim())
+    ready.refresh_from_db()
+    assert claim() is None and len(ready.sources) == 8 and not ready.answer
+    assert ready.status == ("failed" if invalid else "complete")
+    assert ("studyTable" in ready.plan) != invalid
+
+
+def test_changed_study_checkpoint_cannot_be_used_for_synthesis(ready, monkeypatch):
+    monkeypatch.setattr(study_review, "generate", extract)
+    execute(claim())
+    ready.refresh_from_db()
+    ready.plan["studyTable"]["rows"][0]["quotes"]["2"] = "Fabricated"
+    ready.save(update_fields=["plan"])
+    monkeypatch.setattr(agent, "generate", lambda *a, **kw: pytest.fail("unexpected model call"))
+    execute(claim())
+    ready.refresh_from_db()
+    assert ready.status == "stopped" and claim() is None
+
+
+def test_reject_mixed_investigations(client):
+    for change in [
+        {"mode": "deep"},
+        {"adaptive": True},
+        {"traceTrial": True},
+        {"attachment": {"name": "example.txt", "text": "private"}},
+    ]:
+        data = {
+            "mode": "investigation",
+            "question": "Compare findings",
+            "studyReview": True,
+        } | change
+        assert post(client, "chat", **data).status_code == 400
+    assert not Turn.objects.exists()
+
+
+def test_quantities_keep_signs_and_percentages():
+    assert review.reported_numbers("−2.5 points in 1,200 adults [12] and 10% [3].") == {
+        "-2.5",
+        "1,200",
+        "10%",
+    }
+    assert review.reported_numbers("Record 1 reported 96 pairs [1].") == {"96"}
+    assert review.reported_numbers("2 [1]") != review.reported_numbers("20 [1]")
+
+
+def test_all_flagged_searches_skip_inference(ready, monkeypatch):
+    for _, sources in ready.retrieval.values():
+        for source in sources:
+            source["publicationAlerts"] = [{"kind": "correction"}]
+    ready.save(update_fields=["retrieval"])
+    monkeypatch.setattr(
+        study_review, "generate", lambda *a, **kw: pytest.fail("unexpected extraction")
+    )
+    execute(claim())
+    ready.refresh_from_db()
+    assert ready.status == "complete" and claim() is None
+    assert not ready.plan["studyTable"]["rows"]
+    assert {r["reason"] for r in ready.plan["studyTable"]["skipped"]} == {"Publication alert"}
+
+
+def test_interrupted_reviewer_discards_partial_verdict_and_keeps_table(ready, monkeypatch):
+    async def answer(*args, **kwargs):
+        yield "Fatigue fell by 2 points [7]."
+
+    async def interrupted(*args, **kwargs):
+        yield json.dumps([{"index": 0, "quote": RESULT, "verdict": "support"}])
+        raise review.ProviderError("The model reached its output limit.")
+
+    monkeypatch.setattr(study_review, "generate", extract)
+    monkeypatch.setattr(agent, "generate", answer)
+    monkeypatch.setattr(review, "generate", interrupted)
+    for _ in range(3):
+        execute(claim())
+    ready.refresh_from_db()
+    assert claim() is None and ready.status == "complete"
+    assert "output limit" in ready.notice and "manually" in ready.notice
+    assert ready.plan["studyTable"]["rows"] and ready.answer
+    assert ready.review[0]["verdict"] == "unclear" and not ready.review[0]["quote"]

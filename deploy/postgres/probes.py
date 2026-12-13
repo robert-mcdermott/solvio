@@ -319,6 +319,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/datasets.sql").read_text())
         cursor.execute(Path("deploy/postgres/artifacts.sql").read_text())
         cursor.execute(Path("deploy/postgres/evidence.sql").read_text())
+        cursor.execute(Path("deploy/postgres/study_review.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -763,51 +764,69 @@ def main():
         assert cur.fetchone()[0] == 0
     print("Workspace limits and queue isolation passed with restricted worker leases")
 
-    connect("solvio_web")
-    queued = request(owner, "chat", mode="investigation", question="Compare outcomes")
-    with connection.cursor() as cur:
-        denied(lambda: cur.execute("SELECT public.solvio_yield_investigation(%s)", [queued["id"]]))
-    steps = [
-        {"focus": "First", "terms": ["example", "one"]},
-        {"focus": "Second", "terms": ["example", "two"]},
-    ]
-    connect("solvio_worker")
-    with patch("solvio.evidence.proposal", return_value={"steps": steps}):
-        async_to_sync(worker.execute)(claim())
-    connect("solvio_web")
-    request(owner, "runs/" + queued["id"] + "/decision", decision="approve")
-    connect("solvio_worker")
+    async def extract(*args, **kwargs):
+        await before_inference("extraction")
+        Meter(kwargs["route"], "extraction").report(32, 21)
+        yield '{"R1":{"design":null,"population":null,"size":null,"methods":null,"outcomes":"R1.1","limitations":null}}'
 
     async def answer(*args, **kwargs):
         yield "Example [1]"
 
-    leases = set()
-    with (
-        patch(
-            "solvio.evidence.retrieve",
-            return_value=(
-                [{"kind": "PubMed", "count": 1}],
-                [{"key": "Example", "kind": "PubMed", "excerpt": "Sample"}],
+    for study in (False, True):
+        connect("solvio_web")
+        queued = request(
+            owner, "chat", mode="investigation", studyReview=study, question="Compare outcomes"
+        )
+        with connection.cursor() as cur:
+            denied(
+                lambda job_id=queued["id"]: cur.execute(
+                    "SELECT public.solvio_yield_investigation(%s)", [job_id]
+                )
+            )
+        steps = [
+            {"focus": "First", "terms": ["example", "one"]},
+            {"focus": "Second", "terms": ["example", "two"]},
+        ]
+        connect("solvio_worker")
+        with patch("solvio.evidence.proposal", return_value={"steps": steps}):
+            async_to_sync(worker.execute)(claim())
+        connect("solvio_web")
+        request(owner, "runs/" + queued["id"] + "/decision", decision="approve")
+        connect("solvio_worker")
+
+        leases = set()
+        with (
+            patch(
+                "solvio.evidence.retrieve",
+                return_value=(
+                    [{"kind": "PubMed", "count": 1}],
+                    [{"key": "Example", "kind": "PubMed", "excerpt": "Sample"}],
+                ),
             ),
-        ),
-        patch("solvio.agent.generate", answer),
-        patch("solvio.agent.assess", return_value=([], "")),
-    ):
-        for stage in (None, "search", "synthesis", "review"):
-            job = claim()
-            assert str(job.pk) == queued["id"] and job.plan.get("resumeAt") == stage
-            assert job._lease not in leases
-            leases.add(job._lease)
-            with worker.job_scope(job), connection.cursor() as cur:
-                cur.execute("SELECT public.solvio_yield_investigation(%s)", [uuid4()])
-                assert not cur.fetchone()[0]
-            async_to_sync(worker.execute)(job)
-            assert not async_to_sync(worker.update_job)(job, answer="Late output")
-    assert claim() is None
-    connect("solvio_web")
-    result = owner.get("/api/conversations/" + queued["thread"]).json()["turns"][0]
-    assert result["status"] == "complete" and result["answer"] == "Example [1]"
-    print("Investigation stages released old leases and resumed on the same private run")
+            patch("solvio.study_review.generate", extract),
+            patch("solvio.agent.generate", answer),
+            patch("solvio.agent.assess", return_value=([], "")),
+        ):
+            for stage in (None, "search", "extraction", "synthesis", "review"):
+                if stage == "extraction" and not study:
+                    continue
+                job = claim()
+                assert str(job.pk) == queued["id"] and job.plan.get("resumeAt") == stage
+                assert job._lease not in leases
+                leases.add(job._lease)
+                with worker.job_scope(job), connection.cursor() as cur:
+                    cur.execute("SELECT public.solvio_yield_investigation(%s)", [uuid4()])
+                    assert not cur.fetchone()[0]
+                async_to_sync(worker.execute)(job)
+                assert not async_to_sync(worker.update_job)(job, answer="Late output")
+        assert claim() is None
+        connect("solvio_web")
+        result = owner.get("/api/conversations/" + queued["thread"]).json()["turns"][0]
+        assert result["status"] == "complete" and result["answer"] == "Example [1]"
+        if study:
+            assert result["plan"]["studyTable"]["rows"][0]["quotes"] == {"1": "Sample"}
+            assert result["usage"][0]["stage"] == "extraction"
+    print("Study review stages released old leases and resumed on the same private run")
 
     queued = request(owner, "chat", mode="investigation", adaptive=True, question="Example")
     connect("solvio_worker")

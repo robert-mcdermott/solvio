@@ -42,6 +42,7 @@ model="us.amazon.nova-2-lite-v1:0"
     from django.test import Client
 
     from solvio.models import Conversation, Paper, Project, Turn
+    from solvio.study_review import sample, snapshot
     from solvio.visit_contract import digest
 
     if Path(settings.DATABASES["default"]["NAME"]) != root / ".solvio/solvio.sqlite3":
@@ -198,6 +199,39 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
                 citations=list(range(1, len(sources) + 1)),
             )
         ],
+    )
+    # A fully synthetic completed review. No public or model requests in the demo.
+    study = Conversation.objects.create(owner=user, title="Fatigue study review")
+    queries = [
+        dict(kind="PubMed", focus="Paired change", query="fatigue AND paired scores"),
+        dict(kind="PubMed", focus="Survey completion", query="fatigue AND survey completion"),
+    ]
+    searches = [
+        dict(**q, time="2026-01-12T10:30:00Z", count=1, kept=1, limit=6, citations=[n])
+        for n, q in enumerate(queries, 1)
+    ]
+    selected, skipped = sample(sources[:2], searches)
+    first = dict(design=1, population=2, size=3, methods=4, outcomes=5, limitations=6)
+    table = snapshot(selected, skipped, [first, first | {"limitations": None}])
+    Turn.objects.create(
+        thread=study,
+        mode="investigation",
+        status="complete",
+        stage="Complete",
+        question="Which denominator should we use for fatigue at follow-up?",
+        provider="ollama",
+        model="ergo:cloud",
+        sources=sources[:2],
+        searches=searches,
+        plan=dict(
+            studyReview=True,
+            studyTable=table,
+            checkpoint="approved",
+            queries=queries,
+            finished=[q["focus"] for q in queries],
+            synthesisSaved=True,
+        ),
+        answer="**These fictional cohorts measure different outcomes.** The week 8 estimate uses 96 paired scores from 120 participants [1]. The month 12 survey completion rate uses the 100 eligible participants as its denominator [2]. Keep the two estimates separate.",
     )
     client = Client()
     client.force_login(user)

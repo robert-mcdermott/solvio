@@ -55,6 +55,21 @@ An investigation always starts a fresh plan, even for a numbered follow-up. Swit
 
 API clients send `"mode": "investigation"` to `POST /api/chat`. Approval is mandatory even if `reviewSearch` is false. Use the [decision endpoint](#review-a-search-plan) below. Match `plan.queries[].focus` to `plan.finished` during retrieval. Between stages, the run stays in `running` status and `plan.resumeAt` identifies the queued work as `search`, `synthesis` or `review`. The final attempt for each focus includes `citations`, a list of one-based record numbers.
 
+### Study review
+
+Choose **Investigation → Study review** to search and compare published studies in one chat. Try “How do oncology studies define the denominator for fatigue at follow-up, and what changes do they report?” Use a public question without attachments. The model proposes two or three PubMed searches. Inspect the terms, destinations and possible retries before approving them.
+
+1. **Search.** Solvio saves results and merges overlapping records under their original citation numbers. It takes one eligible abstract per search in turn, up to five distinct records. Records with publication alerts or outside the range of 1–100 passages are skipped. Open **Outside the sample** to see exclusions. This small sample follows retrieval order and does not establish study quality or comprehensive coverage.
+2. **Extract.** A single model call selects one passage or none for each of six fields. Solvio checks passage references against their own records and saves the table before requesting a comparison. Choose **Sample size**, **Outcomes** or another field, then open the paper title to check context. A missing selection means no passage was chosen. It cannot establish that a result was absent.
+3. **Compare.** The selected model receives the question, search context, proposed fields and full saved excerpts of sampled abstracts with selections. This lets it check denominators in adjacent sentences. Check for different populations, time windows or definitions before interpreting a discrepancy.
+4. **Review.** Up to eight claim and citation pairs are checked against their original excerpts. A citation outside the sample cannot receive support. When the supporting quote lacks a number used in the claim, Solvio marks it for review. This literal check can flag equivalent formats and miss errors of interpretation. Treat every verdict as provisional.
+
+Planning runs before approval. Approval covers public searches and up to three further calls for extraction, comparison and review. Lab model policy and spending limits apply at each call. The queue releases its slot between stages. When no passages are selected, Solvio skips synthesis and review. A malformed extraction stops the workflow with its searches saved. If synthesis or review fails, reopen the chat to inspect completed work. An interrupted reviewer discards partial verdicts and leaves citations marked for manual review.
+
+**CSV** includes the proposed passages, record numbers, source links and reasons for skipping records. The Markdown transcript includes the table, queries and citation checks. Results stay in the chat. For collaborative corrections use the separate [project evidence table](research.md#build-an-evidence-table).
+
+API clients send `"mode": "investigation"` and `"studyReview": true` without `adaptive`, `traceTrial` or attachments. Use the same approval endpoint as Compare searches. After retrieval, `plan.resumeAt` advances through `extraction`, `synthesis` and `review`. The versioned `plan.studyTable` contains rows with one-based source numbers, per-field passage numbers and the referenced quotes, plus skipped records.
+
 ### Adaptive investigation
 
 Use **Investigation → Adaptive** when the next search depends on what the first papers report. For example, ask “How do studies of cancer survivorship measure return to work, and what follow-up periods do they use?”

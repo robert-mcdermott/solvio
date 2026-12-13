@@ -9,6 +9,7 @@ from solvio import study_table as studies
 from solvio.catalog import routes
 from solvio.meter import Meter
 from solvio.models import Lab, Membership, Paper, Project
+from solvio.study_passages import parse_choices
 
 pytestmark = pytest.mark.django_db(transaction=True)
 MODEL = {"route": "default", "provider": "ollama", "model": "ergo:cloud", "reasoning": "off"}
@@ -236,4 +237,4 @@ def test_ineligible_records_are_not_sent(client, setup, monkeypatch, text):
 def test_duplicate_reference_and_invalid_shapes():
     for raw in ['{"R1":null,"R1":{}}', '["R1"]', "not json", '{"R1":{}}']:
         with pytest.raises(ValueError):
-            studies.parse_choices(raw, {"R1": {"R1.1": "Excerpt."}})
+            parse_choices(raw, {"R1": {"R1.1": "Excerpt."}})

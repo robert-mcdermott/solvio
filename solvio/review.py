@@ -79,17 +79,32 @@ def validate_review(pairs, sources, raw):
     return rows
 
 
+def reported_numbers(text):
+    """Conservative literal check. Keep signs and percentages, ignore citation markers."""
+    text = re.sub(r"\[\d{1,8}\]", "", text.replace("−", "-"))
+    text = re.sub(r"\b(?:record|study)\s+#?\d{1,2}\b", "", text, flags=re.IGNORECASE)
+    return set(re.findall(r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?", text))
+
+
 async def assess(turn, route):
     pairs = cited_claims(turn.answer)
     if not pairs:
         return [], ""
     sample = pairs[:8]
+    table = getattr(turn, "plan", {}).get("studyTable")
+    covered = {r["source"] for r in table["rows"] if r["quotes"]} if table else None
+    sources = turn.sources
+    if covered is not None:
+        # Never validate a claim against a record excluded from synthesis.
+        sources = [
+            s if n in covered else {**s, "excerpt": ""} for n, s in enumerate(turn.sources, 1)
+        ]
     checks = []
     excerpts = {}
     for i, pair in enumerate(sample):
         if 1 <= pair["source"] <= len(turn.sources):
-            record = turn.sources[pair["source"] - 1]
-            if record.get("publicationAlerts"):
+            record = sources[pair["source"] - 1]
+            if not record.get("excerpt") or record.get("publicationAlerts"):
                 continue
             excerpts[pair["source"]] = {"kind": record["kind"], "excerpt": record["excerpt"]}
             checks.append(
@@ -105,7 +120,14 @@ async def assess(turn, route):
         try:
             async with asyncio.timeout(75):
                 async for chunk in generate(
-                    RUBRIC,
+                    RUBRIC
+                    + (
+                        "\nCheck enrolled versus analyzed denominators, units, follow-up windows "
+                        "and endpoint comparability. A support quote must include each stated "
+                        "number. Mark inferences beyond the excerpt unclear."
+                        if table
+                        else ""
+                    ),
                     [
                         {
                             "role": "user",
@@ -120,21 +142,37 @@ async def assess(turn, route):
                 ):
                     raw += chunk
                     if len(raw) > 12000:
-                        break
+                        raise ProviderError("Citation review exceeded the response limit.")
         except BudgetDenied as exc:
+            raw = ""
             warning = f"Citation review skipped. {exc}"
         except TimeoutError:
+            raw = ""
             warning = "The citation review timed out. Inspect the sources directly."
-        except ProviderError:
-            warning = "The citation review was unavailable. Inspect the sources directly."
+        except ProviderError as exc:
+            raw = ""
+            warning = f"Citation review unavailable. {exc} Check the sources manually."
     if any(
         1 <= p["source"] <= len(turn.sources)
         and turn.sources[p["source"] - 1].get("publicationAlerts")
         for p in sample
     ):
         warning += " Citations with publication alerts require manual review."
+    if covered is not None and any(p["source"] not in covered for p in pairs):
+        warning += " The answer cites records outside the study table. Check these manually."
     if uncited_numbers(turn.answer):
         warning += " Some numbers appear without an inline citation and were not checked."
     if len(pairs) > len(sample):
         warning += " Only the first eight citation checks are shown."
-    return validate_review(sample, turn.sources, raw), warning.strip()
+    rows = validate_review(sample, sources, raw)
+    if table:
+        missing = False
+        for row in rows:
+            if row["verdict"] == "support" and (
+                reported_numbers(row["claim"]) - reported_numbers(row["quote"])
+            ):
+                row.update(verdict="unclear", quote="")
+                missing = True
+        if missing:
+            warning += " Some claim numbers were absent from the proposed supporting quotation."
+    return rows, warning.strip()

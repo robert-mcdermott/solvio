@@ -333,6 +333,13 @@ export function Composer({
           </button>
           <button
             type="button"
+            aria-pressed={investigation === 'study'}
+            onClick={() => setInvestigation('study')}
+          >
+            Study review
+          </button>
+          <button
+            type="button"
             aria-pressed={investigation === 'adaptive'}
             onClick={() => setInvestigation('adaptive')}
           >
@@ -352,11 +359,13 @@ export function Composer({
       {(reviewSearch || mandatory || conditional) && !busy && !privateMode && mode !== 'chat' && (
         <p className="review-hint">
           {mode === 'investigation'
-            ? investigation === 'adaptive'
-              ? 'Start with PubMed. One extra model call can suggest a follow-up search or ask for clarification. Review each search before it runs.'
-              : investigation === 'trial'
-                ? 'Review one PubMed search. If the abstracts mention a single trial ID, you can approve a separate ClinicalTrials.gov lookup.'
-                : 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
+            ? investigation === 'study'
+              ? 'Review 2–3 PubMed searches before extracting passages from up to five abstracts, comparing findings and checking citations. Up to four model calls.'
+              : investigation === 'adaptive'
+                ? 'Start with PubMed. One extra model call can suggest a follow-up search or ask for clarification. Review each search before it runs.'
+                : investigation === 'trial'
+                  ? 'Review one PubMed search. If the abstracts mention a single trial ID, you can approve a separate ClinicalTrials.gov lookup.'
+                  : 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
             : required.length
               ? 'Your lab requires plan review before searching ' +
                 required.join(', ') +

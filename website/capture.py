@@ -76,6 +76,11 @@ SCENES = {
         "The Oncology outcomes project lists a group comparison and the earlier scatter plot.",
         "Reopen either version to recalculate it from the saved table. Both versions use the same 16 synthetic participants.",
     ),
+    "studyreview": (
+        "search",
+        "An investigation compares participant counts and eligibility in two fictional oncology abstracts.",
+        "Check which participants contributed to the estimate. Switch fields to trace the methods or outcomes back to each abstract.",
+    ),
     "skills": (
         "research",
         "The skill picker offers study comparison and paired outcomes with an optional question for the selected model.",
@@ -177,6 +182,16 @@ def scene(page, name):
     if name == "evidence":
         page.locator("button.cite").first.click()
         page.locator(".record.selected .excerpt").wait_for()
+    elif name == "studyreview":
+        button("Fatigue study review").click()
+        sample = page.get_by_role("region", name="Study review")
+        sample.get_by_role("button", name="Limitations").click()
+        sample.get_by_text("No passage selected").wait_for()
+        sample.get_by_role("button", name="Sample size").click()
+        with page.expect_download() as download:
+            sample.get_by_role("button", name="CSV").click()
+        assert "Of 120 enrolled, 96 provided paired scores." in download.value.path().read_text()
+        sample.evaluate("el => el.scrollIntoView({block:'center'})")
     elif name == "skills":
         button("Research skills").click()
         page.get_by_role("textbox", name="Research question").fill(

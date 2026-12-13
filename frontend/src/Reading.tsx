@@ -1,3 +1,4 @@
+import { StudyReview } from './StudyReview'
 import { ReviewActions } from './ReviewActions'
 import { revisionLabel, type ReviewChoice } from './followup'
 import { exclusionText } from './publications'
@@ -92,10 +93,23 @@ function InvestigationStages({ turn }: { turn: Turn }) {
       : 'Pending'
   if (synthesisSaved) synthesis = 'Saved'
   else if (resumeAt === 'synthesis') synthesis = 'Queued'
+  if (turn.plan.studyReview && !turn.plan.studyTable) synthesis = 'Pending'
   let review = synthesisSaved ? 'Checking…' : 'Pending'
   if (resumeAt === 'review') review = 'Queued'
   return (
     <>
+      {turn.plan.studyReview && (
+        <li>
+          <span>Extract study passages</span>
+          {turn.plan.studyTable
+            ? 'Saved'
+            : resumeAt === 'extraction'
+              ? 'Queued'
+              : turn.sources.length
+                ? 'Selecting…'
+                : 'Pending'}
+        </li>
+      )}
       <li>
         <span>Compare findings</span>
         {synthesis}
@@ -254,6 +268,13 @@ export function Exchange({
               })}
               <p>Only the ID will be searched. Your papers stay available if you stop here.</p>
             </>
+          ) : turn.plan.studyReview ? (
+            <p>
+              Approval sends the queries below to the listed services. The selected model then
+              selects passages from up to five abstracts, compares the selections and checks up to
+              eight citations against their original excerpts. These three additional calls may
+              incur charges. Results stay in this chat.
+            </p>
           ) : turn.plan.adaptive ? (
             <p>
               Review the first search. The model will receive your question and up to six abstract
@@ -421,6 +442,9 @@ export function Exchange({
             calls may be missing.
           </p>
         </details>
+      )}
+      {turn.plan.studyTable && (
+        <StudyReview table={turn.plan.studyTable} sources={turn.sources} inspect={inspect} />
       )}
       {turn.notice && <p className="notice">{turn.notice}</p>}
       {running && (

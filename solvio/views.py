@@ -258,6 +258,7 @@ class Question(BaseModel):
     route: str = "default"
     reasoning: str = "default"
     adaptive: bool = Field(default=False, strict=True)
+    study_review: bool = Field(default=False, alias="studyReview", strict=True)
     scatter: bool = Field(default=False, strict=True)
     scatter_revision: ScatterRevision | None = Field(default=None, alias="scatterRevision")
     trace_trial: bool = Field(default=False, alias="traceTrial", strict=True)
@@ -310,6 +311,10 @@ def chat(request):
         return error(
             "Use the local 3D plot pilot in a personal chat without files or sources.", 400
         )
+    if data.study_review and (
+        data.mode != "investigation" or data.adaptive or data.trace_trial or data.attachment
+    ):
+        return error("Choose Study review in Investigation mode without attachments.")
     if data.adaptive and (data.mode != "investigation" or data.trace_trial):
         return error("Choose one investigation type.")
     if data.trace_trial and data.mode != "investigation":
@@ -414,6 +419,8 @@ def chat(request):
                     plan["scatterRevision"] = revision.model_dump(mode="json", exclude_none=True)
                     if revision.change:
                         plan["scatterRevision"]["instruction"] = change.question
+            if data.study_review:
+                plan["studyReview"] = True
             if data.adaptive:
                 plan["adaptive"] = True
             if data.trace_trial:

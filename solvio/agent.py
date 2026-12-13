@@ -8,7 +8,7 @@ from datetime import timedelta
 
 from deploy.analysis.scatter import validate as validate_scatter
 
-from . import adaptive, scatter_repair
+from . import adaptive, scatter_repair, study_review
 from .budget import BudgetDenied
 from .evidence import (
     PAPER_FOCUS,
@@ -92,6 +92,12 @@ def dialogue(turn, history):
             for s in turn.searches
             if "citations" in s
         ]
+    if turn.plan.get("studyReview"):
+        messages = []
+        payload["records"] = study_review.checked_records(turn)
+        used = {r["number"] for r in payload["records"]}
+        for search in payload["searches"]:
+            search["citations"] = [n for n in search["citations"] if n in used]
     if turn.plan.get("traceTrial"):
         payload["trialTrace"] = {
             "mention": turn.plan.get("registration"),
@@ -211,6 +217,7 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
         policy = turn.plan.get("policy")
         tracing = turn.plan.get("traceTrial")
         adapting = turn.plan.get("adaptive")
+        studying = turn.plan.get("studyReview")
         if tracing and (turn.mode != "investigation" or TRIALS not in services()):
             raise AccessChanged
         turn.plan = await prepare(
@@ -225,6 +232,8 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
                 "Could not form a reliable search. Try a shorter question with specific terms."
             )
             return
+        if studying:
+            turn.plan["studyReview"] = True
         if tracing or adapting:
             turn.plan["traceTrial" if tracing else "adaptive"] = True
             turn.plan["steps"] = [{"focus": PAPER_FOCUS, "terms": turn.plan.pop("terms")}]
@@ -243,8 +252,9 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
         raise AccessChanged
 
     order = [name for name, _, _ in lookups(turn.plan)]
+    next_stage = "extraction" if turn.plan.get("studyReview") else "synthesis"
     if resume_at:
-        expected = "synthesis" if len(turn.retrieval or {}) == len(order) else "search"
+        expected = next_stage if len(turn.retrieval or {}) == len(order) else "search"
         if not saved or not turn.retrieval or resume_at != expected:
             raise AccessChanged
     if not saved:
@@ -284,7 +294,7 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
             if turn.mode == "investigation":
                 completed = len(turn.retrieval)
                 if completed == len(order):
-                    queue_stage(turn, "synthesis", "synthesis")
+                    queue_stage(turn, next_stage, next_stage)
                 else:
                     queue_stage(turn, "search", f"search {completed + 1} of {len(order)}")
                 yield turn
@@ -402,7 +412,8 @@ async def synthesize(turn, history, route):
     if turn.mode == "investigation" and len(turn.plan.get("steps", [])) > 1:
         turn.stage = "Comparing findings across searches"
     yield turn
-    async for part in generate(SYSTEM, dialogue(turn, history), route=route, effort=turn.reasoning):
+    system = SYSTEM + study_review.GUIDANCE if turn.plan.get("studyReview") else SYSTEM
+    async for part in generate(system, dialogue(turn, history), route=route, effort=turn.reasoning):
         if len(turn.answer) + len(part) > 60000:
             raise ProviderError("The response exceeded the display limit.")
         turn.answer += part
@@ -416,6 +427,24 @@ async def run(turn, history, route):
     try:
         async with asyncio.timeout(210):
             resume_at = turn.plan.pop("resumeAt", None)
+            studying = turn.plan.get("studyReview")
+            if studying:
+                if (
+                    turn.mode != "investigation"
+                    or turn.plan.get("adaptive")
+                    or turn.plan.get("traceTrial")
+                ):
+                    raise AccessChanged
+                if resume_at in ("synthesis", "review"):
+                    if turn.retrieval is not None or turn.plan.get("checkpoint") != "approved":
+                        raise AccessChanged
+                    verify_approval(turn)
+                    if not study_review.checked_records(turn):
+                        raise AccessChanged
+                elif "studyTable" in turn.plan or any(
+                    c["stage"] == "extraction" for c in turn.usage
+                ):
+                    raise AccessChanged
             if resume_at == "review":
                 if (
                     turn.mode != "investigation"
@@ -436,7 +465,9 @@ async def run(turn, history, route):
                     or any(call["stage"] in ("answer", "review") for call in turn.usage)
                 ):
                     raise AccessChanged
-                if turn.mode not in ("chat", "collection"):
+                if turn.mode not in ("chat", "collection") and not (
+                    studying and resume_at == "synthesis"
+                ):
                     async with aclosing(search(turn, history, route, resume_at)) as steps:
                         async for step in steps:
                             yield step
@@ -445,6 +476,21 @@ async def run(turn, history, route):
                 if turn.mode != "chat" and not turn.sources:
                     turn.status = "failed"
                     turn.answer = "I couldn't retrieve evidence for this question. Try different terms or switch to Fast chat for an unsourced discussion."
+                    yield turn
+                    return
+                if studying and resume_at != "synthesis":
+                    # Clearing retrieval before billing prevents automatic replay after a crash.
+                    turn.stage = "Extracting study passages"
+                    yield turn
+                    await study_review.extract(turn, route)
+                    if study_review.checked_records(turn):
+                        queue_stage(turn, "synthesis", "study comparison")
+                    else:
+                        turn.status = "complete"
+                        turn.notice = (
+                            turn.notice
+                            + " No usable passages selected. Check the retrieved abstracts directly."
+                        ).strip()
                     yield turn
                     return
                 async with aclosing(synthesize(turn, history, route)) as parts:
