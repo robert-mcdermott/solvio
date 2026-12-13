@@ -8,7 +8,7 @@ from time import monotonic
 
 import httpx
 
-from . import adaptive
+from . import adaptive, project_papers
 from .ncbi import NCBI
 from .outbound import services
 from .providers import generate
@@ -163,11 +163,13 @@ def trial(row):
     }
 
 
-async def search(client, kind, terms):
+async def search(client, kind, terms, *, linked=False):
     service = services().get(kind)
     tool = TOOLS[kind]
-    terms = search_terms(terms)
-    query = query_for(kind, terms, service=service) if terms else ""
+    terms = project_papers.identifiers(kind, terms) if linked else search_terms(terms)
+    query = ""
+    if terms:
+        query = ",".join(terms) if linked else query_for(kind, terms, service=service)
     trace = {
         "kind": kind,
         "query": query,
@@ -187,11 +189,13 @@ async def search(client, kind, terms):
         trace.update(failure="invalid_input", error="Invalid search terms")
         return trace, []
     started = monotonic()
-    lookup = PublicSearch(client, kind, service, query)
+    lookup = PublicSearch(client, kind, service, query, linked=linked)
     trace["destination"] = lookup.route.disclosure(kind)["destination"]
-    if kind == PUBMED and service == NCBI:
+    if linked and kind == PUBMED:
+        trace["limit"] = len(terms)
+    if not linked and kind == PUBMED and service == NCBI:
         trace["sort"] = "relevance"
-    if kind == REPORTER:
+    if not linked and kind == REPORTER:
         trace["sort"] = "award notice date (newest first)"
     try:
         async with asyncio.timeout(tool.timeout):
@@ -218,6 +222,8 @@ async def search(client, kind, terms):
             source["service"] = service
         result = validate_result(kind, service, count, list(sources.values()))
         trace.update(count=result.count, kept=len(result.records))
+        if linked and kind == REPORTER:
+            trace.update(linkedPmids=lookup.linked_pmids, kept=len(lookup.linked_pmids))
         return trace, [r.model_dump(exclude_unset=True) for r in result.records]
     except (TimeoutError, httpx.TimeoutException):
         trace.update(failure="timeout", error="Timed out")
@@ -285,6 +291,8 @@ def trial_link(records):
 def matches_review(turn, available):
     plan = turn.plan
     try:
+        if "projectLink" in plan:
+            return project_papers.matches(turn, available)
         if plan.get("traceTrial") or plan.get("adaptive"):
             steps = plan["steps"]
             terms = steps[0]["terms"]
@@ -340,6 +348,8 @@ def lookups(plan):
 
 
 def preview_search(plan, available):
+    if "projectLink" in plan:
+        return project_papers.preview(plan, available)
     queries = []
     for name, kind, terms in lookups(plan):
         service = available[kind]
@@ -355,6 +365,11 @@ def preview_search(plan, available):
             preview["retry"] = query_for(kind, terms[:2], service=service)
         queries.append(preview)
     return queries
+
+
+async def retrieve_link(kind, terms):
+    async with httpx.AsyncClient(timeout=TOOLS[kind].timeout) as client:
+        return await search(client, kind, terms, linked=True)
 
 
 async def retrieve(kind, terms):

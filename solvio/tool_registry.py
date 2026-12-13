@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .reporter import CORE
 from .search_http import route_for
 from .sources import PMC, PUBMED, REPORTER, TOOLS, WEB
 
@@ -41,6 +42,7 @@ class PublicationAlert(Contract):
 
 
 class Award(Contract):
+    coreProject: str | None = Field(default=None, pattern=f"^{CORE}$")
     applicationId: int = Field(gt=0, le=99999999999)
     projectNumber: str = Field(min_length=1, max_length=80)
     fiscalYear: int = Field(ge=1900, le=2099)

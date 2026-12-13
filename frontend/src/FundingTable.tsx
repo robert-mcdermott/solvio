@@ -1,10 +1,20 @@
 import { ChevronDown, Download, Landmark } from 'lucide-react'
-import type { Turn } from './api'
+import type { Turn, Award } from './api'
 import { awards, fundingCsv } from './funding'
 import { useEvidenceDownload } from './useEvidenceDownload'
 import './funding.css'
 
-export function Funding({ turn, inspect }: { turn: Turn; inspect: (i: number) => void }) {
+export function Funding({
+  turn,
+  inspect,
+  findPapers,
+  busy,
+}: {
+  turn: Turn
+  inspect: (i: number) => void
+  findPapers?: (award: Award) => void
+  busy: boolean
+}) {
   const rows = awards(turn.sources)
   const { save, error, exporting } = useEvidenceDownload(turn)
   if (!rows.length) return null
@@ -29,6 +39,11 @@ export function Funding({ turn, inspect }: { turn: Turn; inspect: (i: number) =>
             <Download aria-hidden="true" /> Award CSV
           </button>
         </div>
+        {findPapers && !rows.some(({ award }) => award.coreProject) && (
+          <p>
+            Publication lookup requires a core project number. Earlier searches may lack this field.
+          </p>
+        )}
         {error && <p role="alert">{error}</p>}
         <p>
           Amounts apply to individual records. Related awards and subprojects can overlap. Project
@@ -55,6 +70,16 @@ export function Funding({ turn, inspect }: { turn: Turn; inspect: (i: number) =>
                       {a.subproject && 'Subproject · '}
                       {a.projectNumber}
                     </small>
+                    {findPapers && a.coreProject && (
+                      <button
+                        className="link find-papers"
+                        disabled={busy}
+                        aria-label={'Find papers for ' + a.coreProject}
+                        onClick={() => findPapers(a)}
+                      >
+                        Find papers
+                      </button>
+                    )}
                   </th>
                   <td>
                     {a.institution || 'Recipient unavailable'}

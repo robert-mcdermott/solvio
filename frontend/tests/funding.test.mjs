@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { awards, fundingCsv } from '../src/funding.ts'
+import { awards, fundingCsv, linkedCounts } from '../src/funding.ts'
 
 const record = {
   kind: 'NIH RePORTER',
@@ -13,6 +13,7 @@ const record = {
   award: {
     applicationId: 123,
     projectNumber: 'DEMO',
+    coreProject: 'R01XX123456',
     fiscalYear: 2025,
     amountUsd: 0,
     subproject: false,
@@ -37,6 +38,7 @@ test('funding export preserves citation numbers, literal text, zero and missing 
   const [, zero, missing] = fundingCsv(rows).split('\r\n')
   assert.match(zero, /"'=Synthetic","2025","0","","Sample, University"/)
   assert.match(missing, /"2025","",""/)
+  assert.match(zero, /"R01XX123456"/)
   assert.match(zero, /"Admin","Funder","https:/)
 })
 
@@ -47,4 +49,16 @@ test('fiscal year remains metadata in RIS and BibTeX', async () => {
   const ris = formatReferences([record], 'ris')
   assert.ok(ris.includes('FY 2025') && !ris.includes('PY  -'))
   assert.doesNotMatch(formatReferences([record], 'bib'), /year =/)
+})
+
+test('project searches distinguish linked IDs from retained abstracts and outages', () => {
+  const first = { linkedPmids: ['123', '345'] }
+  assert.equal(linkedCounts([first], 0), '2 linked IDs')
+  assert.equal(linkedCounts([first, { kept: 1 }], 1), '2 linked IDs · 1 abstract')
+  assert.equal(
+    linkedCounts([first, { error: 'Timed out' }], 0),
+    '2 linked IDs · Abstract lookup unavailable',
+  )
+  assert.equal(linkedCounts([{ linkedPmids: [] }], 0), '0 linked IDs')
+  assert.equal(linkedCounts([{ error: 'Timed out' }], 0), 'Project lookup unavailable')
 })

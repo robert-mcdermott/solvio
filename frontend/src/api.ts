@@ -44,6 +44,7 @@ export function investigationType(plan: Turn['plan']): Investigation {
 export type Mode = 'research' | 'deep' | 'investigation' | 'papers' | 'trials' | 'chat'
 export type Attachment = { name: string; text: string }
 export type Award = {
+  coreProject?: string
   applicationId: number
   projectNumber: string
   fiscalYear: number
@@ -80,7 +81,7 @@ export type ResearchModel = {
 }
 export type ToolVersion = { toolId?: string; toolVersion?: number }
 type SearchPolicy = ToolVersion & {
-  transfer?: 'first term' | 'search terms'
+  transfer?: 'first term' | 'search terms' | 'core project number' | 'PubMed IDs'
   timeoutSeconds?: number
   destination?: string
   limit?: number
@@ -117,6 +118,7 @@ export type Search = ToolVersion & {
   sort?: string
   error?: string
   duplicates?: number
+  linkedPmids?: string[]
   excludedPublications?: number
   excludedMatches?: number
   kind: string
@@ -162,6 +164,7 @@ export type Turn = {
     screenStudies?: boolean
     screening?: Screening
     studyTable?: ReviewTable
+    projectLink?: { turn: string; applicationId: number; coreProject: string; pmids?: string[] }
     traceTrial?: boolean
     adaptive?: boolean
     decision?: EvidenceDecision
@@ -325,7 +328,14 @@ export function transferLabel(p: SearchPolicy) {
   if (!p.destination || !p.requestLimit || !p.limit) return ''
   const records = p.limit === 1 ? '1 record' : p.limit + ' records'
   const requests = p.requestLimit === 1 ? '1 request' : p.requestLimit + ' requests'
-  const sent = p.transfer === 'first term' ? 'First term' : 'Query'
+  const sent =
+    p.transfer === 'first term'
+      ? 'First term'
+      : p.transfer === 'core project number'
+        ? 'Core project number'
+        : p.transfer === 'PubMed IDs'
+          ? 'PubMed IDs'
+          : 'Query'
   return (
     sent +
     (p.identifiers ? ' and ' + p.identifiers : '') +
@@ -399,6 +409,13 @@ export function exportChat(title: string, turns: Turn[]) {
         ),
         decisionLabel(t.plan?.decision),
         t.plan && revisionLabel(t.plan),
+        t.plan.projectLink
+          ? 'NIH RePORTER application ' +
+            t.plan.projectLink.applicationId +
+            ' · Core project ' +
+            t.plan.projectLink.coreProject +
+            '. Publication links can span multiple awards and years.'
+          : '',
         t.plan?.registration
           ? 'Trial ID ' +
             t.plan.registration.id +
@@ -410,11 +427,13 @@ export function exportChat(title: string, turns: Turn[]) {
           ? '### Proposed searches · ' +
             (t.plan.checkpoint === 'approved'
               ? 'approved'
-              : t.plan.registration
-                ? 'papers approved, registry lookup unapproved'
-                : t.plan.decision?.action === 'search'
-                  ? 'papers approved, follow-up unapproved'
-                  : 'unapproved')
+              : t.plan.projectLink?.pmids
+                ? 'project lookup approved, abstract lookup unapproved'
+                : t.plan.registration
+                  ? 'papers approved, registry lookup unapproved'
+                  : t.plan.decision?.action === 'search'
+                    ? 'papers approved, follow-up unapproved'
+                    : 'unapproved')
           : '',
         t.plan?.reviewTools?.length ? 'Review required for ' + t.plan.reviewTools.join(', ') : '',
         ...(t.plan?.queries || []).map(
@@ -446,6 +465,7 @@ export function exportChat(title: string, turns: Turn[]) {
                 s.limit +
                 ')') +
             exclusionText(s) +
+            (s.linkedPmids?.length ? ' · Linked PMIDs ' + s.linkedPmids.join(', ') : '') +
             (s.citations?.length ? ' · records ' + s.citations.map((n) => `[${n}]`).join(' ') : ''),
         ),
         t.sources.length ? '### Retrieved records' : '',

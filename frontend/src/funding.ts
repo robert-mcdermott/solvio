@@ -1,4 +1,4 @@
-import type { Source } from './api'
+import type { Source, Search } from './api'
 import { csvCell } from './csv.ts'
 
 export function awards(sources: Source[]) {
@@ -14,6 +14,7 @@ export function fundingCsv(rows: ReturnType<typeof awards>) {
     'Citation',
     'Application ID',
     'Project number',
+    'Core project number',
     'Subproject',
     'Title',
     'Fiscal year',
@@ -29,6 +30,7 @@ export function fundingCsv(rows: ReturnType<typeof awards>) {
     number,
     a.applicationId,
     a.projectNumber,
+    a.coreProject ?? '',
     a.subproject ? 'Yes' : 'No',
     source.title,
     a.fiscalYear,
@@ -41,4 +43,13 @@ export function fundingCsv(rows: ReturnType<typeof awards>) {
     source.url,
   ])
   return [header, ...values].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
+}
+
+export function linkedCounts(searches: Search[], retained: number) {
+  const ids = searches[0]?.linkedPmids?.length
+  if (ids === undefined) return 'Project lookup unavailable'
+  const links = ids + (ids === 1 ? ' linked ID' : ' linked IDs')
+  if (searches.length === 1) return links
+  if (searches[1].error) return links + ' · Abstract lookup unavailable'
+  return links + ' · ' + retained + (retained === 1 ? ' abstract' : ' abstracts')
 }

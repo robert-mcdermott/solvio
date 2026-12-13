@@ -16,7 +16,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as InputError
 
-from . import bootstrap_pilot, datasets, scatter_pilot, visit_pilot
+from . import bootstrap_pilot, datasets, project_papers, scatter_pilot, visit_pilot
 from .access import (
     Attachment,
     allowed,
@@ -39,8 +39,10 @@ from .catalog import routes
 from .db_scope import bind_workspace
 from .labs import describe, permits, public_routes, reserve_request
 from .models import Bookmark, Conversation, Turn
+from .ncbi import NCBI
 from .oidc import providers
-from .search_policy import permitted_search, public_tools, signature
+from .search_policy import enabled_services, permitted_search, public_tools, signature
+from .sources import PUBMED, REPORTER
 
 
 def identity(user, lab=None):
@@ -256,7 +258,14 @@ class ScatterRevision(BaseModel):
     change: uuid.UUID | None = None
 
 
+class ProjectPapers(BaseModel):
+    model_config = {"extra": "forbid"}
+    turn: uuid.UUID
+    application: int = Field(strict=True, gt=0, le=99999999999, alias="applicationId")
+
+
 class Question(BaseModel):
+    project_papers: ProjectPapers | None = Field(default=None, alias="projectPapers")
     model_config = {"extra": "forbid"}
     question: str = Field(min_length=1, max_length=6000)
     route: str = "default"
@@ -304,6 +313,14 @@ def chat(request):
     if not permitted_search(data.mode, data.tools):
         return error("Search unavailable. Choose enabled sources or switch to Fast chat.")
     search = data.mode not in ("chat", "collection")
+    papers = data.project_papers
+    if papers and (
+        not data.thread
+        or data.mode != "research"
+        or data.attachment
+        or data.tools != project_papers.TOOLS_REQUIRED
+    ):
+        return error("Choose a funding record in this chat with NIH RePORTER and PubMed enabled.")
     revision = data.scatter_revision
     if revision and (not data.scatter or not data.thread):
         return error("Revise a 3D plot in its original chat.")
@@ -387,6 +404,15 @@ def chat(request):
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
                     )
+            if papers:
+                if enabled_services(lab).get(PUBMED) != NCBI:
+                    return error("Linked abstracts require direct NCBI PubMed.", 403)
+                parent = thread.turns.filter(pk=papers.turn, project_origin=data.project).first()
+                link = project_papers.selected(parent, papers.application)
+                if not link:
+                    return error(
+                        "Reopen a completed funding search with a core project number.", 409
+                    )
             if revision:
                 # A revision is a new draft. It conveys no authority to run the program.
                 previous = thread.turns.filter(
@@ -423,6 +449,8 @@ def chat(request):
                     title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
             plan = {"policy": signature(lab)} if search else {}
+            if papers:
+                plan.update(projectLink=link, sources=[REPORTER], checkpoint="requested")
             if data.scatter:
                 plan["scatter"] = True
                 if revision:

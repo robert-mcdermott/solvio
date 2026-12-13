@@ -50,6 +50,7 @@ class Route:
     identifiers: str = ""
     database: str = ""
     method: str = "GET"
+    linked_url: str = ""
 
     def steps(self, kind):
         return 1 + (TOOLS[kind].limit if kind == PMC else int(bool(self.follow_up)))
@@ -81,7 +82,11 @@ ROUTES = {
     (PUBMED, NCBI): ncbi_route("pubmed", "PubMed IDs"),
     (GENE, NCBI): ncbi_route("gene", "Gene IDs"),
     (GEO, NCBI): ncbi_route("gds", "GEO record IDs"),
-    (REPORTER, REPORTER): Route("https://api.reporter.nih.gov/v2/projects/search", method="POST"),
+    (REPORTER, REPORTER): Route(
+        "https://api.reporter.nih.gov/v2/projects/search",
+        method="POST",
+        linked_url="https://api.reporter.nih.gov/v2/publications/search",
+    ),
     (TRIALS, TRIALS): Route("https://clinicaltrials.gov/api/v2/studies"),
     (ALEX, ALEX): Route("https://api.openalex.org/works"),
     (SEMANTIC, SEMANTIC): Route("https://api.semanticscholar.org/graph/v1/paper/search"),
@@ -100,11 +105,22 @@ def route_for(kind, service):
     return route
 
 
+def linked_route(kind, service):
+    route = route_for(kind, service)
+    if kind == REPORTER and service == REPORTER:
+        return Route(route.linked_url, method="POST")
+    if kind == PUBMED and service == NCBI:
+        return Route(route.follow_up, database="pubmed")
+    raise AccessChanged
+
+
 class PublicSearch:
     """One attempt, including only follow-ups derived from its own search response."""
 
-    def __init__(self, client, kind, service, query):
-        self.route = route_for(kind, service)
+    def __init__(self, client, kind, service, query, *, linked=False):
+        self.linked = linked
+        self.linked_pmids = []
+        self.route = (linked_route if linked else route_for)(kind, service)
         self.client = client
         self.kind = kind
         self.service = service
@@ -270,7 +286,30 @@ class PublicSearch:
             raise ValueError("No article could be loaded")
         return count, [r for r in results if isinstance(r, dict)]
 
+    async def _linked(self):
+        if self.kind == REPORTER:
+            if not re.fullmatch(reporter.CORE, self.query):
+                raise AccessChanged
+            await reporter.pace()
+            data = await self._send(
+                body={
+                    "criteria": {"core_project_nums": [self.query]},
+                    "offset": 0,
+                    "limit": self.limit,
+                }
+            )
+            count, self.linked_pmids = reporter.linked_pmids(data, self.query, self.limit)
+            return count, []
+
+        ids = self.query.split(",")
+        if not 1 <= len(ids) <= self.limit or not all(PMID.fullmatch(uid) for uid in ids):
+            raise AccessChanged
+        raw = await self._send(params={"id": self.query}, xml=True)
+        return len(ids), [row for row, _ in self._screen(ncbi.articles(raw, ids))]
+
     async def run(self):
+        if self.linked:
+            return await self._linked()
         kind, q, limit = self.kind, self.query, self.limit
         if self.service == NCBI:
             return await self._ncbi()

@@ -24,13 +24,14 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react'
-import type { Source, Turn } from './api'
+import type { Source, Turn, Award } from './api'
 import { providerNames, effortName } from './ResearchOptions'
 import { Mark } from './Art'
 import { callLabel } from './usage'
 import { decisionLabel, recoveryLabel, searchLabel, searchPolicyLabel, requestLabel } from './api'
 import { useVisibleRead, type Receipt } from './Notifications'
 import { Funding } from './FundingTable'
+import { linkedCounts } from './funding'
 import { Timeline } from './PublicationTimeline'
 import { modes, trialMention } from './prompts'
 
@@ -134,6 +135,7 @@ function InvestigationStages({ turn }: { turn: Turn }) {
 const ScatterLab = lazy(() => import('./ScatterLab'))
 
 export function Exchange({
+  findPapers,
   scatterPilot,
   plotSource,
   turn,
@@ -148,6 +150,7 @@ export function Exchange({
   decide,
   deciding,
 }: {
+  findPapers?: (award: Award) => void
   scatterPilot?: boolean
   plotSource?: (source?: import('./xyz').PlotSource) => void
   acknowledge: (items: Receipt[]) => Promise<void>
@@ -165,6 +168,7 @@ export function Exchange({
   useVisibleRead(turn, visible && !!turn.unread, acknowledge)
   const [copied, setCopied] = useState(false)
   const running = turn.status === 'running'
+  const projectLink = turn.plan.projectLink
   const registration = turn.plan.registration
   const decision = turn.plan.decision
   const proposal = decision?.action === 'search' ? decision : undefined
@@ -229,17 +233,37 @@ export function Exchange({
       ) : turn.status === 'awaiting' ? (
         <section className="search-review" aria-label="Review search plan">
           <h3>
-            {proposal
-              ? 'Review follow-up search'
-              : registration
-                ? 'Review registry lookup'
-                : turn.plan.traceTrial || turn.plan.adaptive
-                  ? 'Review PubMed search'
-                  : turn.mode === 'investigation'
-                    ? 'Review investigation'
-                    : 'Review search plan'}
+            {projectLink
+              ? projectLink.pmids
+                ? 'Review linked PubMed IDs'
+                : 'Find project publications'
+              : proposal
+                ? 'Review follow-up search'
+                : registration
+                  ? 'Review registry lookup'
+                  : turn.plan.traceTrial || turn.plan.adaptive
+                    ? 'Review PubMed search'
+                    : turn.mode === 'investigation'
+                      ? 'Review investigation'
+                      : 'Review search plan'}
           </h3>
-          {proposal && basis ? (
+          {projectLink ? (
+            <>
+              <p>
+                Application {projectLink.applicationId} · Core project{' '}
+                <strong>{projectLink.coreProject}</strong>
+              </p>
+              <p>
+                {projectLink.pmids
+                  ? 'Approval sends the listed IDs to PubMed. The selected model receives the question, project number and eligible abstracts.'
+                  : 'Approval sends the core project number to NIH RePORTER. Review any linked PubMed IDs before fetching abstracts. This step uses no model.'}
+              </p>
+              <p>
+                Links may span multiple years and awards. They cannot establish which award funded a
+                finding.
+              </p>
+            </>
+          ) : proposal && basis ? (
             <>
               <p>
                 {decisionLabel(proposal)} Inspect the paper and check the proposed terms before
@@ -333,30 +357,40 @@ export function Exchange({
               {revisionLabel(turn.plan)}
             </p>
           )}
-          {turn.plan.queries?.slice(registration || proposal ? 1 : 0).map((q, i) => (
-            <div className="proposal" key={q.focus ?? q.kind}>
-              <strong>
-                {q.focus && !turn.plan.traceTrial && !turn.plan.adaptive && i + 1 + '. '}
-                {searchLabel(q)}
-              </strong>
-              {q.destination && (
-                <small className="search-destination">{searchPolicyLabel(q)}</small>
-              )}
-              <code>{q.query}</code>
-              {q.toolId === 'search_web' && (
-                <small>
-                  Up to five snippets. Solvio does not open the linked pages.
-                  {q.service === 'Serper' && ' This search can use Serper credits.'}
-                </small>
-              )}
-              {q.retry && (
-                <>
-                  <small>If there are no matches, retry with</small>
-                  <code>{q.retry}</code>
-                </>
-              )}
-            </div>
-          ))}
+          {turn.plan.queries
+            ?.slice(registration || proposal || projectLink?.pmids ? 1 : 0)
+            .map((q, i) => (
+              <div className="proposal" key={q.focus ?? q.kind}>
+                <strong>
+                  {q.focus && !turn.plan.traceTrial && !turn.plan.adaptive && i + 1 + '. '}
+                  {searchLabel(q)}
+                </strong>
+                {q.destination && (
+                  <small className="search-destination">{searchPolicyLabel(q)}</small>
+                )}
+                {projectLink?.pmids ? (
+                  <ul className="project-pmids" aria-label="PubMed IDs to retrieve">
+                    {projectLink.pmids.map((id) => (
+                      <li key={id}>PMID {id}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <code>{q.query}</code>
+                )}
+                {q.toolId === 'search_web' && (
+                  <small>
+                    Up to five snippets. Solvio does not open the linked pages.
+                    {q.service === 'Serper' && ' This search can use Serper credits.'}
+                  </small>
+                )}
+                {q.retry && (
+                  <>
+                    <small>If there are no matches, retry with</small>
+                    <code>{q.retry}</code>
+                  </>
+                )}
+              </div>
+            ))}
           <ReviewActions
             key={turn.plan.reviewId}
             plan={turn.plan}
@@ -369,6 +403,12 @@ export function Exchange({
           <b>{turn.plan.checkpoint === 'approved' ? 'Approved search plan' : 'Search plan'}</b>{' '}
           {decision && decision.action !== 'unavailable' && <p>{decisionLabel(decision)}</p>}
           {turn.plan.modelTerms && <p className="revision-summary">{revisionLabel(turn.plan)}</p>}
+          {projectLink && (
+            <p>
+              NIH RePORTER · Application {projectLink.applicationId} · Core project{' '}
+              {projectLink.coreProject}. Links can span awards and fiscal years.
+            </p>
+          )}
           {turn.plan.terms?.join(' · ')}
           {turn.mode === 'investigation' ? (
             <ol className="investigation-steps" aria-label="Investigation progress">
@@ -438,8 +478,10 @@ export function Exchange({
       {turn.searches.length > 0 && (
         <details className="trace">
           <summary>
-            <ChevronDown size={15} /> Search history · {turn.sources.length}{' '}
-            {turn.sources.length === 1 ? 'record' : 'records'}
+            <ChevronDown size={15} /> Search history ·{' '}
+            {projectLink
+              ? linkedCounts(turn.searches, turn.sources.length)
+              : turn.sources.length + (turn.sources.length === 1 ? ' record' : ' records')}
           </summary>
           {turn.searches.map((s, i) => (
             <p key={i}>
@@ -460,6 +502,7 @@ export function Exchange({
                   s.count.toLocaleString() +
                   (s.kind === 'Web search' ? ' listings · limit ' : ' matches · limit ') +
                   s.limit}
+              {s.linkedPmids?.length ? <> · Linked PMIDs {s.linkedPmids.join(', ')}</> : null}
               {exclusionText(s)}
               {!!s.duplicates && ' · ' + s.duplicates + ' duplicate(s) removed'}
             </p>
@@ -554,7 +597,7 @@ export function Exchange({
         </details>
       )}
       {!running && turn.searches.length > 0 && turn.sources.some((s) => s.award) && (
-        <Funding turn={turn} inspect={inspect} />
+        <Funding turn={turn} inspect={inspect} findPapers={findPapers} busy={busy} />
       )}
       {!running && turn.searches.length > 0 && <Timeline turn={turn} inspect={inspect} />}
       <div className="tools">
@@ -578,7 +621,7 @@ export function Exchange({
             <NotebookPen />
           </button>
         )}
-        {!busy && !running && (
+        {!busy && !running && !projectLink && (
           <button className="icon" title="Edit and ask again" onClick={retry}>
             <RotateCcw />
           </button>

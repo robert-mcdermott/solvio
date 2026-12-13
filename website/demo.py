@@ -232,6 +232,7 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
             {
                 "appl_id": index,
                 "project_num": f"DEMO-0{index}",
+                "core_project_num": f"R01XX00000{index}",
                 "project_title": title,
                 "fiscal_year": 2026 if index < 3 else 2025,
                 "award_amount": amount,

@@ -8,6 +8,7 @@ from time import monotonic
 from .sources import REPORTER, plain, record
 
 _next_request = 0.0
+CORE = r"[A-Z0-9]{3}[A-Z]{2}[0-9]{6}"
 
 
 async def pace():
@@ -29,6 +30,7 @@ def criteria(query, limit):
         "include_fields": [
             "ApplId",
             "ProjectNum",
+            "CoreProjectNum",
             "ProjectTitle",
             "FiscalYear",
             "Organization",
@@ -121,7 +123,9 @@ def project(row):
         f"FY {year} · {amount_label} · {number}",
         category=label + " funding record",
     )
+    core = row.get("core_project_num")
     result["award"] = {
+        **({"coreProject": core} if isinstance(core, str) and re.fullmatch(CORE, core) else {}),
         "applicationId": uid,
         "projectNumber": number,
         "fiscalYear": year,
@@ -142,3 +146,19 @@ def projects(data, limit):
     if type(count) is not int or count < 0 or not isinstance(rows, list):
         raise ValueError("Invalid RePORTER response")
     return count, [result for row in rows[:limit] if (result := project(row))]
+
+
+def linked_pmids(data, core, limit):
+    """Only exact core-project associations. A PMID may have many other funders."""
+    count = data["meta"]["total"]
+    rows = data["results"]
+    if type(count) is not int or count < 0 or not isinstance(rows, list) or len(rows) > count:
+        raise ValueError("Invalid RePORTER publication response")
+    ids = []
+    for row in rows[:limit]:
+        if not isinstance(row, dict) or row.get("coreproject") != core:
+            continue
+        uid = row.get("pmid")
+        if type(uid) is int and 0 < uid < 10**11 and str(uid) not in ids:
+            ids.append(str(uid))
+    return count, ids

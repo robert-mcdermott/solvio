@@ -47,3 +47,33 @@
   font-weight: 650;
   line-height: 1.4;
 }
+
+.funding .award-scroll .find-papers {
+  margin-top: 5px;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.funding .award-scroll .find-papers:disabled {
+  color: var(--muted);
+}
+
+.search-review:has(.project-pmids) p + p {
+  margin-top: 6px;
+}
+.project-pmids {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+  padding: 0;
+}
+.project-pmids li {
+  padding: 6px 10px;
+  color: var(--ink);
+  background: var(--soft);
+  border-radius: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}

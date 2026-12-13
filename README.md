@@ -42,7 +42,7 @@ Open **Skills** in the chat composer. **Compare studies** opens a project librar
 
 Open **Sources** to check [publication alerts](docs/search.md#publication-alerts) for corrections, concerns and conflicting identifiers. Follow the linked notices before citing a finding.
 
-For a funding review, choose [**Sources → NIH RePORTER**](docs/search.md#research-funding) and ask “Which funded projects study cancer-related fatigue in survivorship?” Inspect the recipients, contact investigators and individual fiscal-year amounts. Export the award records as CSV.
+For a funding review, choose [**Sources → NIH RePORTER**](docs/search.md#research-funding) and ask “Which funded projects study cancer-related fatigue in survivorship?” Inspect the recipients, contact investigators and individual fiscal-year amounts. Export the award records as CSV. Choose [**Find papers**](docs/search.md#find-papers-linked-to-a-project) to review project links and retrieve the associated PubMed abstracts.
 
 [General web search](docs/search.md#general-web-search) starts off. In Research or Deep research, enable **Web** for one question and approve the exact query. Solvio labels unverified web snippets separately from indexed abstracts and trial registrations. Choose DuckDuckGo without a key, configure Serper or disable web search for the installation.
 

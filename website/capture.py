@@ -159,7 +159,7 @@ SCENES = {
     "funding": (
         "search",
         "Three fictional awards with recipients, contact investigators, fiscal years and reported amounts.",
-        "Open an award to verify the fiscal year and recipient. Download a CSV to share the records with collaborators.",
+        "Review fiscal-year amounts and choose Find papers to check publications linked to a core project. These awards are fictional.",
     ),
     "web": (
         "search",
@@ -379,11 +379,12 @@ def scene(page, name):
         button("Research funding").click()
         page.locator(".funding summary").click()
         assert page.locator(".award-scroll tbody tr").count() == 3
+        assert page.get_by_role("button", name="Find papers for R01XX000001").is_enabled()
         assert page.locator(".award-scroll th").first.bounding_box()["width"] > 220
         with page.expect_download() as export:
             button("Award CSV").click()
         csv = export.value.path().read_text()
-        assert "DEMO-01" in csv and "285000" in csv and '"2025",""' in csv
+        assert "R01XX000001" in csv and "DEMO-01" in csv and "285000" in csv and '"2025",""' in csv
         assert page.locator(".timeline:not(.funding)").count() == 0
         start(".question")
     elif name == "web":

@@ -993,3 +993,85 @@ def main():
         assert LabUsage.objects.filter(run_id=queued["id"], stage="followup").count() == 1
     assert turn["plan"]["steps"][1]["terms"] == ["survey", "duration"]
     print("Revised adaptive follow-up passed both reviews with a single leased accounting entry")
+
+    # A linked-publication question reuses only an award from this thread.
+    settings(
+        action="sources",
+        access="inherit",
+        tools=[],
+        dailyLimit=None,
+        searchVersion=owner.get("/api/lab").json()["searchVersion"],
+    )
+    reporter = "NIH RePORTER"
+    award = {
+        "kind": reporter,
+        "service": reporter,
+        "key": "Application 123",
+        "title": "Example",
+        "excerpt": "Project",
+        "award": {"applicationId": 123, "coreProject": "R01XX123456"},
+    }
+    funded = request(owner, "chat", mode="research", tools=[reporter], question="Example funding")
+    connect("solvio_worker")
+    with (
+        patch("solvio.evidence.plan", return_value=(["example"], False)),
+        patch("solvio.evidence.retrieve", return_value=([{"kind": reporter, "count": 1}], [award])),
+        patch("solvio.agent.generate", answer),
+    ):
+        async_to_sync(worker.execute)(claim())
+    connect("solvio_web")
+    queued = request(
+        owner,
+        "chat",
+        thread=funded["thread"],
+        tools=[reporter, "PubMed"],
+        question="Project papers",
+        projectPapers={"turn": funded["id"], "applicationId": 123},
+    )
+    path = "/api/conversations/" + queued["thread"]
+    connect("solvio_worker")
+    async_to_sync(worker.execute)(claim())
+    for kind, trace, rows in [
+        (
+            reporter,
+            {
+                "kind": reporter,
+                "service": reporter,
+                "query": "R01XX123456",
+                "count": 1,
+                "linkedPmids": ["123"],
+            },
+            [],
+        ),
+        (
+            "PubMed",
+            {"kind": "PubMed", "count": 1},
+            [
+                {
+                    "kind": "PubMed",
+                    "key": "PMID 123",
+                    "title": "Example",
+                    "excerpt": "Example result",
+                }
+            ],
+        ),
+    ]:
+        connect("solvio_web")
+        paused = owner.get(path).json()["turns"][-1]
+        assert paused["status"] == "awaiting" and paused["plan"]["queries"][-1]["kind"] == kind
+        request(
+            owner,
+            "runs/" + queued["id"] + "/decision",
+            decision="approve",
+            reviewId=paused["plan"]["reviewId"],
+        )
+        connect("solvio_worker")
+        with (
+            patch("solvio.agent.retrieve_link", return_value=(trace, rows)),
+            patch("solvio.agent.generate", answer),
+        ):
+            async_to_sync(worker.execute)(claim())
+    connect("solvio_web")
+    result = owner.get(path).json()["turns"][-1]
+    assert result["status"] == "complete" and result["sources"][0]["key"] == "PMID 123"
+    print("Funding lookup and PubMed follow-up passed separate restricted approvals")

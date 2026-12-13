@@ -45,7 +45,9 @@ TOOLS = {
         Tool("search_trials", TRIALS, "Trial registrations and endpoints", 5),
         Tool("search_pmc", PMC, "Open-access results and discussion excerpts", 2, version=2),
         Tool("search_web", WEB, "Current web snippets", 5, timeout=15),
-        Tool("search_nih_reporter", REPORTER, "Funded projects and fiscal-year awards", 5),
+        Tool(
+            "search_nih_reporter", REPORTER, "Funded projects and fiscal-year awards", 5, version=2
+        ),
         Tool("search_openalex", ALEX, "Publication discovery and citation counts"),
         Tool("search_semantic_scholar", SEMANTIC, "Papers and citation counts"),
         Tool("search_gene", GENE, "Human gene summaries", single=True),

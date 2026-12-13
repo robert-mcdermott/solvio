@@ -658,7 +658,13 @@ function App() {
       report(e)
     }
   }
-  async function send() {
+  async function send(link?: { turn: string; applicationId: number; coreProject: string }) {
+    if (link && (text || file || selection))
+      return report(
+        'Finish or clear your draft, attachment or project selection before finding linked papers.',
+      )
+    const submissionMode = link ? 'research' : requestMode
+    const requestedTools = link ? ['NIH RePORTER', 'PubMed'] : tools
     if (intent && !pending && !busy) return startData()
     if (!ws.model) return report('Workspace unavailable. Refresh and try again.')
     if (ws.lab && !ws.models.length)
@@ -666,17 +672,23 @@ function App() {
     if (!target || (reasoning !== 'default' && !target.levels.includes(reasoning)))
       return show('model')
     if (
-      (requestMode === 'research' || requestMode === 'deep') &&
-      ((!pubmed && !tools.length) || tools.some((name) => !ws.tools.some((t) => t.name === name)))
+      (submissionMode === 'research' || submissionMode === 'deep') &&
+      ((!pubmed && !requestedTools.length) ||
+        requestedTools.some((name) => !ws.tools.some((t) => t.name === name)))
     ) {
       if (!ws.tools.length) return report('Public searches are disabled. Select Fast chat.')
       return show('sources')
     }
     if (!ws.name && !ws.guests) return show('account')
     const studying =
-      requestMode === 'investigation' && (investigation === 'study' || investigation === 'screen')
+      submissionMode === 'investigation' &&
+      (investigation === 'study' || investigation === 'screen')
     if (studying && file) return report('Remove the attachment to review published abstracts.')
-    const question = text.trim()
+    const question = link
+      ? 'What do the publications linked to core project ' +
+        link.coreProject +
+        ' report? Summarize findings and limitations with citations.'
+      : text.trim()
     if (!question || busy || pending) return
     if (followup && !base)
       return report(
@@ -690,14 +702,14 @@ function App() {
       model: target.model,
       route,
       reasoning,
-      tools,
+      tools: requestedTools,
       plan: {},
       review: [],
       question,
       answer: '',
       status: 'running',
       attachment: file,
-      mode: requestMode,
+      mode: submissionMode,
       project_context: selection?.context,
       searches: [],
       sources: selection?.papers.map((p) => p.source) || [],
@@ -718,8 +730,9 @@ function App() {
         thread: thread || null,
         route,
         reasoning,
-        tools,
-        mode: requestMode,
+        tools: requestedTools,
+        mode: submissionMode,
+        projectPapers: link ? { turn: link.turn, applicationId: link.applicationId } : undefined,
         scatter,
         scatterRevision:
           followup && base
@@ -732,12 +745,12 @@ function App() {
             : undefined,
         studyReview: studying,
         studyTemplate: studying && studyTemplate === 'outcomes' ? studyTemplate : undefined,
-        screenStudies: requestMode === 'investigation' && investigation === 'screen',
-        traceTrial: requestMode === 'investigation' && trials && investigation === 'trial',
-        adaptive: requestMode === 'investigation' && investigation === 'adaptive',
+        screenStudies: submissionMode === 'investigation' && investigation === 'screen',
+        traceTrial: submissionMode === 'investigation' && trials && investigation === 'trial',
+        adaptive: submissionMode === 'investigation' && investigation === 'adaptive',
         reviewSearch:
-          requestMode === 'investigation' ||
-          (reviewSearch && requestMode !== 'chat' && requestMode !== 'collection'),
+          submissionMode === 'investigation' ||
+          (reviewSearch && submissionMode !== 'chat' && submissionMode !== 'collection'),
         searchPolicy: ws.searchPolicy,
         project: project?.id || null,
         papers: selection?.papers.map((p) => p.id),
@@ -767,7 +780,7 @@ function App() {
     } catch (e) {
       if (serial !== generation.current) return
       setTurns(turns)
-      setText(question)
+      if (!link) setText(question)
       setFile(file)
       report(e)
     }
@@ -1175,6 +1188,21 @@ function App() {
                   <Exchange
                     key={t.id}
                     turn={t}
+                    findPapers={
+                      t.status === 'complete' &&
+                      t.tools.includes('NIH RePORTER') &&
+                      ws.tools.some((x) => x.name === 'NIH RePORTER') &&
+                      pubmed === 'NCBI'
+                        ? (a) => {
+                            if (a.coreProject)
+                              void send({
+                                turn: t.id,
+                                applicationId: a.applicationId,
+                                coreProject: a.coreProject,
+                              })
+                          }
+                        : undefined
+                    }
                     scatterPilot={ws.scatterPilot}
                     plotSource={t.id === latestPlot ? setPlotSource : undefined}
                     acknowledge={acknowledge}

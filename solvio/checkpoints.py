@@ -160,7 +160,8 @@ def decision(request, pk):
         return error(conflict, 409)
 
     if data.get("reviewId") != turn.plan.get("reviewId") or (
-        (turn.plan.get("traceTrial") or turn.plan.get("adaptive")) and not turn.plan.get("reviewId")
+        (turn.plan.get("traceTrial") or turn.plan.get("adaptive") or "projectLink" in turn.plan)
+        and not turn.plan.get("reviewId")
     ):
         return error("The search proposal changed. Review the current step.", 409)
     canceled = data["decision"] == "cancel"
@@ -192,6 +193,9 @@ def decision(request, pk):
         if follow_up
         else "Search canceled before retrieval."
     )
+    if turn.plan.get("projectLink", {}).get("pmids"):
+        follow_up = True
+        cancel_notice = "Abstract lookup canceled. The project publication IDs are still available."
     if screening:
         cancel_notice = "Screening canceled. The retrieved papers are still available."
     reason = cancel_notice if canceled else invalid_reason(turn, target, lab)

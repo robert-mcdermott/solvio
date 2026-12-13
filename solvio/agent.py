@@ -21,12 +21,13 @@ from .evidence import (
     matches_review,
     prepare,
     preview_search,
+    retrieve_link,
     trial_link,
 )
 from .outbound import AccessChanged, required_reviews, services
 from .providers import ProviderError, generate
 from .review import assess
-from .sources import WEB
+from .sources import REPORTER, WEB
 
 REVIEW_WINDOW = timedelta(hours=24)
 logger = logging.getLogger(__name__)
@@ -51,6 +52,9 @@ For NIH RePORTER, cite the application, recipient, fiscal year and reported amou
 Distinguish administering agencies from funders. Do not assume NIH funded every record. Project
 descriptions state aims and cannot establish outcomes. Never total awards or extrapolate lifetime
 funding from this limited sample, which can include related subprojects and supplements.
+When linkedProject is present, the abstracts have an exact core project association in
+NIH RePORTER. This link can span applications and fiscal years. Never attribute a finding
+to a specific award, recipient or funding year based on that association.
 A paper mentioning a guideline does not establish the contents of that guideline.
 When a search misses the requested source, lead with what could not be verified.
 Call out publicationAlerts. Do not assume a linked notice has been read, that a
@@ -102,6 +106,9 @@ def dialogue(turn, history):
         "attachment": turn.attachment,
         "records": [{"number": i, **r} for i, r in enumerate(turn.sources, 1)],
     }
+    if "projectLink" in turn.plan:
+        messages = []
+        payload["linkedProject"] = turn.plan["projectLink"]["coreProject"]
     if turn.mode == "investigation":
         payload["searches"] = [
             {k: s[k] for k in ("focus", "citations", "error") if k in s}
@@ -175,7 +182,7 @@ def verify_approval(turn):
 
 
 def pause_for_review(turn):
-    if turn.plan.get("traceTrial") or turn.plan.get("adaptive"):
+    if turn.plan.get("traceTrial") or turn.plan.get("adaptive") or "projectLink" in turn.plan:
         # The same run may be approved twice. A stale tab cannot approve a later step.
         turn.plan["reviewId"] = uuid.uuid4().hex
     turn.plan.update(
@@ -208,6 +215,50 @@ def propose_registration(turn):
 def queue_stage(turn, stage, label):
     turn.plan["resumeAt"] = stage
     turn.stage = f"Queued for {label}"
+
+
+async def project_search(turn):
+    """Each transfer has a distinct approval. There is no model-generated query."""
+    plan = turn.plan
+    link = plan["projectLink"]
+    if plan.get("checkpoint") == "requested" and not turn.searches and not turn.sources:
+        pause_for_review(turn)
+        yield turn
+        return
+    if plan.get("checkpoint") != "approved" or turn.retrieval not in (None, {}):
+        raise AccessChanged
+    verify_approval(turn)
+    kind = plan["sources"][-1]
+    terms = [link["coreProject"]] if kind == REPORTER else link["pmids"]
+    turn.stage = (
+        "Finding project publications" if kind == REPORTER else "Retrieving linked abstracts"
+    )
+    turn.retrieval = {}
+    yield turn
+    trace, rows = await retrieve_link(kind, terms)
+    turn.retrieval = None
+    turn.searches.append(trace)
+    if kind == REPORTER:
+        ids = trace.get("linkedPmids")
+        if ids:
+            link["pmids"] = ids
+            plan["sources"].append(PUBMED)
+            pause_for_review(turn)
+            turn.stage = "Review linked PubMed IDs"
+        else:
+            turn.status = "failed" if trace.get("failure") else "complete"
+            turn.notice = (
+                f"NIH RePORTER lookup failed ({trace['error']})."
+                if trace.get("failure")
+                else "No exact project links were found in the returned records."
+            ) + " No PubMed request was sent."
+        yield turn
+        return
+    _, turn.sources, turn.notice = combine([([trace], rows)])
+    if not turn.sources:
+        turn.status = "failed" if trace.get("failure") else "complete"
+        turn.notice += " No linked abstracts were available for synthesis."
+        yield turn
 
 
 async def search(turn, history, route, resume_at, *, fetch=None, followup_model=None):
@@ -509,10 +560,15 @@ async def run(turn, history, route):
                 if turn.mode not in ("chat", "collection") and not (
                     studying and (resume_at == "synthesis" or screened)
                 ):
-                    async with aclosing(search(turn, history, route, resume_at)) as steps:
+                    retrieval = (
+                        project_search(turn)
+                        if "projectLink" in turn.plan
+                        else search(turn, history, route, resume_at)
+                    )
+                    async with aclosing(retrieval) as steps:
                         async for step in steps:
                             yield step
-                    if turn.status == "awaiting" or turn.plan.get("resumeAt"):
+                    if turn.status != "running" or turn.plan.get("resumeAt"):
                         return
                 if turn.mode != "chat" and not turn.sources:
                     turn.status = "failed"

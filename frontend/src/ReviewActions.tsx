@@ -123,7 +123,11 @@ export function ReviewActions({
           disabled={deciding || !plan.queries?.length}
           onClick={() => decide('approve')}
         >
-          {plan.registration ? 'Look up trial' : 'Approve and search'}
+          {plan.projectLink?.pmids
+            ? 'Fetch abstracts'
+            : plan.registration
+              ? 'Look up trial'
+              : 'Approve and search'}
         </button>
       </div>
     </>

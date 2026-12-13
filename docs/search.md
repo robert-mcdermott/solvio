@@ -8,11 +8,21 @@ In **Research** or **Deep research**, choose **Sources → NIH RePORTER → Appl
 
 Solvio sends the generated terms to the [RePORTER project API](https://api.reporter.nih.gov/) only when selected. It searches project titles, terms and descriptions with the AND operator and requests up to five records in descending order of award notice date. Use **Review plan** to inspect the generated query. This is a topic search. The connector has no dedicated filters for investigators, institutions or fiscal years.
 
-Open **NIH RePORTER awards** below the answer. Select a title to inspect the source and follow the link to the application. **Award CSV** includes application ID, project number, subproject status, fiscal year, notice date, reported amount in USD, recipient, contact PI, administering agency, reported funders and source URL. The export rechecks access to the saved results.
+Open **NIH RePORTER awards** below the answer. Select a title to inspect the source and follow the link to the application. **Award CSV** includes application ID, project number, core project number when available, subproject status, fiscal year, notice date, reported amount in USD, recipient, contact PI, administering agency, reported funders and source URL. The export rechecks access to the saved results.
 
 - An amount applies to a single returned record. A blank amount in the CSV means unavailable. A reported zero stays zero. Related applications, supplements and subprojects may overlap. Avoid summing these records as a project or institutional total.
 - Check the funders on each record. The administering agency can differ from the funders. A project description can establish research aims. Verify findings in a publication or results record.
 - RePORTER uses its own service permission, independent of **Web**. It stays out of automatic searches and publication timelines. Each worker spaces RePORTER requests at least 1.05 seconds apart. Coordinate rates across workers sharing an outgoing IP.
+
+### Find papers linked to a project
+
+Use **Find papers** under an award in a completed funding search. This starts a separate Research question in the same chat. The original funding table stays available. Solvio checks both services against your workspace permissions. The button requires NIH RePORTER, direct NCBI PubMed and a supported core project number supplied by RePORTER. Older saved records without this field require a new funding search.
+
+1. Check the application ID and core project number, then choose **Approve and search**. Only the core number goes to the [RePORTER publication search](https://api.reporter.nih.gov/). Solvio checks up to five returned links, keeps only exact core matches and removes duplicate PubMed IDs. The model does not choose the IDs.
+2. Inspect the proposed PMIDs. **Cancel search** keeps the IDs in history without contacting PubMed. **Fetch abstracts** sends those IDs directly to NCBI. The ordinary publication checks still apply. Solvio never substitutes similar papers if an ID is missing.
+3. If abstracts are available, the selected model receives the question, core project number and retained records for a cited summary. Open citations and **Search history** to check the IDs, retained abstracts and exclusions. A Markdown transcript includes the review decisions and identifiers.
+
+The link applies to the core project across funding years. A publication can acknowledge multiple grants. Check the paper’s funding statement before attributing it to a particular award. This small sample cannot establish a complete publication list. An empty response or outage cannot establish that the project produced no papers.
 
 ## General web search
 
@@ -237,6 +247,7 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | PubMed via Europe PMC | One query for up to six abstracts and up to one repeat on transient failure |
 | PubMed via NCBI | One query and, if records match, one request with up to six PubMed IDs. At most one of these requests can repeat on transient failure |
 | NIH RePORTER | One topic query for up to five project records |
+| Find papers | Separately approved lookups. One core project number to RePORTER, then up to five exact PMIDs in one NCBI fetch with at most one transient retry |
 | PubMed Central | One query and up to two open-access article requests by PMC ID |
 | NCBI Gene and GEO | One query per source and up to one summary request per source with up to three record IDs |
 | Web search | One query to the selected provider, up to five retained snippets, no automatic visits to results |
