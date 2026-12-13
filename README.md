@@ -6,6 +6,8 @@ Solvio is an open-source, self-hosted biomedical research workspace for explorin
 
 Solvio is available under the [Apache License 2.0](LICENSE). You choose where to host it, which model endpoints to enable and which public sources to query. External models, datasets and optional tools have their own terms. See the [product roadmap](docs/product.md).
 
+Start with [installation and configuration](docs/system.md) or [your first analysis](docs/research.md). The [website guide](website/README.md) covers building the searchable documentation, refreshing desktop screenshots and publishing to GitHub Pages.
+
 ## Run locally
 
 Install uv, Node.js 22.12+ with npm, and Ollama. Start the Ollama app and sign in to use cloud models. If needed, run `ollama pull ergo:cloud`. From the project root run

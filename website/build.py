@@ -1,0 +1,314 @@
+"""Generate a standalone, project-path-safe documentation site."""
+
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import tempfile
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import NamedTuple
+from urllib.parse import unquote, urlsplit
+
+from capture import CACHE, HERE, ROOT, SCENES, SIZES, capture, stamp
+from jinja2 import Environment, FileSystemLoader
+from markdown_it import MarkdownIt
+
+REPO = "https://github.com/robert-mcdermott/solvio"
+OUT = ROOT / "output/site/solvio"
+GROUPS = {
+    "Researcher guide": {
+        "research": "Your first analysis",
+        "search": "Search and citations",
+        "chat-analysis": "Data Chat",
+        "analysis": "Tables and figures",
+        "public-datasets": "Public datasets",
+        "scatter-pilot": "Synthetic 3D plots",
+        "bootstrap-pilot": "Bootstrap in containers",
+        "visit-pilot": "Repeated visits",
+    },
+    "System guide": {
+        "system": "Install Solvio",
+        "models": "Models and reasoning",
+        "architecture": "Services and labs",
+        "oidc": "OpenID Connect",
+        "entra": "Microsoft Entra ID",
+        "postgres": "PostgreSQL policies",
+        "activity": "Lab activity",
+        "retention": "Retention",
+        "analysis-environments": "Figure environments",
+        "execution-portability": "Execution options",
+    },
+}
+PAGES = {k: v for pages in GROUPS.values() for k, v in pages.items()}
+
+
+class Feature(NamedTuple):
+    title: str
+    anchor: str
+    category: str
+
+
+FEATURES = {
+    "xyz": Feature("Interactive 3D scatter", "try-it", "Plots"),
+    "groups": Feature("Group comparisons", "compare-groups", "Plots"),
+    "bootstrap": Feature("Bootstrap intervals", "browser-bootstrap", "Plots"),
+    "figure": Feature("Scatter and correlation", "inspect-the-plot", "Plots"),
+    "distribution": Feature("Score distributions", "try-a-reproducible-example", "Plots"),
+    "proof": Feature("Publication figure", "publication-figures", "Plots"),
+    "timeline": Feature("Publication timeline", "publication-timeline", "Evidence"),
+    "papers": Feature("Compare papers", "compare-publications", "Evidence"),
+    "evidence": Feature("Inspect a citation", "read-the-evidence", "Evidence"),
+    "sources": Feature("Choose search sources", "review-a-search-plan", "Evidence"),
+    "review": Feature("Review an analysis", "check-the-inputs", "Data Chat"),
+    "sample": Feature("Ask about a table", "1-ask-about-a-table", "Data Chat"),
+    "table": Feature("Inspect input rows", "prepare-a-table", "Data Chat"),
+    "python": Feature("Review Python", "python-drafts", "Data Chat"),
+    "history": Feature("Analysis history", "keep-a-record", "Data Chat"),
+    "library": Feature("Project library", "keep-a-project-record", "Workspace"),
+    "models": Feature("Models and reasoning", "configure-multiple-providers", "Workspace"),
+}
+EXTRA_SHOTS = {
+    "analysis": {"figure": "scatter-plots-and-correlation"},
+    "system": {"models": "configure-providers", "xyz": "optional-python-runners"},
+}
+ENV = Environment(loader=FileSystemLoader(HERE), autoescape=True)
+MD = MarkdownIt("commonmark", {"html": False}).enable("table")
+
+
+def link(href):
+    destination, sep, fragment = href.partition("#")
+    if not destination or urlsplit(destination).scheme:
+        return href
+    if destination == "../README.md" and fragment == "run-locally":
+        return "system.html#run-locally"
+    if destination.endswith(".md") and destination[:-3] in PAGES:
+        return destination[:-3] + ".html" + sep + fragment
+    path = (ROOT / "docs" / destination).resolve()
+    if not path.is_relative_to(ROOT) or not path.exists():
+        raise ValueError(f"Missing repository reference {href}")
+    kind = "tree" if path.is_dir() else "blob"
+    return f"{REPO}/{kind}/main/{path.relative_to(ROOT)}{sep}{fragment}"
+
+
+def article(page, search):
+    tokens = MD.parse((ROOT / f"docs/{page}.md").read_text())
+    headings = []
+    seen = set()
+    sections = []
+    for idx, t in enumerate(tokens):
+        if t.type == "heading_open":
+            name = tokens[idx + 1].content.replace("`", "")
+            slug = re.sub(r"\s+", "-", re.sub(r"[^\w\s-]", "", name.lower())).strip("-")
+            original = slug
+            n = 0
+            while slug in seen:
+                n += 1
+                slug = f"{original}-{n}"
+            seen.add(slug)
+            t.attrSet("id", slug)
+            if t.tag == "h2":
+                headings.append((slug, name))
+            if t.tag in {"h1", "h2", "h3"}:
+                sections.append(
+                    {"title": name, "page": PAGES[page], "href": f"{page}.html#{slug}", "text": ""}
+                )
+        if t.type == "inline":
+            for child in t.children:
+                if child.type == "link_open":
+                    child.attrSet("href", link(child.attrGet("href")))
+                if child.type in {"text", "code_inline"} and sections:
+                    sections[-1]["text"] += child.content + " "
+    search.extend(sections)
+    html = MD.renderer.render(tokens, MD.options, {})
+    shots = {name: f.anchor for name, f in FEATURES.items() if SCENES[name][0] == page}
+    shots.update(EXTRA_SHOTS.get(page, {}))
+    for name, slug in shots.items():
+        marker = re.search(rf'<h[23] id="{slug}">.*?</h[23]>(?:\s*<p>.*?</p>)?', html, re.S)
+        if not marker:
+            raise ValueError(f"Missing screenshot section {page}#{slug}")
+        picture = ENV.get_template("figure.html").render(name=name, scenes=SCENES)
+        html = html[: marker.end()] + picture + html[marker.end() :]
+    return html, headings
+
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self.ids = set()
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if "id" in a:
+            if a["id"] in self.ids:
+                raise ValueError(f"Repeated id {a['id']}")
+            self.ids.add(a["id"])
+        if tag == "img" and "alt" not in a:
+            raise ValueError("Missing image description")
+        for key in ("href", "src", "srcset"):
+            if key in a:
+                self.links.append(a[key])
+
+
+def check(folder):
+    pages = {}
+    for path in folder.glob("*.html"):
+        doc = Links()
+        doc.feed(path.read_text())
+        pages[path.name] = doc
+    index = json.loads((folder / "assets/search.json").read_text())
+    pages["index.html"].links.extend(item["href"] for item in index)
+    errors = []
+    for name, doc in pages.items():
+        for href in doc.links:
+            url = urlsplit(href)
+            if url.scheme in ("https", "http"):
+                continue
+            target = unquote(url.path) or name
+            if (
+                url.scheme
+                or url.netloc
+                or target.startswith("/")
+                or ".." in Path(target).parts
+                or not (folder / target).is_file()
+                or (
+                    url.fragment
+                    and (target not in pages or unquote(url.fragment) not in pages[target].ids)
+                )
+            ):
+                errors.append(f"{name} → {href}")
+    if errors:
+        raise ValueError("Broken site references\n" + "\n".join(errors))
+    print(
+        f"Checked {len(pages)} pages, {len(index)} search entries and {sum(len(p.links) for p in pages.values())} references"
+    )
+
+
+def stale():
+    current = stamp()
+    for name in SCENES:
+        try:
+            manifest = json.loads((CACHE / f"{name}.json").read_text())
+            if manifest["source"] == current and all(
+                hashlib.sha256((CACHE / f"{name}-{s}.png").read_bytes()).hexdigest()
+                == manifest["images"][s]
+                for s in SIZES
+            ):
+                continue
+        except (OSError, KeyError, ValueError):
+            pass
+        yield name
+
+
+def generate(folder):
+    assets = folder / "assets"
+    assets.mkdir()
+    for file in ("style.css", "site.js", "helix.js"):
+        shutil.copyfile(HERE / file, assets / file)
+    shutil.copyfile(ROOT / "frontend/src/mark.svg", assets / "mark.svg")
+    for font in ("dm-sans", "source-serif-4"):
+        module = ROOT / f"frontend/node_modules/@fontsource-variable/{font}"
+        shutil.copyfile(module / f"files/{font}-latin-wght-normal.woff2", assets / f"{font}.woff2")
+        shutil.copyfile(module / "LICENSE", assets / f"{font}-LICENSE.txt")
+    for name in SCENES:
+        for size in SIZES:
+            file = f"{name}-{size}.png"
+            shutil.copyfile(CACHE / file, assets / file)
+    (folder / ".nojekyll").touch()
+    sample = re.search(
+        r"export const sampleTable = `([^`]+)`",
+        (ROOT / "frontend/src/dataset.ts").read_text(),
+    )
+    if not sample:
+        raise ValueError("Could not find the built-in survey example")
+    (assets / "synthetic-visits.csv").write_text(sample[1])
+    search = []
+    if FEATURES.keys() != SCENES.keys():
+        raise ValueError(f"Gallery and captures disagree on {FEATURES.keys() ^ SCENES.keys()}")
+    pages = {"index": "Biomedical research workspace", "gallery": "Screenshot gallery", **PAGES}
+    for page, title in pages.items():
+        body, toc = article(page, search) if page in PAGES else ("", [])
+        group = next((g for g, items in GROUPS.items() if page in items), None)
+        result = ENV.get_template("layout.html").render(
+            repo=REPO,
+            page=page,
+            title=title,
+            features=FEATURES,
+            toc=toc,
+            article=body,
+            scenes=SCENES,
+            groups=GROUPS,
+            group=group,
+        )
+        (folder / f"{page}.html").write_text(result)
+    for name, feature in FEATURES.items():
+        search.append(
+            {
+                "title": feature.title,
+                "page": "Gallery",
+                "href": f"gallery.html#shot-{name}",
+                "text": " ".join(SCENES[name][1:]),
+            }
+        )
+    (assets / "search.json").write_text(json.dumps(search, ensure_ascii=False))
+    check(folder)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Fail on missing or stale captures and check the generated preview",
+    )
+    parser.add_argument(
+        "--publish",
+        type=Path,
+        metavar="GH_PAGES",
+        help="Review and publish from a separate gh-pages checkout",
+    )
+    args = parser.parse_args()
+    if args.publish and args.check:
+        parser.error("--check cannot publish")
+    missing = list(stale())
+    if missing:
+        print("Missing or stale captures:", ", ".join(missing))
+        if args.check:
+            raise SystemExit(1)
+        capture(missing)
+    if args.check:
+        from verify import verify
+
+        check(OUT)
+        with tempfile.TemporaryDirectory() as tmp:
+            expected = Path(tmp)
+            generate(expected)
+            for path in expected.rglob("*"):
+                if (
+                    path.is_file()
+                    and (OUT / path.relative_to(expected)).read_bytes() != path.read_bytes()
+                ):
+                    raise ValueError(f"Stale preview file {path.name}. Rebuild the website.")
+        verify(OUT)
+        return
+    OUT.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(dir=OUT.parent) as tmp:
+        stage = Path(tmp) / "build"
+        stage.mkdir()
+        generate(stage)
+        if OUT.exists():
+            shutil.rmtree(OUT)
+        stage.rename(OUT)
+    print("Preview", OUT / "index.html")
+    if args.publish:
+        from publish import publish
+        from verify import verify
+
+        verify(OUT)
+        publish(OUT, args.publish.resolve())
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,341 @@
+"""Named scenes for documentation. Never accept a server URL or existing browser profile."""
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+CACHE = ROOT / "output/website-captures"
+SIZES = {"desktop": (1340, 990)}
+SCENES = {
+    "evidence": (
+        "research",
+        "The Sources panel displays the synthetic study protocol for citation one.",
+        "Select a reference to read its source. The two teaching records in this example are fictional.",
+    ),
+    "review": (
+        "research",
+        "Review of the survey score and follow-up columns before calculating correlation.",
+        "Check the axes and the rule for missing values before choosing Run analysis.",
+    ),
+    "figure": (
+        "research",
+        "Survey score plotted against months of follow-up for 13 complete visits.",
+        "Thirteen of the 16 visits have both measurements. Select a dot to find its source row.",
+    ),
+    "xyz": (
+        "scatter-pilot",
+        "A 3D cloud of 1,000 simulated points, colored by Z.",
+        "Rotate a synthetic point cloud and inspect the axes. This read-only example uses seeded NumPy values to show the optional 3D pilot.",
+    ),
+    "groups": (
+        "analysis",
+        "Two box plots show the distributions of survey scores in groups A and B.",
+        "The boxes cover the middle half of each group. The lines inside them mark the medians. Check the number of observed scores before comparing groups.",
+    ),
+    "bootstrap": (
+        "chat-analysis",
+        "A dot plot shows 14 observations, the sample mean and a 95% bootstrap interval.",
+        "The browser resamples 14 complete survey scores 2,000 times. Download the notebook and numeric input separately to reproduce the result.",
+    ),
+    "timeline": (
+        "search",
+        "Horizontal bars show the number of records by publication year from 2019 through 2024.",
+        "Choose a year to filter the retrieved records. This fictional collection shows the years represented in one search result.",
+    ),
+    "papers": (
+        "search",
+        "Two teaching records appear side by side with publication details and excerpts.",
+        "Compare study methods and denominators while keeping citation numbers visible. Both records are fictional.",
+    ),
+    "proof": (
+        "search",
+        "A printable chart summarizes the distribution of publication years.",
+        "Review the print width and labels before exporting the figure as SVG. Counts come from fictional records.",
+    ),
+    "library": (
+        "research",
+        "A project library with two teaching records selected for a question.",
+        "Choose which excerpts to share with the model. The rest of the project library stays out of the question.",
+    ),
+    "models": (
+        "models",
+        "The model selector lists four providers and shows answer reasoning options.",
+        "An example configuration offers several model routes. The selected route determines which reasoning levels are available.",
+    ),
+    "sample": (
+        "chat-analysis",
+        "Data Chat shows the synthetic table’s four columns and suggested questions.",
+        "Start with a suggested question or write your own. Solvio asks you to check its interpretation before calculating.",
+    ),
+    "table": (
+        "analysis",
+        "An on-screen preview of visit numbers, follow-up times, survey scores and groups.",
+        "Inspect the input before choosing columns. A blank cell and the text NA can represent the same missing value.",
+    ),
+    "distribution": (
+        "analysis",
+        "A histogram and summary statistics show the spread of survey scores.",
+        "Inspect a bar to trace the count to individual rows. Two visits lack a survey score.",
+    ),
+    "python": (
+        "chat-analysis",
+        "The bootstrap review displays editable Python source and the proposed browser execution.",
+        "Check the script, measurement and random seed. Reviewing the code does not start a calculation.",
+    ),
+    "history": (
+        "analysis",
+        "The Artifacts panel lists the first scatter plot and a follow-up group comparison.",
+        "Switch between analyses of the same table. Download any versions you want to keep before leaving Data Chat.",
+    ),
+    "sources": (
+        "search",
+        "The source picker lists available research databases and their search settings.",
+        "Choose the databases that receive search terms. Your administrator controls which services appear.",
+    ),
+}
+
+
+def sources():
+    files = (
+        subprocess.check_output(
+            [
+                "git",
+                "ls-files",
+                "-z",
+                "--",
+                "solvio",
+                "deploy/analysis",
+                "manage.py",
+                "frontend/src",
+                "frontend/public",
+                "frontend/browser-python",
+                "frontend/index.html",
+                "frontend/vite.config.ts",
+                "frontend/package*.json",
+                "frontend/tsconfig.json",
+            ],
+            cwd=ROOT,
+        )
+        .decode()
+        .split("\0")
+    )
+    return [
+        name for name in files if name and (name.startswith("frontend/") or name.endswith(".py"))
+    ]
+
+
+def stamp():
+    digest = hashlib.sha256()
+    for name in [*sources(), "website/demo.py", "website/capture.py", "uv.lock"]:
+        digest.update(name.encode())
+        digest.update((ROOT / name).read_bytes())
+    return digest.hexdigest()
+
+
+def scene(page, name):
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True)
+
+    def start(selector):
+        page.locator(selector).first.evaluate("el=>el.scrollIntoView({block:'start'})")
+
+    page.locator("button.cite").first.wait_for()
+    if name == "evidence":
+        page.locator("button.cite").first.click()
+        page.locator(".record.selected .excerpt").wait_for()
+    elif name == "xyz":
+        button("Simulate a 3D point cloud").click()
+        page.locator(".xyz-chart svg").first.wait_for()
+        page.get_by_role("img", name="3D scatter of 1000").wait_for()
+        start('[aria-label="Synthetic 3D plot"]')
+    elif name in {"timeline", "papers", "proof"}:
+        button("Survey design over time").click()
+        page.get_by_text("Publication timeline", exact=True).click()
+        page.locator(".timeline-body").wait_for()
+        if name == "papers":
+            button("Compare papers").click()
+            page.get_by_role("table", name="Publication comparison").wait_for()
+        elif name == "proof":
+            button("Figure").click()
+            page.get_by_label("Figure preview").wait_for()
+        else:
+            start(".timeline")
+    elif name == "library":
+        button("Survey methods").click()
+        page.locator(".project-tabs button").filter(has_text="Library").click()
+        choices = page.get_by_role("checkbox", name="Select")
+        choices.nth(0).check()
+        choices.nth(1).check()
+    elif name == "models":
+        page.get_by_title("Model and reasoning").click()
+        page.get_by_role("button", name="gpt-5.4").click()
+        button("Medium").click()
+    elif name == "sources":
+        button("Sources").click()
+        page.get_by_text("Searches send generated", exact=False).wait_for()
+    else:
+        page.get_by_title("Analyze a table in chat").click()
+        page.get_by_role("button", name="Try sample data").click()
+        field = page.get_by_role("textbox", name="Ask about this table")
+        field.wait_for()
+        if name == "sample":
+            page.get_by_text("What would you like to explore?").wait_for()
+        elif name == "table":
+            button("View data").click()
+            page.get_by_role("table", name="Dataset preview").wait_for()
+        elif name in {"bootstrap", "python"}:
+            button("Bootstrap").click()
+            page.get_by_role("combobox", name="Measurement").select_option("c3")
+            page.get_by_role("combobox", name="Missing values").select_option("common")
+            page.get_by_role("textbox", name="Unit", exact=True).fill("points")
+            button("Review browser run").click()
+            approve = button("Approve & run in browser")
+            approve.wait_for()
+            if name == "bootstrap":
+                approve.click()
+                button("Notebook ZIP").wait_for(timeout=30000)
+                start(".boot-result")
+            else:
+                start(".python-draft textarea")
+        else:
+            if name == "distribution":
+                field.fill("Summarize Survey score. Treat NA as missing.")
+            else:
+                prefix = (
+                    "Compare Survey score by" if name == "groups" else "Plot Survey score versus"
+                )
+                page.get_by_role("button", name=prefix).click()
+            field.press("Enter")
+            run = button("Run analysis")
+            run.wait_for()
+            if name == "review":
+                run.scroll_into_view_if_needed()
+            else:
+                run.click()
+                page.locator(
+                    {"groups": ".comparison-table", "distribution": ".analysis-chart"}.get(
+                        name, ".scatter-surface"
+                    )
+                ).wait_for()
+                start(".inline-analysis h3")
+                if name == "history":
+                    field.fill("Compare by Group")
+                    field.press("Enter")
+                    run.click()
+                    page.locator(".comparison-table").wait_for()
+                    page.get_by_role("button", name="Artifacts").click()
+                    button("History").click()
+    page.mouse.move(1, 1)
+    page.evaluate(
+        "async()=>{await document.fonts.ready; await Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))) }"
+    )
+
+
+def capture(names):
+    CACHE.mkdir(parents=True, exist_ok=True)
+    fingerprint = stamp()
+    with tempfile.TemporaryDirectory(prefix="solvio-demo-") as tmp:
+        root = Path(tmp)
+        for name in sources():
+            dest = root / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, dest)
+        (root / ".demo-root").touch()
+        shutil.copyfile(HERE / "demo.py", root / "demo.py")
+        (root / "frontend/node_modules").symlink_to(
+            ROOT / "frontend/node_modules", target_is_directory=True
+        )
+        env = {
+            "PATH": os.environ["PATH"],
+            "HOME": tmp,
+            "SOLVIO_CLOUD_ONLY": "1",
+            "SOLVIO_INLINE_WORKER": "0",
+            "SOLVIO_BASE_URL": "http://127.0.0.1:1",
+            "PYTHON_DOTENV_DISABLED": "1",
+            "npm_config_update_notifier": "false",
+            "UV_CACHE_DIR": str(root / "uv-cache"),
+        }
+        subprocess.run(
+            ["npm", "run", "build", "--prefix", "frontend"],
+            cwd=root,
+            env=env,
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        process = subprocess.Popen(
+            ["uv", "run", "--offline", "--no-project", "--python", sys.executable, "demo.py"],
+            cwd=root,
+            env=env,
+            text=True,
+            stdout=subprocess.PIPE,
+        )
+        try:
+            first = process.stdout.readline()
+            if not first:
+                raise RuntimeError("Demo application failed to start")
+            port, thread, session = json.loads(first)
+            origin = f"http://127.0.0.1:{port}"
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                for name in names:
+                    images = {}
+                    for size, (w, h) in SIZES.items():
+                        context = browser.new_context(
+                            viewport={"width": w, "height": h},
+                            locale="en-US",
+                            timezone_id="UTC",
+                            reduced_motion="reduce",
+                            service_workers="block",
+                        )
+                        context.route(
+                            "**/*",
+                            lambda route: (
+                                route.continue_()
+                                if route.request.url.startswith(origin + "/")
+                                else route.abort()
+                            ),
+                        )
+                        context.add_cookies(
+                            [{"url": origin, "name": "solvio_session", "value": session}]
+                        )
+                        page = context.new_page()
+                        page.set_default_timeout(10000)
+                        page.on("pageerror", lambda err: print(err, file=sys.stderr))
+                        page.goto(origin + "/#" + thread)
+                        try:
+                            scene(page, name)
+                        except Exception:
+                            print(page.locator("body").inner_text()[-900:], file=sys.stderr)
+                            raise
+                        path = CACHE / f"{name}-{size}.png"
+                        data = page.screenshot(path=path, animations="disabled", caret="hide")
+                        images[size] = hashlib.sha256(data).hexdigest()
+                        print("Captured", path.name, flush=True)
+                        context.close()
+                    (CACHE / f"{name}.json").write_text(
+                        json.dumps(dict(source=fingerprint, images=images, page=SCENES[name][0]))
+                    )
+                browser.close()
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("scenes", nargs="*")
+    args = parser.parse_args()
+    if set(args.scenes) - SCENES.keys():
+        parser.error("Choose from " + ", ".join(SCENES))
+    capture(args.scenes or SCENES)

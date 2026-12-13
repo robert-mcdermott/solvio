@@ -1,0 +1,5 @@
+<div class="tiles">
+{% for name in names %}
+{% with feature=features[name] %}{% include "figure.html" %}{% endwith %}
+{% endfor %}
+</div>
