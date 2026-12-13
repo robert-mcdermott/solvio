@@ -52,7 +52,7 @@ Choose **Bootstrap** in a data chat to select a template without a model or cont
 2. Select **Mean**, **Survey score** and **Blanks, NA, N/A, NULL**. Enter `points` and keep seed 42. Check that 14 rows are complete and two excluded.
 3. Inspect the generated script. Select **Review browser run**, check the settings and fingerprints, then **Approve & run in browser**. The first run loads about 13 MiB of runtime files. Use **Cancel run** to stop the worker. A changed setting, script or destination requires another review.
 4. The synthetic mean is **79.571 points** with a 95% percentile interval of **75.286 to 83.573**. Hover over a dot for the original row number and value. Choose **Revise analysis** and try **Median** to get 80.5 points with an interval of 75 to 86.
-5. Use **Artifacts → Python runs** to reopen the last ten browser results in this data chat. Leaving or reloading clears them. Download **SVG**, **Python**, **Run JSON** or **Numeric input** to keep your work. The SVG includes observations. Numeric input preserves row order and masks both cells of an incomplete pair. Run JSON includes the settings, hashes, script, runtime identity and summary statistics.
+5. Use **Artifacts → Python runs** to reopen the last ten browser results in this data chat. Leaving or reloading clears them. Download **SVG**, **Python**, **Run JSON**, **Numeric input** or [**Notebook ZIP**](#reproduce-in-jupyter) to keep your work. The SVG includes observations. Numeric input preserves row order and masks both cells of an incomplete pair. Run JSON includes the settings, hashes, script, runtime identity and summary statistics.
 
 The [browser worker](execution-portability.md#browser-execution) takes a fixed method, seed and projected numeric rows. It accepts no free-form Python. A failure stops the run. Solvio never resubmits to a server on your behalf. For a background job or an optional Seaborn histogram, choose [Server container](bootstrap-pilot.md) where available and review its separate data transfer.
 
@@ -67,6 +67,18 @@ Keep the original CSV or TSV and the **Run JSON** download from a completed boot
 5. Open **Compare unrounded values** to see both estimates and 95% intervals. The comparison uses exact numeric equality, including whether each interval collapsed. Differences open the comparison automatically. The chart always displays the new calculation. Check the source of the saved file and the environment before relying on a difference.
 
 The replay gets its own entry in **Artifacts → Python runs**. Its **Run JSON** includes the new result, the prior run ID, the imported file’s SHA-256, the saved environment and numbers, and comparison flags. Reopening that export uses the latest run as the baseline. Keep the earlier file separately for its full history. Older bootstrap exports without a format tag remain supported when the script matches.
+
+### Reproduce in Jupyter
+
+A collaborator with permission to use the measurements can reproduce a reviewed mean, median or mean paired change without a Solvio account. The same export works for completed browser runs, container runs and replays.
+
+1. On the result, choose **Notebook ZIP**. Solvio creates the archive in your browser. It contains an unexecuted `analysis.ipynb`, the approved `bootstrap.py`, a `pyproject.toml` pinning Python, JupyterLab and the kernel, and a short README. Downloading or opening it starts no analysis.
+2. Choose **Numeric input** on the same result. This file contains measurements. Transfer it separately through an approved channel. Confirm the measurement units with your collaborator. The ZIP omits the data, saved results, filenames from the original table, column labels and free-text units. It retains run identifiers, column positions, settings and fingerprints.
+3. Extract the ZIP into its own directory. Place the matching `bootstrap-<run prefix>-input.json` there, using the exact filename in the README. Keep the bytes unchanged. Run `uv run jupyter lab analysis.ipynb` in that directory. Initial setup may download Python and packages.
+4. Review the code and choose **Restart Kernel and Run All Cells**. The calculation runs offline using the recorded Python version. It checks the numeric file’s SHA-256 before parsing it, runs 2,000 resamples and checks the counts, estimate and both endpoints at full precision. A collapsed interval must also match. On success, inspect the table and observation plot. Keep any container histogram separately.
+5. If a check fails, verify the file, interpreter and code against the original run. Even an added newline changes the file fingerprint. The **Origin** section identifies the exact **Run JSON** by SHA-256. For a replay, the notebook checks the new calculation. A checksum alone cannot establish who created the archive.
+
+For the sample mean above, expect 14 complete rows, two excluded rows and an estimate of 79.571 points after rounding. **Saving the executed notebook can retain observed values in the figure.** Treat it like the numeric input.
 
 ### Container execution
 
@@ -114,7 +126,7 @@ Use immutable dataset versions, analysis revisions and artifacts. Each revision 
 
 For explicit project saves, store metadata and grants in SQLite or PostgreSQL and bytes in a private object store with opaque keys. Scope each read and write to user, project and lab. Recheck all input permissions before preview, download or sharing. Define revocation, expiry, deletion and backup rules for derived results as well as raw data. Record audit events without logging cells. Leave guest results transient by default.
 
-**Portable notebook export.** For reviewed Python runs, offer a Jupyter notebook and a pinned environment file. Include the approved code, input checksum, seed, methods, output checks and a link to the originating revision. Omit raw data, stored outputs, credentials and private paths by default. Let a collaborator supply an authorized copy of the data, verify its checksum and regenerate the table and figure in a clean environment without a Solvio account or model call. Fail clearly on changed inputs. Exporting or opening a notebook must never start a job.
+[Portable notebook export](#reproduce-in-jupyter) covers reviewed bootstrap runs. Extend it to additional methods as they gain independent numerical checks. Include stable links to saved project revisions once those are available.
 
 Prioritize linked multi-panel cohort plots, forest plots with declared intervals, and reviewed time-to-event views with censoring and at-risk tables. Require independent fixtures and biostatistical review for each new method. Offer editable captions, accessible data tables, publication exports, a methods section and a reproducibility bundle. Require explicit inclusion of source data. Label unavailable inputs and avoid promising exact numerical identity across different environments.
 

@@ -266,3 +266,78 @@ def test_chat_draft_owned_review_and_expiry(monkeypatch, settings):
     settings.SCATTER_PILOT = True
     settings.PRODUCTION = True
     assert client.get(path).status_code == 404
+
+
+@pytest.mark.django_db(transaction=True)
+def test_chat_revision_uses_selected_program_and_never_replays_answer_text(monkeypatch, settings):
+    settings.SCATTER_PILOT = True
+    monkeypatch.setattr(scatter_pilot, "SCATTER_SOCKET", SimpleNamespace(is_socket=lambda: True))
+    client = Client(HTTP_HOST="localhost")
+    initial = {"mode": "chat", "scatter": True, "question": "Plot 500 random XYZ points"}
+    selected = PROGRAM.replace("500", "2000").replace("42", "73")
+    changed = selected.replace("rng.uniform(0, 1, n)", "rng.normal(0, 1, n)")
+    calls = []
+
+    async def generate(system, messages, **kwargs):
+        calls.append((system, messages))
+        yield changed if selected in system else PROGRAM
+
+    monkeypatch.setattr(agent, "generate", generate)
+
+    def post(data):
+        return client.post("/api/chat", data, content_type="application/json")
+
+    def complete(data):
+        response = post(data)
+        assert response.status_code < 300, response.content
+        async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+        turn = Turn.objects.get(pk=response.json()["id"])
+        assert turn.status == "complete"
+        return turn
+
+    parent = complete(initial)
+    other = complete(initial)
+    edit = "make the data points Guassian distributed rather than purely random."
+    revision = {"turn": str(parent.pk), "action": "edit", "code": selected}
+    request = initial | {
+        "thread": str(parent.thread_id),
+        "question": edit,
+        "scatterRevision": revision,
+    }
+    for patch in [
+        {"scatter": False},
+        {"thread": None},
+        {"thread": str(other.thread_id)},
+        {"scatterRevision": revision | {"code": selected + "\nprint(1)"}},
+        {"scatterRevision": revision | {"change": str(other.pk)}},
+        {"scatterRevision": revision | {"instruction": "arbitrary text"}},
+    ]:
+        assert post(request | patch).status_code in {400, 409}
+    revised = complete(request)
+    assert revised.plan["scatterCode"] == changed
+    assert calls[-1][1] == [{"role": "user", "content": edit}]
+    assert selected in calls[-1][0] and PROGRAM not in calls[-1][0]
+    assert len(calls) == 3
+    rerun = complete(
+        request
+        | {
+            "question": "run it",
+            "scatterRevision": {"turn": str(revised.pk), "action": "rerun", "code": changed},
+        }
+    )
+    assert rerun.plan["scatterCode"] == changed and len(calls) == 3
+    missed = complete(
+        initial | {"thread": str(parent.thread_id), "scatter": False, "question": edit}
+    )
+    missed.answer = "NEVER SEND THIS RESPONSE"
+    missed.save(update_fields=["answer"])
+    recovered = complete(
+        request
+        | {
+            "question": "run the code so I can see the plot",
+            "scatterRevision": revision | {"change": str(missed.pk)},
+        }
+    )
+    assert recovered.plan["scatterCode"] == changed
+    assert calls[-1][1] == [{"role": "user", "content": edit}]
+    assert "NEVER SEND" not in str(calls[-1])

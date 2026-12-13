@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isScatterPrompt, normalize, camera, validRun } from '../src/xyz.ts'
+import { plotFollowup, isScatterPrompt, normalize, camera, validRun } from '../src/xyz.ts'
 
 test('Recognize no-file synthetic 3D prompts and preserve ordinary chat', () => {
   for (const prompt of [
@@ -57,4 +57,80 @@ test('Only matching bounded finite XYZ results are displayed', () => {
     ['3', 0, 0],
   ])
     assert.ok(!validRun({ ...run, output: { ...run.output, points: [bad, bad] } }, 'abc'))
+})
+
+const plot = {
+  id: 'plot',
+  route: 'default',
+  status: 'complete',
+  mode: 'chat',
+  question: 'Plot 500 random XYZ points',
+  plan: { scatter: true, scatterCode: 'initial draft' },
+}
+const request = 'make the data points Guassian distributed rather than purely random.'
+const missed = {
+  ...plot,
+  id: 'change',
+  question: request,
+  plan: {},
+  answer: 'untrusted prose and code',
+}
+const retry = { ...missed, id: 'retry', question: 'run the code so I can see the plot' }
+const follow = (text, turns = [plot]) => plotFollowup(text, turns, 'default')
+
+test('Follow-ups anchor edits and short reruns to the most recent plot in the same chat', () => {
+  for (const text of [
+    request,
+    'Use Gaussian instead',
+    'Use a normal distribution',
+    'set the seed to 71',
+    'Make it 2,000 points',
+    'change only the x axis to uniform',
+  ]) {
+    assert.deepEqual(follow(text), { turn: plot.id, action: 'edit', change: undefined })
+  }
+  for (const text of [
+    retry.question,
+    'run it',
+    'please render the new plot',
+    'Can you execute the code?',
+    'show me the plot again',
+  ]) {
+    assert.equal(follow(text).action, 'rerun')
+  }
+  assert.deepEqual(follow('run it', [plot, missed, retry]), {
+    turn: plot.id,
+    action: 'edit',
+    change: missed,
+  })
+  const latest = { ...plot, id: 'latest' }
+  assert.deepEqual(follow('run it', [plot, missed, retry, latest]), {
+    turn: 'latest',
+    action: 'rerun',
+    change: undefined,
+  })
+})
+test('Keep new plots and unrelated questions separate, without crossing context boundaries', () => {
+  for (const text of [
+    'Explain a Gaussian distribution',
+    'Use normal saline',
+    'How do I change the seed?',
+    'Run the uploaded file',
+    'generate a new 3D scatter plot with 200 points',
+    plot.question,
+    'run my analysis',
+    'run the code in my file',
+  ])
+    assert.equal(follow(text), undefined)
+  for (const patch of [
+    { route: 'other' },
+    { status: 'failed' },
+    { mode: 'research' },
+    { attachment: {} },
+    { question: 'What is the time?' },
+    { plan: { policy: 'x' } },
+  ]) {
+    assert.equal(follow('run it', [plot, { ...missed, ...patch }]), undefined)
+  }
+  assert.equal(follow('run it', []), undefined)
 })

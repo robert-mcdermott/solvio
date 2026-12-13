@@ -340,11 +340,28 @@ Return UNSUPPORTED for incompatible data, sizes or analyses. Never invent measur
 
 
 async def draft_scatter(turn, route):
+    revision = turn.plan.get("scatterRevision")
+    prompt = SCATTER_PROMPT
+    question = turn.question
+    if revision:
+        base = revision["code"]
+        count, seed = validate_scatter(base)
+        if revision["action"] == "rerun":
+            turn.plan["scatterCode"] = base
+            turn.answer = f"Reusing the selected program for **{count:,} synthetic points** with seed **{seed}**. Review before running."
+            return
+        prompt += f"""
+This is an edit to the selected program. Preserve its {count} points and seed {seed}
+unless explicitly changed. Preserve unaffected axes and dependencies. Gaussian (also
+Guassian) means rng.normal(0, 1, n) unless the user specifies parameters.
+Return the entire revised seven-line program. The selected program is:
+{base}"""
+        question = revision.get("instruction", question)
     raw = ""
     async with aclosing(
         generate(
-            SCATTER_PROMPT,
-            [{"role": "user", "content": turn.question}],
+            prompt,
+            [{"role": "user", "content": question}],
             route=route,
             effort=turn.reasoning,
         )
@@ -373,7 +390,11 @@ async def draft_scatter(turn, route):
 
 async def synthesize(turn, history, route):
     if turn.mode == "chat" and turn.plan.get("scatter"):
-        turn.stage = "Drafting a synthetic 3D plot"
+        turn.stage = (
+            "Revising a 3D plot"
+            if turn.plan.get("scatterRevision")
+            else "Drafting a synthetic 3D plot"
+        )
         yield turn
         await draft_scatter(turn, route)
         return

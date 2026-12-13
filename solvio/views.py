@@ -244,6 +244,14 @@ def bookmark(request):
     return JsonResponse({"ok": True})
 
 
+class ScatterRevision(BaseModel):
+    model_config = {"extra": "forbid"}
+    turn: uuid.UUID
+    code: str = Field(min_length=1, max_length=1000)
+    action: Literal["edit", "rerun"]
+    change: uuid.UUID | None = None
+
+
 class Question(BaseModel):
     model_config = {"extra": "forbid"}
     question: str = Field(min_length=1, max_length=6000)
@@ -251,6 +259,7 @@ class Question(BaseModel):
     reasoning: str = "default"
     adaptive: bool = Field(default=False, strict=True)
     scatter: bool = Field(default=False, strict=True)
+    scatter_revision: ScatterRevision | None = Field(default=None, alias="scatterRevision")
     trace_trial: bool = Field(default=False, alias="traceTrial", strict=True)
     review_search: bool = Field(default=False, alias="reviewSearch", strict=True)
     search_policy: str | None = Field(default=None, alias="searchPolicy", max_length=64)
@@ -288,6 +297,9 @@ def chat(request):
     if not permitted_search(data.mode, data.tools):
         return error("Search unavailable. Choose enabled sources or switch to Fast chat.")
     search = data.mode not in ("chat", "collection")
+    revision = data.scatter_revision
+    if revision and (not data.scatter or not data.thread):
+        return error("Revise a 3D plot in its original chat.")
     if data.scatter and (
         data.mode != "chat"
         or data.project
@@ -360,6 +372,29 @@ def chat(request):
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
                     )
+            if revision:
+                # A revision is a new draft. It conveys no authority to run the program.
+                previous = thread.turns.filter(
+                    mode="chat",
+                    status="complete",
+                    attachment__isnull=True,
+                    route=data.route,
+                    route_fingerprint=target.fingerprint,
+                    project_origin__isnull=True,
+                )
+                parent = previous.filter(pk=revision.turn, plan__scatter=True).first()
+                if not parent or not parent.plan.get("scatterCode"):
+                    return error("Reopen the original 3D plot in this chat.", 409)
+                try:
+                    scatter_pilot.validate(revision.code)
+                except ValueError as exc:
+                    return error(str(exc))
+                if revision.change:
+                    change = previous.filter(
+                        pk=revision.change, created__gt=parent.created, plan={}
+                    ).first()
+                    if not change or revision.action != "edit":
+                        return error("Restate the plot change in this chat.", 409)
             if failure := reserve_request(lab, target):
                 return failure
             if data.thread:
@@ -375,6 +410,10 @@ def chat(request):
             plan = {"policy": signature(lab)} if search else {}
             if data.scatter:
                 plan["scatter"] = True
+                if revision:
+                    plan["scatterRevision"] = revision.model_dump(mode="json", exclude_none=True)
+                    if revision.change:
+                        plan["scatterRevision"]["instruction"] = change.question
             if data.adaptive:
                 plan["adaptive"] = True
             if data.trace_trial:

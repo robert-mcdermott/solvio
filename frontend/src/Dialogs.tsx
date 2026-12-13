@@ -385,7 +385,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         {ws.bootstrapPilot &&
           'For Server container, review sends settings and fingerprints to Solvio. Approval sends selected numeric values to the offline runner. Container results remain available for 24 hours. '}
         {ws.scatterPilot &&
-          'The 3D pilot sends just the current question to the model. Approved code runs locally. '}
+          'The 3D pilot sends the plot request to the model. Revisions also share the selected program and store it in chat. Check any earlier request quoted in the composer. Coordinates stay local. '}
         {ws.visitPilot &&
           'The repeated visits runner saves numbered pairs locally until the job ends. Run settings and results are available for 24 hours under Data → Recent runs.'}
       </p>

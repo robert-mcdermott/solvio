@@ -5,13 +5,21 @@ This v0.6 development pilot lets the model write a small NumPy program. You can 
 ## Try it
 
 1. In a personal workspace, open a new **Fast chat** and ask “Generate 500 random XYZ coordinates and plot them in a 3D scatter plot.” Alternatively, choose **Data → Try a 3D scatter plot** in an empty composer. No file is needed.
-2. Look for **3D Python pilot** before sending. **Skip pilot** keeps the ordinary conversation mode. Solvio also recognizes these requests in default Research mode without explicit sources or plan review. The pilot sends the current question to the selected model, with no chat history, project context, files or public searches.
+2. Look for **3D Python pilot** before sending. **Skip pilot** keeps the ordinary conversation mode. Solvio also recognizes these requests in default Research mode without explicit sources or plan review. For a new plot, the pilot sends the current question to the selected model without chat history, project context, files or public searches.
 3. Check the proposed count, seed and distributions. Choose **Review code** to validate the exact program and see the execution environment. This step does not start a container job. Choose **Approve & run** to submit it. Editing the program clears the review. A review expires after ten minutes.
 4. Drag the plot or use the arrow keys to rotate. Hover over a point to read its row and coordinates. Change **Color by** or reset the view without recomputing. Each axis spans its own observed range, so apparent distances do not preserve the original units.
 5. Save the current projection as **SVG**, coordinates as **CSV**, or the executed **Python**. **Run JSON** includes the code, seed, points, code digest, timestamps and runner profile. The Python program produces the coordinates. Solvio draws the figure separately.
 6. Choose **Edit & rerun** and replace the Y line with `y = 0.5 * x + rng.normal(0, 0.1, n)`. Check the change and approve again. Switch between completed runs in the same chat. The original draft remains in the transcript and its Markdown export.
 
 The [program format](../deploy/analysis/scatter.py) accepts seven statements with an integer point count from 2 to 2,000, an unsigned 32-bit seed, a uniform or normal draw for each axis, and a final column stack. A draw can include a numeric multiple of one earlier axis. Keep the displayed variable names and use plain decimal literals. Other imports, arbitrary expressions, file access, custom plotting code and package installs are outside this pilot. Check that a valid draft represents what you asked for.
+
+## Revise a plot in chat
+
+In the same chat, try “Make the points Gaussian distributed” or “Change the seed to 71.” Check the **3D Python pilot** hint before sending. Solvio uses the selected run in **Plot history** on the latest plot card, including any changes made before running it. If there are no runs, it uses the original draft. Finish or discard unsaved edits first.
+
+Revisions send the selected NumPy program and the requested change to the same model. The program becomes part of the new chat turn. Generated coordinates stay out of the model request. Check the new draft, especially the point count, distributions and seed, then choose **Review code → Approve & run**. The new card keeps its own history.
+
+“Run it again” reuses the displayed program without another model call. If an earlier plot edit received an ordinary text answer, the composer can show that recent change for inclusion with the selected program. Check the quoted request before sending. Solvio ignores scripts in ordinary answers. **Skip pilot** sends an ordinary chat message instead. After an unrelated question, start a new plot request or use **Edit & rerun** on the original card.
 
 ## Review a suggested edit
 

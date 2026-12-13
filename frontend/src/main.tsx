@@ -1,6 +1,6 @@
 import { PublicTables } from './DatasetImport'
 import { datasetIntent, type PublicSession } from './publicTables'
-import { isScatterPrompt } from './xyz'
+import { isScatterPrompt, plotFollowup, type PlotSource } from './xyz'
 import type { ReviewChoice } from './followup'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -175,14 +175,18 @@ function App() {
   const project = ws.projects.find((p) => p.id === (thread ? current?.project_id : projectHome))
   const selection = project && draft?.project === project.id ? draft : undefined
   const [skipScatter, setSkipScatter] = useState(false)
-  const scatter =
+  const [plotSource, setPlotSource] = useState<PlotSource>()
+  const pilot =
     !!ws.scatterPilot &&
     !ws.lab &&
     !project &&
     !file &&
     !skipScatter &&
-    (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length)) &&
-    isScatterPrompt(text)
+    (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length))
+  const followup = pilot ? plotFollowup(text, turns, route) : undefined
+  const scatter = pilot && (!!followup || isScatterPrompt(text))
+  const base = followup && plotSource?.turn === followup.turn ? plotSource : undefined
+  const latestPlot = [...turns].reverse().find((t) => t.plan.scatterCode)?.id
   const [skipDataset, setSkipDataset] = useState('')
   const intent =
     !file &&
@@ -645,6 +649,10 @@ function App() {
     if (!ws.name && !ws.guests) return show('account')
     const question = text.trim()
     if (!question || busy || pending) return
+    if (followup && !base)
+      return report(
+        'Wait for the previous 3D plot to load, or finish editing it before revising in chat.',
+      )
     const serial = ++generation.current
     const blank: Turn = {
       id: '',
@@ -684,6 +692,15 @@ function App() {
         tools,
         mode: requestMode,
         scatter,
+        scatterRevision:
+          followup && base
+            ? {
+                turn: base.turn,
+                code: base.code,
+                action: followup.action,
+                change: followup.change?.id,
+              }
+            : undefined,
         traceTrial: requestMode === 'investigation' && trials && investigation === 'trial',
         adaptive: requestMode === 'investigation' && investigation === 'adaptive',
         reviewSearch:
@@ -777,6 +794,17 @@ function App() {
       <Composer
         startData={startData}
         dismissDataset={intent ? () => setSkipDataset(text) : undefined}
+        plotHint={
+          followup
+            ? !base
+              ? 'Waiting for the selected plot or draft'
+              : (followup.action === 'rerun'
+                  ? 'Reuse the selected program'
+                  : 'Send the selected program for revision') +
+                (base.count ? ' · ' + base.count + ' points · Seed ' + base.seed : ' · Draft') +
+                (followup.change ? ' · Include “' + followup.change.question + '”' : '')
+            : undefined
+        }
         dismissScatter={scatter ? () => setSkipScatter(true) : undefined}
         privateMode={
           intent
@@ -1094,6 +1122,7 @@ function App() {
                     key={t.id}
                     turn={t}
                     scatterPilot={ws.scatterPilot}
+                    plotSource={t.id === latestPlot ? setPlotSource : undefined}
                     acknowledge={acknowledge}
                     visible={!panel && !mobile && !note && !reading}
                     saveNote={

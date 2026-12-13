@@ -1,15 +1,86 @@
+import type { Turn } from './api'
 import type { EngineProfile } from './runner'
+
+const excluded =
+  /\b(explain|literature|papers?|pubmed|studies|trials?|dataset|uploaded|file|csv|tsv|how (?:do|can) I|do not|don't|don’t)\b/i
+
 export function isScatterPrompt(text: string) {
   return (
     /\b(3[ -]?d|three[ -]dimensional|x[ ,]*y[ ,]*z)\b/i.test(text) &&
     /\b(plot(?:ting|s)?|scatter(?:plot)?|graph|visuali[sz]e)\b/i.test(text) &&
-    /\b(random(?:ly)?|synthetic|simulat(?:e|ed)|generate|draw|sample|uniform|normal)\b/i.test(
+    /\b(random(?:ly)?|synthetic|simulat(?:e|ed)|generate|draw|sample|uniform|normal|gaussian|guassian)\b/i.test(
       text,
     ) &&
-    !/\b(explain|literature|papers?|pubmed|studies|trials?|dataset|uploaded|how (?:do|can) I|do not|don't)\b/i.test(
-      text,
+    !excluded.test(text)
+  )
+}
+
+export type PlotSource = { turn: string; code: string; count?: number; seed?: number }
+type PlotTurn = Pick<Turn, 'id' | 'status' | 'question' | 'mode' | 'plan' | 'attachment' | 'route'>
+
+function revisionIntent(text: string) {
+  const request = text
+    .trim()
+    .replace(/[.!?]+$/, '')
+    .replace(/\s+/g, ' ')
+  if (
+    excluded.test(request) ||
+    /\b(2d|histogram|boxplot|a new plot|start over|what|why|how|describe|interpret|write a script)\b/i.test(
+      request,
     )
   )
+    return
+  const edit =
+    /\b(make|change|switch|set|use|update|replace|increase|decrease|adjust|add|try|give|draw|plot|redo|replot|rerun|generate|sample|instead|now|with)\b/i
+  const distribution =
+    /\b(gaussian|guassian|normal(?:ly)? distributed|normal distribution|uniform(?:ly)?|seed|standard deviation)\b/i
+  const geometry =
+    /\b([xyz] axis|[xyz] and [xyz]|correlated points|\d[\d,]* (?:data )?(?:points?|coordinates?))\b|\b[xyz]\s*=/i
+  if (edit.test(request) && (distribution.test(request) || geometry.test(request))) return 'edit'
+
+  // Limit short commands to plot references rather than arbitrary code requests.
+  const command = request
+    .replace(/^(?:(?:please|now|can you|could you|ok|and|then)[ ,]+)*/i, '')
+    .replace(
+      / (?:so (?:i|we) can see|and (?:show|render|plot|display)) (?:me )?(?:the )?(?:plot|chart|result|results|it)$/i,
+      '',
+    )
+    .replace(/ (?:again|now|please|here|in chat|for me)$/i, '')
+  if (
+    /^(?:re-?run|run|execute|render|show|display|replot|plot|redo|draw)(?: (?:me |the |that |this |my |your |updated |new |revised |changed |3d |scatter )*(?:it|that|this|code|script|program|plot|chart|graph|figure|points|them))?$/i.test(
+      command,
+    )
+  )
+    return 'rerun'
+}
+
+// Only continue an uninterrupted series of plot requests. Older conversations may
+// have ordinary chat answers between the plot and "run it". Never use their code.
+export function plotFollowup(text: string, turns: PlotTurn[], route: string) {
+  const action = revisionIntent(text)
+  if (
+    !action ||
+    (isScatterPrompt(text) &&
+      !/\b(?:same|again|instead|change|update|switch|previous|this|that)\b/i.test(text))
+  )
+    return
+  let change: PlotTurn | undefined
+  for (const turn of turns.slice(-6).reverse()) {
+    if (
+      turn.mode !== 'chat' ||
+      turn.attachment ||
+      turn.status !== 'complete' ||
+      turn.route !== route
+    )
+      return
+    if (turn.plan.scatter && turn.plan.scatterCode) {
+      return { turn: turn.id, action: change ? 'edit' : action, change }
+    }
+    if (Object.keys(turn.plan).length || turn.question.length > 300) return
+    const prior = revisionIntent(turn.question)
+    if (!prior) return
+    if (action === 'rerun' && prior === 'edit' && !change) change = turn
+  }
 }
 
 export type Repair = {

@@ -9,6 +9,7 @@ import {
   type Repair,
   validRun,
   type PlotProfile,
+  type PlotSource,
   type Summary,
   type Run,
 } from './xyz'
@@ -42,7 +43,9 @@ export default function ScatterLab({
   id,
   initial,
   suggestion,
+  onSource,
 }: {
+  onSource?: (source?: PlotSource) => void
   id: string
   initial: string
   suggestion?: Repair
@@ -133,6 +136,21 @@ export default function ScatterLab({
       window.clearTimeout(timer)
     }
   }, [path, request, initial, suggestion])
+
+  // Use only the currently displayed verified run or unchanged draft. Unsaved
+  // edits, pending jobs, failed checks and coordinates stay out of model context.
+  useEffect(() => {
+    if (!onSource || busy || error || editing || repair) return
+    if (result)
+      onSource({
+        turn: id,
+        code: result.selection.code,
+        count: result.pairs,
+        seed: result.selection.seed,
+      })
+    else if (!job && code === initial) onSource({ turn: id, code: initial })
+    return () => onSource()
+  }, [onSource, busy, error, editing, repair, result, id, job, code, initial])
 
   function edit(next: string) {
     setRepair(undefined)

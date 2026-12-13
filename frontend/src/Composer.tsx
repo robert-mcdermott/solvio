@@ -34,6 +34,7 @@ export function Composer({
   selectedSources,
   privateMode,
   dismissScatter,
+  plotHint,
   dismissDataset,
   chooseSources,
   investigation,
@@ -46,6 +47,7 @@ export function Composer({
   reviewSearch: boolean
   setReviewSearch: (value: boolean) => void
   privateMode?: string
+  plotHint?: string
   dismissScatter?: () => void
   dismissDataset?: () => void
   tools: Tool[]
@@ -151,7 +153,7 @@ export function Composer({
       )}
       {dismissScatter && (
         <div className="plot-hint">
-          Draft from this prompt only · Review before running{' '}
+          {plotHint ?? 'Draft from this prompt only'} · Review before running{' '}
           <button type="button" className="link" onClick={dismissScatter}>
             Skip pilot
           </button>

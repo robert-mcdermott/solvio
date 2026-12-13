@@ -193,6 +193,8 @@ export function BootstrapFigure({
   revise: (run: ReviewedRun) => void
 }) {
   const svg = useRef<SVGSVGElement>(null)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
   const { run, values, source } = verified
   const { selection: s, output: o } = run
   const label = s.y === null ? table.columns[s.x] : table.columns[s.y] + ' − ' + table.columns[s.x]
@@ -203,6 +205,22 @@ export function BootstrapFigure({
   const ticks = [0.25, 0.5, 0.75].filter((f) => format(lo + (hi - lo) * f).length <= 8)
   const x = (v: number) => (lo === hi ? 320 : 46 + 548 * ((v - lo) / (hi - lo)))
   const filename = 'bootstrap-' + run.key.slice(0, 8)
+  async function exportNotebook() {
+    setExporting(true)
+    setExportError('')
+    try {
+      const [{ notebookBundle }, { default: helpers }] = await Promise.all([
+        import('./bootstrapNotebook'),
+        import('./bootstrapNotebook.py?raw'),
+      ])
+      const bundle = await notebookBundle(verified, template, helpers, figureSource)
+      download(filename + '-notebook.zip', bundle)
+    } catch (e) {
+      setExportError((e as Error).message)
+    } finally {
+      setExporting(false)
+    }
+  }
   const caption = tools[s.operation] + ' · ' + label
   return (
     <section className="boot-result">
@@ -366,10 +384,16 @@ export function BootstrapFigure({
         >
           Numeric input
         </button>
+        <button className="subtle" onClick={exportNotebook} disabled={exporting}>
+          <Download size={14} />
+          {exporting ? 'Preparing notebook…' : 'Notebook ZIP'}
+        </button>
       </div>
+      {exportError && <p role="alert">{exportError}</p>}
       <small>
-        The SVG includes observed values. Numeric input includes complete measurements and nulls for
-        excluded rows.
+        To reproduce in Jupyter, download Notebook ZIP and Numeric input separately. The ZIP omits
+        data and results. The SVG includes observed values. Numeric input includes complete
+        measurements and nulls for excluded rows.
       </small>
     </section>
   )

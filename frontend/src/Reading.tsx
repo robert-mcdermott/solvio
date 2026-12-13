@@ -112,6 +112,7 @@ const ScatterLab = lazy(() => import('./ScatterLab'))
 
 export function Exchange({
   scatterPilot,
+  plotSource,
   turn,
   acknowledge,
   visible,
@@ -124,6 +125,7 @@ export function Exchange({
   deciding,
 }: {
   scatterPilot?: boolean
+  plotSource?: (source?: import('./xyz').PlotSource) => void
   acknowledge: (items: Receipt[]) => Promise<void>
   visible: boolean
   decide: (action: ReviewChoice, terms?: string[]) => void
@@ -431,6 +433,7 @@ export function Exchange({
           <ScatterLab
             id={turn.id}
             initial={turn.plan.scatterCode}
+            onSource={plotSource}
             suggestion={turn.plan.scatterRepair}
           />
         </Suspense>
