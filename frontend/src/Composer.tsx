@@ -10,6 +10,7 @@ import {
   Plus,
   Table2,
   Database,
+  ListChecks,
   Square,
   X,
 } from 'lucide-react'
@@ -26,6 +27,7 @@ export function Composer({
   file,
   setFile,
   startData,
+  openSkills,
   busy,
   send,
   stop,
@@ -59,6 +61,7 @@ export function Composer({
   mode: Mode
   setMode: (m: Mode) => void
   startData: (file?: File) => void
+  openSkills: () => void
   file: Attachment | null
   setFile: (a: Attachment | null) => void
   busy: boolean
@@ -219,6 +222,17 @@ export function Composer({
         >
           <Table2 size={17} />
           <span>Data</span>
+        </button>
+        <button
+          type="button"
+          className="source-button"
+          title="Research skills"
+          aria-label="Research skills"
+          disabled={busy || parsing || !!file}
+          onClick={openSkills}
+        >
+          <ListChecks size={17} />
+          <span>Skills</span>
         </button>
         {privateMode ? (
           <span className="mode fixed-mode">

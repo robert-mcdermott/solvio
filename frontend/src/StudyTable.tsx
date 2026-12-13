@@ -1,3 +1,4 @@
+import { skills } from './skillCatalog'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Download, ScanText } from 'lucide-react'
 import { api, download, type Paper } from './api'
@@ -172,12 +173,14 @@ function Inspect({
 }
 
 export function StudyTable({
+  guided = false,
   papers,
   project,
   editable,
   route,
   close,
 }: {
+  guided?: boolean
   papers: Paper[]
   project: string
   editable: boolean
@@ -233,7 +236,15 @@ export function StudyTable({
         action === 'extract' ? payload : { action, ...payload },
       )
       if (action === 'export') {
-        download('solvio-evidence.csv', evidenceCsv(papers, data.rows), 'text/csv')
+        download(
+          'solvio-evidence.csv',
+          evidenceCsv(
+            papers,
+            data.rows,
+            guided ? 'compare_studies v' + skills.compare_studies.version : '',
+          ),
+          'text/csv',
+        )
         return
       }
       setRows(rows.map((row) => data.rows.find((r) => r.id === row.id) ?? row))
@@ -322,6 +333,15 @@ export function StudyTable({
         ) : (
           !!rows.length && (
             <>
+              {guided && (
+                <div className="draft-contract">
+                  <strong>Compare studies · v{skills.compare_studies.version}</strong>
+                  <div>
+                    Check enrolled and analyzed counts separately. Compare follow-up windows,
+                    outcome definitions and missing data before flagging a conflict.
+                  </div>
+                </div>
+              )}
               <div className="study-toolbar">
                 <div>
                   <b>

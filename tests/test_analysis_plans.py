@@ -316,3 +316,76 @@ def test_fit_plan(client, monkeypatch, patch):
     else:
         assert response.json()["toolId"] == "plan_fit"
         assert response.json()["plan"] == plan
+
+
+@pytest.mark.parametrize("choice", ["compare_studies", "paired_outcomes", None])
+def test_skill_suggestion_uses_only_reviewed_question(client, monkeypatch, choice):
+    data = {**DATA, "target": "skill", "question": "Compare published outcomes"}
+    del data["columns"]
+    messages_sent = []
+
+    async def fake(system, messages, **options):
+        assert "untrusted" in system and options["planning"]
+        messages_sent.extend(messages)
+        yield json.dumps({"skill": choice})
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+    for extra in (
+        {"columns": DATA["columns"]},
+        {"question": " "},
+        {"context": "notes"},
+        {"question": "a" * 2001},
+        {"target": []},
+    ):
+        assert client.post(URL, data | extra, content_type=JSON).status_code == 400
+    result = client.post(URL, data, content_type=JSON)
+    assert result.status_code == 200
+    assert result.json()["plan"] == {"skill": choice}
+    assert result.json()["toolId"] == "suggest_skill"
+    assert result.json()["toolVersion"] == 1
+    assert len(messages_sent) == 1
+    assert json.loads(messages_sent[0]["content"]) == {"question": data["question"]}
+    assert not Conversation.objects.exists() and not Turn.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '{"skill":"execute"}',
+        '{"skill":null,"skill":"compare_studies"}',
+        '{"skill":"paired_outcomes","path":"file"}',
+        '{"skill":["compare_studies"]}',
+        "{}",
+        "not json",
+    ],
+)
+def test_invalid_skill_choices_fail_closed(client, monkeypatch, raw):
+    async def fake(*args, **kwargs):
+        yield raw
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+    data = {**DATA, "target": "skill"}
+    del data["columns"]
+    response = client.post(URL, data, content_type=JSON)
+    assert response.status_code == 502 and "plan" not in response.json()
+
+
+def test_skill_revocation_withholds_suggestion_and_audits_tool_only(client, monkeypatch):
+    client.force_login(User.objects.create_user("owner"))
+    lab = client.post("/api/labs", {"name": "Lab"}, content_type=JSON).json()["id"]
+    client.defaults["HTTP_X_SOLVIO_LAB"] = lab
+
+    async def fake(*args, **options):
+        Meter(options["route"], options["stage"]).report(19, 5)
+        await Lab.objects.filter(pk=lab).aupdate(policy={})
+        yield '{"skill":"compare_studies"}'
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+    data = {**DATA, "target": "skill", "reasoning": "default"}
+    del data["columns"]
+    result = client.post(URL, data, content_type=JSON)
+    assert result.status_code == 403 and "plan" not in result.json()
+    assert LabUsage.objects.get(lab_id=lab).input_tokens == 19
+    event = LabEvent.objects.get(action="Analysis plan requested")
+    assert event.detail["tool"] == "suggest_skill" and event.detail["version"] == 1
+    assert data["question"] not in str(event.detail)

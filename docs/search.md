@@ -157,13 +157,13 @@ The API exposes `destination`, `identifiers`, `limit` and `requestLimit` on cata
 
 ## Tool registry
 
-Solvio ships with 12 read-only search tools and four planning tools for built-in table analyses, Python drafts, line fits and public datasets. The [registry](../solvio/tool_registry.py) describes their inputs, outputs, transfer rules and limits. These tools use fixed application code. A model cannot add a destination, change a permission or execute a draft. The optional fixed-script visit runner has its own approval flow outside this registry.
+Solvio ships with 12 read-only search tools and five planning tools for built-in table analyses, Python drafts, line fits, public datasets and [research skill suggestions](research.md#choose-a-research-skill). The [registry](../solvio/tool_registry.py) describes their inputs, outputs, transfer rules and limits. These tools use fixed application code. A model cannot add a destination, change a permission or execute a draft. The optional fixed-script visit runner has its own approval flow outside this registry.
 
 In **Sources**, look for the first-term label when only the first search concept is used. Review screens show the destination, record and request limits, timeout, tool ID and version. Search history and Markdown exports retain the version that ran. Older turns may lack this information. A version change invalidates an outstanding approval. The tool version refers to Solvio's adapter. External records can still change over time.
 
 ### Installation checks
 
-Run these offline commands from the checkout to list the deployment's configured tools and inspect their JSON schemas. Lab permissions can narrow this list. The planning tools for table calculations, [line fits](chat-analysis.md#fit-a-line-in-the-browser), Python drafts and public datasets require separate user review and an allowed model route. The [dataset planner](public-datasets.md#ask-for-a-table-in-chat) also needs at least one approved public table.
+Run these offline commands from the checkout to list the deployment's configured tools and inspect their JSON schemas. Lab permissions can narrow this list. The planning tools for table calculations, [line fits](chat-analysis.md#fit-a-line-in-the-browser), Python drafts, public datasets and skill suggestions require separate user review and an allowed model route. The [dataset planner](public-datasets.md#ask-for-a-table-in-chat) also needs at least one approved public table.
 
 ```sh
 uv run manage.py inspect_tools

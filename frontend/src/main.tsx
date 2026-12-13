@@ -1,3 +1,4 @@
+import { ResearchSkills } from './ResearchSkills'
 import type { Reopened } from './artifacts'
 import { PublicTables } from './DatasetImport'
 import { datasetIntent, type PublicSession } from './publicTables'
@@ -77,6 +78,7 @@ const labels: Record<Panel, string> = {
   search: 'Search chats',
   runs: 'Research activity',
   analysis: 'Analyze data',
+  skills: 'Research skills',
   notifications: 'Notifications',
   edit: 'Manage chat',
   delete: 'Delete chat?',
@@ -145,6 +147,7 @@ function App() {
     file: File
     initial: string
     sample: boolean
+    pairedSkill?: boolean
     publicSession?: PublicSession
     restored?: Restored
     reopened?: Reopened
@@ -755,6 +758,7 @@ function App() {
     sample = false,
     restored?: Restored,
     publicSession?: PublicSession,
+    pairedSkill = false,
   ) {
     setDragging(false)
     if (dataset || busy || pending || file)
@@ -767,7 +771,7 @@ function App() {
       return report('Choose a CSV or TSV file to analyze. Use the plus button for documents.')
     setChoosingData(false)
     setError('')
-    setDataset({ file: source, initial: text, sample, restored, publicSession })
+    setDataset({ file: source, initial: text, sample, restored, publicSession, pairedSkill })
     setText('')
   }
   async function useText(question: string) {
@@ -797,6 +801,7 @@ function App() {
         />
       )}
       <Composer
+        openSkills={() => show('skills')}
         startData={startData}
         dismissDataset={intent ? () => setSkipDataset(text) : undefined}
         plotHint={
@@ -1275,7 +1280,25 @@ function App() {
       )}
       {panel && (
         <Modal title={labels[panel]} close={close}>
-          {panel === 'notifications' ? (
+          {panel === 'skills' ? (
+            <ResearchSkills
+              model={target}
+              reasoning={reasoning}
+              initial={text}
+              projects={ws.projects}
+              current={project?.id}
+              editable={editable}
+              createProject={
+                editable
+                  ? () => show(ws.guests || ws.name ? 'createProject' : 'account')
+                  : undefined
+              }
+              openTable={(source, sample) => {
+                close()
+                startData(source, sample, undefined, undefined, true)
+              }}
+            />
+          ) : panel === 'notifications' ? (
             <Notifications
               workspace={ws.lab?.name || 'Personal'}
               open={openRun}

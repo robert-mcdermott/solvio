@@ -94,7 +94,7 @@ export function CreateProject({
   )
 }
 
-function useProject(id: string, withLibrary = true) {
+export function useProject(id: string, withLibrary = true) {
   const [project, setProject] = useState<ProjectDetail>()
   const [error, setError] = useState('')
   async function refresh() {

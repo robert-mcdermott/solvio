@@ -215,7 +215,10 @@ export async function verifyRun(table: Dataset, run: Run, template: string, figu
     source: draftSource(template, s.operation, s.seed),
   }
 }
-export type Verified = Awaited<ReturnType<typeof verifyRun>> & { saved?: SavedResult }
+export type Verified = Awaited<ReturnType<typeof verifyRun>> & {
+  saved?: SavedResult
+  skill?: { id: 'paired_outcomes'; version: number; participants: number; idColumn: number }
+}
 
 // Keep the approved row order for keyboard inspection. Only complete pairs have a value.
 export function pairedRows(verified: Pick<Verified, 'data' | 'values'>) {

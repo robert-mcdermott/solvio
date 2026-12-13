@@ -59,7 +59,7 @@ export function cell(row: Study, key: Field) {
   }
 }
 
-export function evidenceCsv(papers: Paper[], rows: Study[]) {
+export function evidenceCsv(papers: Paper[], rows: Study[], skill = '') {
   const header = [
     'Paper ID',
     'Title',
@@ -88,6 +88,7 @@ export function evidenceCsv(papers: Paper[], rows: Study[]) {
     'Reasoning',
     'Extracted at',
     'Extraction version',
+    'Skill',
   ]
   const body = rows.flatMap((row) => {
     const { source } = papers.find((p) => p.id === row.id)!
@@ -123,6 +124,7 @@ export function evidenceCsv(papers: Paper[], rows: Study[]) {
         m?.reasoning,
         m?.at,
         m?.version,
+        skill,
       ]
     })
   })

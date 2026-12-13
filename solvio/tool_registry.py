@@ -9,6 +9,13 @@ from .search_http import route_for
 from .sources import PMC, PUBMED, TOOLS
 
 
+def unique_object(items):
+    result = dict(items)
+    if len(result) != len(items):
+        raise ValueError
+    return result
+
+
 class Contract(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
@@ -69,8 +76,15 @@ class Column(Contract):
     kind: Literal["number", "label", "empty"]
 
 
-class PlanningInput(Contract):
+class QuestionInput(Contract):
     question: str = Field(min_length=1, max_length=2000)
+
+
+class SkillProposal(Contract):
+    skill: Literal["compare_studies", "paired_outcomes"] | None
+
+
+class PlanningInput(QuestionInput):
     columns: list[Column] = Field(min_length=1, max_length=100)
 
 
@@ -125,6 +139,13 @@ class Planner:
 
 
 PLANNERS = {
+    "skill": Planner(
+        "suggest_skill",
+        "Suggest a research skill",
+        SkillProposal,
+        inputs=QuestionInput,
+        transfer="Reviewed question only",
+    ),
     "dataset": Planner(
         "plan_dataset",
         "Match a public dataset",

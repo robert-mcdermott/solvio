@@ -1,0 +1,113 @@
+dialog:has(.research-skills) {
+  width: min(650px, 94vw);
+  max-height: 90dvh;
+}
+.research-skills {
+  font-size: 14px;
+}
+.research-skills label {
+  display: block;
+  font-weight: 600;
+}
+.research-skills textarea,
+.research-skills select {
+  display: block;
+  margin: 8px 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  padding: 11px;
+  background: white;
+  border-radius: 10px;
+  font-weight: 400;
+  resize: vertical;
+}
+.research-skills small {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.skill-suggest {
+  background: var(--soft);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.skill-suggest small {
+  display: block;
+}
+.skill-suggest button {
+  background: white;
+  margin-top: 12px;
+}
+.skill-suggest [role='alert'] {
+  color: #953215;
+}
+.skill-item {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin-top: 10px;
+  padding: 17px;
+  display: grid;
+  align-items: center;
+  gap: 15px;
+  grid-template-columns: auto 1fr auto;
+  text-align: left;
+  text-wrap: wrap;
+  line-height: 1.45;
+  color: var(--teal);
+}
+.skill-item strong {
+  color: var(--dark);
+  font-size: 16px;
+}
+.skill-item span span {
+  display: block;
+  color: #44595e;
+  font-weight: 400;
+  margin: 3px 0;
+}
+.skill-item.recommended,
+.skill-item:hover {
+  border-color: var(--teal);
+  background: #f4faf8;
+}
+.skill-item.recommended small:first-of-type {
+  color: var(--teal);
+  font-weight: 700;
+}
+.skill-start {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 12px 0;
+}
+.research-skills .skill-file {
+  padding: 18px;
+  border: 1px dashed var(--teal);
+  border-radius: 12px;
+  background: var(--soft);
+  margin-bottom: 15px;
+}
+.skill-file input {
+  display: block;
+  margin-top: 10px;
+  max-width: 100%;
+}
+.python-draft label.skill-confirm {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  line-height: 1.5;
+  font-weight: 500;
+  margin-top: 15px;
+}
+.python-draft label.skill-confirm input {
+  width: auto;
+  accent-color: var(--teal);
+}
+@media (max-width: 800px) {
+  .compose-actions {
+    flex-wrap: wrap;
+  }
+}

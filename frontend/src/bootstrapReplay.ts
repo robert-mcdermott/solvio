@@ -148,6 +148,7 @@ export function exportBootstrap(entry: Verified, figureSource: string) {
     {
       format,
       ...run,
+      skill: entry.skill,
       source,
       figureSource: entry.png ? figureSource : undefined,
       comparison: saved ? { saved, ...compareBootstrap(saved, run.output) } : undefined,

@@ -54,6 +54,7 @@ import { tools, pythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
+  pairedSkill?: boolean
   sample?: boolean
   saveOptions?: SaveOptions
   reopened?: Reopened
@@ -163,6 +164,7 @@ function recover({ data, artifact }: Restored): Version[] {
 }
 
 function Conversation({
+  pairedSkill,
   sample,
   file,
   saveOptions,
@@ -225,13 +227,14 @@ function Conversation({
   const [script, setScript] = useState<{
     version: number
     pairedExample?: boolean
+    pairedSkill?: boolean
     suggestion?: Suggestion
     previous?: ReviewedRun
-  }>({ version: 0 })
+  }>({ version: 0, pairedSkill, pairedExample: pairedSkill && example })
   const [fitDraft, setFitDraft] = useState<FitDraft>()
   const [panel, setPanel] = useState<
-    'replay' | 'script' | 'model' | 'artifacts' | 'data' | 'python' | 'fit'
-  >()
+    'replay' | 'script' | 'model' | 'artifacts' | 'data' | 'python' | 'fit' | undefined
+  >(pairedSkill ? 'script' : undefined)
   const [error, setError] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -441,6 +444,17 @@ function Conversation({
           {intro && (
             <>
               <h2>What would you like to explore?</h2>
+              {!example && fields.filter((f) => f.kind === 'number').length >= 2 && (
+                <button
+                  className="subtle"
+                  onClick={() => {
+                    setScript({ version: script.version + 1, pairedSkill: true })
+                    setPanel('script')
+                  }}
+                >
+                  Check paired outcomes
+                </button>
+              )}
               {example ? (
                 <>
                   <p>
@@ -451,7 +465,7 @@ function Conversation({
                   <button
                     className="subtle"
                     onClick={() => {
-                      setScript({ version: script.version + 1, pairedExample: true })
+                      setScript({ version: script.version + 1, pairedExample: true, pairedSkill })
                       setPanel('script')
                     }}
                   >
@@ -831,7 +845,8 @@ function Conversation({
         table={table}
         fields={fields}
         completed={addBrowserRun}
-        launch={bootstrapPilot ? showBootstrap : undefined}
+        pairedSkill={script.pairedSkill}
+        launch={bootstrapPilot && !script.pairedSkill ? showBootstrap : undefined}
         pairedExample={script.pairedExample}
         previous={script.previous}
         suggestion={script.suggestion}

@@ -4,6 +4,20 @@ How did fatigue change between enrollment and week 8? Prepare a figure and a sho
 
 The example records are fictional. The calculations run in your browser without an account, model or public search on a default local installation.
 
+## Choose a research skill
+
+Open **Skills** beside **Data** in the chat composer. You can choose either workflow directly. If you want help choosing, review the question and select **Suggest a skill**. Solvio sends just that question (up to 2,000 characters) in one call to the displayed model. Files, project records and chat history stay out of the request. Editing this question leaves your chat draft unchanged. The model can suggest a skill or report no clear match. You decide whether to proceed.
+
+**Compare studies** helps answer “Which denominator did each publication use for follow-up?” Choose a project, select up to five publications and open the [evidence table](#build-an-evidence-table). Review the endpoint and time window before comparing counts. Model extraction has its own approval. Exporting from the skill adds its name and version to the CSV.
+
+**Check paired outcomes** helps answer “What was the mean change in fatigue for the same people between baseline and week 8?” Choose **Try 16 synthetic oncology participants** or supply a public CSV or TSV. Use one row per participant with an ID and two measurements in the same unit.
+
+1. Choose the ID, before and after columns. Solvio compares trimmed IDs as case-sensitive text across all rows, including incomplete pairs. Blanks, NA, N/A, NULL and repeated IDs stop review. Resolve these in your source table. A unique ID alone cannot establish independent sampling.
+2. Check the order of visits, missing-value rule, common unit and number of complete pairs. Confirm the assumptions and select **Review browser run**, then **Approve & run in browser**. The skill runs Python in your browser. In the example, 16 IDs yield 13 complete pairs.
+3. Inspect the [paired change plot](#measure-within-person-change). Download **Run JSON** to keep the skill version, ID column index (starting at zero), checked row count and calculation details. ID values stay out of the analysis input. A replay checks the calculation. Repeat the skill to check IDs on a new file.
+
+Use another method for independent groups, clustered samples, adjusted estimates or more than two visits. The skill estimates a mean difference and interval. It does not perform a hypothesis test.
+
 ## Read the evidence
 
 Before analyzing a table, check its protocol. Here, one row represents one participant and both columns use the same scale. The question calls for a difference within each person. Compare those rules with the source passage behind the citation.

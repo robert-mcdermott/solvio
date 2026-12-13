@@ -18,6 +18,7 @@ import { prompts, searchOptions } from './prompts'
 
 export type Panel =
   | 'analysis'
+  | 'skills'
   | 'runs'
   | 'notifications'
   | 'labs'

@@ -76,6 +76,11 @@ SCENES = {
         "The Oncology outcomes project lists a group comparison and the earlier scatter plot.",
         "Reopen either version to recalculate it from the saved table. Both versions use the same 16 synthetic participants.",
     ),
+    "skills": (
+        "research",
+        "The skill picker offers study comparison and paired outcomes with an optional question for the selected model.",
+        "Choose a skill directly or review the question before asking for a suggestion. The next step always waits for your input.",
+    ),
     "studies": (
         "research",
         "An evidence table comparing fatigue measures, denominators and outcomes across two fictional oncology studies.",
@@ -172,6 +177,11 @@ def scene(page, name):
     if name == "evidence":
         page.locator("button.cite").first.click()
         page.locator(".record.selected .excerpt").wait_for()
+    elif name == "skills":
+        button("Research skills").click()
+        page.get_by_role("textbox", name="Research question").fill(
+            "What was the mean change in fatigue from baseline to week 8 for the same participants?"
+        )
     elif name == "prompts":
         button("Prompt library").click()
         page.get_by_text("Variant evidence", exact=True).first.wait_for()
@@ -320,6 +330,48 @@ def scene(page, name):
     )
 
 
+def check_skills(page):
+    """Exercise the two direct paths without model access or external requests."""
+    page.locator(".skill-item").filter(has_text="Compare studies").click()
+    page.get_by_role("combobox", name="Project", exact=True).select_option(
+        label="Oncology outcomes"
+    )
+    page.get_by_role("checkbox", name="Select").first.check()
+    page.get_by_role("button", name="Open evidence table").click()
+    table = page.get_by_role("dialog", name="Evidence table")
+    table.get_by_text("Compare studies · v1").wait_for()
+    with page.expect_download() as evidence:
+        table.get_by_role("button", name="CSV").click()
+    assert "compare_studies v1" in evidence.value.path().read_text()
+    table.get_by_title("Close").click()
+    page.get_by_role("button", name="All skills").click()
+    page.locator(".skill-item").filter(has_text="Check paired outcomes").click()
+    page.get_by_role("button", name="Try 16 synthetic oncology participants").click()
+    page.get_by_text("16 unique participant IDs", exact=False).wait_for()
+    review = page.get_by_role("button", name="Review browser run")
+    assert review.is_disabled()
+    confirm = page.locator(".skill-confirm input")
+    confirm.check()
+    assert review.is_enabled()
+    participant = page.get_by_role("combobox", name="Participant ID")
+    participant.select_option("c4")
+    page.get_by_text("Repeated participant ID", exact=False).wait_for()
+    assert review.is_disabled() and not confirm.is_checked()
+    participant.select_option("c1")
+    confirm.check()
+    review.click()
+    page.get_by_role("button", name="Approve & run in browser").click()
+    chart = page.locator(".paired-figure")
+    chart.wait_for(timeout=30000)
+    assert chart.locator("[data-pair]").count() == 13
+    page.get_by_text("16 unique participant IDs checked", exact=False).wait_for()
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Run JSON", exact=True).click()
+    run = json.loads(download.value.path().read_text())
+    assert run["skill"] == dict(id="paired_outcomes", version=1, participants=16, idColumn=0)
+    assert run["selection"]["included"] == 13 and run["selection"]["excluded"] == 3
+
+
 def capture(names):
     CACHE.mkdir(parents=True, exist_ok=True)
     fingerprint = stamp()
@@ -398,6 +450,8 @@ def capture(names):
                             raise
                         path = CACHE / f"{name}-{size}.png"
                         data = page.screenshot(path=path, animations="disabled", caret="hide")
+                        if name == "skills":
+                            check_skills(page)
                         images[size] = hashlib.sha256(data).hexdigest()
                         print("Captured", path.name, flush=True)
                         context.close()

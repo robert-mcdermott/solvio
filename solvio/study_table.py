@@ -23,7 +23,7 @@ from .labs import PROJECT_EXPORT, PROJECT_READ, permits, reserve_request
 from .meter import collect_calls
 from .providers import ProviderError, generate
 from .sources import ALEX, PMC, PUBMED, SEMANTIC
-from .tool_registry import Contract
+from .tool_registry import Contract, unique_object
 
 FIELDS = ("design", "population", "size", "methods", "outcomes", "limitations")
 PUBLICATIONS = {PUBMED, PMC, ALEX, SEMANTIC, "Zotero"}
@@ -197,13 +197,6 @@ def numbered(papers):
         f"R{i}": {f"R{i}.{j}": text for j, text in enumerate(snapshot(p)["passages"], 1)}
         for i, p in enumerate(papers, 1)
     }
-
-
-def unique_object(items):
-    result = dict(items)
-    if len(result) != len(items):
-        raise ValueError
-    return result
 
 
 def parse_choices(raw, records):

@@ -28,6 +28,10 @@ Open [Solvio](http://127.0.0.1:8430). SQLite, a development secret and session d
 
 Workers [share capacity across workspaces](docs/architecture.md#workspace-scheduling). Set `SOLVIO_WORKSPACE_CONCURRENCY` on every worker to cap active jobs per lab or personal account. The default is uncapped.
 
+### Choose a research skill
+
+Open **Skills** in the chat composer. **Compare studies** opens a project library for passage-by-passage review. **Check paired outcomes** checks participant IDs, then prepares a browser analysis for approval. Choose directly or ask the selected model to [suggest a skill](docs/research.md#choose-a-research-skill) using only a question you review.
+
 ### Try an evidence review
 
 1. Choose a prompt or ask “What does postoperative ctDNA predict about colorectal cancer recurrence?” Review the text before sending. Shift + Enter adds a line.

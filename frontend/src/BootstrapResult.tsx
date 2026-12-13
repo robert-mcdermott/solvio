@@ -237,6 +237,12 @@ export function BootstrapFigure({
           In this browser · Pyodide {run.profile.version} · Download before leaving this data chat.
         </p>
       )}
+      {verified.skill && (
+        <p>
+          Check paired outcomes · v{verified.skill.version} · {verified.skill.participants} unique
+          participant IDs checked before exclusions · Change is after minus before.
+        </p>
+      )}
       {verified.saved && <ReplayComparison saved={verified.saved} run={run} />}
       <div className="boot-stat">
         <div>

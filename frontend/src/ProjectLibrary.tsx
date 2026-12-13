@@ -1,3 +1,4 @@
+import { publication } from './skillCatalog'
 import { StudyTable } from './StudyTable'
 import { PublicationAlerts } from './PublicationAlerts'
 import { useState } from 'react'
@@ -129,9 +130,7 @@ export function ProjectLibrary({
   const [error, setError] = useState('')
   const [selected, choose] = useState<Paper[]>([])
   const [table, showTable] = useState(false)
-  const publications = selected.every((p) =>
-    ['PubMed', 'PubMed Central', 'OpenAlex', 'Semantic Scholar', 'Zotero'].includes(p.source.kind),
-  )
+  const publications = selected.every(publication)
   const over = exceedsContext(selected)
   const endpoint = 'projects/' + project.id + '/papers'
   function close() {

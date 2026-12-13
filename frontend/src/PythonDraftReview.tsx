@@ -1,3 +1,4 @@
+import { checkParticipants, skills } from './skillCatalog'
 import { engineName } from './runner'
 import { RunRecovery, RetryReview } from './RunRecovery'
 import template from '../../deploy/analysis/bootstrap.py?raw'
@@ -19,7 +20,7 @@ import {
 import { hash } from './visits'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { api, download } from './api'
-import type { Field } from './dataPlans'
+import { index, type Field } from './dataPlans'
 import type { Dataset } from './dataset'
 import { Modal } from './Dialogs'
 import {
@@ -39,6 +40,7 @@ declare const __BROWSER_PYTHON__: Runtime
 const runtime = __BROWSER_PYTHON__
 
 type Props = {
+  pairedSkill?: boolean
   pairedExample?: boolean
   table: Dataset
   fields: Field[]
@@ -51,6 +53,7 @@ type Props = {
 }
 
 export function PythonDraft({
+  pairedSkill,
   pairedExample,
   table,
   fields,
@@ -74,13 +77,17 @@ export function PythonDraft({
         }
       : pairedExample
         ? { operation: 'paired_change', x: 'c2', y: 'c3', missing: 'common' }
-        : (suggestion?.plan ?? {
-            operation: 'bootstrap_mean',
-            x: '',
-            y: null,
-            missing: 'blank',
-          }),
+        : pairedSkill
+          ? { operation: 'paired_change', x: '', y: '', missing: 'common' }
+          : (suggestion?.plan ?? {
+              operation: 'bootstrap_mean',
+              x: '',
+              y: null,
+              missing: 'blank',
+            }),
   )
+  const [participant, setParticipant] = useState(pairedExample ? 'c1' : '')
+  const [confirmed, confirm] = useState(false)
   const [unit, setUnit] = useState(saved?.unit ?? (pairedExample ? 'points' : ''))
   const [edits, setEdits] = useState<string>()
   const [review, setReview] = useState('')
@@ -144,9 +151,11 @@ export function PythonDraft({
     }
   }, [table, fields, suggestion, plan, paired])
   if (!open) return null
+  const issue = pairedSkill ? checkParticipants(table, participant, plan) : ''
   const data = input && 'data' in input ? input.data : undefined
 
   function invalidate() {
+    confirm(false)
     setTicket(undefined)
     setBrowserReview(undefined)
     setReview('')
@@ -158,7 +167,7 @@ export function PythonDraft({
     setPlan({ ...plan, ...next })
   }
   async function approve() {
-    if (!data || busy) return
+    if (!data || busy || (pairedSkill && (issue || !confirmed))) return
     setBusy(true)
     try {
       setReview(await reviewRecord(table, plan, unit, source, data, template, seed, suggestion))
@@ -169,6 +178,7 @@ export function PythonDraft({
     }
   }
   async function submitBrowser() {
+    if (pairedSkill && (issue || !confirmed)) return
     if (!browser || busy || !data || !validSeed || changed || !unit.trim() || retry) return
     setBusy(true)
     setError('')
@@ -194,7 +204,19 @@ export function PythonDraft({
         })
         if (!handle.signal.aborted) {
           invalidate()
-          completed(entry)
+          completed(
+            pairedSkill
+              ? {
+                  ...entry,
+                  skill: {
+                    id: 'paired_outcomes',
+                    version: skills.paired_outcomes.version,
+                    participants: table.rows.length,
+                    idColumn: index(participant),
+                  },
+                }
+              : entry,
+          )
         }
       }
     } catch (e) {
@@ -335,10 +357,44 @@ export function PythonDraft({
           </p>
         )}
         {retry && <RunRecovery run={retry} />}
+        {pairedSkill && (
+          <div className="draft-contract">
+            <strong>Check paired outcomes · v{skills.paired_outcomes.version}</strong>
+            <div>
+              Use one row per independent participant. IDs are checked locally as text before
+              exclusions.
+            </div>
+            {issue ? (
+              <div role="status">{issue}</div>
+            ) : (
+              <div>{table.rows.length} unique participant IDs · No missing IDs</div>
+            )}
+          </div>
+        )}
         <fieldset disabled={busy || changed || !!retry}>
+          {pairedSkill && (
+            <label>
+              Participant ID
+              <select
+                value={participant}
+                onChange={(e) => {
+                  invalidate()
+                  setParticipant(e.target.value)
+                }}
+              >
+                <option value="">Choose a column</option>
+                {fields.map((f) => (
+                  <option value={f.id} key={f.id}>
+                    {f.id} · {f.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
             Estimate
             <select
+              disabled={pairedSkill}
               value={plan.operation}
               onChange={(e) => {
                 const operation = e.target.value as PythonPlan['operation']
@@ -534,6 +590,21 @@ export function PythonDraft({
             template settings.
           </p>
         )}
+        {pairedSkill && (
+          <label className="skill-confirm">
+            <input
+              type="checkbox"
+              disabled={busy || !!issue || !data || !unit.trim()}
+              checked={confirmed}
+              onChange={(e) => {
+                invalidate()
+                confirm(e.target.checked)
+              }}
+            />{' '}
+            I checked the participant IDs, independent rows, visit order and shared unit. Change is
+            after minus before.
+          </label>
+        )}
         {browser && !changed && (
           <section ref={reviewPanel} className="draft-contract browser-run">
             {browserReview ? (
@@ -578,7 +649,13 @@ export function PythonDraft({
             ) : (
               <button
                 className="primary"
-                disabled={busy || !data || !unit.trim() || !validSeed}
+                disabled={
+                  busy ||
+                  !data ||
+                  !unit.trim() ||
+                  !validSeed ||
+                  (pairedSkill && (!!issue || !confirmed))
+                }
                 onClick={submitBrowser}
               >
                 {busy
@@ -672,7 +749,13 @@ export function PythonDraft({
               <button
                 className="subtle"
                 onClick={approve}
-                disabled={busy || !source.trim() || !data || !unit.trim()}
+                disabled={
+                  busy ||
+                  !source.trim() ||
+                  !data ||
+                  !unit.trim() ||
+                  (pairedSkill && (!!issue || !confirmed))
+                }
               >
                 Mark reviewed for export
               </button>
