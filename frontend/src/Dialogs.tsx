@@ -1,3 +1,4 @@
+import { PublicationAlerts } from './PublicationAlerts'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
@@ -288,6 +289,7 @@ export function Catalog({
                   <Trash2 />
                 </button>
               </div>
+              <PublicationAlerts source={s} />
               <details>
                 <summary>{s.title}</summary>
                 <p>{s.excerpt}</p>

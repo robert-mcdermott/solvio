@@ -81,7 +81,7 @@ def test_operator_check_is_fixed_minimal_dated_and_route_bound(settings, tmp_pat
     settings.SEARCH_SERVICES = load_search({})
     path.write_text('{"status":"ok","secret":"hidden"}')
     assert tool_health.latest(PUBMED, EUROPE) is None
-    monkeypatch.setitem(TOOLS, PUBMED, replace(TOOLS[PUBMED], version=2))
+    monkeypatch.setitem(TOOLS, PUBMED, replace(TOOLS[PUBMED], version=TOOLS[PUBMED].version + 1))
     assert signature() != original and tool_health.path_for(PUBMED, EUROPE) != path
 
 

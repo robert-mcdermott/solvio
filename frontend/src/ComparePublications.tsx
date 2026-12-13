@@ -4,6 +4,7 @@ import { Modal } from './Dialogs'
 import { searchLabel, type Turn } from './api'
 import {
   comparisonCsv,
+  publicationAlerts,
   selectedRows,
   type Publication,
   type TimelineData,
@@ -35,6 +36,7 @@ export function ComparePublications({
     ['Year', (r) => String(r.year ?? 'Unknown')],
     ['Authors', (r) => r.source.authors],
     ['Record type', (r) => r.source.type],
+    ['Publication alerts', publicationAlerts],
     ['Details', (r) => r.source.detail],
     ['DOI', (r) => r.source.doi],
     [

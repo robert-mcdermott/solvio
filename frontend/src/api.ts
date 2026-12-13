@@ -1,3 +1,4 @@
+import { alertText, exclusionText, type PublicationAlert } from './publications.ts'
 import { callLabel, type CallUsage } from './usage.ts'
 
 export type Investigation = 'compare' | 'trial' | 'adaptive'
@@ -33,6 +34,7 @@ export function investigationType(plan: Turn['plan']): Investigation {
 export type Mode = 'research' | 'deep' | 'investigation' | 'papers' | 'trials' | 'chat'
 export type Attachment = { name: string; text: string }
 export type Source = {
+  publicationAlerts?: PublicationAlert[]
   publicationYear?: number | null
   pmid?: string
   service?: string
@@ -89,6 +91,8 @@ export type Search = ToolVersion & {
   sort?: string
   error?: string
   duplicates?: number
+  excludedPublications?: number
+  excludedMatches?: number
   kind: string
   query: string
   time: string
@@ -384,6 +388,7 @@ export function exportChat(title: string, turns: Turn[]) {
             (s.count === null
               ? s.error || 'unavailable'
               : s.kept + ' retained from ' + s.count + ' hits (limit ' + s.limit + ')') +
+            exclusionText(s) +
             (s.citations?.length ? ' · records ' + s.citations.map((n) => `[${n}]`).join(' ') : ''),
         ),
         t.sources.length ? '### Retrieved records' : '',
@@ -402,6 +407,7 @@ export function exportChat(title: string, turns: Turn[]) {
             (s.service ? ' · Retrieved via ' + s.service : '') +
             ' · ' +
             s.url +
+            (alertText(s) ? '\n\nPublication alert · ' + alertText(s) : '') +
             '\n\n' +
             s.excerpt,
         ),

@@ -1,3 +1,4 @@
+import { PublicationAlerts } from './PublicationAlerts'
 import { useState } from 'react'
 import {
   ArrowUpRight,
@@ -66,6 +67,7 @@ export function PaperList({
               <small>
                 {s.kind} {s.detail && ' · ' + s.detail}
               </small>
+              <PublicationAlerts source={s} />
               <details>
                 <summary>
                   <Passage text={s.title} tokens={tokens} full />

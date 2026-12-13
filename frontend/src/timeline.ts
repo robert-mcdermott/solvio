@@ -1,3 +1,4 @@
+import { alertText } from './publications.ts'
 import { csvCell } from './csv.ts'
 import type { Search, Source, Turn } from './api'
 
@@ -27,6 +28,7 @@ function identifiers(source: Source) {
     .toLowerCase()
     .replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/, '')
   const ids = ['key:' + source.key]
+  if (source.publicationAlerts?.some((a) => a.kind === 'identifier_conflict')) return ids
   if (pmid(source)) ids.push('pmid:' + pmid(source))
   if (doi && /^10\.\d{4,9}\/\S+$/.test(doi) && !doi.endsWith('…')) ids.push('doi:' + doi)
   return ids
@@ -101,6 +103,7 @@ function searchMetadata(s: Search, index: number) {
     limit: s.limit,
     hits: s.count,
     error: s.error,
+    excludedByStatus: (s.excludedPublications ?? 0) + (s.excludedMatches ?? 0),
   }
 }
 
@@ -137,6 +140,7 @@ function recordsCsv(
     'repeats_removed_during_search',
     'additional_records_merged',
     'search_attempts_json',
+    'publication_alerts',
     ...(scope === 'comparison' ? ['authors', 'record_type', 'details', 'saved_excerpt'] : []),
   ]
   const rows = selection.map(({ source, year, number, also, attempts }) => [
@@ -162,7 +166,14 @@ function recordsCsv(
     data.repeats,
     data.merged,
     metadata,
+    publicationAlerts({ source, also }),
     ...(scope === 'comparison' ? [source.authors, source.type, source.detail, source.excerpt] : []),
   ])
   return [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
+}
+
+export function publicationAlerts(row: Pick<Publication, 'source' | 'also'>) {
+  return [
+    ...new Set([row.source, ...row.also.map((item) => item.source)].map(alertText).filter(Boolean)),
+  ].join(' / ')
 }

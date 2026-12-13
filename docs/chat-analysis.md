@@ -59,6 +59,8 @@ Use immutable dataset versions, analysis revisions and artifacts. Each revision 
 
 For explicit project saves, store metadata and grants in SQLite or PostgreSQL and bytes in a private object store with opaque keys. Scope each read and write to user, project and lab. Recheck all input permissions before preview, download or sharing. Define revocation, expiry, deletion and backup rules for derived results as well as raw data. Record audit events without logging cells. Leave guest results transient by default.
 
+**Portable notebook export.** For reviewed Python runs, offer a Jupyter notebook and a pinned environment file. Include the approved code, input checksum, seed, methods, output checks and a link to the originating revision. Omit raw data, stored outputs, credentials and private paths by default. Let a collaborator supply an authorized copy of the data, verify its checksum and regenerate the table and figure in a clean environment without a Solvio account or model call. Fail clearly on changed inputs. Exporting or opening a notebook must never start a job.
+
 Prioritize linked multi-panel cohort plots, forest plots with declared intervals, and reviewed time-to-event views with censoring and at-risk tables. Require independent fixtures and biostatistical review for each new method. Offer editable captions, accessible data tables, publication exports, a methods section and a reproducibility bundle. Require explicit inclusion of source data. Label unavailable inputs and avoid promising exact numerical identity across different environments.
 
 ## 4. Offer managed execution

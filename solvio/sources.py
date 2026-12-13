@@ -39,9 +39,9 @@ class Tool:
 TOOLS = {
     t.name: t
     for t in [
-        Tool("search_pubmed", PUBMED, "Published abstracts", 6),
+        Tool("search_pubmed", PUBMED, "Published abstracts", 6, version=2),
         Tool("search_trials", TRIALS, "Trial registrations and endpoints", 5),
-        Tool("search_pmc", PMC, "Open-access results and discussion excerpts", 2),
+        Tool("search_pmc", PMC, "Open-access results and discussion excerpts", 2, version=2),
         Tool("search_openalex", ALEX, "Publication discovery and citation counts"),
         Tool("search_semantic_scholar", SEMANTIC, "Papers and citation counts"),
         Tool("search_gene", GENE, "Human gene summaries", single=True),

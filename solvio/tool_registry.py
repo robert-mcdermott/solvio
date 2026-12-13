@@ -26,7 +26,15 @@ class SearchArguments(Contract):
         return list(dict.fromkeys(term.strip() for term in terms))
 
 
+class PublicationAlert(Contract):
+    kind: Literal[
+        "correction", "concern", "replacement", "update", "revised", "identifier_conflict"
+    ]
+    pmid: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,10}$")
+
+
 class EvidenceRecord(Contract):
+    publicationAlerts: list[PublicationAlert] = Field(default_factory=list, max_length=9)
     kind: str
     service: str
     key: str = Field(min_length=1, max_length=128)

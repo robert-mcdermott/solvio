@@ -30,6 +30,8 @@ Workers [share capacity across workspaces](docs/architecture.md#workspace-schedu
 4. In **Research**, ask “What are the limitations of study 2?” to reuse the prior evidence set. A new subject triggers a fresh search. **Stop** ends the run. Closing the tab leaves it running. Open the same chat again to reconnect. If a worker stops mid-search, Solvio can [resume unfinished public lookups](docs/search.md#recover-an-interrupted-search) once and keep saved source responses.
 5. Export a transcript as Markdown with source excerpts and query history. Attachments are omitted from the export. Saved sources survive deleting a chat and can be exported separately as text, RIS or BibTeX. Verify author lists and truncated fields before importing into a manuscript.
 
+Open **Sources** to check [publication alerts](docs/search.md#publication-alerts) for corrections, concerns and conflicting identifiers. Follow the linked notices before citing a finding.
+
 Choose [**Investigation → Adaptive**](docs/search.md#adaptive-investigation) to let the model assess the first PubMed results and propose one additional search. You can inspect the paper that prompted it and approve or decline the lookup. Restricted PostgreSQL deployments need the [updated accounting policy](docs/postgres.md#upgrade-existing-profiles-for-adaptive-investigations).
 
 To check a study against its registration, use [**Investigation → Trace a trial**](docs/search.md#trace-a-trial). Review a PubMed search, inspect the highlighted trial ID in the retrieved abstracts and decide whether to look it up on ClinicalTrials.gov. Each search needs separate approval.
@@ -130,6 +132,8 @@ npm run build --prefix frontend
 Tests use a separate Django test database, simulated model responses and synthetic records. To repeat against PostgreSQL, point `DATABASE_URL` at an isolated development server with permission to create a test database. Keep live credentials out of tests.
 
 The offline suite tests authorization, evidence handling, provider request formats, worker behavior and deployment policy. To score a configured model on six synthetic citation cases, run `uv run manage.py benchmark_review`. This optional command makes a live inference request and may incur charges. The examples test a few expected behaviors. Human evaluation is still required before scientific use.
+
+Run `uv run manage.py benchmark_investigations` to [compare Fixed and Adaptive investigations](docs/investigation-evaluation.md) on eight synthetic cases offline. Use `--json` for per-case traces. Adding `--route` sends synthetic content to the chosen model and may incur charges.
 
 For the reproducible SciFact benchmark and instructions for scoring a lab reading list, see [Evaluating library search](docs/retrieval.md).
 

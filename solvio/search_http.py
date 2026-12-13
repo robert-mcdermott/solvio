@@ -13,6 +13,7 @@ from django.conf import settings
 from . import ncbi
 from .ncbi import NCBI
 from .outbound import AccessChanged, before_request, services
+from .publications import PMID, add_alerts, publication_alerts
 from .sources import (
     ALEX,
     CHEMBL,
@@ -100,6 +101,8 @@ class PublicSearch:
         self.query = query
         self.limit = TOOLS[kind].limit
         self.requests = 0
+        self.excluded = 0
+        self.excluded_pmids = set()
 
     async def _send(self, *, params=None, headers=None, body=None, identifier=None, xml=False):
         route = self.route
@@ -152,6 +155,17 @@ class PublicSearch:
         finally:
             await response.aclose()
 
+    def _screen(self, rows):
+        for row in rows:
+            alerts = publication_alerts(row)
+            if alerts is None:
+                self.excluded += 1
+                uid = row.get("pmid")
+                if isinstance(uid, str) and PMID.fullmatch(uid):
+                    self.excluded_pmids.add(uid)
+            else:
+                yield row, alerts
+
     async def _ncbi(self):
         params = {"term": self.query, "retmax": self.limit}
         if self.kind == PUBMED:
@@ -174,7 +188,7 @@ class PublicSearch:
             raise ValueError("No valid NCBI identifiers")
         data = await self._send(identifier=",".join(ids), xml=self.kind == PUBMED)
         if self.kind == PUBMED:
-            return count, ncbi.articles(data, ids)
+            return count, [row for row, _ in self._screen(ncbi.articles(data, ids))]
         return count, summaries_for(self.kind, ids, data["result"])
 
     async def _europe(self):
@@ -189,23 +203,23 @@ class PublicSearch:
         count = int(data["hitCount"])
         rows = data["resultList"]["result"][: self.limit] if count else []
         if self.kind == PUBMED:
-            return count, rows
+            return count, [row for row, _ in self._screen(rows)]
 
-        async def excerpt(uid, row):
-            return full_text(row, await self._send(identifier=uid, xml=True))
+        async def excerpt(uid, row, alerts):
+            result = full_text(row, await self._send(identifier=uid, xml=True))
+            return add_alerts(result, alerts) if result else None
 
         eligible = {}
-        for row in rows:
+        for row, alerts in self._screen(rows):
             uid = row.get("pmcid")
             if (
                 isinstance(uid, str)
                 and re.fullmatch(r"PMC[1-9][0-9]{0,10}", uid)
                 and row.get("isOpenAccess") == "Y"
-                and "retract" not in str(row.get("pubTypeList", "")).lower()
             ):
-                eligible.setdefault(uid, row)
+                eligible.setdefault(uid, (row, alerts))
         results = await asyncio.gather(
-            *(excerpt(uid, row) for uid, row in eligible.items()), return_exceptions=True
+            *(excerpt(uid, *item) for uid, item in eligible.items()), return_exceptions=True
         )
         if any(isinstance(item, AccessChanged) for item in results):
             raise AccessChanged

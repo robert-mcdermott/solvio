@@ -44,10 +44,7 @@ def articles(raw, ids):
         if citation is None or (pmid := citation.findtext("PMID")) not in ids:
             continue
         article = citation.find("Article")
-        if article is None or any(
-            link.get("RefType") in {"RetractionOf", "RetractionIn"}
-            for link in citation.findall("CommentsCorrectionsList/CommentsCorrections")
-        ):
+        if article is None:
             continue
         sections = []
         for section in article.findall("Abstract/AbstractText"):
@@ -64,6 +61,12 @@ def articles(raw, ids):
         )
         rows[pmid] = {
             "pmid": pmid,
+            "commentCorrectionList": {
+                "commentCorrection": [
+                    {"type": link.get("RefType", ""), "source": "MED", "id": link.findtext("PMID")}
+                    for link in citation.findall("CommentsCorrectionsList/CommentsCorrections")
+                ]
+            },
             "title": text(article.find("ArticleTitle")),
             "abstractText": " ".join(sections),
             "authorString": ", ".join(

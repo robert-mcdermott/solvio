@@ -27,6 +27,18 @@ def cited_claims(answer):
     return pairs
 
 
+def uncited_numbers(answer):
+    """Flag numeric statements missed by the citation-only review, without inferring truth."""
+    for line in answer.splitlines():
+        line = re.sub(r"^\s*\d+[.)]\s+", "", line.replace("**", ""))
+        for sentence in re.split(r"(?<=[.?!])\s+(?=[A-Z*])", line):
+            if re.search(r"\[\d{1,8}\]", sentence):
+                continue
+            if re.search(r"\b\d+(?:[.,]\d+)?\b", sentence):
+                return True
+    return False
+
+
 def normalize(value):
     return " ".join(value.split())
 
@@ -58,7 +70,10 @@ def validate_review(pairs, sources, raw):
         if not isinstance(quote, str):
             continue
         quote = normalize(quote)
-        excerpt = normalize(sources[row["source"] - 1]["excerpt"])
+        record = sources[row["source"] - 1]
+        if record.get("publicationAlerts"):
+            continue
+        excerpt = normalize(record["excerpt"])
         if 20 <= len(quote) <= 350 and quote in excerpt:
             row.update(verdict=entry["verdict"], quote=quote)
     return rows
@@ -74,6 +89,8 @@ async def assess(turn, route):
     for i, pair in enumerate(sample):
         if 1 <= pair["source"] <= len(turn.sources):
             record = turn.sources[pair["source"] - 1]
+            if record.get("publicationAlerts"):
+                continue
             excerpts[pair["source"]] = {"kind": record["kind"], "excerpt": record["excerpt"]}
             checks.append(
                 {
@@ -110,6 +127,14 @@ async def assess(turn, route):
             warning = "The citation review timed out. Inspect the sources directly."
         except ProviderError:
             warning = "The citation review was unavailable. Inspect the sources directly."
+    if any(
+        1 <= p["source"] <= len(turn.sources)
+        and turn.sources[p["source"] - 1].get("publicationAlerts")
+        for p in sample
+    ):
+        warning += " Citations with publication alerts require manual review."
+    if uncited_numbers(turn.answer):
+        warning += " Some numbers appear without an inline citation and were not checked."
     if len(pairs) > len(sample):
         warning += " Only the first eight citation checks are shown."
     return validate_review(sample, turn.sources, raw), warning.strip()

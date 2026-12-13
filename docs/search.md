@@ -2,6 +2,18 @@
 
 Solvio uses Europe PMC for PubMed abstracts by default. Choose direct NCBI PubMed to send abstract searches to the US National Library of Medicine. Both routes cover international publications. Neither filters by author affiliation or study location. A search never switches services after a failure.
 
+## Publication alerts
+
+When you inspect an answer, open **Sources** and look for an amber notice above the excerpt. Open the linked PMID to check what changed. A correction may cover anything from an author name to a result. The alert alone cannot tell you which conclusions still hold.
+
+- Solvio reads the publication types and linked records included with PubMed abstracts and open-access article searches. It recognizes corrections, expressions of concern, updates and revised publications. It only builds notice links from validated PubMed IDs. Solvio makes no additional request to fetch a notice.
+- Solvio excludes identified retractions, retraction notices and standalone correction or concern notices from the study evidence. **Search history** shows counts. A matching excluded PMID in the same set of searches also suppresses that record.
+- A DOI associated with multiple PubMed IDs or a PubMed ID associated with multiple DOIs triggers an identifier warning. Check the original records before counting them as separate studies. Distinct record keys with these conflicts stay separate in the evidence and publication timeline.
+- Deep research and investigations leave flagged citations for manual review. The review also warns about uncited numbers in partially cited answers. This is a sentence-level check for digits. It can miss claims or flag dates, headings and identifiers. Verify each conclusion against its source.
+- Alerts are saved with new records and included in Markdown and publication CSV exports. The source panel shows the metadata available at retrieval time. Saved results do not refresh automatically. An unmarked record can still have a correction or a retraction. Check the [PubMed record and its linked publications](https://pubmed.ncbi.nlm.nih.gov/help/#comment-correction) before using a finding.
+
+**Deployment.** The PubMed and PubMed Central search contracts are now version 2. Restart web processes and workers together. Pending searches approved under an earlier policy may need a new review. Existing chats and imported records do not acquire alerts retroactively.
+
 ## Research activity
 
 Open **Research activity** from the sidebar to follow your own work in the current personal or lab workspace. It includes Fast chat and project questions. Lab owners have a separate [activity log](activity.md) for workspace administration.

@@ -26,7 +26,10 @@ needs a narrower scope. For a search, use an available tool ID and the number of
 one motivating record. Use exactly two distinct, short public search concepts
 without operators. Do not repeat a previous search. Use only these gap values:
 population, methods, outcomes, comparison, follow_up, registration. A registry
-entry describes study plans, not observed results. Never infer missing findings."""
+entry describes study plans, not observed results. Never infer missing findings.
+If results merely mention a named guideline or paper, prefer a simpler PubMed
+query for the original using its name and a short title concept. Do not invent
+an author or identifier from memory."""
 
 QUESTIONS = {
     "population": "Which population should the investigation focus on?",
@@ -82,14 +85,23 @@ def validate_search(choice, available, records, previous):
     return kind
 
 
-async def choose(turn, route, available):
+async def choose(turn, route, available, *, model=None):
     previous = turn.plan["steps"][0]["terms"]
     context = {
         "question": turn.question,
         "previous": previous,
         "tools": {tool: TOOLS[name].description for tool, name in eligible(available).items()},
         "records": [
-            {"number": i, "title": row["title"], "excerpt": row["excerpt"][:1200]}
+            {
+                "number": i,
+                "title": row["title"],
+                "excerpt": row["excerpt"][:1200],
+                **(
+                    {"publicationAlerts": row["publicationAlerts"]}
+                    if row.get("publicationAlerts")
+                    else {}
+                ),
+            }
             for i, row in enumerate(turn.sources, 1)
         ],
     }
@@ -99,7 +111,7 @@ async def choose(turn, route, available):
         async with (
             asyncio.timeout(40),
             aclosing(
-                generate(PROMPT, messages, planning=True, route=route, stage="followup")
+                (model or generate)(PROMPT, messages, planning=True, route=route, stage="followup")
             ) as chunks,
         ):
             async for chunk in chunks:

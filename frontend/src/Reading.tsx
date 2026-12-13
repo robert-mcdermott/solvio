@@ -1,3 +1,5 @@
+import { exclusionText } from './publications'
+import { PublicationAlerts } from './PublicationAlerts'
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -401,6 +403,7 @@ export function Exchange({
                   s.count.toLocaleString() +
                   ' matches · limit ' +
                   s.limit}
+              {exclusionText(s)}
               {!!s.duplicates && ' · ' + s.duplicates + ' duplicate(s) removed'}
             </p>
           ))}
@@ -435,8 +438,8 @@ export function Exchange({
             {turn.review.filter((c) => c.verdict === 'conflict').length} potential conflicts
           </summary>
           <p className="fine">
-            The same model compared each claim with an excerpt. Quoted passages are matched to
-            source text. Check interpretation independently.
+            The model checks eligible citations against excerpts. Publication alerts require manual
+            review. Quoted passages are matched to source text. Check interpretation independently.
           </p>
           {turn.review.map((c, i) => (
             <section key={i}>
@@ -568,6 +571,7 @@ export function Records({
               {s.title}
             </button>
             <p className="fine">{s.detail}</p>
+            <PublicationAlerts source={s} />
             {active === i && (
               <>
                 <p className="fine">{s.authors}</p>

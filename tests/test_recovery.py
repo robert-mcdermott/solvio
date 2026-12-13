@@ -48,7 +48,7 @@ def research(client, monkeypatch):
                 await asyncio.Event().wait()
             finally:
                 calls.append("canceled")
-        records = [{"kind": kind, "key": kind, "excerpt": "Example", "doi": "10.123/same"}]
+        records = [{"kind": kind, "key": kind, "excerpt": "Example", "doi": "10.1234/same"}]
         if kind == "OpenAlex":
             records.append({"kind": kind, "key": "Second", "excerpt": "Saved"})
         return [{"kind": kind, "count": len(records), "time": "original " + kind}], records
