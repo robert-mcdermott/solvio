@@ -39,26 +39,26 @@
 <h1 id="explore-a-csv-or-tsv">Explore a CSV or TSV</h1>
 <p>Open <strong>Analyze data</strong> in the sidebar. Use public, non-sensitive tables only. This preview summarizes a column, compares groups or plots two numeric measurements. It makes no model calls, uploads no table and saves no analysis in chat history. <strong>Change file</strong> and closing the dialog discard the working table. For the same calculations with a question and version history, <a href="chat-analysis.html#1-ask-about-a-table">drop a table into chat</a>. That view also offers optional model planning. Choosing <strong>Attach as text</strong> sends table text and filename with a regular chat question.</p>
 <h2 id="try-a-reproducible-example">Try a reproducible example</h2><figure id="shot-distribution" >
-<a class="expand" aria-label="Enlarge screenshot. A histogram and summary statistics show the spread of survey scores." href="assets/distribution-desktop.png">
-<img loading="lazy" alt="A histogram and summary statistics show the spread of survey scores." width="1340" height="990" src="assets/distribution-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. A histogram and summary statistics show the spread of week 8 fatigue scores." href="assets/distribution-desktop.png">
+<img loading="lazy" alt="A histogram and summary statistics show the spread of week 8 fatigue scores." width="1340" height="990" src="assets/distribution-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
 
-Inspect a bar to trace the count to individual rows. Two visits lack a survey score.
+Inspect a bar to trace the count to individual rows. Two participants lack a week 8 score.
 </figcaption>
 </figure>
 <ol>
-<li>Choose <strong>Try sample data</strong>. Download the synthetic visits if you want to check the results independently.</li>
-<li>Select <strong>Survey score</strong>. With <strong>Blanks only</strong>, the text <code>NA</code> is an observed category. Change <strong>Missing values</strong> to <strong>Blanks, NA, N/A and NULL</strong> to treat those markers as missing, ignoring case.</li>
-<li>Confirm <strong>Numeric measurement</strong> and select <strong>Run summary</strong>. Of 16 visits, 14 have an observed score. The median is 80.5 and the middle 50% of observations span quartiles 75.25 to 86.5.</li>
+<li>Choose <strong>Try sample data</strong>. Download the synthetic oncology cohort if you want to check the results independently.</li>
+<li>Select <strong>Week 8 fatigue</strong>. With <strong>Blanks only</strong>, the text <code>NA</code> is an observed category. Change <strong>Missing values</strong> to <strong>Blanks, NA, N/A and NULL</strong> to treat those markers as missing, ignoring case.</li>
+<li>Confirm <strong>Numeric measurement</strong> and select <strong>Run summary</strong>. Of 16 participants, 14 have a week 8 score. The median is 43 points and the middle 50% of observations span quartiles 38 to 54.25.</li>
 <li>Select the hatched <strong>Missing</strong> bar to see data rows 5 and 14. Row numbers start at 1 after the header and refer to records, even if a quoted cell spans multiple lines.</li>
-<li>Select <strong>Edit analysis</strong> and choose <strong>Group</strong> for category counts. Select a bar to inspect the corresponding values.</li>
+<li>Select <strong>Edit analysis</strong> and choose <strong>Site</strong> for category counts. Select a bar to inspect the corresponding values.</li>
 </ol>
 <h2 id="compare-groups">Compare groups</h2>
-<p>In the synthetic sample, select <strong>Survey score</strong>, count blanks and common missing markers as missing, then set <strong>Group by</strong> to <strong>Group</strong> and choose <strong>Compare groups</strong>. The results should match this table.</p><figure id="shot-groups" >
-<a class="expand" aria-label="Enlarge screenshot. Two box plots show the distributions of survey scores in groups A and B." href="assets/groups-desktop.png">
-<img loading="lazy" alt="Two box plots show the distributions of survey scores in groups A and B." width="1340" height="990" src="assets/groups-desktop.png">
+<p>In the synthetic sample, select <strong>Week 8 fatigue</strong>, count blanks and common missing markers as missing, then set <strong>Group by</strong> to <strong>Site</strong> and choose <strong>Compare groups</strong>. The results should match this table.</p><figure id="shot-groups" >
+<a class="expand" aria-label="Enlarge screenshot. Two box plots show the distributions of week 8 fatigue by enrollment site." href="assets/groups-desktop.png">
+<img loading="lazy" alt="Two box plots show the distributions of week 8 fatigue by enrollment site." width="1340" height="990" src="assets/groups-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
@@ -69,7 +69,7 @@ The boxes cover the middle half of each group. The lines inside them mark the me
 <table>
 <thead>
 <tr>
-<th>Group</th>
+<th>Site</th>
 <th style="text-align:right">Observed</th>
 <th style="text-align:right">Missing</th>
 <th style="text-align:right">Median</th>
@@ -79,24 +79,24 @@ The boxes cover the middle half of each group. The lines inside them mark the me
 </thead>
 <tbody>
 <tr>
-<td>A</td>
+<td>North</td>
 <td style="text-align:right">8</td>
 <td style="text-align:right">0</td>
-<td style="text-align:right">80.5</td>
-<td style="text-align:right">74</td>
-<td style="text-align:right">87</td>
+<td style="text-align:right">47.5</td>
+<td style="text-align:right">42.75</td>
+<td style="text-align:right">58</td>
 </tr>
 <tr>
-<td>B</td>
+<td>South</td>
 <td style="text-align:right">6</td>
 <td style="text-align:right">2</td>
-<td style="text-align:right">81</td>
-<td style="text-align:right">76</td>
-<td style="text-align:right">84.5</td>
+<td style="text-align:right">34.5</td>
+<td style="text-align:right">29.5</td>
+<td style="text-align:right">41</td>
 </tr>
 </tbody>
 </table>
-<p>Select <strong>B</strong> in the summary table to see all eight rows, including the two without scores. Review missingness before comparing the groups. Even a similar median can describe groups with different ranges or different amounts of missing data.</p>
+<p>Select <strong>South</strong> in the summary table to see all eight rows, including the two without scores. Review missingness before comparing the groups. Both missing scores occur at South. A difference between these medians cannot establish a site effect.</p>
 <ul>
 <li>Choose a grouping column with 2 to 12 distinct, nonmissing labels. Labels are case-sensitive and appear in input order. The same missing-value rule applies to both columns. Rows with missing labels appear in an additional group at the end.</li>
 <li>Each group's statistics use its observed measurements. A group without measurements keeps its count and has no plotted values. One observation or a constant range appears as a line. Every row counts once, including repeated visits.</li>
@@ -104,14 +104,14 @@ The boxes cover the middle half of each group. The lines inside them mark the me
 <li>Use <strong>Figure SVG</strong> to save the preview with editable text at 85 or 175 mm in teal or monochrome. The figure includes observed and total counts, an accessible description of each range, the missing-value rule and the input digest when available. Check long labels against the numbered table. Labels may be shortened visually and retained in full in the SVG description.</li>
 </ul>
 <h2 id="scatter-plots-and-correlation">Scatter plots and correlation</h2>
-<p>Open <strong>Analyze data</strong> and <strong>Try sample data</strong>. Choose <strong>Scatter &amp; correlation</strong>, select <strong>Follow-up (months)</strong> for X and <strong>Survey score</strong> for Y, and include NA in the missing-value rule. Select <strong>Plot pairs</strong>. Of 16 visits, 13 have both values. Row 4 lacks X and rows 5 and 14 lack Y. The sample gives Pearson r ≈ 0.500031 and Spearman ρ ≈ 0.397242.</p><figure id="shot-figure" >
-<a class="expand" aria-label="Enlarge screenshot. Survey score plotted against months of follow-up for 13 complete visits." href="assets/figure-desktop.png">
-<img loading="lazy" alt="Survey score plotted against months of follow-up for 13 complete visits." width="1340" height="990" src="assets/figure-desktop.png">
+<p>Open <strong>Analyze data</strong> and <strong>Try sample data</strong>. Choose <strong>Scatter &amp; correlation</strong>, select <strong>Baseline fatigue</strong> for X and <strong>Week 8 fatigue</strong> for Y, and include NA in the missing-value rule. Select <strong>Plot pairs</strong>. Of 16 participants, 13 have both values. Row 4 lacks X and rows 5 and 14 lack Y. The sample gives Pearson r ≈ 0.807657 and Spearman ρ ≈ 0.822559.</p><figure id="shot-figure" >
+<a class="expand" aria-label="Enlarge screenshot. Week 8 fatigue plotted against baseline fatigue in a synthetic oncology cohort." href="assets/figure-desktop.png">
+<img loading="lazy" alt="Week 8 fatigue plotted against baseline fatigue in a synthetic oncology cohort." width="1340" height="990" src="assets/figure-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
 
-Thirteen of the 16 visits have both measurements. Select a dot to find its source row.
+Thirteen of the 16 participants have both measurements. Select a dot to find its source row.
 </figcaption>
 </figure>
 <ul>
@@ -123,8 +123,8 @@ Thirteen of the 16 visits have both measurements. Select a dot to find its sourc
 </ul>
 <h2 id="prepare-a-table">Prepare a table</h2>
 <p>Use UTF-8, a header of unique nonempty names up to 120 characters each, and the same number of fields in each record. The filename extension selects commas (<code>.csv</code>) or tabs (<code>.tsv</code>). Double quotes protect delimiters and newlines. Double a quote inside a quoted field. Solvio normalizes line endings and trims whitespace at cell edges. Empty cells remain in the table.</p><figure id="shot-table" >
-<a class="expand" aria-label="Enlarge screenshot. An on-screen preview of visit numbers, follow-up times, survey scores and groups." href="assets/table-desktop.png">
-<img loading="lazy" alt="An on-screen preview of visit numbers, follow-up times, survey scores and groups." width="1340" height="990" src="assets/table-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. An on-screen preview of participant IDs, baseline and week 8 fatigue scores, and sites." href="assets/table-desktop.png">
+<img loading="lazy" alt="An on-screen preview of participant IDs, baseline and week 8 fatigue scores, and sites." width="1340" height="990" src="assets/table-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
@@ -159,7 +159,7 @@ Switch between analyses of the same table. Download any versions you want to kee
 <ol>
 <li>Download <strong>Analysis JSON</strong> from a numeric summary, category count, grouped comparison or scatter plot. Keep the CSV or TSV you started with. A summary CSV or figure cannot replace the input table.</li>
 <li>Open <strong>Analyze data</strong> again, select <strong>Replay analysis</strong> and choose the JSON export. Solvio accepts UTF-8 JSON up to 2 MiB from <code>solvio-descriptive-1</code>, <code>solvio-grouped-1</code> and <code>solvio-correlation-1</code>.</li>
-<li>Select <strong>Choose file</strong> and open the original table. For a report made with the built-in example, choose <strong>Try sample data</strong>. Solvio checks the SHA-256 fingerprint, delimiter, table dimensions and column names at their saved positions. Renaming a file with the same extension is fine. Changing line endings, reordering rows or resaving in a spreadsheet can change the fingerprint.</li>
+<li>Select <strong>Choose file</strong> and open the original table. For the current oncology example, choose <strong>Try sample data</strong>. For older reports created with the visit example, use the <a href="assets/synthetic-visits.csv">original synthetic visits CSV</a>. Solvio checks the SHA-256 fingerprint, delimiter, table dimensions and column names at their saved positions. Renaming a file with the same extension is fine. Changing line endings, reordering rows or resaving in a spreadsheet can change the fingerprint.</li>
 <li>Review the column, groups, units and missing-value rule. Select <strong>Recalculate</strong> to compare the new results with the saved report. <strong>Edit settings</strong> starts a separate analysis using the restored choices.</li>
 <li>For grouped results or scatter plots, select <strong>Figure SVG</strong> to regenerate the figure. New figure-enabled JSON exports preserve the print width and palette at the time of download. Older exports use the current screen's default width and teal. These presentation settings are separate from the numerical comparison.</li>
 </ol>

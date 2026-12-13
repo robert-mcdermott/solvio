@@ -49,7 +49,7 @@ uv run manage.py migrate
 uv run manage.py check
 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log
 </code></pre>
-<p>Open <a href="http://127.0.0.1:8430">Solvio on this computer</a>. Try the <a href="research.html#check-the-inputs">sample survey</a> and confirm that 13 of 16 visits appear in the plot. Test model access separately with a short <strong>Fast chat</strong> question using public information.</p>
+<p>Open <a href="http://127.0.0.1:8430">Solvio on this computer</a>. Try the <a href="research.html#check-the-inputs">oncology example</a> and confirm that 13 of 16 synthetic participants appear in the plot. Test model access separately with a short <strong>Fast chat</strong> question using public information.</p>
 <h2 id="configure-providers">Configure providers</h2>
 <p>Copy <a href="https://github.com/robert-mcdermott/solvio/blob/main/.env.example">the environment example</a> to <code>.env</code> and edit only the settings you need. Keep credentials out of version control. To use only cloud models on a small development machine, set <code>SOLVIO_CLOUD_ONLY=1</code>. This still requires the local gateway for Ollama.</p><figure id="shot-models" >
 <a class="expand" aria-label="Enlarge screenshot. The model selector lists four providers and shows answer reasoning options." href="assets/models-desktop.png">
@@ -69,17 +69,9 @@ An example configuration offers several model routes. The selected route determi
 <p>Development stores the SQLite database and generated secret in <code>.solvio/</code>. For PostgreSQL, create the target database, configure <code>DATABASE_URL</code> and run migrations against it. Changing the URL does not move existing data. The <a href="postgres.html">restricted database profile</a> has additional staged setup and upgrade steps.</p>
 <p>The web process runs a worker by default in development. For <a href="architecture.html#running-separate-processes">separate processes</a>, set <code>SOLVIO_INLINE_WORKER=0</code> and start <code>uv run manage.py worker</code> alongside the web service. Use the same database, session secret and model configuration. Read the <a href="architecture.html#deployment">deployment notes</a> before exposing the service.</p>
 <h2 id="optional-python-runners">Optional Python runners</h2>
-<p>Browser bootstrap calculations work without a container. The <a href="scatter-pilot.html">3D scatter pilot</a>, <a href="bootstrap-pilot.html">bootstrap runner</a> and <a href="visit-pilot.html">repeated visits pilot</a> have separate setup steps. These development pilots require explicit approval and an isolated local runner. Leave them disabled on shared servers.</p><figure id="shot-xyz" >
-<a class="expand" aria-label="Enlarge screenshot. A 3D cloud of 1,000 simulated points, colored by Z." href="assets/xyz-desktop.png">
-<img loading="lazy" alt="A 3D cloud of 1,000 simulated points, colored by Z." width="1340" height="990" src="assets/xyz-desktop.png">
-<span aria-hidden="true">⤢</span>
-</a>
-<figcaption>
-
-Rotate a synthetic point cloud and inspect the axes. This read-only example uses seeded NumPy values to show the optional 3D pilot.
-</figcaption>
-</figure>
+<p>Browser bootstrap calculations work without a container. The <a href="scatter-pilot.html">3D scatter pilot</a>, <a href="bootstrap-pilot.html">bootstrap runner</a> and <a href="visit-pilot.html">repeated visits pilot</a> have separate setup steps. These development pilots require explicit approval and an isolated local runner. Leave them disabled on shared servers.</p>
 <h2 id="back-up-and-upgrade">Back up and upgrade</h2>
+<p><a href="chat-analysis.html#save-to-a-project">Saved analyses</a> include full tables in the database. Include them in backup planning. The optional restricted PostgreSQL profile needs <a href="postgres.html#upgrade-for-saved-analyses">artifact policies</a> after migration 0019.</p>
 <ol>
 <li>Record the running commit and configuration. Stop new submissions, let jobs finish and stop the web and worker processes.</li>
 <li>For SQLite, back up the stopped installation’s <code>.solvio/</code> directory and protect it like the research data. For PostgreSQL, take a database backup using your deployment’s backup process. Keep configuration and secrets separately protected. Test a restore on an isolated instance.</li>

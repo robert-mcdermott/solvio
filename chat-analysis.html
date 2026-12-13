@@ -37,9 +37,9 @@
 <article>
 <div class="eyebrow">Researcher guide</div>
 <h1 id="research-analysis-in-chat">Research analysis in chat</h1>
-<p><strong>Preview.</strong> Use <a href="#1-ask-about-a-table">data chat</a> for four descriptive methods on a public CSV or TSV. The <a href="analysis.html">sidebar tool</a> offers the same calculations with manual controls and saved analysis replay. An optional <a href="visit-pilot.html">repeated visits pilot</a> runs a fixed Python script in rootless Podman. You can also <a href="#browser-bootstrap">run a bootstrap analysis in the browser</a>, <a href="#python-drafts">export Python</a> or enable <a href="bootstrap-pilot.html">container execution</a> for selected numeric columns. A separate <a href="scatter-pilot.html">3D scatter pilot</a> runs a limited class of editable NumPy programs on synthetic data. Execution of edited table analyses, persistent project artifacts and managed execution are future releases.</p>
+<p><strong>Preview.</strong> Use <a href="#1-ask-about-a-table">data chat</a> for four descriptive methods and <a href="#fit-a-line-in-the-browser">Python line fits</a> on a public CSV or TSV. The <a href="analysis.html">sidebar tool</a> offers the same calculations with manual controls and saved analysis replay. An optional <a href="visit-pilot.html">repeated visits pilot</a> runs a fixed Python script in rootless Podman. You can also <a href="#browser-bootstrap">run a bootstrap analysis in the browser</a>, <a href="#python-drafts">export Python</a> or enable <a href="bootstrap-pilot.html">container execution</a> for selected numeric columns. A separate <a href="scatter-pilot.html">3D scatter pilot</a> runs a limited class of editable NumPy programs on synthetic data. You can <a href="#save-to-a-project">save a browser analysis to a project</a>. Execution of edited table scripts and managed execution are planned.</p>
 <h2 id="design-goal">Design goal</h2>
-<p>A researcher drops a public survey table into a chat and asks “How do scores change with follow-up? Show the missing visits and make a figure I can take to lab meeting.”</p>
+<p>A researcher drops a synthetic oncology outcomes table into a chat and asks “How did fatigue change at week 8? Show the missing assessments and make a figure I can take to lab meeting.”</p>
 <p>Solvio shows a dataset card with the columns, types, dimensions and missingness. It asks whether a row represents a visit or a participant if that changes the analysis. The review shows which fields leave the device, which rows qualify, units, the proposed method and where it will run. The answer includes an interactive chart, a short interpretation with limitations, and links to exact counts, methods and code. Selecting a point highlights its rows in the adjacent table. Saving a figure retains its data lineage.</p>
 <p>“Split this by cohort and use the same axes” creates a second version. The researcher can compare the two plots, inspect what changed and restore either one. A caption or palette edit should render immediately without another model call or statistical run. A changed cohort definition creates a new calculation with new denominators.</p>
 <h2 id="1-ask-about-a-table">1. Ask about a table</h2>
@@ -54,25 +54,80 @@ Start with a suggested question or write your own. Solvio asks you to check its 
 </figcaption>
 </figure>
 <ol>
-<li>Choose <strong>Plot Survey score versus Follow-up (months). Treat NA as missing.</strong> or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison or scatter plot with correlation. Unrecognized questions may need manual choices. The browser does no filtering, regression or statistical testing.</li>
-<li>Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 visits.</li>
-<li>Select <strong>Run analysis</strong>. Explore the scatter plot and its three excluded visits. Inspect the coefficients and source rows. Change the palette or print width without rerunning the calculation. Download the figure as SVG, the summary as CSV or the analysis as JSON.</li>
-<li>Ask <strong>Compare by Group</strong>. The browser suggests comparing the previous Y measurement across groups. Check that Survey score and Group are selected and run it. In <strong>Artifacts</strong>, open <strong>History</strong> to restore the first result or branch from it. <strong>Figure</strong> displays the active result and exports, <strong>Data</strong> pages through the original table and <strong>Methods</strong> shows the settings and input fingerprint when available.</li>
-<li>Download any results you need before leaving the data chat or reloading. This clears the table and its in-tab version history. The optional Python pilot has a separate <a href="visit-pilot.html#recent-runs">24-hour run history</a>. To <a href="analysis.html#replay-an-analysis">replay a calculation</a> later, use the original table and that version's Analysis JSON in the sidebar. The JSON does not restore the conversation.</li>
+<li>Choose <strong>Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.</strong> or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison or scatter plot with correlation. Unrecognized questions may need manual choices. For a fitted line, use the separate <a href="#fit-a-line-in-the-browser">reviewed regression workflow</a>.</li>
+<li>Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 participants.</li>
+<li>Select <strong>Run analysis</strong>. Explore the scatter plot and its three excluded participants. Inspect the coefficients and source rows. Change the palette or print width without rerunning the calculation. Download the figure as SVG, the summary as CSV or the analysis as JSON.</li>
+<li>Ask <strong>Compare by Site</strong>. The browser suggests comparing the previous Y measurement across groups. Check that Week 8 fatigue and Site are selected and run it. In <strong>Artifacts</strong>, open <strong>History</strong> to restore the first result or branch from it. <strong>Figure</strong> displays the active result and exports, <strong>Data</strong> pages through the original table and <strong>Methods</strong> shows the settings and input fingerprint when available.</li>
+<li>Save or download results before leaving the data chat or reloading. Unsaved versions disappear. The optional Python pilot has a separate <a href="visit-pilot.html#recent-runs">24-hour run history</a>. To <a href="analysis.html#replay-an-analysis">replay a calculation</a> later, use the original table and that version's Analysis JSON in the sidebar. The JSON does not restore the conversation.</li>
 </ol>
+<h3 id="save-to-a-project">Save to a project</h3>
+<p>Sign in, run a numeric summary, category count, group comparison or scatter plot and choose <strong>Save to project</strong>. Select a project or create one, name the analysis and review the destination. Use public, non-sensitive data only. Saving uploads <strong>the entire CSV or TSV</strong>, including unused columns, along with the analysis name, settings and results. It omits your original filename, question and chat. Saving makes no model request.</p><figure id="shot-saved" >
+<a class="expand" aria-label="Enlarge screenshot. The Oncology outcomes project lists a group comparison and the earlier scatter plot." href="assets/saved-desktop.png">
+<img loading="lazy" alt="The Oncology outcomes project lists a group comparison and the earlier scatter plot." width="1340" height="990" src="assets/saved-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Reopen either version to recalculate it from the saved table. Both versions use the same 16 synthetic participants.
+</figcaption>
+</figure>
+<ol>
+<li>Open the project in the sidebar and select <strong>Artifacts</strong>. Select a version. The server verifies the stored table and report hashes. Your browser checks the file fingerprint, recalculates the result and compares it with the saved report. If the numbers differ, inspect the warning. Only recalculated values appear in plots and exports.</li>
+<li>Ask a follow-up such as <strong>Compare by Group</strong> or change the print settings on a chart. Choose <strong>Save version</strong> to add a revision using the original table. The session history and saved version numbers are independent.</li>
+<li>Select <strong>Earlier versions</strong> to revisit an older result. To branch from it, choose <strong>Save version → Save as a separate analysis in this project</strong>. Only the latest saved version can be extended. If a collaborator saved first, reopen their latest result or save separately.</li>
+<li>A private project is visible to its owner. In a lab, everyone with project access can open the full table. Editors and owners can save. Only the owner can delete a saved analysis, which removes all its versions and its table. Deleting a project removes its analyses. Copies already opened, downloaded or saved separately remain independent.</li>
+</ol>
+<p>Projects hold up to 50 saved versions in total. Use localhost or HTTPS for fingerprints. Guests, imported catalog sessions and Python run results retain their existing download workflows.</p>
 <h3 id="what-leaves-the-tab">What leaves the tab</h3>
 <ul>
-<li>When enabled, <a href="public-datasets.html">public dataset imports</a> request a specific file through the web service. Only the registered file request goes to the source. The optional <a href="public-datasets.html#ask-for-a-table-in-chat">catalog planner</a> sends the question, listed dataset IDs, titles and column descriptions to the selected model for one suggestion. Fetching the table requires a separate action. <a href="public-datasets.html#replay-a-public-analysis">Public analysis replay</a> uses the saved CSV in the browser.</li>
-<li>Dropping a file, using the default question button, reviewing, calculating and exploring results send no table or question to a model or the Solvio server.</li>
-<li><strong>Ask model to plan</strong> shows a separate review with the provider, model, reasoning choice, question and each column's ID, editable label and inferred type. Clear a label to omit the column. Check the question too, since a suggested question can include original column names. <strong>Send for planning</strong> sends the reviewed question and remaining column metadata. Rows, example values, filename, chat history and project context are excluded. Never paste sensitive data into the request.</li>
-<li>The model can propose one operation, column IDs and a missing-value rule. For Python drafts it can also request a histogram. Both the server and browser check the response. Review the result before running it. A rejected proposal or provider failure leaves local analysis available. Lab policy, usage accounting and <a href="search.html#lab-limits">daily limits</a> apply. A cancellation cannot recall information already sent to a provider.</li>
-<li><strong>This browser</strong> downloads a fixed Python runtime from the Solvio site after approval. No table values, labels, settings, hashes or results are uploaded by the calculation. An optional model planning request has its own disclosure.</li>
-<li>In the <a href="bootstrap-pilot.html">bootstrap pilot</a>, <strong>Review local run</strong> sends the selected environment ID, settings, unit, counts and fingerprints to the local web server. <strong>Approve &amp; run in Podman</strong> sends only the projected numeric data with the approval. Excluded rows are all nulls.</li>
-<li>In the optional <a href="visit-pilot.html">local pilot</a>, <strong>Run in Podman</strong> sends the file fingerprint, column positions, units, missing-value rule, approved numeric pairs and temporary participant numbers to the local web service and its runner. This is a separate disclosure from model planning.</li>
-<li><strong>Use as a text attachment instead</strong> leaves data chat. Sending the regular chat question then stores and sends the filename and extracted text with the question. The <a href="https://github.com/robert-mcdermott/solvio/blob/main/README.md">attachment limits</a> apply.</li>
+<li>
+<p><strong>Save to project</strong> stores the full table and analysis on your Solvio server until deletion. Chat retention settings do not expire project saves.</p>
+</li>
+<li>
+<p>When enabled, <a href="public-datasets.html">public dataset imports</a> request a specific file through the web service. Only the registered file request goes to the source. The optional <a href="public-datasets.html#ask-for-a-table-in-chat">catalog planner</a> sends the question, listed dataset IDs, titles and column descriptions to the selected model for one suggestion. Fetching the table requires a separate action. <a href="public-datasets.html#replay-a-public-analysis">Public analysis replay</a> uses the saved CSV in the browser.</p>
+</li>
+<li>
+<p>Dropping a file, using the default question button, reviewing, calculating and exploring results send no table or question to a model or the Solvio server.</p>
+</li>
+<li>
+<p><strong>Ask model to plan</strong> shows a separate review with the provider, model, reasoning choice, question and each column's ID, editable label and inferred type. Clear a label to omit the column. Check the question too, since a suggested question can include original column names. <strong>Send for planning</strong> sends the reviewed question and remaining column metadata. Rows, example values, filename, chat history and project context are excluded. Never paste sensitive data into the request.</p>
+</li>
+<li>
+<p>The model can propose one operation, column IDs and a missing-value rule. For Python drafts it can also request a histogram. For a line fit it can select a scale for each axis. Both the server and browser check the response. Review the result before running it. A rejected proposal or provider failure leaves local analysis available. Lab policy, usage accounting and <a href="search.html#lab-limits">daily limits</a> apply. A cancellation cannot recall information already sent to a provider.</p>
+</li>
+<li>
+<p><strong>This browser</strong> downloads a fixed Python runtime from the Solvio site after approval. No table values, labels, settings, hashes or results are uploaded by the calculation. An optional model planning request has its own disclosure.</p>
+</li>
+<li>
+<p>In the <a href="bootstrap-pilot.html">bootstrap pilot</a>, <strong>Review local run</strong> sends the selected environment ID, settings, unit, counts and fingerprints to the local web server. <strong>Approve &amp; run in Podman</strong> sends only the projected numeric data with the approval. Excluded rows are all nulls.</p>
+</li>
+<li>
+<p>In the optional <a href="visit-pilot.html">local pilot</a>, <strong>Run in Podman</strong> sends the file fingerprint, column positions, units, missing-value rule, approved numeric pairs and temporary participant numbers to the local web service and its runner. This is a separate disclosure from model planning.</p>
+</li>
+<li>
+<p><strong>Use as a text attachment instead</strong> leaves data chat. Sending the regular chat question then stores and sends the filename and extracted text with the question. The <a href="https://github.com/robert-mcdermott/solvio/blob/main/README.md">attachment limits</a> apply.</p>
+</li>
 </ul>
+<h2 id="fit-a-line-in-the-browser">Fit a line in the browser</h2>
+<p>Choose <strong>Data → Try sample data → Fit line</strong>. You can also type “Fit a line for Week 8 fatigue versus Baseline fatigue. Treat NA as missing.” For help choosing a method, select <strong>Ask model to plan → Python fit</strong> and review the metadata before sending. The model can suggest settings. Solvio assembles the Python program locally.</p><figure id="shot-fit" >
+<a class="expand" aria-label="Enlarge screenshot. A fitted line through 13 paired fatigue scores and the corresponding residuals below." href="assets/fit-desktop.png">
+<img loading="lazy" alt="A fitted line through 13 paired fatigue scores and the corresponding residuals below." width="1340" height="990" src="assets/fit-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Check the trend and inspect where the line misses individual observations. The linked panels use the same complete pairs.
+</figcaption>
+</figure>
+<ol>
+<li>Confirm X (predictor), Y (response), and the missing rule. With common missing markers, the sample has 13 complete pairs and three exclusions. Blanks, NA, N/A and NULL count as missing under this rule. Every complete row counts once, even for repeated visits.</li>
+<li>Choose linear or base-10 log independently for each axis. All included values on a logged axis must be positive. X must vary. Expand <strong>Review generated Python</strong> and select <strong>Approve and run fit</strong>. Use localhost or HTTPS. The browser loads the bundled Python runtime and passes complete numeric pairs to a temporary worker. Cancel to stop the worker.</li>
+<li>Hover over a point or focus the figure and use the arrow keys to follow a row between panels. A residual is the observed response minus its fitted value. Curvature, clusters or a widening spread can indicate that the line misses structure. RMSE is the square root of the mean squared residual across the included rows. Interpret all results on the displayed scales. For example, when only Y uses log10, the slope is in log10 units per original X unit.</li>
+<li>Choose <strong>Revise fit</strong> to change settings and approve a new run. Use <strong>Artifacts → History</strong> to move between versions. Download the two-panel SVG at 85 or 175 mm and the diagnostics CSV with original row numbers. Under <strong>Reproduce in Python</strong>, download the script and original-scale complete pairs separately. Keep the input and diagnostics private. Fit versions disappear on reload or leaving Data Chat.</li>
+</ol>
+<p>Ordinary least squares minimizes the sum of squared residuals and accepts 3–2,000 complete pairs. Theil–Sen uses the median slope over pairs with distinct X values and the median of Y minus slope times X for the intercept. It accepts 3–300 complete pairs because the number of slopes grows quadratically. The two methods can differ sharply with outliers. Both describe an unadjusted association. Neither accounts for repeated observations or establishes causation.</p>
 <h2 id="python-drafts">Python drafts</h2>
-<p>Choose <strong>Bootstrap</strong> in a data chat to select a template without a model or container. Alternatively, type “Give me a bootstrap interval for the median Survey score. Treat NA as missing.” Choose <strong>Ask model to plan → Python draft</strong>, check the disclosure and select <strong>Send for planning</strong>. The server and browser validate a single choice of method, column IDs and missing rule. The browser builds the script from fixed templates. A successful request replaces your prior draft. Closing and reopening the editor preserves the current draft until you leave data chat or reload.</p><figure id="shot-python" >
+<p>Choose <strong>Bootstrap</strong> in a data chat to select a template without a model or container. Alternatively, type “Give me a bootstrap interval for the median Week 8 fatigue. Treat NA as missing.” Choose <strong>Ask model to plan → Python draft</strong>, check the disclosure and select <strong>Send for planning</strong>. The server and browser validate a single choice of method, column IDs and missing rule. The browser builds the script from fixed templates. A successful request replaces your prior draft. Closing and reopening the editor preserves the current draft until you leave data chat or reload.</p><figure id="shot-python" >
 <a class="expand" aria-label="Enlarge screenshot. The bootstrap review displays editable Python source and the proposed browser execution." href="assets/python-desktop.png">
 <img loading="lazy" alt="The bootstrap review displays editable Python source and the proposed browser execution." width="1340" height="990" src="assets/python-desktop.png">
 <span aria-hidden="true">⤢</span>
@@ -84,13 +139,25 @@ Check the script, measurement and random seed. Reviewing the code does not start
 </figure>
 <ol>
 <li>Choose a mean, median or mean paired change. Check the original column names and supply a unit, such as points. For paired change, each row needs the same participant's before and after measurements in the same unit. The statistic is the mean of after minus before. Never pair unrelated columns or treat repeated visits as independent people.</li>
-<li>Check the missing rule and preview. On the sample, Survey score has 14 complete rows and two exclusions with the common missing markers enabled. Input is a JSON array of rows in file order, each containing one number or a before and after pair. Missing cells become <code>null</code>. The template drops incomplete rows without imputation. It accepts 2 to 2,000 complete rows.</li>
+<li>Check the missing rule and preview. On the sample, Week 8 fatigue has 14 complete rows and two exclusions with the common missing markers enabled. Input is a JSON array of rows in file order, each containing one number or a before and after pair. Missing cells become <code>null</code>. The template drops incomplete rows without imputation. It accepts 2 to 2,000 complete rows.</li>
 <li>Review the source. The template uses Python 3.12+ and its standard library, reads the JSON array from standard input and writes a JSON object with <code>included</code>, <code>excluded</code>, <code>estimate</code> and <code>interval95</code>. It resamples independent observations or within-row differences with replacement 2,000 times using a configurable seed (default 42). The interval uses interpolated 2.5th and 97.5th percentiles and returns <code>null</code> when both endpoints coincide. Small, biased or dependent samples can produce misleading intervals. Check the sampling design and exclusions independently.</li>
 <li>Edit the script if needed. Changes invalidate review. <strong>Discard edits</strong> restores the template. <strong>Mark reviewed for export</strong> enables separate downloads of the script, a review record and optionally the numeric input. The input includes <strong>all rows</strong> of the selected columns, including incomplete rows. Keep it private. The record contains the template settings, optional model proposal, edit status and SHA-256 fingerprints of the file, numeric input and script. Use localhost or HTTPS for fingerprinting.</li>
 </ol>
 <p><strong>Mark reviewed for export</strong> only enables downloads. Local execution of the generated template requires a separate review and approval. Edited scripts may no longer match the template's methods, dependencies or output contract. The separate repeated-visits runner accepts only its fixed script.</p>
 <h2 id="2-run-reviewed-python">2. Run reviewed Python</h2>
-<p><strong>Prompt-only example.</strong> Enable the <a href="scatter-pilot.html">synthetic 3D scatter pilot</a> and ask Fast chat to “Generate 500 random XYZ coordinates and plot them in a 3D scatter plot.” Review and approve the generated Python. Rotate the result in chat, change the seed or distribution and rerun. This workflow accepts no files and runs a restricted NumPy program in a dedicated Podman container.</p>
+<p>For a simulation without a file, the <a href="scatter-pilot.html#try-it">imaging example</a> uses a restricted NumPy program in a dedicated Podman container to visualize the effect of a simulated tilt on bead positions.</p>
+<h3 id="paired-measurements">Paired measurements</h3>
+<p>Choose <strong>Data → Try sample data → Review paired change</strong>. Inspect the proposed method and select <strong>Review browser run → Approve &amp; run in browser</strong>. The <a href="research.html#measure-within-person-change">oncology tutorial</a> explains why the calculation uses 13 matched participants while the week 8 mean below uses 14.</p><figure id="shot-paired" >
+<a class="expand" aria-label="Enlarge screenshot. Baseline and week 8 fatigue scores for 13 synthetic participants, linked to their individual changes and a bootstrap interval." href="assets/paired-desktop.png">
+<img loading="lazy" alt="Baseline and week 8 fatigue scores for 13 synthetic participants, linked to their individual changes and a bootstrap interval." width="1340" height="990" src="assets/paired-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Nine scores fell, three rose and one stayed the same. The mean change was −7.92 points. Three participants lacked a complete pair.
+</figcaption>
+</figure>
+<p>For your own table choose <strong>Bootstrap → Mean paired change</strong>. Each row must represent an independent pair with measurements in the same units. Solvio subtracts before from after. For up to 60 complete pairs, the SVG links measurements to ranked changes. Hover or use the arrow keys to inspect original row numbers. Larger runs use the change distribution plot. The SVG includes individual data. The numeric export masks both values of incomplete rows.</p>
 <h3 id="browser-bootstrap">Browser bootstrap</h3><figure id="shot-bootstrap" >
 <a class="expand" aria-label="Enlarge screenshot. A dot plot shows 14 observations, the sample mean and a 95% bootstrap interval." href="assets/bootstrap-desktop.png">
 <img loading="lazy" alt="A dot plot shows 14 observations, the sample mean and a 95% bootstrap interval." width="1340" height="990" src="assets/bootstrap-desktop.png">
@@ -98,14 +165,14 @@ Check the script, measurement and random seed. Reviewing the code does not start
 </a>
 <figcaption>
 
-The browser resamples 14 complete survey scores 2,000 times. Download the notebook and numeric input separately to reproduce the result.
+The browser resamples 14 observed week 8 scores 2,000 times. Download the notebook and numeric input separately to reproduce the result.
 </figcaption>
 </figure>
 <ol>
 <li>Choose <strong>Data → Try sample data → Bootstrap</strong>. Keep <strong>This browser</strong> selected if a server container is available.</li>
-<li>Select <strong>Mean</strong>, <strong>Survey score</strong> and <strong>Blanks, NA, N/A, NULL</strong>. Enter <code>points</code> and keep seed 42. Check that 14 rows are complete and two excluded.</li>
+<li>Select <strong>Mean</strong>, <strong>Week 8 fatigue</strong> and <strong>Blanks, NA, N/A, NULL</strong>. Enter <code>points</code> and keep seed 42. Check that 14 rows are complete and two excluded.</li>
 <li>Inspect the generated script. Select <strong>Review browser run</strong>, check the settings and fingerprints, then <strong>Approve &amp; run in browser</strong>. The first run loads about 13 MiB of runtime files. Use <strong>Cancel run</strong> to stop the worker. A changed setting, script or destination requires another review.</li>
-<li>The synthetic mean is <strong>79.571 points</strong> with a 95% percentile interval of <strong>75.286 to 83.573</strong>. Hover over a dot for the original row number and value. Choose <strong>Revise analysis</strong> and try <strong>Median</strong> to get 80.5 points with an interval of 75 to 86.</li>
+<li>The synthetic mean is <strong>44.571 points</strong> with a 95% percentile interval of <strong>37.214 to 52.216</strong>. Hover over a dot for the original row number and value. Choose <strong>Revise analysis</strong> and try <strong>Median</strong> to get 43 points with an interval of 38 to 53.</li>
 <li>Use <strong>Artifacts → Python runs</strong> to reopen the last ten browser results in this data chat. Leaving or reloading clears them. Download <strong>SVG</strong>, <strong>Python</strong>, <strong>Run JSON</strong>, <strong>Numeric input</strong> or <a href="#reproduce-in-jupyter"><strong>Notebook ZIP</strong></a> to keep your work. The SVG includes observations. Numeric input preserves row order and masks both cells of an incomplete pair. Run JSON includes the settings, hashes, script, runtime identity and summary statistics.</li>
 </ol>
 <p>The <a href="execution-portability.html#browser-execution">browser worker</a> takes a fixed method, seed and projected numeric rows. It accepts no free-form Python. A failure stops the run. Solvio never resubmits to a server on your behalf. For a background job or an optional Seaborn histogram, choose <a href="bootstrap-pilot.html">Server container</a> where available and review its separate data transfer.</p>
@@ -128,7 +195,7 @@ The browser resamples 14 complete survey scores 2,000 times. Download the notebo
 <li>Review the code and choose <strong>Restart Kernel and Run All Cells</strong>. The calculation runs offline using the recorded Python version. It checks the numeric file’s SHA-256 before parsing it, runs 2,000 resamples and checks the counts, estimate and both endpoints at full precision. A collapsed interval must also match. On success, inspect the table and observation plot. Keep any container histogram separately.</li>
 <li>If a check fails, verify the file, interpreter and code against the original run. Even an added newline changes the file fingerprint. The <strong>Origin</strong> section identifies the exact <strong>Run JSON</strong> by SHA-256. For a replay, the notebook checks the new calculation. A checksum alone cannot establish who created the archive.</li>
 </ol>
-<p>For the sample mean above, expect 14 complete rows, two excluded rows and an estimate of 79.571 points after rounding. <strong>Saving the executed notebook can retain observed values in the figure.</strong> Treat it like the numeric input.</p>
+<p>For the sample mean above, expect 14 complete rows, two excluded rows and an estimate of 44.571 points after rounding. <strong>Saving the executed notebook can retain observed values in the figure.</strong> Treat it like the numeric input.</p>
 <h3 id="container-execution">Container execution</h3>
 <p><strong>Repeated observations.</strong> <a href="visit-pilot.html">Compare repeated visits</a> covers the fixed-script example, isolated execution, linked views, independent numerical checks and downloads. The local runner queues approved jobs and keeps results in <a href="visit-pilot.html#recent-runs">Recent runs</a> for 24 hours. Additional analysis methods, stronger isolation and longer shared workloads remain planned.</p>
 <p>Use a new execution capability when a question needs analysis beyond the built-in operations. Keep the current Django control plane, FastAPI stream and asynchronous worker. Execute code only in a separate runner process with a narrowly scoped job interface. Never execute model output inside a web process, a research worker or the signed-in app origin.</p>
@@ -181,7 +248,7 @@ The browser resamples 14 complete survey scores 2,000 times. Download the notebo
 <p>Restart the web process, worker and pilot runners when upgrading. Each runner updates its private SQLite queue on startup. No image rebuild is needed for this change.</p>
 <h2 id="3-publish-and-reproduce">3. Publish and reproduce</h2>
 <p>Use immutable dataset versions, analysis revisions and artifacts. Each revision points to the originating turn, parent revision, dataset digest, reviewed plan, code hash, environment, seed, warnings, exclusions, job record and output checksums. Keep render settings separate from computation. A new chart can reuse a permitted result without another job. Recompute if source bytes or analytical choices change.</p>
-<p>For explicit project saves, store metadata and grants in SQLite or PostgreSQL and bytes in a private object store with opaque keys. Scope each read and write to user, project and lab. Recheck all input permissions before preview, download or sharing. Define revocation, expiry, deletion and backup rules for derived results as well as raw data. Record audit events without logging cells. Leave guest results transient by default.</p>
+<p>This preview stores the first table and all version reports in SQLite or PostgreSQL. A future deployment option will keep larger inputs in a private object store with opaque keys. Scope each read and write to user, project and lab. Recheck all input permissions before preview, download or sharing. Define revocation, expiry, deletion and backup rules for derived results as well as raw data. Record audit events without logging cells. Leave guest results transient by default.</p>
 <p><a href="#reproduce-in-jupyter">Portable notebook export</a> covers reviewed bootstrap runs. Extend it to additional methods as they gain independent numerical checks. Include stable links to saved project revisions once those are available.</p>
 <p>Prioritize linked multi-panel cohort plots, forest plots with declared intervals, and reviewed time-to-event views with censoring and at-risk tables. Require independent fixtures and biostatistical review for each new method. Offer editable captions, accessible data tables, publication exports, a methods section and a reproducibility bundle. Require explicit inclusion of source data. Label unavailable inputs and avoid promising exact numerical identity across different environments.</p>
 <h2 id="4-offer-managed-execution">4. Offer managed execution</h2>
@@ -222,7 +289,7 @@ The browser resamples 14 complete survey scores 2,000 times. Download the notebo
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/chat-analysis.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#design-goal">Design goal</a><a href="#1-ask-about-a-table">1. Ask about a table</a><a href="#python-drafts">Python drafts</a><a href="#2-run-reviewed-python">2. Run reviewed Python</a><a href="#3-publish-and-reproduce">3. Publish and reproduce</a><a href="#4-offer-managed-execution">4. Offer managed execution</a>
+<a href="#design-goal">Design goal</a><a href="#1-ask-about-a-table">1. Ask about a table</a><a href="#fit-a-line-in-the-browser">Fit a line in the browser</a><a href="#python-drafts">Python drafts</a><a href="#2-run-reviewed-python">2. Run reviewed Python</a><a href="#3-publish-and-reproduce">3. Publish and reproduce</a><a href="#4-offer-managed-execution">4. Offer managed execution</a>
 
 </nav></aside>
 </div>

@@ -50,7 +50,11 @@
 <tbody>
 <tr>
 <td>Project data served</td>
-<td>A successful request for shared notes and instructions. The record count indicates whether the response included a library. A null count means the library was omitted. A zero means it was empty.</td>
+<td>A successful request for shared materials. An artifact ID and version identify a saved analysis read. An artifacts count identifies a listing of saved versions. For notes and instructions, the event includes a revision. The record count indicates whether the response included a library. A null count means the library was omitted. A zero means it was empty.</td>
+</tr>
+<tr>
+<td>Analysis saved or deleted</td>
+<td>Project ID, analysis revision ID and version. Deletes include every version of that analysis. No table values, names or calculations appear in the event.</td>
 </tr>
 <tr>
 <td>Run queued</td>

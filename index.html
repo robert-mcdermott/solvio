@@ -31,44 +31,44 @@
 <div class="intro">
 <div class="eyebrow"><i></i> Open-source biomedical research</div>
 <h1>From question<br>to <em>evidence.</em></h1>
-<p>Search the literature, check each citation and explore your data in a research workspace you host yourself.</p>
+<p>Compare published studies with trial records, trace claims to source passages and analyze research tables in a workspace you host.</p>
 <div class="actions"><a class="primary" href="system.html">Install Solvio <span>→</span></a><a href="research.html">Try the tutorial <span>↗</span></a></div>
 </div>
 </div>
 </section>
 <section class="wrap highlights">
-<div class="section-head"><h2>Explore the plots</h2><a href="gallery.html">View all 17 screenshots →</a></div>
+<div class="section-head"><h2>Explore the cohort</h2><a href="gallery.html">View all 20 screenshots →</a></div>
 <div class="tiles">
 
-<figure id="shot-xyz" data-category="Plots">
-<a class="expand" aria-label="Enlarge screenshot. A 3D cloud of 1,000 simulated points, colored by Z." href="assets/xyz-desktop.png">
-<img loading="lazy" alt="A 3D cloud of 1,000 simulated points, colored by Z." width="1340" height="990" src="assets/xyz-desktop.png">
+<figure id="shot-paired" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. Baseline and week 8 fatigue scores for 13 synthetic participants, linked to their individual changes and a bootstrap interval." href="assets/paired-desktop.png">
+<img loading="lazy" alt="Baseline and week 8 fatigue scores for 13 synthetic participants, linked to their individual changes and a bootstrap interval." width="1340" height="990" src="assets/paired-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
-<a href="scatter-pilot.html#try-it">Interactive 3D scatter <span aria-hidden="true">→</span></a>
+<a href="research.html#measure-within-person-change">Paired fatigue scores <span aria-hidden="true">→</span></a>
+
+</figcaption>
+</figure>
+
+<figure id="shot-fit" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. A fitted line through 13 paired fatigue scores and the corresponding residuals below." href="assets/fit-desktop.png">
+<img loading="lazy" alt="A fitted line through 13 paired fatigue scores and the corresponding residuals below." width="1340" height="990" src="assets/fit-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#fit-a-line-in-the-browser">Line fits and residuals <span aria-hidden="true">→</span></a>
 
 </figcaption>
 </figure>
 
 <figure id="shot-groups" data-category="Plots">
-<a class="expand" aria-label="Enlarge screenshot. Two box plots show the distributions of survey scores in groups A and B." href="assets/groups-desktop.png">
-<img loading="lazy" alt="Two box plots show the distributions of survey scores in groups A and B." width="1340" height="990" src="assets/groups-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. Two box plots show the distributions of week 8 fatigue by enrollment site." href="assets/groups-desktop.png">
+<img loading="lazy" alt="Two box plots show the distributions of week 8 fatigue by enrollment site." width="1340" height="990" src="assets/groups-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
 <a href="analysis.html#compare-groups">Group comparisons <span aria-hidden="true">→</span></a>
-
-</figcaption>
-</figure>
-
-<figure id="shot-bootstrap" data-category="Plots">
-<a class="expand" aria-label="Enlarge screenshot. A dot plot shows 14 observations, the sample mean and a 95% bootstrap interval." href="assets/bootstrap-desktop.png">
-<img loading="lazy" alt="A dot plot shows 14 observations, the sample mean and a 95% bootstrap interval." width="1340" height="990" src="assets/bootstrap-desktop.png">
-<span aria-hidden="true">⤢</span>
-</a>
-<figcaption>
-<a href="chat-analysis.html#browser-bootstrap">Bootstrap intervals <span aria-hidden="true">→</span></a>
 
 </figcaption>
 </figure>
@@ -78,8 +78,8 @@
 
 <section class="walk wrap" id="example">
 <div class="eyebrow">Inside Solvio</div>
-<h2>How do survey scores change over time?</h2>
-<p class="lead">Work through a synthetic example, from the first reference to the last data point.</p>
+<h2>How do baseline and week 8 fatigue scores compare?</h2>
+<p class="lead">Check the protocol, pair each participant’s scores and account for missing assessments in a synthetic oncology cohort.</p>
 <div class="tour">
 <div class="steps">
 
@@ -101,8 +101,8 @@
 Select a reference to read its source. The two teaching records in this example are fictional.
 </figcaption>
 </figure><figure id="shot-review" >
-<a class="expand" aria-label="Enlarge screenshot. Review of the survey score and follow-up columns before calculating correlation." href="assets/review-desktop.png">
-<img loading="lazy" alt="Review of the survey score and follow-up columns before calculating correlation." width="1340" height="990" src="assets/review-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. Review of baseline and week 8 fatigue scores before calculating correlation." href="assets/review-desktop.png">
+<img loading="lazy" alt="Review of baseline and week 8 fatigue scores before calculating correlation." width="1340" height="990" src="assets/review-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
@@ -110,13 +110,13 @@ Select a reference to read its source. The two teaching records in this example 
 Check the axes and the rule for missing values before choosing Run analysis.
 </figcaption>
 </figure><figure id="shot-figure" >
-<a class="expand" aria-label="Enlarge screenshot. Survey score plotted against months of follow-up for 13 complete visits." href="assets/figure-desktop.png">
-<img loading="lazy" alt="Survey score plotted against months of follow-up for 13 complete visits." width="1340" height="990" src="assets/figure-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. Week 8 fatigue plotted against baseline fatigue in a synthetic oncology cohort." href="assets/figure-desktop.png">
+<img loading="lazy" alt="Week 8 fatigue plotted against baseline fatigue in a synthetic oncology cohort." width="1340" height="990" src="assets/figure-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
 
-Thirteen of the 16 visits have both measurements. Select a dot to find its source row.
+Thirteen of the 16 participants have both measurements. Select a dot to find its source row.
 </figcaption>
 </figure></div>
 </div>
