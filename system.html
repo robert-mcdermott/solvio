@@ -65,6 +65,37 @@ An example configuration offers several model routes. The selected route determi
 <h2 id="accounts-and-labs">Accounts and labs</h2>
 <p>Local sign-in works without an identity provider. Development enables guests and self-registration by default. Use <code>uv run manage.py createsuperuser</code> for the first administrator, then open <a href="http://127.0.0.1:8430/admin/">the local admin</a>. Production defaults to administrator-created accounts. <a href="oidc.html">OpenID Connect</a> and <a href="entra.html">Entra ID</a> are optional. Live identity-provider testing is pending.</p>
 <p>Review <a href="architecture.html#lab-preview">lab roles and policies</a>, <a href="activity.html">activity</a> and <a href="retention.html">retention</a> before inviting anyone. A self-hosted installation can still send prompts, excerpts, attachments or search terms to external services.</p>
+<p>Staff can open <strong>Administration</strong> from the account menu in the sidebar. The console at <code>/admin/</code> shows the records that their account may manage, including users and groups. Lab owners manage membership and research policies in <strong>Workspaces</strong>. That role alone does not grant access to the deployment console.</p>
+<h2 id="workspace-appearance">Workspace appearance</h2>
+<p>Open <strong>Appearance</strong> near the bottom of the sidebar. <strong>System</strong> follows the computer’s display setting. Choose <strong>Light</strong> or <strong>Dark</strong> to keep one mode throughout the day. Select <strong>Cobalt</strong>, <strong>Violet</strong>, <strong>Copper</strong> or <strong>Solvio teal</strong>, or choose <strong>Default</strong> to follow your organization’s palette.</p><figure id="shot-appearance" >
+<a class="expand" aria-label="Enlarge screenshot. The workspace in dark mode with the Violet palette selected." href="assets/appearance-desktop.png">
+<img loading="lazy" alt="The workspace in dark mode with the Violet palette selected." width="1340" height="990" src="assets/appearance-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Use the display settings on this browser or follow the operating system as the light changes.
+</figcaption>
+</figure>
+<p>These choices apply to tabs sharing this browser profile on the same site. They persist across sign-ins on a shared computer when browser storage is available. Publication figures and printable briefs keep their export colors.</p>
+<h2 id="organization-branding">Organization branding</h2>
+<p>Sign in as a superuser and open <strong>Appearance → Organization branding</strong> or <strong>Administration → Organization branding</strong>. This changes the public workspace identity for the entire deployment, including the sign-in view. All labs share it.</p><figure id="shot-branding" >
+<a class="expand" aria-label="Enlarge screenshot. An administrator previews a research center’s name and custom colors against light and dark backgrounds." href="assets/branding-desktop.png">
+<img loading="lazy" alt="An administrator previews a research center’s name and custom colors against light and dark backgrounds." width="1340" height="990" src="assets/branding-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Check the contrast of each accent before applying organization defaults to the workspace.
+</figcaption>
+</figure>
+<ol>
+<li>Enter a public organization name and choose the default palette. Leave the name blank to use Solvio.</li>
+<li>Optionally enter separate six-digit hex accents for light and dark backgrounds. The preview checks each against a tinted surface. Each accent needs a contrast ratio of at least 4.5 to 1. Clear an override to use the palette color.</li>
+<li>Upload a horizontal wordmark for each background, or use one for both. Use a still PNG, JPEG or WebP up to 2 MiB and 2400 × 1200 pixels. Solvio stores a PNG up to 640 × 160 pixels. Check that lettering on transparent logos stays legible in both previews.</li>
+<li><strong>Save</strong> and reload the workspace. Choose <strong>Default</strong> to see the organization colors if you previously picked a palette. A wordmark replaces the sidebar name. The organization name remains in the tab title and image description.</li>
+</ol>
+<p>The branding settings and logo files are part of the database backup. For installations using restricted PostgreSQL roles, apply the <a href="postgres.html#upgrade-for-organization-branding">branding upgrade</a> before starting the updated web service.</p>
 <h2 id="database-and-workers">Database and workers</h2>
 <p>Development stores the SQLite database and generated secret in <code>.solvio/</code>. For PostgreSQL, create the target database, configure <code>DATABASE_URL</code> and run migrations against it. Changing the URL does not move existing data. The <a href="postgres.html">restricted database profile</a> has additional staged setup and upgrade steps.</p>
 <p>The web process runs a worker by default in development. For <a href="architecture.html#running-separate-processes">separate processes</a>, set <code>SOLVIO_INLINE_WORKER=0</code> and start <code>uv run manage.py worker</code> alongside the web service. Use the same database, session secret and model configuration. Read the <a href="architecture.html#deployment">deployment notes</a> before exposing the service.</p>
@@ -89,7 +120,7 @@ An example configuration offers several model routes. The selected route determi
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/system.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#run-locally">Run locally</a><a href="#configure-providers">Configure providers</a><a href="#accounts-and-labs">Accounts and labs</a><a href="#database-and-workers">Database and workers</a><a href="#optional-python-runners">Optional Python runners</a><a href="#back-up-and-upgrade">Back up and upgrade</a><a href="#troubleshoot">Troubleshoot</a>
+<a href="#run-locally">Run locally</a><a href="#configure-providers">Configure providers</a><a href="#accounts-and-labs">Accounts and labs</a><a href="#workspace-appearance">Workspace appearance</a><a href="#organization-branding">Organization branding</a><a href="#database-and-workers">Database and workers</a><a href="#optional-python-runners">Optional Python runners</a><a href="#back-up-and-upgrade">Back up and upgrade</a><a href="#troubleshoot">Troubleshoot</a>
 
 </nav></aside>
 </div>
