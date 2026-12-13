@@ -11,6 +11,7 @@ from django.http import Http404, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from . import datasets
 from .access import body, error, is_guest, limited, scope, writable
 from .accounting import today_by_model
 from .audit import record
@@ -323,6 +324,9 @@ def manage_lab(request):
                     "Use positive USD amounts with up to six decimal places. The reserve cannot exceed the daily allowance."
                 )
             record(lab, request.user, "Model budget updated", **detail)
+        elif action == "datasets":
+            if failure := datasets.configure(lab, request.user, data):
+                return failure
         elif action == "sources":
             if failure := change_search_policy(lab, request.user, data):
                 return failure
@@ -357,6 +361,7 @@ def manage_lab(request):
                 "revision",
                 "policy",
                 "search_policy",
+                "dataset_policy",
                 "daily_limit",
                 "retention_days",
                 "chat_hold",
@@ -377,6 +382,8 @@ def manage_lab(request):
                     project_id__in=Project.objects.filter(lab=lab).values("pk")
                 ).prefetch_related("members__user")
             },
+            datasetCatalog=datasets.catalog(),
+            datasets=datasets.catalog(lab),
             searchVersion=signature(),
             searchCatalog=public_tools(),
             searchAccess="inherit" if lab.search_policy is None else "selected",

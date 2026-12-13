@@ -1,3 +1,5 @@
+import { Provenance } from './DatasetImport'
+import type { Snapshot } from './publicTables'
 import { BootstrapHistory, BootstrapResult } from './BootstrapResult'
 import type { Run } from './bootstrap'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -45,6 +47,7 @@ import { pythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
+  provenance?: Snapshot
   bootstrapPilot?: boolean
   visitPilot?: boolean
   restored?: Restored
@@ -142,6 +145,7 @@ function recover({ data, artifact }: Restored): Version[] {
 }
 
 function Conversation({
+  provenance,
   restored,
   table,
   initial,
@@ -317,6 +321,7 @@ function Conversation({
               View data
             </button>
           </div>
+          {provenance && <Provenance data={provenance} />}
           {intro && (
             <>
               <h2>What would you like to explore?</h2>

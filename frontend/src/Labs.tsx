@@ -1,3 +1,5 @@
+import type { PublicTable } from './publicTables'
+import { DatasetPolicy } from './DatasetImport'
 import { useEffect, useState } from 'react'
 import {
   Building2,
@@ -21,6 +23,8 @@ type Policy = Record<string, string[]>
 type Member = { username: string; role: 'reader' | 'editor' }
 type Admin = Lab & {
   restrictions: Record<string, string[]>
+  datasetCatalog: PublicTable[]
+  datasets: PublicTable[]
   searchVersion: string
   searchCatalog: Tool[]
   searchAccess: 'inherit' | 'selected'
@@ -831,6 +835,13 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
               }}
             />
           </details>
+          <DatasetPolicy
+            key={admin.revision}
+            available={admin.datasetCatalog}
+            enabled={admin.datasets}
+            working={working}
+            save={save}
+          />
           <BudgetEditor
             key={JSON.stringify([admin.budget?.dailyUsd, admin.budget?.reserveUsd])}
             {...{ admin, working, save }}

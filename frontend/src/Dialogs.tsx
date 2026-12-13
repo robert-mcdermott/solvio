@@ -389,6 +389,13 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         {ws.visitPilot &&
           'Run in Podman saves numbered pairs locally until the job ends. Run settings and results are available for 24 hours under Data → Recent runs.'}
       </p>
+      {!!ws.datasets?.length && (
+        <p>
+          Public dataset imports request a fixed file from the listed source. The source sees the
+          server’s network address. The file and source record stay in the tab until you download or
+          leave.
+        </p>
+      )}
       <h3>Public search services</h3>
       <p>
         Library searches run in your browser. If you choose Related terms and confirm, only your

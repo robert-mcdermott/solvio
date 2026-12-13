@@ -22,6 +22,7 @@ Use public, non-sensitive data only. Choose **Data → Try sample data** or drop
 
 ### What leaves the tab
 
+- When enabled, [public dataset imports](public-datasets.md) request a specific file through the web service. Only the registered file request goes to the source. Importing a table makes no model call.
 - Dropping a file, using the default question button, reviewing, calculating and exploring results send no table or question to a model or the Solvio server.
 - **Ask model to plan** shows a separate review with the provider, model, reasoning choice, question and each column's ID, editable label and inferred type. Clear a label to omit the column. Check the question too, since a suggested question can include original column names. **Send for planning** sends the reviewed question and remaining column metadata. Rows, example values, filename, chat history and project context are excluded. Never paste sensitive data into the request.
 - The model can propose one operation, column IDs and a missing-value rule. Both the server and browser check the response. Review the result before running it. A rejected proposal or provider failure leaves local analysis available. Lab policy, usage accounting and [daily limits](search.md#lab-limits) apply. A cancellation cannot recall information already sent to a provider.
@@ -60,7 +61,9 @@ Use a new execution capability when a question needs analysis beyond the built-i
 
 ### Network access and dependencies
 
-**Planned for v0.6.** All current Podman jobs remain offline. A model may request a capability. The administrator sets the installation ceiling, a lab can narrow it, and a researcher can decline a request. A failed request must never silently broaden access.
+**Available in the v0.6 preview.** Researchers can [import a verified public table](public-datasets.md) through the web service. Administrators can disable imports, allow specific files or require approval per download. Lab owners can narrow access. All current Podman jobs remain offline.
+
+**Planned extensions.** Apply the same controls to agent requests and separate package builds. A failed request must never silently broaden access.
 
 | Mode | Intended behavior |
 | --- | --- |

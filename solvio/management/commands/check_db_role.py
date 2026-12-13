@@ -55,6 +55,13 @@ class Command(BaseCommand):
             """)
             if cursor.fetchone() != (role, role, False):
                 raise CommandError(f"Connect directly with the unprivileged {role} login.")
+            cursor.execute("""
+                SELECT has_table_privilege('public.solvio_datasetpermit', permission)
+                FROM unnest(ARRAY['SELECT','INSERT','DELETE','UPDATE','TRUNCATE'])
+                WITH ORDINALITY AS grants(permission,pos) ORDER BY pos
+            """)
+            if [row[0] for row in cursor.fetchall()] != [service == "web"] * 3 + [False, False]:
+                raise CommandError("Unexpected dataset review privileges. Check datasets.sql.")
             for table, policies in POLICIES.items():
                 cursor.execute(
                     """

@@ -7,6 +7,7 @@ from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 from .catalog import ENDPOINTS, load_routes, rates_for
+from .dataset_catalog import load_datasets
 from .entra_config import load_entra
 from .oidc_config import load_providers
 from .search_policy import load_search
@@ -20,6 +21,7 @@ PRODUCTION = os.getenv("SOLVIO_PRODUCTION") == "1"
 BOOTSTRAP_PILOT = os.getenv("SOLVIO_BOOTSTRAP_PILOT") == "1"
 SCATTER_PILOT = os.getenv("SOLVIO_SCATTER_PILOT") == "1"
 VISIT_PILOT = os.getenv("SOLVIO_VISIT_PILOT") == "1"
+DATASET_ACCESS = load_datasets(os.environ)
 SEARCH_SERVICES = load_search(os.environ)
 NCBI_EMAIL = os.getenv("SOLVIO_NCBI_EMAIL", "").strip()
 ENTRA = load_entra(os.environ, PRODUCTION)

@@ -12,7 +12,7 @@ from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, connection, transaction
-from django.test import Client
+from django.test import Client, override_settings
 from django.utils import timezone
 
 from solvio import worker
@@ -78,6 +78,21 @@ def request(browser, path, method="post", **data):
 
 def workspace(browser):
     return browser.get("/api/workspace").json()
+
+
+@override_settings(DATASET_ACCESS={"iris": "review"})
+def dataset_approval(browser):
+    item = workspace(browser)["datasets"][0]
+    spec = {"id": item["id"], "version": item["version"]}
+    receipt = request(browser, "analysis/datasets/review", **spec)
+    spec["approval"] = receipt["approval"]
+    with patch("solvio.datasets.download", side_effect=OSError) as download:
+        for status in (502, 409):
+            result = browser.post(
+                "/api/analysis/datasets/import", spec, content_type="application/json"
+            )
+            assert result.status_code == status, result.content[:160]
+        download.assert_awaited_once()
 
 
 def empty():
@@ -299,6 +314,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/analysis.sql").read_text())
         cursor.execute(Path("deploy/postgres/adaptive.sql").read_text())
         cursor.execute(Path("deploy/postgres/followup.sql").read_text())
+        cursor.execute(Path("deploy/postgres/datasets.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -329,6 +345,7 @@ def main():
     connect("solvio_web")
     rejected_login("worker")
     guest = Client()
+    dataset_approval(guest)
     request(guest, "projects", title="Transient")
     assert len(workspace(guest)["projects"]) == 1
     request(guest, "account/logout")

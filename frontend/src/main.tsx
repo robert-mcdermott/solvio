@@ -1,3 +1,5 @@
+import { PublicTables } from './DatasetImport'
+import type { Snapshot as PublicSnapshot } from './publicTables'
 import { isScatterPrompt } from './xyz'
 import type { ReviewChoice } from './followup'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -142,6 +144,7 @@ function App() {
     file: File
     initial: string
     sample: boolean
+    provenance?: PublicSnapshot
     restored?: Restored
   }>()
   const [choosingData, setChoosingData] = useState(false)
@@ -714,7 +717,12 @@ function App() {
     setDraft(value)
     focus()
   }
-  function startData(source?: File, sample = false, restored?: Restored) {
+  function startData(
+    source?: File,
+    sample = false,
+    restored?: Restored,
+    provenance?: PublicSnapshot,
+  ) {
     setDragging(false)
     if (dataset || busy || pending || file)
       return report('Finish the current request or remove the active file before opening a table.')
@@ -726,7 +734,7 @@ function App() {
       return report('Choose a CSV or TSV file to analyze. Use the plus button for documents.')
     setChoosingData(false)
     setError('')
-    setDataset({ file: source, initial: text, sample, restored })
+    setDataset({ file: source, initial: text, sample, restored, provenance })
     setText('')
   }
   async function useText(question: string) {
@@ -1117,6 +1125,12 @@ function App() {
               {(ws.visitPilot || ws.bootstrapPilot) &&
                 ' Python pilots ask before sending selected numeric values to the local runner.'}
             </p>
+            {!!ws.datasets?.length && (
+              <PublicTables
+                items={ws.datasets}
+                open={(file, snapshot) => startData(file, true, undefined, snapshot)}
+              />
+            )}
             <div className="analysis-picker">
               <ChartNoAxesColumn size={34} />
               <label className="primary">

@@ -13,6 +13,8 @@ class Lab(models.Model):
     policy = models.JSONField(default=dict)
     # NULL inherits the deployment catalog. An empty mapping disables public search.
     search_policy = models.JSONField(null=True, blank=True)
+    # Explicit, version-pinned grants only. New datasets require owner opt-in.
+    dataset_policy = models.JSONField(default=dict, blank=True)
     retention_days = models.PositiveIntegerField(null=True, blank=True)
     chat_hold = models.BooleanField(default=False)
     retention_scheduled = models.BooleanField(default=False)
@@ -32,6 +34,13 @@ class Lab(models.Model):
                 name="scheduled_cleanup_requires_policy",
             )
         ]
+
+
+class DatasetPermit(models.Model):
+    """One-use public dataset review. No credentials, file contents or research text."""
+
+    fingerprint = models.CharField(max_length=64, primary_key=True)
+    expires = models.DateTimeField(db_index=True)
 
 
 class LabBudget(models.Model):

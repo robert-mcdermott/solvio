@@ -1,3 +1,4 @@
+import type { PublicTable } from './publicTables'
 import { revisionLabel } from './followup.ts'
 import { alertText, exclusionText, type PublicationAlert } from './publications.ts'
 import { callLabel, type CallUsage } from './usage.ts'
@@ -185,6 +186,7 @@ export type Workspace = {
   lab: Lab | null
   labs: Pick<Lab, 'id' | 'name'>[]
   cloudOnly?: boolean
+  datasets?: PublicTable[]
   bootstrapPilot?: boolean
   scatterPilot?: boolean
   visitPilot?: boolean
