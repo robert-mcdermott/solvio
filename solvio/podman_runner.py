@@ -12,7 +12,8 @@ from pathlib import Path
 import uvicorn
 from fastapi import HTTPException
 
-from .visit_contract import SOCKET, Result, digest
+from .scatter_contract import SCATTER_SOCKET, ScatterJob, ScatterResult
+from .visit_contract import SOCKET, Result, Submission, digest
 from .visit_jobs import service
 
 LIMITS = [
@@ -74,6 +75,8 @@ async def command(args, data=b"", timeout=10, limit=192000):
 
 
 class Runner:
+    mode = "visits"
+
     def __init__(self, connection, image):
         if not re.fullmatch("[0-9a-f]{64}", image):
             raise ValueError("Supply an immutable local image ID")
@@ -92,10 +95,12 @@ class Runner:
 
     async def container(self, data=None):
         await self.check()
-        name = "solvio-visits-" + uuid.uuid4().hex
+        name = f"solvio-{self.mode}-" + uuid.uuid4().hex
         args = [*self.engine, "run", *LIMITS, "--name", name, self.image]
         if data is None:
             args.append("probe")
+        elif self.mode == "scatter":
+            args.append("scatter")
         try:
             return await command(args, data or b"", timeout=25)
         except BaseException:
@@ -110,7 +115,15 @@ class Runner:
             (BUNDLE / "uv.lock").read_text()
         ):
             raise RuntimeError("Rebuild the runner image for this checkout")
-        info = {**meta, "script": self.script, "image": self.image, "limits": LIMITS}
+        if self.mode == "scatter":
+            if meta.get("scatter") != digest((BUNDLE / "scatter.py").read_text()):
+                raise RuntimeError("Rebuild the scatter runner image for this checkout")
+            del meta["code"]
+        info = {**meta, "image": self.image, "limits": LIMITS, "mode": self.mode}
+        if self.mode == "visits":
+            info["script"] = self.script
+            info.pop("mode")
+            info.pop("scatter", None)
         self.profile = {**info, "profile": digest(json.dumps(info, sort_keys=True))}
 
     async def execute(self, job):
@@ -125,38 +138,60 @@ class Runner:
             return Result.model_validate_json(output).verify(rows)
 
 
+class ScatterRunner(Runner):
+    mode = "scatter"
+
+    async def execute(self, job):
+        if job.profile != self.profile["profile"]:
+            raise HTTPException(409)
+        job.metadata()
+        async with self.guard:
+            data = job.model_dump_json(include={"code", "sha256"}).encode()
+            output = await self.container(data)
+            return ScatterResult.model_validate_json(output).verify(job)
+
+
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--connection")
     parser.add_argument("--image", required=True)
+    parser.add_argument(
+        "--scatter", action="store_true", help="Use the separate synthetic XYZ pilot"
+    )
     args = parser.parse_args()
+    endpoint = SCATTER_SOCKET if args.scatter else SOCKET
+    submission = ScatterJob if args.scatter else Submission
     os.umask(0o077)
-    SOCKET.parent.mkdir(mode=0o700, exist_ok=True)
-    if SOCKET.parent.stat().st_mode & 0o077 or SOCKET.parent.stat().st_uid != os.getuid():
+    endpoint.parent.mkdir(mode=0o700, exist_ok=True)
+    if endpoint.parent.stat().st_mode & 0o077 or endpoint.parent.stat().st_uid != os.getuid():
         raise RuntimeError("Runner directory must be private")
-    runner = Runner(args.connection, args.image)
+    runner = (ScatterRunner if args.scatter else Runner)(args.connection, args.image)
     await runner.prepare()
     # Serialize startup and recover an abandoned socket after an unclean exit.
     import fcntl
     import socket
 
-    with SOCKET.with_suffix(".lock").open("a") as lock, socket.socket(socket.AF_UNIX) as sock:
+    with endpoint.with_suffix(".lock").open("a") as lock, socket.socket(socket.AF_UNIX) as sock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if SOCKET.is_socket():
+        if endpoint.is_socket():
             with socket.socket(socket.AF_UNIX) as probe:
                 probe.settimeout(1)
                 try:
-                    probe.connect(str(SOCKET))
+                    probe.connect(str(endpoint))
                 except ConnectionRefusedError:
-                    SOCKET.unlink()
+                    endpoint.unlink()
                 else:
-                    raise RuntimeError("Another visit runner is already listening")
-        sock.bind(str(SOCKET))
+                    raise RuntimeError("Another runner is already listening")
+        sock.bind(str(endpoint))
         try:
-            config = uvicorn.Config(service(runner), access_log=False, proxy_headers=False)
+            config = uvicorn.Config(
+                service(runner, endpoint.with_suffix(".sqlite3"), submission),
+                access_log=False,
+                proxy_headers=False,
+            )
             await uvicorn.Server(config).serve(sockets=[sock])
         finally:
-            SOCKET.unlink(missing_ok=True)
+            endpoint.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

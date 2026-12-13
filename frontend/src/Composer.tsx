@@ -33,6 +33,7 @@ export function Composer({
   tools,
   selectedSources,
   privateMode,
+  dismissScatter,
   chooseSources,
   investigation,
   setInvestigation,
@@ -44,6 +45,7 @@ export function Composer({
   reviewSearch: boolean
   setReviewSearch: (value: boolean) => void
   privateMode?: string
+  dismissScatter?: () => void
   tools: Tool[]
   selectedSources: string[]
   chooseSources: () => void
@@ -137,6 +139,14 @@ export function Composer({
         if (!busy && !parsing && text.trim()) send()
       }}
     >
+      {dismissScatter && (
+        <div className="plot-hint">
+          Draft from this prompt only · Review before running{' '}
+          <button type="button" className="link" onClick={dismissScatter}>
+            Skip pilot
+          </button>
+        </div>
+      )}
       {parsing && <small role="status">Reading file locally…</small>}
       {file && (
         <div className="file">

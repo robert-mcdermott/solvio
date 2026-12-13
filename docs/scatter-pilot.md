@@ -1,0 +1,43 @@
+# Run a synthetic 3D scatter plot in chat
+
+This v0.6 development pilot lets the model write a small NumPy program. You can inspect and edit the code before approving a local run. Solvio renders the returned coordinates in chat. The pilot is off by default and restricted to a single-user, loopback development server. Use synthetic data only.
+
+## Try it
+
+1. In a personal workspace, open a new **Fast chat** and ask “Generate 500 random XYZ coordinates and plot them in a 3D scatter plot.” Alternatively, choose **Data → Try a 3D scatter plot** in an empty composer. No file is needed.
+2. Look for **3D Python pilot** before sending. **Skip pilot** keeps the ordinary conversation mode. Solvio also recognizes these requests in default Research mode without explicit sources or plan review. The pilot sends the current question to the selected model, with no chat history, project context, files or public searches.
+3. Check the proposed count, seed and distributions. Choose **Review code** to validate the exact program and see the execution environment. This step does not start a container job. Choose **Approve & run** to submit it. Editing the program clears the review. A review expires after ten minutes.
+4. Drag the plot or use the arrow keys to rotate. Hover over a point to read its row and coordinates. Change **Color by** or reset the view without recomputing. Each axis spans its own observed range, so apparent distances do not preserve the original units.
+5. Save the current projection as **SVG**, coordinates as **CSV**, or the executed **Python**. **Run JSON** includes the code, seed, points, code digest, timestamps and runner profile. The Python program produces the coordinates. Solvio draws the figure separately.
+6. Choose **Edit & rerun** and replace the Y line with `y = 0.5 * x + rng.normal(0, 0.1, n)`. Check the change and approve again. Switch between completed runs in the same chat. The original draft remains in the transcript and its Markdown export.
+
+The [program format](../deploy/analysis/scatter.py) accepts seven statements with an integer point count from 2 to 2,000, an unsigned 32-bit seed, a uniform or normal draw for each axis, and a final column stack. A draw can include a numeric multiple of one earlier axis. Keep the displayed variable names and use plain decimal literals. Other imports, arbitrary expressions, file access, custom plotting code and package installs are outside this pilot. Check that a valid draft represents what you asked for.
+
+## Start on macOS
+
+Complete the [local setup](../README.md#run-locally) and start a rootless Podman machine. Replace `podman-machine` below with the rootless connection name on your machine. The build can use the network. The runner uses an immutable local image ID. Run these commands from the checkout.
+
+```sh
+podman system connection list
+podman --connection podman-machine build --http-proxy=false -t localhost/solvio-scatter:1 deploy/analysis
+image_id=$(podman --connection podman-machine image inspect --format '{{.Id}}' localhost/solvio-scatter:1)
+env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m solvio.podman_runner --connection podman-machine --image "$image_id" --scatter
+```
+
+Keep that process running. In another terminal, replace the standard development web command with the following. This example uses the default inline chat worker. If running an external worker, restart it with the current checkout and set `SOLVIO_INLINE_WORKER=0` on the web process.
+
+```sh
+npm run build --prefix frontend
+SOLVIO_CLOUD_ONLY=1 SOLVIO_SCATTER_PILOT=1 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-proxy-headers --no-access-log
+```
+
+Refresh [Solvio](http://127.0.0.1:8430) after startup. The [repeated visits pilot](visit-pilot.md) has a separate flag, socket and queue. To disable synthetic runs, restart the web service without `SOLVIO_SCATTER_PILOT` and stop the scatter runner. Rebuild the image and restart the runner after changing the execution bundle.
+
+## Scope and recovery
+
+- Keep this installation on loopback with no forwarding, reverse proxy or tunnel. Local guests can make requests when guest access is enabled. Lab and production workspaces cannot use this pilot. This is a development path for bounded programs on a trusted machine.
+- Review binds the code, owner, chat turn, job ID and runner profile. The web process and worker never execute the generated Python. A separate process launches a fresh non-root container with no host volumes or network, a read-only root, 32 MiB of temporary space, one CPU, 512 MiB of memory, 64 processes and a 20-second deadline. The runner checks the output shape, finite values, seed and code digest. The coordinates stay out of model context.
+- Reopen the conversation after a disconnect to check existing runs before retrying. Guest access requires the same browser session. The private runner queue at `.solvio/scatter.sqlite3` permits one active job, eight waiting and 50 retained jobs per turn. Cancel pending work or delete a finished run with the trash button. Interrupted jobs require another review.
+- Runs expire 24 hours after submission. Cleanup occurs while the runner is active and on startup. Removing a conversation cuts off access to its runs. Delete the runs first if you want to remove their records immediately. Downloads and backups have independent lifetimes.
+
+For data-backed analyses and the browser execution roadmap, see [analysis in chat](chat-analysis.md#2-run-reviewed-python).

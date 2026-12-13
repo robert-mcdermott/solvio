@@ -1,3 +1,4 @@
+import { revisionLabel } from './followup.ts'
 import { alertText, exclusionText, type PublicationAlert } from './publications.ts'
 import { callLabel, type CallUsage } from './usage.ts'
 
@@ -128,9 +129,12 @@ export type Turn = {
   reasoning: string
   tools: string[]
   plan: {
+    scatter?: boolean
+    scatterCode?: string
     traceTrial?: boolean
     adaptive?: boolean
     decision?: EvidenceDecision
+    modelTerms?: string[]
     registration?: { id: string; citations: number[] }
     reviewId?: string
     reviewTools?: string[]
@@ -181,6 +185,7 @@ export type Workspace = {
   lab: Lab | null
   labs: Pick<Lab, 'id' | 'name'>[]
   cloudOnly?: boolean
+  scatterPilot?: boolean
   visitPilot?: boolean
   models: ResearchModel[]
   searchPolicy?: string
@@ -336,6 +341,9 @@ export function exportChat(title: string, turns: Turn[]) {
         ),
         t.answer,
         t.notice,
+        t.plan.scatterCode
+          ? '### Original Python draft\n\n```python\n' + t.plan.scatterCode + '\n```'
+          : '',
         recoveryLabel(t.plan),
         t.usage?.length ? '### Model usage (estimated USD)' : '',
         ...(t.usage || []).map((call) => '- ' + callLabel(call)),
@@ -345,6 +353,7 @@ export function exportChat(title: string, turns: Turn[]) {
             r.claim + ' — [' + r.source + '] ' + r.verdict + ' (requires human review) ' + r.quote,
         ),
         decisionLabel(t.plan?.decision),
+        t.plan && revisionLabel(t.plan),
         t.plan?.registration
           ? 'Trial ID ' +
             t.plan.registration.id +

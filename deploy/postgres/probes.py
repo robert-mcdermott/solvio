@@ -298,6 +298,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/investigations.sql").read_text())
         cursor.execute(Path("deploy/postgres/analysis.sql").read_text())
         cursor.execute(Path("deploy/postgres/adaptive.sql").read_text())
+        cursor.execute(Path("deploy/postgres/followup.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -762,6 +763,30 @@ def main():
         connect("solvio_web")
         turn = owner.get(path).json()["turns"][0]
         assert turn["status"] == "awaiting" and len(turn["plan"]["queries"]) == index
+        if index == 2:
+            old = turn["plan"]
+            terms = ["survey", "duration"]
+            with transaction.atomic(), connection.cursor() as cur:
+                bind_workspace(people["reader"], lab)
+                cur.execute(
+                    "SELECT public.solvio_revise_followup(%s,%s,%s,%s)",
+                    [queued["id"], old["reviewId"], terms, "example"],
+                )
+                assert not cur.fetchone()[0]
+            request(
+                owner,
+                "runs/" + queued["id"] + "/decision",
+                decision="revise",
+                terms=terms,
+                reviewId=old["reviewId"],
+            )
+            turn = owner.get(path).json()["turns"][0]
+            assert turn["status"] == "awaiting"
+            assert turn["plan"]["reviewId"] != old["reviewId"]
+            assert turn["plan"]["modelTerms"] == ["example", "period"]
+            assert turn["plan"]["decision"]["terms"] == terms
+            assert turn["plan"]["expires"] == old["expires"]
+            assert turn["plan"]["queries"][0] == old["queries"][0]
         request(
             owner,
             "runs/" + queued["id"] + "/decision",
@@ -789,4 +814,5 @@ def main():
     with transaction.atomic():
         bind_workspace(people["owner"], lab)
         assert LabUsage.objects.filter(run_id=queued["id"], stage="followup").count() == 1
-    print("Adaptive follow-up passed both reviews with a single leased accounting entry")
+    assert turn["plan"]["steps"][1]["terms"] == ["survey", "duration"]
+    print("Revised adaptive follow-up passed both reviews with a single leased accounting entry")

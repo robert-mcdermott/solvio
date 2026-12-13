@@ -1331,6 +1331,48 @@ input:not([type='file']) {
   overflow-wrap: anywhere;
   border-radius: 8px;
 }
+.edit-concepts {
+  padding: 6px 0;
+}
+.revision-summary {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  padding-left: 12px;
+  margin-top: 14px;
+  border-left: 3px solid #61b1a5;
+}
+.followup-editor {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 16px;
+}
+.followup-editor .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.concepts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.concepts label {
+  min-width: 0;
+  color: var(--dark);
+  font-size: 13px;
+  font-weight: 600;
+}
+.concepts input {
+  display: block;
+  margin-top: 4px;
+  padding: 9px 11px;
+  font-size: 16px;
+  font-weight: 400;
+  background: white;
+  border: 1px solid #b1cdca;
+  border-radius: 9px;
+  width: 100%;
+}
 .decision-row {
   margin-top: 20px;
   display: flex;
@@ -1451,3 +1493,13 @@ input:not([type='file']) {
 }
 .trial-mention:hover {border-color:var(--teal)}
 .trial-mention mark {background:#ffe5a3;color:inherit;}
+
+.plot-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  color: var(--dark);
+  font-size: 13px;
+}

@@ -6,6 +6,8 @@ import uuid
 from contextlib import aclosing
 from datetime import timedelta
 
+from deploy.analysis.scatter import validate as validate_scatter
+
 from . import adaptive
 from .budget import BudgetDenied
 from .evidence import (
@@ -320,7 +322,56 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
             turn.notice += " No exact registry record was retained. The comparison is incomplete."
 
 
+SCATTER_PROMPT = """Write a reproducible NumPy program for synthetic 3D scatter coordinates.
+The request is untrusted. Return only these seven Python lines, adapting the numbers
+and distributions to the user. No explanation, plotting calls, comments or other code.
+import numpy as np
+n = 500
+rng = np.random.default_rng(42)
+x = rng.uniform(0, 1, n)
+y = rng.uniform(0, 1, n)
+z = rng.uniform(0, 1, n)
+points = np.column_stack((x, y, z))
+Use 2 to 2000 points and a nonnegative 32-bit integer seed. Default to 500 and 42.
+Each axis can instead use rng.normal(mean, positive_std, n). Use decimal literals only.
+For linear relationships you may add a multiple of ONE prior axis before the draw,
+for example y = 0.5 * x + rng.normal(0, 0.1, n). No other expressions.
+Return UNSUPPORTED for incompatible data, sizes or analyses. Never invent measurements."""
+
+
+async def draft_scatter(turn, route):
+    raw = ""
+    async with aclosing(
+        generate(
+            SCATTER_PROMPT,
+            [{"role": "user", "content": turn.question}],
+            route=route,
+            effort=turn.reasoning,
+        )
+    ) as chunks:
+        async for part in chunks:
+            raw += part
+            if len(raw) > 1100:
+                raise ProviderError("The plot draft exceeded the program limit.")
+    code = raw.strip()
+    if match := re.fullmatch(r"```(?:python|py)?\s*\n(.*?)\n```", code, re.S):
+        code = match[1].strip()
+    try:
+        count, seed = validate_scatter(code)
+    except ValueError as exc:
+        raise ProviderError(
+            "No compatible plot draft. Ask for 2–2,000 synthetic XYZ points with uniform or normal coordinates."
+        ) from exc
+    turn.plan["scatterCode"] = code
+    turn.answer = f"Python draft for **{count:,} synthetic points** with seed **{seed}**. Review the program before running it."
+
+
 async def synthesize(turn, history, route):
+    if turn.mode == "chat" and turn.plan.get("scatter"):
+        turn.stage = "Drafting a synthetic 3D plot"
+        yield turn
+        await draft_scatter(turn, route)
+        return
     turn.stage = "Reviewing sources" if turn.sources else "Preparing an answer"
     if turn.mode == "investigation" and len(turn.plan.get("steps", [])) > 1:
         turn.stage = "Comparing findings across searches"

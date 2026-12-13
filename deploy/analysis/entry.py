@@ -42,9 +42,27 @@ def verify():
 verify()
 source = Path("visits.py").read_text()
 digest = hashlib.sha256(source.encode()).hexdigest()
-if sys.argv[1:] == ["probe"]:
+if sys.argv[1:] == ["scatter"]:
+    # Only reached in the isolated container, after the runtime checks above.
+    import numpy as np
+    from scatter import validate
+
+    job = json.load(sys.stdin)
+    program = job["code"]
+    count, seed = validate(program)
+    if hashlib.sha256(program.encode()).hexdigest() != job["sha256"]:
+        raise RuntimeError("Program changed")
+    scope = {"__builtins__": {}, "np": np}
+    # The grammar fixes the import. Supply NumPy directly without an import hook.
+    exec(program.split("import numpy as np", 1)[1], scope)
+    points = scope["points"]
+    if points.shape != (count, 3) or not np.isfinite(points).all():
+        raise RuntimeError("Invalid coordinates")
+    result = {"points": points.tolist(), "seed": seed, "sha256": job["sha256"]}
+elif sys.argv[1:] == ["probe"]:
     result = {
         "code": source,
+        "scatter": hashlib.sha256(Path("scatter.py").read_bytes()).hexdigest(),
         "python": platform.python_version(),
         "architecture": platform.machine(),
         "lock": hashlib.sha256(Path("uv.lock").read_bytes()).hexdigest(),

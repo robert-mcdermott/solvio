@@ -16,7 +16,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as InputError
 
-from . import visit_pilot
+from . import scatter_pilot, visit_pilot
 from .access import (
     Attachment,
     allowed,
@@ -77,6 +77,7 @@ def workspace(request):
         {
             **identity(request.user, lab),
             "visitPilot": visit_pilot.available(request),
+            "scatterPilot": scatter_pilot.available(request),
             "entraSession": "entra_binding" in request.session,
             "signInProvider": "entra"
             if "entra_binding" in request.session
@@ -247,6 +248,7 @@ class Question(BaseModel):
     route: str = "default"
     reasoning: str = "default"
     adaptive: bool = Field(default=False, strict=True)
+    scatter: bool = Field(default=False, strict=True)
     trace_trial: bool = Field(default=False, alias="traceTrial", strict=True)
     review_search: bool = Field(default=False, alias="reviewSearch", strict=True)
     search_policy: str | None = Field(default=None, alias="searchPolicy", max_length=64)
@@ -284,6 +286,16 @@ def chat(request):
     if not permitted_search(data.mode, data.tools):
         return error("Search unavailable. Choose enabled sources or switch to Fast chat.")
     search = data.mode not in ("chat", "collection")
+    if data.scatter and (
+        data.mode != "chat"
+        or data.project
+        or data.attachment
+        or data.tools
+        or not scatter_pilot.available(request)
+    ):
+        return error(
+            "Use the local 3D plot pilot in a personal chat without files or sources.", 400
+        )
     if data.adaptive and (data.mode != "investigation" or data.trace_trial):
         return error("Choose one investigation type.")
     if data.trace_trial and data.mode != "investigation":
@@ -359,6 +371,8 @@ def chat(request):
                     title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
             plan = {"policy": signature(lab)} if search else {}
+            if data.scatter:
+                plan["scatter"] = True
             if data.adaptive:
                 plan["adaptive"] = True
             if data.trace_trial:

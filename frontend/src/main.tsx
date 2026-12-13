@@ -1,3 +1,5 @@
+import { isScatterPrompt } from './xyz'
+import type { ReviewChoice } from './followup'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -169,7 +171,22 @@ function App() {
   const current = ws.threads.find((t) => t.id === thread)
   const project = ws.projects.find((p) => p.id === (thread ? current?.project_id : projectHome))
   const selection = project && draft?.project === project.id ? draft : undefined
-  const requestMode = selection ? (selection.papers.length ? 'collection' : 'chat') : mode
+  const [skipScatter, setSkipScatter] = useState(false)
+  const scatter =
+    !!ws.scatterPilot &&
+    !ws.lab &&
+    !project &&
+    !file &&
+    !skipScatter &&
+    (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length)) &&
+    isScatterPrompt(text)
+  const requestMode = scatter
+    ? 'chat'
+    : selection
+      ? selection.papers.length
+        ? 'collection'
+        : 'chat'
+      : mode
   const tools = requestMode === 'research' || requestMode === 'deep' ? sources : []
   const selected = turns.find((t) => t.id === reading?.turn)
   const report = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
@@ -396,7 +413,7 @@ function App() {
     panel,
   ])
 
-  async function decide(decision: 'approve' | 'cancel') {
+  async function decide(decision: ReviewChoice, terms?: string[]) {
     if (!pending || deciding) return
     const serial = ++generation.current
     setDeciding(pending.id)
@@ -405,6 +422,7 @@ function App() {
       await api('runs/' + pending.id + '/decision', 'POST', {
         decision,
         reviewId: pending.plan.reviewId,
+        terms,
       })
     } catch (e) {
       if (serial === generation.current) report(e)
@@ -445,6 +463,7 @@ function App() {
     setFile(null)
     setText('')
     setInvestigation('compare')
+    setSkipScatter(false)
     setMode(ws.tools.length ? 'research' : 'chat')
     setSources([])
     setReading(null)
@@ -637,6 +656,7 @@ function App() {
     setProgress('Starting')
     setError('')
     setText('')
+    setSkipScatter(false)
     setFile(null)
     atEnd.current = true
     setTurns([...turns, blank])
@@ -649,6 +669,7 @@ function App() {
         reasoning,
         tools,
         mode: requestMode,
+        scatter,
         traceTrial: requestMode === 'investigation' && trials && investigation === 'trial',
         adaptive: requestMode === 'investigation' && investigation === 'adaptive',
         reviewSearch:
@@ -736,8 +757,13 @@ function App() {
       )}
       <Composer
         startData={startData}
-        privateMode={selection ? 'No public search' : undefined}
-        {...{ input, text, setText, mode, setMode, file, setFile, busy, send, report }}
+        dismissScatter={scatter ? () => setSkipScatter(true) : undefined}
+        privateMode={scatter ? '3D Python pilot' : selection ? 'No public search' : undefined}
+        setText={(next) => {
+          setText(next)
+          if (!next.trim()) setSkipScatter(false)
+        }}
+        {...{ input, text, mode, setMode, file, setFile, busy, send, report }}
         investigation={!trials && investigation === 'trial' ? 'compare' : investigation}
         setInvestigation={setInvestigation}
         reviewSearch={reviewSearch}
@@ -1037,6 +1063,7 @@ function App() {
                   <Exchange
                     key={t.id}
                     turn={t}
+                    scatterPilot={ws.scatterPilot}
                     acknowledge={acknowledge}
                     visible={!panel && !mobile && !note && !reading}
                     saveNote={
@@ -1110,6 +1137,20 @@ function App() {
             >
               Try sample data<small>16 synthetic visits</small>
             </button>
+            {ws.scatterPilot && !project && !busy && !pending && !text.trim() && !file && (
+              <button
+                className="sample-data"
+                onClick={() => {
+                  close()
+                  setMode('chat')
+                  setSkipScatter(false)
+                  setText('Generate 500 random XYZ coordinates and plot them in a 3D scatter plot.')
+                  focus()
+                }}
+              >
+                Try a 3D scatter plot<small>Python pilot · Synthetic points, no file needed</small>
+              </button>
+            )}
             {ws.visitPilot && (
               <button
                 className="sample-data"

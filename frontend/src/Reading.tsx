@@ -1,6 +1,8 @@
+import { ReviewActions } from './ReviewActions'
+import { revisionLabel, type ReviewChoice } from './followup'
 import { exclusionText } from './publications'
 import { PublicationAlerts } from './PublicationAlerts'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -106,7 +108,10 @@ function InvestigationStages({ turn }: { turn: Turn }) {
   )
 }
 
+const ScatterLab = lazy(() => import('./ScatterLab'))
+
 export function Exchange({
+  scatterPilot,
   turn,
   acknowledge,
   visible,
@@ -118,9 +123,10 @@ export function Exchange({
   decide,
   deciding,
 }: {
+  scatterPilot?: boolean
   acknowledge: (items: Receipt[]) => Promise<void>
   visible: boolean
-  decide: (action: 'approve' | 'cancel') => void
+  decide: (action: ReviewChoice, terms?: string[]) => void
   deciding: boolean
   turn: Turn
   progress: string
@@ -142,6 +148,7 @@ export function Exchange({
   async function copy() {
     await navigator.clipboard.writeText(
       turn.answer +
+        (turn.plan.scatterCode ? '\n\n' + turn.plan.scatterCode : '') +
         '\n\n' +
         turn.sources.map((s, i) => '[' + (i + 1) + '] ' + s.title + ' ' + s.url).join('\n'),
     )
@@ -266,6 +273,11 @@ export function Exchange({
               public services.
             </p>
           )}
+          {turn.plan.modelTerms && (
+            <p className="revision-summary" role="status">
+              {revisionLabel(turn.plan)}
+            </p>
+          )}
           {turn.plan.queries?.slice(registration || proposal ? 1 : 0).map((q, i) => (
             <div className="proposal" key={q.focus ?? q.kind}>
               <strong>
@@ -284,34 +296,18 @@ export function Exchange({
               )}
             </div>
           ))}
-          <div className="decision-row">
-            <small>
-              {turn.plan.expires && (
-                <>
-                  Review by{' '}
-                  {new Date(turn.plan.expires).toLocaleString(undefined, {
-                    dateStyle: 'medium',
-                    timeStyle: 'short',
-                  })}
-                </>
-              )}
-            </small>
-            <button className="subtle" disabled={deciding} onClick={() => decide('cancel')}>
-              {registration || proposal ? 'Keep papers and stop' : 'Cancel search'}
-            </button>
-            <button
-              className="primary"
-              disabled={deciding || !turn.plan.queries?.length}
-              onClick={() => decide('approve')}
-            >
-              {registration ? 'Look up trial' : 'Approve and search'}
-            </button>
-          </div>
+          <ReviewActions
+            key={turn.plan.reviewId}
+            plan={turn.plan}
+            decide={decide}
+            deciding={deciding}
+          />
         </section>
       ) : turn.plan.terms || turn.plan.queries?.length ? (
         <div className="plan">
           <b>{turn.plan.checkpoint === 'approved' ? 'Approved search plan' : 'Search plan'}</b>{' '}
           {decision && decision.action !== 'unavailable' && <p>{decisionLabel(decision)}</p>}
+          {turn.plan.modelTerms && <p className="revision-summary">{revisionLabel(turn.plan)}</p>}
           {turn.plan.terms?.join(' · ')}
           {turn.mode === 'investigation' ? (
             <ol className="investigation-steps" aria-label="Investigation progress">
@@ -430,7 +426,21 @@ export function Exchange({
           {progress || 'Response in progress'}
         </div>
       )}
-      <Answer turn={turn} inspect={inspect} />
+      {turn.status === 'complete' && turn.plan.scatterCode && scatterPilot ? (
+        <Suspense fallback={<p role="status">Loading 3D workspace…</p>}>
+          <ScatterLab id={turn.id} initial={turn.plan.scatterCode} />
+        </Suspense>
+      ) : (
+        <>
+          <Answer turn={turn} inspect={inspect} />
+          {turn.status === 'complete' && turn.plan.scatterCode && (
+            <>
+              <p className="fine">Enable the local 3D Python pilot to run this draft.</p>
+              <pre style={{ overflow: 'auto' }}>{turn.plan.scatterCode}</pre>
+            </>
+          )}
+        </>
+      )}
       {turn.review.length > 0 && (
         <details className="claim-review">
           <summary>

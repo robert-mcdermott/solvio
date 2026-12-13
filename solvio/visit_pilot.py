@@ -14,16 +14,18 @@ from .access import allowed, body, error, is_guest, limited
 from .visit_contract import SOCKET, Submission
 
 
-def available(request):
+def local_access(request):
     return (
-        settings.VISIT_PILOT
-        and not settings.PRODUCTION
+        not settings.PRODUCTION
         and "X-Solvio-Lab" not in request.headers
         and request.META.get("REMOTE_ADDR") in ("127.0.0.1", "::1")
         and urlsplit("//" + request.get_host()).hostname in ("localhost", "127.0.0.1", "::1")
         and (settings.GUESTS or allowed(request.user))
-        and SOCKET.is_socket()
     )
+
+
+def available(request):
+    return settings.VISIT_PILOT and local_access(request) and SOCKET.is_socket()
 
 
 @sync_to_async

@@ -1,34 +1,92 @@
 """Owner decisions for a saved search plan. Clients never supply executable queries."""
 
+from uuid import uuid4
+
 from django.db import connection, transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from . import adaptive
 from .access import body, error, owned, scope
 from .agent import REVIEW_WINDOW
 from .audit import record
 from .budget import BudgetDenied, admit
 from .catalog import routes
 from .db_scope import bind_workspace
-from .evidence import matches_review
+from .evidence import PAPER_FOCUS, matches_review, preview_search
 from .labs import permits
 from .models import Turn
 from .search_policy import enabled_services, permitted_search, signature
 
 
+def restricted():
+    if connection.vendor != "postgresql":
+        return False
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT to_regprocedure('public.solvio_claim()') IS NOT NULL")
+        return cursor.fetchone()[0]
+
+
 def requeue(turn):
     # The restricted web role cannot write plan, stage or started directly.
-    if connection.vendor == "postgresql":
+    if restricted():
         with connection.cursor() as cursor:
-            cursor.execute("SELECT to_regprocedure('public.solvio_claim()') IS NOT NULL")
-            if cursor.fetchone()[0]:
-                cursor.execute("SELECT public.solvio_approve_search(%s)", [turn.pk])
-                return cursor.fetchone()[0]
+            cursor.execute("SELECT public.solvio_approve_search(%s)", [turn.pk])
+            return cursor.fetchone()[0]
     return Turn.objects.filter(pk=turn.pk, status="awaiting").update(
         status="running", started=None, stage="Queued", plan={**turn.plan, "checkpoint": "approved"}
     )
+
+
+def revised_plan(turn, terms, available):
+    """Change only the two concepts. Keep the source, basis, expiry and completed work."""
+    plan = turn.plan
+    if (
+        not plan.get("adaptive")
+        or plan.get("decision", {}).get("action") != "search"
+        or plan.get("finished") != [PAPER_FOCUS]
+        or not turn.searches
+        or turn.retrieval is not None
+        or turn.answer
+    ):
+        raise ValueError
+    previous = plan["decision"]
+    choice = adaptive.Search.model_validate({**previous, "terms": terms})
+    if choice.terms != terms or adaptive.normalized(terms) == adaptive.normalized(
+        previous["terms"]
+    ):
+        raise ValueError
+    first, second = plan["steps"]
+    adaptive.validate_search(choice, available, turn.sources, first["terms"])
+    updated = {
+        **plan,
+        "modelTerms": plan.get("modelTerms", previous["terms"]),
+        "decision": choice.model_dump(),
+        "steps": [first, {**second, "terms": terms}],
+        "reviewId": uuid4().hex,
+    }
+    updated["queries"] = preview_search(updated, available)
+    return updated
+
+
+def save_revision(turn, updated):
+    if restricted():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT public.solvio_revise_followup(%s,%s,%s,%s)",
+                [
+                    turn.pk,
+                    turn.plan["reviewId"],
+                    updated["decision"]["terms"],
+                    updated["queries"][1]["query"],
+                ],
+            )
+            return cursor.fetchone()[0]
+    return Turn.objects.filter(
+        pk=turn.pk, status="awaiting", plan__reviewId=turn.plan["reviewId"]
+    ).update(plan=updated)
 
 
 def invalid_reason(turn, target, lab):
@@ -51,12 +109,12 @@ def invalid_reason(turn, target, lab):
 @transaction.atomic
 def decision(request, pk):
     data = body(request)
-    if (
-        not isinstance(data, dict)
-        or set(data) - {"decision", "reviewId"}
-        or data.get("decision") not in ("approve", "cancel")
-    ):
-        return error("Choose whether to approve or cancel this search plan.")
+    revising = data.get("decision") == "revise"
+    if revising:
+        if set(data) != {"decision", "reviewId", "terms"}:
+            return error("Supply only two replacement terms and the current review ID.")
+    elif set(data) - {"decision", "reviewId"} or data.get("decision") not in ("approve", "cancel"):
+        return error("Choose whether to approve, revise or cancel this search plan.")
     lab = scope(request, lock=True)
     bind_workspace(request.user.pk, lab.pk if lab else None)
     turn = get_object_or_404(Turn.objects.select_for_update(), pk=pk, thread__in=owned(request))
@@ -89,8 +147,18 @@ def decision(request, pk):
             admit(lab.pk if lab else None, target, reserve=False)
         except BudgetDenied as exc:
             return error(str(exc), 429)
-        changed = requeue(turn)
-        action = "Search plan approved"
+        if revising:
+            try:
+                updated = revised_plan(turn, data["terms"], enabled_services(lab))
+            except ValueError:
+                return error(
+                    "Use two distinct follow-up concepts. Avoid operators, links and repeated searches."
+                )
+            changed = save_revision(turn, updated)
+            action = "Follow-up terms revised"
+        else:
+            changed = requeue(turn)
+            action = "Search plan approved"
     if not changed:
         return error(conflict, 409)
     record(

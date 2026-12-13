@@ -11,7 +11,7 @@ from django.utils import timezone
 from solvio import adaptive, agent, evidence, worker
 from solvio.budget import BudgetDenied
 from solvio.meter import Meter
-from solvio.models import LabUsage, Turn
+from solvio.models import Lab, LabUsage, Turn
 from solvio.outbound import before_inference
 from solvio.sources import PMC, PUBMED, TRIALS
 
@@ -66,6 +66,7 @@ def start(client, monkeypatch):
 
     async def retrieve(kind, terms):
         state["calls"].append(kind)
+        state.setdefault("terms", []).append(terms)
         if state.get("error") == kind:
             return [{"kind": kind, "count": None, "error": "Timed out"}], []
         key = "PMID 1" if terms[1] == "patients" else "NCT01234567" if kind == TRIALS else "PMID 2"
@@ -218,3 +219,122 @@ def test_budget_denial_leaves_saved_papers(start, monkeypatch):
 def test_adaptive_mode_is_explicit_and_exclusive(client):
     for patch in ({"mode": "chat"}, {"mode": "investigation", "traceTrial": True}):
         assert post(client, "chat", question="Example", adaptive=True, **patch).status_code == 400
+
+
+@pytest.mark.parametrize("kind", [PUBMED, PMC, TRIALS])
+def test_edit_followup_requires_fresh_approval_and_preserves_work(start, client, kind):
+    state, begin = start
+    state["decision"] = SEARCH | {"tool": adaptive.TOOLS[kind].id}
+    turn = begin()
+    first = turn.plan
+    initial = turn.sources, turn.searches, turn.started, turn.usage
+    terms = ["survey", "response rate"]
+    assert approve(client, turn, decision="revise", terms=terms).status_code == 200
+    turn.refresh_from_db()
+    assert turn.status == "awaiting" and turn.plan["checkpoint"] == "ready"
+    assert (turn.sources, turn.searches, turn.started, turn.usage) == initial
+    assert turn.plan["expires"] == first["expires"]
+    assert turn.plan["queries"][0] == first["queries"][0]
+    assert turn.plan["reviewId"] != first["reviewId"]
+    assert turn.plan["modelTerms"] == SEARCH["terms"]
+    assert turn.plan["steps"][1]["terms"] == turn.plan["decision"]["terms"] == terms
+    query = turn.plan["queries"][1]
+    assert query["kind"] == kind and "response rate" in query["query"]
+    assert async_to_sync(worker.claim)() is None
+    for choice in ("approve", "cancel", "revise"):
+        extra = {"terms": ["survey", "time"]} if choice == "revise" else {}
+        assert (
+            approve(client, turn, decision=choice, reviewId=first["reviewId"], **extra).status_code
+            == 409
+        )
+    assert state["calls"] == [PUBMED, "decision"]
+    event = Lab.objects.get().events.get(action="Follow-up terms revised")
+    assert event.detail["tools"] == [kind] and "survey" not in str(event.detail)
+    assert approve(client, turn).status_code == 200
+    for _ in range(3):
+        step(turn)
+    assert turn.status == "complete"
+    assert state["terms"] == [["survey", "patients", "age"], terms]
+    assert state["payload"]["adaptiveDecision"]["terms"] == terms
+    assert state["calls"] == [PUBMED, "decision", kind, "answer"]
+    assert LabUsage.objects.filter(run_id=turn.pk, stage="followup").count() == 1
+
+
+@pytest.mark.parametrize(
+    "terms",
+    [
+        [],
+        None,
+        ["a"],
+        ["abc", "ABC"],
+        ["test", "and c"],
+        ["a", "https://invalid"],
+        ["a", "b", "a"],
+        ["a", 12],
+        ["patients", "Survey"],
+        ["x" * 56, "b"],
+        ["FOLLOWUP", "survey"],
+        ["", "xyz"],
+        ["one", "   two"],
+    ],
+)
+def test_invalid_followup_edit_leaves_original_ready(client, start, terms):
+    state, begin = start
+    state["decision"] = SEARCH | {"tool": "search_pubmed"}
+    turn = begin()
+    original = turn.plan
+    assert approve(client, turn, decision="revise", terms=terms).status_code == 400
+    turn.refresh_from_db()
+    assert turn.plan == original and turn.status == "awaiting"
+    assert state["calls"] == [PUBMED, "decision"]
+
+
+def test_followup_edits_only_allow_terms_and_preserve_initial_proposal(start, client):
+    state, begin = start
+    turn = begin()
+    terms = ["survey", "methods"]
+    for extra in (
+        {"tool": "search_pubmed"},
+        {"basis": 2},
+        {"query": "test"},
+        {"expires": "tomorrow"},
+    ):
+        assert approve(client, turn, decision="revise", terms=terms, **extra).status_code == 400
+    assert approve(client, turn, terms=terms).status_code == 400
+    assert approve(client, turn, decision="revise", terms=terms).status_code == 200
+    turn.refresh_from_db()
+    assert approve(client, turn, decision="revise", terms=SEARCH["terms"]).status_code == 200
+    turn.refresh_from_db()
+    assert turn.plan["modelTerms"] == turn.plan["decision"]["terms"] == SEARCH["terms"]
+    assert approve(client, turn, decision="cancel").status_code == 200
+    turn.refresh_from_db()
+    assert turn.status == "stopped" and len(turn.sources) == 1
+    assert state["calls"] == [PUBMED, "decision"]
+
+
+def test_revision_does_not_extend_expiry_or_bypass_budget(start, client, monkeypatch):
+    state, begin = start
+    turn = begin()
+
+    def deny(*args, **kwargs):
+        raise BudgetDenied("No budget")
+
+    monkeypatch.setattr("solvio.checkpoints.admit", deny)
+    payload = dict(decision="revise", terms=["survey", "outcomes"])
+    assert approve(client, turn, **payload).status_code == 429
+    turn.refresh_from_db()
+    assert turn.status == "awaiting" and "modelTerms" not in turn.plan
+    Turn.objects.filter(pk=turn.pk).update(started=timezone.now() - timedelta(hours=25))
+    assert approve(client, turn, **payload).status_code == 409
+    turn.refresh_from_db()
+    assert turn.status == "stopped" and "expired" in turn.notice
+    assert state["calls"] == [PUBMED, "decision"]
+
+
+def test_initial_search_cannot_be_revised(start, client):
+    state, _ = start
+    job = post(client, "chat", mode="investigation", adaptive=True, question="Which outcomes?")
+    turn = Turn.objects.get(pk=job.json()["id"])
+    step(turn)
+    assert approve(client, turn, decision="revise", terms=["a", "b"]).status_code == 400
+    assert not state["calls"]

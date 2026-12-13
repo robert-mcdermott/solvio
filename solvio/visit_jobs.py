@@ -16,7 +16,8 @@ QUEUE_LIFETIME = 300
 
 
 class Queue:
-    def __init__(self, runner, path):
+    def __init__(self, runner, path, submission=Submission):
+        self.submission = submission
         self.runner = runner
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
@@ -59,7 +60,7 @@ class Queue:
             return self.get(owner, job.key)
         if job.profile != self.runner.profile["profile"]:
             raise HTTPException(409)
-        rows = job.rows()
+        count, selection = job.metadata()
         if (
             self.db.execute("SELECT count(*) FROM jobs WHERE state='queued'").fetchone()[0]
             >= QUEUE_LIMIT
@@ -77,8 +78,8 @@ class Queue:
                     job.key,
                     fingerprint,
                     int(time.time()),
-                    len(rows),
-                    job.selection.model_dump_json(),
+                    count,
+                    json.dumps(selection),
                     job.sha256,
                     json.dumps(self.runner.profile),
                     job.model_dump_json(),
@@ -92,7 +93,7 @@ class Queue:
         return {
             **{k: row[k] for k in ("key", "state", "pairs", "created", "finished")},
             "expires": row["created"] + KEEP,
-            "table": json.loads(row["selection"])["table"],
+            "table": json.loads(row["selection"]).get("table"),
         }
 
     def history(self, owner):
@@ -159,7 +160,7 @@ class Queue:
         with self.db:
             self.db.execute("UPDATE jobs SET state='running' WHERE owner=? AND key=?", identity)
         try:
-            job = Submission.model_validate_json(row["payload"])
+            job = self.submission.model_validate_json(row["payload"])
             task = asyncio.create_task(self.runner.execute(job))
             self.active = (identity, task)
             result = await task
@@ -189,10 +190,10 @@ class Queue:
 SPOOL = SOCKET.with_suffix(".sqlite3")
 
 
-def service(runner, path=SPOOL):
+def service(runner, path=SPOOL, submission=Submission):
     @asynccontextmanager
     async def lifespan(app):
-        queue = app.state.queue = Queue(runner, path)
+        queue = app.state.queue = Queue(runner, path, submission)
         worker = asyncio.create_task(queue.work())
         try:
             yield
@@ -208,7 +209,7 @@ def service(runner, path=SPOOL):
         return runner.profile
 
     @app.post("/{owner}", status_code=202)
-    async def submit(owner: Hex, job: Submission):
+    async def submit(owner: Hex, job: submission):
         return app.state.queue.submit(owner, job)
 
     @app.get("/{owner}")

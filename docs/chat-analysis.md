@@ -1,6 +1,6 @@
 # Research analysis in chat
 
-**Preview.** Use [data chat](#1-ask-about-a-table) for four descriptive methods on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [draft Python](#python-drafts) for review and download. Running edited code, persistent project artifacts and managed execution are future releases.
+**Preview.** Use [data chat](#1-ask-about-a-table) for four descriptive methods on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [draft Python](#python-drafts) for review and download. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. Execution of edited table analyses, persistent project artifacts and managed execution are future releases.
 
 ## Design goal
 
@@ -37,11 +37,13 @@ Choose **Draft Python** in a data chat for a local template, without a model or 
 3. Review the source. The template uses Python 3.12+ and its standard library, reads the JSON array from standard input and writes a JSON object with `included`, `excluded`, `estimate` and `interval95`. It resamples independent observations or within-row differences with replacement 2,000 times using seed 42. The interval uses interpolated 2.5th and 97.5th percentiles and returns `null` when both endpoints coincide. Small, biased or dependent samples can produce misleading intervals. Check the sampling design and exclusions independently.
 4. Edit the script if needed. Changes invalidate review. **Discard edits** restores the template. **Mark reviewed for export** enables separate downloads of the script, a review record and optionally the numeric input. The input includes **all rows** of the selected columns, including incomplete rows. Keep it private. The record contains the template settings, optional model proposal, edit status and SHA-256 fingerprints of the file, numeric input and script. Use localhost or HTTPS for fingerprinting.
 
-Review is a local acknowledgement for download only. Solvio does not upload, verify or execute draft scripts. Edited scripts may no longer match the template's methods, dependencies or output contract. The separate repeated-visits runner accepts only its fixed script.
+Review is a local acknowledgement for download only. Solvio does not upload, verify or execute these bootstrap drafts. Edited scripts may no longer match the template's methods, dependencies or output contract. The separate repeated-visits runner accepts only its fixed script.
 
 ## 2. Run reviewed Python
 
-**Available in the local pilot.** [Compare repeated visits](visit-pilot.md) covers the fixed-script example, isolated execution, linked views, independent numerical checks and downloads. The local runner queues approved jobs and keeps results in [Recent runs](visit-pilot.md#recent-runs) for 24 hours. The following roadmap extends this to generated code, stronger isolation and longer shared workloads.
+**Prompt-only example.** Enable the [synthetic 3D scatter pilot](scatter-pilot.md) and ask Fast chat to “Generate 500 random XYZ coordinates and plot them in a 3D scatter plot.” Review and approve the generated Python. Rotate the result in chat, change the seed or distribution and rerun. This workflow accepts no files and runs a restricted NumPy program in a dedicated Podman container.
+
+**Table example.** [Compare repeated visits](visit-pilot.md) covers the fixed-script example, isolated execution, linked views, independent numerical checks and downloads. The local runner queues approved jobs and keeps results in [Recent runs](visit-pilot.md#recent-runs) for 24 hours. The next step is to connect reviewed generated code to explicitly selected numeric columns, then add stronger isolation and longer shared workloads.
 
 Use a new execution capability when a question needs analysis beyond the built-in operations. Keep the current Django control plane, FastAPI stream and asynchronous worker. Execute code only in a separate runner process with a narrowly scoped job interface. Never execute model output inside a web process, a research worker or the signed-in app origin.
 

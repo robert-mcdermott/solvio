@@ -58,6 +58,9 @@ class Submission(Job):
     key: str = Field(pattern=r"^[0-9a-f]{32}$")
     selection: Selection
 
+    def metadata(self):
+        return len(self.rows()), self.selection.model_dump()
+
     def rows(self):
         s = self.selection
         if len({s.x, s.y, s.participant}) != 3:

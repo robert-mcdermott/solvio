@@ -61,12 +61,30 @@ Use **Investigation → Adaptive** when the next search depends on what the firs
 
 1. Check the PubMed query, its destination and any fallback. Approval covers this search only. If no usable abstracts are retained, the investigation ends without another model call.
 2. One extra call to the selected model assesses the available evidence. The model receives the question, initial terms, permitted tool descriptions, and up to six numbered titles with the first 1,200 characters of each retained excerpt. This step excludes the attachment, prior chat and project notes. The usual synthesis call still receives its normal chat context.
-3. The model can finish, identify a question that needs clarification, or propose **one follow-up**. A clarification accompanies the partial answer. Refine your question in a new turn. A proposal names a gap and points to a motivating record. Open it, check the terms and destination, then approve the second search or choose **Keep papers and stop**. Stopping preserves the first search without requesting synthesis.
+3. The model can finish, identify a question that needs clarification, or propose **one follow-up**. A clarification accompanies the partial answer. Refine your question in a new turn. A proposal names a gap and points to a motivating record. Open it, check the terms and destination, then [revise the terms](#revise-a-follow-up), approve the second search or choose **Keep papers and stop**. Stopping preserves the first search without requesting synthesis.
 4. Follow-ups can refine PubMed, seek open-access excerpts through PubMed Central, or search ClinicalTrials.gov for related registrations. Only enabled tools are offered. Check that each retrieved study actually answers the question. A registry topic search may return unrelated trials. Use [Trace a trial](#trace-a-trial) for an exact identifier check.
 
 The limit is one initial query, one possible zero-hit retry and one follow-up with two distinct terms. Each search attempt has its own [request limits](#public-request-limits). Solvio rejects unknown tools, duplicate PubMed queries, invalid record references and malformed decisions. A rejected or timed-out proposal leaves the initial evidence available for synthesis. If the lab budget blocks another call, the run stops with the saved evidence. The investigation counts as one lab request and can incur up to four model charges, including **Follow-up planning**.
 
 API clients send `"mode": "investigation"` with `"adaptive": true`. Do not combine it with `traceTrial`. Each pause requires the current `plan.reviewId` alongside `decision` at the [decision endpoint](#review-a-search-plan). A proposed follow-up appears in `plan.decision` with a one-based `basis` record number. Only the last query needs fresh approval. Check `plan.checkpoint` and the actual search history before treating a proposal as executed.
+
+### Revise a follow-up
+
+Use **Edit terms** when the follow-up points at the right database but misses a concept. For example, change “response rate” to “six-month response” to focus a survey search on a specific visit.
+
+1. Enter two different public concepts, up to 55 characters each. Omit URLs and search operators. The source, motivating paper and completed search stay fixed. **Discard edits** leaves the saved proposal alone.
+2. Choose **Preview revision** to save the terms in this chat. Compare the model proposal with your revision and inspect the exact query and destination. This step makes no search or model call. Each preview replaces the previous revision and invalidates older approvals across tabs. The original deadline stays in effect.
+3. Choose **Approve and search** to run only this follow-up. To go back, choose **Edit terms → Restore original → Preview revision**, then check the restored query before approving. **Keep papers and stop** ends the investigation with the first set of records.
+
+The chat and Markdown export keep the original concepts and the latest saved terms. Lab activity records the revision event without the terms. The server checks access, source settings and budget at preview and approval.
+
+API clients post the following shape to `/api/runs/<id>/decision` while the adaptive follow-up is awaiting review.
+
+```json
+{"decision":"revise","reviewId":"<current review ID>","terms":["survey","six-month response"]}
+```
+
+Reload the conversation on success. Review `plan.queries[1]` and use the new `plan.reviewId` for a separate approval. The model's initial terms remain in `plan.modelTerms`. A stale decision returns HTTP 409. Reload and review the current proposal before taking another action.
 
 ### Trace a trial
 
