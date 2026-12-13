@@ -41,6 +41,7 @@ from .labs import describe, permits, public_routes, reserve_request
 from .models import Bookmark, Conversation, Turn
 from .ncbi import NCBI
 from .oidc import providers
+from .review import can_recheck
 from .search_policy import enabled_services, permitted_search, public_tools, signature
 from .sources import PUBMED, REPORTER
 
@@ -270,6 +271,84 @@ class Reviewer(BaseModel):
     route: str = Field(min_length=1, max_length=64)
     version: str = Field(min_length=64, max_length=64)
     reasoning: str = "default"
+
+
+class Recheck(BaseModel):
+    model_config = {"extra": "forbid"}
+    reviewer: Reviewer
+    latest: uuid.UUID
+
+
+@require_POST
+def recheck(request, pk):
+    """Queue one new citation pass. The client cannot supply claims, records or a plan."""
+    if limited(request, "chat", 30):
+        return error("Please wait a minute before starting another request.", 429)
+    try:
+        data = Recheck.model_validate(body(request))
+    except InputError:
+        return error("Choose a reviewer and refresh the saved answer.")
+    choice = data.reviewer
+    target = routes().get(choice.route)
+    if not target or target.fingerprint != choice.version or not target.accepts(choice.reasoning):
+        return error("Reviewer settings changed. Refresh and select again.", 409)
+    if not allowed(request.user):
+        return error("Please sign in to continue.", 401)
+    try:
+        with transaction.atomic():
+            lab = scope(request, lock=True)
+            bind_workspace(request.user.pk, lab.pk if lab else None)
+            thread = get_object_or_404(
+                owned(request).select_for_update(),
+                pk=Turn.objects.filter(pk=pk).values("thread_id")[:1],
+            )
+            latest = thread.turns.order_by("-created", "-pk").values_list("pk", flat=True).first()
+            if (
+                data.latest != latest
+                or thread.turns.filter(status__in=("running", "awaiting")).exists()
+            ):
+                return error("This chat changed. Reopen it before starting another check.", 409)
+            original = thread.turns.get(pk=pk)
+            policy = signature(lab)
+            if (
+                original.project_origin != thread.project_id
+                or original.plan.get("policy") != policy
+                or not can_recheck(original)
+            ):
+                return error(
+                    "This review cannot be repeated with the current project, evidence or search settings.",
+                    409,
+                )
+            if not permits(lab, target, choice.reasoning):
+                return error("This reviewer or reasoning level is disabled for the lab.", 403)
+            if failure := reserve_request(lab, target):
+                return failure
+            turn = Turn.objects.create(
+                thread=thread,
+                project_origin=original.project_origin,
+                question="Recheck citations",
+                mode="deep",
+                route=target.id,
+                route_fingerprint=target.fingerprint,
+                provider=target.provider,
+                model=target.model,
+                reasoning=choice.reasoning,
+                reviewer=reviewer_snapshot(target, choice.reasoning),
+                plan={"policy": policy, "reviewOf": str(original.pk)},
+            )
+            thread.save(update_fields=["updated"])
+            record(
+                lab,
+                request.user,
+                "Citation recheck queued",
+                run=str(turn.pk),
+                reviewOf=str(original.pk),
+                route=target.id,
+                reasoning=choice.reasoning,
+            )
+    except IntegrityError:
+        return error("A response is already in progress. Reopen the chat.", 409)
+    return JsonResponse({"id": turn.pk}, status=202)
 
 
 class Question(BaseModel):

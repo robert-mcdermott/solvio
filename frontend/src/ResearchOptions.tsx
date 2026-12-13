@@ -79,14 +79,14 @@ export function ReviewerPicker({
   change,
 }: {
   models: ResearchModel[]
-  answer: ResearchModel
+  answer?: ResearchModel
   choice?: Reviewer
   change: (value?: Reviewer) => void
 }) {
   const model = choice
     ? models.find((m) => m.id === choice.route && m.version === choice.version)
     : answer
-  const level = choice?.reasoning ?? (answer.levels.includes('off') ? 'off' : 'default')
+  const level = choice?.reasoning ?? (answer?.levels.includes('off') ? 'off' : 'default')
   const valid = model && (level === 'default' || model.levels.includes(level))
   function choose(m: ResearchModel, reasoning: string) {
     change({ route: m.id, version: m.version, provider: m.provider, model: m.model, reasoning })
@@ -109,7 +109,7 @@ export function ReviewerPicker({
           )}
           {models.map((m) => (
             <option key={m.id} value={m.id}>
-              {m.id === answer.id ? 'Answer model' : m.model + ' · ' + m.id}
+              {m.id === answer?.id ? 'Answer model' : m.model + ' · ' + m.id}
             </option>
           ))}
         </select>
@@ -126,7 +126,7 @@ export function ReviewerPicker({
           </select>
         </label>
       )}
-      {choice && (
+      {choice && answer && (
         <button type="button" className="link" onClick={() => change()}>
           Reset
         </button>
@@ -134,7 +134,7 @@ export function ReviewerPicker({
       {!valid ? (
         <small role="alert">Reviewer settings changed. Select an available reviewer.</small>
       ) : (
-        model.id !== answer.id && (
+        model.id !== answer?.id && (
           <small>
             {providerNames[model.provider]} · {model.cloud ? 'Remote inference' : 'Local endpoint'}{' '}
             · For this question, the reviewer receives cited claims and source excerpts. Claims may

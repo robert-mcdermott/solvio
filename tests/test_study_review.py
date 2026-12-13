@@ -108,7 +108,9 @@ async def extract(prompt, messages, **kwargs):
 
 
 @pytest.mark.parametrize("ready", [None, "independent"], indirect=True)
-def test_review_stages_preserve_original_citations_and_sample_across_searches(ready, monkeypatch):
+def test_review_stages_preserve_original_citations_and_sample_across_searches(
+    ready, monkeypatch, client
+):
     turn = ready
 
     async def answer(system, messages, **kwargs):
@@ -161,6 +163,21 @@ def test_review_stages_preserve_original_citations_and_sample_across_searches(re
         "answer": "default",
         "review": turn.reviewer["route"],
     }
+
+    # The same mock requires the original study rubric, numbering and exclusions.
+    retry = post(
+        client,
+        f"runs/{turn.pk}/recheck",
+        latest=str(turn.pk),
+        reviewer={key: turn.reviewer[key] for key in ("route", "version", "reasoning")},
+    )
+    assert retry.status_code == 202
+    execute(claim())
+    repeated = Turn.objects.get(pk=retry.json()["id"])
+    assert repeated.status == "complete" and repeated.review == turn.review
+    assert "outside the study table" in repeated.notice
+    assert [call["stage"] for call in repeated.usage] == ["review"]
+    assert [t.id for t in async_to_sync(worker.previous_turns)(turn)] == [turn.id]
 
 
 @pytest.mark.parametrize("invalid", [True, False])

@@ -187,13 +187,13 @@ def job_services(turn, route, expected):
             return None
         if expected is not None and signature(lab) != expected:
             raise SearchChanged
-        if not permitted_search(turn.mode, turn.tools, lab):
+        if "reviewOf" not in turn.plan and not permitted_search(turn.mode, turn.tools, lab):
             return None
         if not Turn.objects.filter(pk=turn.pk, status="running", started=turn.started).exists():
             return None
         return (
             SearchAccess({}, frozenset())
-            if turn.mode in ("chat", "collection")
+            if turn.mode in ("chat", "collection") or "reviewOf" in turn.plan
             else search_access(lab)
         )
 
@@ -276,8 +276,23 @@ def previous_turns(turn):
                 status="complete",
                 route=turn.route,
                 route_fingerprint=turn.route_fingerprint,
-            ).order_by("-created")[:5]
+            )
+            .exclude(plan__has_key="reviewOf")
+            .order_by("-created")[:5]
         )
+
+
+@sync_to_async
+def review_subject(turn):
+    with job_scope(turn):
+        return Turn.objects.filter(
+            pk=turn.plan["reviewOf"],
+            thread_id=turn.thread_id,
+            project_origin=turn.project_origin,
+            thread__project_id=turn.project_origin,
+            status="complete",
+            plan__policy=turn.plan.get("policy"),
+        ).first()
 
 
 def call_route(turn, answer, stage):
@@ -333,7 +348,8 @@ async def stream_job(turn, route, holds):
     # A one-turn selection is a boundary. Skipping across it could make a reference
     # to "study 2" silently resolve to an older, unrelated public search.
     history = []
-    if turn.mode != "collection" and not turn.project_context:
+    rechecking = "reviewOf" in turn.plan
+    if not rechecking and turn.mode != "collection" and not turn.project_context:
         for item in await previous_turns(turn):
             if (
                 item.project_origin != turn.project_origin
@@ -345,7 +361,12 @@ async def stream_job(turn, route, holds):
     last_write = 0
     last_stage = None
     saved = len(turn.usage)
-    async with aclosing(run(turn, history, route)) as steps:
+    steps = (
+        run(turn, history, route, subject=await review_subject(turn))
+        if rechecking
+        else run(turn, history, route)
+    )
+    async with aclosing(steps) as steps:
         async for snapshot in steps:
             now = monotonic()
             if (

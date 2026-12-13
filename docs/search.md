@@ -73,7 +73,7 @@ Choose **Coverage CSV** to save the displayed history, including available queri
 
 ## Check quantitative claims
 
-In **Deep research** or **Investigation**, optionally [choose a separate reviewer](models.md#choose-a-citation-reviewer) before sending. Open **Citation review** below the answer. Solvio checks up to eight claim and citation pairs. The model proposes an assessment and a passage. Solvio verifies that a proposed supporting or conflicting quotation occurs in the cited excerpt. Web snippets and records with publication alerts require manual review.
+In **Deep research** or **Investigation**, optionally [choose a separate reviewer](models.md#choose-a-citation-reviewer) before sending. Open **Citation review** below the answer. Solvio checks up to eight claim and citation pairs. The model proposes an assessment and a passage. Solvio verifies that a proposed supporting or conflicting quotation occurs in the cited excerpt. Web snippets and records with publication alerts require manual review. After a timeout or to compare reviewers, [recheck citations](models.md#recheck-citations) against the saved excerpts.
 
 For a proposed supporting quotation, Solvio also compares numbers and their surrounding words locally. A flagged claim appears as **Needs review** beside the matched passage. For example, a summary might say fatigue fell by four points at month 8 when the excerpt says week 8. Choose **Inspect** to read the original excerpt before using the claim. Solvio preserves the answer so you can see exactly what needs checking.
 

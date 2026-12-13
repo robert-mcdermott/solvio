@@ -8,6 +8,32 @@ export const verdictLabels = {
   unclear: 'Needs review',
 }
 
+export function hasReviewableClaims(turn: Turn) {
+  if (!turn.reviewer || turn.plan.reviewOf || turn.status !== 'complete' || !turn.plan.policy)
+    return false
+  const table = turn.plan.studyTable
+  return turn.review.some(({ source }) => {
+    const record = turn.sources[source - 1]
+    return (
+      record?.excerpt &&
+      record.kind !== 'Web search' &&
+      !record.publicationAlerts?.length &&
+      (!table || table.rows.some((row) => row.source === source && Object.keys(row.quotes).length))
+    )
+  })
+}
+
+export function previousVerdict(row: Claim, previous?: Claim) {
+  if (
+    !previous ||
+    row.source !== previous.source ||
+    row.claim !== previous.claim ||
+    row.verdict === previous.verdict
+  )
+    return ''
+  return verdictLabels[previous.verdict]
+}
+
 export function reviewQuestions(row: Claim) {
   return [...(row.quantityChecks ?? []), ...(row.interpretationChecks ?? [])]
 }

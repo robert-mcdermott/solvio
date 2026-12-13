@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { citationCsv, claimMarkdown } from '../src/citations.ts'
+import {
+  citationCsv,
+  claimMarkdown,
+  hasReviewableClaims,
+  previousVerdict,
+} from '../src/citations.ts'
 
 const row = {
   claim: '=Mean change after 8 months [2].',
@@ -83,4 +88,34 @@ test('citation CSV attributes review to the selected model and omits the endpoin
   const csv = citationCsv({ sources: [], review: [row], reviewer })
   assert.ok(csv.includes('"reader","openai","example","high"'))
   assert.doesNotMatch(csv, /endpoint-hash/)
+})
+
+test('only eligible saved claims can be sent again', () => {
+  const source = { kind: 'PubMed', excerpt: 'The fatigue survey was completed.' }
+  const original = {
+    plan: { policy: 'saved' },
+    sources: [{}, source],
+    status: 'complete',
+    reviewer: { route: 'a' },
+    review: [row],
+  }
+  assert.equal(hasReviewableClaims(original), true)
+  for (const change of [
+    { status: 'failed' },
+    { reviewer: null },
+    { plan: {} },
+    { plan: { policy: 'saved', reviewOf: 'prior' } },
+    { sources: [{}, { ...source, kind: 'Web search' }] },
+    { sources: [{}, { ...source, publicationAlerts: ['update'] }] },
+    { plan: { policy: 'saved', studyTable: { rows: [{ source: 2, quotes: {} }] } } },
+  ])
+    assert.equal(hasReviewableClaims({ ...original, ...change }), false)
+})
+
+test('only compare changed verdicts on the same claim and source', () => {
+  const next = { ...row, verdict: 'conflict' }
+  assert.equal(previousVerdict(next, row), 'Needs review')
+  assert.equal(previousVerdict(row, row), '')
+  assert.equal(previousVerdict(next, { ...row, claim: 'Different [2]' }), '')
+  assert.equal(previousVerdict(next, { ...row, source: 1 }), '')
 })

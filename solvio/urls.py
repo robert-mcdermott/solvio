@@ -131,6 +131,7 @@ urlpatterns = [
     path("api/runs/open", runs.open_runs),
     path("api/runs/<uuid:pk>/evidence", runs.evidence),
     path("api/runs/<uuid:pk>/decision", checkpoints.decision),
+    path("api/runs/<uuid:pk>/recheck", views.recheck),
     path("api/runs/<uuid:pk>/stop", views.stop),
     path("admin/", admin.site.urls),
 ]

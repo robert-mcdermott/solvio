@@ -67,6 +67,7 @@ import { readDocument } from './documents'
 import { DataAnalysis } from './DataAnalysis'
 import { RunCenter } from './RunCenter'
 import { Composer } from './Composer'
+import { hasReviewableClaims } from './citations'
 import { Exchange, Records } from './Reading'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/source-serif-4'
@@ -190,7 +191,8 @@ function App() {
   const [jump, setJump] = useState('')
   const [progress, setProgress] = useState('')
   const active = turns.find((t) => t.status === 'running')
-  const busy = !!active
+  const [rechecking, setRechecking] = useState(false)
+  const busy = !!active || rechecking
   const pending = turns.find((t) => t.status === 'awaiting')
   const [studyTemplate, setStudyTemplate] = useState<StudyTemplate>('general')
   const [investigation, setInvestigation] = useState<Investigation>('compare')
@@ -492,6 +494,30 @@ function App() {
       if (serial === generation.current) report(e)
     } finally {
       setDeciding('')
+    }
+  }
+
+  async function recheck(turn: Turn, { route, version, reasoning }: Reviewer) {
+    if (busy || pending || !thread) return
+    const serial = ++generation.current
+    setRechecking(true)
+    setError('')
+    try {
+      const accepted = await api<{ id: string }>('runs/' + turn.id + '/recheck', 'POST', {
+        latest: turns[turns.length - 1].id,
+        reviewer: { route, version, reasoning },
+      })
+      if (serial !== generation.current) return
+      const data = await api<{ turns: Turn[] }>('conversations/' + thread)
+      if (serial !== generation.current) return
+      setProgress('')
+      setTurns(data.turns)
+      setJump(accepted.id)
+      refreshCounts((n) => n + 1)
+    } catch (e) {
+      if (serial === generation.current) report(e)
+    } finally {
+      setRechecking(false)
     }
   }
 
@@ -1245,6 +1271,18 @@ function App() {
                   <Exchange
                     key={t.id}
                     turn={t}
+                    jump={setJump}
+                    original={
+                      t.plan.reviewOf ? turns.find((x) => x.id === t.plan.reviewOf) : undefined
+                    }
+                    recheck={
+                      !busy &&
+                      !pending &&
+                      t.plan.policy === ws.searchPolicy &&
+                      hasReviewableClaims(t)
+                        ? { models: ws.models, submit: (choice) => void recheck(t, choice) }
+                        : undefined
+                    }
                     findPapers={
                       t.status === 'complete' &&
                       t.tools.includes('NIH RePORTER') &&

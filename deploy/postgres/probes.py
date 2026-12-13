@@ -1192,10 +1192,43 @@ def main():
         call = Meter(reviewer, "review")
         call.report(10, 5)
         assert (
-            async_to_sync(worker.update_job)(assigned, pending=[call.entry], status="complete") == 1
+            async_to_sync(worker.update_job)(
+                assigned,
+                pending=[call.entry],
+                status="complete",
+                answer="Example [1]",
+                review=[{"claim": "Example [1]", "source": 1, "verdict": "unclear", "quote": ""}],
+                sources=[
+                    {
+                        "key": "DEMO",
+                        "kind": "PubMed",
+                        "excerpt": "Example survey results from two sites.",
+                    }
+                ],
+                searches=[{"kind": "PubMed"}],
+            )
+            == 1
         )
         connect("solvio_web")
         with transaction.atomic():
             bind_workspace(people["owner"], lab)
             assert LabUsage.objects.get(run_id=assigned.pk, stage="review").route == "secondary"
-    print("Leased citation review billed only the selected reviewer")
+        retry = request(
+            owner,
+            "runs/" + queued["id"] + "/recheck",
+            latest=queued["id"],
+            reviewer={"route": "secondary", "version": reviewer.fingerprint, "reasoning": "low"},
+        )
+
+        async def confirm(*args, **kwargs):
+            assert kwargs["stage"] == "review" and kwargs["route"] == reviewer
+            yield '[{"index":0,"verdict":"support","quote":"Example survey results from two sites."}]'
+
+        connect("solvio_worker")
+        with patch("solvio.review.generate", confirm):
+            async_to_sync(worker.execute)(claim())
+        connect("solvio_web")
+        saved = owner.get("/api/conversations/" + queued["thread"]).json()["turns"]
+        assert saved[-1]["id"] == retry["id"] and saved[-1]["review"][0]["verdict"] == "support"
+        assert saved[0]["review"][0]["verdict"] == "unclear"
+    print("Leased citation review billed the selected reviewer and preserved the first review")

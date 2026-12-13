@@ -457,7 +457,7 @@ def scene(page, name):
         reviewer.select_option("openai")
         effort = page.get_by_role("combobox", name="Reviewer reasoning")
         effort.select_option("high")
-        page.get_by_text("Reviewer rates apply.", exact=False).wait_for()
+        page.locator(".dock").get_by_text("Reviewer rates apply.", exact=False).wait_for()
         button("Reset").click()
         assert reviewer.input_value() == "default"
         reviewer.select_option("openai")
@@ -473,7 +473,7 @@ def scene(page, name):
     elif name == "citations":
         button("Check assessment timing").click()
         panel = page.locator(".claim-review")
-        panel.locator("summary").click()
+        panel.locator(":scope > summary").click()
         panel.get_by_text("Check the units for 8", exact=False).wait_for()
         panel.get_by_text("Check causality.", exact=False).wait_for()
         assert "at month 8" in panel.locator(".claim-comparison").inner_text()
@@ -493,7 +493,7 @@ def scene(page, name):
     elif name == "sitecontext":
         button("Check clinic coverage").click()
         panel = page.locator(".claim-review")
-        panel.locator("summary").click()
+        panel.locator(":scope > summary").click()
         panel.get_by_text("Adjacent site context", exact=True).wait_for()
         panel.get_by_text("Check the outcome.", exact=False).wait_for()
         panel.get_by_text("Check site coverage.", exact=False).wait_for()
@@ -740,7 +740,8 @@ def capture(names):
                     "reviewed": 3,
                     "screening": 4,
                     "watches": 5,
-                    "branding": 6,
+                    "sitecontext": 6,
+                    "branding": 7,
                 }
                 for name in sorted(names, key=lambda item: order.get(item, 0)):
                     images = {}
@@ -920,6 +921,29 @@ def capture(names):
                             page.get_by_text(
                                 "oncology AND fatigue AND missing data", exact=True
                             ).wait_for()
+                        if name == "sitecontext":
+                            # Exercise the real queue only in the disposable, workerless demo.
+                            page.get_by_label("Ask Solvio").fill("Draft for lab meeting")
+                            recheck = page.locator(".recheck")
+                            recheck.locator("summary").click()
+                            picker = recheck.get_by_label("Citation reviewer")
+                            assert picker.input_value() == "anthropic"
+                            picker.select_option("openai")
+                            recheck.get_by_label("Reviewer reasoning").select_option("high")
+                            with page.expect_response("**/recheck") as response:
+                                recheck.get_by_role("button", name="Run citation check").click()
+                            assert response.value.status == 202
+                            payload = response.value.request.post_data_json
+                            assert set(payload) == {"latest", "reviewer"}
+                            assert (
+                                payload["reviewer"]["route"] == "openai"
+                                and payload["reviewer"]["reasoning"] == "high"
+                            )
+                            page.get_by_role("button", name="View original answer").click()
+                            assert (
+                                page.get_by_label("Ask Solvio").input_value()
+                                == "Draft for lab meeting"
+                            )
                         if name in ("citations", "sitecontext"):
                             page.get_by_role(
                                 "button", name="Inspect PubMed source 1", exact=True

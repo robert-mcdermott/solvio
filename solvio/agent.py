@@ -26,7 +26,7 @@ from .evidence import (
 )
 from .outbound import AccessChanged, required_reviews, services
 from .providers import ProviderError, generate
-from .review import assess
+from .review import assess, can_recheck
 from .sources import REPORTER, WEB
 
 REVIEW_WINDOW = timedelta(hours=24)
@@ -171,7 +171,10 @@ def reuse_records(turn, history):
     if kind and any(s["kind"] != kind for s in prior.sources):
         return False
     turn.sources, turn.searches = prior.sources, prior.searches
+    policy = turn.plan.get("policy")
     turn.plan = {k: prior.plan[k] for k in ("terms", "sources") if k in prior.plan}
+    if policy and policy == prior.plan.get("policy"):
+        turn.plan["policy"] = policy
     turn.notice = "Using the previous evidence set and its original search dates."
     return True
 
@@ -501,10 +504,33 @@ async def synthesize(turn, history, route):
         raise ProviderError("The model returned no answer. Try again.")
 
 
-async def run(turn, history, route):
+async def run(turn, history, route, *, subject=None):
     """Yield progress snapshots without owning storage or an HTTP connection."""
     try:
         async with asyncio.timeout(210):
+            if "reviewOf" in turn.plan:
+                if (
+                    not subject
+                    or not can_recheck(subject)
+                    or not turn.reviewer
+                    or turn.mode != "deep"
+                    or turn.answer
+                    or turn.usage
+                    or turn.review
+                    or turn.retrieval is not None
+                    or turn.reviewer["route"] != turn.route
+                    or set(turn.plan) != {"reviewOf", "policy"}
+                ):
+                    raise AccessChanged
+                turn.stage = "Rechecking citations against saved excerpts"
+                yield turn
+                # Use the original study table and citation numbering, never its verdicts.
+                subject.reviewer = turn.reviewer
+                turn.review, turn.notice = await assess(subject, route)
+                turn.sources, turn.searches = subject.sources, subject.searches
+                turn.status = "complete"
+                yield turn
+                return
             resume_at = turn.plan.pop("resumeAt", None)
             studying = turn.plan.get("studyReview")
             screened = "screening" in turn.plan

@@ -12,6 +12,14 @@ In **Deep research** or **Investigation**, choose **Citation reviewer** above th
 - Open **Citation review** and inspect potential conflicts against the cited passages. The answer stays intact. The chat, Markdown transcript and citation CSV identify the selected reviewer and reasoning. **Model usage** shows calls that reported usage or were metered. A question without eligible citations may skip review.
 - Both models and their reasoning settings must be available in the workspace. A changed reviewer destination or revoked permission blocks the run. Solvio never substitutes another reviewer. The reviewer has a 75-second time limit within the worker's overall time budget. A timeout leaves the answer available for manual inspection. An interrupted call may still incur charges.
 
+## Recheck citations
+
+If the reviewer times out or you want a second opinion, open **Citation review → Recheck citations** under the original answer. Confirm the reviewer, reasoning level and destination, then select **Run citation check**. Each check counts as a new request and can incur a model charge. Solvio never retries automatically.
+
+The new entry uses the same saved claims, record numbers and excerpts. It skips search, study extraction and answer generation. Use **View original answer** to compare the two reviews. A changed verdict shows the first assessment alongside the new one. Check the passage yourself before relying on either assessment. Start a fresh search if you need newer evidence.
+
+This option requires a completed answer with saved reviewer settings, an unchanged project and search policy, and at least one eligible citation. Study reviews keep their original evidence selection. Web snippets and records with publication alerts remain manual checks. To repeat a check, return to the original answer.
+
 ## Machine policy
 
 Set `SOLVIO_CLOUD_ONLY=1` in the deployment's ignored `.env` for machines without local inference capacity. Restart web and worker processes. This restricts the model list, rejects a local default, and checks the destination before inference. The footer reads **Cloud only**. The process environment takes precedence over the file.

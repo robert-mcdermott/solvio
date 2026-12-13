@@ -171,6 +171,8 @@ export type Turn = {
   reasoning: string
   tools: string[]
   plan: {
+    reviewOf?: string
+    policy?: string
     scatter?: boolean
     scatterCode?: string
     scatterRepair?: import('./xyz').Repair
@@ -401,7 +403,20 @@ export function exportChat(title: string, turns: Turn[]) {
     .map((t) =>
       [
         '## ' + t.question,
-        t.created + ' · ' + t.provider + ' / ' + t.model + ' · ' + t.mode + ' · ' + t.status,
+        t.plan.reviewOf
+          ? 'Saved evidence from answer ' +
+            (turns.findIndex((x) => x.id === t.plan.reviewOf) + 1) +
+            ' · No new search or synthesis'
+          : '',
+        t.created +
+          ' · ' +
+          t.provider +
+          ' / ' +
+          t.model +
+          ' · ' +
+          (t.plan.reviewOf ? 'Citation recheck' : t.mode) +
+          ' · ' +
+          t.status,
         'Model route ' + t.route + ' · Reasoning ' + t.reasoning,
         t.reviewer
           ? 'Citation reviewer · ' +
@@ -467,7 +482,7 @@ export function exportChat(title: string, turns: Turn[]) {
             q.query +
             (q.retry ? ' (if no matches, ' + q.retry + ')' : ''),
         ),
-        t.searches.length ? '### Searches' : '',
+        t.searches.length ? (t.plan.reviewOf ? '### Original searches' : '### Searches') : '',
         ...t.searches.map(
           (s) =>
             '- ' +

@@ -112,18 +112,9 @@ def validate_review(pairs, sources, raw):
     return rows
 
 
-async def assess(turn, route):
-    selection = getattr(turn, "reviewer", None)
-    if selection is not None:
-        route = reviewer_route(selection)
-        if route is None:
-            raise AccessChanged
-        effort = selection["reasoning"]
-    else:
-        effort = "off" if route and "off" in route.levels else "default"
+def review_inputs(turn):
+    """Use the same eligibility rules when scheduling and performing a review."""
     pairs = cited_claims(turn.answer)
-    if not pairs:
-        return [], ""
     sample = pairs[:8]
     table = getattr(turn, "plan", {}).get("studyTable")
     covered = {r["source"] for r in table["rows"] if r["quotes"]} if table else None
@@ -152,6 +143,39 @@ async def assess(turn, route):
                     "source": pair["source"],
                 }
             )
+    return pairs, sources, covered, checks, excerpts
+
+
+def can_recheck(turn):
+    if (
+        turn.mode not in ("deep", "investigation")
+        or turn.status != "complete"
+        or "reviewOf" in turn.plan
+        or not turn.review
+        or not turn.reviewer
+    ):
+        return False
+    pairs, _, _, checks, _ = review_inputs(turn)
+    # Never widen the previous sample if claim parsing changes between releases.
+    return bool(checks) and pairs[:8] == [
+        {"claim": row["claim"], "source": row["source"]} for row in turn.review
+    ]
+
+
+async def assess(turn, route):
+    selection = getattr(turn, "reviewer", None)
+    if selection is not None:
+        route = reviewer_route(selection)
+        if route is None:
+            raise AccessChanged
+        effort = selection["reasoning"]
+    else:
+        effort = "off" if route and "off" in route.levels else "default"
+    pairs, sources, covered, checks, excerpts = review_inputs(turn)
+    if not pairs:
+        return [], ""
+    sample = pairs[:8]
+    table = getattr(turn, "plan", {}).get("studyTable")
     raw = ""
     warning = ""
     if checks:

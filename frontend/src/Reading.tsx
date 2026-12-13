@@ -1,4 +1,4 @@
-import { CitationReview } from './CitationReview'
+import { CitationReview, type RecheckOptions } from './CitationReview'
 import { reviewFields } from './reviewTable'
 import { StudyScreen, ScreeningLog } from './StudyScreen'
 import { StudyReview } from './StudyReview'
@@ -145,6 +145,9 @@ export function Exchange({
   progress,
   inspect,
   retry,
+  recheck,
+  original,
+  jump,
   saveNote,
   evidenceProjects,
   busy,
@@ -162,6 +165,9 @@ export function Exchange({
   progress: string
   inspect: (index: number) => void
   retry: () => void
+  recheck?: RecheckOptions
+  original?: Turn
+  jump: (id: string) => void
   evidenceProjects?: import('./api').Project[]
   saveNote?: () => void
   busy: boolean
@@ -202,12 +208,25 @@ export function Exchange({
         <Mark size={23} />
         Solvio{' '}
         <span>
-          {turn.mode === 'collection' ? 'Project library' : modes[turn.mode].label} ·{' '}
-          {providerNames[turn.provider]} / {turn.model}{' '}
+          {turn.plan.reviewOf
+            ? 'Citation recheck'
+            : turn.mode === 'collection'
+              ? 'Project library'
+              : modes[turn.mode].label}{' '}
+          · {providerNames[turn.provider]} / {turn.model}{' '}
           {turn.reasoning !== 'default' && ' · Reasoning ' + effortName(turn.reasoning)}
         </span>
       </div>
-      {turn.reviewer && (
+      {original && (
+        <p className="reviewer-detail">
+          Saved evidence ·{' '}
+          <button className="link" onClick={() => jump(original.id)}>
+            View original answer
+          </button>{' '}
+          · {new Date(original.created).toLocaleString()}
+        </p>
+      )}
+      {turn.reviewer && !turn.plan.reviewOf && (
         <p className="reviewer-detail">
           Citation reviewer · {providerNames[turn.reviewer.provider]} / {turn.reviewer.model} ·{' '}
           {turn.reviewer.route} · Reasoning {effortName(turn.reviewer.reasoning)}
@@ -490,7 +509,7 @@ export function Exchange({
           )}
         </div>
       ) : null}
-      {turn.searches.length > 0 && (
+      {!turn.plan.reviewOf && turn.searches.length > 0 && (
         <details className="trace">
           <summary>
             <ChevronDown size={15} /> Search history ·{' '}
@@ -569,7 +588,7 @@ export function Exchange({
         </Suspense>
       ) : (
         <>
-          <Answer turn={turn} inspect={inspect} />
+          {!turn.plan.reviewOf && <Answer turn={turn} inspect={inspect} />}
           {turn.status === 'complete' && turn.plan.scatterCode && (
             <>
               <p className="fine">Enable the local 3D Python pilot to run this draft.</p>
@@ -578,11 +597,18 @@ export function Exchange({
           )}
         </>
       )}
-      {turn.review.length > 0 && <CitationReview turn={turn} inspect={inspect} />}
-      {!running && turn.searches.length > 0 && turn.sources.some((s) => s.award) && (
-        <Funding turn={turn} inspect={inspect} findPapers={findPapers} busy={busy} />
+      {turn.review.length > 0 && (
+        <CitationReview turn={turn} inspect={inspect} recheck={recheck} original={original} />
       )}
-      {!running && turn.searches.length > 0 && <Timeline turn={turn} inspect={inspect} />}
+      {!turn.plan.reviewOf &&
+        !running &&
+        turn.searches.length > 0 &&
+        turn.sources.some((s) => s.award) && (
+          <Funding turn={turn} inspect={inspect} findPapers={findPapers} busy={busy} />
+        )}
+      {!turn.plan.reviewOf && !running && turn.searches.length > 0 && (
+        <Timeline turn={turn} inspect={inspect} />
+      )}
       <div className="tools">
         {turn.sources.length > 0 && (
           <button className="subtle" onClick={() => inspect(-1)}>
@@ -599,12 +625,12 @@ export function Exchange({
             {copied ? <Check /> : <Copy />}
           </button>
         )}
-        {saveNote && turn.status === 'complete' && (
+        {!turn.plan.reviewOf && saveNote && turn.status === 'complete' && (
           <button className="icon" title="Add answer to project notes" onClick={saveNote}>
             <NotebookPen />
           </button>
         )}
-        {!busy && !running && !projectLink && (
+        {!busy && !running && !projectLink && !turn.plan.reviewOf && (
           <button className="icon" title="Edit and ask again" onClick={retry}>
             <RotateCcw />
           </button>

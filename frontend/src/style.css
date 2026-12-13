@@ -1269,6 +1269,15 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   color: var(--strong-accent);
   font-weight: 600;
 }
+.claim-review .recheck {
+  margin: 10px 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.recheck .reviewer-picker {
+  padding-inline: 0;
+}
 .claim-intro,
 .claim-label {
   display: flex;

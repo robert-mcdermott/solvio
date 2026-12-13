@@ -1122,3 +1122,143 @@ def test_default_review_follows_lab_reasoning_permissions(team):
     assert update(owner, action="policy", models={"default": ["off"]}).status_code == 200
     second = post(editor, "chat", mode="deep", question="Compare studies").json()
     assert second["reviewer"]["reasoning"] == "off"
+
+
+@pytest.fixture
+def saved_review(team, priced, second_model, monkeypatch):
+    from solvio import review
+
+    _, editor, *_ = team
+
+    async def records(kind, terms):
+        return [{"kind": kind, "count": 1}], [
+            {
+                "key": "PMID 1",
+                "kind": kind,
+                "excerpt": "Only adults completed the survey.",
+                "title": "Private title",
+            }
+        ]
+
+    async def timeout(*args, **kwargs):
+        raise TimeoutError
+        yield
+
+    monkeypatch.setattr(evidence, "retrieve", records)
+    monkeypatch.setattr(review, "generate", timeout)
+    priced.extend(['{"terms":["survey"]}', "Children completed the survey [1]."])
+    assert (
+        post(
+            editor,
+            "chat",
+            mode="deep",
+            tools=["PubMed"],
+            question="Private question",
+            attachment={"name": "notes.txt", "text": "Private attachment"},
+        ).status_code
+        == 202
+    )
+    original = run_next()
+    assert original.status == "complete" and "timed out" in original.notice
+
+    async def unexpected(*args, **kwargs):
+        pytest.fail("A citation recheck cannot search again")
+
+    monkeypatch.setattr(evidence, "retrieve", unexpected)
+    return (
+        original,
+        f"runs/{original.pk}/recheck",
+        dict(latest=str(original.pk), reviewer=second_model),
+    )
+
+
+def test_recheck_only_bills_new_reviewer_and_preserves_original(team, saved_review, monkeypatch):
+    from solvio import review
+    from solvio.meter import Meter
+    from solvio.models import LabUsage
+    from solvio.outbound import before_inference, services
+
+    owner, editor, *_ = team
+    original, path, data = saved_review
+    assert budget(owner).status_code == 200
+    sent = []
+
+    async def check(system, messages, *, route, stage, effort):
+        assert (route.id, stage, effort) == ("reader", "review", "low")
+        assert not services()
+        sent.append(json.loads(messages[0]["content"]))
+        await before_inference(stage)
+        Meter(route, stage).report(100, 20)
+        yield json.dumps([dict(index=0, verdict="conflict", quote=original.sources[0]["excerpt"])])
+
+    monkeypatch.setattr(review, "generate", check)
+    assert post(owner, path, **data).status_code == 404
+    assert post(editor, path, **data, answer="Replace this").status_code == 400
+    accepted = post(editor, path, **data)
+    assert accepted.status_code == 202
+    assert post(editor, path, **data).status_code == 409
+    job = run_next()
+    assert job.status == "complete" and str(job.pk) == accepted.json()["id"]
+    assert job.review[0]["verdict"] == "conflict" and job.searches == original.searches
+    assert not job.answer and not job.attachment and not job.notice
+    assert len(sent) == 1 and "Private" not in json.dumps(sent)
+    assert sent[0]["checks"] == [{"index": 0, "claim": original.answer, "source": 1}]
+    assert all(x["stage"] == "review" for x in job.usage)
+    assert LabUsage.objects.get(run_id=job.pk).route == "reader"
+    assert LabBudget.objects.get().spent == 700 and not LabBudget.objects.get().held
+    assert post(editor, path, **data).status_code == 409
+    assert (
+        post(
+            editor, f"runs/{job.pk}/recheck", latest=str(job.pk), reviewer=data["reviewer"]
+        ).status_code
+        == 409
+    )
+    assert Lab.objects.get().usage_count == 2
+    assert not async_to_sync(worker.previous_turns)(job)
+    assert editor.get(f"/api/runs/{job.pk}/evidence?review=1").json()["review"] == job.review
+    original.refresh_from_db()
+    assert "timed out" in original.notice and original.review[0]["verdict"] == "unclear"
+    assert original.reviewer["route"] == "default"
+
+
+@pytest.mark.parametrize(
+    "reason", ["access", "version", "level", "policy", "alert", "web", "study", "changed", "quota"]
+)
+def test_recheck_rejects_stale_or_ineligible_requests(team, saved_review, reason):
+    owner, editor, *_ = team
+    original, path, data = saved_review
+    expected = 409
+    if reason == "access":
+        assert update(owner, action="policy", models={"default": []}).status_code == 200
+        expected = 403
+    elif reason == "version":
+        data["reviewer"]["version"] = "0" * 64
+    elif reason == "level":
+        data["reviewer"]["reasoning"] = "high"
+        expected = 403
+    elif reason == "quota":
+        Lab.objects.update(daily_limit=1)
+        expected = 429
+    elif reason == "policy":
+        original.plan["policy"] = "old"
+    elif reason == "alert":
+        original.sources[0]["publicationAlerts"] = ["withdrawn"]
+    elif reason == "web":
+        original.sources[0]["kind"] = "Web search"
+    elif reason == "study":
+        original.plan["studyTable"] = {"rows": []}
+    else:
+        original.answer = "A different claim [1]."
+    original.save()
+    assert post(editor, path, **data).status_code == expected
+    assert Lab.objects.get().usage_count == 1 and Turn.objects.count() == 1
+
+
+def test_recheck_requires_same_evidence_policy_at_dispatch(team, saved_review):
+    _, editor, *_ = team
+    original, path, data = saved_review
+    assert post(editor, path, **data).status_code == 202
+    original.plan["policy"] = "changed"
+    original.save()
+    job = run_next()
+    assert job.status == "stopped" and not job.usage

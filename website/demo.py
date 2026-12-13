@@ -418,6 +418,7 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         question="How did fatigue change and which clinics returned follow-up surveys?",
         provider="ollama",
         model="ergo:cloud",
+        plan={"policy": signature()},
         sources=site_sources,
         searches=[{**searches[0], "query": "fatigue AND pain AND outpatient surveys"}],
         answer=site_answer,

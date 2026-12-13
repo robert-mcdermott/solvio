@@ -1,21 +1,59 @@
 import { Download } from 'lucide-react'
-import type { Turn } from './api'
-import { citationCsv, reviewQuestions, verdictLabels } from './citations'
+import { useState } from 'react'
+import { ReviewerPicker } from './ResearchOptions'
+import type { Turn, ResearchModel, Reviewer } from './api'
+import { citationCsv, previousVerdict, reviewQuestions, verdictLabels } from './citations'
 import { sourceLabel } from './publications'
 import { useEvidenceDownload } from './useEvidenceDownload'
+
+export type RecheckOptions = {
+  models: ResearchModel[]
+  submit: (reviewer: Reviewer) => void
+}
+
+function Recheck({ initial, models, submit }: RecheckOptions & { initial: Reviewer }) {
+  const [choice, choose] = useState(initial)
+  const valid = models.some(
+    (m) =>
+      m.id === choice.route &&
+      m.version === choice.version &&
+      (choice.reasoning === 'default' || m.levels.includes(choice.reasoning)),
+  )
+  return (
+    <details className="recheck">
+      <summary>Recheck citations</summary>
+      <p>
+        Keep this answer and its first review. Run one new check against the same saved excerpts.
+        This counts as a new request and may incur a charge.
+      </p>
+      <ReviewerPicker
+        models={models}
+        choice={choice}
+        change={(value) => choose(value ?? initial)}
+      />
+      <button className="subtle" disabled={!valid} onClick={() => submit(choice)}>
+        Run citation check
+      </button>
+    </details>
+  )
+}
 
 export function CitationReview({
   turn,
   inspect,
+  recheck,
+  original,
 }: {
   turn: Turn
+  recheck?: RecheckOptions
+  original?: Turn
   inspect: (index: number) => void
 }) {
   const { save, error, exporting } = useEvidenceDownload(turn, true)
   const conflicts = turn.review.filter((c) => c.verdict === 'conflict').length
   const flagged = turn.review.filter((c) => reviewQuestions(c).length > 0).length
   return (
-    <details className="claim-review">
+    <details className="claim-review" open={original ? true : undefined}>
       <summary>
         Citation review · {turn.review.length} {turn.review.length === 1 ? 'citation' : 'citations'}
         {conflicts > 0 &&
@@ -38,13 +76,16 @@ export function CitationReview({
           </button>
         )}
       </div>
+      {recheck && turn.reviewer && <Recheck initial={turn.reviewer} {...recheck} />}
       {error && <p role="alert">{error}</p>}
       {turn.review.map((row, i) => {
+        const prior = previousVerdict(row, original?.review[i])
         const record = turn.sources[row.source - 1]
         return (
           <section key={i}>
             <div className="claim-label">
               <b className={row.verdict}>{verdictLabels[row.verdict]}</b>
+              {prior && <span>First review · {prior}</span>}
               {record && (
                 <button className="link" onClick={() => inspect(row.source - 1)}>
                   Inspect {sourceLabel(record)} source {row.source}
