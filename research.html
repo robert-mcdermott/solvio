@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Your first analysis · Solvio</title>
+<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/site.js" defer></script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap bar">
+<a class="brand" href="index.html"><img alt="" src="assets/mark.svg" width="36" height="36">Solvio</a>
+<nav id="main-nav" aria-label="Main">
+<a href="index.html" >Overview</a>
+<a href="gallery.html" >Gallery</a>
+<a href="research.html" aria-current="true">Researcher guide</a><a href="system.html" >System guide</a>
+</nav>
+<button id="search" aria-label="Search the guides" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span><kbd>/</kbd></button>
+<a class="repository" href="https://github.com/robert-mcdermott/solvio" aria-label="Solvio on GitHub">GitHub <span aria-hidden="true">↗</span></a>
+<button id="menu" aria-expanded="false" aria-controls="main-nav" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
+</div></header>
+<main id="main">
+
+<div class="wrap docs">
+<aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
+
+<h2>Researcher guide</h2>
+<a href="research.html" aria-current="page">Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a>
+
+<h2>System guide</h2>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a>
+</nav></details></aside>
+<article>
+<div class="eyebrow">Researcher guide</div>
+<h1 id="your-first-analysis">Your first analysis</h1>
+<p>How do survey scores vary with time since enrollment? Follow a question from a source excerpt to a scatter plot. You’ll use 16 synthetic visits and check exactly which rows contribute to the result.</p>
+<p>The source panel below is a demonstration with fictional teaching records. You can reproduce the calculation with <strong>Try sample data</strong> in Solvio. That part needs no model, account or public search on a default local installation.</p>
+<h2 id="read-the-evidence">Read the evidence</h2>
+<p>For a literature question, choose <strong>Research</strong>, select <strong>Sources</strong> and turn on <strong>Review plan</strong> before sending. Check the proposed terms and destinations. The model receives your question before this review. Use only public, non-sensitive material.</p><figure id="shot-evidence" >
+<a class="expand" aria-label="Enlarge screenshot. The Sources panel displays the synthetic study protocol for citation one." href="assets/evidence-desktop.png">
+<img loading="lazy" alt="The Sources panel displays the synthetic study protocol for citation one." width="1340" height="990" src="assets/evidence-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Select a reference to read its source. The two teaching records in this example are fictional.
+</figcaption>
+</figure>
+<p>Open a numbered citation. Compare the claim with the excerpt and check the source identifier. In this example the protocol says each row represents a visit. One person may have several visits. This distinction changes what the plotted relationship means.</p>
+<p>See <a href="search.html#review-a-search-plan">search plans and citations</a> for public lookups, limits and publication alerts.</p>
+<h2 id="check-the-inputs">Check the inputs</h2>
+<p>Choose <strong>Data → Try sample data</strong>. On a small screen, use the table icon beside the plus button. Select the suggested question <strong>Plot Survey score versus Follow-up (months). Treat NA as missing.</strong> and press Enter.</p><figure id="shot-review" >
+<a class="expand" aria-label="Enlarge screenshot. Review of the survey score and follow-up columns before calculating correlation." href="assets/review-desktop.png">
+<img loading="lazy" alt="Review of the survey score and follow-up columns before calculating correlation." width="1340" height="990" src="assets/review-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Check the axes and the rule for missing values before choosing Run analysis.
+</figcaption>
+</figure>
+<p>In the review, check that X is follow-up in months, Y is survey score and the missing rule includes NA. The built-in calculation uses only the current tab. <strong>Ask model to plan</strong> has different sharing rules. <a href="chat-analysis.html#what-leaves-the-tab">Check what leaves the tab</a>.</p>
+<h2 id="inspect-the-plot">Inspect the plot</h2>
+<p>Choose <strong>Run analysis</strong>. Look for 13 complete pairs out of 16. Row 4 lacks follow-up time. Rows 5 and 14 lack a score. Select a point or use the arrow keys and Enter to inspect the underlying row.</p><figure id="shot-figure" >
+<a class="expand" aria-label="Enlarge screenshot. Survey score plotted against months of follow-up for 13 complete visits." href="assets/figure-desktop.png">
+<img loading="lazy" alt="Survey score plotted against months of follow-up for 13 complete visits." width="1340" height="990" src="assets/figure-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Thirteen of the 16 visits have both measurements. Select a dot to find its source row.
+</figcaption>
+</figure>
+<p>Pearson r is about <strong>0.500</strong> and Spearman ρ is about <strong>0.397</strong>. Scores generally rise across the early visits and then level off or fall. Neither coefficient measures how an individual’s score changed over time. The table contains no participant identifier.</p>
+<h2 id="save-and-reproduce">Save and reproduce</h2>
+<p>Download <strong>Figure SVG</strong>, <strong>Summary CSV</strong> and <strong>Analysis JSON</strong> before leaving the data chat. Keep an unchanged copy of the table. The <a href="analysis.html#replay-an-analysis">sidebar replay guide</a> explains how to check the same calculation against the original file.</p>
+<p>To try another view, ask <strong>Compare by Group</strong> and review the proposed columns. Open <strong>Artifacts → History</strong> to revisit the first plot. For a mean, median or paired change, <a href="chat-analysis.html#browser-bootstrap">review a Python bootstrap run</a> and <a href="chat-analysis.html#reproduce-in-jupyter">reproduce it in Jupyter</a>.</p>
+<h2 id="keep-a-project-record">Keep a project record</h2>
+<p>Sign in to retain your work across devices. In a research chat, save a source with its bookmark button. Choose <strong>New project</strong>, open <strong>Library</strong> and add the saved source. In <strong>Notes</strong>, record the question, unit of analysis, exclusions and what the data cannot establish. Use <strong>Add project context</strong> to choose the material sent to the model on each turn.</p><figure id="shot-library" >
+<a class="expand" aria-label="Enlarge screenshot. A project library with two teaching records selected for a question." href="assets/library-desktop.png">
+<img loading="lazy" alt="A project library with two teaching records selected for a question." width="1340" height="990" src="assets/library-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Choose which excerpts to share with the model. The rest of the project library stays out of the question.
+</figcaption>
+</figure>
+<p>Keep your downloads separately. Data Chat results clear when you leave the tab or reload. <a href="architecture.html#private-projects">Project storage and access</a> explains what remains after removing material.</p>
+
+<div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/research.md">View Markdown on GitHub ↗</a></div>
+</article>
+<aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
+<a href="#read-the-evidence">Read the evidence</a><a href="#check-the-inputs">Check the inputs</a><a href="#inspect-the-plot">Inspect the plot</a><a href="#save-and-reproduce">Save and reproduce</a><a href="#keep-a-project-record">Keep a project record</a>
+<a class="sample" download href="assets/synthetic-visits.csv">Download sample CSV ↓</a>
+</nav></aside>
+</div>
+
+</main>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+</body>
+</html>

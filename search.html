@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Search and citations · Solvio</title>
+<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/site.js" defer></script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap bar">
+<a class="brand" href="index.html"><img alt="" src="assets/mark.svg" width="36" height="36">Solvio</a>
+<nav id="main-nav" aria-label="Main">
+<a href="index.html" >Overview</a>
+<a href="gallery.html" >Gallery</a>
+<a href="research.html" aria-current="true">Researcher guide</a><a href="system.html" >System guide</a>
+</nav>
+<button id="search" aria-label="Search the guides" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span><kbd>/</kbd></button>
+<a class="repository" href="https://github.com/robert-mcdermott/solvio" aria-label="Solvio on GitHub">GitHub <span aria-hidden="true">↗</span></a>
+<button id="menu" aria-expanded="false" aria-controls="main-nav" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
+</div></header>
+<main id="main">
+
+<div class="wrap docs">
+<aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
+
+<h2>Researcher guide</h2>
+<a href="research.html" >Your first analysis</a><a href="search.html" aria-current="page">Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a>
+
+<h2>System guide</h2>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a>
+</nav></details></aside>
+<article>
+<div class="eyebrow">Researcher guide</div>
+<h1 id="public-search-services">Public search services</h1>
+<p>Solvio uses Europe PMC for PubMed abstracts by default. Choose direct NCBI PubMed to send abstract searches to the US National Library of Medicine. Both routes cover international publications. Neither filters by author affiliation or study location. A search never switches services after a failure.</p>
+<h2 id="publication-alerts">Publication alerts</h2>
+<p>When you inspect an answer, open <strong>Sources</strong> and look for an amber notice above the excerpt. Open the linked PMID to check what changed. A correction may cover anything from an author name to a result. The alert alone cannot tell you which conclusions still hold.</p>
+<ul>
+<li>Solvio reads the publication types and linked records included with PubMed abstracts and open-access article searches. It recognizes corrections, expressions of concern, updates and revised publications. It only builds notice links from validated PubMed IDs. Solvio makes no additional request to fetch a notice.</li>
+<li>Solvio excludes identified retractions, retraction notices and standalone correction or concern notices from the study evidence. <strong>Search history</strong> shows counts. A matching excluded PMID in the same set of searches also suppresses that record.</li>
+<li>A DOI associated with multiple PubMed IDs or a PubMed ID associated with multiple DOIs triggers an identifier warning. Check the original records before counting them as separate studies. Distinct record keys with these conflicts stay separate in the evidence and publication timeline.</li>
+<li>Deep research and investigations leave flagged citations for manual review. The review also warns about uncited numbers in partially cited answers. This is a sentence-level check for digits. It can miss claims or flag dates, headings and identifiers. Verify each conclusion against its source.</li>
+<li>Alerts are saved with new records and included in Markdown and publication CSV exports. The source panel shows the metadata available at retrieval time. Saved results do not refresh automatically. An unmarked record can still have a correction or a retraction. Check the <a href="https://pubmed.ncbi.nlm.nih.gov/help/#comment-correction">PubMed record and its linked publications</a> before using a finding.</li>
+</ul>
+<p><strong>Deployment.</strong> The PubMed and PubMed Central search contracts are now version 2. Restart web processes and workers together. Pending searches approved under an earlier policy may need a new review. Existing chats and imported records do not acquire alerts retroactively.</p>
+<h2 id="research-activity">Research activity</h2>
+<p>Open <strong>Research activity</strong> from the sidebar to follow your own work in the current personal or lab workspace. It includes Fast chat and project questions. Lab owners have a separate <a href="activity.html">activity log</a> for workspace administration.</p>
+<ul>
+<li><strong>Queued</strong> lists questions waiting for a worker, including saved searches waiting to resume. The list shows your own submissions in this workspace. The order here does not predict dispatch order across labs.</li>
+<li><strong>Running</strong> lists questions a worker has claimed. Select a queued or running question to follow progress or stop the run.</li>
+<li><strong>Review</strong> lists saved plans with their local approval deadlines. Select a plan to inspect it and approve or cancel in the chat.</li>
+<li><strong>Complete</strong> returns to the answer and its evidence. <strong>Failed or stopped</strong> opens the original turn so you can check notices and any partial output before retrying.</li>
+</ul>
+<p>The list shows 20 questions at a time, newest submission first. <strong>Older</strong>, <strong>Newer</strong> and <strong>Latest</strong> navigate through the history. Project filters follow the chat's current project. Each status count covers all matching pages. The visible list refreshes every five seconds while the selected project or workspace has open work and every 20 seconds otherwise. Use the refresh button to check immediately.</p>
+<p>A chat that you delete or lose permission to read also leaves your activity list. Changing workspaces changes the list. While you work in another chat, the sidebar badge counts queued runs, active runs and pending plans together. Updates appear in the app while it is open.</p>
+<h2 id="notifications">Notifications</h2>
+<p>The bell shows unread updates in the selected workspace. Completed answers, failures and plans waiting for your decision appear here. A stopped run or expired plan leaves the inbox. Use <strong>Research activity</strong> for the full history.</p>
+<ul>
+<li>Select an alert to open the exact turn. Solvio marks it read after the turn has been in view in a focused tab for about a second. Opening the inbox alone leaves alerts unread.</li>
+<li>Use the checkmark on one alert, or <strong>Mark shown as read</strong> for the displayed batch of up to 20. Older items appear as you clear newer ones. A new arrival outside that batch stays unread.</li>
+<li>Reading an approval request leaves the plan pending. Open <strong>Research activity → Review</strong> to find it again. If you approve, the answer or failure gets its own unread update.</li>
+<li>Read status follows the signed-in account. Guests keep the state for their guest session. Deleting a chat removes its alerts. Losing access hides them, including alerts from a chat moved out of a restricted project.</li>
+</ul>
+<p>The inbox shows the chat title, which can contain the beginning of the question. Alerts stay in Solvio. There is no email, operating system notification or browser push subscription. The visible inbox refreshes about every six seconds. Other open sessions may take up to 30 seconds to update their badges. On upgrade, existing pending plans appear and previous answers stay in history.</p>
+<h2 id="investigation">Investigation</h2>
+<p>Choose <strong>Investigation → Compare searches</strong> when a question has multiple outcomes or perspectives. For example, ask “How do studies of cancer survivorship measure return to work and quality of life?” The selected model receives your question and up to two earlier questions. It proposes two or three distinct PubMed abstract searches. This mode requires an enabled PubMed route and accepts no extra source selections.</p>
+<ol>
+<li>Review each focus, destination, exact query and possible fallback. Approval covers the whole plan. Cancel and revise the question if anything looks sensitive or off topic. No public lookup runs before approval.</li>
+<li>Follow progress in the chat. Solvio saves each response before starting the next search. A three-term search with zero matches can retry once with its first two terms. Each step retrieves up to six abstracts. The <a href="#recover-an-interrupted-search">recovery rules</a> apply to unfinished steps.</li>
+<li>Open the numbered records beside each focus. A paper found by two searches keeps one number across both. Search history reports how many new records each search contributed. Empty results and service failures remain visible. If all searches yield no usable evidence, the run ends without synthesis.</li>
+<li>Compare the answer with the excerpts. Solvio requests one synthesis across the results and a model-assisted review of up to eight claim and citation pairs. Planning, synthesis and review can each incur a charge. This small sample can miss important papers. It cannot establish whether an effect is absent or replace a systematic review.</li>
+</ol>
+<p>The same chat tracks each search, <strong>Compare findings</strong> and <strong>Review citations</strong>. Between stages Solvio saves progress and returns the run to the shared queue. Other workspaces can use the freed slot. You can close the tab and reopen the chat through <strong>Research activity</strong>. No further approval is needed for the same plan. The investigation counts as one lab request.</p>
+<p>If a worker stops between stages, another worker can pick up the queued stage. A worker lost during retrieval can <a href="#recover-an-interrupted-search">recover once</a>. If citation review is interrupted, the saved answer remains available with the failure notice. Check its citations yourself. Solvio never automatically repeats a model call whose charge is uncertain.</p>
+<p>An investigation always starts a fresh plan, even for a numbered follow-up. Switch to <strong>Research</strong> and reference a record by number to discuss the previous evidence. The Markdown transcript includes the proposed searches, actual queries and record numbers for each focus.</p>
+<p>API clients send <code>&quot;mode&quot;: &quot;investigation&quot;</code> to <code>POST /api/chat</code>. Approval is mandatory even if <code>reviewSearch</code> is false. Use the <a href="#review-a-search-plan">decision endpoint</a> below. Match <code>plan.queries[].focus</code> to <code>plan.finished</code> during retrieval. Between stages, the run stays in <code>running</code> status and <code>plan.resumeAt</code> identifies the queued work as <code>search</code>, <code>synthesis</code> or <code>review</code>. The final attempt for each focus includes <code>citations</code>, a list of one-based record numbers.</p>
+<h3 id="adaptive-investigation">Adaptive investigation</h3>
+<p>Use <strong>Investigation → Adaptive</strong> when the next search depends on what the first papers report. For example, ask “How do studies of cancer survivorship measure return to work, and what follow-up periods do they use?”</p>
+<ol>
+<li>Check the PubMed query, its destination and any fallback. Approval covers this search only. If no usable abstracts are retained, the investigation ends without another model call.</li>
+<li>One extra call to the selected model assesses the available evidence. The model receives the question, initial terms, permitted tool descriptions, and up to six numbered titles with the first 1,200 characters of each retained excerpt. This step excludes the attachment, prior chat and project notes. The usual synthesis call still receives its normal chat context.</li>
+<li>The model can finish, identify a question that needs clarification, or propose <strong>one follow-up</strong>. A clarification accompanies the partial answer. Refine your question in a new turn. A proposal names a gap and points to a motivating record. Open it, check the terms and destination, then <a href="#revise-a-follow-up">revise the terms</a>, approve the second search or choose <strong>Keep papers and stop</strong>. Stopping preserves the first search without requesting synthesis.</li>
+<li>Follow-ups can refine PubMed, seek open-access excerpts through PubMed Central, or search ClinicalTrials.gov for related registrations. Only enabled tools are offered. Check that each retrieved study actually answers the question. A registry topic search may return unrelated trials. Use <a href="#trace-a-trial">Trace a trial</a> for an exact identifier check.</li>
+</ol>
+<p>The limit is one initial query, one possible zero-hit retry and one follow-up with two distinct terms. Each search attempt has its own <a href="#public-request-limits">request limits</a>. Solvio rejects unknown tools, duplicate PubMed queries, invalid record references and malformed decisions. A rejected or timed-out proposal leaves the initial evidence available for synthesis. If the lab budget blocks another call, the run stops with the saved evidence. The investigation counts as one lab request and can incur up to four model charges, including <strong>Follow-up planning</strong>.</p>
+<p>API clients send <code>&quot;mode&quot;: &quot;investigation&quot;</code> with <code>&quot;adaptive&quot;: true</code>. Do not combine it with <code>traceTrial</code>. Each pause requires the current <code>plan.reviewId</code> alongside <code>decision</code> at the <a href="#review-a-search-plan">decision endpoint</a>. A proposed follow-up appears in <code>plan.decision</code> with a one-based <code>basis</code> record number. Only the last query needs fresh approval. Check <code>plan.checkpoint</code> and the actual search history before treating a proposal as executed.</p>
+<h3 id="revise-a-follow-up">Revise a follow-up</h3>
+<p>Use <strong>Edit terms</strong> when the follow-up points at the right database but misses a concept. For example, change “response rate” to “six-month response” to focus a survey search on a specific visit.</p>
+<ol>
+<li>Enter two different public concepts, up to 55 characters each. Omit URLs and search operators. The source, motivating paper and completed search stay fixed. <strong>Discard edits</strong> leaves the saved proposal alone.</li>
+<li>Choose <strong>Preview revision</strong> to save the terms in this chat. Compare the model proposal with your revision and inspect the exact query and destination. This step makes no search or model call. Each preview replaces the previous revision and invalidates older approvals across tabs. The original deadline stays in effect.</li>
+<li>Choose <strong>Approve and search</strong> to run only this follow-up. To go back, choose <strong>Edit terms → Restore original → Preview revision</strong>, then check the restored query before approving. <strong>Keep papers and stop</strong> ends the investigation with the first set of records.</li>
+</ol>
+<p>The chat and Markdown export keep the original concepts and the latest saved terms. Lab activity records the revision event without the terms. The server checks access, source settings and budget at preview and approval.</p>
+<p>API clients post the following shape to <code>/api/runs/&lt;id&gt;/decision</code> while the adaptive follow-up is awaiting review.</p>
+<pre><code class="language-json">{&quot;decision&quot;:&quot;revise&quot;,&quot;reviewId&quot;:&quot;&lt;current review ID&gt;&quot;,&quot;terms&quot;:[&quot;survey&quot;,&quot;six-month response&quot;]}
+</code></pre>
+<p>Reload the conversation on success. Review <code>plan.queries[1]</code> and use the new <code>plan.reviewId</code> for a separate approval. The model's initial terms remain in <code>plan.modelTerms</code>. A stale decision returns HTTP 409. Reload and review the current proposal before taking another action.</p>
+<h3 id="trace-a-trial">Trace a trial</h3>
+<p>Choose <strong>Investigation → Trace a trial</strong> to compare reported outcomes with a registry entry. This option appears when both PubMed and ClinicalTrials.gov are enabled. Ask a focused question about a named study, such as “Which primary outcomes does this study report, and how do they compare with its registration?” Include the public study name in your question.</p>
+<ol>
+<li>Review one proposed PubMed query and any zero-result fallback. <strong>Approve and search</strong> authorizes only this part. Solvio considers at most six retained abstract excerpts. Each excerpt can be truncated.</li>
+<li>Solvio looks for a standalone NCT identifier with eight digits in those excerpts. It ignores IDs supplied only by the question, titles, attachments or planner. If the abstracts contain zero or several distinct IDs, Solvio summarizes the available evidence and explains why it stopped. Narrow the question to one study if needed.</li>
+<li>For a single distinct ID, <strong>Review registry lookup</strong> shows the mentions and the proposed query. Open each excerpt and check whether it actually describes the study. <strong>Keep papers and stop</strong> preserves the records without a registry call or synthesis. <strong>Look up trial</strong> sends the ID as the only search term to ClinicalTrials.gov. Each review has its own 24-hour window.</li>
+<li>The search examines up to five registry results and keeps only a record with the exact ID. If the service fails or the record is absent, Solvio reports the gap and uses the papers alone. Open the numbered records to verify the comparison and the sources for each claim. A paper can mention a different trial, and a current registration may have changed since enrollment. Verify the original protocol, registration history and full paper before interpreting discrepancies.</li>
+</ol>
+<p>This is a bounded, evidence-driven follow-up. The model proposes the initial query and synthesizes the evidence. A fixed rule selects or declines one registry lookup. The workflow uses the existing planning, synthesis and citation review budgets and counts as one lab request. It does not grant a model arbitrary tool access.</p>
+<p>For API use, send <code>&quot;mode&quot;: &quot;investigation&quot;</code> with <code>&quot;traceTrial&quot;: true</code>. On <strong>each</strong> pause, read the latest <code>plan.reviewId</code> and include it as <code>reviewId</code> alongside <code>decision</code> in the decision request. When <code>plan.registration</code> appears, its <code>citations</code> identify the papers that mention the ID and only the last query needs approval. Reconnect after each approval. The open-runs response includes a <code>reviews</code> map keyed by thread for pending trial decisions. A superseded review ID returns HTTP 409.</p>
+<h2 id="publication-timeline">Publication timeline</h2>
+<p>Open <strong>Publication timeline</strong> below an answer with saved literature results. Select a year to filter the table. Select the same year again or choose <strong>All years</strong> to clear the filter. <strong>Unknown</strong> includes papers without a usable year. Use Tab and Enter or Space to operate the filters. Select a title to open the original numbered source. Filtering leaves the saved answer and citations unchanged.</p><figure id="shot-timeline" >
+<a class="expand" aria-label="Enlarge screenshot. Horizontal bars show the number of records by publication year from 2019 through 2024." href="assets/timeline-desktop.png">
+<img loading="lazy" alt="Horizontal bars show the number of records by publication year from 2019 through 2024." width="1340" height="990" src="assets/timeline-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Choose a year to filter the retrieved records. This fictional collection shows the years represented in one search result.
+</figcaption>
+</figure>
+<p>The chart counts publications in the retrieved sample. It covers PubMed, PubMed Central, OpenAlex and Semantic Scholar. Registry updates, database annotations and uploaded files are excluded. Only represented years appear. Bar lengths use the largest displayed group as the scale. Search ranking and record limits make the sample unsuitable for estimating publication trends, the number of independent studies or the strength of evidence.</p>
+<p><strong>Searches and exclusions</strong> shows literature queries, dates, record limits, matches and failures. Search already removes repeated IDs and DOIs across result sets. The timeline also groups records linked by source key, PubMed ID or normalized DOI. The first numbered record supplies the displayed year. Use the additional links to inspect other versions. Records without common identifiers can still refer to the same paper.</p>
+<p>New literature records store the provider's four-digit publication year or an explicit missing value. For older chats, Solvio checks the saved year position in publication details. A year may remain unknown. Follow-ups that reuse evidence show the original search dates. Opening and filtering the timeline require no new model or public search calls.</p>
+<p><strong>Export CSV</strong> checks access to the saved search again and downloads only the visible rows. The file includes the original citation number, identifiers, title, year, filter, counts and <strong>literature queries</strong>. Check the contents before sharing. The <code>search_attempts_json</code> column lists literature attempts in order with timestamps and retrieval caps. <code>matched_attempts</code> links each publication to those attempt numbers where the search recorded them. Older searches can lack this mapping. Blank publication years indicate missing dates. Text that could be interpreted as a spreadsheet formula receives a leading apostrophe.</p>
+<h3 id="compare-publications">Compare publications</h3>
+<p>With two or more distinct papers, choose <strong>Compare papers</strong>. The table starts with records from the selected year and fills any remaining columns from the other years. Use the menu above each column to change papers or <strong>Add third paper</strong> to expand the comparison. Each publication can appear only once. On narrow screens, scroll sideways to see all three.</p><figure id="shot-papers" >
+<a class="expand" aria-label="Enlarge screenshot. Two teaching records appear side by side with publication details and excerpts." href="assets/papers-desktop.png">
+<img loading="lazy" alt="Two teaching records appear side by side with publication details and excerpts." width="1340" height="990" src="assets/papers-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Compare study methods and denominators while keeping citation numbers visible. Both records are fictional.
+</figcaption>
+</figure>
+<p>Compare authors, record types, identifiers, publication details and saved excerpts. <strong>Found by</strong> links a paper to numbered literature attempts under <strong>Searches and exclusions</strong> when the saved search includes this mapping. Select a title to open its original source. <strong>Show full excerpts</strong> expands long text up to the amount originally saved. Always verify the source before interpreting results. This view makes no model calls and infers no study design, outcomes or effect sizes.</p>
+<p><strong>Export comparison CSV</strong> saves the selected papers in column order, one paper per row. It includes full saved excerpts even if shortened on screen, authors, publication details and the literature queries for this run. The year filter is recorded as <code>all</code> because comparison allows selection across years. Review the file before sharing.</p>
+<h3 id="publication-figures">Publication figures</h3>
+<p>Choose <strong>Figure</strong> in the timeline to preview the bars for the current filter, including unknown years when selected. <strong>All years</strong> restores the whole sample. The horizontal axis starts at zero and scales to the displayed counts. An outlined bar denotes a missing publication year. The figure shows the displayed sample size, the full sample size, retrieval dates and a warning about capped searches. Failed literature attempts are flagged as partial results.</p><figure id="shot-proof" >
+<a class="expand" aria-label="Enlarge screenshot. A printable chart summarizes the distribution of publication years." href="assets/proof-desktop.png">
+<img loading="lazy" alt="A printable chart summarizes the distribution of publication years." width="1340" height="990" src="assets/proof-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Review the print width and labels before exporting the figure as SVG. Counts come from fictional records.
+</figcaption>
+</figure>
+<p>Choose 85 mm or 175 mm and a teal or monochrome palette. <strong>Enlarge</strong> changes only the on-screen preview. Check the intended venue's dimensions and inspect labels and font substitution at print size. <strong>Download SVG</strong> saves editable vector shapes and text with an accessible title and description. <strong>Alternative text</strong> shows the same description for use in a manuscript.</p>
+<p>The SVG embeds a JSON metadata block with original citation numbers grouped by year, the filter, retrieval caps, failure count and exclusions. It omits paper titles, queries, excerpts, account details and chat text. Keep the timeline CSV with the figure to trace those citation numbers back to the original records. Each CSV or SVG download rechecks access and the saved evidence. Changing the view leaves the chat unchanged.</p>
+<h2 id="review-a-search-plan">Review a search plan</h2>
+<p>Turn on <strong>Review plan</strong> beside the search mode before sending a question. The toggle starts off by default. <a href="#review-first">Lab rules</a> and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. This step can incur a model charge. Use only public, non-sensitive material.</p><figure id="shot-sources" >
+<a class="expand" aria-label="Enlarge screenshot. The source picker lists available research databases and their search settings." href="assets/sources-desktop.png">
+<img loading="lazy" alt="The source picker lists available research databases and their search settings." width="1340" height="990" src="assets/sources-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Choose the databases that receive search terms. Your administrator controls which services appear.
+</figcaption>
+</figure>
+<p>Solvio pauses before contacting any public search service. Review each destination, the query and any shorter query that may run if the first returns zero matches. Approval also allows fetching records and available excerpts from the listed services. Choose <strong>Approve and search</strong> to resume or <strong>Cancel search</strong> to stop. To change a plan, cancel and edit the question. Follow-ups that reuse an existing set of numbered sources skip public retrieval and need no approval. Fast chat and project-only questions have no public search step.</p>
+<p>The plan belongs to the chat author. Return to the saved chat within 24 hours of the worker starting the plan. The chat accepts another question once the pending run ends. A different chat can run while this one waits. Approval rechecks access, model, search settings and budget. It resumes the same run without repeating planning or counting a second request against the lab limit. Canceling leaves the original request and planning usage on record. Lab activity records decisions with run, model route and source names, excluding questions and queries.</p>
+<p>API clients can send <code>&quot;reviewSearch&quot;: true</code> on a public <code>POST /api/chat</code>. The event stream closes at <code>awaiting</code>. Inspect <code>plan.queries</code> and <code>plan.expires</code>, then, for a standard search plan, POST <code>{&quot;decision&quot;:&quot;approve&quot;}</code> or <code>{&quot;decision&quot;:&quot;cancel&quot;}</code> to <code>/api/runs/&lt;id&gt;/decision</code> in the same workspace. Reload the chat and reconnect to the same event stream for a running turn. A stale decision returns 409. A budget denial leaves the plan pending. A saved plan survives a worker restart. Interrupted model calls still require manual retry because the original provider charge can be unknown.</p>
+<h2 id="public-request-limits">Public request limits</h2>
+<p><strong>Sources</strong>, <strong>Lab limits</strong> and the review screen show which host receives the generated query, the public identifiers Solvio may send back to retrieve records, and the record and request limits for one attempt. The initial query and an optional shorter query count as separate attempts.</p>
+<table>
+<thead>
+<tr>
+<th>Search</th>
+<th>What the service receives per attempt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PubMed via Europe PMC</td>
+<td>One query for up to six abstracts</td>
+</tr>
+<tr>
+<td>PubMed via NCBI</td>
+<td>One query and, if records match, one request with up to six PubMed IDs</td>
+</tr>
+<tr>
+<td>PubMed Central</td>
+<td>One query and up to two open-access article requests by PMC ID</td>
+</tr>
+<tr>
+<td>NCBI Gene and GEO</td>
+<td>One query per source and up to one summary request per source with up to three record IDs</td>
+</tr>
+<tr>
+<td>Other public sources</td>
+<td>One query each, with the record cap shown in the source picker</td>
+</tr>
+</tbody>
+</table>
+<p>Search history and Markdown exports show how many requests Solvio attempted for each saved search, including failures. For example, a direct PubMed search with no hits followed by a successful fallback shows one request for the first attempt and two for the second. These counts exclude model calls and any attempts interrupted before the worker saved its result. The daily lab limit still counts the whole question once.</p>
+<p>The API exposes <code>destination</code>, <code>identifiers</code>, <code>limit</code> and <code>requestLimit</code> on catalog entries and proposed queries. Search history entries include <code>destination</code> and <code>requests</code>. Older history can omit these fields. Configured service credentials and NCBI contact details are separate from the research data shown here. Keep them out of access logs.</p>
+<p><strong>Upgrade note.</strong> Finish pending searches before updating the web service and workers together. The policy fingerprint includes endpoint templates, tool definitions, versions, timeouts and retrieval limits. Resubmit unfinished searches created under the previous fingerprint. Completed chats remain readable.</p>
+<h2 id="tool-registry">Tool registry</h2>
+<p>Solvio ships with 12 read-only search tools and two tools that propose a browser calculation or a Python draft. The <a href="https://github.com/robert-mcdermott/solvio/blob/main/solvio/tool_registry.py">registry</a> describes their inputs, outputs, transfer rules and limits. These tools use fixed application code. A model cannot add a destination, change a permission or execute a draft. The optional fixed-script visit runner has its own approval flow outside this registry.</p>
+<p>In <strong>Sources</strong>, look for the first-term label when only the first search concept is used. Review screens show the destination, record and request limits, timeout, tool ID and version. Search history and Markdown exports retain the version that ran. Older turns may lack this information. A version change invalidates an outstanding approval. The tool version refers to Solvio's adapter. External records can still change over time.</p>
+<h3 id="installation-checks">Installation checks</h3>
+<p>Run these offline commands from the checkout to list the deployment's configured tools and inspect their JSON schemas. Lab permissions can narrow this list. The three planning tools require separate user review and an allowed model route. The <a href="public-datasets.html#ask-for-a-table-in-chat">dataset planner</a> also needs at least one approved public table.</p>
+<pre><code class="language-sh">uv run manage.py inspect_tools
+uv run manage.py inspect_tools --schemas
+</code></pre>
+<p>An administrator can explicitly check one enabled search service. For example, the following command sends the term <code>example</code> with the normal PubMed filters to the configured abstract provider. Its usual credentials, contact settings, request limits and any identifier follow-ups apply. No model call, chat, project or dataset is involved.</p>
+<pre><code class="language-sh">uv run manage.py inspect_tools --live search_pubmed
+</code></pre>
+<p>A successful check means the service returned a usable response, including a valid zero-hit response. This does not measure evidence quality. A failed check returns a nonzero exit code. The command never switches providers. It accepts no custom URL or query.</p>
+<p>The latest status, timestamp, elapsed milliseconds and last successful check are stored per route and version under <code>.solvio/health-*.json</code>. After refreshing, <strong>Sources</strong> shows dated results for permitted services on the same installation. Checks are optional and advisory. Solvio does not schedule them, record user searches as probes or change access based on their outcome. Check the date before relying on a result.</p>
+<h3 id="adding-a-search-tool">Adding a search tool</h3>
+<ol>
+<li>Assign a stable ID, name, version, term handling, timeout and maximum record count in <a href="https://github.com/robert-mcdermott/solvio/blob/main/solvio/sources.py">sources.py</a>. Document the provider terms, data license, permitted use, attribution and credential requirements. Keep those requirements separate from the application license.</li>
+<li>Define the fixed route and allowed follow-ups in <a href="https://github.com/robert-mcdermott/solvio/blob/main/solvio/search_http.py">search_http.py</a>. Declare the service in <a href="https://github.com/robert-mcdermott/solvio/blob/main/solvio/search_policy.py">search_policy.py</a>. Never accept model-supplied URLs or headers. Show exactly what will leave the workspace.</li>
+<li>Validate inputs and normalize records to the registry schema. Test the identifier format, attribution, size limits, redirects, invalid payloads, empty results, rate limits, denial and cancellation. Add synthetic responses to <a href="https://github.com/robert-mcdermott/solvio/blob/main/tests/test_search_http.py">the adapter fixtures</a> and <a href="https://github.com/robert-mcdermott/solvio/blob/main/tests/test_tool_registry.py">registry tests</a>. A default test run must work offline.</li>
+<li>Compare the source picker, approved query, actual requests and exported trace. Bump the tool version when behavior or schemas change. Update web and worker processes together.</li>
+</ol>
+<h2 id="recover-an-interrupted-search">Recover an interrupted search</h2>
+<p>The chat shows which source lookups have finished. If a worker disappears during public retrieval, Solvio can resume the same run once. Leave it open or return to the chat later. The worker checks for abandoned jobs about every 15 seconds. A search becomes eligible four minutes after the worker claimed it and stays eligible until 24 hours after that claim.</p>
+<p>Solvio keeps each finished source response, including empty results and service errors. A lookup interrupted before its result was saved can send the same public query again, including any fallback. The replacement worker rechecks access, model settings and sources before retrieval and verifies previously approved queries. The original planning call and daily request count carry over. The answer still requires an available model budget.</p>
+<p>The chat and Markdown transcript name the sources reused after recovery. Search history retains the original retrieval times. Solvio combines responses in plan order before assigning citation numbers. A finished lookup can still have zero usable records.</p>
+<p><strong>Stop</strong> cancels the run. A second interruption, an expired recovery window or an interrupted model call requires a manual retry. Recovery covers worker loss during retrieval. It does not automatically retry a provider failure or an ordinary search timeout.</p>
+<h2 id="configure-retrieval">Configure retrieval</h2>
+<p>To change only the abstract service, set <code>SOLVIO_PUBMED_PROVIDER=ncbi</code> in the web and worker environments. Deep research can still send terms and article IDs to Europe PMC for open-access excerpts. To permit only NCBI and ClinicalTrials.gov, use this example.</p>
+<pre><code class="language-dotenv">SOLVIO_PUBMED_PROVIDER=ncbi
+SOLVIO_SEARCH_SERVICES=ncbi,clinical_trials
+SOLVIO_NCBI_EMAIL=research-it@example.org
+</code></pre>
+<p>Replace the contact with a monitored operator email. It goes to NCBI with the tool name <code>solvio</code> and stays out of the user interface, prompts and search history. Review <a href="https://www.ncbi.nlm.nih.gov/home/about/policies/">NCBI's usage policies</a> before deployment. Avoid logging outbound query strings.</p>
+<p>Drain queued work and restart every web and worker process together. Refresh open tabs. Check <strong>Sources</strong> and <strong>Data privacy</strong>. New public search jobs carry the server's search configuration fingerprint. Workers reject a changed fingerprint before calling the model. Existing results and their original search dates remain available, including when a follow-up reuses a numbered source.</p>
+<h3 id="allowed-services">Allowed services</h3>
+<p>Omitting <code>SOLVIO_SEARCH_SERVICES</code> enables all supported services. An empty value disables all public searches. Use a comma-separated list to enable specific services. Unknown entries prevent startup. Only the selected PubMed provider can supply abstracts. If it is excluded, Literature and automatic research are unavailable. Researchers can still explicitly choose enabled tools in Research and Deep research. With no tools enabled, use Fast chat or project context.</p>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Enabled sources</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ncbi</code></td>
+<td>NCBI Gene, GEO and PubMed when selected</td>
+</tr>
+<tr>
+<td><code>europe_pmc</code></td>
+<td>Open-access PubMed Central excerpts and PubMed when selected</td>
+</tr>
+<tr>
+<td><code>clinical_trials</code></td>
+<td>ClinicalTrials.gov</td>
+</tr>
+<tr>
+<td><code>openalex</code></td>
+<td>OpenAlex</td>
+</tr>
+<tr>
+<td><code>semantic_scholar</code></td>
+<td>Semantic Scholar</td>
+</tr>
+<tr>
+<td><code>uniprot</code></td>
+<td>UniProt</td>
+</tr>
+<tr>
+<td><code>ensembl</code></td>
+<td>Ensembl</td>
+</tr>
+<tr>
+<td><code>reactome</code></td>
+<td>Reactome</td>
+</tr>
+<tr>
+<td><code>open_targets</code></td>
+<td>Open Targets</td>
+</tr>
+<tr>
+<td><code>chembl</code></td>
+<td>ChEMBL</td>
+</tr>
+</tbody>
+</table>
+<p>These controls apply to Solvio's retrieval requests across the deployment. Model traffic, sign-in providers and links opened by users are separate. ChEMBL and Europe PMC share an EMBL-EBI hostname. Use a network policy as well if your organization needs a hard boundary. Only use public, non-sensitive research questions. Generated search terms can reveal information from a question.</p>
+<h2 id="lab-limits">Lab limits</h2>
+<p>A lab owner can set lab-wide permissions in <strong>Workspaces → Limits</strong>. This affects every member, including the owner. Personal workspaces remain independent. The server settings above always apply.</p>
+<ul>
+<li><strong>Follow server settings</strong> includes sources added later. This is the default for new and existing labs.</li>
+<li><strong>Only selected sources</strong> pins each approved source to its current service. A server change from Europe PMC to NCBI removes PubMed access until the owner approves the new route. Full-text excerpts require a separate PubMed Central approval. Without PubMed, researchers can select other approved sources manually. Clear all sources to disable public search while retaining Fast chat and project context.</li>
+<li>Changing source access or review rules stops the lab’s queued, running and pending public searches. Fast chat and project collection jobs continue. Workers check permissions at each outbound research request, including secondary fetches. An already dispatched request cannot be recalled. Previously saved evidence remains readable under the existing chat and project access rules.</li>
+<li><strong>Daily lab limit</strong> counts accepted questions in all modes, model analysis plans and related terms requests across all members. A single question counts once even when it entails several model or database calls. Failed, stopped and deleted requests still count. Rejected submissions do not count. The count starts at deployment of migration 0009 and resets at midnight UTC. Reopen the panel for the latest count.</li>
+<li>Leave the limit blank for unlimited use. Zero blocks new questions, model analysis plans and related terms requests. A limit change alone preserves running requests and the day's count. The limit measures requests, so it cannot guarantee a maximum token count or dollar spend.</li>
+</ul>
+<p>The owner’s <strong>Activity</strong> tab records policy changes and queued modes, requested source names, model routes and reasoning levels. It excludes questions, generated search terms, excerpts and answers. The individual researcher's search history shows actual retrieval attempts. Policy changes require a current lab revision and server catalog.</p>
+<h3 id="review-first">Review first</h3>
+<p>Under <strong>Only selected sources</strong>, set the rule for each source. <strong>Disabled</strong> prevents new lookups. <strong>Allowed</strong> lets the author choose whether to review plans, except in Investigation mode where approval is always required. <strong>Review first</strong> requires the author to check the proposed queries before any public retrieval. <strong>Review all enabled</strong> applies that rule to every currently enabled source and leaves disabled sources off. Select <strong>Save limits</strong> to apply changes.</p>
+<p>The rule follows the actual plan. For example, a lab might allow PubMed and require review for ClinicalTrials.gov. A PubMed-only search proceeds normally. If the planner adds the registry, Solvio pauses both searches and lists every destination, exact query and possible fallback. Only the researcher who started the chat can approve or cancel the plan. The owner sees policy changes and decision metadata in Activity. The chat and proposed queries stay private to their author within Solvio.</p>
+<p>The selected model receives the question before review. Already retrieved records can be reused without another approval when no new public lookup is needed. Researcher approval does not authorize sensitive data or replace institutional review.</p>
+<p>For API clients, <code>GET /api/workspace</code> includes <code>reviewRequired</code> on each enabled tool. A lab owner can send <code>reviewTools</code> with the <code>sources</code> action on <code>PATCH /api/lab</code>. Supply a unique subset of the selected <code>tools</code> or an empty list for inherited access. Include this field when updating existing review rules, including changes to the daily limit. A stale client that omits it receives 409 when rules are active. The worker enforces the rules even when a chat request omits <code>reviewSearch</code> or sets it to false. A paused plan lists the triggering sources in <code>plan.reviewTools</code>.</p>
+<h2 id="interpret-a-search">Interpret a search</h2>
+<ul>
+<li>The direct route uses <a href="https://www.ncbi.nlm.nih.gov/books/NBK25501/">ESearch and EFetch</a> with the <a href="https://pubmed.ncbi.nlm.nih.gov/help/">PubMed abstract filter</a>, relevance sorting and up to six PMIDs. One XML response supplies the abstracts. Solvio verifies returned PMIDs against the requested set and restores their search order.</li>
+<li>The <a href="https://europepmc.org/RestfulWebService">Europe PMC route</a> uses <code>SRC:MED</code> and <code>HAS_ABSTRACT:Y</code> for abstracts. Open-access excerpts use a separate search and up to two article downloads. Disabling Europe PMC removes both paths.</li>
+<li>A zero-hit query with more than two concepts can retry once with the first two. Search history and Markdown exports show the actual queries, services, timestamps and retention counts. Records with missing titles or abstracts and detected retractions are excluded from PubMed results. Always verify the original publication and its current status.</li>
+<li>PubMed, Gene and GEO share a minimum interval of 380 ms between NCBI request starts within one worker process. For multiple workers or other applications sharing an outgoing IP, coordinate the aggregate request rate externally or use a single retrieval worker. Solvio has no cross-process rate limiter.</li>
+</ul>
+<h3 id="small-live-comparison">Small live comparison</h3>
+<p>Two public searches on December 11, 2026 used the same concepts and the routes above. The table shows reported hit counts before filtering and the overlap among the first six PMIDs returned by each service.</p>
+<table>
+<thead>
+<tr>
+<th>Concepts</th>
+<th style="text-align:right">NCBI</th>
+<th style="text-align:right">Europe PMC</th>
+<th style="text-align:right">Shared PMIDs in top six</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>melanoma AND immunotherapy</td>
+<td style="text-align:right">23,352</td>
+<td style="text-align:right">124,428</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>spatial transcriptomics AND breast cancer</td>
+<td style="text-align:right">4,336</td>
+<td style="text-align:right">12,306</td>
+<td style="text-align:right">0</td>
+</tr>
+</tbody>
+</table>
+<p>Europe PMC initially timed out on both searches and returned results on retry. These queries exercise different search engines, field mappings and rankings. Counts can change. The sample cannot establish which route has better precision or recall. Record the service and search date when reporting findings.</p>
+
+<div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/search.md">View Markdown on GitHub ↗</a></div>
+</article>
+<aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
+<a href="#publication-alerts">Publication alerts</a><a href="#research-activity">Research activity</a><a href="#notifications">Notifications</a><a href="#investigation">Investigation</a><a href="#publication-timeline">Publication timeline</a><a href="#review-a-search-plan">Review a search plan</a><a href="#public-request-limits">Public request limits</a><a href="#tool-registry">Tool registry</a><a href="#recover-an-interrupted-search">Recover an interrupted search</a><a href="#configure-retrieval">Configure retrieval</a><a href="#lab-limits">Lab limits</a><a href="#interpret-a-search">Interpret a search</a>
+
+</nav></aside>
+</div>
+
+</main>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+</body>
+</html>

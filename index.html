@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Biomedical research workspace · Solvio</title>
+<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/site.js" defer></script>
+<script src="assets/helix.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap bar">
+<a class="brand" href="index.html"><img alt="" src="assets/mark.svg" width="36" height="36">Solvio</a>
+<nav id="main-nav" aria-label="Main">
+<a href="index.html" aria-current="page">Overview</a>
+<a href="gallery.html" >Gallery</a>
+<a href="research.html" >Researcher guide</a><a href="system.html" >System guide</a>
+</nav>
+<button id="search" aria-label="Search the guides" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span><kbd>/</kbd></button>
+<a class="repository" href="https://github.com/robert-mcdermott/solvio" aria-label="Solvio on GitHub">GitHub <span aria-hidden="true">↗</span></a>
+<button id="menu" aria-expanded="false" aria-controls="main-nav" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
+</div></header>
+<main id="main">
+
+<section class="hero">
+<div class="wrap">
+<canvas id="helix" width="1700" height="1260" aria-hidden="true"></canvas>
+<div class="intro">
+<div class="eyebrow"><i></i> Open-source biomedical research</div>
+<h1>From question<br>to <em>evidence.</em></h1>
+<p>Search the literature, check each citation and explore your data in a research workspace you host yourself.</p>
+<div class="actions"><a class="primary" href="system.html">Install Solvio <span>→</span></a><a href="research.html">Try the tutorial <span>↗</span></a></div>
+</div>
+</div>
+</section>
+<section class="wrap highlights">
+<div class="section-head"><h2>Explore the plots</h2><a href="gallery.html">View all 17 screenshots →</a></div>
+<div class="tiles">
+
+<figure id="shot-xyz" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. A 3D cloud of 1,000 simulated points, colored by Z." href="assets/xyz-desktop.png">
+<img loading="lazy" alt="A 3D cloud of 1,000 simulated points, colored by Z." width="1340" height="990" src="assets/xyz-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="scatter-pilot.html#try-it">Interactive 3D scatter <span aria-hidden="true">→</span></a>
+
+</figcaption>
+</figure>
+
+<figure id="shot-groups" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. Two box plots show the distributions of survey scores in groups A and B." href="assets/groups-desktop.png">
+<img loading="lazy" alt="Two box plots show the distributions of survey scores in groups A and B." width="1340" height="990" src="assets/groups-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="analysis.html#compare-groups">Group comparisons <span aria-hidden="true">→</span></a>
+
+</figcaption>
+</figure>
+
+<figure id="shot-bootstrap" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. A dot plot shows 14 observations, the sample mean and a 95% bootstrap interval." href="assets/bootstrap-desktop.png">
+<img loading="lazy" alt="A dot plot shows 14 observations, the sample mean and a 95% bootstrap interval." width="1340" height="990" src="assets/bootstrap-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#browser-bootstrap">Bootstrap intervals <span aria-hidden="true">→</span></a>
+
+</figcaption>
+</figure>
+
+</div>
+</section>
+
+<section class="walk wrap" id="example">
+<div class="eyebrow">Inside Solvio</div>
+<h2>How do survey scores change over time?</h2>
+<p class="lead">Work through a synthetic example, from the first reference to the last data point.</p>
+<div class="tour">
+<div class="steps">
+
+<button aria-controls="shot-evidence" aria-pressed="true"><span>01</span>Check a source</button>
+
+<button aria-controls="shot-review" aria-pressed="false"><span>02</span>Review the data</button>
+
+<button aria-controls="shot-figure" aria-pressed="false"><span>03</span>Explore the figure</button>
+
+<a href="research.html">Follow the tutorial →</a>
+</div>
+<div class="gallery"><figure id="shot-evidence" >
+<a class="expand" aria-label="Enlarge screenshot. The Sources panel displays the synthetic study protocol for citation one." href="assets/evidence-desktop.png">
+<img loading="lazy" alt="The Sources panel displays the synthetic study protocol for citation one." width="1340" height="990" src="assets/evidence-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Select a reference to read its source. The two teaching records in this example are fictional.
+</figcaption>
+</figure><figure id="shot-review" >
+<a class="expand" aria-label="Enlarge screenshot. Review of the survey score and follow-up columns before calculating correlation." href="assets/review-desktop.png">
+<img loading="lazy" alt="Review of the survey score and follow-up columns before calculating correlation." width="1340" height="990" src="assets/review-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Check the axes and the rule for missing values before choosing Run analysis.
+</figcaption>
+</figure><figure id="shot-figure" >
+<a class="expand" aria-label="Enlarge screenshot. Survey score plotted against months of follow-up for 13 complete visits." href="assets/figure-desktop.png">
+<img loading="lazy" alt="Survey score plotted against months of follow-up for 13 complete visits." width="1340" height="990" src="assets/figure-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Thirteen of the 16 visits have both measurements. Select a dot to find its source row.
+</figcaption>
+</figure></div>
+</div>
+</section>
+<section class="paths"><div class="wrap">
+<div><div class="eyebrow">For researchers</div><h2>Start with a question.</h2><p>Plan a search, inspect excerpts and keep the records behind your conclusions. Try the sample data in your browser.</p><a href="research.html">Researcher guide →</a></div>
+<div><div class="eyebrow">For administrators</div><h2>Run your own workspace.</h2><p>Start with SQLite and local accounts. Configure model providers, optional single sign-on, lab access and PostgreSQL.</p><a href="system.html">System guide →</a></div>
+</div></section>
+
+</main>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+</body>
+</html>

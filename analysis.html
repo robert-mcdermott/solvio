@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tables and figures · Solvio</title>
+<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/site.js" defer></script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap bar">
+<a class="brand" href="index.html"><img alt="" src="assets/mark.svg" width="36" height="36">Solvio</a>
+<nav id="main-nav" aria-label="Main">
+<a href="index.html" >Overview</a>
+<a href="gallery.html" >Gallery</a>
+<a href="research.html" aria-current="true">Researcher guide</a><a href="system.html" >System guide</a>
+</nav>
+<button id="search" aria-label="Search the guides" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span><kbd>/</kbd></button>
+<a class="repository" href="https://github.com/robert-mcdermott/solvio" aria-label="Solvio on GitHub">GitHub <span aria-hidden="true">↗</span></a>
+<button id="menu" aria-expanded="false" aria-controls="main-nav" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
+</div></header>
+<main id="main">
+
+<div class="wrap docs">
+<aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
+
+<h2>Researcher guide</h2>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" aria-current="page">Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a>
+
+<h2>System guide</h2>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a>
+</nav></details></aside>
+<article>
+<div class="eyebrow">Researcher guide</div>
+<h1 id="explore-a-csv-or-tsv">Explore a CSV or TSV</h1>
+<p>Open <strong>Analyze data</strong> in the sidebar. Use public, non-sensitive tables only. This preview summarizes a column, compares groups or plots two numeric measurements. It makes no model calls, uploads no table and saves no analysis in chat history. <strong>Change file</strong> and closing the dialog discard the working table. For the same calculations with a question and version history, <a href="chat-analysis.html#1-ask-about-a-table">drop a table into chat</a>. That view also offers optional model planning. Choosing <strong>Attach as text</strong> sends table text and filename with a regular chat question.</p>
+<h2 id="try-a-reproducible-example">Try a reproducible example</h2><figure id="shot-distribution" >
+<a class="expand" aria-label="Enlarge screenshot. A histogram and summary statistics show the spread of survey scores." href="assets/distribution-desktop.png">
+<img loading="lazy" alt="A histogram and summary statistics show the spread of survey scores." width="1340" height="990" src="assets/distribution-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Inspect a bar to trace the count to individual rows. Two visits lack a survey score.
+</figcaption>
+</figure>
+<ol>
+<li>Choose <strong>Try sample data</strong>. Download the synthetic visits if you want to check the results independently.</li>
+<li>Select <strong>Survey score</strong>. With <strong>Blanks only</strong>, the text <code>NA</code> is an observed category. Change <strong>Missing values</strong> to <strong>Blanks, NA, N/A and NULL</strong> to treat those markers as missing, ignoring case.</li>
+<li>Confirm <strong>Numeric measurement</strong> and select <strong>Run summary</strong>. Of 16 visits, 14 have an observed score. The median is 80.5 and the middle 50% of observations span quartiles 75.25 to 86.5.</li>
+<li>Select the hatched <strong>Missing</strong> bar to see data rows 5 and 14. Row numbers start at 1 after the header and refer to records, even if a quoted cell spans multiple lines.</li>
+<li>Select <strong>Edit analysis</strong> and choose <strong>Group</strong> for category counts. Select a bar to inspect the corresponding values.</li>
+</ol>
+<h2 id="compare-groups">Compare groups</h2>
+<p>In the synthetic sample, select <strong>Survey score</strong>, count blanks and common missing markers as missing, then set <strong>Group by</strong> to <strong>Group</strong> and choose <strong>Compare groups</strong>. The results should match this table.</p><figure id="shot-groups" >
+<a class="expand" aria-label="Enlarge screenshot. Two box plots show the distributions of survey scores in groups A and B." href="assets/groups-desktop.png">
+<img loading="lazy" alt="Two box plots show the distributions of survey scores in groups A and B." width="1340" height="990" src="assets/groups-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+The boxes cover the middle half of each group. The lines inside them mark the medians. Check the number of observed scores before comparing groups.
+</figcaption>
+</figure>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th style="text-align:right">Observed</th>
+<th style="text-align:right">Missing</th>
+<th style="text-align:right">Median</th>
+<th style="text-align:right">Q1</th>
+<th style="text-align:right">Q3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td style="text-align:right">8</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">80.5</td>
+<td style="text-align:right">74</td>
+<td style="text-align:right">87</td>
+</tr>
+<tr>
+<td>B</td>
+<td style="text-align:right">6</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">81</td>
+<td style="text-align:right">76</td>
+<td style="text-align:right">84.5</td>
+</tr>
+</tbody>
+</table>
+<p>Select <strong>B</strong> in the summary table to see all eight rows, including the two without scores. Review missingness before comparing the groups. Even a similar median can describe groups with different ranges or different amounts of missing data.</p>
+<ul>
+<li>Choose a grouping column with 2 to 12 distinct, nonmissing labels. Labels are case-sensitive and appear in input order. The same missing-value rule applies to both columns. Rows with missing labels appear in an additional group at the end.</li>
+<li>Each group's statistics use its observed measurements. A group without measurements keeps its count and has no plotted values. One observation or a constant range appears as a line. Every row counts once, including repeated visits.</li>
+<li>All boxes share one linear axis. The box spans Q1 to Q3, the dark line marks the median and whiskers extend to the observed minimum and maximum. No extreme values are removed. These summaries do not test differences between groups.</li>
+<li>Use <strong>Figure SVG</strong> to save the preview with editable text at 85 or 175 mm in teal or monochrome. The figure includes observed and total counts, an accessible description of each range, the missing-value rule and the input digest when available. Check long labels against the numbered table. Labels may be shortened visually and retained in full in the SVG description.</li>
+</ul>
+<h2 id="scatter-plots-and-correlation">Scatter plots and correlation</h2>
+<p>Open <strong>Analyze data</strong> and <strong>Try sample data</strong>. Choose <strong>Scatter &amp; correlation</strong>, select <strong>Follow-up (months)</strong> for X and <strong>Survey score</strong> for Y, and include NA in the missing-value rule. Select <strong>Plot pairs</strong>. Of 16 visits, 13 have both values. Row 4 lacks X and rows 5 and 14 lack Y. The sample gives Pearson r ≈ 0.500031 and Spearman ρ ≈ 0.397242.</p><figure id="shot-figure" >
+<a class="expand" aria-label="Enlarge screenshot. Survey score plotted against months of follow-up for 13 complete visits." href="assets/figure-desktop.png">
+<img loading="lazy" alt="Survey score plotted against months of follow-up for 13 complete visits." width="1340" height="990" src="assets/figure-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Thirteen of the 16 visits have both measurements. Select a dot to find its source row.
+</figcaption>
+</figure>
+<ul>
+<li>Select a point to inspect its data row, including all rows at the same coordinates. Drag a rectangle over the plot to select multiple points. With the plot focused, use the left and right arrows to step through complete pairs in file order, then press Enter. The <strong>Complete pairs</strong> and missing-value buttons expose the same records in paged tables.</li>
+<li>Each row contributes at most one pair. Both axes use the same missing-value rule. Solvio reports rows missing X only, Y only or both separately. Invalid numeric text blocks analysis even if the other field is missing. Check that measurements from the same observation are aligned and that identifiers have not been mistaken for measurements.</li>
+<li><a href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.pearsonr.html">Pearson r</a> summarizes linear association. <a href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.spearmanr.html">Spearman ρ</a> summarizes monotonic association. Solvio calculates Pearson correlation on ranks for Spearman, assigning <a href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.rankdata.html">average ranks to ties</a> after excluding incomplete pairs. Fewer than two complete pairs or a constant axis makes both coefficients unavailable. Two nonconstant pairs always give an absolute correlation of one.</li>
+<li>Selections are for inspection only. The coefficients and figure include every complete pair. Overlapping points, repeated visits, outliers, subsets with different trends and systematic missingness can make one coefficient misleading. This view provides no hypothesis test, adjustment for repeated measurements or causal inference.</li>
+<li><strong>Figure SVG</strong> includes individual point positions, axis labels, units and a summary at up to four significant digits. Review the preview for shortened labels. Choose 85 or 175 mm and teal or monochrome. <strong>Summary CSV</strong> and <strong>Analysis JSON</strong> include both coefficients at the computed precision, missing counts and any reason a coefficient is unavailable. Neither includes individual coordinates or source row lists. The JSON records both axis settings and the figure style for replay.</li>
+</ul>
+<h2 id="prepare-a-table">Prepare a table</h2>
+<p>Use UTF-8, a header of unique nonempty names up to 120 characters each, and the same number of fields in each record. The filename extension selects commas (<code>.csv</code>) or tabs (<code>.tsv</code>). Double quotes protect delimiters and newlines. Double a quote inside a quoted field. Solvio normalizes line endings and trims whitespace at cell edges. Empty cells remain in the table.</p><figure id="shot-table" >
+<a class="expand" aria-label="Enlarge screenshot. An on-screen preview of visit numbers, follow-up times, survey scores and groups." href="assets/table-desktop.png">
+<img loading="lazy" alt="An on-screen preview of visit numbers, follow-up times, survey scores and groups." width="1340" height="990" src="assets/table-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Inspect the input before choosing columns. A blank cell and the text NA can represent the same missing value.
+</figcaption>
+</figure>
+<p>Limits are 1 MiB, 10,000 data rows, 100 columns, 100,000 data cells and 10,000 characters per field. Transpose or subset larger tables outside Solvio and retain a record of that preparation.</p>
+<h2 id="review-the-method">Review the method</h2>
+<p>Check identifiers, coded categories, missing markers and units before running. The suggested method uses category counts for nonnumeric text or leading-zero codes. You can override it. A unit is a label only. Solvio performs no unit conversions, imputation, weighting, deduplication or adjustments for repeated observations.</p>
+<ul>
+<li><strong>Numeric measurement</strong> accepts signed decimal numbers and scientific notation. Use at most 64 characters and 15 digits after removing leading and trailing zeros from the mantissa. Nonzero magnitudes must be between <code>1e-100</code> and <code>1e100</code>. Values such as <code>&lt;5</code>, <code>ND</code> and <code>5 mg</code> block numeric summaries. Review their meaning in the original data.</li>
+<li><strong>Statistics</strong> use all observed rows. Solvio calculates the arithmetic mean, minimum, quartiles, median and maximum. Quartiles use linear interpolation at zero-based position <code>(n − 1)p</code> in sorted observations. Sample standard deviation uses divisor <code>n − 1</code> and is unavailable for a single observation. Displayed statistics use up to six significant digits.</li>
+<li><strong>Numeric bars</strong> divide the observed range into up to <code>min(12, ceil(1 + log2(n)))</code> equal intervals, merging coincident boundaries. Each interval includes the lower edge. Only the final interval includes the upper edge. A constant column has one numeric bar.</li>
+<li><strong>Category counts</strong> use up to 30 distinct case-sensitive labels, ordered by decreasing count and then first appearance. Both charts show missing records separately when present. Counts refer to rows, which may represent multiple visits by the same person.</li>
+</ul>
+<h2 id="keep-a-record">Keep a record</h2>
+<p><strong>Analysis JSON</strong> records the method version, input dimensions, delimiter, selected column and position, unit, missing-value rule, statistics and group counts. For a single column, <strong>Summary CSV</strong> has one row per bar and repeats the overall statistics. Sum only the bar counts to recover the original row total.</p><figure id="shot-history" >
+<a class="expand" aria-label="Enlarge screenshot. The Artifacts panel lists the first scatter plot and a follow-up group comparison." href="assets/history-desktop.png">
+<img loading="lazy" alt="The Artifacts panel lists the first scatter plot and a follow-up group comparison." width="1340" height="990" src="assets/history-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Switch between analyses of the same table. Download any versions you want to keep before leaving Data Chat.
+</figcaption>
+</figure>
+<p>For grouped analyses, <strong>Summary CSV</strong> and <strong>Analysis JSON</strong> contain a separate summary for each group. The grouped CSV uses <code>missing_label</code> to distinguish missing labels from literal category names. The JSON records both column positions, with <code>null</code> for a missing label or an unavailable statistic. Sum the group row counts to recover the input row total. Exports use the underlying floating-point values. Prefer JSON for exact label text because CSV prefixes potential spreadsheet formulas with an apostrophe and spreadsheet programs may reinterpret codes.</p>
+<p>Keep the original file with the export. When browser cryptography is available, the SHA-256 digest identifies the original bytes, including line endings. Otherwise the JSON hash is null.</p>
+<p>Exports omit the filename and row lists. Column names, unit labels, category values, small counts and extreme values can still disclose information. Review downloads before sharing. This exploratory preview provides no statistical inference or clinical validation.</p>
+<h2 id="replay-an-analysis">Replay an analysis</h2>
+<ol>
+<li>Download <strong>Analysis JSON</strong> from a numeric summary, category count, grouped comparison or scatter plot. Keep the CSV or TSV you started with. A summary CSV or figure cannot replace the input table.</li>
+<li>Open <strong>Analyze data</strong> again, select <strong>Replay analysis</strong> and choose the JSON export. Solvio accepts UTF-8 JSON up to 2 MiB from <code>solvio-descriptive-1</code>, <code>solvio-grouped-1</code> and <code>solvio-correlation-1</code>.</li>
+<li>Select <strong>Choose file</strong> and open the original table. For a report made with the built-in example, choose <strong>Try sample data</strong>. Solvio checks the SHA-256 fingerprint, delimiter, table dimensions and column names at their saved positions. Renaming a file with the same extension is fine. Changing line endings, reordering rows or resaving in a spreadsheet can change the fingerprint.</li>
+<li>Review the column, groups, units and missing-value rule. Select <strong>Recalculate</strong> to compare the new results with the saved report. <strong>Edit settings</strong> starts a separate analysis using the restored choices.</li>
+<li>For grouped results or scatter plots, select <strong>Figure SVG</strong> to regenerate the figure. New figure-enabled JSON exports preserve the print width and palette at the time of download. Older exports use the current screen's default width and teal. These presentation settings are separate from the numerical comparison.</li>
+</ol>
+<p>A match means the table has the recorded fingerprint and the newly computed report agrees with the saved fields, including counts, group order and full-precision numbers. This check cannot establish authorship, verify units or validate the statistical method. If the table matches but the report differs, Solvio identifies the first field that differs in the JSON report. In field paths such as <code>groups[0].statistics.q3</code>, the first group is numbered zero. The displayed results, charts and downloads always come from the new calculation.</p>
+<p>Replay requires a fingerprint in the saved export and a browser that supports SHA-256 in the current context. Use HTTPS or localhost. If the export lacks a fingerprint, start a fresh analysis and save a new JSON file. Both files stay in the current tab.</p>
+
+<div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/analysis.md">View Markdown on GitHub ↗</a></div>
+</article>
+<aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
+<a href="#try-a-reproducible-example">Try a reproducible example</a><a href="#compare-groups">Compare groups</a><a href="#scatter-plots-and-correlation">Scatter plots and correlation</a><a href="#prepare-a-table">Prepare a table</a><a href="#review-the-method">Review the method</a><a href="#keep-a-record">Keep a record</a><a href="#replay-an-analysis">Replay an analysis</a>
+
+</nav></aside>
+</div>
+
+</main>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+</body>
+</html>

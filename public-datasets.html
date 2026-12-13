@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Public datasets · Solvio</title>
+<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/site.js" defer></script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap bar">
+<a class="brand" href="index.html"><img alt="" src="assets/mark.svg" width="36" height="36">Solvio</a>
+<nav id="main-nav" aria-label="Main">
+<a href="index.html" >Overview</a>
+<a href="gallery.html" >Gallery</a>
+<a href="research.html" aria-current="true">Researcher guide</a><a href="system.html" >System guide</a>
+</nav>
+<button id="search" aria-label="Search the guides" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span><kbd>/</kbd></button>
+<a class="repository" href="https://github.com/robert-mcdermott/solvio" aria-label="Solvio on GitHub">GitHub <span aria-hidden="true">↗</span></a>
+<button id="menu" aria-expanded="false" aria-controls="main-nav" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
+</div></header>
+<main id="main">
+
+<div class="wrap docs">
+<aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
+
+<h2>Researcher guide</h2>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" aria-current="page">Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a>
+
+<h2>System guide</h2>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a>
+</nav></details></aside>
+<article>
+<div class="eyebrow">Researcher guide</div>
+<h1 id="import-a-public-dataset">Import a public dataset</h1>
+<p>Use <strong>Data → Import a public dataset</strong> to bring a verified table into <a href="chat-analysis.html">Data Chat</a>. This preview supports two teaching datasets. It works without a model or a container runtime. The option appears only when the current workspace has access.</p>
+<h2 id="ask-for-a-table-in-chat">Ask for a table in chat</h2>
+<p>In Fast chat or the default research composer with no sources selected, try “Load Palmer penguins and plot body_mass_g versus flipper_length_mm. Treat NA as missing.” When <strong>Public data</strong> appears, pressing Enter opens a review. Solvio can recognize named tables locally. <strong>Use regular chat</strong> sends the next submission through your selected chat mode instead. For projects, attachments or other modes, open the picker with <strong>Data → Import a public dataset</strong>.</p>
+<p>To find a table by its measurements, try “Find a public dataset and compare petal length by species. Show a grouped box plot.”</p>
+<ol>
+<li>Open <strong>Match a table with</strong> your selected model. Review the question and catalog, then choose <strong>Suggest dataset and analysis</strong>. This optional call shares the question, dataset IDs, titles, column IDs, labels and types. It excludes table rows, file URLs, versions and chat history. Lab model limits apply.</li>
+<li>Check the suggestion. For this example, choose <strong>Iris measurements</strong>. Solvio validates the table and columns against your workspace catalog and binds the proposal to its version. The model cannot supply a download address or approve a fetch. If a suggestion is unavailable, select a table manually.</li>
+<li>Review the file and follow your workspace’s fetch steps. Choose <strong>Open in Data Chat</strong>. Check the analysis and missing values, then select <strong>Run analysis</strong>. For the Iris example, use <strong>Group comparison</strong>, <strong>petal_length_cm</strong> and <strong>species</strong>. Expect three groups of 50 rows. A request to load a dataset alone can open the table without a calculation.</li>
+</ol>
+<h2 id="replay-a-public-analysis">Replay a public analysis</h2>
+<p>After a browser summary, count, grouped comparison or scatter plot, choose <strong>Public analysis JSON</strong> under the result. This file includes the full public CSV, version, retrieval time, source credit, license, checksums, calculation and saved results. It omits your question, chat history and approval. Figure settings are included for grouped comparisons and scatter plots. For Python runs, use their separate run records.</p>
+<p>To reopen, go to <strong>Data → Import a public dataset → Replay a public analysis from JSON</strong> and select the file. The workspace must still list the same registered version. The browser checks the CSV against the catalog fingerprint and the saved input, recalculates the results and flags differences. Source links and attribution come from the workspace catalog. The saved retrieval time and user-selected settings are editable metadata. A matching result confirms reproducibility for those settings. It does not authenticate the author or establish that the method was appropriate. No table download, model request or upload is needed for replay.</p>
+<h2 id="try-it">Try it</h2>
+<ol>
+<li>Choose <strong>Palmer penguins</strong>. Check the source URL, attribution, license and size. Choose <strong>Review request → Approve &amp; fetch</strong>, or <strong>Fetch dataset</strong> if your workspace allows the file without a second prompt.</li>
+<li>Select <strong>Open in Data Chat</strong>. Expand <strong>Verified source</strong> and download <strong>Table CSV</strong> and <strong>Source JSON</strong> together. Keep these files if you need the same input later. The import stays in the tab until you leave or reload.</li>
+<li>Ask “Plot bill_depth_mm versus bill_length_mm. Treat NA as missing.” Check the axes and exclusions, then run the analysis in the browser.</li>
+<li>Optionally, with the <a href="bootstrap-pilot.html">bootstrap pilot</a> enabled in a personal development workspace, choose <strong>Bootstrap → Mean</strong>. Select <code>body_mass_g</code>, include <code>NA</code> among missing values and use <code>g</code> as the unit. Review and approve the offline run separately. Expect 342 complete rows, two exclusions and a pooled mean of 4,201.8 g. This combines species and assumes independent rows. It does not estimate a species-specific mean.</li>
+</ol>
+<h2 id="enable-imports">Enable imports</h2>
+<p>Apply migration <code>0018_public_dataset_access</code> with <code>uv run manage.py migrate</code> before starting the updated services, even if imports stay off. For restricted PostgreSQL roles, follow the <a href="postgres.html#upgrade-existing-profiles-for-public-dataset-imports">profile upgrade</a>.</p>
+<p>The default is <code>SOLVIO_DATASET_ACCESS=offline</code>. To require review for both files, configure the services and restart them with</p>
+<pre><code class="language-dotenv">SOLVIO_DATASET_ACCESS=review
+SOLVIO_PUBLIC_DATASETS=penguins,iris
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Installation setting</th>
+<th>What the researcher can do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>offline</code></td>
+<td>Work with local files and built-in samples. Public imports are disabled.</td>
+</tr>
+<tr>
+<td><code>review</code></td>
+<td>Inspect the request and approve one download within ten minutes. A failed download also consumes the approval.</td>
+</tr>
+<tr>
+<td><code>restricted</code></td>
+<td>Explicitly fetch a listed file without the additional approval step, unless the lab requires review.</td>
+</tr>
+</tbody>
+</table>
+<p>Both enabled modes require a list of registered IDs. Personal workspaces and enabled guests can use the installation list. <strong>Labs start offline.</strong> A lab owner can open <strong>Labs → Limits → Public dataset access</strong>, choose access per file and select <strong>Save dataset access</strong>. A lab can require stricter review or disable a file. A new source version requires a fresh lab grant. This setting is independent of literature search, model routing and the Podman pilots.</p>
+<h2 id="sources-and-reproducibility">Sources and reproducibility</h2>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Source and attribution</th>
+<th>License</th>
+<th>Table</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>penguins</code></td>
+<td><a href="https://allisonhorst.github.io/palmerpenguins/">Palmer penguins</a>, Horst, Hill &amp; Gorman (2020), Palmer Station LTER</td>
+<td><a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a></td>
+<td>344 rows × 8 columns</td>
+</tr>
+<tr>
+<td><code>iris</code></td>
+<td><a href="https://archive.ics.uci.edu/dataset/53/iris">Iris</a>, Fisher (1936), UCI Machine Learning Repository, <a href="https://doi.org/10.24432/C56C76">DOI</a></td>
+<td><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></td>
+<td>150 rows × 5 columns</td>
+</tr>
+</tbody>
+</table>
+<p>In <strong>Source JSON</strong>, <code>source.sha256</code> identifies the upstream bytes and <code>sha256</code> identifies the downloadable CSV. For Iris, Solvio adds column names and removes trailing blank lines. Retain the attribution, license and description of changes when sharing the modified table. The record also includes the URL, source version and retrieval time.</p>
+<h2 id="what-the-server-sends-and-stores">What the server sends and stores</h2>
+<p>The web service makes one HTTPS GET to the <a href="https://github.com/robert-mcdermott/solvio/blob/main/solvio/dataset_catalog.py">registered file</a>. The host sees the request and server IP. No Solvio cookies, account details, chat text or uploaded values accompany it. The importer accepts no custom URL, query, request body or caller-supplied headers. It ignores environment proxies, checks resolved addresses, connects to one vetted address with TLS for the original hostname and refuses redirects. Allow direct HTTPS to <code>raw.githubusercontent.com</code> for penguins or <code>archive.ics.uci.edu</code> for Iris if your deployment permits it.</p>
+<p>The transfer has a 12-second deadline. Unexpected size, encoding, checksum or table shape stops the import. If the source changed, check the upstream version before updating the catalog. The browser checks the resulting CSV fingerprint and dimensions again. Use HTTPS or localhost for browser verification.</p>
+<p>Approvals are bound to the session, account, workspace, lab revision, source version and access mode. The database stores a one-way approval fingerprint and expiry. The service checks access again before returning the table. Lab activity records policy changes and import decisions. The importer does not persist the CSV in the database. <a href="chat-analysis.html#what-leaves-the-tab">Model planning and local Python runs</a> have separate disclosures and approvals. All analysis containers remain offline.</p>
+
+<div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/public-datasets.md">View Markdown on GitHub ↗</a></div>
+</article>
+<aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
+<a href="#ask-for-a-table-in-chat">Ask for a table in chat</a><a href="#replay-a-public-analysis">Replay a public analysis</a><a href="#try-it">Try it</a><a href="#enable-imports">Enable imports</a><a href="#sources-and-reproducibility">Sources and reproducibility</a><a href="#what-the-server-sends-and-stores">What the server sends and stores</a>
+
+</nav></aside>
+</div>
+
+</main>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+</body>
+</html>

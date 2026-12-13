@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install Solvio · Solvio</title>
+<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/site.js" defer></script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap bar">
+<a class="brand" href="index.html"><img alt="" src="assets/mark.svg" width="36" height="36">Solvio</a>
+<nav id="main-nav" aria-label="Main">
+<a href="index.html" >Overview</a>
+<a href="gallery.html" >Gallery</a>
+<a href="research.html" >Researcher guide</a><a href="system.html" aria-current="true">System guide</a>
+</nav>
+<button id="search" aria-label="Search the guides" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span><kbd>/</kbd></button>
+<a class="repository" href="https://github.com/robert-mcdermott/solvio" aria-label="Solvio on GitHub">GitHub <span aria-hidden="true">↗</span></a>
+<button id="menu" aria-expanded="false" aria-controls="main-nav" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
+</div></header>
+<main id="main">
+
+<div class="wrap docs">
+<aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
+
+<h2>Researcher guide</h2>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a>
+
+<h2>System guide</h2>
+<a href="system.html" aria-current="page">Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a>
+</nav></details></aside>
+<article>
+<div class="eyebrow">System guide</div>
+<h1 id="install-solvio">Install Solvio</h1>
+<p>Start with a single machine, SQLite and local accounts. The local research preview is for public, non-sensitive material. Keep the development service on loopback. Review outbound data flows and institutional requirements before considering a shared installation.</p>
+<h2 id="run-locally">Run locally</h2>
+<p>Install Git, uv and Node.js 22.12 or later with npm. For the default model, start Ollama and sign in for cloud access. If needed, run <code>ollama pull ergo:cloud</code>. The default model uses cloud inference through the local Ollama service. The built-in sample analysis works without a model.</p>
+<pre><code class="language-sh">git clone https://github.com/robert-mcdermott/solvio.git
+cd solvio
+uv sync --locked
+npm ci --prefix frontend
+npm run build --prefix frontend
+uv run manage.py migrate
+uv run manage.py check
+uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log
+</code></pre>
+<p>Open <a href="http://127.0.0.1:8430">Solvio on this computer</a>. Try the <a href="research.html#check-the-inputs">sample survey</a> and confirm that 13 of 16 visits appear in the plot. Test model access separately with a short <strong>Fast chat</strong> question using public information.</p>
+<h2 id="configure-providers">Configure providers</h2>
+<p>Copy <a href="https://github.com/robert-mcdermott/solvio/blob/main/.env.example">the environment example</a> to <code>.env</code> and edit only the settings you need. Keep credentials out of version control. To use only cloud models on a small development machine, set <code>SOLVIO_CLOUD_ONLY=1</code>. This still requires the local gateway for Ollama.</p><figure id="shot-models" >
+<a class="expand" aria-label="Enlarge screenshot. The model selector lists four providers and shows answer reasoning options." href="assets/models-desktop.png">
+<img loading="lazy" alt="The model selector lists four providers and shows answer reasoning options." width="1340" height="990" src="assets/models-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+An example configuration offers several model routes. The selected route determines which reasoning levels are available.
+</figcaption>
+</figure>
+<p><a href="models.html">Models and reasoning</a> covers Ollama, OpenAI-compatible endpoints, Anthropic and AWS Bedrock. Use the toolbar to select a configured model and supported reasoning level. Restart both web and worker processes after configuration changes. <a href="search.html#configure-retrieval">Configure retrieval</a> separately to control public database requests.</p>
+<h2 id="accounts-and-labs">Accounts and labs</h2>
+<p>Local sign-in works without an identity provider. Development enables guests and self-registration by default. Use <code>uv run manage.py createsuperuser</code> for the first administrator, then open <a href="http://127.0.0.1:8430/admin/">the local admin</a>. Production defaults to administrator-created accounts. <a href="oidc.html">OpenID Connect</a> and <a href="entra.html">Entra ID</a> are optional. Live identity-provider testing is pending.</p>
+<p>Review <a href="architecture.html#lab-preview">lab roles and policies</a>, <a href="activity.html">activity</a> and <a href="retention.html">retention</a> before inviting anyone. A self-hosted installation can still send prompts, excerpts, attachments or search terms to external services.</p>
+<h2 id="database-and-workers">Database and workers</h2>
+<p>Development stores the SQLite database and generated secret in <code>.solvio/</code>. For PostgreSQL, create the target database, configure <code>DATABASE_URL</code> and run migrations against it. Changing the URL does not move existing data. The <a href="postgres.html">restricted database profile</a> has additional staged setup and upgrade steps.</p>
+<p>The web process runs a worker by default in development. For <a href="architecture.html#running-separate-processes">separate processes</a>, set <code>SOLVIO_INLINE_WORKER=0</code> and start <code>uv run manage.py worker</code> alongside the web service. Use the same database, session secret and model configuration. Read the <a href="architecture.html#deployment">deployment notes</a> before exposing the service.</p>
+<h2 id="optional-python-runners">Optional Python runners</h2>
+<p>Browser bootstrap calculations work without a container. The <a href="scatter-pilot.html">3D scatter pilot</a>, <a href="bootstrap-pilot.html">bootstrap runner</a> and <a href="visit-pilot.html">repeated visits pilot</a> have separate setup steps. These development pilots require explicit approval and an isolated local runner. Leave them disabled on shared servers.</p><figure id="shot-xyz" >
+<a class="expand" aria-label="Enlarge screenshot. A 3D cloud of 1,000 simulated points, colored by Z." href="assets/xyz-desktop.png">
+<img loading="lazy" alt="A 3D cloud of 1,000 simulated points, colored by Z." width="1340" height="990" src="assets/xyz-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Rotate a synthetic point cloud and inspect the axes. This read-only example uses seeded NumPy values to show the optional 3D pilot.
+</figcaption>
+</figure>
+<h2 id="back-up-and-upgrade">Back up and upgrade</h2>
+<ol>
+<li>Record the running commit and configuration. Stop new submissions, let jobs finish and stop the web and worker processes.</li>
+<li>For SQLite, back up the stopped installation’s <code>.solvio/</code> directory and protect it like the research data. For PostgreSQL, take a database backup using your deployment’s backup process. Keep configuration and secrets separately protected. Test a restore on an isolated instance.</li>
+<li>Review the changes and database policy upgrades for your target revision. Update the checkout, repeat the dependency, build, migration and check commands above, then restart the services. Verify sign-in and a sample calculation before reopening access.</li>
+<li>If rollback is necessary, restore the matching database backup, application version and configuration together. A source checkout alone cannot reverse a database migration.</li>
+</ol>
+<h2 id="troubleshoot">Troubleshoot</h2>
+<ul>
+<li><strong>No interface or old assets.</strong> Rebuild the frontend from the repository root and reload the page.</li>
+<li><strong>Chat stays queued.</strong> Check that the separate worker is running when inline work is disabled. Confirm the services use the same database.</li>
+<li><strong>Model unavailable.</strong> Check Ollama sign-in, the configured endpoint and model name. Review <a href="models.html#machine-policy">machine policy</a> if a local route is missing.</li>
+<li><strong>No public results.</strong> Inspect Search history for disabled services, failed requests or a query that matched no records. Use <a href="search.html#interpret-a-search">the search guide</a> to distinguish them.</li>
+</ul>
+
+<div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/system.md">View Markdown on GitHub ↗</a></div>
+</article>
+<aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
+<a href="#run-locally">Run locally</a><a href="#configure-providers">Configure providers</a><a href="#accounts-and-labs">Accounts and labs</a><a href="#database-and-workers">Database and workers</a><a href="#optional-python-runners">Optional Python runners</a><a href="#back-up-and-upgrade">Back up and upgrade</a><a href="#troubleshoot">Troubleshoot</a>
+
+</nav></aside>
+</div>
+
+</main>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+</body>
+</html>

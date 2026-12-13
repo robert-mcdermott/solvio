@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Microsoft Entra ID · Solvio</title>
+<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/site.js" defer></script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap bar">
+<a class="brand" href="index.html"><img alt="" src="assets/mark.svg" width="36" height="36">Solvio</a>
+<nav id="main-nav" aria-label="Main">
+<a href="index.html" >Overview</a>
+<a href="gallery.html" >Gallery</a>
+<a href="research.html" >Researcher guide</a><a href="system.html" aria-current="true">System guide</a>
+</nav>
+<button id="search" aria-label="Search the guides" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span><kbd>/</kbd></button>
+<a class="repository" href="https://github.com/robert-mcdermott/solvio" aria-label="Solvio on GitHub">GitHub <span aria-hidden="true">↗</span></a>
+<button id="menu" aria-expanded="false" aria-controls="main-nav" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
+</div></header>
+<main id="main">
+
+<div class="wrap docs">
+<aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
+
+<h2>Researcher guide</h2>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a>
+
+<h2>System guide</h2>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" aria-current="page">Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a>
+</nav></details></aside>
+<article>
+<div class="eyebrow">System guide</div>
+<h1 id="optional-microsoft-entra-id-sign-in">Optional Microsoft Entra ID sign-in</h1>
+<p>Local accounts work on SQLite and PostgreSQL without an identity provider. Leave <code>SOLVIO_ENTRA_ENABLED</code> and <code>SOLVIO_OIDC_PROVIDERS_FILE</code> unset to keep local sign-in only. Production mode closes registration and guest access by default. A Solvio administrator can still create local accounts under <strong>Administration → Users</strong>. Use lowercase usernames.</p>
+<p><strong>Preview status.</strong> Simulated provider responses and signed test tokens exercise the sign-in flow. Live verification in an organizational tenant is still pending. Use synthetic data for staging.</p>
+<p>This connector uses <a href="https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc">OpenID Connect</a> with Microsoft-specific endpoints and directory claims. The Microsoft button identifies this connector. <a href="oidc.html">Other OIDC providers</a> can appear alongside it. Keep the Entra connector for existing directory links.</p>
+<h2 id="enable-sso-for-one-directory">Enable SSO for one directory</h2>
+<ol>
+<li>Prepare an <a href="architecture.html">HTTPS staging deployment</a> with an explicit public hostname. Run <code>uv run manage.py migrate</code>. Create a local administrator with <code>uv run manage.py createsuperuser</code> and verify password access to <code>/admin/</code> before enabling SSO. Keep a separate local recovery administrator.</li>
+<li>Register a single-tenant application in the Microsoft public cloud. Choose the <strong>Web</strong> platform and register the exact callback URL below, replacing the example hostname. Solvio uses the <a href="https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow">authorization code flow with PKCE</a> and requests only <code>openid profile</code>. It does not request Graph access, offline access or implicit grants.</li>
+<li>Supply the directory ID, application ID and client secret <strong>value</strong> through the deployment configuration. Keep secrets out of source control, the frontend, shell history and logs. Rotate the secret before expiry. Exclude callback query strings from proxy, access and error logs because they may include authorization codes.</li>
+</ol>
+<pre><code class="language-dotenv">SOLVIO_ENTRA_ENABLED=1
+SOLVIO_ENTRA_TENANT_ID=&lt;directory UUID&gt;
+SOLVIO_ENTRA_CLIENT_ID=&lt;application UUID&gt;
+SOLVIO_ENTRA_CLIENT_SECRET=&lt;inject from secret storage&gt;
+SOLVIO_ENTRA_REDIRECT_URI=https://research.example.org/api/auth/entra/callback
+</code></pre>
+<ol start="4">
+<li>Run <code>uv run manage.py check</code> and restart the web service and workers. Incomplete or invalid enabled settings prevent startup. The check validates configuration offline. It cannot confirm tenant permissions, credentials or redirect registration. Preserve the configured Host header through the proxy.</li>
+<li>Link one pilot account before trying <strong>Sign in with Microsoft</strong>. Local sign-in stays available. A successful login to another account discards any guest workspace, just like local login.</li>
+</ol>
+<h2 id="provision-and-remove-accounts">Provision and remove accounts</h2>
+<p>Verify the user's <strong>Object ID</strong> in the configured tenant and confirm ownership of the target Solvio account. Solvio uses the <a href="https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference">tenant and object claims</a> from a verified ID token. An email address, username or group membership cannot create a link. Each user can have one link.</p>
+<ul>
+<li><strong>Existing researcher</strong> — A Solvio superuser can select <strong>Administration → Entra identities → Add</strong> and choose an active account and object ID. This preserves the password, research history and lab roles. Alternatively, use the second command below.</li>
+<li><strong>New researcher</strong> — The first command creates a non-staff account with no usable password or lab memberships. A lab owner can grant access separately.</li>
+</ul>
+<pre><code class="language-sh"># Use only the command appropriate for this user.
+uv run manage.py provision_entra new_researcher &quot;$OBJECT_ID&quot;
+uv run manage.py provision_entra existing_researcher &quot;$OBJECT_ID&quot; --link-existing
+</code></pre>
+<p>To revoke Microsoft access, delete the link in Administration. Solvio rechecks it on each authenticated request and stream update. To block both login methods, deactivate the Solvio user. Removing a link leaves local passwords and membership records in place. Review lab access and pending jobs separately.</p>
+<p>To disable the Microsoft button, set <code>SOLVIO_ENTRA_ENABLED=0</code> and restart all services. Existing links stay in the database. Arrange local passwords for any SSO-only accounts that need continued access. Disabling SSO prevents use of federated sessions while disabled. Delete links before disabling if they need to remain revoked after re-enabling.</p>
+<h2 id="sessions-and-staging-verification">Sessions and staging verification</h2>
+<p>Sign-in must finish within five minutes in the same browser. The session cookie changes from Strict to Lax when SSO is enabled so the top-level callback can return to the session. CSRF cookies remain Strict. Solvio checks the state, nonce, signature, issuer, audience, tenant and token lifetime. Tokens are not saved in the Solvio session. A successful login starts an eight-hour Solvio session. Signing out ends the Solvio session only. There is no ongoing directory synchronization, so disabling a directory account alone may leave an existing Solvio session active.</p>
+<p>Run <code>uv run pytest -q tests/test_entra.py</code> for offline verification. Before rolling out SSO, complete these checks with a live staging tenant.</p>
+<ul>
+<li>Confirm local access before enabling SSO, with the provider unavailable, and after disabling it.</li>
+<li>Check redirect registration, account selection, organizational consent and applicable MFA policies from the public staging URL.</li>
+<li>Verify the linked researcher sees only authorized labs and an unlinked account cannot sign in. Check a canceled login preserves guest work.</li>
+<li>Remove a link with a stream open. Confirm the stream stops and the next request requires sign-in. Verify local logout and Microsoft account selection on a shared browser.</li>
+</ul>
+
+<div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/entra.md">View Markdown on GitHub ↗</a></div>
+</article>
+<aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
+<a href="#enable-sso-for-one-directory">Enable SSO for one directory</a><a href="#provision-and-remove-accounts">Provision and remove accounts</a><a href="#sessions-and-staging-verification">Sessions and staging verification</a>
+
+</nav></aside>
+</div>
+
+</main>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+</body>
+</html>

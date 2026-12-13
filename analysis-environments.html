@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Figure environments · Solvio</title>
+<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/site.js" defer></script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap bar">
+<a class="brand" href="index.html"><img alt="" src="assets/mark.svg" width="36" height="36">Solvio</a>
+<nav id="main-nav" aria-label="Main">
+<a href="index.html" >Overview</a>
+<a href="gallery.html" >Gallery</a>
+<a href="research.html" >Researcher guide</a><a href="system.html" aria-current="true">System guide</a>
+</nav>
+<button id="search" aria-label="Search the guides" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span><kbd>/</kbd></button>
+<a class="repository" href="https://github.com/robert-mcdermott/solvio" aria-label="Solvio on GitHub">GitHub <span aria-hidden="true">↗</span></a>
+<button id="menu" aria-expanded="false" aria-controls="main-nav" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
+</div></header>
+<main id="main">
+
+<div class="wrap docs">
+<aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
+
+<h2>Researcher guide</h2>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a>
+
+<h2>System guide</h2>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" aria-current="page">Figure environments</a><a href="execution-portability.html" >Execution options</a>
+</nav></details></aside>
+<article>
+<div class="eyebrow">System guide</div>
+<h1 id="optional-figure-environment">Optional figure environment</h1>
+<p>The <a href="bootstrap-pilot.html">bootstrap pilot</a> can add a Seaborn histogram to Data Chat. This is an administrator-built image for the single-user, loopback development pilot. The base runner still works without it. Neither the web service nor a model can install packages or start builds.</p>
+<h2 id="ask-for-a-histogram">Ask for a histogram</h2>
+<p>Choose <strong>Data → Try sample data</strong> and ask “Estimate a bootstrap 95% interval for the mean Survey score. Treat NA as missing. Include a histogram of the observed scores.” Choose <strong>Ask model to plan → Python draft</strong>, check what will be shared and select <strong>Send for planning</strong>. Alternatively, use <strong>Bootstrap</strong> to choose the method and environment yourself.</p>
+<p>The planner can request a histogram of complete measurements or paired changes. Solvio matches that choice to a local image. The model sees no image inventory and cannot supply installation commands, versions or download locations. A histogram of the 2,000 resampled estimates is outside this pilot.</p>
+<p>For <strong>Server container</strong>, under <strong>Offline environment</strong>, choose <strong>Standard</strong> for the estimate, interval and observation plot or <strong>With histogram</strong> to add the distribution plot. Enter <code>points</code> for the unit. With seed 42 both choices give a mean of 79.571 and a 95% interval of 75.286 to 83.573 for the 14 complete sample scores. Changing environments clears any pending run approval. A queued job stops if its exact profile disappears.</p>
+<p>If the histogram image is unavailable, choose <strong>Standard</strong> to proceed without it, or select <strong>Download package request</strong>. The JSON file contains only the format, capability, purpose, package, version and checksum. You can give it to your administrator. Solvio takes no action on the file and sends nothing to an administrator.</p>
+<h2 id="build-once">Build once</h2>
+<p>Start with a trusted bootstrap image built from this checkout. Follow the <a href="bootstrap-pilot.html#start-the-pilot-on-macos">local setup</a> through the step that sets <code>image_id</code>. Use a rootless Podman connection. Replace <code>podman-machine</code> below if your connection has another name. The preview supports Linux images with Python 3.12 on arm64 or x86-64.</p>
+<p>First inspect the plan. It probes the base image offline and prints the Python version, architecture, image ID, purpose, wheel URL, size and SHA-256, along with hashes of the dependency lock, recipe and figure code.</p>
+<pre><code class="language-sh">env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m solvio.build_environment --connection podman-machine --base &quot;$image_id&quot; --package seaborn
+</code></pre>
+<p>Review the <a href="https://github.com/robert-mcdermott/solvio/blob/main/solvio/analysis_packages.py">recipe and package pin</a>, the <a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/analysis/histogram.py">plotting script</a> and the <a href="https://pypi.org/project/seaborn/0.13.2/#files">Seaborn 0.13.2 wheel on PyPI</a>. Only this package is registered. If you approve, replace the placeholder with the full <code>fingerprint</code> from that plan.</p>
+<pre><code class="language-sh">env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m solvio.build_environment --connection podman-machine --base &quot;$image_id&quot; --package seaborn --approve REVIEWED_FINGERPRINT
+</code></pre>
+<p>If you received a package request, replace <code>--package seaborn</code> in both commands with <code>--request /path/to/solvio-histogram-request.json</code>. The builder compares the file with the registered request before probing the image. A file cannot authorize a build. Review the locally generated fingerprint before supplying <code>--approve</code>.</p>
+<p>On the first build the administrator command downloads a single wheel from <code>files.pythonhosted.org</code>. The outer <code>uv run --offline</code> prevents uv from resolving the host environment online. The command itself needs direct HTTPS for this download. It rejects redirects, unexpected sizes and changed bytes. Package retrieval is independent of public dataset access.</p>
+<p>The temporary Podman build context contains only the wheel, recipe, build record, entry point and histogram script. The build cannot pull another image. It uses <a href="https://docs.podman.io/en/latest/markdown/podman-build.1.html#network-mode-net">Podman network isolation</a> and <a href="https://docs.astral.sh/uv/reference/cli/#uv-pip-install">uv</a> with indexes, dependency downloads and source builds disabled. All dependencies must already be present in the base image. The builder checks compatibility, then tests rendering with synthetic values under the normal non-root runtime limits.</p>
+<p>The returned <code>image</code> is the immutable local ID. Keep the private JSON receipt in <code>.solvio/environments/</code>. Repeating the approved command verifies the saved image offline and returns <code>reused: true</code>. A different base, architecture, interpreter, package, recipe, lock or script changes the approval fingerprint. If the saved image was pruned, move its receipt aside, review the plan and build again. Treat the local image store and receipt directory as trusted administrator resources.</p>
+<h2 id="start-and-verify">Start and verify</h2>
+<p>Wait for existing jobs to finish, then stop just the bootstrap runner. Replace <code>FIGURE_IMAGE_ID</code> with the returned image ID and use the original base ID for <code>image_id</code>. The runner checks that the figure image was built from that base. Restart the runner and web preview after upgrading the application.</p>
+<pre><code class="language-sh">env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m solvio.podman_runner --connection podman-machine --image &quot;$image_id&quot; --bootstrap --figure-image FIGURE_IMAGE_ID
+</code></pre>
+<p>To offer only the histogram environment, use <code>--image FIGURE_IMAGE_ID --bootstrap</code> without the second image option. Both configurations share the same private queue and run one job at a time.</p>
+<ol>
+<li>Open <a href="chat-analysis.html">Data Chat</a> and choose <strong>Bootstrap → Server container → With histogram</strong>. Try the <a href="public-datasets.html#try-it">public penguin example</a> or the bundled sample.</li>
+<li>Select <strong>Review local run</strong>. Expand <strong>Includes a histogram</strong> to inspect the package version, wheel hash and figure code. The signed approval covers this runner profile. Changing images requires a new review.</li>
+<li>Approve the offline run. The histogram counts complete observations or within-row changes (after minus before). The interval above it comes from 2,000 bootstrap resamples. The plot uses equal-width bins, rounding the square root of the complete count up and capping it at 30. Constant measurements use one bin.</li>
+<li>Save <strong>PNG · 300 dpi</strong>, <strong>Histogram Python</strong>, <strong>Numeric input</strong> and <strong>Run JSON</strong>. The 1,800 × 900 PNG uses a generic axis label because column names and units stay outside the container. Include the measurement and unit in your caption. The run record includes the PNG, both programs, package provenance and image ID. The same 24-hour local retention applies to the figure.</li>
+</ol>
+<p>For an independent rerender in a matching environment, run <code>uv run --offline --no-sync histogram.py figure.png &lt; input.json</code> using the downloaded plot script and numeric projection with those filenames. To return to the standard pilot, stop the idle figure runner and restart with the original base image ID. No database changes are needed.</p>
+
+<div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/analysis-environments.md">View Markdown on GitHub ↗</a></div>
+</article>
+<aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
+<a href="#ask-for-a-histogram">Ask for a histogram</a><a href="#build-once">Build once</a><a href="#start-and-verify">Start and verify</a>
+
+</nav></aside>
+</div>
+
+</main>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+</body>
+</html>

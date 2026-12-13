@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Models and reasoning · Solvio</title>
+<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/site.js" defer></script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap bar">
+<a class="brand" href="index.html"><img alt="" src="assets/mark.svg" width="36" height="36">Solvio</a>
+<nav id="main-nav" aria-label="Main">
+<a href="index.html" >Overview</a>
+<a href="gallery.html" >Gallery</a>
+<a href="research.html" >Researcher guide</a><a href="system.html" aria-current="true">System guide</a>
+</nav>
+<button id="search" aria-label="Search the guides" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span><kbd>/</kbd></button>
+<a class="repository" href="https://github.com/robert-mcdermott/solvio" aria-label="Solvio on GitHub">GitHub <span aria-hidden="true">↗</span></a>
+<button id="menu" aria-expanded="false" aria-controls="main-nav" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
+</div></header>
+<main id="main">
+
+<div class="wrap docs">
+<aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
+
+<h2>Researcher guide</h2>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a>
+
+<h2>System guide</h2>
+<a href="system.html" >Install Solvio</a><a href="models.html" aria-current="page">Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a>
+</nav></details></aside>
+<article>
+<div class="eyebrow">System guide</div>
+<h1 id="models-and-reasoning">Models and reasoning</h1>
+<p>The toolbar selects the provider and model for the next answer. A researcher can choose a reasoning level when the server advertises one. The worker checks that the route, endpoint, model and setting still match the queued request. Secrets stay in the server environment. Only completed turns from the same route and endpoint are reused. Changing the model starts a separate context inside the chat.</p>
+<h2 id="machine-policy">Machine policy</h2>
+<p>Set <code>SOLVIO_CLOUD_ONLY=1</code> in the deployment's ignored <code>.env</code> for machines without local inference capacity. Restart web and worker processes. This restricts the model list, rejects a local default, and checks the destination before inference. The footer reads <strong>Cloud only</strong>. The process environment takes precedence over the file.</p>
+<ul>
+<li>Ollama may run on localhost as a gateway. Cloud-only mode requires a cloud-tagged model and a matching entry from <code>/api/tags</code> with a remote model and <code>remote_host</code> equal to <code>https://ollama.com</code>. Missing metadata blocks the model call. Never install local weights to resolve a cloud selection issue.</li>
+<li>OpenAI-compatible and Anthropic endpoints must use HTTPS and resolve to public addresses in this mode. Bedrock uses its regional SDK endpoint. An operator must still confirm that a custom gateway routes to the desired cloud provider.</li>
+<li>On other hardware with sufficient memory, leave this flag unset or set it to <code>0</code> to permit installed Ollama models and private compatibility endpoints. An installation can serve both local and remote models. Local inference does not disable external search.</li>
+</ul>
+<h3 id="server-deployments-with-local-inference">Server deployments with local inference</h3>
+<p>Model IDs come from the deployment catalog. Solvio accepts arbitrary model IDs supported by the configured text streaming protocol. It does not require a specific vendor or install model weights. A model that cannot follow structured planning instructions may still be used in Fast chat. For a separately provisioned server, test the actual model's streaming and search behavior first. For example, the following optional route uses the server’s own Ollama instance.</p>
+<pre><code class="language-toml">[[models]]
+id = &quot;server-model&quot;
+provider = &quot;ollama&quot;
+model = &quot;replace-with-the-installed-model-tag&quot;
+levels = []
+</code></pre>
+<p>See the <a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/product.md#server-model-evaluation">server evaluation plan</a> for the proposed MedGemma 2 comparison. Keep models and credentials out of source control.</p>
+<h2 id="configure-multiple-providers">Configure multiple providers</h2>
+<p>Retain the default route in <code>.env</code>. Copy <a href="https://github.com/robert-mcdermott/solvio/blob/main/models.example.toml">models.example.toml</a> to <code>.solvio/models.toml</code>, keep only supported routes and set <code>SOLVIO_MODELS_FILE=.solvio/models.toml</code> for both services. Use unique IDs. Set each requested <code>api_key_env</code> variable in the server environment. The sample model IDs are illustrative, and access depends on your account and region. Restart both processes together. Only expose a model after a successful test against its actual deployment.</p><figure id="shot-models" >
+<a class="expand" aria-label="Enlarge screenshot. The model selector lists four providers and shows answer reasoning options." href="assets/models-desktop.png">
+<img loading="lazy" alt="The model selector lists four providers and shows answer reasoning options." width="1340" height="990" src="assets/models-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+An example configuration offers several model routes. The selected route determines which reasoning levels are available.
+</figcaption>
+</figure>
+<table>
+<thead>
+<tr>
+<th>Protocol</th>
+<th>Wire setting</th>
+<th>Policy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://docs.ollama.com/capabilities/thinking">Ollama</a></td>
+<td><code>think</code></td>
+<td>Use <code>off</code> and <code>on</code> for boolean controls, or the exact supported names for graded models. Check the model's thinking metadata. An accepted request alone does not prove a named level took effect.</td>
+</tr>
+<tr>
+<td><a href="https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create">OpenAI Chat Completions</a></td>
+<td><code>reasoning_effort</code></td>
+<td>Only list the model's supported values. Compatible gateways may accept a subset or no levels.</td>
+</tr>
+<tr>
+<td><a href="https://platform.claude.com/docs/en/build-with-claude/effort">Anthropic Messages</a></td>
+<td><code>thinking.type=adaptive</code> and <code>output_config.effort</code></td>
+<td>Use only with adaptive-thinking models.</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html">Bedrock Claude</a></td>
+<td><code>additionalModelRequestFields</code></td>
+<td>Pass adaptive thinking and the model-specific effort setting through ConverseStream.</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/nova/latest/nova2-userguide/extended-thinking.html">Bedrock Nova 2 Lite</a></td>
+<td><code>reasoningConfig.maxReasoningEffort</code></td>
+<td>Low, medium and high. Omit inference configuration for high.</td>
+</tr>
+</tbody>
+</table>
+<p>The selected effort applies to answer synthesis. Planning and citation checks use separate budgets. Default omits the effort field for synthesis. Higher effort may increase latency and cost. The interface and Markdown transcript report the requested setting. No private reasoning tokens are rendered or saved. Set <code>levels=[]</code> on an extra model or an empty <code>SOLVIO_REASONING_LEVELS</code> on the primary route to hide controls. For unrecognized deployments, declare supported values explicitly. Treat this list as an operator assertion and verify it before rollout.</p>
+<h2 id="usage-and-cost-estimates">Usage and cost estimates</h2>
+<p>Open <strong>Model usage</strong> in a chat to inspect the provider's reported input and output tokens for search planning, the answer and citation review. These details also appear in the Markdown export. Related terms shows its own call on the results screen. <a href="chat-analysis.html#1-ask-about-a-table">Data chat</a> shows usage for an optional model plan during review. Browser suggestions and calculations use no model calls. Historical turns without usage data have no panel.</p>
+<p>Lab owners can open <strong>Workspaces → Limits → Model usage today</strong>. Each row groups calls by configured route, provider and model since midnight UTC. Reopen the panel to refresh. One accepted question can make several calls. The daily request limit still counts the question once. The panel shows how many calls reported both counts and how many lack an estimate. Partial token totals include only reported values.</p>
+<h3 id="configure-prices">Configure prices</h3>
+<p>By default no prices are assumed. For the default route, supply both <code>SOLVIO_INPUT_USD_PER_MILLION</code> and <code>SOLVIO_OUTPUT_USD_PER_MILLION</code>. For additional routes, set <code>input_usd_per_million</code> and <code>output_usd_per_million</code> inside each model entry as shown in <a href="https://github.com/robert-mcdermott/solvio/blob/main/models.example.toml">models.example.toml</a>. Use nonnegative decimal values with up to six decimal places. Use quoted strings in TOML for small rates. An explicit zero means a zero rate. Restart both services with matching settings.</p>
+<p>Each estimate is the sum of input and output token counts multiplied by their respective rates, divided by one million. Solvio stores the resulting USD estimate at call time. Later rate edits leave earlier estimates unchanged. The flat-rate calculation ignores cache discounts, batch pricing, service tiers, subscription charges, taxes and other adjustments. Interrupted runs can lack final counts or whole calls. Compare against your provider's billing data before using estimates for budgeting.</p>
+<table>
+<thead>
+<tr>
+<th>Provider</th>
+<th>Counts used</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://docs.ollama.com/api/chat">Ollama</a></td>
+<td>The final chat event supplies <code>prompt_eval_count</code> and <code>eval_count</code>.</td>
+</tr>
+<tr>
+<td><a href="https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create">OpenAI Chat Completions</a></td>
+<td>Solvio requests the optional final usage chunk at the standard endpoint. It reads prompt and completion counts without adding reasoning tokens again. For a compatible gateway, opt in only if supported using <code>SOLVIO_STREAM_USAGE=1</code> or <code>stream_usage = true</code>.</td>
+</tr>
+<tr>
+<td><a href="https://platform.claude.com/docs/en/build-with-claude/streaming">Anthropic Messages</a></td>
+<td>Solvio uses cumulative output counts and includes <a href="https://platform.claude.com/docs/en/build-with-claude/prompt-caching">cache reads and writes</a> in the input total.</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStreamMetadataEvent.html">AWS Bedrock</a></td>
+<td>Solvio reads input and output counts from ConverseStream metadata following the answer.</td>
+</tr>
+</tbody>
+</table>
+<p>The lab ledger retains a timestamp, lab, route, provider, model, stage, counts, optional estimate and run ID when applicable. It excludes prompts, text, credentials and reasoning content. Deleting a chat removes its private per-turn records while preserving the lab ledger. The current preview has no automatic ledger expiration. Personal chats never contribute to lab totals.</p>
+<h2 id="daily-model-budgets">Daily model budgets</h2>
+<p>The budget starts off. A lab owner can open <strong>Workspaces → Limits → Daily model budget</strong>, enable reservations and save a daily allowance and reserve per call. Both are positive USD amounts with up to six decimal places. The reserve must fit within the allowance. Check the list of unpriced routes before enabling this. A budgeted lab cannot use a route until the operator <a href="#configure-prices">configures both prices</a>. Personal workspaces are unaffected.</p>
+<p>For example, with a $10 allowance and a $0.50 reserve, two simultaneous calls hold $1. If one finishes with an estimated cost of $0.08, the lab has $9.42 available while the other call runs. A call can cost more than its reserve. <strong>Provider charges can exceed the allowance.</strong> Use provider billing controls for a hard spending limit.</p>
+<ul>
+<li>Solvio checks the remaining balance when accepting a request. A refusal at this step leaves the request count unchanged. A queued question does not reserve funds. It can still stop later if another call uses the remaining balance.</li>
+<li>Search planning, synthesis, citation review, model analysis plans and related terms each require a separate reservation. An unaffordable citation check leaves the answer available with a warning. A budget change applies to subsequent calls. It does not stop an inference already in progress.</li>
+<li>Each known cost replaces its hold, rounded up to the nearest millionth of a dollar. A missing usage report or interrupted call can leave the full reserve held until midnight UTC. A late report for a prior day's hold stays in the usage ledger without drawing on the new allowance.</li>
+<li>Initial activation includes today's previously recorded estimates. Changing settings, deleting chats or disabling and re-enabling the budget does not clear today's spend or holds. The counters reset at midnight UTC. Reopen the panel to refresh the balance.</li>
+</ul>
+<h2 id="evidence-and-review">Evidence and review</h2>
+<p>The <a href="search.html">search configuration</a> controls the PubMed route and permitted services. The registry includes PubMed abstracts via NCBI or Europe PMC, open-access PubMed Central excerpts via <a href="https://europepmc.org/RestfulWebService">Europe PMC</a>, <a href="https://clinicaltrials.gov/data-api/api">ClinicalTrials.gov</a>, <a href="https://help.openalex.org/api/">OpenAlex</a>, <a href="https://www.semanticscholar.org/product/api">Semantic Scholar</a>, <a href="https://www.ncbi.nlm.nih.gov/gene/">NCBI Gene</a>, <a href="https://www.ncbi.nlm.nih.gov/geo/info/geo_paccess.html">GEO</a>, <a href="https://www.uniprot.org/help/advanced_search">UniProt</a>, <a href="https://rest.ensembl.org/documentation/info/symbol_lookup">Ensembl</a>, <a href="https://reactome.org/ContentService/">Reactome</a>, <a href="https://platform-docs.opentargets.org/data-access/graphql-api">Open Targets</a> and <a href="https://www.ebi.ac.uk/chembl/api/data/docs">ChEMBL</a>. Optional API keys for OpenAlex and Semantic Scholar are named in the environment example. Some services enforce shared rate limits. Search history records outages and the subset retained for review. Several annotation services return a bounded page count only.</p>
+<p>Deep research checks up to eight numbered claim and source pairs with the same model. It requires a matching passage from the cited record before displaying possible support or conflict. Whitespace is normalized. A matched passage confirms the text is present, while the interpretation remains a model judgment. Missing quotations, unsupported identifiers and unparseable judgments require manual review. Results omit uncited claims. This is exploratory evidence review and does not establish completeness, causality or clinical validity.</p>
+
+<div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/models.md">View Markdown on GitHub ↗</a></div>
+</article>
+<aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
+<a href="#machine-policy">Machine policy</a><a href="#configure-multiple-providers">Configure multiple providers</a><a href="#usage-and-cost-estimates">Usage and cost estimates</a><a href="#daily-model-budgets">Daily model budgets</a><a href="#evidence-and-review">Evidence and review</a>
+
+</nav></aside>
+</div>
+
+</main>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+</body>
+</html>
