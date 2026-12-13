@@ -1,0 +1,61 @@
+.fit-review fieldset {
+  display: grid;
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.fit-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px;
+  gap: 12px;
+}
+.fit-review label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.fit-review select {
+  min-width: 0;
+  width: 100%;
+}
+.fit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 15px 0;
+}
+.fit-review .fit-actions {
+  justify-content: flex-end;
+}
+.fit-view pre,
+.fit-review pre {
+  background: var(--soft);
+  padding: 12px;
+  border-radius: 10px;
+  max-height: 36vh;
+  overflow: auto;
+  font-size: 12px;
+}
+.fit-view summary,
+.fit-review summary {
+  color: var(--dark);
+  cursor: pointer;
+}
+.fit-view .summary-stats dd {
+  overflow-wrap: anywhere;
+}
+.fit-view circle {
+  cursor: crosshair;
+}
+.fit-view .box-proof:focus-visible {
+  outline: 2px solid var(--teal);
+}
+.model-disclosure .analysis-mode {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.fit-view .fit-cursor {
+  stroke: #d2541e;
+}

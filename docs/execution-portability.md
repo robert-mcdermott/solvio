@@ -39,6 +39,8 @@ Use the matching web flag from the [bootstrap](bootstrap-pilot.md), [scatter](sc
 
 Only approval starts a dedicated module worker. It checks the template and reports its interpreter version before receiving the calculation. The browser verifies this handshake and sends a bounded numeric projection, an enumerated method and a seed. The worker never accepts code strings or package requests. The signed-in page retains its original content security policy. Do not extend this same-origin worker to user or model code.
 
+[Line fits](chat-analysis.md#fit-a-line-in-the-browser) use a separate worker in the same immutable bundle. The page and worker each assemble a Python program from a closed set of estimator and scale options. Before sending complete numeric pairs the page checks the exact source and interpreter versions returned by the worker. Labels, model text and arbitrary scripts never enter the program. The page checks output dimensions, finite values, transformations, fitted values, residuals and RMSE before rendering.
+
 A 30-second deadline covers loading and calculation. Closing the review or leaving the data chat stops active browser work. Solvio checks row counts, estimates and interval bounds before rendering. The worker terminates on success, cancellation or failure. There is no hard per-worker memory quota. In one desktop sample run, summed resident memory for the isolated browser process tree rose by about 179 MiB at the sampled peak. This includes browser overhead and may double-count shared pages. Treat it as a rough observation only. Check memory on constrained devices before expanding the current 2,000-complete-row limit.
 
 ## Browser Python benchmark

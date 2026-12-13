@@ -287,3 +287,32 @@ def test_dataset_proposal_rejects_invented_actions_and_columns(settings):
     ):
         with pytest.raises(ValueError):
             analysis_plans.dataset_proposal(json.dumps(valid | change), sources)
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {},
+        {"x": "c4"},
+        {"y": "c4"},
+        {"y": "c2"},
+        {"code": "print(0)"},
+        {"xScale": "log"},
+        {"operation": "exec"},
+    ],
+)
+def test_fit_plan(client, monkeypatch, patch):
+    plan = PLAN | {"operation": "theil_sen", "xScale": "linear", "yScale": "log10"}
+
+    async def fake(system, messages, **options):
+        assert "theil_sen" in system
+        assert set(json.loads(messages[0]["content"])) == {"question", "columns"}
+        yield json.dumps(plan | patch)
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+    response = send(client, target="fit")
+    if patch:
+        assert response.status_code == 502
+    else:
+        assert response.json()["toolId"] == "plan_fit"
+        assert response.json()["plan"] == plan

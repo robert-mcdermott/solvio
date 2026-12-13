@@ -16,7 +16,7 @@ function browserPython(): Plugin {
     'python_stdlib.zip',
   ])
     files.set(name, read('./node_modules/pyodide/' + name))
-  for (const name of ['worker.mjs', 'contract.mjs'])
+  for (const name of ['worker.mjs', 'contract.mjs', 'fit-worker.mjs', 'fit-program.mjs'])
     files.set(name, read('./browser-python/' + name))
   files.set('bootstrap.py', read('../deploy/analysis/bootstrap.py'))
   const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')

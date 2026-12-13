@@ -84,6 +84,13 @@ class Proposal(Arguments):
     operation: Literal["summary", "counts", "groups", "scatter"]
 
 
+class FitProposal(Arguments):
+    operation: Literal["ols", "theil_sen"]
+    y: str
+    xScale: Literal["linear", "log10"]
+    yScale: Literal["linear", "log10"]
+
+
 class DatasetSource(Contract):
     id: str = Field(min_length=1, max_length=40)
     title: str = Field(min_length=1, max_length=120)
@@ -126,6 +133,7 @@ PLANNERS = {
         transfer="Question, approved dataset IDs, titles and column descriptions",
     ),
     "browser": Planner("plan_browser", "Propose a browser calculation", Proposal),
+    "fit": Planner("plan_fit", "Propose a two-column Python line fit", FitProposal),
     "python": Planner("plan_python", "Propose a Python draft", DraftProposal, version=2),
 }
 

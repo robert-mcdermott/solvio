@@ -41,6 +41,11 @@ SCENES = {
         "Two box plots show the distributions of survey scores in groups A and B.",
         "The boxes cover the middle half of each group. The lines inside them mark the medians. Check the number of observed scores before comparing groups.",
     ),
+    "fit": (
+        "chat-analysis",
+        "A fitted line through 13 survey scores and the corresponding residuals below.",
+        "Check the trend and inspect where the line misses individual observations. The linked panels use the same complete pairs.",
+    ),
     "bootstrap": (
         "chat-analysis",
         "A dot plot shows 14 observations, the sample mean and a 95% bootstrap interval.",
@@ -194,6 +199,13 @@ def scene(page, name):
         field.wait_for()
         if name == "sample":
             page.get_by_text("What would you like to explore?").wait_for()
+        elif name == "fit":
+            button("Fit line").click()
+            button("Approve and run fit").click()
+            page.get_by_role("img", name="Ordinary least squares fit and residuals").wait_for(
+                timeout=30000
+            )
+            start(".fit-view")
         elif name == "table":
             button("View data").click()
             page.get_by_role("table", name="Dataset preview").wait_for()

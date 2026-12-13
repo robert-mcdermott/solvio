@@ -53,6 +53,7 @@ class Feature(NamedTuple):
 FEATURES = {
     "xyz": Feature("Interactive 3D scatter", "try-it", "Plots"),
     "groups": Feature("Group comparisons", "compare-groups", "Plots"),
+    "fit": Feature("Line fits and residuals", "fit-a-line-in-the-browser", "Plots"),
     "bootstrap": Feature("Bootstrap intervals", "browser-bootstrap", "Plots"),
     "figure": Feature("Scatter and correlation", "inspect-the-plot", "Plots"),
     "distribution": Feature("Score distributions", "try-a-reproducible-example", "Plots"),

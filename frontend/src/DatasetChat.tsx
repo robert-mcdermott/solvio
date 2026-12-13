@@ -1,3 +1,5 @@
+import { FitPanel, FitView, type FitDraft } from './FitPanel'
+import { methods, fitPlan, suggestFit, wantsFit, type FitResult } from './fit'
 import { SaveAnalysis, type SaveOptions } from './ProjectArtifacts'
 import type { Saved, Reopened } from './artifacts'
 import { ReplayBootstrap } from './ReplayBootstrap'
@@ -120,9 +122,11 @@ type Version = Revision & {
   base?: Saved
   figure: FigureSettings
   coverage: string
+  fit?: FitResult
   visits?: VisitArtifact
 }
 function title(v: Version) {
+  if (v.fit) return methods[v.fit.plan.operation] + ' · Python fit'
   return v.visits ? 'Repeated visits' : operations[v.plan.operation]
 }
 
@@ -215,8 +219,9 @@ function Conversation({
     suggestion?: Suggestion
     previous?: ReviewedRun
   }>({ version: 0 })
+  const [fitDraft, setFitDraft] = useState<FitDraft>()
   const [panel, setPanel] = useState<
-    'replay' | 'script' | 'model' | 'artifacts' | 'data' | 'python'
+    'replay' | 'script' | 'model' | 'artifacts' | 'data' | 'python' | 'fit'
   >()
   const [error, setError] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
@@ -260,6 +265,12 @@ function Conversation({
     /^(?:compare (?:participant means|repeated visits)|one point per participant)[.!?]?$/i.test(
       question.trim(),
     )
+  function beginFit(text: string) {
+    const prior = revision?.fit?.plan
+    const plan = suggestFit(text, fields, revision?.plan, prior)
+    setFitDraft({ question: text || 'Fit a line', source: 'Browser suggestion', plan })
+    setPanel('fit')
+  }
   function propose() {
     const text = question.trim()
     if (!text) return
@@ -267,6 +278,11 @@ function Conversation({
       setPanel(model ? 'model' : 'script')
       return
     }
+    if (
+      wantsFit(text) ||
+      (revision?.fit && /\b(log10|robust|both axes|linear scale|refit)\b/i.test(text))
+    )
+      return beginFit(text)
     if (canCompareVisits && wantsComparison) {
       setPanel('python')
       return
@@ -301,45 +317,65 @@ function Conversation({
   }
   function openVersion(i: number) {
     setBootstrap(undefined)
-    if (i !== current) setResult(calculate(table, versions[i].plan))
+    if (i !== current) setResult(versions[i].fit ? undefined : calculate(table, versions[i].plan))
     setCurrent(i)
     setDraft(undefined)
     setPanel(undefined)
     scroll.current?.scrollTo(0, 0)
   }
   const view =
-    result &&
-    revision &&
-    current !== null &&
-    (revision.visits && 'points' in result ? (
-      <VisitComparison
+    revision?.fit && current !== null ? (
+      <FitView
         key={current}
+        result={revision.fit}
         table={table}
-        data={result}
-        artifact={revision.visits}
         figure={revision.figure}
         onFigure={(figure) =>
           setVersions((all) => all.map((v, i) => (i === current ? { ...v, figure } : v)))
         }
+        revise={() => {
+          setFitDraft({
+            plan: revision.fit!.plan,
+            source: 'Revising v' + (current + 1),
+            question: revision.question,
+          })
+          setPanel('fit')
+        }}
       />
     ) : (
-      <AnalysisResults
-        key={current}
-        table={table}
-        analysis={result}
-        verification={current === 0 ? replay?.verification : undefined}
-        controls={{
-          figure: revision.figure,
-          onFigure: (figure) =>
-            setVersions((all) =>
-              all.map((v, i) =>
-                i === current ? { ...v, figure, base: v.saved ?? v.base, saved: undefined } : v,
+      result &&
+      revision &&
+      current !== null &&
+      (revision.visits && 'points' in result ? (
+        <VisitComparison
+          key={current}
+          table={table}
+          data={result}
+          artifact={revision.visits}
+          figure={revision.figure}
+          onFigure={(figure) =>
+            setVersions((all) => all.map((v, i) => (i === current ? { ...v, figure } : v)))
+          }
+        />
+      ) : (
+        <AnalysisResults
+          key={current}
+          table={table}
+          analysis={result}
+          verification={current === 0 ? replay?.verification : undefined}
+          controls={{
+            figure: revision.figure,
+            onFigure: (figure) =>
+              setVersions((all) =>
+                all.map((v, i) =>
+                  i === current ? { ...v, figure, base: v.saved ?? v.base, saved: undefined } : v,
+                ),
               ),
-            ),
-        }}
-        back={() => review(revision.question, revision.plan, 'Revising v' + (current + 1))}
-      />
-    ))
+          }}
+          back={() => review(revision.question, revision.plan, 'Revising v' + (current + 1))}
+        />
+      ))
+    )
   const plan = draft?.plan
   const pair = plan && paired(plan.operation)
   const questionShown = draft?.question ?? revision?.question
@@ -357,6 +393,11 @@ function Conversation({
             ? 'Saved · v' + revision.saved.item.version
             : 'Temporary session'}
         </span>
+        {fields.filter((f) => f.kind === 'number').length >= 2 && (
+          <button className="subtle" disabled={!!draft} onClick={() => beginFit(question.trim())}>
+            Fit line
+          </button>
+        )}
         {fields.some((f) => f.kind === 'number') && (
           <button className="subtle" onClick={() => setPanel('script')}>
             Bootstrap
@@ -392,8 +433,8 @@ function Conversation({
             <>
               <h2>What would you like to explore?</h2>
               <p>
-                Ask for a summary, group comparison or scatter plot. You’ll review the columns and
-                missing values before anything runs.
+                Ask for a summary, group comparison, scatter plot or line fit. You’ll review the
+                columns and missing values before anything runs.
               </p>
               <button className="link" onClick={() => setPanel('replay')}>
                 Replay a bootstrap run
@@ -568,13 +609,13 @@ function Conversation({
               </div>
             </section>
           )}
-          {!draft && result && revision && current !== null && (
+          {!draft && (result || revision?.fit) && revision && current !== null && (
             <>
               <div className="artifact-caption">
                 <Layers size={16} />
                 Session v{current + 1} · {title(revision)}
                 {revision.parent !== null ? ' · from v' + (revision.parent + 1) : ''}
-                {saveOptions && !publicSession && !revision.visits && (
+                {saveOptions && !publicSession && result && !revision.visits && (
                   <button className="subtle" onClick={() => setSaving(true)}>
                     <FolderPlus size={15} />
                     {revision.saved || revision.base ? 'Save version' : 'Save to project'}
@@ -589,7 +630,7 @@ function Conversation({
                   → Artifacts · {revision.saved.item.title} · v{revision.saved.item.version}
                 </p>
               )}
-              {saving && saveOptions && (
+              {saving && result && saveOptions && (
                 <SaveAnalysis
                   options={saveOptions}
                   base={revision.saved ?? revision.base}
@@ -612,7 +653,7 @@ function Conversation({
                 </div>
               )}
               <div className="data-analysis inline-analysis">{view}</div>
-              {publicSession && !revision.visits && (
+              {publicSession && result && !revision.visits && (
                 <div className="public-tables">
                   <strong>Reproduce this analysis</strong>
                   <p>
@@ -633,7 +674,7 @@ function Conversation({
                   </button>
                 </div>
               )}
-              {panel === 'python' && 'points' in result && (
+              {panel === 'python' && result && 'points' in result && (
                 <VisitReview
                   table={table}
                   data={result}
@@ -771,6 +812,39 @@ function Conversation({
           setPanel(undefined)
         }}
       />
+      {panel === 'fit' && fitDraft && (
+        <FitPanel
+          table={table}
+          fields={fields}
+          draft={fitDraft}
+          close={() => setPanel(undefined)}
+          accept={(fit, source) => {
+            const { x, y, missing } = fit.plan
+            const plan: Plan = { operation: 'scatter', x, y, missing, unit: '', yUnit: '' }
+            setVersions([
+              ...versions,
+              {
+                fit,
+                source,
+                plan,
+                question: fitDraft.question,
+                parent: current,
+                coverage: coverage(table, plan),
+                figure: revision?.figure ?? defaultFigure(),
+              },
+            ])
+            setCurrent(versions.length)
+            setResult(undefined)
+            setBootstrap(undefined)
+            setDraft(undefined)
+            setPanel(undefined)
+            setQuestion('')
+            setError('')
+            setNotice('')
+            scroll.current?.scrollTo(0, 0)
+          }}
+        />
+      )}
       {panel === 'model' && model && (
         <ModelReview
           fields={fields}
@@ -779,6 +853,10 @@ function Conversation({
           reasoning={reasoning}
           close={() => setPanel(undefined)}
           accept={review}
+          acceptFit={(draft) => {
+            setFitDraft(draft)
+            setPanel('fit')
+          }}
           acceptScript={(suggestion) => {
             setScript({ version: script.version + 1, suggestion })
             setPanel('script')
@@ -1023,6 +1101,18 @@ function Artifacts({
                   v{current! + 1} · {title(item)}
                 </h3>
                 <p>{item.source}</p>
+                {item.fit && (
+                  <>
+                    <p>
+                      X scale · {item.fit.plan.xScale} · Y scale · {item.fit.plan.yScale} · Browser
+                      Python {item.fit.runtime.python}
+                    </p>
+                    <details>
+                      <summary>Reviewed Python</summary>
+                      <pre>{item.fit.source}</pre>
+                    </details>
+                  </>
+                )}
                 {item.visits && (
                   <p>
                     Average both measurements over complete pairs for each{' '}
@@ -1066,7 +1156,9 @@ function ModelReview({
   close,
   accept,
   acceptScript,
+  acceptFit,
 }: {
+  acceptFit: (draft: FitDraft) => void
   acceptScript: (suggestion: Suggestion) => void
   question: string
   fields: Field[]
@@ -1075,7 +1167,10 @@ function ModelReview({
   close: () => void
   accept: (q: string, plan: Plan, source: string, message?: string) => void
 }) {
-  const [python, setPython] = useState(/\bbootstrap(?:ping)?\b/i.test(question))
+  const [target, setTarget] = useState(
+    wantsFit(question) ? 'fit' : /\bbootstrap(?:ping)?\b/i.test(question) ? 'python' : 'browser',
+  )
+  const python = target === 'python'
   const [text, setText] = useState(question)
   const [columns, setColumns] = useState(fields)
   const [busy, setBusy] = useState(false)
@@ -1092,11 +1187,24 @@ function ModelReview({
     try {
       const body = {
         ...projection(text.trim(), selected, model, reasoning),
-        target: python ? 'python' : 'browser',
+        target,
       }
       const response = await request('analysis/plan', 'POST', body, controller.signal)
       const result: ToolVersion & { plan: unknown; usage: CallUsage[] } = await response.json()
       if (controller.signal.aborted) return
+      if (target === 'fit') {
+        acceptFit({
+          plan: fitPlan(result.plan, selected),
+          source:
+            model.model +
+            ' proposal' +
+            versionLabel(result) +
+            ' · ' +
+            result.usage.map(callLabel).join(' · '),
+          question: text.trim(),
+        })
+        return
+      }
       if (python) {
         acceptScript({
           plan: pythonPlan(result.plan, selected),
@@ -1137,13 +1245,27 @@ function ModelReview({
           filename or chat history. This uses one model request. Check for sensitive text.
         </p>
         <div className="analysis-mode">
-          <button disabled={busy} aria-pressed={!python} onClick={() => setPython(false)}>
+          <button
+            disabled={busy}
+            aria-pressed={target === 'browser'}
+            onClick={() => setTarget('browser')}
+          >
             Browser analysis
           </button>
-          <button disabled={busy} aria-pressed={python} onClick={() => setPython(true)}>
+          <button disabled={busy} aria-pressed={python} onClick={() => setTarget('python')}>
             Python draft
           </button>
+          <button disabled={busy} aria-pressed={target === 'fit'} onClick={() => setTarget('fit')}>
+            Python fit
+          </button>
         </div>
+        {target === 'fit' && (
+          <p>
+            Propose a straight line using two numeric columns, linear or log10 scales, and ordinary
+            least squares or Theil–Sen. Review the generated Python before running it in this
+            browser.
+          </p>
+        )}
         {python && (
           <p>
             Ask for a bootstrap interval on a mean, median or mean paired change. The model picks a

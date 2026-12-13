@@ -30,7 +30,7 @@ def test_offline_contracts_match_access_and_strict_schemas(settings, tmp_path, m
         httpx.AsyncClient, "send", lambda *a, **kw: pytest.fail("unexpected network")
     )
     tools = inspect("--schemas")
-    assert len(tools) == len({t["toolId"] for t in tools}) == len(TOOLS) + 3
+    assert len(tools) == len({t["toolId"] for t in tools}) == len(TOOLS) + 4
     for t in tools:
         assert t["toolVersion"] > 0 and t["timeoutSeconds"] and t["requestLimit"]
         assert t["terms"] and t["transfer"] and t["failures"]
@@ -42,6 +42,7 @@ def test_offline_contracts_match_access_and_strict_schemas(settings, tmp_path, m
     scoped = list(contracts(*search_access(lab)))
     assert {t["toolId"] for t in scoped} == {
         "search_pubmed",
+        "plan_fit",
         "plan_browser",
         "plan_python",
         "plan_dataset",
@@ -49,7 +50,12 @@ def test_offline_contracts_match_access_and_strict_schemas(settings, tmp_path, m
     assert all(t["access"] == "review" for t in scoped)
     assert public_tools(lab)[0]["toolId"] == "search_pubmed"
     settings.SEARCH_SERVICES = {}
-    assert {t["toolId"] for t in inspect()} == {"plan_browser", "plan_python", "plan_dataset"}
+    assert {t["toolId"] for t in inspect()} == {
+        "plan_fit",
+        "plan_browser",
+        "plan_python",
+        "plan_dataset",
+    }
     for name in ("plan_python", "search_pubmed", "unknown"):
         with pytest.raises(CommandError):
             inspect("--live", name)
