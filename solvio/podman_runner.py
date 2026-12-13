@@ -12,6 +12,7 @@ from pathlib import Path
 import uvicorn
 from fastapi import HTTPException
 
+from .bootstrap_contract import BOOTSTRAP_SOCKET, TEMPLATE, BootstrapJob, BootstrapResult
 from .scatter_contract import SCATTER_SOCKET, ScatterJob, ScatterResult
 from .visit_contract import SOCKET, Result, Submission, digest
 from .visit_jobs import service
@@ -99,8 +100,8 @@ class Runner:
         args = [*self.engine, "run", *LIMITS, "--name", name, self.image]
         if data is None:
             args.append("probe")
-        elif self.mode == "scatter":
-            args.append("scatter")
+        elif self.mode != "visits":
+            args.append(self.mode)
         try:
             return await command(args, data or b"", timeout=25)
         except BaseException:
@@ -115,6 +116,12 @@ class Runner:
             (BUNDLE / "uv.lock").read_text()
         ):
             raise RuntimeError("Rebuild the runner image for this checkout")
+        if self.mode == "bootstrap":
+            if meta.get("bootstrap") != digest(TEMPLATE.read_text()):
+                raise RuntimeError("Rebuild the bootstrap image for this checkout")
+            del meta["code"]
+        else:
+            meta.pop("bootstrap", None)
         if self.mode == "scatter":
             if meta.get("scatter") != digest((BUNDLE / "scatter.py").read_text()):
                 raise RuntimeError("Rebuild the scatter runner image for this checkout")
@@ -151,21 +158,48 @@ class ScatterRunner(Runner):
             return ScatterResult.model_validate_json(output).verify(job)
 
 
+class BootstrapRunner(Runner):
+    mode = "bootstrap"
+
+    async def execute(self, job):
+        if job.profile != self.profile["profile"]:
+            raise HTTPException(409)
+        rows = job.rows()
+        s = job.selection
+        payload = {
+            "template": self.profile["bootstrap"],
+            "operation": s.operation,
+            "seed": s.seed,
+            "rows": rows,
+        }
+        async with self.guard:
+            output = await self.container(json.dumps(payload, allow_nan=False).encode())
+        return BootstrapResult.model_validate_json(output).verify(s, rows)
+
+
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--connection")
     parser.add_argument("--image", required=True)
-    parser.add_argument(
+    pilot = parser.add_mutually_exclusive_group()
+    pilot.add_argument(
+        "--bootstrap", action="store_true", help="Use the separate numeric bootstrap pilot"
+    )
+    pilot.add_argument(
         "--scatter", action="store_true", help="Use the separate synthetic XYZ pilot"
     )
     args = parser.parse_args()
-    endpoint = SCATTER_SOCKET if args.scatter else SOCKET
-    submission = ScatterJob if args.scatter else Submission
+    if args.bootstrap:
+        endpoint, submission, engine = BOOTSTRAP_SOCKET, BootstrapJob, BootstrapRunner
+    elif args.scatter:
+        endpoint, submission, engine = SCATTER_SOCKET, ScatterJob, ScatterRunner
+    else:
+        endpoint, submission, engine = SOCKET, Submission, Runner
     os.umask(0o077)
     endpoint.parent.mkdir(mode=0o700, exist_ok=True)
     if endpoint.parent.stat().st_mode & 0o077 or endpoint.parent.stat().st_uid != os.getuid():
         raise RuntimeError("Runner directory must be private")
-    runner = (ScatterRunner if args.scatter else Runner)(args.connection, args.image)
+    runner = engine(args.connection, args.image)
     await runner.prepare()
     # Serialize startup and recover an abandoned socket after an unclean exit.
     import fcntl

@@ -1,3 +1,5 @@
+import { describe as describeRun, verifyRun } from '../src/bootstrap.ts'
+import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -6,6 +8,10 @@ import { readDataset } from '../src/dataset.ts'
 import { draftInput, draftSource, pythonPlan, reviewRecord } from '../src/pythonDraft.ts'
 import { hash } from '../src/visits.ts'
 
+const template = readFileSync(
+  new URL('../../deploy/analysis/bootstrap.py', import.meta.url),
+  'utf8',
+)
 const table = await readDataset(
   new File(
     ['unshared,label);print(123),after,other\nA,2,6,401\nB,NA,7,402\nC,5,6,403\nD,1,,404\n'],
@@ -15,7 +21,7 @@ const table = await readDataset(
 const fields = schema(table).slice(0, 3)
 const pair = { operation: 'paired_change', x: 'c2', y: 'c3', missing: 'common' }
 const single = { ...pair, operation: 'bootstrap_mean', y: null }
-const source = draftSource(pair.operation)
+const source = draftSource(template, pair.operation)
 
 test('draft planner rejects unselected fields, labels, code and incompatible methods', () => {
   assert.deepEqual(pythonPlan(pair, fields), pair)
@@ -65,7 +71,9 @@ test('review record fingerprints the exact bytes and separates edited code from 
     route: 'test',
     reasoning: 'off',
   }
-  const record = JSON.parse(await reviewRecord(table, pair, 'points', source, data, suggestion))
+  const record = JSON.parse(
+    await reviewRecord(table, pair, 'points', source, data, template, 42, suggestion),
+  )
   assert.equal(record.inputSha256, await hash(data))
   assert.equal(record.scriptSha256, await hash(source))
   assert.equal(record.sourceFileSha256, table.sha256)
@@ -75,10 +83,14 @@ test('review record fingerprints the exact bytes and separates edited code from 
   assert.equal(record.originalProposal.toolId, 'plan_python')
   assert.equal(record.originalProposal.toolVersion, 1)
   assert.doesNotMatch(JSON.stringify(record), /print\(123\)|example.csv|\[2,6\]/)
-  const changed = JSON.parse(await reviewRecord(table, pair, 'points', source + '# edit', data))
+  const changed = JSON.parse(
+    await reviewRecord(table, pair, 'points', source + '# edit', data, template, 42),
+  )
   assert.notEqual(changed.scriptSha256, record.scriptSha256)
   assert.equal(changed.edited, true)
-  await assert.rejects(reviewRecord({ ...table, sha256: null }, pair, 'points', source, data))
+  await assert.rejects(
+    reviewRecord({ ...table, sha256: null }, pair, 'points', source, data, template, 42),
+  )
 })
 
 // Exercise only fixed templates on synthetic data. Never load a saved or submitted script.
@@ -86,7 +98,7 @@ test('Python templates reproduce estimates, intervals and exclusions on known fi
   function run(operation, rows) {
     const output = execFileSync(
       'uv',
-      ['run', '--offline', '--no-project', 'python', '-I', '-c', draftSource(operation)],
+      ['run', '--offline', '--no-project', 'python', '-I', '-c', draftSource(template, operation)],
       { input: JSON.stringify(rows), timeout: 10000 },
     )
     return JSON.parse(output)
@@ -114,4 +126,43 @@ test('Python templates reproduce estimates, intervals and exclusions on known fi
   assert.deepEqual(run('paired_change', pairs), expected)
   assert.deepEqual(run('paired_change', pairs), expected)
   assert.equal(run('bootstrap_mean', [[4], [4]]).interval95, null)
+})
+
+test('Review has only hashes and settings, replay checks the exact projection and program', async () => {
+  const spec = await describeRun(table, pair, 'points', 17, template)
+  assert.doesNotMatch(JSON.stringify(spec), /example.csv|unshared|print|\[2,6\]/)
+  assert.equal(spec.sha256, await hash('[[2,6],[null,null],[5,6],[null,null]]'))
+  assert.equal(spec.selection.included, 2)
+  assert.equal(spec.selection.excluded, 2)
+  assert.equal(spec.selection.script, await hash(draftSource(template, 'paired_change', 17)))
+  assert.throws(() => draftSource(template, 'paired_change', -1))
+  assert.throws(() => draftSource(template, 'paired_change', 1.5))
+  assert.throws(() => draftSource(template, 'print(1)', 17))
+  const output = { included: 2, excluded: 2, estimate: 2.5, interval95: [1, 4] }
+  const run = {
+    ...spec,
+    table: table.sha256,
+    profile: { mode: 'bootstrap', bootstrap: await hash(template) },
+    output,
+    pairs: 2,
+    state: 'completed',
+  }
+  const check = await verifyRun(table, run, template)
+  assert.deepEqual(check.values, [
+    { row: 1, value: 4 },
+    { row: 3, value: 1 },
+  ])
+  assert.ok(check.source.includes('"paired_change", 17)'))
+  for (const patch of [
+    { table: 'wrong' },
+    { sha256: 'wrong' },
+    { selection: { ...spec.selection, seed: 18 } },
+    { output: { ...output, estimate: 3 } },
+    { output: { ...output, interval95: [4, 1] } },
+    { output: { ...output, interval95: [1, NaN] } },
+    { output: { ...output, excluded: 0 } },
+  ]) {
+    await assert.rejects(verifyRun(table, { ...run, ...patch }, template))
+  }
+  await assert.rejects(verifyRun(table, run, template + '# changed'))
 })

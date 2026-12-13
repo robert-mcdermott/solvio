@@ -1,3 +1,5 @@
+import { BootstrapHistory, BootstrapResult } from './BootstrapResult'
+import type { Run } from './bootstrap'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -43,6 +45,7 @@ import { pythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
+  bootstrapPilot?: boolean
   visitPilot?: boolean
   restored?: Restored
   file: File
@@ -145,6 +148,7 @@ function Conversation({
   exit,
   attachText,
   visitPilot,
+  bootstrapPilot,
   model,
   reasoning,
 }: Props & { table: Dataset }) {
@@ -154,7 +158,12 @@ function Conversation({
   const [current, setCurrent] = useState<number | null>(restored ? 1 : null)
   const [draft, setDraft] = useState<Revision>()
   const [notice, setNotice] = useState('')
-  const [script, setScript] = useState<{ version: number; suggestion?: Suggestion }>({ version: 0 })
+  const [bootstrap, setBootstrap] = useState<string>()
+  const [script, setScript] = useState<{
+    version: number
+    suggestion?: Suggestion
+    previous?: Run
+  }>({ version: 0 })
   const [panel, setPanel] = useState<'script' | 'model' | 'artifacts' | 'data' | 'python'>()
   const [error, setError] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
@@ -168,7 +177,19 @@ function Conversation({
     scroll.current?.scrollTo(0, 0)
     if (!draft && !revision) input.current?.focus()
   }, [draft?.question, current])
+  function showBootstrap(key: string) {
+    setBootstrap(key)
+    setPanel(undefined)
+    setCurrent(null)
+    setResult(undefined)
+    setQuestion('')
+    setDraft(undefined)
+    setError('')
+    setNotice('')
+    scroll.current?.scrollTo(0, 0)
+  }
   function review(text: string, plan: Plan, source: string, message = '') {
+    setBootstrap(undefined)
     setDraft({ question: text, plan, source, parent: current })
     setError('')
     setNotice(message)
@@ -184,6 +205,10 @@ function Conversation({
   function propose() {
     const text = question.trim()
     if (!text) return
+    if (bootstrapPilot && /\bbootstrap(?:ping)?\b/i.test(text)) {
+      setPanel(model ? 'model' : 'script')
+      return
+    }
     if (canCompareVisits && wantsComparison) {
       setPanel('python')
       return
@@ -216,6 +241,7 @@ function Conversation({
     }
   }
   function openVersion(i: number) {
+    setBootstrap(undefined)
     if (i !== current) setResult(calculate(table, versions[i].plan))
     setCurrent(i)
     setDraft(undefined)
@@ -253,7 +279,7 @@ function Conversation({
   const plan = draft?.plan
   const pair = plan && paired(plan.operation)
   const questionShown = draft?.question ?? revision?.question
-  const intro = !draft && !revision
+  const intro = !draft && !revision && !bootstrap
   return (
     <div className="dataset-chat">
       <div className="dataset-bar">
@@ -266,7 +292,7 @@ function Conversation({
         </span>
         {fields.some((f) => f.kind === 'number') && (
           <button className="subtle" onClick={() => setPanel('script')}>
-            Draft Python
+            {bootstrapPilot ? 'Bootstrap' : 'Draft Python'}
           </button>
         )}
         <button className="subtle" disabled={!!draft} onClick={() => setPanel('artifacts')}>
@@ -321,8 +347,8 @@ function Conversation({
               </div>
               <small>
                 Leaving or reloading clears this data chat.{' '}
-                {visitPilot && 'Python runs are saved locally for 24 hours. '}Download results to
-                keep them. Use public, non-sensitive data only.
+                {(visitPilot || bootstrapPilot) && 'Python runs are saved locally for 24 hours. '}
+                Download results to keep them. Use public, non-sensitive data only.
               </small>
               {attachText && (
                 <details>
@@ -337,6 +363,17 @@ function Conversation({
                 </details>
               )}
             </>
+          )}
+          {bootstrap && (
+            <BootstrapResult
+              key={bootstrap}
+              table={table}
+              jobKey={bootstrap}
+              revise={(run) => {
+                setScript({ version: script.version + 1, previous: run })
+                setPanel('script')
+              }}
+            />
           )}
           {questionShown && <div className="question">{questionShown}</div>}
           {draft && plan && (
@@ -558,6 +595,10 @@ function Conversation({
       )}
       {(panel === 'artifacts' || panel === 'data') && (
         <Artifacts
+          openBootstrap={bootstrapPilot ? showBootstrap : undefined}
+          removeBootstrap={(key) => {
+            if (key === bootstrap) setBootstrap(undefined)
+          }}
           view={view}
           columns={columns}
           missing={missing}
@@ -574,6 +615,8 @@ function Conversation({
         key={script.version}
         table={table}
         fields={fields}
+        launch={bootstrapPilot ? showBootstrap : undefined}
+        previous={script.previous}
         suggestion={script.suggestion}
         open={panel === 'script'}
         close={() => setPanel(undefined)}
@@ -597,6 +640,8 @@ function Conversation({
 }
 
 function Artifacts({
+  openBootstrap,
+  removeBootstrap,
   table,
   view,
   columns,
@@ -609,6 +654,8 @@ function Artifacts({
   close,
 }: {
   table: Dataset
+  openBootstrap?: (key: string) => void
+  removeBootstrap: (key: string) => void
   view: ReactNode
   columns: ReturnType<typeof profile>
   missing: Plan['missing']
@@ -619,7 +666,9 @@ function Artifacts({
   open: (i: number) => void
   close: () => void
 }) {
-  const [tab, setTab] = useState(startData || current === null ? 'Data' : 'History')
+  const [tab, setTab] = useState(
+    startData ? 'Data' : current === null ? (openBootstrap ? 'Python runs' : 'Data') : 'History',
+  )
   const [page, setPage] = useState(0)
   const item = current === null ? undefined : versions[current]
   return (
@@ -633,12 +682,21 @@ function Artifacts({
         </p>
         {!dataOnly && (
           <div className="analysis-mode">
-            {['History', 'Figure', 'Data', 'Methods'].map((label) => (
+            {[
+              'History',
+              'Figure',
+              'Data',
+              'Methods',
+              ...(openBootstrap ? ['Python runs'] : []),
+            ].map((label) => (
               <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}>
                 {label}
               </button>
             ))}
           </div>
+        )}
+        {tab === 'Python runs' && openBootstrap && (
+          <BootstrapHistory table={table} open={openBootstrap} remove={removeBootstrap} />
         )}
         {tab === 'Figure' &&
           (view ? (
@@ -789,7 +847,7 @@ function ModelReview({
   close: () => void
   accept: (q: string, plan: Plan, source: string, message?: string) => void
 }) {
-  const [python, setPython] = useState(false)
+  const [python, setPython] = useState(/\bbootstrap(?:ping)?\b/i.test(question))
   const [text, setText] = useState(question)
   const [columns, setColumns] = useState(fields)
   const [busy, setBusy] = useState(false)
@@ -862,7 +920,7 @@ function ModelReview({
           <p>
             Ask for a bootstrap interval on a mean, median or mean paired change. The model picks a
             template and columns. A successful proposal replaces any existing Python draft,
-            including edits. No code runs.
+            including edits. Planning alone never runs code.
           </p>
         )}
         <label>

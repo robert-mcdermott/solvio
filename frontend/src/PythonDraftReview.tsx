@@ -1,5 +1,8 @@
+import template from '../../deploy/analysis/bootstrap.py?raw'
+import { describe, endpoint, projection, type Ticket, type Job, type Run } from './bootstrap'
+import { hash } from './visits'
 import { useMemo, useState } from 'react'
-import { download } from './api'
+import { api, download } from './api'
 import type { Field } from './dataPlans'
 import type { Dataset } from './dataset'
 import { Modal } from './Dialogs'
@@ -18,28 +21,42 @@ type Props = {
   fields: Field[]
   suggestion?: Suggestion
   open: boolean
+  previous?: Run
+  launch?: (key: string) => void
   close: () => void
 }
 
-export function PythonDraft({ table, fields, suggestion, open, close }: Props) {
+export function PythonDraft({ table, fields, suggestion, open, close, launch, previous }: Props) {
   const eligible = (suggestion?.fields ?? fields).filter((f) => f.kind === 'number')
+  const saved = previous?.selection
   const [plan, setPlan] = useState<PythonPlan>(
-    suggestion?.plan ?? {
-      operation: 'bootstrap_mean',
-      x: '',
-      y: null,
-      missing: 'blank',
-    },
+    saved
+      ? {
+          x: 'c' + (saved.x + 1),
+          y: saved.y === null ? null : 'c' + (saved.y + 1),
+          operation: saved.operation,
+          missing: saved.missing,
+        }
+      : (suggestion?.plan ?? {
+          operation: 'bootstrap_mean',
+          x: '',
+          y: null,
+          missing: 'blank',
+        }),
   )
-  const [unit, setUnit] = useState('')
+  const [unit, setUnit] = useState(saved?.unit ?? '')
   const [edits, setEdits] = useState<string>()
   const [review, setReview] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const paired = plan.operation === 'paired_change'
-  const template = draftSource(plan.operation)
-  const source = edits ?? template
-  const changed = source !== template
+  const [seedText, setSeedText] = useState(String(saved?.seed ?? 42))
+  const [ticket, setTicket] = useState<Ticket>()
+  const seed = seedText.trim() === '' ? NaN : Number(seedText)
+  const validSeed = Number.isInteger(seed) && seed >= 0 && seed <= 4294967295
+  const generated = validSeed ? draftSource(template, plan.operation, seed) : ''
+  const source = edits ?? generated
+  const changed = source !== generated
   const input = useMemo(() => {
     if (!plan.x || (paired && !plan.y)) return
     try {
@@ -52,6 +69,7 @@ export function PythonDraft({ table, fields, suggestion, open, close }: Props) {
   const data = input && 'data' in input ? input.data : undefined
 
   function invalidate() {
+    setTicket(undefined)
     setReview('')
     setError('')
   }
@@ -64,9 +82,41 @@ export function PythonDraft({ table, fields, suggestion, open, close }: Props) {
     if (!data || busy) return
     setBusy(true)
     try {
-      setReview(await reviewRecord(table, plan, unit, source, data, suggestion))
+      setReview(await reviewRecord(table, plan, unit, source, data, template, seed, suggestion))
     } catch {
       setError('A secure browser context and SHA-256 file fingerprint are required for review.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function submit() {
+    if (!launch || busy || changed || !data || !validSeed || !unit.trim()) return
+    setError('')
+    setBusy(true)
+    try {
+      if (!ticket) {
+        const spec = await describe(table, plan, unit, seed, template)
+        if (spec.sha256 !== (await hash(projection(data))))
+          throw Error('The input changed. Check the table again.')
+        const checked = await api<Ticket>(endpoint + '/review', 'POST', spec)
+        if (
+          checked.profile.mode !== 'bootstrap' ||
+          checked.profile.bootstrap !== (await hash(template))
+        )
+          throw Error('This runner uses a different Python template.')
+        setTicket(checked)
+      } else {
+        const job = await api<Job>(endpoint, 'POST', {
+          approval: ticket.approval,
+          data: projection(data),
+        })
+        if (job.key !== ticket.key) throw Error('Unexpected job identifier. Check Artifacts.')
+        setTicket(undefined)
+        launch(job.key)
+      }
+    } catch (e) {
+      setError((e as Error).message)
+      setTicket(undefined)
     } finally {
       setBusy(false)
     }
@@ -87,11 +137,28 @@ export function PythonDraft({ table, fields, suggestion, open, close }: Props) {
     )
   }
   return (
-    <Modal title="Python draft" close={close}>
+    <Modal
+      title={launch ? 'Bootstrap analysis' : 'Python draft'}
+      close={() => {
+        if (!busy) {
+          invalidate()
+          close()
+        }
+      }}
+    >
       <div className="data-analysis python-draft">
         <p>
-          <strong>Review and export only.</strong> Solvio won’t run or upload this script or its
-          input. Drafts clear when you leave data chat.
+          {launch ? (
+            <>
+              Review a local Python run or export the draft. Only the generated template can run in
+              Podman. Free-form edits are download-only.
+            </>
+          ) : (
+            <>
+              <strong>Review and export only.</strong> Solvio won’t run or upload this script or its
+              input. Drafts clear when you leave data chat.
+            </>
+          )}
         </p>
         {suggestion && (
           <p>
@@ -145,7 +212,22 @@ export function PythonDraft({ table, fields, suggestion, open, close }: Props) {
               }}
             />
           </label>
+          <label>
+            Random seed
+            <input
+              type="number"
+              step="1"
+              min="0"
+              max="4294967295"
+              value={seedText}
+              onChange={(e) => {
+                invalidate()
+                setSeedText(e.target.value)
+              }}
+            />
+          </label>
         </fieldset>
+        {!validSeed && <small role="alert">Choose an integer seed from 0 to 4294967295.</small>}
         <section className="draft-contract">
           {input && 'problem' in input ? (
             <strong role="alert">{input.problem}</strong>
@@ -174,8 +256,8 @@ export function PythonDraft({ table, fields, suggestion, open, close }: Props) {
         </section>
         <p>
           Use independent rows{paired ? ', one pair per participant' : ''}. The template drops
-          incomplete rows and resamples 2,000 times with seed 42. Small samples can give unreliable
-          intervals. Collapsed intervals return null.
+          incomplete rows and resamples 2,000 times with seed {validSeed ? seed : '…'}. Small
+          samples can give unreliable intervals. Collapsed intervals return null.
         </p>
         <div className="row">
           <strong>analysis.py · Python 3.12+ · standard library</strong>
@@ -195,7 +277,7 @@ export function PythonDraft({ table, fields, suggestion, open, close }: Props) {
           value={source}
           maxLength={30000}
           disabled={busy}
-          readOnly={!data || !unit.trim()}
+          readOnly={!data || !unit.trim() || !validSeed}
           onChange={(e) => {
             invalidate()
             setEdits(e.target.value)
@@ -206,6 +288,37 @@ export function PythonDraft({ table, fields, suggestion, open, close }: Props) {
             Edits are unverified and may change requirements or results. Discard edits to unlock
             template settings.
           </p>
+        )}
+        {launch && !changed && (
+          <section className="draft-contract">
+            {ticket ? (
+              <>
+                <strong>Ready for your approval · Python {ticket.profile.python}</strong>
+                <div>
+                  Local Podman · Offline · 1 CPU · 512 MiB · 20 seconds · Image{' '}
+                  {ticket.profile.image.slice(0, 12)}…
+                </div>
+                <p>
+                  Approval sends the complete measurements ({plan.x}
+                  {plan.y ? ' and ' + plan.y : ''}) to the local runner. Missing rows and incomplete
+                  pairs send only nulls. No values go to the model. Results and settings expire
+                  after 24 hours.
+                </p>
+              </>
+            ) : (
+              <p>
+                Review sends settings, unit, row counts and file, input and script fingerprints to
+                the local server. Numeric rows stay in this tab until you approve.
+              </p>
+            )}
+            <button
+              className="primary"
+              disabled={busy || !data || !unit.trim() || !validSeed}
+              onClick={submit}
+            >
+              {busy ? 'Working…' : ticket ? 'Approve & run in Podman' : 'Review local run'}
+            </button>
+          </section>
         )}
         {error && <p role="alert">{error}</p>}
         <div className="analysis-actions">

@@ -992,6 +992,7 @@ function App() {
         {dataset ? (
           <DatasetChat
             {...dataset}
+            bootstrapPilot={ws.bootstrapPilot}
             visitPilot={ws.visitPilot}
             model={target}
             reasoning={reasoning}
@@ -1113,8 +1114,8 @@ function App() {
             <p>
               Drop one public CSV or TSV onto the chat, or choose a file. Your table stays in this
               tab. Model planning is optional.
-              {ws.visitPilot &&
-                ' A separate Python pilot asks before sending numeric pairs to the local runner.'}
+              {(ws.visitPilot || ws.bootstrapPilot) &&
+                ' Python pilots ask before sending selected numeric values to the local runner.'}
             </p>
             <div className="analysis-picker">
               <ChartNoAxesColumn size={34} />

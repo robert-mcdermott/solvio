@@ -68,40 +68,11 @@ export function draftInput(table: Dataset, fields: Field[], plan: PythonPlan) {
   }
 }
 
-// Only fixed snippets enter the source. No prompts, field names or cell text.
-export function draftSource(operation: PythonPlan['operation']) {
-  const paired = operation === 'paired_change'
-  const stat = operation === 'bootstrap_median' ? 'median' : 'fmean'
-  return `"""Exploratory percentile bootstrap. Requires independent rows.
-Input: JSON rows [${paired ? 'before, after' : 'value'}]. Drop incomplete rows. No imputation.
-"""
-import json
-import random
-import sys
-from statistics import ${stat}, quantiles
-
-
-def analyze(rows):
-    if not all(isinstance(row, list) and len(row) == ${paired ? 2 : 1} for row in rows):
-        raise ValueError("Unexpected input shape")
-    values = [${paired ? 'after - before for before, after in rows\n              if before is not None and after is not None' : 'value for (value,) in rows if value is not None'}]
-    n = len(values)
-    if not 2 <= n <= 2000:
-        raise ValueError("Expected 2 to 2000 complete rows")
-    rng = random.Random(42)
-    estimates = [${stat}(rng.choices(values, k=n)) for _ in range(2000)]
-    cuts = quantiles(estimates, n=40, method="inclusive")
-    return {
-        "included": n,
-        "excluded": len(rows) - n,
-        "estimate": ${stat}(values),
-        "interval95": [cuts[0], cuts[-1]] if cuts[0] < cuts[-1] else None,
-    }
-
-
-if __name__ == "__main__":
-    print(json.dumps(analyze(json.load(sys.stdin)), allow_nan=False))
-`
+// Use the exact same script as the container, with only typed arguments substituted.
+export function draftSource(template: string, operation: PythonPlan['operation'], seed = 42) {
+  if (!Object.hasOwn(tools, operation) || !Number.isInteger(seed) || seed < 0 || seed > 4294967295)
+    throw Error('Choose a supported method and integer seed from 0 to 4294967295.')
+  return template.replace('"bootstrap_mean", 42)', '"' + operation + '", ' + seed + ')')
 }
 
 export async function reviewRecord(
@@ -110,6 +81,8 @@ export async function reviewRecord(
   unit: string,
   source: string,
   data: string,
+  template: string,
+  seed: number,
   suggestion?: Suggestion,
 ) {
   if (!table.sha256 || !source.trim())
@@ -133,9 +106,9 @@ export async function reviewRecord(
         unit: unit.trim(),
         environment: 'Python 3.12+ standard library',
         resamples: 2000,
-        seed: 42,
+        seed,
       },
-      edited: source !== draftSource(plan.operation),
+      edited: source !== draftSource(template, plan.operation, seed),
       sourceFileSha256: table.sha256,
       scriptSha256: await hash(source),
       inputSha256: await hash(data),

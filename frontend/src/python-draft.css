@@ -47,3 +47,75 @@
 .python-draft p {
   line-height: 1.5;
 }
+
+.boot-result {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.boot-result > .row,
+.boot-history > .row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.boot-result > .row {
+  flex-wrap: wrap;
+}
+.boot-result > svg {
+  display: block;
+  width: 100%;
+  margin: 10px auto;
+}
+.boot-stat {
+  background: #f1f8f7;
+  padding: 14px;
+  border-radius: 10px;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 14px 0;
+}
+.boot-stat small,
+.boot-result p,
+.boot-history p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #50646c;
+  margin: 6px 0;
+}
+.boot-stat b {
+  display: block;
+  font-size: 19px;
+  color: var(--dark);
+  font-variant-numeric: tabular-nums;
+}
+.boot-result .analysis-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 15px;
+}
+.boot-history > .row {
+  margin-top: 8px;
+}
+.boot-history .artifact-entry {
+  flex: 1;
+}
+
+@media (max-width: 560px) {
+  .boot-result > svg text {
+    font-size: 21px;
+  }
+  .boot-result > svg > text:first-of-type,
+  .boot-result > svg > text:last-of-type {
+    display: none;
+  }
+  .boot-result .analysis-actions {
+    justify-content: flex-start;
+  }
+}

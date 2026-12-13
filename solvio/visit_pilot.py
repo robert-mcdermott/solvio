@@ -29,16 +29,16 @@ def available(request):
 
 
 @sync_to_async
-def permitted(request):
-    if not available(request):
+def permitted(request, *, enabled=available, pilot="visit"):
+    if not enabled(request):
         return error("The local analysis pilot is unavailable.", 404)
-    if request.method != "GET" and limited(request, "visit-pilot", 30):
+    if request.method != "GET" and limited(request, pilot + "-pilot", 30):
         return error("Wait a minute before requesting another analysis.", 429)
     if request.user.is_authenticated and not is_guest(request.user):
         identity = f"user:{request.user.pk}:{request.user.date_joined.isoformat()}"
     else:
-        identity = "session:" + request.session.setdefault("visit_owner", secrets.token_hex(32))
-    return salted_hmac("visit-owner", identity, algorithm="sha256").hexdigest()
+        identity = "session:" + request.session.setdefault(pilot + "_owner", secrets.token_hex(32))
+    return salted_hmac(pilot + "-owner", identity, algorithm="sha256").hexdigest()
 
 
 async def forward(request, *, listing=False, key=None):

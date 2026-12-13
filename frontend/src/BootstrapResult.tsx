@@ -1,0 +1,316 @@
+import { useEffect, useRef, useState } from 'react'
+import { Download, Trash2 } from 'lucide-react'
+import template from '../../deploy/analysis/bootstrap.py?raw'
+import { api, download } from './api'
+import { endpoint, verifyRun, type Job, type Run, type Verified } from './bootstrap'
+import type { Dataset } from './dataset'
+import { tools } from './pythonDraft'
+
+const running = (j: Job) => ['running', 'queued'].includes(j.state)
+const format = (v: number) => Number(v.toPrecision(5)).toString()
+
+export function BootstrapHistory({
+  table,
+  open,
+  remove,
+}: {
+  table: Dataset
+  open: (key: string) => void
+  remove: (key: string) => void
+}) {
+  const [jobs, setJobs] = useState<Job[]>()
+  const [error, setError] = useState('')
+  const [refresh, reload] = useState(0)
+  useEffect(() => {
+    let live = true
+    let timer: number | undefined
+    async function poll() {
+      try {
+        const result = await api<{ jobs: Job[] }>(endpoint)
+        if (!live) return
+        const records = result.jobs.filter((j) => j.table === table.sha256)
+        setJobs(records)
+        if (records.some(running)) timer = window.setTimeout(poll, 1200)
+      } catch (e) {
+        if (live) setError((e as Error).message)
+      }
+    }
+    poll()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [table, refresh])
+  async function erase(job: Job) {
+    if (!window.confirm('Remove this local bootstrap record? Saved downloads are unchanged.'))
+      return
+    try {
+      await api(endpoint + '/' + job.key, 'DELETE')
+      remove(job.key)
+      reload(refresh + 1)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  return (
+    <div className="boot-history">
+      <p>Local bootstrap runs for this exact file · 24-hour history</p>
+      {!jobs?.length && !error && (
+        <p>
+          {jobs
+            ? 'No runs yet. Choose Bootstrap in Data Chat to get started.'
+            : 'Checking saved runs…'}
+        </p>
+      )}
+      {jobs?.map((job) => (
+        <div className="row" key={job.key}>
+          <button className="artifact-entry" onClick={() => open(job.key)}>
+            <strong>
+              {job.pairs} complete rows · {job.state}
+            </strong>
+            <small>
+              {new Date(job.created * 1000).toLocaleString()} · {job.key.slice(0, 8)}
+            </small>
+          </button>
+          {!running(job) && (
+            <button className="subtle" title="Delete bootstrap run" onClick={() => erase(job)}>
+              <Trash2 size={15} />
+            </button>
+          )}
+        </div>
+      ))}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  )
+}
+
+export function BootstrapResult({
+  jobKey,
+  table,
+  revise,
+}: {
+  jobKey: string
+  table: Dataset
+  revise: (run: Run) => void
+}) {
+  const [verified, setVerified] = useState<Verified>()
+  const [state, setState] = useState('loading')
+  const [error, setError] = useState('')
+  const [refresh, reload] = useState(0)
+  const svg = useRef<SVGSVGElement>(null)
+  const path = endpoint + '/' + jobKey
+  useEffect(() => {
+    let live = true
+    let timer: number | undefined
+    setError('')
+    async function poll() {
+      try {
+        const job = await api<Run>(path)
+        if (job.key !== jobKey || job.table !== table.sha256)
+          throw Error('This record belongs to another run or file.')
+        const check = job.state === 'completed' ? await verifyRun(table, job, template) : undefined
+        if (!live) return
+        setState(job.state)
+        setVerified(check)
+        if (running(job)) timer = window.setTimeout(poll, 900)
+      } catch (e) {
+        if (live) setError((e as Error).message)
+      }
+    }
+    poll()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [refresh, path, table, jobKey])
+  async function cancel() {
+    try {
+      await api(path, 'POST')
+      reload(refresh + 1)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  if (error)
+    return (
+      <p role="alert">
+        {error}{' '}
+        <button className="link" onClick={() => reload(refresh + 1)}>
+          Refresh
+        </button>
+      </p>
+    )
+  if (!verified)
+    return (
+      <section className="boot-result" role="status">
+        Bootstrap analysis · {state}{' '}
+        {['queued', 'running'].includes(state) && (
+          <button className="link" onClick={cancel}>
+            Cancel run
+          </button>
+        )}
+      </section>
+    )
+  const { run, values, source } = verified
+  const { selection: s, output: o } = run
+  const label = s.y === null ? table.columns[s.x] : table.columns[s.y] + ' − ' + table.columns[s.x]
+  const interval = o.interval95
+  const nums = values.map((p) => p.value)
+  const lo = Math.min(...nums),
+    hi = Math.max(...nums)
+  const ticks = [0.25, 0.5, 0.75].filter((f) => format(lo + (hi - lo) * f).length <= 8)
+  const x = (v: number) => (lo === hi ? 320 : 46 + 548 * ((v - lo) / (hi - lo)))
+  const filename = 'bootstrap-' + run.key.slice(0, 8)
+  const caption = tools[s.operation] + ' · ' + label
+  return (
+    <section className="boot-result">
+      <div className="row">
+        <strong>{caption}</strong>
+        <button className="link" onClick={() => revise(run)}>
+          Revise analysis
+        </button>
+      </div>
+      <div className="boot-stat">
+        <div>
+          <small>{tools[s.operation]}</small>
+          <b>
+            {format(o.estimate)} {s.unit}
+          </b>
+        </div>
+        <div>
+          <small>95% percentile interval</small>
+          <b>{interval ? interval.map(format).join(' to ') : 'Collapsed'}</b>
+        </div>
+        <div>
+          <small>Complete / excluded</small>
+          <b>
+            {o.included} / {o.excluded}
+          </b>
+        </div>
+      </div>
+      <svg
+        ref={svg}
+        viewBox="0 0 640 188"
+        role="img"
+        aria-label={caption + ' with observed values and percentile interval'}
+        fontFamily="Arial, sans-serif"
+        fontSize="13"
+        fill="#30545d"
+      >
+        <title>
+          {caption} · {s.unit}
+        </title>
+        <rect width="640" height="188" fill="white" />
+        <text x="20" y="23">
+          {caption.length > 40 ? caption.slice(0, 39) + '…' : caption} · n = {o.included} ·{' '}
+          {s.unit.length > 16 ? s.unit.slice(0, 15) + '…' : s.unit}
+        </text>
+        {values.map(({ row, value }) => (
+          <circle
+            key={row}
+            cx={x(value)}
+            cy={63 + ((row * 19) % 37) - 18}
+            r={values.length > 250 ? 2.5 : 4.5}
+            opacity={values.length > 250 ? 0.36 : 0.72}
+            fill="#388caa"
+          >
+            <title>
+              Data row {row} · {value}
+            </title>
+          </circle>
+        ))}
+        {s.y !== null && lo < 0 && hi > 0 && (
+          <line x1={x(0)} x2={x(0)} y1="37" y2="134" stroke="#747681" strokeDasharray="3 3" />
+        )}
+        {interval && (
+          <path
+            d={`M ${x(interval[0])} 99 v 20 m 0 -10 H ${x(interval[1])} m 0 -10 v 20`}
+            stroke="#087970"
+            fill="none"
+            style={{ strokeWidth: 3 }}
+          />
+        )}
+        <circle cx={x(o.estimate)} cy="109" r="7" fill="#095953" stroke="white" />
+        <path d="M46 138H594" stroke="#bed2d5" />
+        {hi === lo ? (
+          <text x="320" y="157" textAnchor="middle">
+            {format(lo)}
+          </text>
+        ) : (
+          <>
+            {ticks.map((f) => (
+              <g key={f}>
+                <path d={`M${46 + 548 * f} 138v4`} stroke="#80a3aa" />
+                <text x={46 + 548 * f} y="157" textAnchor="middle">
+                  {format(lo + (hi - lo) * f)}
+                </text>
+              </g>
+            ))}
+            <text x="46" y="157">
+              {format(lo)}
+            </text>
+            <text x="594" y="157" textAnchor="end">
+              {format(hi)}
+            </text>
+          </>
+        )}
+        <text x="320" y="179" textAnchor="middle">
+          Estimate {format(o.estimate)} ·{' '}
+          {interval ? '95% interval ' + interval.map(format).join(' to ') : 'Collapsed interval'}
+        </text>
+      </svg>
+      <p>
+        Blue dots show {s.y === null ? 'observations' : 'paired changes (after − before)'}. Vertical
+        offsets separate points. Green shows the estimate{interval ? ' and interval' : ''}.
+      </p>
+      <p>
+        Exploratory · 2,000 resamples · Seed {s.seed} · Python {run.profile.python} · Independent
+        rows assumed. Small samples can give unreliable intervals.
+        {!interval && ' The two percentile endpoints coincided. No interval is shown.'}
+      </p>
+      <div className="analysis-actions">
+        <button
+          className="subtle"
+          onClick={() =>
+            download(
+              filename + '.svg',
+              new XMLSerializer().serializeToString(svg.current!),
+              'image/svg+xml',
+            )
+          }
+        >
+          <Download size={14} />
+          SVG
+        </button>
+        <button
+          className="subtle"
+          onClick={() => download(filename + '.py', source, 'text/x-python')}
+        >
+          Python
+        </button>
+        <button
+          className="subtle"
+          onClick={() =>
+            download(
+              filename + '.json',
+              JSON.stringify({ ...run, source }, null, 2),
+              'application/json',
+            )
+          }
+        >
+          Run JSON
+        </button>
+        <button
+          className="subtle"
+          onClick={() => download(filename + '-input.json', verified.data, 'application/json')}
+        >
+          Numeric input
+        </button>
+      </div>
+      <small>
+        The SVG includes observed values. Numeric input includes complete measurements and nulls for
+        excluded rows.
+      </small>
+    </section>
+  )
+}

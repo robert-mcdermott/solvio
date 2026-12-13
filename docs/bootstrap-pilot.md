@@ -1,0 +1,44 @@
+# Bootstrap intervals in Data Chat
+
+Estimate a mean, median or mean paired change from selected numeric columns. Solvio generates a standalone Python script from a reviewed template. A separate local Podman runner executes the same analysis function with the approved settings. This optional v0.6 development pilot accepts public, non-sensitive tables only. It is disabled by default and unavailable in labs and production.
+
+## Try the sample
+
+1. Choose **Data → Try sample data**. For a manual run select **Bootstrap**. To try model planning, ask “Estimate the mean Survey score and a 95% bootstrap interval. Treat NA as missing.” Review the question and selected column metadata, then choose **Send for planning**. Planning sends no rows or filename. The model selects a method and columns from the supported choices.
+2. Check **Mean**, **Survey score** and **Blanks, NA, N/A, NULL**. Enter `points` for the unit and retain seed 42. Check that 14 rows are complete and two excluded.
+3. Inspect the generated Python. **Review local run** sends only the method, column positions, missing rule, unit, counts, seed and SHA-256 fingerprints of the file, script and numeric projection to the local service. The service checks the pinned runner and signs a ten-minute approval for this owner, job, input and environment. Changing a setting clears it. Hand-edited scripts remain available for download only.
+4. Choose **Approve & run in Podman** to send the numeric projection. For a single column this is one number or null per row. For paired change, incomplete rows become two nulls. Headers, filename, unrelated columns and the prompt are absent. The runner receives no model credentials. The model receives no results.
+5. The sample gives a mean of **79.571 points** and a 95% percentile interval of **75.286 to 83.573**. Hover over a dot for the data row and value. Choose **Revise analysis** to change the method, columns or seed and review another run.
+6. Download the **SVG**, **Python**, **Run JSON** or **Numeric input**. The SVG contains observed values. The run record includes the script, hashes, environment, settings and estimates. The separate numeric input matches the approved projection, including nulls. To reproduce locally, use the recorded Python version and supply that input to the downloaded script on standard input.
+
+## Interpretation
+
+The [analysis function](../deploy/analysis/bootstrap.py) resamples independent rows with replacement 2,000 times. For paired measurements, each row must contain a matched before and after value in the same unit. It resamples the within-row differences (after minus before). It excludes incomplete rows without imputation. The reported interval uses interpolated 2.5th and 97.5th percentiles. Coincident endpoints are shown as collapsed. The browser checks the fingerprints, complete counts, point estimate and interval bounds. It does not independently regenerate the resampling distribution.
+
+The example demonstrates the software. Verify independence and missingness before interpreting an interval. Repeated observations on one person, small samples or selection bias can undermine this method. The separate [repeated visits pilot](visit-pilot.md) illustrates how changing the unit of analysis can change conclusions.
+
+## Start the pilot on macOS
+
+Complete [local setup](../README.md#run-locally) and start a rootless Podman machine. From the checkout, replace `podman-machine` with the correct rootless connection name. Image builds may use the network. Analysis runs are offline.
+
+```sh
+podman system connection list
+podman --connection podman-machine build --http-proxy=false -t localhost/solvio-bootstrap:1 deploy/analysis
+image_id=$(podman --connection podman-machine image inspect --format '{{.Id}}' localhost/solvio-bootstrap:1)
+env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m solvio.podman_runner --connection podman-machine --image "$image_id" --bootstrap
+```
+
+In a separate terminal start the web preview in place of the regular development command.
+
+```sh
+npm run build --prefix frontend
+SOLVIO_CLOUD_ONLY=1 SOLVIO_BOOTSTRAP_PILOT=1 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log --no-proxy-headers
+```
+
+Refresh [Solvio](http://127.0.0.1:8430). Keep this single-user preview on loopback without forwarding, proxies or tunnels. Local guests can submit jobs when guest access is enabled. To disable the pilot, stop this runner and restart the web process without the flag. Rebuild the image, UI and runner after template changes.
+
+## Recovery and retention
+
+- Reopen the identical file and choose **Artifacts → Python runs**. Select a run to restore it without resubmitting values. Pending runs can be canceled. Check here before retrying a disconnected submission. Use the trash button to remove a finished record. Guests need the same browser session. Keep your own downloads before upgrading the template.
+- The runner uses a private queue at `.solvio/bootstrap.sqlite3`. Its payload holds the approved projection until the run ends. The completed record contains settings, hashes, runner profile and aggregate results. Records expire 24 hours after submission. Cleanup runs at startup and while the runner is active. Protect local files, downloads and backups.
+- Limits include 2 to 2,000 complete rows, 10,000 total rows, a single active job, eight queued and 50 stored per owner. The container runs as a non-root user with a read-only filesystem, no host mounts, no network, 1 CPU, 512 MiB memory and a 20-second deadline. The [network controls roadmap](chat-analysis.md#network-access-and-dependencies) describes future external data and package options.

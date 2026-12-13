@@ -3,11 +3,9 @@
 import re
 import uuid
 
-import httpx
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.core import signing
-from django.http import JsonResponse
 from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -15,6 +13,7 @@ from deploy.analysis.scatter import validate
 
 from .access import body, error, limited, owned, workspace_transaction
 from .models import Turn
+from .pilot_http import runner_request, runner_response
 from .scatter_contract import SCATTER_SOCKET, ScatterJob
 from .visit_contract import digest
 from .visit_pilot import local_access
@@ -47,12 +46,7 @@ def authorize(request, turn):
 
 
 async def send(method, path, payload=None):
-    async with httpx.AsyncClient(
-        transport=httpx.AsyncHTTPTransport(uds=str(SCATTER_SOCKET)), timeout=5, trust_env=False
-    ) as client:
-        response = await client.request(method, "http://runner/" + path, json=payload)
-        response.raise_for_status()
-        return response.json()
+    return await runner_request(SCATTER_SOCKET, method, path, payload)
 
 
 async def dispatch(request, owner, key, review):
@@ -96,22 +90,7 @@ async def forward(request, turn, *, review=False, key=None):
     owner = await authorize(request, turn)
     if not isinstance(owner, str):
         return owner
-    try:
-        result = await dispatch(request, owner, key, review)
-    except httpx.HTTPStatusError as exc:
-        status = exc.response.status_code
-        if status == 429:
-            return error("The runner queue or history is full.", 429)
-        if status == 409:
-            return error("The run or runner changed. Check the program again.", 409)
-        if status == 404:
-            return error("This run expired or was removed.", 404)
-        return error("The runner rejected the request.", 502)
-    except (KeyError, ValueError, httpx.HTTPError):
-        return error("Could not reach the local plot runner. Refresh to check saved runs.", 502)
-    if isinstance(result, JsonResponse):
-        return result
-    return JsonResponse(result, headers={"Cache-Control": "no-store"})
+    return await runner_response(dispatch(request, owner, key, review))
 
 
 @require_POST

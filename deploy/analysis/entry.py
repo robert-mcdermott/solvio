@@ -59,9 +59,17 @@ if sys.argv[1:] == ["scatter"]:
     if points.shape != (count, 3) or not np.isfinite(points).all():
         raise RuntimeError("Invalid coordinates")
     result = {"points": points.tolist(), "seed": seed, "sha256": job["sha256"]}
+elif sys.argv[1:] == ["bootstrap"]:
+    from bootstrap import analyze
+
+    job = json.load(sys.stdin)
+    if job["template"] != hashlib.sha256(Path("bootstrap.py").read_bytes()).hexdigest():
+        raise RuntimeError("Bootstrap source changed")
+    result = analyze(job["rows"], job["operation"], job["seed"])
 elif sys.argv[1:] == ["probe"]:
     result = {
         "code": source,
+        "bootstrap": hashlib.sha256(Path("bootstrap.py").read_bytes()).hexdigest(),
         "scatter": hashlib.sha256(Path("scatter.py").read_bytes()).hexdigest(),
         "python": platform.python_version(),
         "architecture": platform.machine(),

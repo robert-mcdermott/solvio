@@ -8,6 +8,7 @@ from django.urls import path, re_path
 
 from . import (
     analysis_plans,
+    bootstrap_pilot,
     checkpoints,
     labs,
     oidc,
@@ -64,6 +65,9 @@ urlpatterns = [
     path("api/projects/<uuid:pk>/papers", projects.add_papers),
     path("api/projects/<uuid:pk>/papers/<uuid:paper_id>", projects.remove_paper),
     path("api/bookmarks", views.bookmark),
+    path("api/analysis/bootstrap/review", bootstrap_pilot.preview),
+    path("api/analysis/bootstrap", bootstrap_pilot.jobs),
+    re_path(r"^api/analysis/bootstrap/(?P<key>[0-9a-f]{32})$", bootstrap_pilot.detail),
     path("api/analysis/scatter/<uuid:turn>/review", scatter_pilot.preview),
     path("api/analysis/scatter/<uuid:turn>", scatter_pilot.jobs),
     path("api/analysis/scatter/<uuid:turn>/<str:key>", scatter_pilot.detail),

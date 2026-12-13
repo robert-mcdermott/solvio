@@ -377,11 +377,15 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       </p>
       <h3>Analyze data</h3>
       <p>
-        Sidebar analysis and data chat calculate in this tab. Leaving the analysis or reloading
-        clears its working copy. Downloads can contain column names and values. In data chat, Send
-        for planning shares the reviewed question and selected column IDs, labels and types with the
-        model. Python drafts and numeric input exports stay in your browser. Attach as text sends
-        and stores the table text and filename when you submit a regular question.{' '}
+        Standard table analyses run in this tab. Leaving the analysis or reloading clears its
+        working copy. Downloads can contain column names and values. In data chat, Send for planning
+        shares the reviewed question and selected column IDs, labels and types with the model.
+        Attach as text sends and stores the table text and filename when you submit a regular
+        question.{' '}
+        {ws.bootstrapPilot &&
+          'Bootstrap review sends settings and fingerprints locally. Approval sends selected numeric values to the offline runner. Find results under Artifacts → Python runs for 24 hours. '}
+        {ws.scatterPilot &&
+          'The 3D pilot sends just the current question to the model. Approved code runs locally. '}
         {ws.visitPilot &&
           'Run in Podman saves numbered pairs locally until the job ends. Run settings and results are available for 24 hours under Data → Recent runs.'}
       </p>

@@ -1,6 +1,6 @@
 # Research analysis in chat
 
-**Preview.** Use [data chat](#1-ask-about-a-table) for four descriptive methods on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [draft Python](#python-drafts) for review and download. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. Execution of edited table analyses, persistent project artifacts and managed execution are future releases.
+**Preview.** Use [data chat](#1-ask-about-a-table) for four descriptive methods on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [draft Python](#python-drafts) for review and download or enable [local bootstrap runs](bootstrap-pilot.md) for selected numeric columns. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. Execution of edited table analyses, persistent project artifacts and managed execution are future releases.
 
 ## Design goal
 
@@ -25,25 +25,28 @@ Use public, non-sensitive data only. Choose **Data → Try sample data** or drop
 - Dropping a file, using the default question button, reviewing, calculating and exploring results send no table or question to a model or the Solvio server.
 - **Ask model to plan** shows a separate review with the provider, model, reasoning choice, question and each column's ID, editable label and inferred type. Clear a label to omit the column. Check the question too, since a suggested question can include original column names. **Send for planning** sends the reviewed question and remaining column metadata. Rows, example values, filename, chat history and project context are excluded. Never paste sensitive data into the request.
 - The model can propose one operation, column IDs and a missing-value rule. Both the server and browser check the response. Review the result before running it. A rejected proposal or provider failure leaves local analysis available. Lab policy, usage accounting and [daily limits](search.md#lab-limits) apply. A cancellation cannot recall information already sent to a provider.
+- In the [bootstrap pilot](bootstrap-pilot.md), **Review local run** sends settings, unit, counts and fingerprints to the local web server. **Approve & run in Podman** sends only the projected numeric data with the approval. Excluded rows are all nulls.
 - In the optional [local pilot](visit-pilot.md), **Run in Podman** sends the file fingerprint, column positions, units, missing-value rule, approved numeric pairs and temporary participant numbers to the local web service and its runner. This is a separate disclosure from model planning.
 - **Use as a text attachment instead** leaves data chat. Sending the regular chat question then stores and sends the filename and extracted text with the question. The [attachment limits](../README.md) apply.
 
 ## Python drafts
 
-Choose **Draft Python** in a data chat for a local template, without a model or a runner. Alternatively, type “Give me a bootstrap interval for the median Survey score. Treat NA as missing.” Choose **Ask model to plan → Python draft**, check the disclosure and select **Send for planning**. The server and browser validate a single choice of method, column IDs and missing rule. The browser builds the script from fixed templates. A successful request replaces your prior draft. Closing and reopening the editor preserves the current draft until you leave data chat or reload.
+Choose **Draft Python** (or **Bootstrap** with the pilot enabled) in a data chat for a local template, without a model or a runner. Alternatively, type “Give me a bootstrap interval for the median Survey score. Treat NA as missing.” Choose **Ask model to plan → Python draft**, check the disclosure and select **Send for planning**. The server and browser validate a single choice of method, column IDs and missing rule. The browser builds the script from fixed templates. A successful request replaces your prior draft. Closing and reopening the editor preserves the current draft until you leave data chat or reload.
 
 1. Choose a mean, median or mean paired change. Check the original column names and supply a unit, such as points. For paired change, each row needs the same participant's before and after measurements in the same unit. The statistic is the mean of after minus before. Never pair unrelated columns or treat repeated visits as independent people.
 2. Check the missing rule and preview. On the sample, Survey score has 14 complete rows and two exclusions with the common missing markers enabled. Input is a JSON array of rows in file order, each containing one number or a before and after pair. Missing cells become `null`. The template drops incomplete rows without imputation. It accepts 2 to 2,000 complete rows.
-3. Review the source. The template uses Python 3.12+ and its standard library, reads the JSON array from standard input and writes a JSON object with `included`, `excluded`, `estimate` and `interval95`. It resamples independent observations or within-row differences with replacement 2,000 times using seed 42. The interval uses interpolated 2.5th and 97.5th percentiles and returns `null` when both endpoints coincide. Small, biased or dependent samples can produce misleading intervals. Check the sampling design and exclusions independently.
+3. Review the source. The template uses Python 3.12+ and its standard library, reads the JSON array from standard input and writes a JSON object with `included`, `excluded`, `estimate` and `interval95`. It resamples independent observations or within-row differences with replacement 2,000 times using a configurable seed (default 42). The interval uses interpolated 2.5th and 97.5th percentiles and returns `null` when both endpoints coincide. Small, biased or dependent samples can produce misleading intervals. Check the sampling design and exclusions independently.
 4. Edit the script if needed. Changes invalidate review. **Discard edits** restores the template. **Mark reviewed for export** enables separate downloads of the script, a review record and optionally the numeric input. The input includes **all rows** of the selected columns, including incomplete rows. Keep it private. The record contains the template settings, optional model proposal, edit status and SHA-256 fingerprints of the file, numeric input and script. Use localhost or HTTPS for fingerprinting.
 
-Review is a local acknowledgement for download only. Solvio does not upload, verify or execute these bootstrap drafts. Edited scripts may no longer match the template's methods, dependencies or output contract. The separate repeated-visits runner accepts only its fixed script.
+**Mark reviewed for export** only enables downloads. Local execution of the generated template requires a separate review and approval. Edited scripts may no longer match the template's methods, dependencies or output contract. The separate repeated-visits runner accepts only its fixed script.
 
 ## 2. Run reviewed Python
 
 **Prompt-only example.** Enable the [synthetic 3D scatter pilot](scatter-pilot.md) and ask Fast chat to “Generate 500 random XYZ coordinates and plot them in a 3D scatter plot.” Review and approve the generated Python. Rotate the result in chat, change the seed or distribution and rerun. This workflow accepts no files and runs a restricted NumPy program in a dedicated Podman container.
 
-**Table example.** [Compare repeated visits](visit-pilot.md) covers the fixed-script example, isolated execution, linked views, independent numerical checks and downloads. The local runner queues approved jobs and keeps results in [Recent runs](visit-pilot.md#recent-runs) for 24 hours. The next step is to connect reviewed generated code to explicitly selected numeric columns, then add stronger isolation and longer shared workloads.
+**Bootstrap example.** [Estimate a mean, median or paired change](bootstrap-pilot.md) from selected numeric columns. Inspect the seed and code, approve the transfer, then view a percentile interval with the observed values. Restore runs through **Artifacts → Python runs** with the same file.
+
+**Repeated observations.** [Compare repeated visits](visit-pilot.md) covers the fixed-script example, isolated execution, linked views, independent numerical checks and downloads. The local runner queues approved jobs and keeps results in [Recent runs](visit-pilot.md#recent-runs) for 24 hours. Additional analysis methods, stronger isolation and longer shared workloads remain planned.
 
 Use a new execution capability when a question needs analysis beyond the built-in operations. Keep the current Django control plane, FastAPI stream and asynchronous worker. Execute code only in a separate runner process with a narrowly scoped job interface. Never execute model output inside a web process, a research worker or the signed-in app origin.
 
@@ -54,6 +57,22 @@ Use a new execution capability when a question needs analysis beyond the built-i
 - **Collect.** Accept bounded typed tables, chart specifications, static images and structured metrics. Validate sizes, types, paths, finite numbers and referenced fields. Reject links outside the output directory, executable HTML, scripts and external resource URLs. Render interactive marks from validated data in trusted components. Generate vector exports from those components. Treat code, logs and model explanations as untrusted text. Results are available for inspection before any optional model summary.
 
 **Acceptance demo.** On a synthetic repeated-visit dataset, compare a descriptive pooled plot with a prespecified participant-level summary. Show the change in unit of analysis, counts, assumptions, script and side-by-side figures. Compare with a separately computed reference. Test deterministic replay, memory and time limits, denied network, cancellation, service restart, unauthorized artifact access, malformed output and cleanup.
+
+### Network access and dependencies
+
+**Planned for v0.6.** All current Podman jobs remain offline. A model may request a capability. The administrator sets the installation ceiling, a lab can narrow it, and a researcher can decline a request. A failed request must never silently broaden access.
+
+| Mode | Intended behavior |
+| --- | --- |
+| Offline (default) | Execute against the selected image and approved local inputs. No downloads or package installs during a run. |
+| Restricted | Allow registered dataset tools and package builders to reach configured sources through a controlled service. Keep analysis containers offline where possible. |
+| Approval required | Show the destination, purpose, outgoing fields, expected transfer and limits before one request. Bind approval to the exact request, job, user and current policy. Require another review for a change. |
+| Direct internet (development evaluation) | Evaluate a separate, explicitly enabled disposable runner for trusted synthetic work only. Exclude lab data, host services, internal networks, metadata endpoints and application credentials. |
+
+1. **Policy enforcement.** Check the final destination outside generated code, including redirects and resolved addresses. Bound methods, response sizes, time, retries and quotas. Record allow and deny decisions without logging credentials or sensitive query strings. Test against controlled fixtures before exposing the setting.
+2. **Package requests.** Try a prebuilt image first. Let the agent request a missing library by name and reason. Resolve approved packages and transitive dependencies against configured indexes with uv in a separate build environment without study files. Review unfamiliar packages and native builds. Cache by lockfile, interpreter, architecture and policy. Record package hashes and the immutable image ID. Show the new environment before execution.
+3. **Dataset requests.** Prefer a registered public source and a stable accession or version. Present any outbound parameters and terms of use. Capture the retrieval date, source, license, checksum and file size. Validate the response and present the snapshot for review before an offline calculation. Reuse the same snapshot for replay.
+4. **Recovery.** Offer a bounded repair using redacted diagnostics. Present code, input, dependency and network changes together and require a new approval before rerunning.
 
 ## 3. Publish and reproduce
 
