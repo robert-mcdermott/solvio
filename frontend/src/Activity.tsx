@@ -19,7 +19,7 @@ type Event = {
     records?: number | null
     added?: number
     revision?: number
-    format?: 'markdown' | 'ris'
+    format?: 'markdown' | 'ris' | 'watch_csv'
     username?: string
     role?: string
     reviewTools?: string[]
@@ -91,7 +91,13 @@ function describe(event: Event) {
     d.reasoning,
     d.mode,
     d.tools?.join(', '),
-    d.format === 'markdown' ? 'Notes (Markdown)' : d.format === 'ris' ? 'Library (RIS)' : undefined,
+    d.format === 'markdown'
+      ? 'Notes (Markdown)'
+      : d.format === 'ris'
+        ? 'Library (RIS)'
+        : d.format === 'watch_csv'
+          ? 'PubMed coverage (CSV)'
+          : undefined,
     d.artifact
       ? 'Analysis · v' + d.version
       : d.artifacts !== undefined

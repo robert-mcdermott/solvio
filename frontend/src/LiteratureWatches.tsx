@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { BookPlus, Pause, Plus, Radar, RefreshCw, Trash2 } from 'lucide-react'
 import { api, type ProjectDetail, type Source } from './api'
 import { PublicationAlerts } from './PublicationAlerts'
+import { PubMedQuery, WatchHistory } from './WatchHistory'
+import type { WatchCheck } from './watchCoverage'
 import './watches.css'
 
 type Watch = {
@@ -14,21 +16,8 @@ type Watch = {
   unread: number
   needsApproval: boolean
   through: string | null
-  last: {
-    time?: string
-    query?: string
-    count?: number
-    kept?: number
-    checked?: number
-    pages?: number
-    limit?: number
-    catchingUp?: boolean
-    requests?: number
-    error?: string
-    initial?: boolean
-    added?: number
-    excludedPublications?: number
-  }
+  last: Partial<Omit<WatchCheck, 'status'>> & { initial?: boolean }
+  history: WatchCheck[]
   success: string | null
   digest: { source: Source; found: string }[]
 }
@@ -323,7 +312,7 @@ export function LiteratureWatches({
               const update = (action: string, key?: string) =>
                 change({ id: w.id, version: w.version, action, key }, action === 'save')
               const last = w.last
-              const checked = last.checked ?? Math.min(last.count ?? 0, last.limit ?? 6)
+              const latest = w.history?.[0]
               const unusable =
                 (last.checked ?? 0) - (last.kept ?? 0) - (last.excludedPublications ?? 0)
               const visible = shown[w.id] ?? catalog.route.pageSize
@@ -407,8 +396,9 @@ export function LiteratureWatches({
                       ) : (
                         <>
                           <strong>{last.initial ? 'First check' : 'Last check'}</strong> ·{' '}
-                          {date(last.time)} · {last.count} matches · {checked} checked · {last.kept}{' '}
-                          retained · {last.added} added
+                          {date(last.time)} · {last.count} matches ·{' '}
+                          {last.checked != null && last.checked + ' checked · '}
+                          {last.kept} retained · {last.added} added
                           {w.through && (
                             <div>
                               Checked through {w.through} UTC.
@@ -428,10 +418,12 @@ export function LiteratureWatches({
                               {unusable} omitted because a usable title or abstract was missing.
                             </div>
                           )}
-                          {(last.count ?? 0) > checked && (
+                          {latest?.status === 'partial' && (
                             <div>
-                              Partial coverage. Checked {checked} of {last.count} matches. Narrow
-                              the terms or review the complete search.
+                              Partial coverage.{' '}
+                              {last.checked != null &&
+                                'Checked ' + last.checked + ' of ' + last.count + ' matches.'}{' '}
+                              Narrow the terms or review the complete search.
                             </div>
                           )}
                         </>
@@ -444,20 +436,13 @@ export function LiteratureWatches({
                               ? ' · ' + last.pages + (last.pages === 1 ? ' batch' : ' batches')
                               : ''}
                           </summary>
-                          <code>{last.query}</code>
-                          <a
-                            href={
-                              'https://pubmed.ncbi.nlm.nih.gov/?term=' +
-                              encodeURIComponent(last.query)
-                            }
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Open search on PubMed ↗
-                          </a>
+                          <PubMedQuery query={last.query} />
                         </details>
                       )}
                     </div>
+                  )}
+                  {!!w.history?.length && (
+                    <WatchHistory path={path} id={w.id} version={w.version} checks={w.history} />
                   )}
                   {w.digest.slice(0, visible).map(({ source: s, found }, i) => (
                     <article key={s.key}>

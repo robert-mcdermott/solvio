@@ -30,6 +30,7 @@ from .access import (
     writable,
 )
 from .audit import record
+from .labs import PROJECT_EXPORT
 from .library import fingerprint
 from .models import Lab, LiteratureWatch, Paper
 from .ncbi import NCBI
@@ -40,6 +41,7 @@ from .sources import PUBMED, TOOLS
 from .tool_registry import Contract, SearchArguments
 
 MAX_WATCHES = 8
+HISTORY_LIMIT = 30
 DIGEST_LIMIT = WATCH_LIMIT
 LEASE = timedelta(minutes=2)
 ROUTE = route_for(PUBMED, NCBI)
@@ -55,7 +57,7 @@ class Subscription(SearchArguments):
 class Action(Contract):
     id: str = Field(max_length=36)
     version: int = Field(ge=1)
-    action: Literal["pause", "resume", "remove", "read", "save"]
+    action: Literal["pause", "resume", "remove", "read", "save", "export"]
     key: str | None = None
     policy: str | None = None
     approved: bool = False
@@ -66,6 +68,53 @@ def available(lab):
     return services.get(PUBMED) == NCBI and PUBMED not in reviews
 
 
+def check_summary(trace):
+    """Keep query reproducibility and screening totals without storing record lists."""
+    fields = (
+        "time",
+        "from",
+        "through",
+        "query",
+        "requests",
+        "pages",
+        "limit",
+        "count",
+        "checked",
+        "error",
+        "failure",
+        "catchingUp",
+        "retries",
+    )
+    result = {key: trace[key] for key in fields if key in trace}
+    count = trace.get("count")
+    checked = trace.get("checked")
+    if trace.get("failure"):
+        status = "failed"
+    elif trace.get("error"):
+        status = "paused"
+    else:
+        for key in ("kept", "added", "excludedPublications"):
+            if key in trace:
+                result[key] = trace[key]
+        if count == 0:
+            status = "empty"
+        elif count is None:
+            status = "unknown"
+        elif checked is None:
+            # Older watches recorded a cap but no actual count of returned records.
+            status = "partial" if trace.get("limit", count) < count else "unknown"
+        else:
+            status = "partial" if checked < count else "checked"
+    result["status"] = status
+    return result
+
+
+def history(last):
+    if not last:
+        return []
+    return [check_summary(last), *last.get("previous", [])]
+
+
 def describe(watch):
     return {
         "id": watch.pk,
@@ -74,7 +123,8 @@ def describe(watch):
         "version": watch.version,
         "next": watch.next_run,
         "running": bool(watch.started),
-        "last": watch.last,
+        "last": {k: v for k, v in watch.last.items() if k != "previous"},
+        "history": history(watch.last),
         "success": watch.success,
         "digest": watch.digest,
         "unread": watch_reads.unread(watch),
@@ -103,13 +153,13 @@ def save_paper(project, watch, key):
 def watches(request, pk):
     reading = request.method == "GET"
     data = {} if reading else body(request)
-    personal_read = data.get("action") == "read"
-    lab = scope(request, lock=personal_read) if reading or personal_read else writable(request)
+    reader_action = data.get("action") in ("read", "export")
+    lab = scope(request, lock=reader_action) if reading or reader_action else writable(request)
     if is_guest(request.user):
         return error("Sign in to use literature watches.", 403)
     query = projects(request)
     project = get_object_or_404(
-        query if reading or personal_read else query.select_for_update(), pk=pk
+        query if reading or reader_action else query.select_for_update(), pk=pk
     )
     headers = {"Cache-Control": "no-store"}
     if reading:
@@ -132,7 +182,7 @@ def watches(request, pk):
         else:
             proposal = Action.model_validate(data)
             watch = get_object_or_404(
-                project.watches.all() if personal_read else project.watches.select_for_update(),
+                project.watches.all() if reader_action else project.watches.select_for_update(),
                 pk=UUID(proposal.id),
             )
             if watch.version != proposal.version:
@@ -141,7 +191,23 @@ def watches(request, pk):
         return error(
             "Check the watch and use up to four distinct search terms, each up to 55 characters."
         )
-    if personal_read:
+    if action == "export":
+        checks = history(watch.last)
+        if not checks:
+            return error("This watch has no checks to export.")
+        if lab:
+            record(
+                lab,
+                request.user,
+                PROJECT_EXPORT,
+                project=str(pk),
+                role=lab.role,
+                format="watch_csv",
+                watch=str(watch.pk),
+                records=len(checks),
+            )
+        return JsonResponse({"history": checks}, headers=headers)
+    if action == "read":
         watch_reads.mark(request.user, watch)
         return JsonResponse({"message": "Digest marked as seen for you."}, headers=headers)
     if action in ("create", "resume"):
@@ -276,6 +342,7 @@ def finish(watch, trace, records):
         return
     now = timezone.now()
     start, end = window(watch)
+    previous = history(row.last)
     row.started = None
     row.version += 1
     row.next_run = now + timedelta(days=row.days)
@@ -286,7 +353,7 @@ def finish(watch, trace, records):
             "error": "Search access changed. Review before resuming.",
         }
     else:
-        row.last = {**trace, "from": start.isoformat(), "through": end.isoformat()}
+        row.last = {"time": watch.started.isoformat(), **trace}
         if not trace.get("failure"):
             seen = set(row.seen)
             additions = []
@@ -306,6 +373,14 @@ def finish(watch, trace, records):
             if additions:
                 row.last_match = now
                 row.delivered += len(additions)
+    # The trace, coverage log and digest commit together under the same lease.
+    row.last.update(
+        {
+            "from": start.isoformat(),
+            "through": end.isoformat(),
+            "previous": previous[: HISTORY_LIMIT - 1],
+        }
+    )
     fields = ["version", "last", "success", "seen", "digest", "delivered", "last_match", "through"]
     if connection.vendor == "postgresql":
         with connection.cursor() as cursor:

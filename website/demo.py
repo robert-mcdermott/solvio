@@ -184,6 +184,7 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
     ]
     checked = timezone.now().replace(hour=8, minute=30, second=0, microsecond=0) - timedelta(days=1)
     matches = [sources[5], sources[6]]
+    prior = checked - timedelta(days=7)
     LiteratureWatch.objects.create(
         project=project,
         authorized_by=user.pk,
@@ -197,6 +198,25 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         through=checked.date(),
         last={
             "time": checked.isoformat(),
+            "from": (checked - timedelta(days=8)).date().isoformat(),
+            "through": checked.date().isoformat(),
+            "limit": 60,
+            "previous": [
+                {
+                    "time": prior.isoformat(),
+                    "from": (prior - timedelta(days=7)).date().isoformat(),
+                    "through": prior.date().isoformat(),
+                    "query": f"(cancer survivorship AND fatigue) AND hasabstract AND {prior - timedelta(days=7):%Y/%m/%d}:{prior:%Y/%m/%d}[crdt]",
+                    "status": "partial",
+                    "count": 4,
+                    "checked": 1,
+                    "kept": 1,
+                    "added": 1,
+                    "pages": 1,
+                    "requests": 2,
+                    "limit": 60,
+                }
+            ],
             "query": f"(cancer survivorship AND fatigue) AND hasabstract AND {checked - timedelta(days=8):%Y/%m/%d}:{checked:%Y/%m/%d}[crdt]",
             "count": 3,
             "kept": 3,
@@ -205,8 +225,9 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
             "checked": 3,
             "requests": 2,
         },
-        digest=[{"source": item, "found": checked.isoformat()} for item in matches],
-        seen=[item["key"] for item in matches],
+        digest=[{"source": item, "found": checked.isoformat()} for item in matches]
+        + [{"source": sources[0], "found": prior.isoformat()}],
+        seen=[item["key"] for item in [*matches, sources[0]]],
     )
     for entry in reversed(sources[:5]):
         Paper.objects.create(project=project, source=entry, fingerprint=digest(entry["key"]))

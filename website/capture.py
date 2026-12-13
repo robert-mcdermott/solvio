@@ -169,7 +169,7 @@ SCENES = {
     "watches": (
         "search",
         "A weekly PubMed watch shows newly found fictional abstracts for a cancer survivorship project.",
-        "Check the number of matches, read the abstract and save relevant papers to the library. These are fictional teaching records.",
+        "Open Coverage history to find an earlier partial check, then read the new abstracts and save relevant papers. These are fictional teaching records.",
     ),
     "funding": (
         "search",
@@ -786,8 +786,24 @@ def capture(names):
                             def watch_button(label, page=page):
                                 return page.get_by_role("button", name=label, exact=True)
 
+                            history = page.locator(".watch-history")
+                            summary = history.locator(":scope > summary")
+                            assert "1 partial" in summary.inner_text()
+                            summary.click()
+                            history.get_by_text("All matches checked", exact=True).wait_for()
+                            earlier = history.locator(".coverage-partial")
+                            earlier.get_by_text("1 of 4 checked", exact=False).wait_for()
+                            earlier.locator("summary").click()
+                            assert "[crdt]" in earlier.locator("code").inner_text()
+                            with page.expect_download() as exported:
+                                watch_button("Coverage CSV").click()
+                            csv = exported.value.path().read_text()
+                            assert '"partial","4","1"' in csv and '"checked","3","3"' in csv
+                            assert "cancer survivorship AND fatigue" in csv and "DEMO-" not in csv
+                            page.get_by_text("2 new", exact=True).wait_for()
+                            summary.click()
                             watch_button("Add to library").first.click()
-                            page.get_by_text("In library", exact=True).wait_for()
+                            page.get_by_text("In library", exact=True).first.wait_for()
                             watch_button("Mark seen").click()
                             page.get_by_text("Digest marked as seen", exact=False).wait_for()
                             watch_button("Pause").click()

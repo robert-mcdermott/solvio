@@ -482,11 +482,16 @@ def main():
     assert watch and watches.permitted(watch)
     denied(lambda: LiteratureWatch.objects.update(terms=["changed"]))
     denied(lambda: WatchRead.objects.exists())
-    watches.finish(watch, {"count": 1}, [{"key": "PMID 23"}])
+    watches.finish(watch, {"count": 12, "checked": 6}, [{"key": "PMID 23"}])
     assert not LiteratureWatch.objects.exists()
     connect("solvio_web")
     digest = request(reader, path + "/watches", method="get")["items"][0]
     assert digest["unread"] == 1
+    exported = request(
+        reader, path + "/watches", action="export", id=digest["id"], version=digest["version"]
+    )
+    assert exported["history"] == digest["history"]
+    assert exported["history"][0]["status"] == "partial"
     request(reader, path + "/watches", action="read", id=digest["id"], version=digest["version"])
     assert request(reader, path + "/watches", method="get")["items"][0]["unread"] == 0
     assert request(owner, path + "/watches", method="get")["items"][0]["unread"] == 1

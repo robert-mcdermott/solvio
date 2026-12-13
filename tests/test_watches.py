@@ -345,3 +345,113 @@ def test_shared_watch_private_receipts_and_stale_bell(client, project):
     assert reader.get(path).status_code == 404
     assert not reader.get(inbox).json()["items"]
     assert client.get(inbox).json()["unread"] == 1
+
+
+def test_history_retains_gaps_without_double_counting_or_copying_sources(client, project):
+    _, path = project
+    post(client, path, **CREATE)
+    assert client.get(path).json()["items"][0]["history"] == []
+    assert edit(client, path, "export").status_code == 400
+    first = watches.claim()
+    trace = {
+        "query": "fatigue AND survivorship",
+        "count": 83,
+        "checked": 60,
+        "pages": 10,
+        "kept": 59,
+        "excludedPublications": 1,
+        "excludedPmids": ["25"],
+        "requests": 11,
+    }
+    watches.finish(first, trace, [{"key": "PMID 23", "excerpt": "Private abstract"}])
+    watches.finish(first, {"count": 0}, [])
+    partial = client.get(path).json()["items"][0]
+    assert len(partial["history"]) == 1 and partial["history"][0]["status"] == "partial"
+    for check in [
+        {"error": "Timed out", "failure": "timeout", "kept": 0, "checked": 6, "requests": 2},
+        {"count": 0, "checked": 0, "kept": 0},
+        {"count": 1, "checked": 1, "kept": 1},
+    ]:
+        LiteratureWatch.objects.update(next_run=timezone.now())
+        watches.finish(watches.claim(), check, [])
+    assert (
+        post(
+            client, path, action="export", id=partial["id"], version=partial["version"]
+        ).status_code
+        == 409
+    )
+    current = client.get(path).json()["items"][0]
+    assert current["unread"] == 1 and "previous" not in current["last"]
+    exported = edit(client, path, "export")
+    assert exported["Cache-Control"] == "no-store"
+    checks = exported.json()["history"]
+    assert checks == current["history"]
+    assert [r["status"] for r in checks] == ["checked", "empty", "failed", "partial"]
+    assert checks[2]["checked"] == 6 and "kept" not in checks[2] and "added" not in checks[2]
+    assert checks[3]["query"] == trace["query"] and checks[3]["excludedPublications"] == 1
+    assert checks[3]["from"] == watches.window(first)[0].isoformat()
+    assert "Private abstract" not in str(checks) and "excludedPmids" not in str(checks)
+    assert client.get(path).json()["items"][0] == current
+
+
+def test_history_rollover_and_access_pause(client, project):
+    _, path = project
+    post(client, path, **CREATE)
+    for i in range(watches.HISTORY_LIMIT + 2):
+        LiteratureWatch.objects.update(next_run=timezone.now())
+        watches.finish(watches.claim(), {"query": str(i), "count": 0}, [])
+    LiteratureWatch.objects.update(next_run=timezone.now())
+    watches.finish(watches.claim(), None, [])
+    history = client.get(path).json()["items"][0]["history"]
+    assert len(history) == watches.HISTORY_LIMIT
+    assert history[0]["status"] == "paused" and "query" not in history[0]
+    assert history[-1]["query"] == "3"
+    assert all("previous" not in item for item in history)
+    assert not LiteratureWatch.objects.get().next_run
+
+
+def test_legacy_check_has_no_invented_counts_or_dates(client, project):
+    _, path = project
+    post(client, path, **CREATE)
+    old = {
+        "time": timezone.now().isoformat(),
+        "count": 4,
+        "limit": 6,
+        "kept": 3,
+        "query": "fatigue",
+    }
+    LiteratureWatch.objects.update(last=old)
+    assert edit(client, path, "export").json()["history"] == [old | {"status": "unknown"}]
+    LiteratureWatch.objects.update(last=old | {"count": 83})
+    watches.finish(watches.claim(), {"count": 0}, [])
+    assert edit(client, path, "export").json()["history"][1] == old | {
+        "count": 83,
+        "status": "partial",
+    }
+
+
+def test_lab_reader_export_requires_current_access_and_logs_only_metadata(client, project):
+    p, path = project
+    lab = Lab.objects.create(owner=p.owner, name="Research")
+    p.lab = lab
+    p.save()
+    client.defaults["HTTP_X_SOLVIO_LAB"] = str(lab.pk)
+    post(client, path, **CREATE)
+    watches.finish(watches.claim(), {"query": "fatigue", "count": 0}, [])
+    user = User.objects.create_user("reader")
+    Membership.objects.create(user=user, role="reader", lab=lab)
+    client.force_login(user)
+    row = client.get(path).json()["items"][0]
+    payload = {"action": "export", "id": row["id"], "version": row["version"]}
+    assert post(client, path, **payload).json()["history"] == row["history"]
+    events = lab.events.filter(action="Project export prepared")
+    event = events.get()
+    assert (
+        event.actor == "reader"
+        and event.detail["records"] == 1
+        and event.detail["format"] == "watch_csv"
+    )
+    assert "fatigue" not in str(event.detail)
+    lab.restrictions.create(project_id=p.pk)
+    assert post(client, path, **payload).status_code == 404
+    assert events.count() == 1
