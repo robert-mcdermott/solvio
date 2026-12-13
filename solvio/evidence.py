@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 from datetime import UTC, datetime
+from time import monotonic
 
 import httpx
 
@@ -13,7 +14,7 @@ from .outbound import services
 from .providers import generate
 from .publications import add_alerts, conflicting_ids, doi, pmid, publication_alerts
 from .search_http import PublicSearch, route_for
-from .sources import PMC, PUBMED, TOOLS, TRIALS, WEB, plain, publication_year, query_for
+from .sources import PMC, PUBMED, REPORTER, TOOLS, TRIALS, WEB, plain, publication_year, query_for
 from .tool_registry import SearchArguments, validate_result
 
 PLANNER = """Extract search concepts from the latest biomedical question, using previous
@@ -21,6 +22,8 @@ questions only to resolve references. Put an exact human gene symbol or compound
 {"terms":["melanoma","immunotherapy","survival"],"trials":false}
 Choose 2 or 3 short, specific, complementary search terms, most important first.
 Prefer common scientific terms, avoid redundant synonyms, punctuation, operators and generic words.
+For project funding questions choose research topic terms. Omit database names and generic
+words like grant, award and funded. Do not invent fiscal year or investigator filters.
 For a named guideline or checklist use its exact acronym and ONE short distinguishing
 concept from its title. Avoid combining multiple subquestions into a single query.
 Use trials=true if the question requests clinical trials, enrollment or registered studies.
@@ -183,10 +186,13 @@ async def search(client, kind, terms):
     if not terms:
         trace.update(failure="invalid_input", error="Invalid search terms")
         return trace, []
+    started = monotonic()
     lookup = PublicSearch(client, kind, service, query)
     trace["destination"] = lookup.route.disclosure(kind)["destination"]
     if kind == PUBMED and service == NCBI:
         trace["sort"] = "relevance"
+    if kind == REPORTER:
+        trace["sort"] = "award notice date (newest first)"
     try:
         async with asyncio.timeout(tool.timeout):
             count, records = await lookup.run()
@@ -234,6 +240,9 @@ async def search(client, kind, terms):
         trace.update(failure="invalid_response", error="No usable response")
     finally:
         trace["requests"] = lookup.requests
+        trace["elapsedMs"] = round((monotonic() - started) * 1000)
+        if lookup.retries:
+            trace["retries"] = lookup.retries
         if lookup.excluded:
             trace["excludedPublications"] = lookup.excluded
             trace["excludedPmids"] = sorted(lookup.excluded_pmids)
@@ -395,7 +404,15 @@ def combine(results):
         last = attempts[-1]
         traces.extend(attempts)
         label = f"Search for “{last['focus']}”" if "focus" in last else last["kind"]
-        if last["count"] is None:
+        if last["count"] is None and last.get("failure") == "timeout" and last.get("service"):
+            route = last["kind"]
+            if last["service"] != route:
+                route += f" via {last['service']}"
+            if "focus" in last:
+                route += f" for “{last['focus']}”"
+            retry = " after one retry" if last.get("retries") else ""
+            warnings.append(f"{route} timed out{retry}. Try this search again later.")
+        elif last["count"] is None:
             warnings.append(f"{label} was unavailable ({last.get('error', 'request failed')}).")
         elif not records:
             warnings.append(

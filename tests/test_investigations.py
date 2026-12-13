@@ -30,7 +30,7 @@ def post(client, path, **data):
 
 
 @pytest.fixture
-def investigation(client, monkeypatch):
+def investigation(client, monkeypatch, europe_pubmed):
     client.force_login(User.objects.create_user("researcher"))
     lab = post(client, "labs", name="Example").json()["id"]
     client.defaults["HTTP_X_SOLVIO_LAB"] = lab
@@ -129,6 +129,7 @@ def test_overlap_fallback_and_partial_outage(client, investigation, monkeypatch,
         first["query"],
         first["retry"],
         second["query"],
+        third["query"],
         third["query"],
         "answer",
         "review",

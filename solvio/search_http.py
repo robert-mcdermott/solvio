@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 import httpx
 from django.conf import settings
 
-from . import ncbi
+from . import ncbi, reporter
 from .ncbi import NCBI
 from .outbound import AccessChanged, before_request, services
 from .publications import PMID, add_alerts, publication_alerts
@@ -23,6 +23,7 @@ from .sources import (
     PMC,
     PUBMED,
     REACTOME,
+    REPORTER,
     SEMANTIC,
     TARGETS,
     TOOLS,
@@ -50,6 +51,9 @@ class Route:
     database: str = ""
     method: str = "GET"
 
+    def steps(self, kind):
+        return 1 + (TOOLS[kind].limit if kind == PMC else int(bool(self.follow_up)))
+
     def disclosure(self, kind):
         limit = TOOLS[kind].limit
         return {
@@ -58,7 +62,8 @@ class Route:
             "timeoutSeconds": TOOLS[kind].timeout,
             "destination": urlsplit(self.url).hostname,
             "limit": limit,
-            "requestLimit": 1 + (limit if kind == PMC else int(bool(self.follow_up))),
+            "requestLimit": self.steps(kind) + int(kind == PUBMED),
+            **({"transientRetries": 1} if kind == PUBMED else {}),
             "identifiers": self.identifiers,
         }
 
@@ -76,6 +81,7 @@ ROUTES = {
     (PUBMED, NCBI): ncbi_route("pubmed", "PubMed IDs"),
     (GENE, NCBI): ncbi_route("gene", "Gene IDs"),
     (GEO, NCBI): ncbi_route("gds", "GEO record IDs"),
+    (REPORTER, REPORTER): Route("https://api.reporter.nih.gov/v2/projects/search", method="POST"),
     (TRIALS, TRIALS): Route("https://clinicaltrials.gov/api/v2/studies"),
     (ALEX, ALEX): Route("https://api.openalex.org/works"),
     (SEMANTIC, SEMANTIC): Route("https://api.semanticscholar.org/graph/v1/paper/search"),
@@ -105,6 +111,8 @@ class PublicSearch:
         self.query = query
         self.limit = TOOLS[kind].limit
         self.requests = 0
+        self.steps = 0
+        self.retries = 0
         self.excluded = 0
         self.excluded_pmids = set()
 
@@ -123,17 +131,44 @@ class PublicSearch:
             params.update(db=route.database, tool="solvio", retmode="xml" if xml else "json")
             if settings.NCBI_EMAIL:
                 params["email"] = settings.NCBI_EMAIL
-            await ncbi.pace()
 
+        # A retry repeats only the failed step. It cannot authorize a new lookup or fetch.
+        if self.steps >= route.steps(self.kind) or bool(self.steps) != follow_up:
+            raise AccessChanged
+        self.steps += 1
+        policy = route.disclosure(self.kind)
+        while True:
+            if self.service == NCBI:
+                await ncbi.pace()
+            try:
+                return await self._exchange(url, params, headers, body, xml, policy)
+            except httpx.HTTPStatusError as exc:
+                if (
+                    exc.response.status_code not in (502, 503, 504)
+                    or "retry-after" in exc.response.headers
+                ):
+                    raise
+                if self.retries >= policy.get("transientRetries", 0):
+                    raise
+            except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError):
+                if self.retries >= policy.get("transientRetries", 0):
+                    raise
+            await asyncio.sleep(0.4)
+            self.retries += 1
+
+    async def _exchange(self, url, params, headers, body, xml, policy):
         # Build a fresh request without cookies, default query strings or ambient credentials.
         request = httpx.Request(
-            route.method,
+            self.route.method,
             url,
             params=params,
             json=body,
             headers={"User-Agent": "Solvio/0.2", **(headers or {})},
         )
-        policy = route.disclosure(self.kind)
+        # Leave time for one more attempt inside the overall deadline. Europe PMC
+        # queries can take most of the budget even when the service is healthy.
+        if self.kind == PUBMED and self.service == NCBI and not self.retries:
+            request.extensions["timeout"] = httpx.Timeout(8, connect=4).as_dict()
         if (
             request.url.scheme != "https"
             or request.url.host != policy["destination"]
@@ -143,7 +178,7 @@ class PublicSearch:
         ):
             raise AccessChanged
         await before_request(request)
-        if self.requests >= policy["requestLimit"] or bool(self.requests) != follow_up:
+        if self.requests >= policy["requestLimit"]:
             raise AccessChanged
         self.requests += 1
         response = await self.client.send(request, stream=True, auth=None, follow_redirects=False)
@@ -250,6 +285,10 @@ class PublicSearch:
             else:
                 data = await self._send(params={"q": q})
             return listings(self.service, data, limit)
+        if kind == REPORTER:
+            await reporter.pace()
+            data = await self._send(body=reporter.criteria(q, limit))
+            return reporter.projects(data, limit)
         if kind == TRIALS:
             data = await self._send(
                 params={"query.term": q, "pageSize": limit, "countTotal": "true"}

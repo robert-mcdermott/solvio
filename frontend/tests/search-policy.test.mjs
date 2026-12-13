@@ -83,6 +83,14 @@ test('distinguishes approved search limits from attempted requests and old chats
   assert.equal(requestLabel({ ...policy, requests: 1 }), '1 request to eutils.ncbi.nlm.nih.gov')
   assert.equal(requestLabel({ ...policy, requests: 0 }), 'No request sent')
   assert.equal(requestLabel({}), '')
+  assert.match(
+    searchPolicyLabel({ ...policy, transientRetries: 1 }),
+    /one retry on the same service/,
+  )
+  assert.match(
+    requestLabel({ ...policy, requests: 3, retries: 1, elapsedMs: 1450 }),
+    /Retried once · 1.45 s/,
+  )
   assert.equal(searchPolicyLabel({}), '')
   delete globalThis.window
 })

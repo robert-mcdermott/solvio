@@ -47,6 +47,10 @@ Web search records are discovery leads. Identify them as snippets, not verified 
 Their retrieval time does not establish when a page was published or updated. Never claim
 to have opened these pages or confirmed the latest guidance, deadlines or clinical results
 from snippets. Prefer primary records and state what the reader should verify.
+For NIH RePORTER, cite the application, recipient, fiscal year and reported amount when available.
+Distinguish administering agencies from funders. Do not assume NIH funded every record. Project
+descriptions state aims and cannot establish outcomes. Never total awards or extrapolate lifetime
+funding from this limited sample, which can include related subprojects and supplements.
 A paper mentioning a guideline does not establish the contents of that guideline.
 When a search misses the requested source, lead with what could not be verified.
 Call out publicationAlerts. Do not assume a linked notice has been read, that a

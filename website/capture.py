@@ -156,6 +156,11 @@ SCENES = {
         "The Artifacts panel lists the first scatter plot and a follow-up group comparison.",
         "Switch between analyses of the same table. Download any versions you want to keep before leaving Data Chat.",
     ),
+    "funding": (
+        "search",
+        "Three fictional awards with recipients, contact investigators, fiscal years and reported amounts.",
+        "Open an award to verify the fiscal year and recipient. Download a CSV to share the records with collaborators.",
+    ),
     "web": (
         "search",
         "A research answer distinguishes a PubMed citation from an unverified web snippet.",
@@ -370,6 +375,17 @@ def scene(page, name):
         page.get_by_title("Model and reasoning").click()
         page.get_by_role("button", name="gpt-5.4").click()
         button("Medium").click()
+    elif name == "funding":
+        button("Research funding").click()
+        page.locator(".funding summary").click()
+        assert page.locator(".award-scroll tbody tr").count() == 3
+        assert page.locator(".award-scroll th").first.bounding_box()["width"] > 220
+        with page.expect_download() as export:
+            button("Award CSV").click()
+        csv = export.value.path().read_text()
+        assert "DEMO-01" in csv and "285000" in csv and '"2025",""' in csv
+        assert page.locator(".timeline:not(.funding)").count() == 0
+        start(".question")
     elif name == "web":
         button("Check source types").click()
         page.get_by_role("button", name="Open PubMed source 1").wait_for()
@@ -389,6 +405,7 @@ def scene(page, name):
         choices.get_by_role("button", name="PubMed").first.click()
         choices.get_by_role("button", name="Web search").click()
         page.get_by_text("Review the web query", exact=False).wait_for()
+        choices.evaluate("el => el.scrollTop = 0")
     else:
         page.get_by_title("Analyze a table in chat").click()
         page.get_by_role("button", name="Try sample data").click()
@@ -652,6 +669,9 @@ def capture(names):
                                 )
                                 == "#cea6ff"
                             )
+                        if name == "funding":
+                            page.locator(".award-scroll tbody button").first.click()
+                            page.locator(".record.selected").filter(has_text="DEMO-01").wait_for()
                         if name == "sources":
                             page.get_by_role("button", name="Apply sources").click()
                             page.locator(".review-hint").filter(has_text="Web search").wait_for()

@@ -22,7 +22,9 @@ def inspect(*args):
     return json.loads(out.getvalue())
 
 
-def test_offline_contracts_match_access_and_strict_schemas(settings, tmp_path, monkeypatch):
+def test_offline_contracts_match_access_and_strict_schemas(
+    settings, tmp_path, monkeypatch, europe_pubmed
+):
     settings.LOCAL = tmp_path
     settings.NCBI_EMAIL = "operator@example.org"
     monkeypatch.setenv("OPENALEX_API_KEY", "hidden_token")
@@ -63,7 +65,9 @@ def test_offline_contracts_match_access_and_strict_schemas(settings, tmp_path, m
             inspect("--live", name)
 
 
-def test_operator_check_is_fixed_minimal_dated_and_route_bound(settings, tmp_path, monkeypatch):
+def test_operator_check_is_fixed_minimal_dated_and_route_bound(
+    settings, tmp_path, monkeypatch, europe_pubmed
+):
     settings.LOCAL = tmp_path
     calls = []
 
@@ -91,7 +95,7 @@ def test_operator_check_is_fixed_minimal_dated_and_route_bound(settings, tmp_pat
     assert json.loads(path.read_text()) == snapshot and "private" not in path.read_text()
     settings.SEARCH_SERVICES = load_search({"SOLVIO_PUBMED_PROVIDER": "ncbi"})
     assert public_tools()[0]["health"] is None
-    settings.SEARCH_SERVICES = load_search({})
+    settings.SEARCH_SERVICES = load_search({"SOLVIO_PUBMED_PROVIDER": "europe_pmc"})
     path.write_text('{"status":"ok","secret":"hidden"}')
     assert tool_health.latest(PUBMED, EUROPE) is None
     monkeypatch.setitem(TOOLS, PUBMED, replace(TOOLS[PUBMED], version=TOOLS[PUBMED].version + 1))

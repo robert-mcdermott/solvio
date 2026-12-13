@@ -174,7 +174,7 @@ def test_crash_during_answer_cannot_repeat_inference(client, monkeypatch, resear
 
 @pytest.mark.parametrize("missing_approval", [False, True])
 def test_recovery_requires_lab_review(client, monkeypatch, research, missing_approval):
-    Lab.objects.update(search_policy={"PubMed": {"review": "Europe PMC"}, "OpenAlex": "OpenAlex"})
+    Lab.objects.update(search_policy={"PubMed": {"review": "NCBI"}, "OpenAlex": "OpenAlex"})
     job = interrupt(client, monkeypatch, review=True)
     stored = Turn.objects.get()
     assert stored.plan["reviewTools"] == ["PubMed"] and stored.plan["reviewRequested"]

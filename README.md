@@ -42,6 +42,8 @@ Open **Skills** in the chat composer. **Compare studies** opens a project librar
 
 Open **Sources** to check [publication alerts](docs/search.md#publication-alerts) for corrections, concerns and conflicting identifiers. Follow the linked notices before citing a finding.
 
+For a funding review, choose [**Sources → NIH RePORTER**](docs/search.md#research-funding) and ask “Which funded projects study cancer-related fatigue in survivorship?” Inspect the recipients, contact investigators and individual fiscal-year amounts. Export the award records as CSV.
+
 [General web search](docs/search.md#general-web-search) starts off. In Research or Deep research, enable **Web** for one question and approve the exact query. Solvio labels unverified web snippets separately from indexed abstracts and trial registrations. Choose DuckDuckGo without a key, configure Serper or disable web search for the installation.
 
 Choose [**Investigation → Study review**](docs/search.md#study-review) to approve PubMed searches, extract passages from up to five abstracts, compare findings and check citations in one chat. Use the automatic sample or [screen studies](docs/search.md#screen-studies) yourself and export your decisions. The [Outcomes & follow-up template](docs/search.md#compare-outcomes-and-follow-up) separates enrollment from analysis denominators and planned endpoints from observed results. Verify the source text, [save the selections to a project](docs/search.md#save-and-review-evidence) and export a corrected CSV or printable evidence brief. Lab members can [compare two independent passage selections](docs/research.md#resolve-reviewer-disagreements) and record a resolution. Restricted PostgreSQL installations need the [study review upgrade](docs/postgres.md#upgrade-for-study-review).
@@ -130,7 +132,7 @@ Use lowercase usernames for researcher accounts. The admin includes users and gr
 
 ## Configuration
 
-[Inspect the tool registry](docs/search.md#tool-registry) with `uv run manage.py inspect_tools` offline. [Configure public search services](docs/search.md) to choose direct NCBI PubMed or the default Europe PMC route. Limit outbound searches by service or disable them altogether. [Review destinations and limits](docs/search.md#public-request-limits) before sending queries. Search history and Markdown exports show the host and attempted request count for each lookup.
+[Inspect the tool registry](docs/search.md#tool-registry) with `uv run manage.py inspect_tools` offline. [Configure public search services](docs/search.md) to use direct NCBI PubMed (default) or Europe PMC for abstracts. Limit outbound searches by service or disable them altogether. [Review destinations and limits](docs/search.md#public-request-limits) before sending queries. Search history and Markdown exports show the host, elapsed time, retries and request count for each lookup.
 
 Copy [.env.example](.env.example) to `.env` if needed. Restart the web service and workers together after changes. The server defines a list of enabled models. Select one and its supported reasoning setting from the toolbar. See [model configuration and controls](docs/models.md). Use a model that can stream text, follow JSON search instructions and handle the document context.
 

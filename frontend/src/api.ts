@@ -43,7 +43,20 @@ export function investigationType(plan: Turn['plan']): Investigation {
 
 export type Mode = 'research' | 'deep' | 'investigation' | 'papers' | 'trials' | 'chat'
 export type Attachment = { name: string; text: string }
+export type Award = {
+  applicationId: number
+  projectNumber: string
+  fiscalYear: number
+  amountUsd: number | null
+  noticeDate: string | null
+  institution: string
+  contactPi: string
+  administrator: string
+  funders: string[]
+  subproject: boolean
+}
 export type Source = {
+  award?: Award
   publicationAlerts?: PublicationAlert[]
   publicationYear?: number | null
   pmid?: string
@@ -72,6 +85,7 @@ type SearchPolicy = ToolVersion & {
   destination?: string
   limit?: number
   requestLimit?: number
+  transientRetries?: number
   identifiers?: string
 }
 export type Tool = SearchPolicy & {
@@ -95,6 +109,8 @@ export type Claim = {
 export type Search = ToolVersion & {
   destination?: string
   requests?: number
+  elapsedMs?: number
+  retries?: number
   focus?: string
   citations?: number[]
   service?: string
@@ -319,7 +335,8 @@ export function transferLabel(p: SearchPolicy) {
     records +
     ' and ' +
     requests +
-    ' per attempt'
+    ' per attempt' +
+    (p.transientRetries ? ' (includes one retry on the same service)' : '')
   )
 }
 
@@ -331,13 +348,17 @@ export function searchPolicyLabel(p: SearchPolicy) {
   )
 }
 
-export function requestLabel(s: Pick<Search, 'destination' | 'requests'> & ToolVersion) {
+export function requestLabel(
+  s: Pick<Search, 'destination' | 'requests' | 'elapsedMs' | 'retries'> & ToolVersion,
+) {
   if (!s.destination || s.requests === undefined) return ''
   if (!s.requests) return 'No request sent' + versionLabel(s)
   return (
     s.requests +
     (s.requests === 1 ? ' request to ' : ' requests to ') +
     s.destination +
+    (s.retries ? ' · Retried once' : '') +
+    (s.elapsedMs !== undefined ? ' · ' + (s.elapsedMs / 1000).toFixed(2) + ' s' : '') +
     versionLabel(s)
   )
 }

@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .search_http import route_for
-from .sources import PMC, PUBMED, TOOLS, WEB
+from .sources import PMC, PUBMED, REPORTER, TOOLS, WEB
 
 
 def unique_object(items):
@@ -40,7 +40,21 @@ class PublicationAlert(Contract):
     pmid: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,10}$")
 
 
+class Award(Contract):
+    applicationId: int = Field(gt=0, le=99999999999)
+    projectNumber: str = Field(min_length=1, max_length=80)
+    fiscalYear: int = Field(ge=1900, le=2099)
+    amountUsd: int | None = Field(ge=0, le=999999999999)
+    noticeDate: str | None = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    institution: str = Field(max_length=201)
+    contactPi: str = Field(max_length=121)
+    administrator: str = Field(max_length=161)
+    funders: list[Annotated[str, Field(max_length=161)]] = Field(max_length=10)
+    subproject: bool
+
+
 class EvidenceRecord(Contract):
+    award: Award | None = None
     publicationAlerts: list[PublicationAlert] = Field(default_factory=list, max_length=9)
     kind: str
     service: str
@@ -64,7 +78,8 @@ class SearchResult(Contract):
 def validate_result(kind, service, count, records):
     result = SearchResult(count=count, records=records)
     if len(result.records) > min(result.count, TOOLS[kind].limit) or any(
-        row.kind != kind or row.service != service for row in result.records
+        row.kind != kind or row.service != service or (kind == REPORTER) != (row.award is not None)
+        for row in result.records
     ):
         raise ValueError("Records outside tool contract")
     return result

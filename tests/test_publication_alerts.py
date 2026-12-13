@@ -33,7 +33,7 @@ def linked(relation, uid="456", source="MED"):
         ("RetractedandRepublishedFrom", "revised"),
     ],
 )
-def test_direct_and_default_routes_agree(relation, label):
+def test_ncbi_and_europe_routes_agree(relation, label):
     raw = f"""<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>123</PMID>
     <Article><ArticleTitle>A survey</ArticleTitle></Article>
     <CommentsCorrectionsList><CommentsCorrections RefType="{relation}"><PMID>456</PMID>
@@ -70,7 +70,7 @@ def test_links_are_directional_and_bounded():
 
 
 @pytest.mark.parametrize("kind", [PUBMED, PMC])
-async def test_status_screening_precedes_download_and_preserves_trace(kind):
+async def test_status_screening_precedes_download_and_preserves_trace(kind, europe_pubmed):
     def respond(req):
         if req.url.path.endswith("/search"):
             rows = [
@@ -89,7 +89,7 @@ async def test_status_screening_precedes_download_and_preserves_trace(kind):
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
         trace, records = await evidence.search(client, kind, ["survey"])
-    assert trace["toolVersion"] == 2
+    assert trace["toolVersion"] == (3 if kind == PUBMED else 2)
     assert trace["excludedPublications"] == (2 if kind == PUBMED else 1)
     assert trace["requests"] == (1 if kind == PUBMED else 2)
     assert records[0]["publicationAlerts"] == [{"kind": "correction", "pmid": "456"}]
@@ -150,7 +150,7 @@ def test_status_on_an_abstract_also_protects_full_text_without_doi():
     assert sources[0]["publicationAlerts"] == article["publicationAlerts"]
 
 
-async def test_duplicate_identifier_in_one_page_preserves_warning():
+async def test_duplicate_identifier_in_one_page_preserves_warning(europe_pubmed):
     def respond(req):
         return httpx.Response(
             200,

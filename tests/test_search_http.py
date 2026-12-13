@@ -49,6 +49,19 @@ async def test_catalog_to_wire(kind, service, settings, monkeypatch):
             assert req.headers["X-API-KEY"] == "private-serper"
             assert json.loads(req.content) == {"q": preview["query"], "num": 5}
             return httpx.Response(200, json={"organic": []})
+        if kind == src.REPORTER:
+            assert req.method == "POST" and not req.url.params
+            body = json.loads(req.content)
+            assert body["criteria"] == {
+                "advanced_text_search": {
+                    "operator": "and",
+                    "search_field": "projecttitle,terms,abstracttext",
+                    "search_text": preview["query"],
+                }
+            }
+            assert body["sort_field"] == "award_notice_date" and body["sort_order"] == "desc"
+            assert body["limit"] == preview["limit"] == 5 and body["offset"] == 0
+            return httpx.Response(200, json={"meta": {"total": 0}, "results": []})
         if kind == src.TARGETS:
             assert req.method == "POST" and not req.url.params
             body = json.loads(req.content)
@@ -99,14 +112,14 @@ async def test_catalog_to_wire(kind, service, settings, monkeypatch):
     )
 
 
-def test_missing_or_changed_routes(monkeypatch):
+def test_missing_or_changed_routes(monkeypatch, europe_pubmed):
     key = (src.PUBMED, EUROPE)
     original = signature()
     monkeypatch.setitem(ROUTES, key, replace(ROUTES[key], url="https://example.org/new"))
     assert signature() != original
     monkeypatch.delitem(ROUTES, key)
     with pytest.raises(ImproperlyConfigured):
-        load_search({})
+        load_search({"SOLVIO_PUBMED_PROVIDER": "europe_pmc"})
     with pytest.raises(AccessChanged):
         PublicSearch(None, *key, "Sample")
     with pytest.raises(AccessChanged):
@@ -132,7 +145,7 @@ async def test_followups_bounded_to_eligible_records():
     assert calls[1].endswith("/PMC1/fullTextXML") and calls[2].endswith("/PMC2/fullTextXML")
 
 
-async def test_no_redirect_or_extra_request():
+async def test_no_redirect_or_extra_request(europe_pubmed):
     calls = []
 
     def respond(req):

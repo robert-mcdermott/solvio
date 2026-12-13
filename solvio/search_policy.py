@@ -17,6 +17,7 @@ from .sources import (
     PMC,
     PUBMED,
     REACTOME,
+    REPORTER,
     SEMANTIC,
     TARGETS,
     TOOLS,
@@ -33,6 +34,7 @@ SERVICES = {
     "serper": (SERPER, (WEB,)),
     "ncbi": (NCBI, (GENE, GEO)),
     "europe_pmc": (EUROPE, (PMC,)),
+    "nih_reporter": (REPORTER, (REPORTER,)),
     "clinical_trials": (TRIALS, (TRIALS,)),
     "openalex": (ALEX, (ALEX,)),
     "semantic_scholar": (SEMANTIC, (SEMANTIC,)),
@@ -45,7 +47,7 @@ SERVICES = {
 
 
 def load_search(env):
-    provider = env.get("SOLVIO_PUBMED_PROVIDER", "europe_pmc")
+    provider = env.get("SOLVIO_PUBMED_PROVIDER", "ncbi")
     if provider not in {"ncbi", "europe_pmc"}:
         raise ImproperlyConfigured("SOLVIO_PUBMED_PROVIDER must be ncbi or europe_pmc.")
     web = env.get("SOLVIO_WEB_SEARCH_PROVIDER", "duckduckgo")

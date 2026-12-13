@@ -16,7 +16,8 @@ if the excerpt supports the whole claim, including direction, population and stu
 Use conflict only for direct contradiction. For support or conflict copy one contiguous
 verbatim passage of 20 to 350 characters from the excerpt without ellipses or editing.
 Use unclear with an empty quote for indirect or insufficient evidence, including efficacy
-claims based solely on trial registration. Do not use prior knowledge or add commentary."""
+claims based solely on trial registration or a project description. NIH RePORTER can support
+funding metadata and stated aims only. Do not use prior knowledge or add commentary."""
 
 
 def cited_claims(answer):

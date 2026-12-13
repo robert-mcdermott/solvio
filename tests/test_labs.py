@@ -382,7 +382,7 @@ def limits(owner, tools, limit=None, **options):
     )
 
 
-def test_search_permissions_are_scoped_and_owner_only(team, settings):
+def test_search_permissions_are_scoped_and_owner_only(team, settings, europe_pubmed):
     owner, editor, reader, _ = team
     old = workspace(editor)["searchPolicy"]
     assert "searchCatalog" not in reader.get("/api/lab").json()
@@ -847,7 +847,7 @@ def test_notification_access_after_project_move_and_revocation(team):
     assert editor.get("/api/notifications").status_code == 404
 
 
-def test_review_permissions_are_provider_bound_and_versioned(team, settings):
+def test_review_permissions_are_provider_bound_and_versioned(team, settings, europe_pubmed):
     owner, editor, reader, _ = team
     sources = ["PubMed", "ClinicalTrials.gov"]
     assert limits(owner, sources).status_code == 200

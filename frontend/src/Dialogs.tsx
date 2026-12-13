@@ -376,6 +376,8 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
             'Deep research adds a model-assisted review of up to eight cited claims.'}{' '}
           {pubmed &&
             'Investigation lets you compare PubMed searches or choose Adaptive to review one model-proposed follow-up after the first search. '}
+          {ws.tools.some((t) => t.toolId === 'search_nih_reporter') &&
+            'For funded projects, choose Sources → NIH RePORTER. Open the awards table to inspect recipients, fiscal years and amounts or download a CSV. '}
           {ws.tools.some((t) => t.toolId === 'search_web') &&
             'For current announcements, choose Sources → Web search in Research or Deep research and approve the generated query. Verify snippets on the original sites. '}
           Fast chat skips retrieval. Use the plus button to attach a public, text-based PDF.
@@ -441,6 +443,8 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         {fullText && 'PubMed Central excerpts come from Europe PMC.'}{' '}
         {trials &&
           'ClinicalTrials.gov provides study descriptions, recruitment status and planned outcomes.'}{' '}
+        {ws.tools.some((t) => t.toolId === 'search_nih_reporter') &&
+          'NIH RePORTER receives topic queries only when selected and returns funded project records. '}
         {ws.tools.some((t) => t.toolId === 'search_web') &&
           'General web search starts off. Enabling it sends approved search terms to the listed provider for this question. Result snippets go to the model. '}
         Fast chat skips those searches. The configured model still processes your request. Selecting

@@ -46,6 +46,7 @@ model="us.amazon.nova-2-lite-v1:0"
     from solvio.catalog import routes
     from solvio.evidence import preview_search
     from solvio.models import Conversation, Lab, Membership, Paper, Project, Turn
+    from solvio.reporter import project as award_record
     from solvio.search_policy import enabled_services, signature
     from solvio.study_review import candidates, sample, snapshot
     from solvio.visit_contract import digest
@@ -212,6 +213,57 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         ],
         answer="The study reports **96 paired observations** at week 8 [1]. A web snippet points to release notes for the questionnaire [2]. Check the original release notes and the instrument version used by the study before comparing scores.",
         notice="Web results are search snippets. Open the original pages to verify dates and claims.",
+    )
+    awards = []
+    for index, (title, org, pi, amount) in enumerate(
+        [
+            (
+                "Remote fatigue assessment after treatment",
+                "Example Research Center",
+                "Morgan Lee",
+                285000,
+            ),
+            ("Measuring fatigue during survivorship", "Sample University", "Dana Rivera", 192500),
+            ("Patient-reported fatigue at annual visits", "Teaching Hospital", "Taylor Chen", None),
+        ],
+        1,
+    ):
+        source = award_record(
+            {
+                "appl_id": index,
+                "project_num": f"DEMO-0{index}",
+                "project_title": title,
+                "fiscal_year": 2026 if index < 3 else 2025,
+                "award_amount": amount,
+                "organization": {"org_name": org},
+                "contact_pi_name": pi,
+                "abstract_text": "Fictional award for demonstration only.",
+            }
+        )
+        awards.append({**source, "url": "", "service": "NIH RePORTER"})
+    Turn.objects.create(
+        thread=Conversation.objects.create(owner=user, title="Research funding"),
+        mode="research",
+        status="complete",
+        stage="Complete",
+        question="Which funded projects study fatigue after cancer treatment?",
+        provider="ollama",
+        model="ergo:cloud",
+        tools=["NIH RePORTER"],
+        sources=awards,
+        searches=[
+            dict(
+                kind="NIH RePORTER",
+                service="NIH RePORTER",
+                query="cancer fatigue",
+                time="2026-04-30T12:00:00Z",
+                limit=5,
+                count=3,
+                kept=3,
+                citations=[1, 2, 3],
+            )
+        ],
+        answer="Two projects report fiscal year 2026 amounts [1] [2]. The earlier project has no amount listed [3]. All three records are fictional teaching examples.",
     )
     papers = Conversation.objects.create(owner=user, title="Fatigue outcome reporting")
     Turn.objects.create(

@@ -62,6 +62,7 @@ FEATURES = {
     "timeline": Feature("Publication timeline", "publication-timeline", "Evidence"),
     "papers": Feature("Compare papers", "compare-publications", "Evidence"),
     "evidence": Feature("Inspect a citation", "read-the-evidence", "Evidence"),
+    "funding": Feature("Research funding", "research-funding", "Evidence"),
     "web": Feature("Web citations", "general-web-search", "Evidence"),
     "sources": Feature("Choose search sources", "review-a-search-plan", "Evidence"),
     "review": Feature("Review an analysis", "check-the-inputs", "Data Chat"),

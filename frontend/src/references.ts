@@ -18,8 +18,14 @@ export type Reference = Pick<
 export function formatReferences(sources: Reference[], format: 'bib' | 'ris') {
   const records = sources.map((s, index) => {
     const web = s.kind === 'Web search'
-    const note = (web ? 'Unverified web snippet · ' : '') + s.key + ' · ' + s.detail
-    const year = web ? undefined : s.detail.match(/\b(?:19|20)\d{2}\b/)?.[0]
+    const award = s.kind === 'NIH RePORTER'
+    const note =
+      (award ? 'NIH RePORTER · ' : '') +
+      (web ? 'Unverified web snippet · ' : '') +
+      s.key +
+      ' · ' +
+      s.detail
+    const year = web || award ? undefined : s.detail.match(/\b(?:19|20)\d{2}\b/)?.[0]
     const key = s.key.replace(/[^a-zA-Z0-9]/g, '')
     const authors = s.authors.split(', ').filter((name) => name && !name.includes('…'))
     if (format === 'ris')

@@ -30,6 +30,7 @@ import { Mark } from './Art'
 import { callLabel } from './usage'
 import { decisionLabel, recoveryLabel, searchLabel, searchPolicyLabel, requestLabel } from './api'
 import { useVisibleRead, type Receipt } from './Notifications'
+import { Funding } from './FundingTable'
 import { Timeline } from './PublicationTimeline'
 import { modes, trialMention } from './prompts'
 
@@ -552,6 +553,9 @@ export function Exchange({
           ))}
         </details>
       )}
+      {!running && turn.searches.length > 0 && turn.sources.some((s) => s.award) && (
+        <Funding turn={turn} inspect={inspect} />
+      )}
       {!running && turn.searches.length > 0 && <Timeline turn={turn} inspect={inspect} />}
       <div className="tools">
         {turn.sources.length > 0 && (
@@ -623,10 +627,7 @@ export function Records({
           <X />
         </button>
       </div>
-      <p className="fine">
-        Check each claim against the original study. Abstracts and registry summaries may be
-        truncated.
-      </p>
+      <p className="fine">Check claims against the original records. Excerpts may be truncated.</p>
       {list.map((s, i) => {
         const saved = bookmarks.some((item) => item.key === s.key)
         return (

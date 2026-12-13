@@ -7,6 +7,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 from solvio import evidence, ncbi, worker
 from solvio.models import Turn
+from solvio.outbound import AccessChanged, run_access
 from solvio.search_policy import load_search, public_tools, signature
 from solvio.sources import GENE, GEO, PMC, PUBMED, TOOLS, TRIALS
 
@@ -20,12 +21,16 @@ def direct(settings):
 
 
 def test_defaults_and_validation(settings):
-    assert settings.SEARCH_SERVICES[PUBMED] == "Europe PMC"
+    assert settings.SEARCH_SERVICES[PUBMED] == ncbi.NCBI
+    assert settings.SEARCH_SERVICES[PMC] == "Europe PMC"
     assert [t["name"] for t in public_tools()] == list(TOOLS)
     for env in ({"SOLVIO_PUBMED_PROVIDER": "NCB"}, {"SOLVIO_SEARCH_SERVICES": "ncbi,typo"}):
         with pytest.raises(ImproperlyConfigured):
             load_search(env)
-    assert PUBMED not in load_search({"SOLVIO_SEARCH_SERVICES": "ncbi"})
+    assert PUBMED not in load_search({"SOLVIO_SEARCH_SERVICES": "europe_pmc"})
+    assert PUBMED not in load_search(
+        {"SOLVIO_SEARCH_SERVICES": "ncbi", "SOLVIO_PUBMED_PROVIDER": "europe_pmc"}
+    )
 
 
 def article(uid, kind="Journal Article", abstract="An <i>example</i> result.", extra=""):
@@ -92,6 +97,7 @@ async def test_direct_ranking_and_filters(direct):
             "No usable response",
         ),
         (httpx.Response(429), "Rate limited"),
+        (httpx.Response(503, headers={"Retry-After": "60"}), "Service unavailable"),
         (
             httpx.Response(302, headers={"Location": "https://www.ebi.ac.uk/"}),
             "Service unavailable",
@@ -192,3 +198,95 @@ def test_web_and_worker_recheck_policy(client, direct, settings, monkeypatch):
     assert submit().status_code == 400
     assert submit(mode="chat").status_code == 202
     assert Turn.objects.count() == 2
+
+
+async def test_default_retries_only_failed_abstract_fetch(settings):
+    calls = []
+
+    def respond(req):
+        calls.append(req)
+        assert req.url.host == "eutils.ncbi.nlm.nih.gov"
+        if len(calls) == 1:
+            return httpx.Response(200, json={"esearchresult": {"count": "1", "idlist": ["123"]}})
+        if len(calls) == 2:
+            assert req.extensions["timeout"]["read"] < TOOLS[PUBMED].timeout
+            raise httpx.ReadTimeout("private query details")
+        return httpx.Response(200, content=f"<PubmedArticleSet>{article(123)}</PubmedArticleSet>")
+
+    plan = {"terms": ["fatigue", "survivorship"], "sources": [PUBMED]}
+    (preview,) = evidence.preview_search(plan, settings.SEARCH_SERVICES)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as c:
+        trace, rows = await evidence.search(c, PUBMED, plan["terms"])
+    assert trace["requests"] == len(calls) == preview["requestLimit"] == 3
+    assert calls[1].url == calls[2].url and calls[2].url.params["id"] == "123"
+    assert trace["retries"] == preview["transientRetries"] == 1
+    assert trace["elapsedMs"] > 0 and "private" not in str(trace)
+    assert rows[0]["key"] == "PMID 123" and not evidence.combine([([trace], rows)])[2]
+
+
+async def test_transient_retry_is_bounded_and_never_switches_provider(europe_pubmed):
+    calls = []
+
+    def respond(req):
+        calls.append(req.url)
+        raise httpx.ReadTimeout("private error")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as c:
+        trace, rows = await evidence.search(c, PUBMED, ["test"])
+    assert trace["requests"] == len(calls) == 2
+    assert calls[0] == calls[1] and calls[0].host == "www.ebi.ac.uk"
+    assert trace["failure"] == "timeout" and "private" not in str(trace)
+    assert (
+        "PubMed via Europe PMC timed out after one retry" in evidence.combine([([trace], rows)])[2]
+    )
+
+
+async def test_revoking_access_prevents_retry(settings):
+    calls = []
+
+    def respond(req):
+        calls.append(req.url)
+        return httpx.Response(502)
+
+    async def authorized():
+        return not calls
+
+    with run_access(settings.SEARCH_SERVICES, frozenset(), authorized, None):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as c:
+            with pytest.raises(AccessChanged):
+                await evidence.search(c, PUBMED, ["test"])
+    assert len(calls) == 1
+
+
+async def test_retry_budget_shared_between_id_lookup_and_abstract_fetch():
+    urls = []
+
+    def respond(req):
+        urls.append(req.url)
+        if len(urls) == 1:
+            return httpx.Response(503)
+        if len(urls) == 2:
+            return httpx.Response(200, json={"esearchresult": {"count": "1", "idlist": ["123"]}})
+        raise httpx.ReadTimeout("already used retry")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as c:
+        trace, rows = await evidence.search(c, PUBMED, ["example"])
+    assert trace["requests"] == len(urls) == 3
+    assert urls[0] == urls[1] and urls[2].params["id"] == "123"
+    assert trace["retries"] == 1 and trace["failure"] == "timeout" and not rows
+
+
+async def test_timeout_during_backoff_does_not_start_another_request(europe_pubmed, monkeypatch):
+    from dataclasses import replace
+
+    calls = []
+
+    def respond(req):
+        calls.append(req.url)
+        return httpx.Response(504)
+
+    monkeypatch.setitem(TOOLS, PUBMED, replace(TOOLS[PUBMED], timeout=0.05))
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as c:
+        trace, rows = await evidence.search(c, PUBMED, ["example"])
+    assert trace["requests"] == len(calls) == 1 and "retries" not in trace
+    assert trace["failure"] == "timeout" and not rows

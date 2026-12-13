@@ -1,6 +1,18 @@
 # Public search services
 
-Solvio uses Europe PMC for PubMed abstracts by default. Choose direct NCBI PubMed to send abstract searches to the US National Library of Medicine. Both routes cover international publications. Neither filters by author affiliation or study location. A search never switches services after a failure.
+Solvio sends PubMed abstract queries directly to NCBI by default. Administrators can choose Europe PMC instead. Both routes cover international publications. Neither filters by author affiliation or study location. A search never switches services after a failure.
+
+## Research funding
+
+In **Research** or **Deep research**, choose **Sources → NIH RePORTER → Apply sources**. Try “Which projects study cancer-related fatigue in survivorship? Compare the recipients, contact investigators and fiscal-year amounts.” To look for related publications as well, select **PubMed** alongside RePORTER. A shared topic does not prove that an award funded a paper.
+
+Solvio sends the generated terms to the [RePORTER project API](https://api.reporter.nih.gov/) only when selected. It searches project titles, terms and descriptions with the AND operator and requests up to five records in descending order of award notice date. Use **Review plan** to inspect the generated query. This is a topic search. The connector has no dedicated filters for investigators, institutions or fiscal years.
+
+Open **NIH RePORTER awards** below the answer. Select a title to inspect the source and follow the link to the application. **Award CSV** includes application ID, project number, subproject status, fiscal year, notice date, reported amount in USD, recipient, contact PI, administering agency, reported funders and source URL. The export rechecks access to the saved results.
+
+- An amount applies to a single returned record. A blank amount in the CSV means unavailable. A reported zero stays zero. Related applications, supplements and subprojects may overlap. Avoid summing these records as a project or institutional total.
+- Check the funders on each record. The administering agency can differ from the funders. A project description can establish research aims. Verify findings in a publication or results record.
+- RePORTER uses its own service permission, independent of **Web**. It stays out of automatic searches and publication timelines. Each worker spaces RePORTER requests at least 1.05 seconds apart. Coordinate rates across workers sharing an outgoing IP.
 
 ## General web search
 
@@ -222,8 +234,9 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 
 | Search | What the service receives per attempt |
 | --- | --- |
-| PubMed via Europe PMC | One query for up to six abstracts |
-| PubMed via NCBI | One query and, if records match, one request with up to six PubMed IDs |
+| PubMed via Europe PMC | One query for up to six abstracts and up to one repeat on transient failure |
+| PubMed via NCBI | One query and, if records match, one request with up to six PubMed IDs. At most one of these requests can repeat on transient failure |
+| NIH RePORTER | One topic query for up to five project records |
 | PubMed Central | One query and up to two open-access article requests by PMC ID |
 | NCBI Gene and GEO | One query per source and up to one summary request per source with up to three record IDs |
 | Web search | One query to the selected provider, up to five retained snippets, no automatic visits to results |
@@ -231,13 +244,13 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 
 Search history and Markdown exports show how many requests Solvio attempted for each saved search, including failures. For example, a direct PubMed search with no hits followed by a successful fallback shows one request for the first attempt and two for the second. These counts exclude model calls and any attempts interrupted before the worker saved its result. The daily lab limit still counts the whole question once.
 
-The API exposes `destination`, `identifiers`, `limit` and `requestLimit` on catalog entries and proposed queries. Search history entries include `destination` and `requests`. Older history can omit these fields. Configured service credentials and NCBI contact details are separate from the research data shown here. Keep them out of access logs.
+The API exposes `destination`, `identifiers`, `limit` and `requestLimit` on catalog entries and proposed queries. PubMed discloses `transientRetries` within the request limit. Search history entries include `destination`, `requests`, `elapsedMs` and, when used, `retries`. Older history can omit these fields. Configured service credentials and NCBI contact details are separate from the research data shown here. Keep them out of access logs.
 
 **Upgrade note.** Finish pending searches before updating the web service and workers together. The policy fingerprint includes endpoint templates, tool definitions, versions, timeouts and retrieval limits. Resubmit unfinished searches created under the previous fingerprint. Completed chats remain readable.
 
 ## Tool registry
 
-Solvio ships with 13 read-only search tools and five planning tools for built-in table analyses, Python drafts, line fits, public datasets and [research skill suggestions](research.md#choose-a-research-skill). The [registry](../solvio/tool_registry.py) describes their inputs, outputs, transfer rules and limits. These tools use fixed application code. A model cannot add a destination, change a permission or execute a draft. The optional fixed-script visit runner has its own approval flow outside this registry.
+Solvio ships with 14 read-only search tools and five planning tools for built-in table analyses, Python drafts, line fits, public datasets and [research skill suggestions](research.md#choose-a-research-skill). The [registry](../solvio/tool_registry.py) describes their inputs, outputs, transfer rules and limits. These tools use fixed application code. A model cannot add a destination, change a permission or execute a draft. The optional fixed-script visit runner has its own approval flow outside this registry.
 
 In **Sources**, look for the first-term label when only the first search concept is used. Review screens show the destination, record and request limits, timeout, tool ID and version. Search history and Markdown exports retain the version that ran. Older turns may lack this information. A version change invalidates an outstanding approval. The tool version refers to Solvio's adapter. External records can still change over time.
 
@@ -275,11 +288,11 @@ Solvio keeps each finished source response, including empty results and service 
 
 The chat and Markdown transcript name the sources reused after recovery. Search history retains the original retrieval times. Solvio combines responses in plan order before assigning citation numbers. A finished lookup can still have zero usable records.
 
-**Stop** cancels the run. A second interruption, an expired recovery window or an interrupted model call requires a manual retry. Recovery covers worker loss during retrieval. It does not automatically retry a provider failure or an ordinary search timeout.
+**Stop** cancels the run. A second interruption, an expired recovery window or an interrupted model call requires a manual retry. Recovery covers worker loss during retrieval. It is separate from the bounded PubMed retry within a running search.
 
 ## Configure retrieval
 
-To change only the abstract service, set `SOLVIO_PUBMED_PROVIDER=ncbi` in the web and worker environments. Deep research can still send terms and article IDs to Europe PMC for open-access excerpts. To permit only NCBI and ClinicalTrials.gov, use this example.
+**Upgrading from the Europe PMC default.** To keep sending abstract queries to Europe PMC, set `SOLVIO_PUBMED_PROVIDER=europe_pmc` in both web and worker environments before upgrading. Without a setting, the default changes to `ncbi`. Check deployment allowlists and lab permissions. A lab pinned to the previous provider must approve the new route before using it. Deep research can still send terms and article IDs to Europe PMC for open-access excerpts. To permit only NCBI and ClinicalTrials.gov, use this example.
 
 ```dotenv
 SOLVIO_PUBMED_PROVIDER=ncbi
@@ -300,6 +313,7 @@ Omitting `SOLVIO_SEARCH_SERVICES` enables the supported databases and the select
 | `ncbi` | NCBI Gene, GEO and PubMed when selected |
 | `europe_pmc` | Open-access PubMed Central excerpts and PubMed when selected |
 | `clinical_trials` | ClinicalTrials.gov |
+| `nih_reporter` | NIH RePORTER projects and awards |
 | `openalex` | OpenAlex |
 | `semantic_scholar` | Semantic Scholar |
 | `uniprot` | UniProt |
@@ -338,7 +352,8 @@ For API clients, `GET /api/workspace` includes `reviewRequired` on each enabled 
 
 - The direct route uses [ESearch and EFetch](https://www.ncbi.nlm.nih.gov/books/NBK25501/) with the [PubMed abstract filter](https://pubmed.ncbi.nlm.nih.gov/help/), relevance sorting and up to six PMIDs. One XML response supplies the abstracts. Solvio verifies returned PMIDs against the requested set and restores their search order.
 - The [Europe PMC route](https://europepmc.org/RestfulWebService) uses `SRC:MED` and `HAS_ABSTRACT:Y` for abstracts. Open-access excerpts use a separate search and up to two article downloads. Disabling Europe PMC removes both paths.
-- A zero-hit query with more than two concepts can retry once with the first two. Search history and Markdown exports show the actual queries, services, timestamps and retention counts. Records with missing titles or abstracts and detected retractions are excluded from PubMed results. Always verify the original publication and its current status.
+- Within the 25-second PubMed deadline, Solvio can repeat one failed request to the same provider after a transport error, timeout or HTTP 502, 503 or 504. It respects Retry-After by stopping, and stops on rate limits. An expired overall deadline ends the attempt. A failed abstract fetch can retry with the same PMIDs without repeating the search. Each request rechecks access. Search history includes elapsed time and shows if the worker retried.
+- A zero-hit query with more than two concepts can retry once with the first two, except for single-term tools and general web search. Search history and Markdown exports show the actual queries, services, timestamps and retention counts. Records with missing titles or abstracts and detected retractions are excluded from PubMed results. Always verify the original publication and its current status.
 - PubMed, Gene and GEO share a minimum interval of 380 ms between NCBI request starts within one worker process. For multiple workers or other applications sharing an outgoing IP, coordinate the aggregate request rate externally or use a single retrieval worker. Solvio has no cross-process rate limiter.
 
 ### Small live comparison

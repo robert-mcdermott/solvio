@@ -30,7 +30,7 @@ def decide(client, turn, choice="approve", **extra):
 
 
 @pytest.fixture
-def paused(client, settings, monkeypatch):
+def paused(client, settings, monkeypatch, europe_pubmed):
     client.force_login(User.objects.create_user("scientist"))
     lab = post(client, "labs", name="Example").json()["id"]
     client.defaults["HTTP_X_SOLVIO_LAB"] = lab
@@ -89,7 +89,8 @@ def test_resume_same_run_once(client, paused):
     turn, first, calls = paused
     (query,) = turn.plan["queries"]
     assert query["kind"] == "PubMed" and query["service"] == "Europe PMC"
-    assert query["destination"] == "www.ebi.ac.uk" and query["requestLimit"] == 1
+    assert query["destination"] == "www.ebi.ac.uk" and query["requestLimit"] == 2
+    assert query["transientRetries"] == 1
     assert "review" in query["query"] and "review" not in query["retry"]
     assert post(client, "chat", thread=str(turn.thread_id), question="Another").status_code == 409
     assert decide(client, turn, terms=["changed"]).status_code == 400
