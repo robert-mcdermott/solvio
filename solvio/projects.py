@@ -72,7 +72,7 @@ def project_detail(request, pk):
     project = get_object_or_404(projects(request), pk=pk)
     if request.method == "GET":
         library = request.GET.get("library") != "0"
-        papers = list(project.papers.values("id", "source")) if library else []
+        papers = list(project.papers.values("id", "source", "evidence_version")) if library else []
         if lab:
             record(
                 lab,

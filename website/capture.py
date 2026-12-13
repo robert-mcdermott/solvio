@@ -76,6 +76,11 @@ SCENES = {
         "The Oncology outcomes project lists a group comparison and the earlier scatter plot.",
         "Reopen either version to recalculate it from the saved table. Both versions use the same 16 synthetic participants.",
     ),
+    "studies": (
+        "research",
+        "An evidence table comparing fatigue measures, denominators and outcomes across two fictional oncology studies.",
+        "Trace each review to a passage. These two fictional cohorts report different outcomes, fatigue change and survey completion.",
+    ),
     "library": (
         "research",
         "A project library with two teaching records selected for a question.",
@@ -182,12 +187,31 @@ def scene(page, name):
             page.get_by_label("Figure preview").wait_for()
         else:
             start(".timeline")
-    elif name == "library":
+    elif name in {"library", "studies"}:
         button("Oncology outcomes").click()
         page.locator(".project-tabs button").filter(has_text="Library").click()
         choices = page.get_by_role("checkbox", name="Select")
         choices.nth(0).check()
         choices.nth(1).check()
+        if name == "studies":
+            button("Evidence table").click()
+            table = page.locator(".study-scroll")
+            for field in range(6):
+                for column in range(2):
+                    cell = table.locator("tbody tr").nth(field).get_by_role("button").nth(column)
+                    cell.click()
+                    page.get_by_role("radio").nth(field).check()
+                    if field == 2 and column == 0:
+                        page.locator(".study-review textarea").fill("Use 96 pairs for change.")
+                    button("Save review").click()
+                    table.wait_for()
+            page.get_by_role("dialog", name="Evidence table").get_by_title("Close").click()
+            button("Evidence table").click()
+            page.get_by_text("Use 96 pairs for change.", exact=True).wait_for()
+            with page.expect_download() as exported:
+                button("CSV").click()
+            assert "Use 96 pairs for change." in exported.value.path().read_text()
+            table.wait_for()
     elif name == "models":
         page.get_by_title("Model and reasoning").click()
         page.get_by_role("button", name="gpt-5.4").click()

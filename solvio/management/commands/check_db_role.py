@@ -7,13 +7,14 @@ from django.db import connection
 POLICIES = {
     "solvio_artifactrevision": {"artifact_read", "artifact_add", "artifact_remove"},
     "solvio_project": {"project_read", "project_create", "project_edit", "project_delete"},
-    "solvio_paper": {"paper_read", "paper_add", "paper_remove"},
+    "solvio_paper": {"paper_read", "paper_add", "paper_remove", "paper_evidence"},
     "solvio_bookmark": {"bookmark_private"},
     "solvio_labbudget": {"budget_workspace", "budget_job"},
     "solvio_labusage": {
         "usage_owner",
         "usage_terms",
         "usage_analysis",
+        "usage_extraction",
         "usage_job",
         "usage_followup",
     },
@@ -63,6 +64,13 @@ class Command(BaseCommand):
             """)
             if [row[0] for row in cursor.fetchall()] != [service == "web"] * 3 + [False, False]:
                 raise CommandError("Unexpected dataset review privileges. Check datasets.sql.")
+            cursor.execute("""
+                SELECT has_column_privilege('solvio_paper','extraction','UPDATE'),
+                       has_column_privilege('solvio_paper','evidence_version','UPDATE'),
+                       has_column_privilege('solvio_paper','source','UPDATE')
+            """)
+            if cursor.fetchone() != (service == "web", service == "web", False):
+                raise CommandError("Unexpected paper review privileges. Check evidence.sql.")
             for table, policies in POLICIES.items():
                 cursor.execute(
                     """

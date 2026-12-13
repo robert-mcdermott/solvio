@@ -107,6 +107,8 @@ class Paper(models.Model):
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="papers")
     fingerprint = models.CharField(max_length=64)
     source = models.JSONField()
+    extraction = models.JSONField(default=dict, blank=True)
+    evidence_version = models.PositiveIntegerField(default=0)
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -135,7 +137,9 @@ class ArtifactRevision(models.Model):
     class Meta:
         ordering = ["-created"]
         constraints = [
-            models.UniqueConstraint(fields=["project", "series", "version"], name="artifact_version")
+            models.UniqueConstraint(
+                fields=["project", "series", "version"], name="artifact_version"
+            )
         ]
 
 

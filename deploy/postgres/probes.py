@@ -318,6 +318,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/followup.sql").read_text())
         cursor.execute(Path("deploy/postgres/datasets.sql").read_text())
         cursor.execute(Path("deploy/postgres/artifacts.sql").read_text())
+        cursor.execute(Path("deploy/postgres/evidence.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -404,6 +405,18 @@ def main():
     ]
     assert all(e["actor"] == "reader" for e in events)
     assert "Synthetic" not in str(events)
+    reviewed = request(
+        editor,
+        path + "/evidence",
+        action="review",
+        id=paper["id"],
+        version=0,
+        field="design",
+        passage=None,
+        status="missing",
+        note="No design given",
+    )
+    assert reviewed["rows"][0]["version"] == 1
     request(reader, "bookmarks", key=paper["source"]["key"], turn=run["id"])
     assert len(workspace(reader)["bookmarks"]) == 1
     assert not workspace(editor)["bookmarks"]
@@ -453,6 +466,8 @@ def main():
         assert ArtifactRevision.objects.all().delete()[0] == 0
         assert Paper.objects.count() == Bookmark.objects.count() == 1
         assert Project.objects.update(notes="denied") == 0
+        assert Paper.objects.update(extraction={}) == 0
+        denied(lambda: Paper.objects.update(source={}))
         assert Paper.objects.all().delete()[0] == 0
         denied(lambda: Project.objects.create(owner_id=people["owner"], lab_id=lab, title="Denied"))
         denied(lambda: Paper.objects.create(project_id=project, source={}, fingerprint="denied"))
@@ -533,7 +548,15 @@ def main():
         bind_workspace(people["reader"], lab)
         assert not LabUsage.objects.exists()
         denied(lambda: record_calls(lab, route, [probe], claimed.pk))
-        record_calls(lab, route, [Meter(route, "terms").entry, Meter(route, "analysis").entry])
+        record_calls(
+            lab,
+            route,
+            [
+                Meter(route, "terms").entry,
+                Meter(route, "analysis").entry,
+                Meter(route, "extraction").entry,
+            ],
+        )
     with transaction.atomic():
         bind_workspace(people["owner"], second_lab)
         assert not LabUsage.objects.exists()
@@ -541,7 +564,7 @@ def main():
     assert balance["spentUsd"] == "0.000224" and balance["heldUsd"] == "0"
     print("Budget reservation settled within the lease and rejected cross-lab and policy writes")
     summary = owner.get("/api/lab").json()["modelUsage"][0]
-    assert summary["input"] == 152 and summary["calls"] == 3 and summary["measured"] == 1
+    assert summary["input"] == 152 and summary["calls"] == 4 and summary["measured"] == 1
     print("Lab usage is owner-only, scoped to the leased run and independent of chat access")
     check_runs(reader, owner, lab, project, run, settings, people)
     settings(action="remove", username="reader")

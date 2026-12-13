@@ -1,0 +1,415 @@
+import { useEffect, useState } from 'react'
+import { ArrowLeft, Download, ScanText } from 'lucide-react'
+import { api, download, type Paper } from './api'
+import { Modal } from './Dialogs'
+import type { SearchRoute } from './LibrarySearch'
+import { PublicationAlerts } from './PublicationAlerts'
+import { callLabel, type CallUsage } from './usage'
+import {
+  cell,
+  evidenceCsv,
+  fields,
+  fieldKeys,
+  type Field,
+  type Review,
+  type Study,
+} from './studyEvidence'
+import './study-table.css'
+
+type Result = { rows: Study[]; usage: CallUsage[] }
+type Position = { index: number; field: Field }
+type Edit = Pick<Review, 'passage' | 'note' | 'status'>
+const versions = (rows: Study[]) => rows.map(({ id, version }) => ({ id, version }))
+
+function PaperTitle({ paper }: { paper: Paper }) {
+  const s = paper.source
+  return (
+    <div className="study-source">
+      <small>
+        {s.kind}
+        {s.type && ' · ' + s.type}
+        {s.publicationYear ? ' · ' + s.publicationYear : ''}
+      </small>
+      {s.url ? (
+        <a href={s.url} target="_blank" rel="noreferrer">
+          {s.title}
+        </a>
+      ) : (
+        <strong>{s.title}</strong>
+      )}
+      <PublicationAlerts source={s} />
+    </div>
+  )
+}
+
+function Inspect({
+  row,
+  field,
+  paper,
+  save,
+  busy,
+}: {
+  row: Study
+  field: Field
+  paper: Paper
+  save?: (data: Edit) => void
+  busy: boolean
+}) {
+  const current = cell(row, field)
+  const review = row.reviews[field]
+  const [passage, pick] = useState(current.passage)
+  const [conflict, flag] = useState(review?.status === 'conflict')
+  const [note, write] = useState(review?.note ?? '')
+  const status =
+    passage === undefined ? undefined : !passage ? 'missing' : conflict ? 'conflict' : 'verified'
+  const origin = row.origin
+  return (
+    <div className="study-inspect">
+      <div>
+        <PaperTitle paper={paper} />
+        <p>{save ? 'Choose the passage that supports this field.' : 'Saved excerpt'}</p>
+        <div className="study-passages">
+          {(save || current.passage === null
+            ? [...row.passages, 'Not reported in excerpt']
+            : row.passages
+          ).map((text, i) => {
+            const id = i === row.passages.length ? null : i + 1
+            return (
+              <label key={i} className={passage === id ? 'chosen' : ''}>
+                {save && (
+                  <input
+                    type="radio"
+                    name="passage"
+                    checked={passage === id}
+                    disabled={busy}
+                    onChange={() => pick(id)}
+                  />
+                )}
+                <span>
+                  {id && <b>§{id} </b>}
+                  {text}
+                </span>
+              </label>
+            )
+          })}
+        </div>
+      </div>
+      <div className="study-review">
+        <h3>{fields[field]}</h3>
+        {origin && (
+          <>
+            <small>
+              Original selection · {origin.provider} / {origin.model} ·{' '}
+              {new Date(origin.at).toLocaleString()}
+            </small>
+            <p>
+              {current.originalText
+                ? '§' + row.original[field] + ' ' + current.originalText
+                : 'Not reported in excerpt'}
+            </p>
+          </>
+        )}
+        {!origin && !review && <p>Unreviewed</p>}
+        {review && (
+          <>
+            <small>
+              {current.label}
+              {review.passage && ' · §' + review.passage} · {review.by} ·{' '}
+              {new Date(review.at).toLocaleString()}
+            </small>
+            <p>{review.note}</p>
+          </>
+        )}
+        {save && (
+          <>
+            <label>
+              <input
+                type="checkbox"
+                checked={!!passage && conflict}
+                disabled={!passage || busy}
+                onChange={(e) => flag(e.target.checked)}
+              />{' '}
+              Flag conflicting evidence
+            </label>
+            <label>
+              Reviewer note {status === 'conflict' ? '(required)' : '(optional)'}
+              <textarea
+                value={note}
+                maxLength={500}
+                disabled={busy}
+                rows={4}
+                onChange={(e) => write(e.target.value)}
+                placeholder="Explain discrepancies or clarify the denominator."
+              />
+            </label>
+            <p>
+              {status ? (
+                <>
+                  Save as{' '}
+                  {status === 'missing'
+                    ? 'not reported in excerpt'
+                    : status === 'conflict'
+                      ? 'conflict'
+                      : 'verified'}{' '}
+                  for everyone with project access. This replaces the previous review.
+                </>
+              ) : (
+                'Choose a passage or mark the field as not reported in this excerpt.'
+              )}
+            </p>
+            <button
+              className="primary"
+              disabled={!status || busy || (status === 'conflict' && !note.trim())}
+              onClick={() => status && passage !== undefined && save({ status, passage, note })}
+            >
+              Save review
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function StudyTable({
+  papers,
+  project,
+  editable,
+  route,
+  close,
+}: {
+  papers: Paper[]
+  project: string
+  editable: boolean
+  route?: SearchRoute
+  close: (changed: boolean) => void
+}) {
+  const endpoint = 'projects/' + project + '/evidence'
+  const [rows, setRows] = useState<Study[]>([])
+  const [inspect, focus] = useState<Position>()
+  const [preview, showPreview] = useState(false)
+  const [busy, setBusy] = useState('Opening table…')
+  const [error, setError] = useState('')
+  const [usage, setUsage] = useState<CallUsage[]>([])
+  const [changed, setChanged] = useState(false)
+  useEffect(() => {
+    let active = true
+    api<Result>(endpoint, 'POST', {
+      action: 'open',
+      papers: papers.map((p) => ({ id: p.id, version: 0 })),
+    })
+      .then((data) => {
+        if (active) setRows(data.rows)
+      })
+      .catch((e) => {
+        if (active) setError(e.message)
+      })
+      .finally(() => {
+        if (active) setBusy('')
+      })
+    return () => {
+      active = false
+    }
+  }, [endpoint, papers])
+  const fresh = rows.filter((r) => !r.version && r.passages.length && r.passages.length <= 100)
+  function back() {
+    focus(undefined)
+    showPreview(false)
+    setError('')
+  }
+  async function perform(action: 'review' | 'extract' | 'export', payload: object) {
+    setBusy(
+      action === 'extract'
+        ? 'Selecting passages…'
+        : action === 'review'
+          ? 'Saving review…'
+          : 'Preparing CSV…',
+    )
+    setError('')
+    try {
+      const data = await api<Result>(
+        endpoint + (action === 'extract' ? '/extract' : ''),
+        'POST',
+        action === 'extract' ? payload : { action, ...payload },
+      )
+      if (action === 'export') {
+        download('solvio-evidence.csv', evidenceCsv(papers, data.rows), 'text/csv')
+        return
+      }
+      setRows(rows.map((row) => data.rows.find((r) => r.id === row.id) ?? row))
+      if (data.usage.length) setUsage(data.usage)
+      setChanged(true)
+      back()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy('')
+    }
+  }
+  return (
+    <Modal
+      title="Evidence table"
+      close={() => {
+        if (!busy) close(changed)
+      }}
+    >
+      <div className="study-table">
+        {(inspect || preview) && (
+          <button className="subtle" disabled={!!busy} onClick={back}>
+            <ArrowLeft /> Back to comparison
+          </button>
+        )}
+        {busy && <p role="status">{busy}</p>}
+        {error && <p role="alert">{error}</p>}
+        {inspect ? (
+          <Inspect
+            row={rows[inspect.index]}
+            field={inspect.field}
+            paper={papers[inspect.index]}
+            busy={!!busy}
+            save={
+              editable
+                ? (edit) =>
+                    perform('review', {
+                      ...versions(rows)[inspect.index],
+                      field: inspect.field,
+                      ...edit,
+                    })
+                : undefined
+            }
+          />
+        ) : preview && route ? (
+          <>
+            <h3>Review excerpts before sending</h3>
+            <p>
+              Send these numbered excerpts in one call to{' '}
+              <b>
+                {route.model.provider} / {route.model.model}
+              </b>{' '}
+              (reasoning {route.reasoning || 'default'}). Solvio saves suggested passages to this
+              project. Everyone with project access can see them. Check the selections against each
+              publication.
+            </p>
+            {fresh.map((row) => (
+              <details key={row.id}>
+                <summary>
+                  {papers.find((p) => p.id === row.id)!.source.title} · {row.passages.length}{' '}
+                  passages
+                </summary>
+                {row.passages.map((text, i) => (
+                  <p key={i}>
+                    §{i + 1} {text}
+                  </p>
+                ))}
+              </details>
+            ))}
+            <button
+              className="primary"
+              disabled={!!busy}
+              onClick={() =>
+                perform('extract', {
+                  papers: versions(fresh),
+                  route: route.model.id,
+                  model: route.model.model,
+                  provider: route.model.provider,
+                  reasoning: route.reasoning,
+                })
+              }
+            >
+              Extract and save
+            </button>
+          </>
+        ) : (
+          !!rows.length && (
+            <>
+              <div className="study-toolbar">
+                <div>
+                  <b>
+                    {rows.length} {rows.length === 1 ? 'publication' : 'publications'} ·{' '}
+                    {rows.reduce((n, row) => n + Object.keys(row.reviews).length, 0)} of{' '}
+                    {rows.length * fieldKeys.length} fields reviewed
+                  </b>
+                  <p>
+                    Select a cell to {editable ? 'review' : 'inspect'} the saved excerpt. § marks
+                    its passage number.
+                  </p>
+                </div>
+                <button
+                  className="subtle"
+                  disabled={!!busy}
+                  onClick={() => perform('export', { papers: versions(rows) })}
+                >
+                  <Download /> CSV
+                </button>
+                {editable && route && !!fresh.length && (
+                  <button className="primary" disabled={!!busy} onClick={() => showPreview(true)}>
+                    <ScanText /> Preview extraction ({fresh.length})
+                  </button>
+                )}
+              </div>
+              {editable && route && !!fresh.length && (
+                <p className="fine">
+                  Model extraction is optional. Only new papers with 1–100 passages qualify. Saving
+                  a manual review first skips extraction for that paper.
+                </p>
+              )}
+              {usage.map((u, i) => (
+                <p key={i}>{callLabel(u)}</p>
+              ))}
+              <div
+                className="study-scroll"
+                tabIndex={0}
+                role="region"
+                aria-label="Compare publications"
+              >
+                <table style={{ minWidth: 130 + rows.length * 258 }}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Study field</th>
+                      {papers.map((p) => (
+                        <th key={p.id} scope="col">
+                          <PaperTitle paper={p} />
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {fieldKeys.map((field) => (
+                      <tr key={field}>
+                        <th scope="row">{fields[field]}</th>
+                        {rows.map((row, index) => {
+                          const { text, label, passage } = cell(row, field)
+                          const review = row.reviews[field]
+                          return (
+                            <td key={row.id}>
+                              <button
+                                disabled={!row.passages.length || !!busy}
+                                data-status={review?.status}
+                                onClick={() => focus({ index, field })}
+                              >
+                                <small>
+                                  {label}
+                                  {passage ? ' · §' + passage : ''}
+                                </small>
+                                {text && <span>{text}</span>}
+                                {review?.note && <em>{review.note}</em>}
+                              </button>
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="fine">
+                Missing information refers only to the saved excerpt. Check the full paper before
+                drawing conclusions.
+              </p>
+            </>
+          )
+        )}
+      </div>
+    </Modal>
+  )
+}

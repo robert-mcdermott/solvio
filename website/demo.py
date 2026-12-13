@@ -96,12 +96,12 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         (
             2019,
             "Measuring fatigue during oncology follow-up",
-            "Fatigue scores were recorded at enrollment and at each follow-up. Analyses retained one score per visit and reported missing items by time point.",
+            "This was a prospective cohort study. Adults receiving outpatient cancer care completed fatigue surveys. Of 120 enrolled, 96 provided paired scores. We compared enrollment and week 8 scores within participants. Mean fatigue fell by 4 points at week 8. Missing visits may bias the estimate.",
         ),
         (
             2020,
             "Completion of fatigue assessments over twelve months",
-            "The analysis compared response rates at three, six and twelve months. The denominator at each visit was the number of participants eligible for follow-up.",
+            "We conducted a retrospective cohort study. Adults in a survivorship clinic completed fatigue surveys. Of 140 enrolled, 100 were eligible at month 12. We calculated completion among eligible participants at each visit. At month 12, 78 of 100 eligible participants returned a survey.",
         ),
         (
             2020,
@@ -168,7 +168,7 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
             detail=f"Fictional methods series · {year}",
             excerpt=excerpt,
             authors="Oncology outcomes team",
-            type="Teaching example",
+            type="Fictional study",
             doi="",
             url="",
         )

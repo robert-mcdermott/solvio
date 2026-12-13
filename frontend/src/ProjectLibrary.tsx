@@ -1,3 +1,4 @@
+import { StudyTable } from './StudyTable'
 import { PublicationAlerts } from './PublicationAlerts'
 import { useState } from 'react'
 import {
@@ -7,6 +8,7 @@ import {
   Download,
   FilePlus2,
   Library,
+  Table2,
   Trash2,
   Upload,
 } from 'lucide-react'
@@ -66,6 +68,7 @@ export function PaperList({
             <div>
               <small>
                 {s.kind} {s.detail && ' · ' + s.detail}
+                {!!p.evidence_version && <b> · Evidence saved</b>}
               </small>
               <PublicationAlerts source={s} />
               <details>
@@ -125,6 +128,10 @@ export function ProjectLibrary({
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [selected, choose] = useState<Paper[]>([])
+  const [table, showTable] = useState(false)
+  const publications = selected.every((p) =>
+    ['PubMed', 'PubMed Central', 'OpenAlex', 'Semantic Scholar', 'Zotero'].includes(p.source.kind),
+  )
   const over = exceedsContext(selected)
   const endpoint = 'projects/' + project.id + '/papers'
   function close() {
@@ -194,10 +201,19 @@ export function ProjectLibrary({
           <span>
             {over
               ? 'Select fewer records to stay under 60,000 characters.'
-              : selected.length
-                ? 'Ask about the selected records'
-                : 'Choose up to 5 records to discuss'}
+              : !publications
+                ? 'Evidence tables require publications or Zotero records.'
+                : selected.length
+                  ? selected.length + ' selected'
+                  : 'Select up to 5 records to compare or discuss'}
           </span>
+          <button
+            className="subtle"
+            disabled={!selected.length || !publications}
+            onClick={() => showTable(true)}
+          >
+            <Table2 /> Evidence table
+          </button>
           {selected.length > 0 && (
             <button className="primary" disabled={over} onClick={() => ask(selected)}>
               <BookOpen />
@@ -205,6 +221,18 @@ export function ProjectLibrary({
             </button>
           )}
         </div>
+      )}
+      {table && (
+        <StudyTable
+          project={project.id}
+          papers={selected}
+          route={route}
+          editable={editable}
+          close={(changed) => {
+            showTable(false)
+            if (changed) void refresh()
+          }}
+        />
       )}
       <PaperList
         route={route}
@@ -231,8 +259,8 @@ export function ProjectLibrary({
           {deleting ? (
             <>
               <p>
-                Remove “{deleting.source.title}” from this project? Chats and saved copies keep
-                their excerpts.
+                Remove “{deleting.source.title}” and its evidence reviews from this project? Chats
+                and saved copies keep their excerpts.
               </p>
               <button
                 className="danger"

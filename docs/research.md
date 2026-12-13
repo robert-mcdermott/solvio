@@ -10,6 +10,18 @@ Before analyzing a table, check its protocol. Here, one row represents one parti
 
 To explore published methods separately, try “How do oncology studies report missing patient-reported fatigue scores at follow-up? Identify the denominator and missing-data approach in each paper. Mark unreported details.” Choose **Research → Sources → Review plan** to inspect search terms before public lookup. The model receives the question first. Check each cited excerpt and consult the original methods where necessary. [Review search limits](search.md#review-a-search-plan).
 
+## Build an evidence table
+
+Which studies measured a change in fatigue, and which measured whether patients returned a survey? The distinction matters when choosing a denominator. In the fictional comparison, 96 of 120 participants supplied paired scores in one study. In the other, 78 of 100 eligible participants completed the month 12 survey. Only the first study reports a mean change.
+
+1. Save publications from your search, then open the project’s **Library → Saved sources** and add the records. You can also import Zotero CSL JSON. Select up to five publications and choose **Evidence table**. Each column belongs to one paper. The six rows cover design, population, sample size, methods, outcomes and limitations.
+2. To work manually, select a cell and read the numbered passages. To ask the selected model first, choose **Preview extraction**. Expand each paper to check the outgoing excerpts and confirm the destination before choosing **Extract and save**. One request sends numbered passages from new records with 1–100 passages each. Project notes, reviewer notes and chat history stay out of the request. Opening the table and reviewing cells manually make no model calls.
+3. Check the quotation against its context. The model can suggest a passage from that paper or leave the field empty. It can select the wrong passage. **Not reported in excerpt** says nothing about the rest of the paper. **Unreviewed** means no selection has been made. Records without abstracts may have no excerpt to review.
+4. Choose the supporting passage or **Not reported in excerpt**. For conflicting evidence, select a passage, flag the conflict and explain it in a note. Different endpoints alone do not establish a conflict. **Save review** replaces the previous review for that cell and preserves the original model selection. Starting manual review skips model extraction for that paper.
+5. Reopen the same records in **Library** to continue. **CSV** exports one row per field and paper with the source, passage number, quote, status, latest review and original model selection when available. Keep reviewer interpretation separate from the quoted evidence.
+
+Reviews belong to the project’s copy of each record. Everyone with project access can read and export them. Lab owners and editors can change them. Removing a record also removes its reviews. If another reviewer saves while you work, reopen the table before editing or exporting.
+
 ## Measure within-person change
 
 Choose **Data → Try sample data → Review paired change**. Check **Mean paired change**, **Baseline fatigue** before, **Week 8 fatigue** after, common missing markers, points and seed 42. Inspect the Python. Select **Review browser run → Approve & run in browser**.
