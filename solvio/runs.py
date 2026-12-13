@@ -32,10 +32,13 @@ def visible_runs(request):
 @workspace_transaction
 def evidence(request, pk):
     """Recheck access to the saved search before exporting the visible table."""
+    fields = ["sources", "searches"]
+    if request.GET.get("review") == "1":
+        fields.append("review")
     result = (
         visible_runs(request)
         .filter(pk=pk, status__in=("complete", "stopped", "failed"))
-        .values("sources", "searches")
+        .values(*fields)
         .first()
     )
     if not result or not result["searches"]:

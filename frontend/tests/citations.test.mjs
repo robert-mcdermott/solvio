@@ -1,0 +1,40 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { citationCsv, claimMarkdown } from '../src/citations.ts'
+
+const row = {
+  claim: '=Mean change after 8 months [2].',
+  source: 2,
+  verdict: 'unclear',
+  quote: '',
+  candidateQuote: 'Mean change at week 8 was 4 points.',
+  quantityChecks: ['Check the units for 8.'],
+}
+test('flagged quotations remain distinct from support in transcripts and CSV', () => {
+  const md = claimMarkdown(row)
+  assert.match(md, /\[2\] Needs review/)
+  assert.match(md, /Passage to check — Mean change at week 8/)
+  assert.ok(md.includes(row.quantityChecks[0]))
+  const csv = citationCsv({
+    sources: [{ title: 'Skipped' }, { kind: 'PubMed', key: 'DEMO', title: 'Series, "B"' }],
+    review: [row],
+  })
+  assert.match(csv, /"2","PubMed","DEMO","Series, ""B"""/)
+  assert.ok(csv.includes("'=Mean change"))
+  assert.ok(
+    csv.includes(
+      '"Needs review","","Mean change at week 8 was 4 points.","Check the units for 8."',
+    ),
+  )
+  assert.doesNotMatch(csv, /Skipped|Possible support/)
+})
+
+test('exports handle legacy reviews and citations with no matching source', () => {
+  const valid = { source: 1, claim: 'A claim [1]', verdict: 'support', quote: 'Source passage' }
+  const missing = { source: 9, claim: 'Another [9]', verdict: 'unclear', quote: '' }
+  assert.match(claimMarkdown(valid), /Possible support.*\nSource passage/)
+  const csv = citationCsv({ sources: [{ kind: 'PubMed', key: 'DEMO' }], review: [valid, missing] })
+  assert.match(csv, /"Possible support","Source passage","",""/)
+  assert.match(csv, /"9","","","","","","","Another \[9\]"/)
+  assert.doesNotMatch(csv, /undefined|null/)
+})

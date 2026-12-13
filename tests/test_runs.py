@@ -140,11 +140,15 @@ def test_evidence_export_only_for_visible_finished_search(client):
     item = submit(client, "Private prompt")
     path = f"/api/runs/{item['id']}/evidence"
     snapshot = {"searches": [{"query": "example"}], "sources": [{"key": "PMID 1"}]}
-    Turn.objects.update(**snapshot, attachment={"text": "Private attachment"})
+    review = [{"claim": "Private claim [1]", "source": 1, "quote": "", "verdict": "unclear"}]
+    Turn.objects.update(**snapshot, review=review, attachment={"text": "Private attachment"})
+    assert client.get(path, {"review": 1}).status_code == 404
     assert client.get(path).status_code == 404
     Turn.objects.update(status="complete")
     response = client.get(path)
     assert response.headers["Cache-Control"] == "no-store" and response.json() == snapshot
+    assert client.get(path, {"review": 1}).json() == snapshot | {"review": review}
+    assert Client().get(path, {"review": 1}).status_code == 404
     assert Client().get(path).status_code == 404
     other = Client()
     submit(other)

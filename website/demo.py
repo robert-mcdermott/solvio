@@ -47,6 +47,7 @@ model="us.amazon.nova-2-lite-v1:0"
     from solvio.evidence import preview_search
     from solvio.models import Conversation, Lab, LiteratureWatch, Membership, Paper, Project, Turn
     from solvio.reporter import project as award_record
+    from solvio.review import check_quantities, cited_claims, validate_review
     from solvio.search_policy import enabled_services, signature
     from solvio.study_review import candidates, sample, snapshot
     from solvio.visit_contract import digest
@@ -347,6 +348,43 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         dict(**q, time="2026-01-12T10:30:00Z", count=1, kept=1, limit=6, citations=[n])
         for n, q in enumerate(queries, 1)
     ]
+    # Seed a timing error in a fictional synthesis. Exercise the same source
+    # matching and quantitative checks used for an actual model response.
+    claim_text = "Mean fatigue fell by 4 points at month 8 [1].\n\nAt month 12, 78 of 100 eligible participants returned a survey [2]."
+    claims = validate_review(
+        cited_claims(claim_text),
+        sources[:2],
+        json.dumps(
+            [
+                {
+                    "index": 0,
+                    "verdict": "support",
+                    "quote": "Mean fatigue fell by 4 points at week 8.",
+                },
+                {
+                    "index": 1,
+                    "verdict": "support",
+                    "quote": "At month 12, 78 of 100 eligible participants returned a survey.",
+                },
+            ]
+        ),
+    )
+    check_quantities(claims)
+    assert [row["verdict"] for row in claims] == ["unclear", "support"]
+    Turn.objects.create(
+        thread=Conversation.objects.create(owner=user, title="Check assessment timing"),
+        mode="deep",
+        status="complete",
+        stage="Complete",
+        question="When did the two fictional cohorts measure fatigue and survey completion?",
+        provider="ollama",
+        model="ergo:cloud",
+        sources=sources[:2],
+        searches=searches,
+        answer=claim_text,
+        review=claims,
+        notice="Check the assessment window against the original abstract.",
+    )
     selected, skipped = sample(sources[:2], searches)
     first = dict(design=1, population=2, size=3, methods=4, outcomes=5, limitations=6)
     table = snapshot(selected, skipped, [first, first | {"limitations": None}])

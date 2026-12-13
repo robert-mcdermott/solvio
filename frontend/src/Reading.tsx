@@ -1,3 +1,4 @@
+import { CitationReview } from './CitationReview'
 import { reviewFields } from './reviewTable'
 import { StudyScreen, ScreeningLog } from './StudyScreen'
 import { StudyReview } from './StudyReview'
@@ -565,39 +566,7 @@ export function Exchange({
           )}
         </>
       )}
-      {turn.review.length > 0 && (
-        <details className="claim-review">
-          <summary>
-            Review {turn.review.length} citations ·{' '}
-            {turn.review.filter((c) => c.verdict === 'conflict').length} potential conflicts
-          </summary>
-          <p className="fine">
-            The model checks eligible citations against excerpts. Web snippets and publication
-            alerts require manual review. Quoted passages are matched to source text. Check
-            interpretation independently.
-          </p>
-          {turn.review.map((c, i) => (
-            <section key={i}>
-              <b className={c.verdict}>
-                {
-                  {
-                    support: 'Possible support',
-                    conflict: 'Potential conflict',
-                    unclear: 'Needs review',
-                  }[c.verdict]
-                }
-              </b>
-              <p>{c.claim}</p>
-              {c.quote && <blockquote>{c.quote}</blockquote>}
-              {turn.sources[c.source - 1] && (
-                <button className="link" onClick={() => inspect(c.source - 1)}>
-                  Inspect {sourceLabel(turn.sources[c.source - 1])} source {c.source}
-                </button>
-              )}
-            </section>
-          ))}
-        </details>
-      )}
+      {turn.review.length > 0 && <CitationReview turn={turn} inspect={inspect} />}
       {!running && turn.searches.length > 0 && turn.sources.some((s) => s.award) && (
         <Funding turn={turn} inspect={inspect} findPapers={findPapers} busy={busy} />
       )}

@@ -1,3 +1,4 @@
+import { claimMarkdown } from './citations.ts'
 import {
   screeningMarkdown,
   type Screening,
@@ -106,6 +107,8 @@ export type Claim = {
   claim: string
   verdict: 'support' | 'conflict' | 'unclear'
   quote: string
+  candidateQuote?: string
+  quantityChecks?: string[]
 }
 export type Search = ToolVersion & {
   destination?: string
@@ -404,10 +407,7 @@ export function exportChat(title: string, turns: Turn[]) {
         t.usage?.length ? '### Model usage (estimated USD)' : '',
         ...(t.usage || []).map((call) => '- ' + callLabel(call)),
         t.review.length ? '### Model-assisted citation review' : '',
-        ...t.review.map(
-          (r) =>
-            r.claim + ' — [' + r.source + '] ' + r.verdict + ' (requires human review) ' + r.quote,
-        ),
+        ...t.review.map(claimMarkdown),
         decisionLabel(t.plan?.decision),
         t.plan && revisionLabel(t.plan),
         t.plan.projectLink

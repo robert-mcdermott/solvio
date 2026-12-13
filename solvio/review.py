@@ -6,6 +6,8 @@ import re
 
 from .budget import BudgetDenied
 from .providers import ProviderError, generate
+from .quantities import quantity_checks
+from .quantities import reported_numbers as reported_numbers
 from .sources import WEB
 
 RUBRIC = """Check each numbered claim against ONLY its accompanying source excerpt.
@@ -15,6 +17,8 @@ Use the supplied index. Allowed verdicts are support, conflict, unclear. Use sup
 if the excerpt supports the whole claim, including direction, population and study design.
 Use conflict only for direct contradiction. For support or conflict copy one contiguous
 verbatim passage of 20 to 350 characters from the excerpt without ellipses or editing.
+For quantitative claims the quote must preserve the numbers, units, visit timing and
+distinction between enrolled and analyzed groups. Do not substitute calculated values.
 Use unclear with an empty quote for indirect or insufficient evidence, including efficacy
 claims based solely on trial registration or a project description. NIH RePORTER can support
 funding metadata and stated aims only. Do not use prior knowledge or add commentary."""
@@ -81,11 +85,16 @@ def validate_review(pairs, sources, raw):
     return rows
 
 
-def reported_numbers(text):
-    """Conservative literal check. Keep signs and percentages, ignore citation markers."""
-    text = re.sub(r"\[\d{1,8}\]", "", text.replace("−", "-"))
-    text = re.sub(r"\b(?:record|study)\s+#?\d{1,2}\b", "", text, flags=re.IGNORECASE)
-    return set(re.findall(r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?", text))
+def check_quantities(rows):
+    """Only a source-matched support quote can be downgraded by these checks."""
+    for row in rows:
+        if row["verdict"] != "support":
+            continue
+        questions = quantity_checks(row["claim"], row["quote"])
+        if questions:
+            row.update(
+                verdict="unclear", candidateQuote=row["quote"], quote="", quantityChecks=questions
+            )
 
 
 async def assess(turn, route):
@@ -176,14 +185,7 @@ async def assess(turn, route):
     if len(pairs) > len(sample):
         warning += " Only the first eight citation checks are shown."
     rows = validate_review(sample, sources, raw)
-    if table:
-        missing = False
-        for row in rows:
-            if row["verdict"] == "support" and (
-                reported_numbers(row["claim"]) - reported_numbers(row["quote"])
-            ):
-                row.update(verdict="unclear", quote="")
-                missing = True
-        if missing:
-            warning += " Some claim numbers were absent from the proposed supporting quotation."
+    check_quantities(rows)
+    if any(row.get("quantityChecks") for row in rows):
+        warning += " Some quantities differ or are absent from their proposed supporting quotations. See citation review."
     return rows, warning.strip()

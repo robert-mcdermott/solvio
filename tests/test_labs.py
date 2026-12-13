@@ -960,5 +960,7 @@ def test_saved_evidence_access_after_move_and_revocation(team):
     assert editor.get(path).status_code == 200
     assert editor.get(path, HTTP_X_SOLVIO_LAB=None).status_code == 404
     assert owner.get(path).status_code == reader.get(path).status_code == 404
+    assert owner.get(path, {"review": 1}).status_code == 404
     assert access(owner, project, ["reader"]).status_code == 200
     assert editor.get(path).status_code == 404
+    assert editor.get(path, {"review": 1}).status_code == 404

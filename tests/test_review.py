@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -92,7 +93,6 @@ async def test_pmc_restricts_excerpts():
 
 
 async def test_reviewer_rejects_invented_text(monkeypatch):
-    from types import SimpleNamespace
 
     async def false_quote(*args, **kwargs):
         yield '[{"index":0,"verdict":"support","quote":"A fabricated passage in a record."}]'
@@ -103,3 +103,94 @@ async def test_reviewer_rejects_invented_text(monkeypatch):
         SimpleNamespace(levels=[]),
     )
     assert not notice and claims[0]["verdict"] == "unclear" and not claims[0]["quote"]
+
+
+@pytest.mark.parametrize(
+    "claim,quote,reason",
+    [
+        (
+            "We analyzed 120 and enrolled 96.",
+            "We enrolled 120 and analyzed 96 participants.",
+            "denominator",
+        ),
+        (
+            "96 participants were enrolled.",
+            "The final analysis included 96 participants.",
+            "denominator",
+        ),
+        ("Scores fell by 4 points at month 8.", "Scores fell by 4 points at week 8.", "units"),
+        (
+            "The change was 12 percentage points.",
+            "The change was 12 percent from baseline.",
+            "units",
+        ),
+        ("The change was 12%.", "The change was 12 percentage points from baseline.", "units"),
+        ("The score increased by 4 points.", "The score fell by 4 points.", "direction"),
+        ("The change was −2.5 points.", "The observed change was +2.5 points.", "absent"),
+        ("The change was −.5 points.", "The observed change was +.5 points.", "absent"),
+        ("We enrolled 96 participants.", "We enrolled 120 participants.", "absent"),
+        ("100 of 78 responded.", "We found that 78 out of 100 responded.", "denominator"),
+        ("78 of 100 responded.", "We found that 78 out of 100 responded.", None),
+        ("At 8 weeks, 80% returned.", "At week 8, 80 percent returned.", None),
+        (
+            "1. We analyzed **96** participants.",
+            "Of 120 enrolled, 96 participants were analyzed.",
+            None,
+        ),
+        (
+            "At month 12, 100 participants responded.",
+            "At 12 months, 100 participants responded.",
+            None,
+        ),
+        ("The score declined by 4 points.", "The mean score fell by 4 points.", None),
+        (
+            "The score rose by 4 points.",
+            "Scores rose by 4 points and fell by 4 points in another group.",
+            None,
+        ),
+        ("The estimate was −2.5 points.", "The mean estimate was -2.5 points.", None),
+        ("Record 1 reports a change.", "The study reports a change.", None),
+    ],
+)
+async def test_quantities_check_each_validated_support_span(monkeypatch, claim, quote, reason):
+    async def reviewer(*args, **kwargs):
+        yield json.dumps([dict(index=0, verdict="support", quote=quote)])
+
+    monkeypatch.setattr(review, "generate", reviewer)
+    turn = SimpleNamespace(
+        answer=claim.rstrip(".") + " [1].",
+        sources=[{"kind": "PubMed", "excerpt": quote + " Other data include 96 and 120."}],
+    )
+    (row,), notice = await review.assess(turn, SimpleNamespace(levels=[]))
+    if reason:
+        assert row["verdict"] == "unclear" and row["quote"] == ""
+        assert row["candidateQuote"] == quote
+        assert reason in " ".join(row["quantityChecks"]) and "citation review" in notice
+    else:
+        assert row["verdict"] == "support" and row["quote"] == quote
+        assert "quantityChecks" not in row and not notice
+
+
+async def test_rejected_and_conflict_quotes_are_never_reclassified(monkeypatch):
+    quote = "We enrolled 120 participants."
+
+    async def reviewer(*args, **kwargs):
+        yield json.dumps(
+            [
+                dict(index=0, verdict="conflict", quote=quote),
+                dict(index=1, verdict="support", quote="Invented statement about 96 people."),
+                dict(index=2, verdict="support", quote=quote),
+                dict(index=2, verdict="support", quote=quote),
+            ]
+        )
+
+    monkeypatch.setattr(review, "generate", reviewer)
+    rows, _ = await review.assess(
+        SimpleNamespace(
+            answer="96 enrolled [1]. Another 96 enrolled [1]. Finally 96 enrolled [1].",
+            sources=[{"kind": "PubMed", "excerpt": quote}],
+        ),
+        SimpleNamespace(levels=[]),
+    )
+    assert [r["verdict"] for r in rows] == ["conflict", "unclear", "unclear"]
+    assert all("candidateQuote" not in r and "quantityChecks" not in r for r in rows)

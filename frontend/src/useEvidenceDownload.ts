@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { download, request, type Turn } from './api'
 
-type Evidence = Pick<Turn, 'sources' | 'searches'>
+type Evidence = Pick<Turn, 'sources' | 'searches' | 'review'>
 
 // A tab may outlive a project grant, a session, or the chat itself.
-export function useEvidenceDownload(turn: Turn) {
+export function useEvidenceDownload(turn: Turn, includeReview = false) {
   const [exporting, setExporting] = useState(false)
   const [error, setError] = useState('')
   const pending = useRef<AbortController | null>(null)
@@ -18,7 +18,7 @@ export function useEvidenceDownload(turn: Turn) {
     setExporting(true)
     try {
       const response = await request(
-        'runs/' + turn.id + '/evidence',
+        'runs/' + turn.id + '/evidence' + (includeReview ? '?review=1' : ''),
         'GET',
         undefined,
         controller.signal,
@@ -27,7 +27,8 @@ export function useEvidenceDownload(turn: Turn) {
       if (controller.signal.aborted) return
       if (
         JSON.stringify(current.sources) !== JSON.stringify(turn.sources) ||
-        JSON.stringify(current.searches) !== JSON.stringify(turn.searches)
+        JSON.stringify(current.searches) !== JSON.stringify(turn.searches) ||
+        (includeReview && JSON.stringify(current.review) !== JSON.stringify(turn.review))
       ) {
         setError('The saved records changed. Reopen this chat before exporting.')
         return
