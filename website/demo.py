@@ -238,6 +238,69 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         ),
         answer="**These fictional cohorts measure different outcomes.** The week 8 estimate uses 96 paired scores from 120 participants [1]. The month 12 survey completion rate uses the 100 eligible participants as its denominator [2]. Keep the two estimates separate.",
     )
+    outcome_sources = [
+        sources[0]
+        | dict(
+            key="DEMO-OUTCOME-A",
+            title="Fatigue scores after outpatient cancer treatment",
+            excerpt="We enrolled 120 adults receiving outpatient cancer care. The prespecified endpoint was change in the Example Fatigue Scale from baseline to week 8. The paired analysis included 96 participants with scores at both visits. We used complete-case analysis without imputation. Mean fatigue fell by 4 points at week 8.",
+        ),
+        sources[1]
+        | dict(
+            key="DEMO-OUTCOME-B",
+            title="Survey participation in a survivorship cohort",
+            excerpt="We enrolled 140 adult cancer survivors. At month 12, 100 eligible participants formed the denominator for survey completion. Of those participants, 78 returned the questionnaire. Nonresponse may have affected results.",
+        ),
+    ]
+    selected, skipped = sample(outcome_sources, searches)
+    outcome_table = snapshot(
+        selected,
+        skipped,
+        [
+            dict(
+                population=1,
+                instrument=2,
+                window=2,
+                enrolled=1,
+                analyzed=3,
+                missing=4,
+                planned=2,
+                outcomes=5,
+            ),
+            dict(
+                population=1,
+                instrument=None,
+                window=2,
+                enrolled=1,
+                analyzed=2,
+                missing=None,
+                planned=None,
+                outcomes=3,
+            ),
+        ],
+        template="outcomes",
+    )
+    Turn.objects.create(
+        thread=Conversation.objects.create(owner=user, title="Follow-up denominators"),
+        question="Who contributed to the fatigue and survey completion estimates?",
+        mode="investigation",
+        status="complete",
+        stage="Complete",
+        provider="ollama",
+        model="ergo:cloud",
+        sources=outcome_sources,
+        searches=searches,
+        plan=dict(
+            studyReview=True,
+            studyTemplate="outcomes",
+            studyTable=outcome_table,
+            checkpoint="approved",
+            queries=queries,
+            finished=[q["focus"] for q in queries],
+            synthesisSaved=True,
+        ),
+        answer="**The two fictional cohorts answer different questions.** The fatigue analysis used 96 paired scores [1]. The survey completion denominator was 100 eligible participants [2].",
+    )
     screening_plan = dict(
         studyReview=True,
         screenStudies=True,

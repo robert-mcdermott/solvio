@@ -1,3 +1,4 @@
+import type { StudyTemplate } from './reviewTable'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import {
@@ -41,9 +42,13 @@ export function Composer({
   chooseSources,
   investigation,
   setInvestigation,
+  studyTemplate,
+  setStudyTemplate,
   reviewSearch,
   setReviewSearch,
 }: {
+  studyTemplate: StudyTemplate
+  setStudyTemplate: (value: StudyTemplate) => void
   investigation: Investigation
   setInvestigation: (value: Investigation) => void
   reviewSearch: boolean
@@ -358,14 +363,28 @@ export function Composer({
         </div>
       )}
       {!privateMode && !busy && mode === 'investigation' && study && (
-        <label className="screen-toggle">
-          <input
-            type="checkbox"
-            checked={investigation === 'screen'}
-            onChange={(e) => setInvestigation(e.target.checked ? 'screen' : 'study')}
-          />
-          Screen studies before extraction
-        </label>
+        <div className="study-options">
+          <label>
+            Extraction template
+            <select
+              value={studyTemplate}
+              onChange={(e) =>
+                setStudyTemplate(e.target.value === 'outcomes' ? 'outcomes' : 'general')
+              }
+            >
+              <option value="general">General study review</option>
+              <option value="outcomes">Outcomes &amp; follow-up</option>
+            </select>
+          </label>
+          <label className="screen-toggle">
+            <input
+              type="checkbox"
+              checked={investigation === 'screen'}
+              onChange={(e) => setInvestigation(e.target.checked ? 'screen' : 'study')}
+            />
+            Screen studies before extraction
+          </label>
+        </div>
       )}
       {(reviewSearch || mandatory || conditional) && !busy && !privateMode && mode !== 'chat' && (
         <p className="review-hint">

@@ -768,6 +768,9 @@ def main():
     async def extract(*args, **kwargs):
         await before_inference("extraction")
         Meter(kwargs["route"], "extraction").report(32, 21)
+        if screen:
+            yield '{"R1":{"population":null,"instrument":null,"window":null,"enrolled":null,"analyzed":null,"missing":null,"planned":null,"outcomes":"R1.1"}}'
+            return
         yield '{"R1":{"design":null,"population":null,"size":null,"methods":null,"outcomes":"R1.1","limitations":null}}'
 
     async def answer(*args, **kwargs):
@@ -781,6 +784,7 @@ def main():
             mode="investigation",
             studyReview=study,
             screenStudies=screen,
+            studyTemplate="outcomes" if screen else "general",
             question="Compare outcomes",
         )
         with connection.cursor() as cur:
@@ -863,6 +867,8 @@ def main():
         connect("solvio_web")
         result = owner.get("/api/conversations/" + queued["thread"]).json()["turns"][0]
         assert result["status"] == "complete" and result["answer"] == "Example [1]"
+        if screen:
+            assert result["plan"]["studyTable"]["template"] == "outcomes"
         if study:
             assert result["plan"]["studyTable"]["rows"][0]["quotes"] == {"1": "Sample"}
             assert result["usage"][0]["stage"] == "extraction"

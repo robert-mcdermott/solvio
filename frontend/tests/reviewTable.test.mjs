@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  fieldCoverage,
   screeningProgress,
   screeningCsv,
   screeningMarkdown,
@@ -71,4 +72,38 @@ test('screening preserves the original numbers, excluded reasons and private cri
   assert.match(csv, /"Excluded","Outcome"/)
   assert.match(screeningMarkdown(screen), /\[2\] Included\n- \[3\] Excluded · Outcome/)
   assert.equal(screeningMarkdown({ ...screen, choices: undefined }), '')
+})
+
+test('outcome coverage and exports separate observed results from plans and missing counts', () => {
+  const outcomes = {
+    version: 1,
+    template: 'outcomes',
+    rows: [
+      {
+        source: 1,
+        fields: { enrolled: 1, analyzed: 2, outcomes: 3 },
+        quotes: { 1: '120 enrolled.', 2: '96 people contributed.', 3: '-4 points at week 8.' },
+      },
+      {
+        source: 2,
+        fields: { planned: 1, outcomes: null },
+        quotes: { 1: 'The planned endpoint is fatigue.' },
+      },
+    ],
+    skipped: [],
+  }
+  const fields = fieldCoverage(outcomes)
+  assert.equal(fields.length, 8)
+  assert.equal(fields.find((f) => f.key === 'analyzed').count, 1)
+  assert.equal(fields.find((f) => f.key === 'missing').count, 0)
+  const csv = reviewCsv(outcomes, sources)
+  assert.equal(csv.trim().split('\r\n').length, 17)
+  assert.match(csv, /"Analyzed","2","96 people contributed.","Outcomes & follow-up"/)
+  assert.match(csv, /"No passage selected","Observed result","","","Outcomes & follow-up"/)
+  assert.match(csv, /"Observed result","3","'-4 points at week 8\."/)
+  const text = studyMarkdown(outcomes)
+  assert.match(text, /Planned endpoint — §1 The planned endpoint is fatigue\./)
+  assert.match(text, /Observed result — No passage selected/)
+  assert.doesNotMatch(text, /Study design/)
+  assert.equal(fieldCoverage(table).length, 6)
 })

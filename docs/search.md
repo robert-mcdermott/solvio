@@ -60,7 +60,7 @@ API clients send `"mode": "investigation"` to `POST /api/chat`. Approval is mand
 Choose **Investigation → Study review** to search and compare published studies in one chat. Try “How do oncology studies define the denominator for fatigue at follow-up, and what changes do they report?” Use a public question without attachments. The model proposes two or three PubMed searches. Inspect the terms, destinations and possible retries before approving them.
 
 1. **Search.** Solvio saves results and merges overlapping records under their original citation numbers. By default it takes one eligible abstract per search in turn, up to five distinct records. Records with publication alerts or outside the range of 1–100 passages are skipped. Open **Outside the sample** to see exclusions. This small sample follows retrieval order and does not establish study quality or comprehensive coverage.
-2. **Extract.** A single model call selects one passage or none for each of six fields. Solvio checks passage references against their own records and saves the table before requesting a comparison. Choose **Sample size**, **Outcomes** or another field, then open the paper title to check context. A missing selection means no passage was chosen. It cannot establish that a result was absent.
+2. **Extract.** A single model call selects one passage or none per field. The general template has six fields. The [outcomes template](#compare-outcomes-and-follow-up) has eight. Solvio checks passage references against their own records and saves the table before requesting a comparison. Choose **Sample size**, **Outcomes** or another field, then open the paper title to check context. A missing selection means no passage was chosen. It cannot establish that a result was absent.
 3. **Compare.** The selected model receives the question, search context, proposed fields and full saved excerpts of sampled abstracts with selections. This lets it check denominators in adjacent sentences. Check for different populations, time windows or definitions before interpreting a discrepancy.
 4. **Review.** Up to eight claim and citation pairs are checked against their original excerpts. A citation outside the sample cannot receive support. When the supporting quote lacks a number used in the claim, Solvio marks it for review. This literal check can flag equivalent formats and miss errors of interpretation. Treat every verdict as provisional.
 
@@ -69,6 +69,23 @@ Planning runs before approval. Approval covers public searches and up to three f
 **CSV** includes the proposed passages, record numbers, source links and reasons for skipping records. The Markdown transcript includes the table, queries and citation checks. Results stay in the chat. For collaborative corrections use the separate [project evidence table](research.md#build-an-evidence-table).
 
 API clients send `"mode": "investigation"` and `"studyReview": true` without `adaptive`, `traceTrial` or attachments. Use the same approval endpoint as Compare searches. After retrieval, `plan.resumeAt` advances through `extraction`, `synthesis` and `review`. The versioned `plan.studyTable` contains rows with one-based source numbers, per-field passage numbers and the referenced quotes, plus skipped records.
+
+### Compare outcomes and follow-up
+
+Open **Prompt library → Outcomes & follow-up** to start a draft about patient-reported fatigue in oncology. This shortcut enables screening. Edit the question and send when ready. For your own question, choose **Investigation → Study review**, then select **Outcomes & follow-up** under **Extraction template**. You can use either screening or automatic sampling.
+
+Check the fields on the search approval screen. After extraction, select a field to compare the proposed passages across records. A count of **1/2** means only one of two abstracts has a selected passage for that field. The count describes evidence coverage. It says nothing about the size of the effect or how many participants completed follow-up.
+
+| Fields | What to check |
+| --- | --- |
+| Population, Instrument, Assessment window | Do the studies describe comparable groups, scales and time points? |
+| Enrolled, Analyzed | A study can enroll 120 people and analyze just 96 paired observations. For survey completion the denominator may instead be everyone eligible at that visit. Check the exact outcome and unit of analysis. |
+| Missing data | Look for an explicit method such as a complete-case analysis. Mentioning loss to follow-up alone cannot establish how the authors handled it. |
+| Planned endpoint, Observed result | A protocol can describe an endpoint without any results. Check the original record before interpreting an outcome or assuming it was prespecified. |
+
+Open a study title to read the excerpt. Solvio checks passage references and filters some unsuitable count passages, such as a percentage with only a visit time. It cannot establish that a number is the correct denominator. Check selections against the full paper before using them. Each field has room for one passage per abstract. Multiple arms or visits may need further review.
+
+**CSV** and the Markdown transcript retain the template, field names, citations and missing selections. The original general template remains the default for study reviews. Project evidence tables retain their own six fields. API clients can add `"studyTemplate": "outcomes"` to a study review. This changes the extraction and comparison instructions without adding model calls.
 
 ### Screen studies
 

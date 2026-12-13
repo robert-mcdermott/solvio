@@ -219,6 +219,7 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
         adapting = turn.plan.get("adaptive")
         studying = turn.plan.get("studyReview")
         screening = turn.plan.get("screenStudies")
+        template = turn.plan.get("studyTemplate")
         if tracing and (turn.mode != "investigation" or TRIALS not in services()):
             raise AccessChanged
         turn.plan = await prepare(
@@ -235,6 +236,8 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
             return
         if studying:
             turn.plan["studyReview"] = True
+            if template:
+                turn.plan["studyTemplate"] = template
             if screening:
                 turn.plan["screenStudies"] = True
         if tracing or adapting:
@@ -416,6 +419,8 @@ async def synthesize(turn, history, route):
         turn.stage = "Comparing findings across searches"
     yield turn
     system = SYSTEM + study_review.GUIDANCE if turn.plan.get("studyReview") else SYSTEM
+    if turn.plan.get("studyTemplate") == "outcomes":
+        system += study_review.OUTCOME_GUIDANCE
     async for part in generate(system, dialogue(turn, history), route=route, effort=turn.reasoning):
         if len(turn.answer) + len(part) > 60000:
             raise ProviderError("The response exceeded the display limit.")
@@ -446,6 +451,7 @@ async def run(turn, history, route):
             if studying:
                 if (
                     turn.mode != "investigation"
+                    or turn.plan.get("studyTemplate", "general") not in ("general", "outcomes")
                     or turn.plan.get("adaptive")
                     or turn.plan.get("traceTrial")
                 ):
@@ -511,7 +517,10 @@ async def run(turn, history, route):
                                 turn.notice + " No eligible abstracts to screen."
                             ).strip()
                             turn.plan["studyTable"] = study_review.snapshot(
-                                {}, study_review.sample(turn.sources, turn.searches)[1], []
+                                {},
+                                study_review.sample(turn.sources, turn.searches)[1],
+                                [],
+                                template=turn.plan.get("studyTemplate", "general"),
                             )
                         yield turn
                         return

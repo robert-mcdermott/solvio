@@ -7,6 +7,7 @@ import {
   Microscope,
   Network,
 } from 'lucide-react'
+import type { StudyTemplate } from './reviewTable'
 import type { Mode, Tool } from './api'
 
 export const modes = {
@@ -47,6 +48,7 @@ export const prompts: {
   icon: typeof BookOpen
   topic: string
   mode: Mode
+  studyTemplate?: StudyTemplate
   question: string
 }[] = [
   {
@@ -80,6 +82,15 @@ export const prompts: {
     mode: 'papers',
     question:
       'How does ctDNA sampling time vary across studies of recurrence after colorectal cancer surgery?',
+  },
+  {
+    label: 'Outcomes & follow-up',
+    icon: ListTree,
+    topic: 'blue',
+    mode: 'investigation',
+    studyTemplate: 'outcomes',
+    question:
+      'How do oncology studies measure patient-reported fatigue at follow-up? Compare instruments, time points, numbers analyzed and handling of missing scores.',
   },
   {
     label: 'Study design',

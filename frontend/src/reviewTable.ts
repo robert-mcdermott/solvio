@@ -1,39 +1,76 @@
 import type { Source } from './api'
-import { fieldKeys, fields, type Field } from './studyEvidence.ts'
+import { fields, type Field } from './studyEvidence.ts'
 import { csvCell } from './csv.ts'
 import { alertText } from './publications.ts'
 
+export type StudyTemplate = 'general' | 'outcomes'
+const outcomeLabels = {
+  population: 'Population',
+  instrument: 'Instrument',
+  window: 'Assessment window',
+  enrolled: 'Enrolled',
+  analyzed: 'Analyzed',
+  missing: 'Missing data',
+  planned: 'Planned endpoint',
+  outcomes: 'Observed result',
+}
+export type OutcomeField = keyof typeof outcomeLabels
+export type ReviewField = Field | OutcomeField
+export const outcomeQuestions: Record<OutcomeField, string> = {
+  population: 'Who was studied, and how did eligibility differ?',
+  instrument: 'Which instrument or scale measured the outcome?',
+  window: 'When was the assessment relative to baseline or treatment?',
+  enrolled: 'How many people enrolled or were randomized?',
+  analyzed: 'How many people contributed to the result at this time point?',
+  missing: 'How did the analysis handle missing observations?',
+  planned: 'Which endpoint did the authors explicitly plan to measure?',
+  outcomes: 'Which results did the authors actually observe?',
+}
+
+export function reviewFields(template: StudyTemplate = 'general') {
+  return Object.entries(template === 'outcomes' ? outcomeLabels : fields) as [ReviewField, string][]
+}
+
 type StudyRow = {
   source: number
-  fields: Record<Field, number | null>
+  fields: Partial<Record<ReviewField, number | null>>
   quotes: Record<string, string>
 }
 export type ReviewTable = {
+  template?: StudyTemplate
   version: number
   rows: StudyRow[]
   skipped: { source: number; reason: string }[]
 }
 
-export function passage(row: StudyRow, key: Field) {
+export function passage(row: StudyRow, key: ReviewField) {
   const ref = row.fields[key]
   return ref ? row.quotes[String(ref)] : undefined
+}
+
+export function fieldCoverage(table: ReviewTable) {
+  return reviewFields(table.template).map(([key, label]) => ({
+    key,
+    label,
+    count: table.rows.filter((row) => !!passage(row, key)).length,
+  }))
 }
 
 export function studyMarkdown(table?: ReviewTable) {
   if (!table) return ''
   const lines = [
-    '### Study review · v' + table.version,
+    '### Study review · ' +
+      (table.template === 'outcomes' ? 'Outcomes & follow-up · ' : '') +
+      'v' +
+      table.version,
     'Proposed passages from a sample of retrieved abstracts. Check each selection against its source.',
   ]
   for (const row of table.rows) {
     lines.push('#### Record [' + row.source + ']')
-    for (const key of fieldKeys) {
+    for (const [key, label] of reviewFields(table.template)) {
       const text = passage(row, key)
       lines.push(
-        '- ' +
-          fields[key] +
-          ' — ' +
-          (text ? '§' + row.fields[key] + ' ' + text : 'No passage selected'),
+        '- ' + label + ' — ' + (text ? '§' + row.fields[key] + ' ' + text : 'No passage selected'),
       )
     }
   }
@@ -66,19 +103,21 @@ export function reviewCsv(table: ReviewTable, sources: Source[]) {
     return [table.version, n, s.key, s.title, s.url, s.doi, alertText(s)]
   }
   for (const row of table.rows) {
-    for (const key of fieldKeys) {
+    for (const [key, label] of reviewFields(table.template)) {
       const text = passage(row, key)
       lines.push([
         ...identity(row.source),
         text ? 'Proposed' : 'No passage selected',
-        fields[key],
-        row.fields[key],
+        label,
+        row.fields[key] ?? null,
         text ?? '',
       ])
     }
   }
   for (const item of table.skipped)
     lines.push([...identity(item.source), item.reason, '', null, ''])
+  if (table.template === 'outcomes')
+    lines.forEach((row, i) => row.push(i === 0 ? 'Template' : 'Outcomes & follow-up'))
   return lines.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
 }
 

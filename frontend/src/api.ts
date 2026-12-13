@@ -3,6 +3,7 @@ import {
   type Screening,
   studyMarkdown,
   type ReviewTable,
+  type StudyTemplate,
 } from './reviewTable.ts'
 import type { PublicTable } from './publicTables'
 import { revisionLabel } from './followup.ts'
@@ -141,6 +142,7 @@ export type Turn = {
     scatterCode?: string
     scatterRepair?: import('./xyz').Repair
     studyReview?: boolean
+    studyTemplate?: StudyTemplate
     screenStudies?: boolean
     screening?: Screening
     studyTable?: ReviewTable

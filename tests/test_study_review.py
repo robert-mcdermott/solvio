@@ -9,7 +9,7 @@ from django.contrib.auth.models import User
 from solvio import agent, evidence, review, study_review, worker
 from solvio.meter import Meter
 from solvio.models import LabUsage, Turn
-from solvio.study_passages import FIELDS
+from solvio.study_passages import FIELDS, OUTCOME_FIELDS, parse_choices
 
 pytestmark = pytest.mark.django_db(transaction=True)
 claim = async_to_sync(worker.claim)
@@ -60,7 +60,8 @@ def ready(client, monkeypatch, request):
         "chat",
         mode="investigation",
         studyReview=True,
-        screenStudies=getattr(request, "param", False),
+        screenStudies=bool(getattr(request, "param", False)),
+        studyTemplate="outcomes" if getattr(request, "param", None) == "outcomes" else "general",
         question="Compare fatigue",
     )
     execute(claim())
@@ -187,7 +188,7 @@ def test_quantities_keep_signs_and_percentages():
     assert review.reported_numbers("2 [1]") != review.reported_numbers("20 [1]")
 
 
-@pytest.mark.parametrize("ready", [False, True], indirect=True)
+@pytest.mark.parametrize("ready", [False, True, "outcomes"], indirect=True)
 def test_all_flagged_searches_skip_inference(ready, monkeypatch):
     for _, sources in ready.retrieval.values():
         for source in sources:
@@ -200,6 +201,7 @@ def test_all_flagged_searches_skip_inference(ready, monkeypatch):
     ready.refresh_from_db()
     assert ready.status == "complete" and claim() is None
     assert not ready.plan["studyTable"]["rows"]
+    assert ready.plan["studyTable"].get("template") == ready.plan.get("studyTemplate")
     assert {r["reason"] for r in ready.plan["studyTable"]["skipped"]} == {"Publication alert"}
 
 
@@ -323,3 +325,99 @@ def test_screening_requires_study_review(client):
         ).status_code
         == 400
     )
+
+
+@pytest.mark.parametrize("ready", ["outcomes"], indirect=True)
+def test_outcome_template_survives_screening_extraction_and_comparison(
+    client, screening, monkeypatch
+):
+    turn = screening
+    assert turn.plan["studyTemplate"] == "outcomes"
+    data = decisions(turn)
+    data["choices"]["6"] = "Include"
+    assert post(client, f"runs/{turn.pk}/decision", **data).status_code == 200
+
+    async def extract_outcomes(system, messages, **kwargs):
+        assert "prespecified" in system and "Attrition counts" in system
+        records = json.loads(messages[0]["content"])
+        assert list(records) == ["R1"] and "106 participants" in records["R1"]["R1.1"]
+        yield json.dumps(
+            {
+                "R1": dict.fromkeys(OUTCOME_FIELDS)
+                | {"enrolled": "R1.1", "window": "R1.2", "outcomes": "R1.2", "analyzed": "R1.2"}
+            }
+        )
+
+    async def compare(system, messages, **kwargs):
+        assert "Never interpret a protocol as a result" in system
+        (record,) = json.loads(messages[0]["content"])["records"]
+        assert record["number"] == 6
+        assert record["fields"]["enrolled"] == "We enrolled 106 participants."
+        assert record["fields"]["analyzed"] is None and record["fields"]["planned"] is None
+        assert record["fields"]["outcomes"] == RESULT
+        yield "Mean fatigue fell by 2 points at week 8 [6]."
+
+    async def check(system, messages, **kwargs):
+        assert list(json.loads(messages[0]["content"])["sources"]) == ["6"]
+        yield json.dumps([{"index": 0, "verdict": "support", "quote": RESULT}])
+
+    monkeypatch.setattr(study_review, "generate", extract_outcomes)
+    monkeypatch.setattr(agent, "generate", compare)
+    monkeypatch.setattr(review, "generate", check)
+    for stage in ("synthesis", "review", None):
+        execute(claim())
+        turn.refresh_from_db()
+        assert turn.plan.get("resumeAt") == stage
+        assert turn.plan["studyTable"]["template"] == "outcomes"
+    assert turn.status == "complete" and turn.review[0]["verdict"] == "support"
+    turn.plan.pop("studyTemplate")
+    with pytest.raises(study_review.AccessChanged):
+        study_review.checked_records(turn)
+
+
+def test_outcome_fields_require_own_passages_and_keep_denominators_distinct():
+    records = {
+        "R1": {
+            "R1.1": "120 participants enrolled.",
+            "R1.2": "96 participants had paired data.",
+            "R1.3": "At month 12, 78% returned the survey.",
+            "R1.4": "We used complete-case analysis.",
+        },
+        "R2": {"R2.1": "The planned outcome is fatigue at week 8."},
+    }
+    empty = dict.fromkeys(OUTCOME_FIELDS)
+    choices = {
+        "R1": empty | {"enrolled": "R1.1", "analyzed": "R1.2", "missing": "R1.4"},
+        "R2": empty | {"planned": "R2.1"},
+    }
+
+    def parse():
+        return parse_choices(json.dumps(choices), records, template="outcomes")
+
+    a, b = parse()
+    assert (a["enrolled"], a["analyzed"], a["missing"]) == (1, 2, 4)
+    assert b["planned"] == 1 and b["outcomes"] is None
+    choices["R1"]["analyzed"] = "R1.3"
+    assert parse()[0]["analyzed"] is None
+    choices["R2"]["planned"] = "R1.1"
+    with pytest.raises(ValueError):
+        parse()
+    choices["R2"] = EMPTY
+    with pytest.raises(ValueError):
+        parse()
+
+
+def test_template_validation(client):
+    client.force_login(User.objects.create_user("template-reader"))
+    for mode, study, template in [("chat", False, "outcomes"), ("investigation", True, "other")]:
+        assert (
+            post(
+                client,
+                "chat",
+                mode=mode,
+                studyReview=study,
+                studyTemplate=template,
+                question="Compare fatigue",
+            ).status_code
+            == 400
+        )

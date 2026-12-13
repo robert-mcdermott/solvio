@@ -6,7 +6,7 @@ import json
 from .outbound import AccessChanged
 from .providers import ProviderError, generate
 from .sources import PUBMED
-from .study_passages import FIELDS, select_passages, split_passages
+from .study_passages import fields_for, possible_count, select_passages, split_passages
 
 LIMIT = 5
 GUIDANCE = """
@@ -24,6 +24,15 @@ one contiguous quote. End each bullet with one bracketed citation before the per
 Use the citation instead of a numbered heading. Avoid combining findings in one sentence.
 Keep each number exactly as reported, including signs, units and percentages. Do not
 derive rates or counts. Cite every quantitative statement. Do not repeat the table."""
+
+
+OUTCOME_GUIDANCE = """
+Focus on the measurement instrument, assessment window and handling of missing data.
+Keep actual enrollment separate from the denominator analyzed at each time point. Do not
+assume all enrolled participants contributed or infer an imputation method from attrition.
+Distinguish planned endpoints from observed results. Never interpret a protocol as a result.
+Flag differing scales or windows before comparing studies. Do not infer a change from a
+survey completion rate. Only claim prespecification if the excerpt explicitly supports it."""
 
 
 EXCLUSIONS = [
@@ -126,20 +135,25 @@ def sample(sources, searches):
     return selected, skipped
 
 
-def snapshot(selected, skipped, choices):
+def snapshot(selected, skipped, choices, *, template="general"):
     rows = []
     for (number, passages), fields in zip(selected.items(), choices, strict=True):
-        if set(fields) != set(FIELDS):
+        if set(fields) != set(fields_for(template)):
             raise ValueError
         quotes = {}
-        for ref in fields.values():
+        for key, ref in fields.items():
             if ref is None:
                 continue
             if type(ref) is not int or not 1 <= ref <= len(passages):
                 raise ValueError
+            if key in ("enrolled", "analyzed") and not possible_count(passages[ref - 1]):
+                raise ValueError
             quotes[str(ref)] = passages[ref - 1]
         rows.append({"source": number, "fields": fields, "quotes": quotes})
-    return {"version": 1, "rows": rows, "skipped": skipped}
+    table = {"version": 1, "rows": rows, "skipped": skipped}
+    if template != "general":
+        table["template"] = template
+    return table
 
 
 async def extract(turn, route):
@@ -148,13 +162,18 @@ async def extract(turn, route):
         f"R{i}": {f"R{i}.{j}": text for j, text in enumerate(parts, 1)}
         for i, parts in enumerate(selected.values(), 1)
     }
+    template = turn.plan.get("studyTemplate", "general")
     try:
-        choices = await select_passages(records, route, turn.reasoning, generate) if records else []
+        choices = (
+            await select_passages(records, route, turn.reasoning, generate, template=template)
+            if records
+            else []
+        )
     except (ValueError, RecursionError, ProviderError, TimeoutError) as exc:
         raise ProviderError(
             "Study extraction failed. The searches are saved. No comparison was generated."
         ) from exc
-    turn.plan["studyTable"] = snapshot(selected, skipped, choices)
+    turn.plan["studyTable"] = snapshot(selected, skipped, choices, template=template)
 
 
 def checked_records(turn):
@@ -163,7 +182,10 @@ def checked_records(turn):
     try:
         selected, skipped = selection(turn)
         choices = [r["fields"] for r in table["rows"]]
-        if snapshot(selected, skipped, choices) != table:
+        if (
+            snapshot(selected, skipped, choices, template=turn.plan.get("studyTemplate", "general"))
+            != table
+        ):
             raise AccessChanged
     except (ValueError, TypeError, KeyError, IndexError) as exc:
         raise AccessChanged from exc

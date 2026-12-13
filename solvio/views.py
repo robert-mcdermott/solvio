@@ -259,6 +259,7 @@ class Question(BaseModel):
     reasoning: str = "default"
     adaptive: bool = Field(default=False, strict=True)
     screen_studies: bool = Field(default=False, alias="screenStudies", strict=True)
+    study_template: Literal["general", "outcomes"] = Field(default="general", alias="studyTemplate")
     study_review: bool = Field(default=False, alias="studyReview", strict=True)
     scatter: bool = Field(default=False, strict=True)
     scatter_revision: ScatterRevision | None = Field(default=None, alias="scatterRevision")
@@ -312,6 +313,8 @@ def chat(request):
         return error(
             "Use the local 3D plot pilot in a personal chat without files or sources.", 400
         )
+    if data.study_template != "general" and not data.study_review:
+        return error("Choose Study review to select an extraction template.")
     if data.screen_studies and not data.study_review:
         return error("Screening requires Study review.")
     if data.study_review and (
@@ -424,6 +427,8 @@ def chat(request):
                         plan["scatterRevision"]["instruction"] = change.question
             if data.study_review:
                 plan["studyReview"] = True
+                if data.study_template != "general":
+                    plan["studyTemplate"] = data.study_template
                 if data.screen_studies:
                     plan["screenStudies"] = True
             if data.adaptive:

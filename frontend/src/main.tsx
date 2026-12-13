@@ -1,3 +1,4 @@
+import type { StudyTemplate } from './reviewTable'
 import { ResearchSkills } from './ResearchSkills'
 import type { Reopened } from './artifacts'
 import { PublicTables } from './DatasetImport'
@@ -167,6 +168,7 @@ function App() {
   const active = turns.find((t) => t.status === 'running')
   const busy = !!active
   const pending = turns.find((t) => t.status === 'awaiting')
+  const [studyTemplate, setStudyTemplate] = useState<StudyTemplate>('general')
   const [investigation, setInvestigation] = useState<Investigation>('compare')
   const [reviewSearch, setReviewSearch] = useState(false)
   const [deciding, setDeciding] = useState('')
@@ -488,6 +490,7 @@ function App() {
     setFile(null)
     setText('')
     setInvestigation('compare')
+    setStudyTemplate('general')
     setSkipScatter(false)
     setMode(ws.tools.length ? 'research' : 'chat')
     setSources([])
@@ -585,6 +588,7 @@ function App() {
         )
         if (last) {
           setInvestigation(investigationType(last.plan))
+          setStudyTemplate(last.plan.studyTemplate ?? 'general')
           if (requestedReview(last)) setReviewSearch(true)
           setSources(last.tools)
           setRoute(last.route)
@@ -604,6 +608,10 @@ function App() {
     setDraft(undefined)
     setText(p.question)
     setMode(p.mode)
+    if (p.studyTemplate) {
+      setInvestigation('screen')
+      setStudyTemplate(p.studyTemplate)
+    }
     focus()
   }
   async function manage(title?: string, projectId: string | null = null) {
@@ -655,12 +663,9 @@ function App() {
       return show('sources')
     }
     if (!ws.name && !ws.guests) return show('account')
-    if (
-      requestMode === 'investigation' &&
-      (investigation === 'study' || investigation === 'screen') &&
-      file
-    )
-      return report('Remove the attachment to review published abstracts.')
+    const studying =
+      requestMode === 'investigation' && (investigation === 'study' || investigation === 'screen')
+    if (studying && file) return report('Remove the attachment to review published abstracts.')
     const question = text.trim()
     if (!question || busy || pending) return
     if (followup && !base)
@@ -715,9 +720,8 @@ function App() {
                 change: followup.change?.id,
               }
             : undefined,
-        studyReview:
-          requestMode === 'investigation' &&
-          (investigation === 'study' || investigation === 'screen'),
+        studyReview: studying,
+        studyTemplate: studying && studyTemplate === 'outcomes' ? studyTemplate : undefined,
         screenStudies: requestMode === 'investigation' && investigation === 'screen',
         traceTrial: requestMode === 'investigation' && trials && investigation === 'trial',
         adaptive: requestMode === 'investigation' && investigation === 'adaptive',
@@ -843,6 +847,8 @@ function App() {
         {...{ input, text, mode, setMode, file, setFile, busy, send, report }}
         investigation={!trials && investigation === 'trial' ? 'compare' : investigation}
         setInvestigation={setInvestigation}
+        studyTemplate={studyTemplate}
+        setStudyTemplate={setStudyTemplate}
         reviewSearch={reviewSearch}
         setReviewSearch={setReviewSearch}
         stop={stop}
@@ -945,11 +951,7 @@ function App() {
             <div className={'thread ' + (t.id === thread ? 'current' : '')} key={t.id}>
               <button title={t.title} onClick={() => loadChat(t.id)}>
                 {t.awaiting ? (
-                  <ClipboardCheck
-                    size={16}
-                    aria-label="Awaiting review"
-                    color="var(--teal)"
-                  />
+                  <ClipboardCheck size={16} aria-label="Awaiting review" color="var(--teal)" />
                 ) : t.running ? (
                   <Activity size={15} color="var(--teal)" aria-label="Run in progress" />
                 ) : (
@@ -1170,6 +1172,7 @@ function App() {
                     inspect={(index) => setReading({ turn: t.id, index })}
                     retry={() => {
                       setInvestigation(investigationType(t.plan))
+                      setStudyTemplate(t.plan.studyTemplate ?? 'general')
                       if (requestedReview(t)) setReviewSearch(true)
                       setText(t.question)
                       setFile(t.attachment)

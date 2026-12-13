@@ -81,6 +81,11 @@ SCENES = {
         "A researcher selects a paired fatigue study and excludes a survey completion study.",
         "Read the abstracts before committing to a comparison. These fictional cohorts report different outcomes.",
     ),
+    "outcomes": (
+        "search",
+        "The analyzed field shows a paired fatigue analysis and a survey completion denominator side by side with their source titles.",
+        "Compare the denominators in these fictional abstracts. Only one describes a method for handling missing observations.",
+    ),
     "studyreview": (
         "search",
         "An investigation compares participant counts and eligibility in two fictional oncology abstracts.",
@@ -202,6 +207,20 @@ def scene(page, name):
         screen.locator("summary").first.click()
         screen.get_by_text("Of 120 enrolled", exact=False).wait_for()
         screen.evaluate("el => el.scrollIntoView({block:'center'})")
+    elif name == "outcomes":
+        button("Follow-up denominators").click()
+        sample = page.get_by_role("region", name="Study review")
+        sample.get_by_role("button", name="Missing data").click()
+        sample.get_by_text("No passage selected").wait_for()
+        sample.get_by_text("complete-case analysis", exact=False).wait_for()
+        sample.get_by_role("button", name="Analyzed").click()
+        sample.get_by_text("96 participants", exact=False).wait_for()
+        with page.expect_download() as download:
+            sample.get_by_role("button", name="CSV").click()
+        log = download.value.path().read_text()
+        assert '"Analyzed","3"' in log and '"No passage selected","Planned endpoint"' in log
+        assert page.get_by_role("combobox", name="Extraction template").input_value() == "outcomes"
+        sample.evaluate("el => el.scrollIntoView({block:'center'})")
     elif name == "studyreview":
         button("Fatigue study review").click()
         sample = page.get_by_role("region", name="Study review")
@@ -488,6 +507,17 @@ def capture(names):
                         data = page.screenshot(path=path, animations="disabled", caret="hide")
                         if name == "skills":
                             check_skills(page)
+                        if name == "prompts":
+                            page.get_by_role("button", name="Outcomes & follow-up").click()
+                            assert (
+                                page.get_by_role(
+                                    "combobox", name="Extraction template"
+                                ).input_value()
+                                == "outcomes"
+                            )
+                            assert page.get_by_label(
+                                "Screen studies before extraction"
+                            ).is_checked()
                         if name == "screening":
                             # The disposable server has no worker. Only save the decision.
                             page.get_by_role("button", name="Extract selected studies").click()

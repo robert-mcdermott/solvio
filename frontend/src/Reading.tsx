@@ -1,3 +1,4 @@
+import { reviewFields } from './reviewTable'
 import { StudyScreen, ScreeningLog } from './StudyScreen'
 import { StudyReview } from './StudyReview'
 import { ReviewActions } from './ReviewActions'
@@ -280,6 +281,16 @@ export function Exchange({
             </>
           ) : turn.plan.studyReview ? (
             <p>
+              <strong>
+                {turn.plan.studyTemplate === 'outcomes'
+                  ? 'Outcomes & follow-up'
+                  : 'General study review'}
+              </strong>
+              <br />
+              {reviewFields(turn.plan.studyTemplate)
+                .map(([, name]) => name)
+                .join(' · ')}
+              <br />
               Approval sends the queries below to the listed services.{' '}
               {turn.plan.screenStudies &&
                 'Solvio pauses for you to screen the results before sending any abstracts to the model. '}
