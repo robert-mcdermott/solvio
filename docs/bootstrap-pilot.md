@@ -1,4 +1,6 @@
-# Bootstrap intervals in Data Chat
+# Container bootstrap intervals in Data Chat
+
+For browser-only calculations, use [Browser bootstrap](chat-analysis.md#browser-bootstrap). The following instructions cover the optional server runner.
 
 Estimate a mean, median or mean paired change from selected numeric columns. Solvio generates a standalone Python script from a reviewed template. A separate local Podman runner executes the same analysis function with the approved settings. This optional v0.6 development pilot accepts public, non-sensitive tables only. It is disabled by default and unavailable in labs and production.
 
@@ -7,7 +9,7 @@ For an additional distribution plot, the [optional Seaborn environment](analysis
 ## Try the sample
 
 1. Choose **Data → Try sample data**. For a manual run select **Bootstrap**. To try model planning, ask “Estimate the mean Survey score and a 95% bootstrap interval. Treat NA as missing.” Review the question and selected column metadata, then choose **Send for planning**. Planning sends no rows or filename. The model selects a method and columns from the supported choices.
-2. Check **Mean**, **Survey score** and **Blanks, NA, N/A, NULL**. Enter `points` for the unit and retain seed 42. Check that 14 rows are complete and two excluded.
+2. Choose **Server container**. Check **Mean**, **Survey score** and **Blanks, NA, N/A, NULL**. Enter `points` for the unit and retain seed 42. Check that 14 rows are complete and two excluded.
 3. Inspect the generated Python. **Review local run** sends only the method, column positions, missing rule, unit, counts, seed and SHA-256 fingerprints of the file, script and numeric projection to the local service. The service checks the pinned runner and signs a ten-minute approval for this owner, job, input and environment. Changing a setting clears it. Hand-edited scripts remain available for download only.
 4. Choose **Approve & run in Podman** to send the numeric projection. For a single column this is one number or null per row. For paired change, incomplete rows become two nulls. Headers, filename, unrelated columns and the prompt are absent. The runner receives no model credentials. The model receives no results.
 5. The sample gives a mean of **79.571 points** and a 95% percentile interval of **75.286 to 83.573**. Hover over a dot for the data row and value. Choose **Revise analysis** to change the method, columns or seed and review another run.

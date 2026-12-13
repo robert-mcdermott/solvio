@@ -1,6 +1,6 @@
 # Analysis engine previews
 
-Solvio uses Podman by default for its optional container pilots. The same image can be tested with a local rootless Docker Engine on Linux. The browser benchmark is a separate experiment. Neither option enables arbitrary Python or shared lab execution. Keep these previews on loopback with public or synthetic data.
+Solvio uses Podman by default for its optional container pilots. The same image can be tested with a local rootless Docker Engine on Linux. The browser option runs a fixed bootstrap routine on demand. The standalone benchmark remains separate. These options do not enable arbitrary Python. Keep these previews on loopback with public or synthetic data.
 
 ## Rootless Docker
 
@@ -33,9 +33,17 @@ Use the matching web flag from the [bootstrap](bootstrap-pilot.md), [scatter](sc
 - **Execution.** The runner checks the immutable image ID and rejects declared volumes. [Docker run](https://docs.docker.com/reference/cli/docker/container/run/) uses no pulls, no network, a read-only root, non-root identity, dropped capabilities, a small temporary filesystem and the same resource limits as Podman. [GNU timeout](https://www.gnu.org/software/coreutils/manual/html_node/timeout-invocation.html) runs inside the image with a 20-second deadline. The host also bounds the CLI invocation and attempts removal after cancellation or error.
 - **Upgrades.** Let pending jobs finish before upgrading or switching engines. Stop the previous runner for that pilot. Each engine and its limits contribute to the approved profile fingerprint. Old queued work may be marked changed and require a fresh review. Previously saved profiles without an engine field refer to Podman. There is no automatic fallback.
 
+## Browser execution
+
+[Bootstrap in Data Chat](chat-analysis.md#browser-bootstrap) uses the app’s pinned Pyodide dependency. Build with `npm ci --prefix frontend` and `npm run build --prefix frontend`. Serve the complete build, including nested `assets/python-*` directories. The Django asset handler verifies the manifest and file fingerprints and sets the worker policy separately from the main page. Keep that route intact behind a reverse proxy. Use HTTPS or localhost for browser cryptography.
+
+Only approval starts a dedicated module worker. It checks the template and reports its interpreter version before receiving the calculation. The browser verifies this handshake and sends a bounded numeric projection, an enumerated method and a seed. The worker never accepts code strings or package requests. The signed-in page retains its original content security policy. Do not extend this same-origin worker to user or model code.
+
+A 30-second deadline covers loading and calculation. Closing the review or leaving the data chat stops active browser work. Solvio checks row counts, estimates and interval bounds before rendering. The worker terminates on success, cancellation or failure. There is no hard per-worker memory quota. In one desktop sample run, summed resident memory for the isolated browser process tree rose by about 179 MiB at the sampled peak. This includes browser overhead and may double-count shared pages. Treat it as a rough observation only. Check memory on constrained devices before expanding the current 2,000-complete-row limit.
+
 ## Browser Python benchmark
 
-The [benchmark](../benchmarks/browser_python) runs Solvio's existing bootstrap routine in a [Pyodide module worker](https://pyodide.org/en/stable/usage/webworker.html). It uses a separate dependency lock and serves only fixed files and synthetic fixtures. The Solvio frontend does not download this runtime. Use a clean browser profile without application cookies.
+The [benchmark](../benchmarks/browser_python) runs Solvio's existing bootstrap routine in a [Pyodide module worker](https://pyodide.org/en/stable/usage/webworker.html). It uses a separate dependency lock and serves only fixed files and synthetic fixtures. Running the benchmark does not require the Solvio application. Use a clean browser profile without application cookies.
 
 ```sh
 npm ci --prefix benchmarks/browser_python --ignore-scripts --no-fund --no-audit
@@ -46,4 +54,4 @@ Open [the local benchmark](http://127.0.0.1:8437) and choose **Run benchmark**. 
 
 In three local Chromium runs with Pyodide 314.0.8, the worker reported 12.90 MiB of decoded runtime resources and 874–926 ms to readiness. Resampling 2,000 complete pairs 2,000 times took 366–373 ms. All four fixtures matched, including missing-row counts and the absent interval for a constant sample. These are development measurements on one machine. Decoded resource size does not measure peak memory.
 
-**Recommendation.** Load browser Python on demand for reviewed standard-library bootstrap routines. Before enabling it in chat, measure peak memory on constrained devices, bind the script and runtime versions to the review, test cancellation and tab loss, and verify that input rows never leave the device. Keep native-library and durable runs on the offline container path. A worker alone does not isolate untrusted code.
+Keep native-library and durable runs on the offline container path. A worker alone does not isolate untrusted code.

@@ -1,7 +1,7 @@
 import { Provenance } from './DatasetImport'
 import { publicBundle, type PublicSession } from './publicTables'
-import { BootstrapHistory, BootstrapResult } from './BootstrapResult'
-import type { ReviewedRun } from './bootstrap'
+import { BootstrapHistory, BootstrapResult, BootstrapFigure } from './BootstrapResult'
+import type { ReviewedRun, Verified } from './bootstrap'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -43,7 +43,7 @@ import {
   type Revision,
 } from './dataPlans'
 import { PythonDraft } from './PythonDraftReview'
-import { pythonPlan, type Suggestion } from './pythonDraft'
+import { tools, pythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
@@ -183,7 +183,13 @@ function Conversation({
     proposal && { ...proposal, parent: null },
   )
   const [notice, setNotice] = useState('')
+  const [browserRuns, setBrowserRuns] = useState<Verified[]>([])
   const [bootstrap, setBootstrap] = useState<string>()
+  const local = browserRuns.find((entry) => entry.run.key === bootstrap)
+  function reviseBootstrap(run: ReviewedRun) {
+    setScript({ version: script.version + 1, previous: run })
+    setPanel('script')
+  }
   const [script, setScript] = useState<{
     version: number
     suggestion?: Suggestion
@@ -231,7 +237,7 @@ function Conversation({
   function propose() {
     const text = question.trim()
     if (!text) return
-    if (bootstrapPilot && /\bbootstrap(?:ping)?\b/i.test(text)) {
+    if (/\bbootstrap(?:ping)?\b/i.test(text)) {
       setPanel(model ? 'model' : 'script')
       return
     }
@@ -319,12 +325,15 @@ function Conversation({
         </span>
         {fields.some((f) => f.kind === 'number') && (
           <button className="subtle" onClick={() => setPanel('script')}>
-            {bootstrapPilot ? 'Bootstrap' : 'Draft Python'}
+            Bootstrap
           </button>
         )}
         <button className="subtle" disabled={!!draft} onClick={() => setPanel('artifacts')}>
           <Layers size={16} />
-          Artifacts{versions.length ? ' · ' + versions.length : ''}
+          Artifacts
+          {versions.length + browserRuns.length
+            ? ' · ' + (versions.length + browserRuns.length)
+            : ''}
         </button>
       </div>
       <div className="transcript" ref={scroll}>
@@ -375,7 +384,8 @@ function Conversation({
               </div>
               <small>
                 Leaving or reloading clears this data chat.{' '}
-                {(visitPilot || bootstrapPilot) && 'Python runs are saved locally for 24 hours. '}
+                {(visitPilot || bootstrapPilot) &&
+                  'Container runs are saved locally for 24 hours. '}
                 Download results to keep them. Use public, non-sensitive data only.
               </small>
               {attachText && (
@@ -392,16 +402,17 @@ function Conversation({
               )}
             </>
           )}
-          {bootstrap && (
-            <BootstrapResult
-              key={bootstrap}
-              table={table}
-              jobKey={bootstrap}
-              revise={(run) => {
-                setScript({ version: script.version + 1, previous: run })
-                setPanel('script')
-              }}
-            />
+          {local ? (
+            <BootstrapFigure verified={local} table={table} revise={reviseBootstrap} />
+          ) : (
+            bootstrap && (
+              <BootstrapResult
+                key={bootstrap}
+                table={table}
+                jobKey={bootstrap}
+                revise={reviseBootstrap}
+              />
+            )
           )}
           {questionShown && <div className="question">{questionShown}</div>}
           {draft && plan && (
@@ -644,11 +655,21 @@ function Conversation({
       )}
       {(panel === 'artifacts' || panel === 'data') && (
         <Artifacts
+          browserRuns={browserRuns}
+          openBrowser={showBootstrap}
           openBootstrap={bootstrapPilot ? showBootstrap : undefined}
           removeBootstrap={(key) => {
+            setBrowserRuns((previous) => previous.filter((entry) => entry.run.key !== key))
             if (key === bootstrap) setBootstrap(undefined)
           }}
-          view={view}
+          view={
+            local ? (
+              <BootstrapFigure verified={local} table={table} revise={reviseBootstrap} />
+            ) : (
+              view
+            )
+          }
+          local={local}
           columns={columns}
           missing={missing}
           dataOnly={!!draft}
@@ -664,6 +685,10 @@ function Conversation({
         key={script.version}
         table={table}
         fields={fields}
+        completed={(entry) => {
+          setBrowserRuns((previous) => [entry, ...previous].slice(0, 10))
+          showBootstrap(entry.run.key)
+        }}
         launch={bootstrapPilot ? showBootstrap : undefined}
         previous={script.previous}
         suggestion={script.suggestion}
@@ -692,6 +717,9 @@ function Conversation({
 }
 
 function Artifacts({
+  local,
+  browserRuns,
+  openBrowser,
   openBootstrap,
   removeBootstrap,
   table,
@@ -706,6 +734,9 @@ function Artifacts({
   close,
 }: {
   table: Dataset
+  local?: Verified
+  browserRuns: Verified[]
+  openBrowser: (key: string) => void
   openBootstrap?: (key: string) => void
   removeBootstrap: (key: string) => void
   view: ReactNode
@@ -718,8 +749,9 @@ function Artifacts({
   open: (i: number) => void
   close: () => void
 }) {
+  const hasRuns = !!openBootstrap || browserRuns.length > 0
   const [tab, setTab] = useState(
-    startData ? 'Data' : current === null ? (openBootstrap ? 'Python runs' : 'Data') : 'History',
+    startData ? 'Data' : current === null ? (hasRuns ? 'Python runs' : 'Data') : 'History',
   )
   const [page, setPage] = useState(0)
   const item = current === null ? undefined : versions[current]
@@ -734,16 +766,45 @@ function Artifacts({
         </p>
         {!dataOnly && (
           <div className="analysis-mode">
-            {[
-              'History',
-              'Figure',
-              'Data',
-              'Methods',
-              ...(openBootstrap ? ['Python runs'] : []),
-            ].map((label) => (
-              <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}>
-                {label}
-              </button>
+            {['History', 'Figure', 'Data', 'Methods', ...(hasRuns ? ['Python runs'] : [])].map(
+              (label) => (
+                <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}>
+                  {label}
+                </button>
+              ),
+            )}
+          </div>
+        )}
+        {tab === 'Python runs' && browserRuns.length > 0 && (
+          <div className="boot-history">
+            <p>This tab · Last 10 browser runs · Cleared when you leave</p>
+            {browserRuns.map(({ run }) => (
+              <div key={run.key} className="row">
+                <button className="artifact-entry" onClick={() => openBrowser(run.key)}>
+                  <strong>
+                    {tools[run.selection.operation]} · {table.columns[run.selection.x]}
+                    {run.selection.y !== null && ' → ' + table.columns[run.selection.y]}
+                  </strong>
+                  <small>
+                    {run.pairs} complete · Seed {run.selection.seed} ·{' '}
+                    {new Date(run.created * 1000).toLocaleTimeString()}
+                  </small>
+                </button>
+                <button
+                  className="subtle"
+                  aria-label="Remove browser result"
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        'Remove this result from the tab? Saved downloads are unchanged.',
+                      )
+                    )
+                      removeBootstrap(run.key)
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
             ))}
           </div>
         )}
@@ -758,7 +819,11 @@ function Artifacts({
           ))}
         {tab === 'History' &&
           (!versions.length ? (
-            <p>Your first analysis will appear here.</p>
+            <p>
+              {hasRuns
+                ? 'Find bootstrap analyses under Python runs.'
+                : 'Your first analysis will appear here.'}
+            </p>
           ) : (
             versions
               .map((v, i) => (
@@ -841,7 +906,36 @@ function Artifacts({
         )}
         {tab === 'Methods' && (
           <>
-            {item ? (
+            {local ? (
+              <>
+                <h3>
+                  {tools[local.run.selection.operation]} · {local.run.selection.unit}
+                </h3>
+                <p>
+                  Resample {local.run.pairs} complete{' '}
+                  {local.run.selection.y === null
+                    ? 'observations'
+                    : 'within-row differences (after − before)'}{' '}
+                  with replacement 2,000 times. The 95% interval uses the 2.5th and 97.5th
+                  percentiles.
+                </p>
+                <p>
+                  {local.run.selection.excluded} excluded. Missing values include{' '}
+                  {local.run.selection.missing === 'common'
+                    ? 'blanks, NA, N/A and NULL'
+                    : 'only blanks'}
+                  . No imputation.
+                </p>
+                <p>
+                  In this browser · Python {local.run.profile.python} · Seed{' '}
+                  {local.run.selection.seed}
+                </p>
+                <details>
+                  <summary>Reviewed Python</summary>
+                  <pre>{local.source}</pre>
+                </details>
+              </>
+            ) : item ? (
               <>
                 <h3>
                   v{current! + 1} · {title(item)}

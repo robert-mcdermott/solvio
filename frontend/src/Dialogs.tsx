@@ -377,13 +377,13 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       </p>
       <h3>Analyze data</h3>
       <p>
-        Standard table analyses run in this tab. Leaving the analysis or reloading clears its
-        working copy. Downloads can contain column names and values. In data chat, Send for planning
-        shares the reviewed question and selected column IDs, labels and types with the model.
-        Attach as text sends and stores the table text and filename when you submit a regular
-        question.{' '}
+        Standard table analyses and browser bootstrap runs keep measurements in this tab. Leaving
+        the data chat or reloading clears browser results. Downloads can contain column names and
+        values. In data chat, Send for planning shares the reviewed question and selected column
+        IDs, labels and types with the model. Attach as text sends and stores the table text and
+        filename when you submit a regular question.{' '}
         {ws.bootstrapPilot &&
-          'Bootstrap review sends settings and fingerprints locally. Approval sends selected numeric values to the offline runner. Find results under Artifacts → Python runs for 24 hours. '}
+          'For Server container, review sends settings and fingerprints to Solvio. Approval sends selected numeric values to the offline runner. Container results remain available for 24 hours. '}
         {ws.scatterPilot &&
           'The 3D pilot sends just the current question to the model. Approved code runs locally. '}
         {ws.visitPilot &&

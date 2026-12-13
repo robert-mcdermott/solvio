@@ -8,7 +8,7 @@ Choose **Data → Try sample data** and ask “Estimate a bootstrap 95% interval
 
 The planner can request a histogram of complete measurements or paired changes. Solvio matches that choice to a local image. The model sees no image inventory and cannot supply installation commands, versions or download locations. A histogram of the 2,000 resampled estimates is outside this pilot.
 
-Under **Offline environment**, choose **Standard** for the estimate, interval and observation plot or **With histogram** to add the distribution plot. Enter `points` for the unit. With seed 42 both choices give a mean of 79.571 and a 95% interval of 75.286 to 83.573 for the 14 complete sample scores. Changing environments clears any pending run approval. A queued job stops if its exact profile disappears.
+For **Server container**, under **Offline environment**, choose **Standard** for the estimate, interval and observation plot or **With histogram** to add the distribution plot. Enter `points` for the unit. With seed 42 both choices give a mean of 79.571 and a 95% interval of 75.286 to 83.573 for the 14 complete sample scores. Changing environments clears any pending run approval. A queued job stops if its exact profile disappears.
 
 If the histogram image is unavailable, choose **Standard** to proceed without it, or select **Download package request**. The JSON file contains only the format, capability, purpose, package, version and checksum. You can give it to your administrator. Solvio takes no action on the file and sends nothing to an administrator.
 
@@ -46,7 +46,7 @@ env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync 
 
 To offer only the histogram environment, use `--image FIGURE_IMAGE_ID --bootstrap` without the second image option. Both configurations share the same private queue and run one job at a time.
 
-1. Open [Data Chat](chat-analysis.md) and choose **Bootstrap → With histogram**. Try the [public penguin example](public-datasets.md#try-it) or the bundled sample.
+1. Open [Data Chat](chat-analysis.md) and choose **Bootstrap → Server container → With histogram**. Try the [public penguin example](public-datasets.md#try-it) or the bundled sample.
 2. Select **Review local run**. Expand **Includes a histogram** to inspect the package version, wheel hash and figure code. The signed approval covers this runner profile. Changing images requires a new review.
 3. Approve the offline run. The histogram counts complete observations or within-row changes (after minus before). The interval above it comes from 2,000 bootstrap resamples. The plot uses equal-width bins, rounding the square root of the complete count up and capping it at 30. Constant measurements use one bin.
 4. Save **PNG · 300 dpi**, **Histogram Python**, **Numeric input** and **Run JSON**. The 1,800 × 900 PNG uses a generic axis label because column names and units stay outside the container. Include the measurement and unit in your caption. The run record includes the PNG, both programs, package provenance and image ID. The same 24-hour local retention applies to the figure.

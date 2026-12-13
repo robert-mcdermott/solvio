@@ -10,7 +10,7 @@ export type Job = Recovery & {
   key: string
   state: string
   created: number
-  expires: number
+  expires: number | null
   pairs: number
   table: string
 }
@@ -26,6 +26,15 @@ export type Environment = EngineProfile & {
     wheel: { name: string; version: string; sha256: string }
     files: Record<string, string>
   }
+}
+export type BrowserProfile = {
+  engine: 'pyodide'
+  version: string
+  profile: string
+  mode: 'bootstrap'
+  python: string
+  bootstrap: string
+  environment?: never
 }
 export type Ticket = { key: string; approval: string; profile: Environment }
 
@@ -101,10 +110,11 @@ export async function describe(
 
 export type ReviewedRun = Job &
   Awaited<ReturnType<typeof describe>> & {
-    profile: Environment
+    profile: Environment | BrowserProfile
   }
 
-export function matchesReview(spec: Awaited<ReturnType<typeof describe>>, prior: ReviewedRun) {
+export type Spec = Awaited<ReturnType<typeof describe>>
+export function matchesReview(spec: Spec, prior: Spec) {
   return (
     spec.sha256 === prior.sha256 &&
     Object.entries(spec.selection).every(
@@ -123,7 +133,7 @@ export type Run = ReviewedRun & {
   }
 }
 
-export async function checkFigure(profile: Environment, source: string) {
+export async function checkFigure(profile: Environment | BrowserProfile, source: string) {
   const env = profile.environment
   if (
     env &&

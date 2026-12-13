@@ -13,10 +13,11 @@ import {
   type Ticket,
   type Job,
   type ReviewedRun,
+  type Verified,
   matchesReview,
 } from './bootstrap'
 import { hash } from './visits'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import { api, download } from './api'
 import type { Field } from './dataPlans'
 import type { Dataset } from './dataset'
@@ -30,7 +31,12 @@ import {
   type Figure,
   type Suggestion,
 } from './pythonDraft'
+import { reviewBrowser, runBrowser, type Runtime, type BrowserReview } from './browserBootstrap'
+import { Monitor, Server } from 'lucide-react'
 import './python-draft.css'
+
+declare const __BROWSER_PYTHON__: Runtime
+const runtime = __BROWSER_PYTHON__
 
 type Props = {
   table: Dataset
@@ -38,11 +44,21 @@ type Props = {
   suggestion?: Suggestion
   open: boolean
   previous?: ReviewedRun
+  completed: (entry: Verified) => void
   launch?: (key: string) => void
   close: () => void
 }
 
-export function PythonDraft({ table, fields, suggestion, open, close, launch, previous }: Props) {
+export function PythonDraft({
+  table,
+  fields,
+  suggestion,
+  open,
+  close,
+  launch,
+  previous,
+  completed,
+}: Props) {
   const eligible = (suggestion?.fields ?? fields).filter((f) => f.kind === 'number')
   const retry = previous?.failure && previous.canRetry ? previous : undefined
   const saved = previous?.selection
@@ -72,7 +88,25 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
   const [catalog, setCatalog] = useState<Catalog>()
   const [lookupError, setLookupError] = useState('')
   const [choice, setChoice] = useState<Figure | undefined>(suggestion?.plan.figure)
-  const canRun = !!launch
+  const [inTab, setBrowser] = useState(
+    !launch ||
+      (previous ? previous.profile.engine === 'pyodide' : suggestion?.plan.figure !== 'histogram'),
+  )
+  const browser = !launch || inTab
+  const [browserReview, setBrowserReview] = useState<BrowserReview>()
+  const reviewPanel = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (browserReview || ticket) reviewPanel.current?.scrollIntoView({ block: 'nearest' })
+  }, [browserReview, ticket])
+  const [progress, setProgress] = useState('')
+  const controller = useRef<AbortController | null>(null)
+  useEffect(
+    () => () => {
+      controller.current?.abort()
+    },
+    [],
+  )
+  const canRun = !!launch && !browser
   useEffect(() => {
     if (!open || !canRun) return
     let live = true
@@ -110,6 +144,7 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
 
   function invalidate() {
     setTicket(undefined)
+    setBrowserReview(undefined)
     setReview('')
     setError('')
   }
@@ -129,8 +164,57 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
       setBusy(false)
     }
   }
+  async function submitBrowser() {
+    if (!browser || busy || !data || !validSeed || changed || !unit.trim() || retry) return
+    setBusy(true)
+    setError('')
+    const handle = new AbortController()
+    controller.current = handle
+    try {
+      if (!browserReview) {
+        const reviewed = await reviewBrowser(table, plan, unit, seed, template, runtime)
+        if (reviewed.spec.selection.script !== (await hash(source)))
+          throw Error('The program changed. Review it again.')
+        if (!handle.signal.aborted) setBrowserReview(reviewed)
+      } else {
+        const entry = await runBrowser({
+          table,
+          plan,
+          unit,
+          seed,
+          template,
+          runtime,
+          review: browserReview,
+          signal: handle.signal,
+          progress: setProgress,
+        })
+        if (!handle.signal.aborted) {
+          invalidate()
+          completed(entry)
+        }
+      }
+    } catch (e) {
+      setBrowserReview(undefined)
+      if (!handle.signal.aborted)
+        setError((e as Error).message + ' No calculation was sent to a server.')
+    } finally {
+      controller.current = null
+      setProgress('')
+      setBusy(false)
+    }
+  }
   async function submit() {
-    if (!launch || !catalog || !installed || busy || changed || !data || !validSeed || !unit.trim())
+    if (
+      browser ||
+      !launch ||
+      !catalog ||
+      !installed ||
+      busy ||
+      changed ||
+      !data ||
+      !validSeed ||
+      !unit.trim()
+    )
       return
     setError('')
     setBusy(true)
@@ -188,28 +272,57 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
   }
   return (
     <Modal
-      title={launch ? 'Bootstrap analysis' : 'Python draft'}
+      title="Bootstrap analysis"
       close={() => {
-        if (!busy) {
+        if (!busy || controller.current) {
+          controller.current?.abort()
           invalidate()
           close()
         }
       }}
     >
       <div className="data-analysis python-draft">
-        <p>
-          {launch ? (
-            <>
-              Review a local Python run or export the draft. Only the generated template can run in
-              the offline container. Free-form edits are download-only.
-            </>
-          ) : (
-            <>
-              <strong>Review and export only.</strong> Solvio won’t run or upload this script or its
-              input. Drafts clear when you leave data chat.
-            </>
-          )}
-        </p>
+        {!retry && (
+          <div className="execution-choice">
+            {launch && (
+              <div className="analysis-mode" role="group" aria-label="Run location">
+                <button
+                  disabled={busy}
+                  aria-pressed={browser}
+                  onClick={() => {
+                    invalidate()
+                    setBrowser(true)
+                  }}
+                >
+                  <Monitor size={16} />
+                  This browser
+                </button>
+                <button
+                  disabled={busy}
+                  aria-pressed={!browser}
+                  onClick={() => {
+                    invalidate()
+                    setBrowser(false)
+                  }}
+                >
+                  <Server size={16} />
+                  Server container
+                </button>
+              </div>
+            )}
+            {browser ? (
+              <p>
+                <strong>Run in this browser.</strong> Measurements stay in this tab. Solvio loads
+                Python on demand from this site. Download results before leaving.
+              </p>
+            ) : (
+              <p>
+                Run the reviewed template in an offline container on the Solvio server. Approved
+                numeric inputs leave this browser.
+              </p>
+            )}
+          </div>
+        )}
         {suggestion && (
           <p>
             Suggested by {suggestion.model} · {suggestion.reasoning} reasoning
@@ -281,7 +394,7 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
             />
           </label>
         </fieldset>
-        {launch &&
+        {canRun &&
           !changed &&
           (catalog ? (
             <section className="runner-choice" aria-label="Local environment">
@@ -349,10 +462,10 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
           ) : (
             <p role="status">{lookupError || 'Checking local environments…'}</p>
           ))}
-        {!launch && suggestion?.plan.figure === 'histogram' && (
+        {browser && suggestion?.plan.figure === 'histogram' && (
           <p>
-            The model suggested a histogram. The exported analysis script computes the interval
-            only. The histogram requires the optional local Seaborn runner.
+            The model suggested a histogram. Browser Python produces an interval plot only. The
+            histogram requires the optional Seaborn container.
           </p>
         )}
         {!validSeed && <small role="alert">Choose an integer seed from 0 to 4294967295.</small>}
@@ -417,11 +530,69 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
             template settings.
           </p>
         )}
-        {launch && installed && !changed && (
-          <section className="draft-contract">
+        {browser && !changed && (
+          <section ref={reviewPanel} className="draft-contract browser-run">
+            {browserReview ? (
+              <>
+                <strong>Ready to run in this browser</strong>
+                <div>
+                  {tools[plan.operation]} · {unit.trim()} · {browserReview.spec.selection.included}{' '}
+                  complete · Seed {seed}
+                </div>
+                <small>
+                  Pyodide {runtime.version} · {(runtime.bytes / 1048576).toFixed(1)} MiB on first
+                  use · 30-second limit
+                </small>
+                <p>
+                  Only complete observations and missing-row markers go to the worker. The last 10
+                  browser runs stay in Artifacts until you leave this data chat.
+                </p>
+                <details>
+                  <summary>Review fingerprints</summary>
+                  <code>Script · {browserReview.spec.selection.script}</code>
+                  <code>Input · {browserReview.spec.sha256}</code>
+                  <code>Runtime · {runtime.digest}</code>
+                </details>
+              </>
+            ) : (
+              <p>Review the fixed template before running. Free-form edits are download-only.</p>
+            )}
+            {progress ? (
+              <div className="row">
+                <strong role="status">{progress}</strong>
+                <button
+                  className="subtle"
+                  onClick={() => {
+                    controller.current?.abort()
+                    setBrowserReview(undefined)
+                    setError('Browser run canceled.')
+                  }}
+                >
+                  Cancel run
+                </button>
+              </div>
+            ) : (
+              <button
+                className="primary"
+                disabled={busy || !data || !unit.trim() || !validSeed}
+                onClick={submitBrowser}
+              >
+                {busy
+                  ? 'Checking…'
+                  : browserReview
+                    ? 'Approve & run in browser'
+                    : 'Review browser run'}
+              </button>
+            )}
+          </section>
+        )}
+        {canRun && installed && !changed && (
+          <section ref={reviewPanel} className="draft-contract">
             {ticket ? (
               <>
-                {retry && <RetryReview prior={retry.profile} current={ticket.profile} />}
+                {retry && retry.profile.engine !== 'pyodide' && (
+                  <RetryReview prior={retry.profile} current={ticket.profile} />
+                )}
                 <strong>Ready for your approval · Python {ticket.profile.python}</strong>
                 <div>
                   Local {engineName(ticket.profile)} · Offline · 1 CPU · 512 MiB · 20 seconds ·
@@ -495,7 +666,7 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
             <>
               <small>Check the code, units and input before exporting.</small>
               <button
-                className="primary"
+                className="subtle"
                 onClick={approve}
                 disabled={busy || !source.trim() || !data || !unit.trim()}
               >

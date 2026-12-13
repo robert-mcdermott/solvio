@@ -1,8 +1,65 @@
-import { defineConfig } from 'vite'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+
+// Keep the worker, interpreter and fixed script together under one immutable URL.
+// They must never enter the client import graph or be prefetched on page load.
+function browserPython(): Plugin {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url))
+  const files = new Map<string, Buffer>()
+  for (const name of [
+    'pyodide.mjs',
+    'pyodide.asm.mjs',
+    'pyodide.asm.wasm',
+    'pyodide-lock.json',
+    'python_stdlib.zip',
+  ])
+    files.set(name, read('./node_modules/pyodide/' + name))
+  for (const name of ['worker.mjs', 'contract.mjs'])
+    files.set(name, read('./browser-python/' + name))
+  files.set('bootstrap.py', read('../deploy/analysis/bootstrap.py'))
+  const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+  const manifest = Buffer.from(
+    JSON.stringify(Object.fromEntries([...files].map(([name, data]) => [name, hash(data)]))),
+  )
+  const digest = hash(manifest)
+  const folder = 'assets/python-' + digest + '/'
+  const version = JSON.parse(read('./node_modules/pyodide/package.json').toString()).version
+  const bytes = [...files.values()].reduce((n, data) => n + data.length, 0)
+  return {
+    name: 'solvio-browser-python',
+    config: () => ({ define: { __BROWSER_PYTHON__: JSON.stringify({ digest, version, bytes }) } }),
+    generateBundle() {
+      for (const [name, source] of files)
+        this.emitFile({ type: 'asset', fileName: folder + name, source })
+      this.emitFile({ type: 'asset', fileName: folder + 'manifest.json', source: manifest })
+    },
+    configureServer(server) {
+      server.middlewares.use('/' + folder, (req, res) => {
+        const name = req.url?.slice(1) ?? ''
+        const data = files.get(name)
+        if (!data) {
+          res.statusCode = 404
+          res.end()
+          return
+        }
+        res.setHeader(
+          'Content-Type',
+          name.endsWith('.mjs')
+            ? 'text/javascript'
+            : name.endsWith('.wasm')
+              ? 'application/wasm'
+              : 'application/octet-stream',
+        )
+        res.end(data)
+      })
+    },
+  }
+}
 
 export default defineConfig({
   build: { assetsInlineLimit: 0 },
-  plugins: [react()],
+  plugins: [react(), browserPython()],
   server: { proxy: { '/api': 'http://127.0.0.1:8430' } },
 })

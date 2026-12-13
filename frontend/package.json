@@ -14,12 +14,14 @@
     "@fontsource-variable/source-serif-4": "^5.2.5",
     "lucide-react": "^0.545.0",
     "pdfjs-dist": "^6.5.438",
+    "pyodide": "314.0.8",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.0.4",

@@ -63,13 +63,9 @@ export function BootstrapHistory({
   }
   return (
     <div className="boot-history">
-      <p>Local bootstrap runs for this exact file · 24-hour history</p>
+      <p>Container runs for this exact file · 24-hour history</p>
       {!jobs?.length && !error && (
-        <p>
-          {jobs
-            ? 'No runs yet. Choose Bootstrap in Data Chat to get started.'
-            : 'Checking saved runs…'}
-        </p>
+        <p>{jobs ? 'No saved container runs for this file.' : 'Checking saved runs…'}</p>
       )}
       {jobs?.map((job) => (
         <div className="row" key={job.key}>
@@ -107,7 +103,6 @@ export function BootstrapResult({
   const [state, setState] = useState('loading')
   const [error, setError] = useState('')
   const [refresh, reload] = useState(0)
-  const svg = useRef<SVGSVGElement>(null)
   const path = endpoint + '/' + jobKey
   useEffect(() => {
     let live = true
@@ -183,6 +178,19 @@ export function BootstrapResult({
         )}
       </section>
     )
+  return <BootstrapFigure verified={verified} table={table} revise={revise} />
+}
+
+export function BootstrapFigure({
+  verified,
+  table,
+  revise,
+}: {
+  verified: Verified
+  table: Dataset
+  revise: (run: ReviewedRun) => void
+}) {
+  const svg = useRef<SVGSVGElement>(null)
   const { run, values, source } = verified
   const { selection: s, output: o } = run
   const label = s.y === null ? table.columns[s.x] : table.columns[s.y] + ' − ' + table.columns[s.x]
@@ -202,6 +210,11 @@ export function BootstrapResult({
           Revise analysis
         </button>
       </div>
+      {run.profile.engine === 'pyodide' && (
+        <p>
+          In this browser · Pyodide {run.profile.version} · Download before leaving this data chat.
+        </p>
+      )}
       <div className="boot-stat">
         <div>
           <small>{tools[s.operation]}</small>

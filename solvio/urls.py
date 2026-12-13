@@ -1,3 +1,5 @@
+import hashlib
+import json
 import mimetypes
 import re
 
@@ -47,9 +49,40 @@ def asset(request, name):
     )
 
 
+def python_asset(request, digest, name):
+    # A stale page must never mix a new worker or template with an old runtime.
+    folder = settings.DIST / "assets" / ("python-" + digest)
+    try:
+        manifest = (folder / "manifest.json").read_bytes()
+        if hashlib.sha256(manifest).hexdigest() != digest:
+            raise Http404
+        expected = json.loads(manifest)[name]
+        content = (folder / name).read_bytes()
+    except (OSError, KeyError, ValueError, TypeError) as exc:
+        raise Http404 from exc
+    if hashlib.sha256(content).hexdigest() != expected:
+        raise Http404
+    mime = {
+        ".mjs": "text/javascript",
+        ".wasm": "application/wasm",
+        ".py": "text/plain",
+        ".json": "application/json",
+    }
+    return HttpResponse(
+        content,
+        content_type=mime.get((folder / name).suffix, "application/octet-stream"),
+        headers={
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "Content-Security-Policy": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; frame-ancestors 'none'",
+            "Cross-Origin-Resource-Policy": "same-origin",
+        },
+    )
+
+
 urlpatterns = [
     path("", index),
     path("assets/<str:name>", asset),
+    re_path(r"^assets/python-(?P<digest>[a-f0-9]{64})/(?P<name>[A-Za-z0-9_.-]+)$", python_asset),
     path("api/labs", labs.create_lab),
     path("api/lab", labs.manage_lab),
     path("api/lab/activity", labs.activity),

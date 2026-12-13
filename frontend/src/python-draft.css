@@ -159,3 +159,23 @@
 .runner-choice small {
   color: #45616b;
 }
+
+.execution-choice .analysis-mode button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.browser-run details {
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.browser-run code {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.browser-run .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
