@@ -52,3 +52,22 @@ test('interpretation flags appear beside quantitative questions and in a separat
   assert.match(csv, /"","Check causality\."/)
   assert.doesNotMatch(csv, /Possible support/)
 })
+
+test('a neighboring limitation remains separate from a model-selected quote', () => {
+  const site = {
+    ...row,
+    candidateQuote: 'Several clinics returned surveys.',
+    siteContext: '=Other clinics did not return surveys.',
+    interpretationChecks: ['Check site coverage.'],
+    quantityChecks: undefined,
+  }
+  const md = claimMarkdown(site)
+  assert.match(md, /returned surveys\.\nAdjacent site context — =Other clinics/)
+  const csv = citationCsv({ sources: [], review: [site] })
+  assert.ok(csv.includes('"Adjacent site context"'))
+  assert.ok(
+    csv.includes(
+      `"Needs review","","Several clinics returned surveys.","","Check site coverage.","'=Other clinics did not return surveys."`,
+    ),
+  )
+})

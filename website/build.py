@@ -63,6 +63,7 @@ FEATURES = {
     "papers": Feature("Compare papers", "compare-publications", "Evidence"),
     "evidence": Feature("Inspect a citation", "read-the-evidence", "Evidence"),
     "citations": Feature("Check quantitative claims", "check-quantitative-claims", "Evidence"),
+    "sitecontext": Feature("Check site coverage", "check-for-overclaims", "Evidence"),
     "watches": Feature("PubMed watches", "monitor-pubmed", "Evidence"),
     "funding": Feature("Research funding", "research-funding", "Evidence"),
     "web": Feature("Web citations", "general-web-search", "Evidence"),

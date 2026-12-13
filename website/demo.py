@@ -389,6 +389,41 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         review=claims,
         notice="Check the timing and causal wording against the original abstract.",
     )
+    # A short quotation drops an adjacent limitation and assigns the wrong score.
+    scores = "Fatigue fell by 4 points and pain fell by 2 points."
+    limitation = "Satellite clinics did not return follow-up surveys."
+    site_sources = [
+        {
+            **sources[0],
+            "key": "DEMO-SITES",
+            "title": "Symptom surveys across outpatient oncology clinics",
+            "excerpt": "We compared paired symptom scores at follow-up. "
+            + scores
+            + " "
+            + limitation,
+        }
+    ]
+    site_answer = "Fatigue fell by 2 points and all clinics returned follow-up surveys [1]."
+    site_review = validate_review(
+        cited_claims(site_answer),
+        site_sources,
+        json.dumps([dict(index=0, verdict="support", quote=scores)]),
+    )
+    assert site_review[0]["siteContext"] == limitation and site_review[0]["quantityChecks"]
+    Turn.objects.create(
+        thread=Conversation.objects.create(owner=user, title="Check clinic coverage"),
+        mode="deep",
+        status="complete",
+        stage="Complete",
+        question="How did fatigue change and which clinics returned follow-up surveys?",
+        provider="ollama",
+        model="ergo:cloud",
+        sources=site_sources,
+        searches=[{**searches[0], "query": "fatigue AND pain AND outpatient surveys"}],
+        answer=site_answer,
+        review=site_review,
+        notice="Check the fatigue estimate and which clinics contributed data.",
+    )
     selected, skipped = sample(sources[:2], searches)
     first = dict(design=1, population=2, size=3, methods=4, outcomes=5, limitations=6)
     table = snapshot(selected, skipped, [first, first | {"limitations": None}])

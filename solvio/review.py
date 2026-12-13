@@ -5,7 +5,7 @@ import json
 import re
 
 from .budget import BudgetDenied
-from .interpretation import interpretation_checks
+from .interpretation import adjacent_site_limit, interpretation_checks
 from .providers import ProviderError, generate
 from .quantities import quantity_checks
 from .quantities import reported_numbers as reported_numbers
@@ -20,7 +20,8 @@ Use conflict only for direct contradiction. For support or conflict copy one con
 verbatim passage of 20 to 350 characters from the excerpt without ellipses or editing.
 For quantitative claims the quote must preserve the numbers, units, visit timing and
 distinction between enrolled and analyzed groups. Do not substitute calculated values.
-Keep site and subgroup restrictions when judging generalizations.
+Check each change against its named outcome. Keep site and subgroup restrictions
+when judging generalizations, including exclusions in adjacent sentences.
 Distinguish associations from causal effects, plans from results and statistical
 nonsignificance from equivalence or absence of an effect.
 Use unclear with an empty quote for indirect or insufficient evidence, including efficacy
@@ -92,10 +93,17 @@ def validate_review(pairs, sources, raw):
         if row["verdict"] != "support":
             continue
         claim, quote = row["claim"], row["quote"]
-        kind = sources[row["source"] - 1].get("kind")
+        source = sources[row["source"] - 1]
         if numbers := quantity_checks(claim, quote):
             row["quantityChecks"] = numbers
-        if wording := interpretation_checks(claim, quote, kind):
+        wording = interpretation_checks(claim, quote, source.get("kind"))
+        if context := adjacent_site_limit(claim, quote, normalize(source["excerpt"])):
+            row["siteContext"] = context
+            wording.append(
+                "Check site coverage. A neighboring sentence mentions missing contributions "
+                "or exclusions. Does it apply to this result?"
+            )
+        if wording:
             row["interpretationChecks"] = wording
         if numbers or wording:
             row.update(verdict="unclear", candidateQuote=quote, quote="")

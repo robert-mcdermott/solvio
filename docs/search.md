@@ -79,6 +79,8 @@ For a proposed supporting quotation, Solvio also compares numbers and their surr
 
 The rules check literal numbers and signs, percentages versus percentage points, common time units, some enrollment and analysis labels, and explicit changes such as “rose by” versus “fell by.” They can flag equivalent formats, miss paraphrases or confuse groups when a number appears more than once. They do not convert units, calculate rates or establish that a study supports the interpretation. **Possible support** still needs human review. A flagged passage alone does not establish a contradiction.
 
+If a passage says “Fatigue fell by 4 points and pain fell by 2 points,” a claim that fatigue fell by 2 points needs review even though both numbers occur in the quotation. Solvio compares explicitly named changes in points, percentages and percentage points. It skips ambiguous assignments such as repeated values for one outcome or a list of changes given only in order.
+
 Choose **Citation CSV** for a row per reviewed pair with the record identifier, claim, assessment, quotation and separate columns for quantitative and interpretation flags. A flagged passage appears in a separate column. Solvio checks workspace access and the saved review before download. The Markdown transcript includes the flags too. These checks add no model calls and apply to new reviews. Older answers retain their saved assessments.
 
 ## Check for overclaims
@@ -91,6 +93,8 @@ When a reviewer proposes **Possible support**, Solvio also compares the claim's 
 | “The groups were equivalent” | Did the authors evaluate equivalence or report a nonsignificant difference? Check the interval and prespecified margin. |
 | “Completion rose across all sites” | Which sites and groups were included in the reported analysis? |
 | “Reminders improved follow-up” | Does the citation report results or describe a planned assessment? For trial descriptions and funding records, find the results report. |
+
+For claims that every site contributed data or entered the analysis, Solvio checks for explicit nonresponse or exclusion. If the selected quotation occurs once in the saved excerpt, Solvio can also display a short sentence immediately before or after it under **Adjacent site context**. That sentence stays separate from the selected quotation in the CSV and Markdown transcript. Check that the limitation applies to the same visit, outcome and group.
 
 These English wording checks can miss paraphrases, qualifications across sentences and values assigned to the wrong outcome. They may also flag justified claims. They never promote a claim to support, reclassify a conflict or change the original answer. The model still reviews the evidence. The local rules require no additional model call.
 

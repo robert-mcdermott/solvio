@@ -23,6 +23,7 @@ export function claimMarkdown(row: Claim) {
     row.quote,
     ...reviewQuestions(row).map((note) => '- ' + note),
     row.candidateQuote && 'Passage to check — ' + row.candidateQuote,
+    row.siteContext && 'Adjacent site context — ' + row.siteContext,
   ]
     .filter(Boolean)
     .join('\n')
@@ -45,6 +46,7 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review'>) {
       row.candidateQuote,
       row.quantityChecks?.join(' | '),
       row.interpretationChecks?.join(' | '),
+      row.siteContext,
     ]
   })
   const header = [
@@ -61,6 +63,7 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review'>) {
     'Passage to check',
     'Quantitative checks',
     'Interpretation checks',
+    'Adjacent site context',
   ]
   return (
     [header, ...rows]

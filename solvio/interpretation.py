@@ -44,6 +44,28 @@ RESTRICTED = re.compile(
     r"\b(?:only (?:adults|patients|participants|children|people) (?:at|in|from|with|who)|"
     r"restricted to|limited to|confined to|single[- ](?:site|cent(?:er|re)))\b"
 )
+# Check contribution separately from recruitment or enrollment. A clinic can
+# join a study without returning any of the follow-up surveys.
+SITE = r"(?:sites?|clinics?|hospitals?|cent(?:er|re)s?)"
+MATERIAL = r"(?:data|surveys?|responses?|questionnaires?|reports?|results?|forms?|records?)"
+MISSING_SITE = re.compile(
+    rf"\b{SITE} (?:(?:did not|failed to|could not) "
+    rf"(?:respond|(?:return|submit|provide|report|contribute) (?:any )?(?:follow-up )?{MATERIAL})|"
+    rf"(?:submitted|returned|provided|reported|contributed) no (?:follow-up )?{MATERIAL})\b"
+)
+EVERY_SITE = rf"(?:all|every|each) (?:participating |enrolled )?{SITE}"
+ALL_SITES = re.compile(
+    rf"\b(?:{EVERY_SITE} (?:(?:had|has|have) )?(?:responded|returned|submitted|"
+    rf"provided|reported|contributed)\b(?! (?:no|zero|neither)\b)|"
+    rf"{MATERIAL} (?:(?:were )?(?:collected|available|received|obtained|returned) )?"
+    rf"from {EVERY_SITE}\b)"
+)
+EXCLUDED_SITE = re.compile(
+    rf"\b{SITE} (?:was|were) (?:excluded from|missing from) (?:the )?(?:final )?analysis\b"
+)
+ALL_ANALYZED = re.compile(
+    rf"\b{EVERY_SITE} (?:was|were) (?:analy[sz]ed|included in (?:the )?(?:final )?analysis)\b"
+)
 GENERALIZED = re.compile(
     r"\b(?:across (?:the (?:entire )?network|all (?:sites|centers|centres|groups))|"
     r"(?:every|all) (?:sites|centers|centres|subgroups)|regardless of (?:age|site|group))\b"
@@ -52,14 +74,50 @@ QUALIFIED = re.compile(
     r"\b(?:may|might|could|possibly|whether|if|hypothesiz\w*|hypothesis|"
     r"cannot|can't|does not|did not establish|do not|no evidence (?:of|that)|"
     r"insufficient evidence|unable to|not necessarily|not imply|not prove|did not prove|"
-    r"not attributable to|not responsible for|not caused by|not generalizable|not all|"
+    r"not attributable to|not responsible for|not caused by|not generalizable|not (?:all|every|each)|"
     r"no proof that|no evidence for|not only|lack of evidence)\b"
 )
 
 
+def assertions(claim):
+    """Limit hedges and negations to their own clause."""
+    text = " ".join(claim.lower().replace("**", "").replace("’", "'").split())
+    for clause in re.split(r"[;!?]|\.\s+|,?\s+(?:but|yet|however)\s+", text):
+        if not (QUALIFIED.search(clause) or PLAN.search(clause)):
+            yield clause
+
+
+def site_concern(clause, passage):
+    return (ALL_SITES.search(clause) and MISSING_SITE.search(passage)) or (
+        ALL_ANALYZED.search(clause) and EXCLUDED_SITE.search(passage)
+    )
+
+
+def adjacent_site_limit(claim, quote, excerpt):
+    """Only surface a complete neighboring sentence at an unambiguous quote boundary."""
+    clauses = [c for c in assertions(claim) if ALL_SITES.search(c) or ALL_ANALYZED.search(c)]
+    if not clauses or any(site_concern(c, quote.lower()) for c in clauses):
+        return None
+    before, match, after = excerpt.partition(quote)
+    if not match or quote in after:
+        return None
+    neighbors = []
+    if quote.endswith((".", "!", "?")) and after.startswith(" "):
+        neighbors.append(re.split(r"(?<=[.!?]) ", after[1:], maxsplit=1)[0])
+    if before.endswith((". ", "! ", "? ")):
+        neighbors.append(re.split(r"(?<=[.!?]) ", before[:-1])[-1])
+    for sentence in neighbors:
+        if (
+            len(sentence) <= 220
+            and sentence.endswith((".", "!", "?"))
+            and any(site_concern(c, sentence.lower()) for c in clauses)
+        ):
+            return sentence
+    return None
+
+
 def interpretation_checks(claim, quote, kind):
     """Ask for human review of explicit changes in interpretation, never assign conflict."""
-    text = " ".join(claim.lower().replace("**", "").replace("’", "'").split())
     passage = " ".join(quote.lower().split())
     findings = []
     association = ASSOCIATION.search(passage) or OBSERVATIONAL.search(passage)
@@ -67,13 +125,15 @@ def interpretation_checks(claim, quote, kind):
     planned = PLAN.search(passage) and not RESULT.search(passage)
     restricted = RESTRICTED.search(passage) and not GENERALIZED.search(passage)
 
-    # Limit hedges and negations to their own clause.
-    for clause in re.split(r"[;!?]|\.\s+|,?\s+(?:but|yet|however)\s+", text):
-        if QUALIFIED.search(clause) or PLAN.search(clause):
-            continue
+    for clause in assertions(claim):
         causal = CAUSAL.search(clause) and not ASSOCIATION.search(clause)
         categorical = DEFINITIVE.search(clause) and not UNCERTAIN.search(clause)
-        if restricted and GENERALIZED.search(clause):
+        if site_concern(clause, passage):
+            findings.append(
+                "Check site coverage. The passage mentions missing contributions or exclusions. "
+                "Did every site contribute to this result?"
+            )
+        elif restricted and GENERALIZED.search(clause):
             findings.append(
                 "Check the population. The passage describes a restricted group or setting. "
                 "Which sites or subgroups contributed data?"

@@ -61,6 +61,12 @@ export function CitationReview({
                   <div>
                     <strong>Passage to check</strong>
                     <p>{row.candidateQuote}</p>
+                    {row.siteContext && (
+                      <>
+                        <strong>Adjacent site context</strong>
+                        <p>{row.siteContext}</p>
+                      </>
+                    )}
                   </div>
                 </div>
                 <ul className="citation-checks">

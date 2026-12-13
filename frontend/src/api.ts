@@ -108,6 +108,7 @@ export type Claim = {
   verdict: 'support' | 'conflict' | 'unclear'
   quote: string
   candidateQuote?: string
+  siteContext?: string
   quantityChecks?: string[]
   interpretationChecks?: string[]
 }

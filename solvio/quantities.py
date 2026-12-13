@@ -76,6 +76,56 @@ def quantities(text):
     return found
 
 
+# Require a named subject and an explicit change, never infer a pairing from
+# the order of numbers (e.g. "fatigue and pain fell by 4 and 2, respectively").
+CLAUSE = re.compile(r"(?:[;:]|[,.](?!\d)|\b(?:while|but|whereas)\b)\s*(?:and )?")
+OUTCOME = re.compile(r"(?:the )?([a-z][a-z-]*(?: [a-z][a-z-]*){0,4}) ")
+
+
+def outcome_values(text):
+    """Keep ambiguous labels visible so they can be excluded from comparison."""
+    found = defaultdict(set)
+    for clause in CLAUSE.split(" ".join(clean(text).split())):
+        start = 0
+        for number in NUMBER.finditer(clause):
+            prefix = clause[start : number.start()]
+            if start:
+                prefix = prefix.partition(" and ")[2]
+            start = number.end()
+            verb = DIRECTION.search(prefix)
+            if not verb or " and " in prefix:
+                continue
+            label = OUTCOME.fullmatch(prefix[: verb.start()])
+            if not label:
+                continue
+            unit = context("", clause[number.end() :])
+            if unit in {"points", "percent", "percentage points"}:
+                found[label[1]].add((number["value"], unit))
+    return found
+
+
+def outcome_checks(claim, quote):
+    """Flag a value explicitly assigned to a different outcome in this passage."""
+    observed = outcome_values(quote)
+    if len(observed) < 2:
+        return []
+    questions = []
+    for label, values in outcome_values(claim).items():
+        expected = observed.get(label, set())
+        if len(values) != 1 or len(expected) != 1 or values == expected:
+            continue
+        ((value, unit),) = values
+        ((original, original_unit),) = expected
+        if unit != original_unit:
+            continue
+        if any(other == values for other in observed.values()):
+            questions.append(
+                f"Check the outcome. For {label}, the claim gives {value} {unit} "
+                f"and the quotation gives {original} {unit}."
+            )
+    return questions
+
+
 def reported_numbers(text):
     return {
         value + ("%" if role == "percent" else "")
@@ -125,6 +175,7 @@ def quantity_checks(claim, quote):
             questions.append(
                 f"Check the denominator. The claim gives {part} of {total} and the quotation gives {total} of {part}."
             )
+    questions.extend(outcome_checks(claim, quote))
     observed_changes = changes(quote)
     for value, directions in changes(claim).items():
         if (

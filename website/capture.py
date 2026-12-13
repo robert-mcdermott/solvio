@@ -171,6 +171,11 @@ SCENES = {
         "A flagged fatigue estimate appears beside the fictional abstract reporting week 8.",
         "The summary turns an association at week 8 into a causal claim at month 8. Compare both statements before quoting the study.",
     ),
+    "sitecontext": (
+        "search",
+        "Citation review shows a fatigue score mismatch and a neighboring sentence about missing clinic surveys.",
+        "The fictional summary gives fatigue the value for pain. The next sentence in the abstract also shows which clinics did not respond.",
+    ),
     "watches": (
         "search",
         "A weekly PubMed watch shows newly found fictional abstracts for a cancer survivorship project.",
@@ -462,6 +467,22 @@ def scene(page, name):
         assert '"Possible support"' in csv and "DEMO-02" in csv
         panel.evaluate(
             "el=>{el.style.scrollMarginTop='152px'; el.scrollIntoView({block:'center'})}"
+        )
+    elif name == "sitecontext":
+        button("Check clinic coverage").click()
+        panel = page.locator(".claim-review")
+        panel.locator("summary").click()
+        panel.get_by_text("Adjacent site context", exact=True).wait_for()
+        panel.get_by_text("Check the outcome.", exact=False).wait_for()
+        panel.get_by_text("Check site coverage.", exact=False).wait_for()
+        with page.expect_download() as exported:
+            button("Citation CSV").click()
+        csv = exported.value.path().read_text()
+        assert '"Adjacent site context"' in csv
+        assert '"Satellite clinics did not return follow-up surveys."' in csv
+        assert "Check the outcome." in csv and "Check site coverage." in csv
+        panel.evaluate(
+            "el=>{el.style.scrollMarginBottom='48px'; el.scrollIntoView({block:'center'})}"
         )
     elif name == "watches":
         page.locator(".notification-bell").click()
@@ -858,12 +879,12 @@ def capture(names):
                             page.get_by_text(
                                 "oncology AND fatigue AND missing data", exact=True
                             ).wait_for()
-                        if name == "citations":
+                        if name in ("citations", "sitecontext"):
                             page.get_by_role(
                                 "button", name="Inspect PubMed source 1", exact=True
                             ).click()
                             page.locator(".record.selected .excerpt").filter(
-                                has_text="at week 8"
+                                has_text="at week 8" if name == "citations" else "Satellite clinics"
                             ).wait_for()
                         if name == "outcomes":
                             page.get_by_role("button", name="Open excerpt [1]").click()
