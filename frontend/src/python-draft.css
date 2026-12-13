@@ -142,3 +142,20 @@
   color: #50646c;
   text-align: center;
 }
+
+.runner-choice {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  margin-top: 16px;
+}
+.runner-choice .analysis-mode {
+  margin-block: 10px;
+}
+.runner-choice p {
+  font-size: 14px;
+  margin: 6px 0;
+}
+.runner-choice small {
+  color: #45616b;
+}

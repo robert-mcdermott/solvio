@@ -1,4 +1,11 @@
-import { checkFigure, histogramPNG, describe as describeRun, verifyRun } from '../src/bootstrap.ts'
+import {
+  checkFigure,
+  histogramPNG,
+  describe as describeRun,
+  verifyRun,
+  checkSelection,
+  selectedFigure,
+} from '../src/bootstrap.ts'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
@@ -62,7 +69,7 @@ test('review preserves ordering and missing pairs without leaking other fields o
 test('review record fingerprints the exact bytes and separates edited code from the template', async () => {
   const { data } = draftInput(table, fields, pair)
   const suggestion = {
-    plan: single,
+    plan: { ...single, figure: 'histogram' },
     toolId: 'plan_python',
     toolVersion: 1,
     fields,
@@ -79,7 +86,8 @@ test('review record fingerprints the exact bytes and separates edited code from 
   assert.equal(record.sourceFileSha256, table.sha256)
   assert.equal(record.edited, false)
   assert.equal(record.executed, false)
-  assert.deepEqual(record.originalProposal.plan, single)
+  assert.deepEqual(record.originalProposal.plan, suggestion.plan)
+  assert.ok(!('figure' in record.template))
   assert.equal(record.originalProposal.toolId, 'plan_python')
   assert.equal(record.originalProposal.toolVersion, 1)
   assert.doesNotMatch(JSON.stringify(record), /print\(123\)|example.csv|\[2,6\]/)
@@ -179,8 +187,46 @@ test('Optional figures require the same plotting program and a bounded PNG', asy
   await assert.rejects(checkFigure(profile, source + ' changed'))
   await assert.rejects(checkFigure(profile, ''))
   await assert.rejects(verifyRun(table, { profile, output: {} }, template, source), /histogram/)
-  await assert.rejects(verifyRun(table, { profile: {}, output: { histogram: 'unexpected' } }, template), /histogram/)
+  await assert.rejects(
+    verifyRun(table, { profile: {}, output: { histogram: 'unexpected' } }, template),
+    /histogram/,
+  )
   for (const value of ['invalid', btoa('not an image'), 'x'.repeat(180001)]) {
     assert.throws(() => histogramPNG(value))
   }
+})
+
+test('The planner requests a capability, never a package source, environment or command', () => {
+  const plan = { ...pair, figure: 'histogram' }
+  assert.deepEqual(pythonPlan(plan, fields), plan)
+  for (const patch of [
+    { figure: 'seaborn' },
+    { figure: null },
+    { package: 'anything' },
+    { command: 'install' },
+    { image: 'other' },
+    { url: 'example.org' },
+  ])
+    assert.throws(() => pythonPlan({ ...plan, ...patch }, fields))
+})
+
+test('Selection preserves missing requests, manual overrides and exact reviewed image IDs', () => {
+  const base = { profile: 'base', image: 'base-id', figure: 'none' }
+  const plot = { profile: 'fig', image: 'fig-id', figure: 'histogram' }
+  const wheel = { name: 'seaborn', version: '1', sha256: 'hash' }
+  const request = { package: 'seaborn', version: '1', sha256: 'hash' }
+  const current = { ...plot, environment: { wheel } }
+  assert.equal(selectedFigure([base, plot]), 'none')
+  assert.equal(selectedFigure([base], 'histogram'), 'histogram')
+  assert.equal(selectedFigure([base, plot], undefined, { profile: current }), 'histogram')
+  assert.equal(selectedFigure([base, plot], 'none', { profile: current }), 'none')
+  checkSelection(base, base, request)
+  checkSelection(plot, current, request)
+  for (const patch of [
+    { image: 'other' },
+    { profile: 'other' },
+    { environment: undefined },
+    { environment: { wheel: { ...wheel, sha256: 'wrong' } } },
+  ])
+    assert.throws(() => checkSelection(plot, { ...current, ...patch }, request))
 })

@@ -16,9 +16,10 @@ QUEUE_LIFETIME = 300
 
 
 class Queue:
-    def __init__(self, runner, path, submission=Submission):
+    def __init__(self, runner, path, submission=Submission, alternative=None):
         self.submission = submission
         self.runner = runner
+        self.alternative = alternative
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA secure_delete=ON")
@@ -48,6 +49,12 @@ class Queue:
                 (now, now - QUEUE_LIFETIME),
             )
 
+    def select_runner(self, profile):
+        for candidate in (self.runner, self.alternative):
+            if candidate is not None and candidate.profile["profile"] == profile:
+                return candidate
+        raise HTTPException(409)
+
     def submit(self, owner, job):
         self.purge()
         fingerprint = digest(job.model_dump_json())
@@ -58,8 +65,7 @@ class Queue:
             if prior[0] != fingerprint:
                 raise HTTPException(409)
             return self.get(owner, job.key)
-        if job.profile != self.runner.profile["profile"]:
-            raise HTTPException(409)
+        selected = self.select_runner(job.profile)
         count, selection = job.metadata()
         if (
             self.db.execute("SELECT count(*) FROM jobs WHERE state='queued'").fetchone()[0]
@@ -81,7 +87,7 @@ class Queue:
                     count,
                     json.dumps(selection),
                     job.sha256,
-                    json.dumps(self.runner.profile),
+                    json.dumps(selected.profile),
                     job.model_dump_json(),
                 ),
             )
@@ -161,7 +167,7 @@ class Queue:
             self.db.execute("UPDATE jobs SET state='running' WHERE owner=? AND key=?", identity)
         try:
             job = self.submission.model_validate_json(row["payload"])
-            task = asyncio.create_task(self.runner.execute(job))
+            task = asyncio.create_task(self.select_runner(job.profile).execute(job))
             self.active = (identity, task)
             result = await task
             self.finish(identity, "completed", result.model_dump_json())
@@ -190,10 +196,10 @@ class Queue:
 SPOOL = SOCKET.with_suffix(".sqlite3")
 
 
-def service(runner, path=SPOOL, submission=Submission):
+def service(runner, path=SPOOL, submission=Submission, alternative=None):
     @asynccontextmanager
     async def lifespan(app):
-        queue = app.state.queue = Queue(runner, path, submission)
+        queue = app.state.queue = Queue(runner, path, submission, alternative)
         worker = asyncio.create_task(queue.work())
         try:
             yield
@@ -207,6 +213,10 @@ def service(runner, path=SPOOL, submission=Submission):
     @app.get("/")
     async def preview():
         return runner.profile
+
+    @app.get("/profiles")
+    async def profiles():
+        return [r.profile for r in (runner, alternative) if r is not None]
 
     @app.post("/{owner}", status_code=202)
     async def submit(owner: Hex, job: submission):

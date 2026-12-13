@@ -68,6 +68,7 @@ urlpatterns = [
     path("api/bookmarks", views.bookmark),
     path("api/analysis/datasets/review", datasets.review),
     path("api/analysis/datasets/import", datasets.retrieve),
+    path("api/analysis/bootstrap/environments", bootstrap_pilot.environments),
     path("api/analysis/bootstrap/review", bootstrap_pilot.preview),
     path("api/analysis/bootstrap", bootstrap_pilot.jobs),
     re_path(r"^api/analysis/bootstrap/(?P<key>[0-9a-f]{32})$", bootstrap_pilot.detail),

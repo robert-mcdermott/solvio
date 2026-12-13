@@ -85,6 +85,7 @@ class Proposal(Arguments):
 
 
 class DraftProposal(Arguments):
+    figure: Literal["none", "histogram"] = "none"
     operation: Literal["bootstrap_mean", "bootstrap_median", "paired_change"]
 
 
@@ -99,7 +100,7 @@ class Planner:
 
 PLANNERS = {
     "browser": Planner("plan_browser", "Propose a browser calculation", Proposal),
-    "python": Planner("plan_python", "Propose a Python draft", DraftProposal),
+    "python": Planner("plan_python", "Propose a Python draft", DraftProposal, version=2),
 }
 
 

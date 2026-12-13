@@ -43,6 +43,21 @@ USER 65532:65532
 """
 
 
+PURPOSE = "Histogram of complete observations or paired changes for bootstrap runs"
+
+
+def package_request():
+    """Portable request with no study information or build authority."""
+    return {
+        "format": "solvio.package-request.v1",
+        "capability": "bootstrap.histogram",
+        "purpose": PURPOSE,
+        "package": SEABORN.name,
+        "version": SEABORN.version,
+        "sha256": SEABORN.sha256,
+    }
+
+
 def specification(base, architecture, python):
     if not re.fullmatch("[0-9a-f]{64}", base):
         raise ValueError("Use an immutable base image ID")
@@ -52,7 +67,7 @@ def specification(base, architecture, python):
         "base": base,
         "architecture": architecture,
         "python": python,
-        "purpose": "Histogram of complete observations or paired changes for bootstrap runs",
+        "purpose": PURPOSE,
         "wheel": asdict(SEABORN),
         "lock": digest((BUNDLE / "uv.lock").read_text()),
         "recipe": digest(RECIPE),

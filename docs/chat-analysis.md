@@ -25,8 +25,8 @@ Use public, non-sensitive data only. Choose **Data → Try sample data** or drop
 - When enabled, [public dataset imports](public-datasets.md) request a specific file through the web service. Only the registered file request goes to the source. Importing a table makes no model call.
 - Dropping a file, using the default question button, reviewing, calculating and exploring results send no table or question to a model or the Solvio server.
 - **Ask model to plan** shows a separate review with the provider, model, reasoning choice, question and each column's ID, editable label and inferred type. Clear a label to omit the column. Check the question too, since a suggested question can include original column names. **Send for planning** sends the reviewed question and remaining column metadata. Rows, example values, filename, chat history and project context are excluded. Never paste sensitive data into the request.
-- The model can propose one operation, column IDs and a missing-value rule. Both the server and browser check the response. Review the result before running it. A rejected proposal or provider failure leaves local analysis available. Lab policy, usage accounting and [daily limits](search.md#lab-limits) apply. A cancellation cannot recall information already sent to a provider.
-- In the [bootstrap pilot](bootstrap-pilot.md), **Review local run** sends settings, unit, counts and fingerprints to the local web server. **Approve & run in Podman** sends only the projected numeric data with the approval. Excluded rows are all nulls.
+- The model can propose one operation, column IDs and a missing-value rule. For Python drafts it can also request a histogram. Both the server and browser check the response. Review the result before running it. A rejected proposal or provider failure leaves local analysis available. Lab policy, usage accounting and [daily limits](search.md#lab-limits) apply. A cancellation cannot recall information already sent to a provider.
+- In the [bootstrap pilot](bootstrap-pilot.md), **Review local run** sends the selected environment ID, settings, unit, counts and fingerprints to the local web server. **Approve & run in Podman** sends only the projected numeric data with the approval. Excluded rows are all nulls.
 - In the optional [local pilot](visit-pilot.md), **Run in Podman** sends the file fingerprint, column positions, units, missing-value rule, approved numeric pairs and temporary participant numbers to the local web service and its runner. This is a separate disclosure from model planning.
 - **Use as a text attachment instead** leaves data chat. Sending the regular chat question then stores and sends the filename and extracted text with the question. The [attachment limits](../README.md) apply.
 
@@ -61,9 +61,9 @@ Use a new execution capability when a question needs analysis beyond the built-i
 
 ### Network access and dependencies
 
-**Available in the v0.6 preview.** Researchers can [import a verified public table](public-datasets.md) through the web service. Administrators can disable imports, allow specific files or require approval per download. Lab owners can narrow access. An administrator can also [prepare an optional Seaborn environment](analysis-environments.md) for bootstrap histograms. All current Podman analysis jobs remain offline.
+**Available in the v0.6 preview.** Researchers can [import a verified public table](public-datasets.md) through the web service. Administrators can disable imports, allow specific files or require approval per download. Lab owners can narrow access. The Python planner can [request a histogram](analysis-environments.md#ask-for-a-histogram). Researchers can select an installed image or export a fixed Seaborn request for administrator review. All current Podman analysis jobs remain offline.
 
-**Planned extensions.** Extend package selection to agent requests and additional reviewed environments. A failed request must never silently broaden access.
+**Planned extensions.** Extend package selection to additional reviewed environments and lab policies. A failed request must never silently broaden access.
 
 | Mode | Intended behavior |
 | --- | --- |

@@ -924,8 +924,9 @@ function ModelReview({
         {python && (
           <p>
             Ask for a bootstrap interval on a mean, median or mean paired change. The model picks a
-            template and columns. A successful proposal replaces any existing Python draft,
-            including edits. Planning alone never runs code.
+            template and columns. You can also ask for a histogram of measurements or paired
+            changes. Solvio checks for a matching environment locally. Planning replaces the current
+            draft and edits. It cannot install packages or run code.
           </p>
         )}
         <label>

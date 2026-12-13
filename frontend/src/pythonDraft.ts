@@ -10,7 +10,9 @@ export const tools = {
   paired_change: 'Mean paired change',
 }
 
+export type Figure = 'none' | 'histogram'
 export type PythonPlan = {
+  figure?: Figure
   operation: keyof typeof tools
   x: string
   y: string | null
@@ -30,18 +32,19 @@ export type Suggestion = ToolVersion & {
 export function pythonPlan(raw: unknown, fields: Field[]): PythonPlan {
   const invalid = () => Error('Choose a supported method and distinct numeric columns.')
   if (!raw || typeof raw !== 'object') throw invalid()
-  const { operation, x, y, missing } = raw as PythonPlan
+  const { operation, x, y, missing, figure } = raw as PythonPlan
   const numeric = (key: string | null) => fields.some((f) => f.id === key && f.kind === 'number')
   if (
     typeof operation !== 'string' ||
     !Object.hasOwn(tools, operation) ||
     !['blank', 'common'].includes(missing) ||
-    Object.keys(raw).some((k) => !['operation', 'x', 'y', 'missing'].includes(k)) ||
+    (figure !== undefined && figure !== 'none' && figure !== 'histogram') ||
+    Object.keys(raw).some((k) => !['operation', 'x', 'y', 'missing', 'figure'].includes(k)) ||
     !numeric(x) ||
     (operation === 'paired_change' ? x === y || !numeric(y) : y !== null)
   )
     throw invalid()
-  return { operation, x, y, missing }
+  return { operation, x, y, missing, ...(figure === undefined ? {} : { figure }) }
 }
 
 export function draftInput(table: Dataset, fields: Field[], plan: PythonPlan) {
@@ -102,7 +105,10 @@ export async function reviewRecord(
         plan: suggestion.plan,
       },
       template: {
-        ...plan,
+        operation: plan.operation,
+        x: plan.x,
+        y: plan.y,
+        missing: plan.missing,
         unit: unit.trim(),
         environment: 'Python 3.12+ standard library',
         resamples: 2000,

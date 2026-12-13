@@ -153,3 +153,28 @@ async def test_private_socket_api_contract(tmp_path):
         assert (await client.post(details)).json()["state"] == "canceled"
         assert (await client.delete(details)).json()["deleted"]
         assert (await client.get(details)).status_code == 404
+
+
+async def test_secondary_image_is_bound_to_job_across_queue_restarts(tmp_path):
+    primary, secondary = Runner(), Runner()
+    secondary.profile = {"profile": "f" * 64, "image": "figure"}
+    secondary.release.set()
+    path = tmp_path / "jobs"
+    q = Queue(primary, path, alternative=secondary)
+    task = job().model_copy(update={"profile": secondary.profile["profile"]})
+    try:
+        q.submit(OWNER, task)
+        assert await q.process_one()
+        assert q.get(OWNER, KEY)["profile"] == secondary.profile
+        assert primary.calls == 0 and secondary.calls == 1
+        q.submit(OTHER, task)
+    finally:
+        q.db.close()
+    q = Queue(primary, path)
+    try:
+        assert await q.process_one()
+        assert q.get(OTHER, KEY)["state"] == "changed"
+        assert q.get(OWNER, KEY)["state"] == "completed"
+        assert primary.calls == 0
+    finally:
+        q.db.close()

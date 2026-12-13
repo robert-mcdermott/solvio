@@ -192,10 +192,22 @@ class BootstrapRunner(Runner):
         return expected.model_validate_json(output).verify(s, rows)
 
 
+async def figure_runner(connection, base, image):
+    runner = BootstrapRunner(connection, image)
+    await runner.prepare()
+    if (
+        "environment" in base.profile
+        or runner.profile.get("environment", {}).get("base") != base.image
+    ):
+        raise ValueError("Use a figure image built from the selected standard bootstrap image")
+    return runner
+
+
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--connection")
     parser.add_argument("--image", required=True)
+    parser.add_argument("--figure-image", help="Optional Seaborn image for the bootstrap pilot")
     pilot = parser.add_mutually_exclusive_group()
     pilot.add_argument(
         "--bootstrap", action="store_true", help="Use the separate numeric bootstrap pilot"
@@ -204,6 +216,8 @@ async def main():
         "--scatter", action="store_true", help="Use the separate synthetic XYZ pilot"
     )
     args = parser.parse_args()
+    if args.figure_image and not args.bootstrap:
+        parser.error("--figure-image requires --bootstrap")
     if args.bootstrap:
         endpoint, submission, engine = BOOTSTRAP_SOCKET, BootstrapJob, BootstrapRunner
     elif args.scatter:
@@ -216,6 +230,9 @@ async def main():
         raise RuntimeError("Runner directory must be private")
     runner = engine(args.connection, args.image)
     await runner.prepare()
+    alternative = None
+    if args.figure_image:
+        alternative = await figure_runner(args.connection, runner, args.figure_image)
     # Serialize startup and recover an abandoned socket after an unclean exit.
     import fcntl
     import socket
@@ -234,7 +251,7 @@ async def main():
         sock.bind(str(endpoint))
         try:
             config = uvicorn.Config(
-                service(runner, endpoint.with_suffix(".sqlite3"), submission),
+                service(runner, endpoint.with_suffix(".sqlite3"), submission, alternative),
                 access_log=False,
                 proxy_headers=False,
             )

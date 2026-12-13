@@ -176,7 +176,7 @@ def test_draft_tool_is_separate_and_schema_only(client, monkeypatch):
     assert (
         result["plan"] == proposal
         and result["toolId"] == "plan_python"
-        and result["toolVersion"] == 1
+        and result["toolVersion"] == 2
     )
     columns = analysis_plans.Request.model_validate(DATA).columns
     with pytest.raises(ValueError):
@@ -186,6 +186,10 @@ def test_draft_tool_is_separate_and_schema_only(client, monkeypatch):
         assert analysis_plans.parse_proposal(json.dumps(single), columns, "python") == single
     for patch in (
         {"code": "unapproved"},
+        {"figure": "seaborn"},
+        {"figure": None},
+        {"package": "other"},
+        {"image": "a" * 64},
         {"operation": "scatter"},
         {"x": "c1"},
         {"x": "c4"},
@@ -196,3 +200,21 @@ def test_draft_tool_is_separate_and_schema_only(client, monkeypatch):
     ):
         with pytest.raises(ValueError):
             analysis_plans.parse_proposal(json.dumps(proposal | patch), columns, "python")
+
+
+def test_figure_proposal_is_only_a_capability(client, monkeypatch):
+    proposal = PLAN | {"operation": "paired_change", "figure": "histogram"}
+
+    async def fake(system, messages, **options):
+        assert "histogram" in system
+        assert set(json.loads(messages[0]["content"])) == {"question", "columns"}
+        yield json.dumps(proposal)
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+    response = send(
+        client, target="python", question="Bootstrap paired change and plot its histogram"
+    )
+    assert response.json()["plan"] == proposal
+    assert response.json()["toolVersion"] == 2
+    proposal["url"] = "https://example.org"
+    assert send(client, target="python").status_code == 502

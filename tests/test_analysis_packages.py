@@ -10,7 +10,7 @@ import pytest
 from solvio import analysis_packages as packages
 from solvio import build_environment as builder
 from solvio.bootstrap_contract import BootstrapResult, FigureResult
-from solvio.podman_runner import BootstrapRunner
+from solvio.podman_runner import BootstrapRunner, figure_runner
 
 BASE = "a" * 64
 IMAGE = "b" * 64
@@ -121,3 +121,39 @@ def test_figure_contract_is_separate_and_bounded():
     for value in ("x" * 180001, "not base64", base64.b64encode(b"not a PNG").decode()):
         with pytest.raises(ValueError):
             FigureResult(**estimate, histogram=value)
+
+
+def test_portable_request_is_fixed_and_contains_no_build_authority(tmp_path):
+    path = tmp_path / "request.json"
+    data = packages.package_request()
+    assert set(data) == {"format", "capability", "purpose", "package", "version", "sha256"}
+    path.write_text(json.dumps(data))
+    builder.validate_request(path)
+    for patch in (
+        {"url": "other"},
+        {"approve": "yes"},
+        {"package": "foo"},
+        {"version": "latest"},
+        {"purpose": "other"},
+        {"sha256": "0" * 64},
+    ):
+        path.write_text(json.dumps(data | patch))
+        with pytest.raises(ValueError):
+            builder.validate_request(path)
+    path.write_text(" " * 2049 + json.dumps(data))
+    with pytest.raises(ValueError):
+        builder.validate_request(path)
+
+
+async def test_figure_image_must_extend_primary(monkeypatch):
+    base = BootstrapRunner(None, BASE)
+    base.profile = {}
+
+    async def fake(self):
+        self.profile = {"environment": {"base": BASE}}
+
+    monkeypatch.setattr(BootstrapRunner, "prepare", fake)
+    assert (await figure_runner(None, base, IMAGE)).image == IMAGE
+    base.image = "c" * 64
+    with pytest.raises(ValueError, match="selected standard"):
+        await figure_runner(None, base, IMAGE)

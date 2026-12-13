@@ -9,7 +9,7 @@ from pathlib import Path
 
 import httpx
 
-from .analysis_packages import BUNDLE, SEABORN, build_context, specification
+from .analysis_packages import BUNDLE, SEABORN, build_context, package_request, specification
 from .dataset_fetch import download
 from .podman_runner import BootstrapRunner, command
 
@@ -79,15 +79,26 @@ async def prepare(connection, base, approval):
     return {"image": image, "reused": reused, "receipt": str(path)}
 
 
+def validate_request(path):
+    with path.open("rb") as request:
+        data = request.read(2049)
+    if len(data) > 2048 or json.loads(data) != package_request():
+        raise ValueError("Request differs from the registered package. Review the catalog.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--connection")
     parser.add_argument("--base", required=True, help="Trusted immutable bootstrap image ID")
-    parser.add_argument("--package", required=True, choices=[SEABORN.name])
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--package", choices=[SEABORN.name])
+    source.add_argument("--request", type=Path, help="Validate an exported package request")
     parser.add_argument("--approve", help="Exact fingerprint from a previous review")
     args = parser.parse_args()
     os.umask(0o077)
     try:
+        if args.request:
+            validate_request(args.request)
         result = asyncio.run(prepare(args.connection, args.base, args.approve))
     except (ValueError, RuntimeError, OSError, KeyError, httpx.HTTPError) as exc:
         parser.exit(1, f"Environment unavailable. Check the image, receipt and source. {exc}\n")

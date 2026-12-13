@@ -8,12 +8,37 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .access import body, error
+from .analysis_packages import package_request
 from .bootstrap_contract import BOOTSTRAP_SOCKET, TEMPLATE, BootstrapJob, Review
 from .pilot_http import runner_request, runner_response
-from .visit_contract import digest
+from .visit_contract import Hex, digest
 from .visit_pilot import local_access, permitted
 
 SALT = "solvio.bootstrap.v1"
+
+
+class RunReview(Review):
+    profile: Hex | None = None
+
+
+async def installed():
+    profiles = await runner_request(BOOTSTRAP_SOCKET, "GET", "profiles")
+    template = digest(TEMPLATE.read_text())
+    return [p for p in profiles if p.get("mode") == "bootstrap" and p.get("bootstrap") == template]
+
+
+async def choices():
+    return {
+        "options": [
+            {
+                "profile": p["profile"],
+                "image": p["image"],
+                "figure": "histogram" if "environment" in p else "none",
+            }
+            for p in await installed()
+        ],
+        "request": package_request(),
+    }
 
 
 def available(request):
@@ -23,15 +48,25 @@ def available(request):
 async def dispatch(request, owner, *, review=False, key=None):
     if review:
         try:
-            spec = Review.model_validate(body(request))
+            spec = RunReview.model_validate(body(request))
         except ValueError:
             return error("Check the template, column selection, counts and unit.")
-        profile = await runner_request(BOOTSTRAP_SOCKET, "GET", "")
+        if spec.profile is None:
+            # Older clients review the administrator's primary image.
+            profile = await runner_request(BOOTSTRAP_SOCKET, "GET", "")
+        else:
+            profile = next((p for p in await installed() if p["profile"] == spec.profile), None)
+            if profile is None:
+                return error("The selected environment changed. Reopen the draft to refresh.", 409)
         if profile.get("mode") != "bootstrap" or profile.get("bootstrap") != digest(
             TEMPLATE.read_text()
         ):
             return error("The local runner needs an updated bootstrap image.", 409)
-        ticket = {**spec.model_dump(), "key": uuid.uuid4().hex, "profile": profile["profile"]}
+        ticket = {
+            **spec.model_dump(exclude={"profile"}),
+            "key": uuid.uuid4().hex,
+            "profile": profile["profile"],
+        }
         return {
             "approval": signing.dumps(ticket, salt=SALT + owner),
             "profile": profile,
@@ -59,6 +94,14 @@ async def forward(request, **kwargs):
     if isinstance(owner, JsonResponse):
         return owner
     return await runner_response(dispatch(request, owner, **kwargs))
+
+
+@require_http_methods(["GET"])
+async def environments(request):
+    owner = await permitted(request, enabled=available, pilot="bootstrap")
+    if isinstance(owner, JsonResponse):
+        return owner
+    return await runner_response(choices())
 
 
 @require_POST

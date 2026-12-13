@@ -2,6 +2,9 @@ import template from '../../deploy/analysis/bootstrap.py?raw'
 import figureSource from '../../deploy/analysis/histogram.py?raw'
 import {
   checkFigure,
+  checkSelection,
+  selectedFigure,
+  type Catalog,
   describe,
   endpoint,
   projection,
@@ -10,7 +13,7 @@ import {
   type Run,
 } from './bootstrap'
 import { hash } from './visits'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api, download } from './api'
 import type { Field } from './dataPlans'
 import type { Dataset } from './dataset'
@@ -21,6 +24,7 @@ import {
   reviewRecord,
   tools,
   type PythonPlan,
+  type Figure,
   type Suggestion,
 } from './pythonDraft'
 import './python-draft.css'
@@ -61,6 +65,29 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
   const paired = plan.operation === 'paired_change'
   const [seedText, setSeedText] = useState(String(saved?.seed ?? 42))
   const [ticket, setTicket] = useState<Ticket>()
+  const [catalog, setCatalog] = useState<Catalog>()
+  const [lookupError, setLookupError] = useState('')
+  const [choice, setChoice] = useState<Figure | undefined>(suggestion?.plan.figure)
+  const canRun = !!launch
+  useEffect(() => {
+    if (!open || !canRun) return
+    let live = true
+    setCatalog(undefined)
+    setLookupError('')
+    api<Catalog>(endpoint + '/environments').then(
+      (result) => {
+        if (live) setCatalog(result)
+      },
+      (e) => {
+        if (live) setLookupError((e as Error).message)
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [open, canRun])
+  const figure = selectedFigure(catalog?.options ?? [], choice, previous)
+  const installed = catalog?.options.find((item) => item.figure === figure)
   const seed = seedText.trim() === '' ? NaN : Number(seedText)
   const validSeed = Number.isInteger(seed) && seed >= 0 && seed <= 4294967295
   const generated = validSeed ? draftSource(template, plan.operation, seed) : ''
@@ -99,7 +126,8 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
     }
   }
   async function submit() {
-    if (!launch || busy || changed || !data || !validSeed || !unit.trim()) return
+    if (!launch || !catalog || !installed || busy || changed || !data || !validSeed || !unit.trim())
+      return
     setError('')
     setBusy(true)
     try {
@@ -107,7 +135,11 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
         const spec = await describe(table, plan, unit, seed, template)
         if (spec.sha256 !== (await hash(projection(data))))
           throw Error('The input changed. Check the table again.')
-        const checked = await api<Ticket>(endpoint + '/review', 'POST', spec)
+        const checked = await api<Ticket>(endpoint + '/review', 'POST', {
+          ...spec,
+          profile: installed.profile,
+        })
+        checkSelection(installed, checked.profile, catalog.request)
         if (
           checked.profile.mode !== 'bootstrap' ||
           checked.profile.bootstrap !== (await hash(template))
@@ -240,6 +272,80 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
             />
           </label>
         </fieldset>
+        {launch &&
+          !changed &&
+          (catalog ? (
+            <section className="runner-choice" aria-label="Local environment">
+              <strong>Offline environment</strong>
+              <div className="analysis-mode">
+                {(['none', 'histogram'] as const).map((option) => (
+                  <button
+                    key={option}
+                    disabled={busy}
+                    aria-pressed={figure === option}
+                    onClick={() => {
+                      invalidate()
+                      setChoice(option)
+                    }}
+                  >
+                    {option === 'none' ? 'Standard' : 'With histogram'}
+                  </button>
+                ))}
+              </div>
+              {suggestion?.plan.figure === 'histogram' && (
+                <small>
+                  Model suggestion · Include a histogram of{' '}
+                  {paired ? 'within-pair changes' : 'the observed measurements'}.
+                </small>
+              )}
+              <p>
+                {figure === 'histogram'
+                  ? `Seaborn ${catalog.request.version} adds a 300 dpi histogram of ${paired ? 'paired differences' : 'complete observations'} to the interval plot.`
+                  : 'The standard image computes the same interval and shows individual observations without an extra package.'}
+              </p>
+              {installed ? (
+                <small>Installed · Image {installed.image.slice(0, 12)}… · No downloads</small>
+              ) : (
+                <div role="status">
+                  <p>
+                    This environment is unavailable.{' '}
+                    {catalog.options.length > 0
+                      ? `Choose ${figure === 'histogram' ? 'Standard' : 'With histogram'} to use the installed image.`
+                      : 'Check the local bootstrap runner.'}
+                  </p>
+                  {figure === 'histogram' && (
+                    <>
+                      <button
+                        className="subtle"
+                        onClick={() =>
+                          download(
+                            'solvio-histogram-request.json',
+                            JSON.stringify(catalog.request, null, 2),
+                            'application/json',
+                          )
+                        }
+                      >
+                        Download package request
+                      </button>
+                      <p>
+                        Give this file to the administrator for review. It contains the package,
+                        version, checksum and purpose. No prompt, labels or data are included.
+                        Nothing is installed or sent.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+            </section>
+          ) : (
+            <p role="status">{lookupError || 'Checking local environments…'}</p>
+          ))}
+        {!launch && suggestion?.plan.figure === 'histogram' && (
+          <p>
+            The model suggested a histogram. The exported analysis script computes the interval
+            only. The histogram requires the optional local Seaborn runner.
+          </p>
+        )}
         {!validSeed && <small role="alert">Choose an integer seed from 0 to 4294967295.</small>}
         <section className="draft-contract">
           {input && 'problem' in input ? (
@@ -302,7 +408,7 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
             template settings.
           </p>
         )}
-        {launch && !changed && (
+        {launch && installed && !changed && (
           <section className="draft-contract">
             {ticket ? (
               <>
@@ -333,8 +439,9 @@ export function PythonDraft({ table, fields, suggestion, open, close, launch, pr
               </>
             ) : (
               <p>
-                Review sends settings, unit, row counts and file, input and script fingerprints to
-                the local server. Numeric rows stay in this tab until you approve.
+                Review sends the selected environment ID, settings, unit, row counts and file, input
+                and script fingerprints to the local server. Numeric rows stay in this tab until you
+                approve.
               </p>
             )}
             <button

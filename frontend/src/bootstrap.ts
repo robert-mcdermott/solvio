@@ -1,6 +1,6 @@
 import type { Dataset } from './dataset'
 import { id, index, schema } from './dataPlans.ts'
-import { draftInput, draftSource, type PythonPlan } from './pythonDraft.ts'
+import { draftInput, draftSource, type PythonPlan, type Figure } from './pythonDraft.ts'
 import { hash } from './visits.ts'
 
 export const endpoint = 'analysis/bootstrap'
@@ -25,6 +25,43 @@ export type Environment = {
   }
 }
 export type Ticket = { key: string; approval: string; profile: Environment }
+
+export type Installed = { profile: string; image: string; figure: Figure }
+export type Catalog = {
+  options: Installed[]
+  request: {
+    format: string
+    capability: string
+    package: string
+    version: string
+    sha256: string
+    purpose: string
+  }
+}
+
+export function selectedFigure(options: Installed[], choice?: Figure, prior?: Run): Figure {
+  if (choice) return choice
+  if (prior) return prior.profile.environment ? 'histogram' : 'none'
+  return options[0]?.figure ?? 'none'
+}
+
+export function checkSelection(
+  selected: Installed,
+  current: Environment,
+  request: Catalog['request'],
+) {
+  const wheel = current.environment?.wheel
+  if (
+    selected.profile !== current.profile ||
+    selected.image !== current.image ||
+    (selected.figure === 'histogram') !== !!wheel ||
+    (wheel &&
+      (wheel.name !== request.package ||
+        wheel.version !== request.version ||
+        wheel.sha256 !== request.sha256))
+  )
+    throw Error('The selected environment changed. Reopen the draft and review it again.')
+}
 
 // A partial pair never contributes. Keep its row index without transmitting the other cell.
 export function projection(data: string) {

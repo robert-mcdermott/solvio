@@ -162,3 +162,56 @@ def test_approvals_and_workspace_boundaries(settings, monkeypatch):
     settings.BOOTSTRAP_PILOT = True
     settings.PRODUCTION = True
     assert post(body).status_code == 404
+
+
+@pytest.mark.django_db(transaction=True)
+def test_review_binds_only_an_installed_environment(settings, monkeypatch):
+    settings.BOOTSTRAP_PILOT = True
+    monkeypatch.setattr(pilot, "BOOTSTRAP_SOCKET", SimpleNamespace(is_socket=lambda: True))
+    standard = PROFILE | {"image": "d" * 64}
+    figure = standard | {
+        "profile": "e" * 64,
+        "image": "f" * 64,
+        "environment": {"private": "omitted"},
+    }
+    profiles = [standard, figure]
+    sent = []
+
+    async def send(endpoint, method, path, payload=None):
+        if method == "GET":
+            assert path == "profiles"
+            return profiles
+        sent.append(payload)
+        return {"key": payload["key"]}
+
+    monkeypatch.setattr(pilot, "runner_request", send)
+    browser = Client(HTTP_HOST="localhost")
+    url = BASE + "/environments"
+    assert browser.get(url, HTTP_X_SOLVIO_LAB="lab").status_code == 404
+    assert browser.get(url, REMOTE_ADDR="192.0.2.1").status_code == 404
+    result = browser.get(url)
+    assert result["Cache-Control"] == "no-store"
+    assert [p["figure"] for p in result.json()["options"]] == ["none", "histogram"]
+    assert b"private" not in result.content
+    assert result.json()["request"] == pilot.package_request()
+
+    def review(**extra):
+        return browser.post(BASE + "/review", SPEC | extra, content_type="application/json")
+
+    assert review(profile="a" * 64).status_code == 409
+    assert review(image=figure["image"]).status_code == 400
+    ticket = review(profile=figure["profile"]).json()
+    assert ticket["profile"] == figure
+    body = {"approval": ticket["approval"], "data": DATA}
+    assert (
+        browser.post(
+            BASE, body | {"profile": standard["profile"]}, content_type="application/json"
+        ).status_code
+        == 400
+    )
+    assert not sent
+    assert browser.post(BASE, body, content_type="application/json").status_code == 200
+    assert sent[0]["profile"] == figure["profile"]
+    profiles.pop()
+    assert review(profile=figure["profile"]).status_code == 409
+    assert review(profile=standard["profile"]).status_code == 200
