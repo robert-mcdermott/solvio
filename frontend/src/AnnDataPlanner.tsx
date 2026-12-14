@@ -4,6 +4,7 @@ import { Modal } from './Dialogs'
 import { download, request, type ResearchModel } from './api'
 import { callLabel, type CallUsage } from './usage'
 import type { Inspection, Mapping } from './anndata'
+import { BundleExport } from './BundleExport'
 import { SaveAnnData } from './SaveAnnData'
 import { LoadWorkflow, SaveWorkflow } from './WorkflowControls'
 import type { WorkflowReview } from './anndataWorkflow'
@@ -305,6 +306,7 @@ export function AnnotationResults({
   rows: ReturnType<typeof missingness>
   mapping: Mapping
 }) {
+  const review = { report, coverage: null, proposal, metric: null }
   const gaps = rows.filter((r) => r.missing)
   return (
     <section className="ad-notice">
@@ -341,19 +343,22 @@ export function AnnotationResults({
           </table>
         </div>
       )}
-      <button
-        className="subtle"
-        onClick={() =>
-          download(
-            'solvio-annotation-check.json',
-            JSON.stringify({ workflow: workflow(proposal), report, rows }, null, 2),
-            'application/json',
-          )
-        }
-      >
-        Download annotation check
-      </button>
-      <SaveAnnData snapshot={{ report, coverage: null, proposal, metric: null }} />
+      <div className="ad-actions">
+        <button
+          className="subtle"
+          onClick={() =>
+            download(
+              'solvio-annotation-check.json',
+              JSON.stringify({ workflow: workflow(proposal), report, rows }, null, 2),
+              'application/json',
+            )
+          }
+        >
+          Download annotation check
+        </button>
+        <BundleExport review={review} />
+        <SaveAnnData snapshot={review} />
+      </div>
       <SaveWorkflow report={report} intent={proposal.intent} mapping={mapping} />
     </section>
   )

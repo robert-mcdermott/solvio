@@ -48,6 +48,32 @@ Solvio keeps the inventory, field names, units, aggregate counts, group labels, 
 
 The server verifies the stored report when you open it. To repeat the computation, inspect the original file, check its SHA-256, [load the workflow](#reuse-a-workflow) and approve the run.
 
+## Export and verify a bundle
+
+Open a completed annotation or coverage review in Data Chat or reopen a saved review in **Artifacts**. If the plan includes a figure, select **Donors** or **Observations** first. Choose **Reproducibility bundle**, read the quality flags, open **Preview methods draft** and select **Download ZIP**. The browser prepares the archive without another upload or model call.
+
+Check the field names, units, group labels and fingerprints before sharing. The ZIP excludes the original file, filename, individual donor and sample IDs, question and chat. Keep the original public or synthetic file separately for replay.
+
+- Read `report.html` offline or print it. A figure plan also includes the selected view as `figure.svg`.
+- Check `methods.txt` against your study design before using it in a manuscript. The rules in the quality review flag issues such as empty groups and incomplete visits. Each entry in `review.json` points to the supporting aggregate in `summary.json`. These checks cannot establish that the groups are suitable for statistical comparison.
+- Use `workflow.json` with [Load workflow](#reuse-a-workflow) to review the same steps on a new file.
+- Keep `manifest.json` and `SHA256SUMS` with the results. The inspector source, dependency lock and license appear under `runner/` only when both source and lock fingerprints match the recorded run. Older saved reviews may omit these reference files.
+
+From the repository root, replace `review.zip` with the downloaded path. The first command checks the archive checksums and consistency of the recorded results, workflow and environment. The second also checks the fingerprint of the separate [synthetic cohort](#try-a-synthetic-cohort) file. Both work without the runner.
+
+```sh
+uv run --locked -m solvio.verify_anndata review.zip
+uv run --locked -m solvio.verify_anndata review.zip --input cohort-visits.h5ad
+```
+
+For an independent recomputation, [start the local AnnData runner](#enable-data-chat) with the matching image and environment. Replay sends the original file to that runner after verifying the input fingerprint. It compares the inventory and environment before repeating any coverage checks and requires an exact match of the aggregate counts. It never executes code from the ZIP.
+
+```sh
+uv run --locked -m solvio.verify_anndata review.zip --input cohort-visits.h5ad --replay
+```
+
+Checksums can detect accidental changes. They cannot identify who created the bundle or validate the scientific interpretation. Confirm the source independently.
+
 ## Check donor coverage
 
 Use this check before comparing groups. Map a donor identifier and at least one condition or visit field. A sample field is optional. Use unique donor IDs across the entire file. If the same ID is reused for different people in different cohorts, the pooled count will be misleading.

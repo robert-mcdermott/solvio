@@ -12,9 +12,9 @@ import {
 } from './anndata'
 import { received, manualPlan, type Metric } from './anndataHistory'
 import { SaveAnnData } from './SaveAnnData'
-import { stepNames, workflow, type Proposal } from './anndataPlan'
+import { workflow, type Proposal } from './anndataPlan'
 import './coverage.css'
-import styles from './coverage.css?inline'
+import { BundleExport, renderReview } from './BundleExport'
 
 type Props = { report: Inspection; mapping: Mapping; file: File; proposal?: Proposal }
 
@@ -193,7 +193,7 @@ function Figure({ data, metric, report }: View) {
 }
 
 function numberOf(n: number, singular: string, plural = singular + 's') {
-  return n.toLocaleString() + ' ' + (n === 1 ? singular : plural)
+  return n.toLocaleString('en-US') + ' ' + (n === 1 ? singular : plural)
 }
 
 function Findings({ data, report, metric, proposal }: View) {
@@ -360,6 +360,13 @@ export function CoverageResults({
     if (savedMetric === undefined) ref.current?.scrollIntoView({ block: 'start' })
   }, [])
   const props = { data, metric, report, proposal }
+  const review = {
+    report,
+    coverage: data,
+    metric: showPlot ? metric : null,
+    proposal: proposal ?? manualPlan(data),
+  }
+  const findings = <Findings {...props} />
   const stem = 'solvio-coverage-' + data.plan.sha256.slice(0, 8)
   function svg() {
     const figure = ref.current?.querySelector('svg[role="img"]')
@@ -372,48 +379,8 @@ export function CoverageResults({
   }
   async function printable() {
     try {
-      const { renderToStaticMarkup } = await import('react-dom/server')
-      const content = renderToStaticMarkup(
-        <main className="ad-print">
-          <h1>Solvio · Donor coverage</h1>
-          <Findings {...props} />
-          <h2>Methods and provenance</h2>
-          {proposal && (
-            <p>
-              Analysis plan v1 · {proposal.source}
-              {proposal.edited ? ' · Edited' : ''}
-              <br />
-              {proposal.intent.steps.map((step) => stepNames[step]).join(' → ')}
-            </p>
-          )}
-          {proposal?.reusedWorkflowSha256 && (
-            <p>Workflow SHA-256 · {proposal.reusedWorkflowSha256}</p>
-          )}
-          <p>
-            AnnData observation annotations only. Blank, masked and nonfinite values and missing
-            categorical codes are excluded from distinct counts. Unmapped dimensions are pooled.
-            Group labels come from the selected fields.
-          </p>
-          <p>
-            {Object.entries(data.plan.mapping)
-              .map(([key, name]) => key + ' · ' + (name || 'unmapped'))
-              .join(' / ')}
-          </p>
-          <p>
-            {data.plan.operation} · Python {report.environment.python} · h5py{' '}
-            {report.environment.h5py} · NumPy {report.environment.numpy}
-          </p>
-          <p>Input SHA-256 · {data.plan.sha256}</p>
-          <p>Image · {data.plan.image}</p>
-          <p>Script · {report.environment.script}</p>
-          <p>Lockfile · {report.environment.lock}</p>
-        </main>,
-      )
-      download(
-        stem + '.html',
-        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Solvio · Donor coverage</title><style>${styles}</style></head><body>${content}</body></html>`,
-        'text/html',
-      )
+      const { html } = await renderReview({ review, findings })
+      download(stem + '.html', html, 'text/html')
     } catch {
       setError('Unable to prepare the printable report. Download the JSON to keep the results.')
     }
@@ -464,20 +431,16 @@ export function CoverageResults({
         >
           Coverage JSON
         </button>
-        {savedMetric === undefined && (
-          <SaveAnnData
-            key={metric}
-            snapshot={{
-              report,
-              coverage: data,
-              proposal: proposal ?? manualPlan(data),
-              metric: showPlot ? metric : null,
-            }}
-          />
-        )}
+        <BundleExport
+          key={'bundle-' + metric}
+          review={review}
+          findings={findings}
+          figure={showPlot ? <Figure {...props} /> : undefined}
+        />
+        {savedMetric === undefined && <SaveAnnData key={metric} snapshot={review} />}
       </div>
       {error && <p role="alert">{error}</p>}
-      <Findings {...props} />
+      {findings}
     </section>
   )
 }

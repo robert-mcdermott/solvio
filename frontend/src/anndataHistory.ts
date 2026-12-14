@@ -22,28 +22,33 @@ export function received<T extends Inspection | Coverage>(data: T, response: Res
   return data
 }
 
-export function saveRequest(title: string, { report, coverage, metric, proposal }: Summary) {
+export function saveRequest(title: string, review: Summary) {
+  const { report, coverage } = review
   const inspectionReceipt = receipts.get(report)
   const coverageReceipt = coverage ? receipts.get(coverage) : undefined
   if (!inspectionReceipt || (coverage && !coverageReceipt))
     throw Error('Inspect the file again while signed in before saving.')
-  const { source, edited, intent, reusedWorkflowSha256 } = proposal
   return {
     title: title.trim(),
     inspectionReceipt,
     coverageReceipt,
-    snapshot: {
-      report,
-      coverage,
-      metric,
-      proposal: {
-        intent,
-        edited: !!edited,
-        reusedWorkflowSha256,
-        source: ['Browser rules', 'Manual mapping', 'Saved workflow'].includes(source)
-          ? source
-          : 'Model proposal',
-      },
+    snapshot: publicSummary(review),
+  }
+}
+
+export function publicSummary({ report, coverage, metric, proposal }: Summary): Summary {
+  const { source, edited, intent, reusedWorkflowSha256 } = proposal
+  return {
+    report,
+    coverage,
+    metric,
+    proposal: {
+      intent,
+      edited: !!edited,
+      reusedWorkflowSha256,
+      source: ['Browser rules', 'Manual mapping', 'Saved workflow'].includes(source)
+        ? source
+        : 'Model proposal',
     },
   }
 }

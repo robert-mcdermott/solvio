@@ -224,6 +224,7 @@ def sources():
                 "--",
                 "solvio",
                 "deploy/analysis",
+                "LICENSE",
                 "manage.py",
                 "frontend/src",
                 "frontend/public",
@@ -241,7 +242,12 @@ def sources():
     return [
         name
         for name in files
-        if name and (name.startswith(("frontend/", "solvio/templates/")) or name.endswith(".py"))
+        if name
+        and (
+            name.startswith(("frontend/", "solvio/templates/"))
+            or name.endswith(".py")
+            or name in ("LICENSE", "deploy/analysis/uv.lock")
+        )
     ]
 
 

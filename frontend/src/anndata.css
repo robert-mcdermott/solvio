@@ -278,3 +278,34 @@ dialog:has(.ad-history) header h2 {
 .ad-history .ad-notice strong {
   flex-wrap: wrap;
 }
+
+dialog:has(> .dialog-body > .ad-bundle) {
+  width: min(670px, 94vw);
+  max-height: 90dvh;
+}
+.ad-bundle {
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.ad-bundle h3 {
+  margin: 18px 0 6px;
+}
+.ad-bundle ul {
+  padding-left: 20px;
+  margin: 8px 0 16px;
+}
+.ad-bundle li + li {
+  margin-top: 6px;
+}
+.ad-bundle details p {
+  white-space: pre-line;
+}
+.ad-bundle .ad-actions {
+  justify-content: flex-end;
+}
+
+dialog:has(> .dialog-body > .ad-bundle) header h2 {
+  margin: 0;
+  font-size: 26px;
+}
