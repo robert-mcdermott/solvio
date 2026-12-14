@@ -54,6 +54,13 @@ export function searchCoverage(searches: Search[], retained: number) {
     searches.slice(0, -1).some((s) => s.count !== 0 || s.kind !== last.kind || s.focus)
   )
     return null
+  if (last.registry)
+    return (
+      last.kept.toLocaleString() +
+      ' retained · ' +
+      last.count.toLocaleString() +
+      ' registry matches checked'
+    )
   if (last.portfolio) return last.kept.toLocaleString() + ' award records · exact recipient'
   if (last.kind === 'NIH RePORTER')
     return retained + ' of ' + last.count.toLocaleString() + ' topic matches'

@@ -6,6 +6,17 @@ Solvio sends PubMed abstract queries directly to NCBI by default. Administrators
 
 For a single PubMed or ClinicalTrials.gov query, **Search history** shows how many records Solvio retained and how many the database matched. Expand it to check the exact query, limit, exclusions and any retries. A regular chat search requests up to six PubMed abstracts or five trial records. The match count is measured before screening. PubMed queries require an abstract. Trial keyword matches can describe a collaborator or site. Neither count establishes eligibility. Searches can overlap, so avoid adding the counts.
 
+## Clinical trial inventories
+
+Choose **Clinical trials** or select only **ClinicalTrials.gov** in Research or Deep research. Ask for a count, breakdown or export. For example, try “How many clinical trials has Fred Hutchinson Cancer Center sponsored? Graph the breakdown by status.” Then try “How many trials are recruiting at Fred Hutchinson Cancer Center?” These questions use different registry fields. Check the displayed filters before comparing counts.
+
+- **Scope.** “Trials” selects interventional studies. “Studies” allows all registered study types. Specify one condition, one organization, or both. Name the organization's role as lead sponsor, collaborator or facility. A phrase may match a longer organization name and miss an earlier name or spelling. The condition uses the registry's condition search.
+- **Recruitment.** Choose one explicit status such as recruiting, completed or active, not recruiting. Facility searches require the name and status at the same location. Sponsor and collaborator searches use overall study status. The chart always groups by overall status. A listed location can have a different status, and registry updates may lag. Open the original study before relying on site availability.
+- **Coverage.** Solvio follows the registry's page tokens and checks unique NCT IDs against the first reported count. Each NCT ID contributes once. The answer explains any records excluded by local organization matching. A duplicate ID, count mismatch, missing page or search above 3,000 records prevents a breakdown. Narrow the search if necessary. Registry counts do not establish eligibility or outcomes.
+- **Inspect and export.** Select a status bar to filter the study list, or search the table by title, NCT ID, sponsor or site. Open a title to check the source. **All records (CSV)** exports every retained record with the search scope, retrieval time and registry link, regardless of the display filters.
+
+Endpoint and eligibility comparisons still use the ordinary sample of registry descriptions. Date ranges, phase filters and multiple organizations are outside this inventory workflow.
+
 ## Research funding
 
 ### Recipient awards
@@ -342,7 +353,8 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | PubMed via NCBI | One query and, if records match, one request with up to six PubMed IDs. At most one of these requests can repeat on transient failure |
 | NIH RePORTER topic | One topic query for up to five project records |
 | NIH RePORTER recipient | Exact recipient name and active status or completed fiscal years. Up to eight requests of 500 records with subprojects excluded |
-| ClinicalTrials.gov | One keyword query for up to five trial records and the matching registry count |
+| ClinicalTrials.gov topic | One keyword query for up to five trial records and the matching registry count |
+| ClinicalTrials.gov inventory | Study type, optional condition, organization role and status. Up to 15 requests for 200 studies each, with registry page tokens for continuation |
 | Find papers | Separately approved lookups. One core project number to RePORTER, then up to five exact PMIDs in one NCBI fetch with at most one transient retry |
 | PubMed Central | One query and up to two open-access article requests by PMC ID |
 | NCBI Gene and GEO | One query per source and up to one summary request per source with up to three record IDs |

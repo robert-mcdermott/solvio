@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 import httpx
 from django.conf import settings
 
-from . import funding, ncbi, reporter
+from . import funding, ncbi, reporter, trial_registry
 from .ncbi import NCBI
 from .outbound import AccessChanged, before_request, services
 from .publications import PMID, add_alerts, publication_alerts
@@ -116,6 +116,16 @@ def linked_route(kind, service):
 
 WATCH_PAGES = 10
 WATCH_LIMIT = WATCH_PAGES * TOOLS[PUBMED].limit
+
+
+def registry_disclosure():
+    return {
+        **route_for(TRIALS, TRIALS).disclosure(TRIALS),
+        "limit": trial_registry.LIMIT,
+        "requestLimit": trial_registry.MAX_PAGES,
+        "timeoutSeconds": 90,
+        "identifiers": "registry page tokens",
+    }
 
 
 def portfolio_disclosure():
@@ -351,6 +361,20 @@ class PublicSearch:
             raise AccessChanged
         raw = await self._send(params={"id": self.query}, xml=True)
         return len(ids), [row for row, _ in self._screen(ncbi.articles(raw, ids))]
+
+    async def registry(self, spec):
+        if self.kind != TRIALS or self.linked or self.requests or self.service != TRIALS:
+            raise AccessChanged
+        policy = registry_disclosure()
+        params = trial_registry.params(spec)
+        inventory = trial_registry.Inventory(spec)
+        while True:
+            page = await self._exchange(self.route.url, params, None, None, False, policy)
+            token = inventory.add(page)
+            if not token:
+                return inventory.count, inventory.result()
+            params = {**params, "pageToken": token}
+            await asyncio.sleep(0.5)
 
     async def portfolio(self, spec):
         if self.kind != REPORTER or self.linked or self.requests or self.service != REPORTER:

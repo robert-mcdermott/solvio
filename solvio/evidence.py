@@ -8,12 +8,12 @@ from time import monotonic
 
 import httpx
 
-from . import adaptive, funding, project_papers
+from . import adaptive, funding, project_papers, trial_registry
 from .ncbi import NCBI
 from .outbound import services
 from .providers import generate
 from .publications import add_alerts, conflicting_ids, doi, pmid, publication_alerts
-from .search_http import PublicSearch, portfolio_disclosure, route_for
+from .search_http import PublicSearch, portfolio_disclosure, registry_disclosure, route_for
 from .sources import PMC, PUBMED, REPORTER, TOOLS, TRIALS, WEB, plain, publication_year, query_for
 from .tool_registry import SearchArguments, validate_result
 
@@ -165,7 +165,7 @@ def trial(row):
     }
 
 
-async def search(client, kind, terms, *, linked=False, created=None, portfolio=None):
+async def search(client, kind, terms, *, linked=False, created=None, portfolio=None, registry=None):
     service = services().get(kind)
     tool = TOOLS[kind]
     terms = project_papers.identifiers(kind, terms) if linked else search_terms(terms)
@@ -181,6 +181,10 @@ async def search(client, kind, terms, *, linked=False, created=None, portfolio=N
         if kind != REPORTER or linked or terms != [portfolio["recipient"]]:
             raise ValueError("Invalid portfolio request")
         query = funding.describe(portfolio)
+    if registry is not None:
+        if kind != TRIALS or linked or terms != trial_registry.validate(registry):
+            raise ValueError("Invalid registry request")
+        query = trial_registry.describe(registry)
     trace = {
         "kind": kind,
         "query": query,
@@ -211,6 +215,13 @@ async def search(client, kind, terms, *, linked=False, created=None, portfolio=N
     if not linked and kind == REPORTER:
         trace["sort"] = "award notice date (newest first)"
     try:
+        if registry is not None:
+            policy = registry_disclosure()
+            trace.update(limit=policy["limit"], requestLimit=policy["requestLimit"])
+            async with asyncio.timeout(policy["timeoutSeconds"]):
+                count, summary = await lookup.registry(registry)
+            trace.update(count=count, kept=len(summary["rows"]), registry=summary)
+            return trace, []
         if portfolio is not None:
             policy = portfolio_disclosure()
             trace.update(
@@ -247,7 +258,7 @@ async def search(client, kind, terms, *, linked=False, created=None, portfolio=N
         if linked and kind == REPORTER:
             trace.update(linkedPmids=lookup.linked_pmids, kept=len(lookup.linked_pmids))
         return trace, [r.model_dump(exclude_unset=True) for r in result.records]
-    except funding.Incomplete as exc:
+    except (funding.Incomplete, trial_registry.Incomplete) as exc:
         trace.update(failure="invalid_response", error=str(exc))
     except (TimeoutError, httpx.TimeoutException):
         trace.update(failure="timeout", error="Timed out")
@@ -376,6 +387,23 @@ def lookups(plan):
 def preview_search(plan, available):
     if "projectLink" in plan:
         return project_papers.preview(plan, available)
+    if "registry" in plan:
+        spec = plan["registry"]
+        if (
+            plan["sources"] != [TRIALS]
+            or available[TRIALS] != TRIALS
+            or plan["terms"] != trial_registry.validate(spec)
+            or any(key in plan for key in ("portfolio", "steps", "projectLink"))
+        ):
+            raise ValueError
+        return [
+            {
+                "kind": TRIALS,
+                "service": TRIALS,
+                "query": trial_registry.describe(spec),
+                **registry_disclosure(),
+            }
+        ]
     if "portfolio" in plan:
         spec = plan["portfolio"]
         if (
@@ -429,6 +457,15 @@ async def prepare(mode, question, previous, tools, route):
     if mode == "investigation":
         steps = investigation_steps(await proposal(INVESTIGATOR, question, previous, route))
         return {"steps": steps, "sources": [PUBMED]} if steps else {}
+    if (
+        mode == "trials" or mode in ("research", "deep") and tools == [TRIALS]
+    ) and trial_registry.requested(question):
+        data = await proposal(trial_registry.PROMPT, question, previous, route)
+        try:
+            spec = trial_registry.scope(data, question, previous)
+        except ValueError:
+            return {}
+        return {"terms": trial_registry.validate(spec), "sources": [TRIALS], "registry": spec}
     terms, wants_trials = await plan(question, previous, route)
     if not terms:
         return {}
@@ -474,7 +511,7 @@ def combine(results):
             warnings.append(f"{route} timed out{retry}. Try this search again later.")
         elif last["count"] is None:
             warnings.append(f"{label} was unavailable ({last.get('error', 'request failed')}).")
-        elif "portfolio" in last:
+        elif "portfolio" in last or "registry" in last:
             continue
         elif not records:
             warnings.append(
@@ -529,14 +566,13 @@ def combine(results):
 async def collect(plan, completed, *, fetch=None):
     """Save in completion order. The caller merges in plan order for stable citations."""
 
-    if "portfolio" in plan:
+    if "portfolio" in plan or "registry" in plan:
         preview_search(plan, services())
-        if REPORTER not in completed:
-            async with httpx.AsyncClient(timeout=TOOLS[REPORTER].timeout) as client:
-                trace, records = await search(
-                    client, REPORTER, plan["terms"], portfolio=plan["portfolio"]
-                )
-            yield REPORTER, ([trace], records)
+        kind, key = (TRIALS, "registry") if "registry" in plan else (REPORTER, "portfolio")
+        if kind not in completed:
+            async with httpx.AsyncClient(timeout=TOOLS[kind].timeout) as client:
+                trace, records = await search(client, kind, plan["terms"], **{key: plan[key]})
+            yield kind, ([trace], records)
         return
     fetch = fetch or retrieve
     if "steps" in plan:

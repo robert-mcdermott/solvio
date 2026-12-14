@@ -42,7 +42,13 @@ TOOLS = {
     t.name: t
     for t in [
         Tool("search_pubmed", PUBMED, "Published abstracts", 6, version=3),
-        Tool("search_trials", TRIALS, "Trial registrations and endpoints", 5),
+        Tool(
+            "search_trials",
+            TRIALS,
+            "Trial registrations, endpoints and registry counts",
+            5,
+            version=2,
+        ),
         Tool("search_pmc", PMC, "Open-access results and discussion excerpts", 2, version=2),
         Tool("search_web", WEB, "Current web snippets", 5, timeout=15),
         Tool(

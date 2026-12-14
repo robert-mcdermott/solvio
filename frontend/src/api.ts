@@ -125,6 +125,7 @@ type SearchPolicy = ToolVersion & {
 }
 export type Tool = SearchPolicy & {
   recipientSearch?: SearchPolicy
+  registrySearch?: SearchPolicy
   name: string
   description: string
   service: string
@@ -170,7 +171,22 @@ export type Portfolio = {
     end: string | null
   }[]
 }
+export type Registry = {
+  role: 'lead' | 'site' | 'collaborator' | 'none'
+  statuses: Record<string, number>
+  rows: {
+    id: string
+    title: string
+    lead: string
+    match: string
+    type: string
+    phase: string
+    status: string
+    start: string
+  }[]
+}
 export type Search = ToolVersion & {
+  registry?: Registry
   portfolio?: Portfolio
   destination?: string
   requests?: number

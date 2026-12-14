@@ -35,6 +35,7 @@ import { callLabel } from './usage'
 import { decisionLabel, recoveryLabel, searchLabel, searchPolicyLabel, requestLabel } from './api'
 import { useVisibleRead, type Receipt } from './Notifications'
 import { Funding } from './FundingTable'
+import { TrialInventory } from './TrialInventory'
 import { RecipientFunding } from './RecipientFunding'
 import { linkedCounts } from './funding'
 import { Timeline } from './PublicationTimeline'
@@ -189,6 +190,7 @@ export function Exchange({
   const running = turn.status === 'running'
   const projectLink = turn.plan.projectLink
   const portfolio = turn.searches[0]?.portfolio
+  const registry = turn.searches[0]?.registry
   const registration = turn.plan.registration
   const decision = turn.plan.decision
   const proposal = decision?.action === 'search' ? decision : undefined
@@ -702,6 +704,9 @@ export function Exchange({
             </>
           )}
         </>
+      )}
+      {registry && !running && !turn.plan.reviewOf && registry.rows.length > 0 && (
+        <TrialInventory key={turn.id} turn={turn} registry={registry} />
       )}
       {portfolio && !running && !turn.plan.reviewOf && portfolio.rows.length > 0 && (
         <RecipientFunding key={turn.id} turn={turn} portfolio={portfolio} />

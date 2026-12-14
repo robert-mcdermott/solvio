@@ -191,8 +191,13 @@ export function SourcePicker({
                 </small>
                 {t.destination && (
                   <small className="search-destination">
-                    {t.recipientSearch && 'Topics · '}
+                    {(t.recipientSearch || t.registrySearch) && 'Topics · '}
                     {transferLabel(t)}
+                  </small>
+                )}
+                {t.registrySearch && (
+                  <small className="search-destination">
+                    Registry inventory · {transferLabel(t.registrySearch)}
                   </small>
                 )}
                 {t.recipientSearch && (

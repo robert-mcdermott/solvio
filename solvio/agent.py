@@ -8,7 +8,7 @@ from datetime import timedelta
 
 from deploy.analysis.scatter import validate as validate_scatter
 
-from . import adaptive, funding, scatter_repair, study_review
+from . import adaptive, funding, scatter_repair, study_review, trial_registry
 from .budget import BudgetDenied
 from .context_window import fit_history
 from .evidence import (
@@ -366,6 +366,11 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
             route,
         )
         if not turn.plan:
+            if (turn.mode == "trials" or turn.tools == [TRIALS]) and trial_registry.requested(
+                turn.question
+            ):
+                turn.notice = "For a registry count, specify one condition or one named sponsor, collaborator or facility. Choose a single registry status such as recruiting or completed. Leave out dates and phases."
+                return
             turn.notice = (
                 "Could not form a reliable search. Try a shorter question with specific terms."
             )
@@ -665,10 +670,15 @@ async def run(turn, history, route, *, subject=None):
                             yield step
                     if turn.status != "running" or turn.plan.get("resumeAt"):
                         return
-                if "portfolio" in turn.plan:
+                if "portfolio" in turn.plan or "registry" in turn.plan:
                     (trace,) = turn.searches
-                    turn.answer = funding.answer(trace)
-                    turn.status = "complete" if "portfolio" in trace else "failed"
+                    key, format_answer = (
+                        ("registry", trial_registry.answer)
+                        if "registry" in turn.plan
+                        else ("portfolio", funding.answer)
+                    )
+                    turn.answer = format_answer(trace)
+                    turn.status = "complete" if key in trace else "failed"
                     yield turn
                     return
                 if turn.mode != "chat" and not turn.sources:
