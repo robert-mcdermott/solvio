@@ -5,7 +5,7 @@ import { parseTable, sampleTable } from '../src/dataset.ts'
 
 test('only registered suggestions are accepted and abstentions survive', () => {
   const plan = { toolId: 'suggest_skill', toolVersion: 1 }
-  for (const skill of [null, 'compare_studies', 'paired_outcomes'])
+  for (const skill of [null, 'compare_studies', 'paired_outcomes', 'forest_plot'])
     assert.equal(suggestion({ ...plan, plan: { skill } }), skill)
   for (const skill of ['constructor', 'unexpected', {}, ''])
     assert.throws(() => suggestion({ ...plan, plan: { skill } }))

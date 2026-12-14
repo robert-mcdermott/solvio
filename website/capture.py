@@ -31,6 +31,11 @@ SCENES = {
         "Week 8 fatigue plotted against baseline fatigue in a synthetic oncology cohort.",
         "Thirteen of the 16 participants have both measurements. Select a dot to find its source row.",
     ),
+    "forest": (
+        "research",
+        "Six reported risk ratios for moderate or severe fatigue at week 12 with 95% confidence intervals.",
+        "Select a study to check its source. One of seven fictional studies lacks confidence bounds and stays in the review table.",
+    ),
     "paired": (
         "research",
         "Baseline and week 8 fatigue scores for 13 synthetic participants, linked to their individual changes and a bootstrap interval.",
@@ -123,7 +128,7 @@ SCENES = {
     ),
     "skills": (
         "research",
-        "The skill picker offers study comparison and paired outcomes with an optional question for the selected model.",
+        "The skill picker offers study comparison, forest plots and paired outcomes with an optional question for the selected model.",
         "Choose a skill directly or review the question before asking for a suggestion. The next step always waits for your input.",
     ),
     "studies": (
@@ -408,6 +413,16 @@ def scene(page, name):
             sample.get_by_role("button", name="CSV").click()
         assert "Of 120 enrolled, 96 provided paired scores." in download.value.path().read_text()
         sample.evaluate("el => el.scrollIntoView({block:'center'})")
+    elif name == "forest":
+        button("Research skills").click()
+        page.locator(".skill-item").filter(has_text="Forest plot").click()
+        button("Try seven synthetic studies").click()
+        page.get_by_text("Missing estimate or interval", exact=True).wait_for()
+        assert button("Create forest plot").is_disabled()
+        page.get_by_role("checkbox", name="I checked the included sources").check()
+        button("Create forest plot").click()
+        page.get_by_role("button", name="Cedar 2022 · 1.08").click()
+        page.locator(".forest-detail").filter(has_text="Fictional report C").wait_for()
     elif name == "skills":
         button("Research skills").click()
         page.get_by_role("textbox", name="Research question").fill(
@@ -729,6 +744,33 @@ def check_synthesis(page):
     )
     save.click()
     dialog.get_by_role("alert").filter(has_text="Could not verify").wait_for()
+
+
+def check_forest(page):
+    """Confirm the figure, row review and replay agree on the same subset."""
+    page.get_by_role("checkbox", name="Include row 4").uncheck()
+    page.locator(".forest svg text").filter(has_text="5 of 7 studies shown").wait_for()
+    with page.expect_download() as figure:
+        page.get_by_role("button", name="Export SVG").click()
+    svg = figure.value.path().read_text()
+    assert svg.count("<circle") == 5 and "SYNTHETIC EXAMPLE" in svg
+    assert "Elm 2023" not in svg and "Willow 2025" not in svg
+    with page.expect_download() as audit:
+        page.get_by_role("button", name="Row review CSV").click()
+    csv = audit.value.path().read_text()
+    assert "Omitted by reviewer" in csv and "Missing estimate or interval" in csv
+    with page.expect_download() as saved:
+        page.get_by_role("button", name="Replay JSON").click()
+    report = saved.value.path().read_bytes()
+    assert json.loads(report)["omitted"] == [4]
+    page.get_by_role("button", name="Review settings").click()
+    page.get_by_role("checkbox", name="Include row 4").check()
+    page.locator(".forest input[type=file]").set_input_files(
+        {"name": "forest.json", "mimeType": "application/json", "buffer": report}
+    )
+    page.get_by_text("Results match this file", exact=False).wait_for()
+    assert not page.get_by_role("checkbox", name="Include row 4").is_checked()
+    assert page.get_by_role("button", name="Create forest plot").is_disabled()
 
 
 def check_skills(page):
@@ -1067,6 +1109,8 @@ def capture(names):
                                 "Enrollment count at baseline." in html
                                 and "Analysis count for paired change." in html
                             )
+                        if name == "forest":
+                            check_forest(page)
                         if name == "skills":
                             check_skills(page)
                         if name == "prompts":

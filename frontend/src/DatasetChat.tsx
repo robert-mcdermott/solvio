@@ -1,3 +1,5 @@
+import { ForestPlot } from './ForestPlot'
+import { isStudyExample, wantsForest } from './forest'
 import { FitPanel, FitView, type FitDraft } from './FitPanel'
 import { methods, fitPlan, suggestFit, wantsFit, type FitResult } from './fit'
 import { SaveAnalysis, type SaveOptions } from './ProjectArtifacts'
@@ -54,7 +56,7 @@ import { tools, pythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
-  pairedSkill?: boolean
+  tableSkill?: 'paired_outcomes' | 'forest_plot'
   sample?: boolean
   saveOptions?: SaveOptions
   reopened?: Reopened
@@ -164,7 +166,7 @@ function recover({ data, artifact }: Restored): Version[] {
 }
 
 function Conversation({
-  pairedSkill,
+  tableSkill,
   sample,
   file,
   saveOptions,
@@ -180,6 +182,12 @@ function Conversation({
   model,
   reasoning,
 }: Props & { table: Dataset }) {
+  const pairedSkill = tableSkill === 'paired_outcomes'
+  const forestExample = useMemo(() => isStudyExample(table), [table])
+  const [forest, showForest] = useState(
+    tableSkill === 'forest_plot' ||
+      (!sample && !tableSkill && !restored && !reopened && !publicSession && wantsForest(initial)),
+  )
   const example =
     sample &&
     !reopened &&
@@ -246,7 +254,7 @@ function Conversation({
   useEffect(() => {
     scroll.current?.scrollTo(0, 0)
     if (!draft && !revision) input.current?.focus()
-  }, [draft?.question, current])
+  }, [draft?.question, current, forest])
   function addBrowserRun(entry: Verified) {
     setBrowserRuns((previous) => [entry, ...previous].slice(0, 10))
     showBootstrap(entry.run.key)
@@ -286,6 +294,7 @@ function Conversation({
   function propose() {
     const text = question.trim()
     if (!text) return
+    if (wantsForest(text)) return showForest(true)
     if (/\bbootstrap(?:ping)?\b/i.test(text)) {
       setPanel(model ? 'model' : 'script')
       return
@@ -392,6 +401,15 @@ function Conversation({
   const pair = plan && paired(plan.operation)
   const questionShown = draft?.question ?? revision?.question
   const intro = !draft && !revision && !bootstrap
+  if (forest)
+    return (
+      <ForestPlot
+        table={table}
+        example={forestExample}
+        back={() => showForest(false)}
+        exit={exit}
+      />
+    )
   return (
     <div className="dataset-chat">
       <div className="dataset-bar">
@@ -444,6 +462,11 @@ function Conversation({
           {intro && (
             <>
               <h2>What would you like to explore?</h2>
+              {!example && fields.length >= 4 && (
+                <button className="subtle" onClick={() => showForest(true)}>
+                  Forest plot
+                </button>
+              )}{' '}
               {!example && fields.filter((f) => f.kind === 'number').length >= 2 && (
                 <button
                   className="subtle"

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   ArrowLeft,
+  ChartNoAxesGantt,
   ChevronRight,
   Table2,
   ChartNoAxesCombined,
@@ -14,6 +15,7 @@ import { PaperList } from './ProjectLibrary'
 import { useProject } from './Projects'
 import { StudyTable } from './StudyTable'
 import { skills, publication, suggestion, type Skill } from './skillCatalog'
+import { exampleStudies } from './forest'
 import { sampleTable } from './dataset'
 import './research-skills.css'
 
@@ -24,7 +26,7 @@ type Props = {
   projects: Project[]
   current?: string
   editable: boolean
-  openTable: (file: File, sample: boolean) => void
+  openTable: (file: File, sample: boolean, skill: 'paired_outcomes' | 'forest_plot') => void
   createProject?: () => void
 }
 
@@ -67,7 +69,11 @@ function Publications({
   )
 }
 
-const icons = { compare_studies: Table2, paired_outcomes: ChartNoAxesCombined }
+const icons = {
+  forest_plot: ChartNoAxesGantt,
+  compare_studies: Table2,
+  paired_outcomes: ChartNoAxesCombined,
+}
 type Response = {
   toolId: string
   toolVersion: number
@@ -176,11 +182,19 @@ export function ResearchSkills({
             </>
           ) : (
             <>
-              <p>
-                Use one row per participant with a unique ID and two measurements in the same units.
-                Confirm visit order and inspect incomplete pairs before approving a browser Python
-                run.
-              </p>
+              {chosen === 'forest_plot' ? (
+                <p>
+                  Use one study per row with a label, estimate and two confidence bounds. Check that
+                  the outcome, time point, measure and comparison match across rows. No pooled
+                  estimate is calculated.
+                </p>
+              ) : (
+                <p>
+                  Use one row per participant with a unique ID and two measurements in the same
+                  units. Confirm visit order and inspect incomplete pairs before approving a browser
+                  Python run.
+                </p>
+              )}
               <p>
                 Choose a public or synthetic CSV or TSV up to 1 MiB. The file stays in this browser.
                 This step makes no model calls.
@@ -192,17 +206,29 @@ export function ResearchSkills({
                   accept=".csv,.tsv"
                   onChange={(e) => {
                     const file = e.target.files?.[0]
-                    if (file) openTable(file, false)
+                    if (file) openTable(file, false, chosen)
                   }}
                 />
               </label>
               <button
                 className="subtle"
                 onClick={() =>
-                  openTable(new File([sampleTable], 'synthetic-oncology-fatigue.csv'), true)
+                  chosen === 'forest_plot'
+                    ? openTable(
+                        new File([exampleStudies], 'synthetic-fatigue-studies.csv'),
+                        true,
+                        chosen,
+                      )
+                    : openTable(
+                        new File([sampleTable], 'synthetic-oncology-fatigue.csv'),
+                        true,
+                        chosen,
+                      )
                 }
               >
-                Try 16 synthetic oncology participants
+                {chosen === 'forest_plot'
+                  ? 'Try seven synthetic studies'
+                  : 'Try 16 synthetic oncology participants'}
               </button>
             </>
           )}

@@ -318,7 +318,7 @@ def test_fit_plan(client, monkeypatch, patch):
         assert response.json()["plan"] == plan
 
 
-@pytest.mark.parametrize("choice", ["compare_studies", "paired_outcomes", None])
+@pytest.mark.parametrize("choice", ["compare_studies", "paired_outcomes", "forest_plot", None])
 def test_skill_suggestion_uses_only_reviewed_question(client, monkeypatch, choice):
     data = {**DATA, "target": "skill", "question": "Compare published outcomes"}
     del data["columns"]

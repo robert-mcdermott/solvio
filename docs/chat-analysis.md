@@ -162,7 +162,9 @@ This preview stores the first table and all version reports in SQLite or Postgre
 
 [Portable notebook export](#reproduce-in-jupyter) covers reviewed bootstrap runs. Extend it to additional methods as they gain independent numerical checks. Include stable links to saved project revisions once those are available.
 
-Prioritize linked multi-panel cohort plots, forest plots with declared intervals, and reviewed time-to-event views with censoring and at-risk tables. Require independent fixtures and biostatistical review for each new method. Offer editable captions, accessible data tables, publication exports, a methods section and a reproducibility bundle. Require explicit inclusion of source data. Label unavailable inputs and avoid promising exact numerical identity across different environments.
+The [forest plot skill](research.md#compare-reported-estimates) displays reported estimates and confidence intervals from a reviewed CSV or TSV.
+
+Prioritize linked multi-panel cohort plots and reviewed time-to-event views with censoring and at-risk tables. Require independent fixtures and biostatistical review for each new method. Offer editable captions, accessible data tables, publication exports, a methods section and a reproducibility bundle. Require explicit inclusion of source data. Label unavailable inputs and avoid promising exact numerical identity across different environments.
 
 ## 4. Offer managed execution
 

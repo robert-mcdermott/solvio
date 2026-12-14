@@ -6,9 +6,11 @@ The example records are fictional. The calculations run in your browser without 
 
 ## Choose a research skill
 
-Open **Skills** beside **Data** in the chat composer. You can choose either workflow directly. If you want help choosing, review the question and select **Suggest a skill**. Solvio sends just that question (up to 2,000 characters) in one call to the displayed model. Files, project records and chat history stay out of the request. Editing this question leaves your chat draft unchanged. The model can suggest a skill or report no clear match. You decide whether to proceed.
+Open **Skills** beside **Data** in the chat composer. You can choose a workflow directly. If you want help choosing, review the question and select **Suggest a skill**. Solvio sends just that question (up to 2,000 characters) in one call to the displayed model. Files, project records and chat history stay out of the request. Editing this question leaves your chat draft unchanged. The model can suggest a skill or report no clear match. You decide whether to proceed.
 
 **Compare studies** helps answer “Which denominator did each publication use for follow-up?” Choose a project, select up to five publications and open the [evidence table](#build-an-evidence-table). Review the endpoint and time window before comparing counts. Model extraction has its own approval. Exporting from the skill adds its name and version to the CSV.
+
+**[Forest plot](#compare-reported-estimates)** compares reported effect estimates and confidence intervals from a structured table. Select a study to inspect its source and export a vector figure.
 
 **Check paired outcomes** helps answer “What was the mean change in fatigue for the same people between baseline and week 8?” Choose **Try 16 synthetic oncology participants** or supply a public CSV or TSV. Use one row per participant with an ID and two measurements in the same unit.
 
@@ -17,6 +19,16 @@ Open **Skills** beside **Data** in the chat composer. You can choose either work
 3. Inspect the [paired change plot](#measure-within-person-change). Download **Run JSON** to keep the skill version, ID column index (starting at zero), checked row count and calculation details. ID values stay out of the analysis input. A replay checks the calculation. Repeat the skill to check IDs on a new file.
 
 Use another method for independent groups, clustered samples, adjusted estimates or more than two visits. The skill estimates a mean difference and interval. It does not perform a hypothesis test.
+
+## Compare reported estimates
+
+How do the reported risk ratios for moderate or severe fatigue at week 12 vary across studies of an exercise program versus usual care? Choose **Skills → Forest plot → Try seven synthetic studies**. You can also open a public CSV or TSV in Data Chat and ask for a forest plot. The review and figure run in your browser without a model call.
+
+1. Check the study label, point estimate, lower bound and upper bound columns. Use one row per study, up to 100 rows and 1 MiB. **Example CSV** downloads the template. Include a source locator such as a publication identifier and table number, sample size, measure and confidence level when available.
+2. Confirm the outcome, time point and comparison direction. Use one measure and one confidence level (90%, 95% or 99%). Report ratios on their original scale. Risk ratios (RR), odds ratios (OR) and hazard ratios (HR) use a logarithmic axis with a reference line at 1. Mean differences (MD) and standardized mean differences (SMD) use a linear axis with a reference line at 0. Specify the common unit for MD. See the [Cochrane Handbook on effect measures](https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-06).
+3. Inspect all rows against the reports. Check that populations, outcome definitions, units, adjustment and follow-up are comparable and that studies do not overlap. Solvio can check mapped values and repeated labels. It cannot verify those study design decisions. Clear a checkbox to omit a study. When editing settings, omissions follow data row numbers.
+4. Confirm the review and select **Create forest plot**. Six studies appear. Willow 2025 lacks interval bounds and remains in the review table. Select Cedar 2022 to trace its estimate of 1.08 and 95% interval of 0.77 to 1.51 to the fictional source. Each point has the same size. Solvio displays supplied estimates without extracting values from papers, calculating intervals, weighting studies or pooling results.
+5. Save **Export SVG** for the figure and **Row review CSV** for inclusions and exclusions. Exports include mapped study and source labels. The SVG includes metadata for plotted rows. Keep the original table with **Replay JSON**. Open the same table and choose **Reopen JSON** to check its SHA-256 fingerprint and recompute the saved selection. Review the settings again. This check cannot authenticate who chose them. Replay requires a secure browser context such as localhost or HTTPS.
 
 ## Read the evidence
 

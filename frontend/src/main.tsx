@@ -176,7 +176,7 @@ function App() {
     file: File
     initial: string
     sample: boolean
-    pairedSkill?: boolean
+    tableSkill?: 'paired_outcomes' | 'forest_plot'
     publicSession?: PublicSession
     restored?: Restored
     reopened?: Reopened
@@ -876,7 +876,7 @@ function App() {
     sample = false,
     restored?: Restored,
     publicSession?: PublicSession,
-    pairedSkill = false,
+    tableSkill?: 'paired_outcomes' | 'forest_plot',
   ) {
     setDragging(false)
     if (dataset || busy || pending || file)
@@ -895,7 +895,7 @@ function App() {
       return report('Choose a CSV or TSV file to analyze. Use the plus button for documents.')
     setChoosingData(false)
     setError('')
-    setDataset({ file: source, initial: text, sample, restored, publicSession, pairedSkill })
+    setDataset({ file: source, initial: text, sample, restored, publicSession, tableSkill })
     setText('')
   }
   async function useText(question: string) {
@@ -1493,9 +1493,9 @@ function App() {
                   ? () => show(ws.guests || ws.name ? 'createProject' : 'account')
                   : undefined
               }
-              openTable={(source, sample) => {
+              openTable={(source, sample, skill) => {
                 close()
-                startData(source, sample, undefined, undefined, true)
+                startData(source, sample, undefined, undefined, skill)
               }}
             />
           ) : panel === 'notifications' ? (

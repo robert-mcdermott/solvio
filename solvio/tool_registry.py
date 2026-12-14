@@ -100,7 +100,7 @@ class QuestionInput(Contract):
 
 
 class SkillProposal(Contract):
-    skill: Literal["compare_studies", "paired_outcomes"] | None
+    skill: Literal["compare_studies", "paired_outcomes", "forest_plot"] | None
 
 
 class AnnDataProposal(Contract):

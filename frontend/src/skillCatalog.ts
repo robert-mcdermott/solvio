@@ -13,6 +13,14 @@ export const skills = {
     output: 'Reviewed evidence table and CSV',
     reason: 'This question calls for a side-by-side review of published evidence.',
   },
+  forest_plot: {
+    version: 1,
+    title: 'Forest plot',
+    description:
+      'Compare reported estimates and confidence intervals across studies from CSV or TSV.',
+    output: 'Interactive figure, SVG, row review and replay JSON',
+    reason: 'This question calls for plotting reported study estimates and their intervals.',
+  },
   paired_outcomes: {
     version: 1,
     title: 'Check paired outcomes',

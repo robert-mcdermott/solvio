@@ -52,6 +52,7 @@ class Feature(NamedTuple):
 
 
 FEATURES = {
+    "forest": Feature("Study estimates", "compare-reported-estimates", "Plots"),
     "paired": Feature("Paired fatigue scores", "measure-within-person-change", "Plots"),
     "groups": Feature("Group comparisons", "compare-groups", "Plots"),
     "fit": Feature("Line fits and residuals", "fit-a-line-in-the-browser", "Plots"),
