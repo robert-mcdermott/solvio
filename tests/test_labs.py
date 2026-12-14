@@ -1443,6 +1443,7 @@ def test_lab_screening_seals_first_vote_and_keeps_chat_private(team):
     assert resolve(editor, decisions).status_code == 409
     result = post(editor, url, choices=choices)
     assert result.status_code == 200
+    assert "audit" not in shared.json() and "audit" not in result.json()
     assert result.json()["disputed"] == ["2", "3", "4"]
     assert editor.get("/api/" + path).json()["items"][0]["pending"] == 3
     assert "final" not in result.json()
@@ -1484,6 +1485,12 @@ def test_lab_screening_seals_first_vote_and_keeps_chat_private(team):
     assert final["resolution"]["name"] == "owner"
     assert final["resolution"]["decisions"] == decisions
     assert final["final"] == choices
+    assert [p["entries"][0]["resolution"] for p in final["audit"]["papers"]] == [
+        None,
+        "reason",
+        "deferred",
+        "inclusion",
+    ]
     assert resolve(editor, decisions).status_code == 409
     assert editor.get("/api/" + url).json() == final | {"mine": False}
     for field in ["first", "second", "agreement"]:
@@ -1730,11 +1737,21 @@ def final_screening(team, settings):
         editor, path, choices={"1": "Include", "2": "Outcome", "3": "Include", "4": "Include"}
     )
     assert second.json()["pending"] == 1
+    assert "audit" not in second.json()
     final = owner.patch(
         "/api/" + path,
         {"decisions": {"3": {"choice": "Include", "reason": "Private rationale"}}},
         content_type=JSON,
     )
+    audit = final.json()["audit"]
+    assert audit["rounds"] == [
+        {"id": str(item.pk), "finalized": item.resolution.created.isoformat()}
+    ]
+    assert audit["papers"][1]["excluded"] == "Outcome"
+    assert audit["papers"][2]["entries"] == [
+        {"round": 1, "choice": "Include", "resolution": "deferred", "title": "Study 3"}
+    ]
+    assert "Private" not in json.dumps(audit)
     payload = dict(
         question="Compare fatigue outcomes.",
         mode="investigation",
@@ -1810,6 +1827,7 @@ def test_final_screening_reuses_only_selected_excerpts(team, final_screening, mo
     assert report["screened"] and not report["searches"]
     assert [r["key"] for r in report["sources"]] == ["PMID 1", "PMID 3"]
     origin = report["screeningReview"]
+    assert "audit" not in origin and "audit" not in turn["plan"]["screeningReview"]
     assert origin["flow"] == {
         "resolutions": {"deferred": 1},
         "exclusions": {"Outcome": 1},

@@ -18,18 +18,48 @@ export type ScreeningCounts = {
   flow?: Breakdown
 }
 
+const labels = {
+  screened: 'Screened entries',
+  repeated: 'Repeated entries',
+  distinct: 'Distinct PMIDs',
+  excluded: 'Excluded',
+  held: 'Held out',
+  eligible: 'Eligible papers',
+  unselected: 'Eligible, unselected',
+  selected: 'Selected for synthesis',
+  missing: 'No passage selected',
+  covered: 'With selected passages',
+}
+export type Branch = keyof typeof labels
+export const resolutions = {
+  deferred: 'Deferred by either reviewer',
+  inclusion: 'Inclusion disagreement',
+  reason: 'Exclusion reasons differed',
+}
+export const holds = {
+  decision: 'Different decisions',
+  text: 'Different titles or excerpts',
+  both: 'Both differences',
+}
+
 type Detail = [string, number]
-type Metric = { label: string; count: number; details: Detail[]; unit: 'entries' | 'PMIDs' }
+export type Metric = {
+  id: Branch
+  label: string
+  count: number
+  details: Detail[]
+  unit: 'entries' | 'PMIDs'
+}
 export type Stage = { main: Metric; branches: Metric[] }
 export type Flow = { screenings: number; stages: Stage[] }
 
 function metric(
-  label: string,
+  id: Branch,
   count: number,
   details: Detail[] = [],
   unit: Metric['unit'] = 'PMIDs',
 ): Metric {
-  return { label, count, details, unit }
+  return { id, label: labels[id], count, details, unit }
 }
 
 function breakdown(
@@ -45,6 +75,10 @@ function breakdown(
   )
     return []
   return rows.sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => [labels?.[k] ?? k, n])
+}
+
+export function hasPassage(row: ReviewTable['rows'][number]) {
+  return Object.keys(row.quotes).length > 0
 }
 
 // Count each screened entry at the first stage, then each distinct PMID once.
@@ -70,46 +104,34 @@ export function screeningFlow(
     selected > included
   )
     return null
-  const resolution = breakdown(resolved, flow?.resolutions, {
-    deferred: 'Deferred by either reviewer',
-    inclusion: 'Inclusion disagreement',
-    reason: 'Exclusion reasons differed',
-  })
+  const resolution = breakdown(resolved, flow?.resolutions, resolutions)
   const stages: Stage[] = [
     {
       main: metric(
-        'Screened entries',
+        'screened',
         records,
         [['Decisions resolved', resolved], ...resolution],
         'entries',
       ),
-      branches: [metric('Repeated entries', records - total, [], 'entries')],
+      branches: [metric('repeated', records - total, [], 'entries')],
     },
     {
-      main: metric('Distinct PMIDs', total),
+      main: metric('distinct', total),
       branches: [
-        metric('Excluded', excluded, breakdown(excluded, flow?.exclusions)),
-        metric(
-          'Held out',
-          held,
-          breakdown(held, flow?.holds, {
-            decision: 'Different decisions',
-            text: 'Different titles or excerpts',
-            both: 'Both differences',
-          }),
-        ),
+        metric('excluded', excluded, breakdown(excluded, flow?.exclusions)),
+        metric('held', held, breakdown(held, flow?.holds, holds)),
       ],
     },
     {
-      main: metric('Eligible papers', included),
-      branches: [metric('Eligible, unselected', included - selected)],
+      main: metric('eligible', included),
+      branches: [metric('unselected', included - selected)],
     },
-    { main: metric('Selected for synthesis', selected), branches: [] },
+    { main: metric('selected', selected), branches: [] },
   ]
   if (table && table.rows.length === selected) {
-    const covered = table.rows.filter((row) => Object.keys(row.quotes).length > 0).length
-    stages[3].branches.push(metric('No passage selected', selected - covered))
-    stages.push({ main: metric('With selected passages', covered), branches: [] })
+    const covered = table.rows.filter(hasPassage).length
+    stages[3].branches.push(metric('missing', selected - covered))
+    stages.push({ main: metric('covered', covered), branches: [] })
   }
   return { screenings, stages }
 }

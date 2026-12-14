@@ -495,8 +495,88 @@ dialog:has(.synthesis-tools) .dialog-body header {
   max-width: 100%;
   overflow-x: auto;
 }
-.flow-diagram svg {
+.flow-figure {
+  position: relative;
   min-width: 565px;
+  width: min(100%, 668px);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.flow-figure .flow-target {
+  position: absolute;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+}
+.flow-figure .flow-target:is(:hover, :focus-visible, [aria-expanded='true']) {
+  outline: 2px solid #175e95;
+  outline-offset: 2px;
+}
+.flow-figure .flow-target:hover {
+  background: #20789612;
+}
+.flow-figure .flow-target:focus-visible {
+  outline-width: 3px;
+}
+.screen-audit {
+  margin: 12px 0;
+  padding: 14px;
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
+  font-size: 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.screen-audit:focus-visible {
+  outline: 2px solid var(--strong-accent);
+  outline-offset: 2px;
+}
+.screen-audit .sample-head {
+  margin: 0;
+  gap: 10px;
+}
+.screen-audit .sample-head button {
+  margin-left: auto;
+}
+.screen-audit .audit-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.screen-audit .audit-controls :is(input, select) {
+  background: var(--soft);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  min-width: 0;
+  flex: 1 1 185px;
+  padding: 9px;
+}
+.audit-list {
+  max-height: 330px;
+  overflow: auto;
+}
+.audit-list article {
+  padding: 10px 4px;
+  border-top: 1px solid var(--line);
+}
+.audit-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: baseline;
+  margin-bottom: 3px;
+}
+.audit-title strong {
+  font-size: 13px;
+}
+.audit-meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
 }

@@ -126,6 +126,18 @@ The diagram starts with the finalized screenings you chose. It cannot account fo
 
 The private chat preserves the aggregate counts at submission. The HTML synthesis report embeds the figure and the Markdown chat export lists its counts. Older syntheses show saved totals without reconstructing missing reasons. The diagram and counts CSV omit individual IDs, votes, reviewer names and notes. Use **Download decisions CSV** in the project for a separate record of each paper’s decisions.
 
+### Inspect screening records
+
+In a finalized project screening or combined preview, select any box in **Screening flow** to see its records. Search by title or PMID. Use **Filter by category** under **Screened entries**, **Excluded** or **Held out** to narrow the list to a resolution type or reason. Opening a record does not change eligibility or select it for synthesis.
+
+- **Screened entries** lists one row per appearance in a screening. **Repeated entries** skips the first occurrence of each PMID in preview order. A paper considered in three screenings contributes two repeats.
+- **Distinct PMIDs** lists each publication once, with the final decision from each screening. Open **Held out** to check whether decisions or saved text differ. Compare the saved excerpts in **Held out of this synthesis** before choosing which screenings to combine.
+- **Eligible, unselected** and **Selected for synthesis** update when you change the checkboxes. Each PMID links to PubMed. The displayed decision history comes from saved project records.
+
+**Download full audit CSV** exports the entire preview, including records outside the current filter. Each row identifies the screening, finalization time, PMID, saved title, first or repeat occurrence, final decision, resolution category and current disposition. Filter **Occurrence** to **First** to count distinct PMIDs. Keep all rows to review decisions across screenings. Treat this file as project data because it includes excluded and unselected publications. It omits individual votes, reviewer identities, free-text rationales and excerpts.
+
+In a private synthesis chat, select **Selected for synthesis**, **With selected passages** or **No passage selected** to inspect the saved sources. Choose a numbered PMID to open the source. The project audit stays in the project. The downloaded SVG and HTML figure remain static.
+
 ### Explore study populations
 
 Open **Synthesize final inclusions** or the combined screening preview. When papers have direct matches, the **Study population explorer** shows each flagged pair once. Choose **Selected for synthesis** to focus on the current selection, or filter by a shared trial mention or matching record text. Each group uses a direct match. If paper 2 mentions trials A and B, papers about A and B stay in separate groups unless they also match directly.

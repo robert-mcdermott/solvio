@@ -584,6 +584,7 @@ export function Exchange({
           </strong>
           <p>{screeningScope(turn.plan.screeningReview, turn.plan.studyTable)}</p>
           <ScreeningFlow
+            trace={{ pmids: turn.plan.screeningReview.pmids, sources: turn.sources, inspect }}
             input={turn.plan.screeningReview}
             selected={turn.plan.screeningReview.pmids.length}
             table={turn.plan.studyTable}

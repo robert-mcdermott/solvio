@@ -1203,6 +1203,7 @@ def main():
             async_to_sync(worker.execute)(job)
     connect("solvio_web")
     report = owner.get("/api/runs/" + queued["id"] + "/synthesis").json()
+    assert len(preview["audit"]["papers"]) == 15 and "audit" not in report["screeningReview"]
     assert report["screeningReview"]["flow"] == preview["flow"]
     assert report["screeningReview"]["cohortReviews"][0]["decision"] == "uncertain"
     assert "Private project assessment" not in json.dumps(report)

@@ -1,3 +1,4 @@
+import type { ScreeningAudit } from './screeningTrace'
 import { ScreeningFlow } from './ScreeningFlow'
 import type { Breakdown, ScreeningCounts } from './screeningCounts'
 import { CohortReview } from './CohortReview'
@@ -12,6 +13,7 @@ type Paper = { pmid: string; title: string; excerpt: string; rounds?: number[] }
 type Listed = { id: string; question: string; created: string }
 type Pool = CohortData & {
   flow?: Breakdown
+  audit?: ScreeningAudit
   excludedPmids: string[]
   rounds: {
     id: string
@@ -55,6 +57,7 @@ export type SynthesisOptions = {
 export function ScreeningSynthesis({
   included,
   counts,
+  audit,
   pool,
   snapshot,
   path,
@@ -63,6 +66,7 @@ export function ScreeningSynthesis({
   options,
 }: {
   included: Paper[]
+  audit?: ScreeningAudit
   counts: Omit<ScreeningCounts, 'included'>
   pool?: Pool
   snapshot: CohortData
@@ -85,7 +89,11 @@ export function ScreeningSynthesis({
   const represented = new Set(selection.flatMap((p) => p.rounds ?? [])).size
   const ready = ids ? selected.length >= 2 && represented >= 2 : !!selected.length
   const diagram = (
-    <ScreeningFlow input={{ ...counts, included: included.length }} selected={selection.length} />
+    <ScreeningFlow
+      trace={audit && { audit, selected }}
+      input={{ ...counts, included: included.length }}
+      selected={selection.length}
+    />
   )
   if (!included.length)
     return (
@@ -383,7 +391,11 @@ export function CombineScreenings({
           )}
           {pool.papers.length < 2 ? (
             <>
-              <ScreeningFlow input={pooledCounts(pool)} selected={0} />
+              <ScreeningFlow
+                trace={pool.audit && { audit: pool.audit, selected: [] }}
+                input={pooledCounts(pool)}
+                selected={0}
+              />
               <ScreeningCheck pool={pool} selected={[]} />
               <p>
                 At least two eligible papers are needed. Change the screenings or open a single
@@ -393,6 +405,7 @@ export function CombineScreenings({
           ) : (
             <ScreeningSynthesis
               counts={pooledCounts(pool)}
+              audit={pool.audit}
               included={pool.papers}
               snapshot={pool}
               path={path}

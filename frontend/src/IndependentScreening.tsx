@@ -1,3 +1,4 @@
+import type { ScreeningAudit } from './screeningTrace'
 import type { Breakdown } from './screeningCounts'
 import { useEffect, useState } from 'react'
 import { ClipboardCheck } from 'lucide-react'
@@ -19,6 +20,7 @@ type Round = {
 type Results = Votes &
   Partial<CohortData> & {
     flow?: Breakdown
+    audit?: ScreeningAudit
     agreement: {
       agreed: number
       decided: number
@@ -181,6 +183,7 @@ function Review({
       {'agreement' in item && item.final && item.version && (
         <ScreeningSynthesis
           id={item.id}
+          audit={item.audit}
           counts={{ total: item.papers.length, resolved: item.disputed.length, flow: item.flow }}
           path={path}
           snapshot={{

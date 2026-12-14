@@ -111,7 +111,7 @@ def detail(item, actor):
             }
         if choices := final_choices(item):
             result["final"] = choices
-            snapshot = single(item, choices)
+            snapshot = single(item, choices, include_audit=True)
             snapshot.pop("papers")
             result.update(snapshot)
     return JsonResponse(result, headers={"Cache-Control": "no-store"})
@@ -175,7 +175,7 @@ def preview(request, pk):
     project = get_object_or_404(projects(request), pk=pk)
     try:
         selection = RoundSet.model_validate(body(request))
-        data = combine(project, selection.ids)
+        data = combine(project, selection.ids, include_audit=True)
     except (KeyError, TypeError, ValueError, AttributeError):
         return error("Choose two to ten different finalized screenings from this project.", 409)
     record(

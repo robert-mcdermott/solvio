@@ -1,4 +1,7 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
+import { ScreeningAudit } from './ScreeningAudit'
+import { auditCsv, inspectable, type Trace } from './screeningTrace'
+import type { Branch } from './screeningCounts'
 import { download } from './api'
 import {
   flowCsv,
@@ -64,6 +67,7 @@ function Box({
 
 function diagramRows({ stages }: Flow) {
   let top = 83
+  const boxes: { metric: Metric; x: number; y: number }[] = []
   const rows = stages.map(({ main, branches }, i) => {
     const height = boxHeight(main)
     const branchHeight = branches.reduce((n, m) => n + boxHeight(m) + 8, -8)
@@ -72,8 +76,10 @@ function diagramRows({ stages }: Flow) {
     const mid = y + height / 2
     const final = i === stages.length - 1
     let offset = top + (span - branchHeight) / 2
+    boxes.push({ metric: main, x: 24, y })
     const sides = branches.map((m) => {
       const start = offset
+      boxes.push({ metric: m, x: 360, y: start })
       const center = start + boxHeight(m) / 2
       offset += boxHeight(m) + 8
       return (
@@ -108,24 +114,31 @@ function diagramRows({ stages }: Flow) {
       </g>
     )
   })
-  return { rows, bottom: top - rowGap }
+  return { rows, boxes, bottom: top - rowGap }
 }
 
 export function ScreeningFlow({
   input,
   selected,
   table,
+  trace,
   report = false,
 }: {
   input: ScreeningCounts
   selected: number
   table?: ReviewTable
+  trace?: Trace
   report?: boolean
 }) {
+  const [branch, select] = useState<Branch>()
+  const panel = useRef<HTMLElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const image = useRef<SVGSVGElement>(null)
   const flow = screeningFlow(input, selected, table)
   if (!flow) return <p>Screening counts could not be reconciled. Check the saved decisions.</p>
-  const { rows, bottom } = diagramRows(flow)
+  const { rows, boxes, bottom } = diagramRows(flow)
+  const targets = trace ? boxes.filter(({ metric }) => inspectable(trace, metric.id)) : []
+  const active = targets.find(({ metric }) => metric.id === branch)?.metric
   const title =
     flow.screenings + ' finalized ' + (flow.screenings === 1 ? 'screening' : 'screenings')
   const height = bottom + 76
@@ -168,7 +181,8 @@ export function ScreeningFlow({
   return (
     <details className="screening-flow">
       <summary>
-        Screening flow · {selected} of {input.included} eligible papers selected
+        Screening flow · {selected} of {input.included} eligible{' '}
+        {input.included === 1 ? 'paper' : 'papers'} selected
       </summary>
       <div className="flow-actions">
         <button
@@ -192,8 +206,64 @@ export function ScreeningFlow({
         >
           Download counts CSV
         </button>
+        {trace && 'audit' in trace && (
+          <button
+            className="subtle"
+            type="button"
+            onClick={() => download('solvio-screening-audit.csv', auditCsv(trace), 'text/csv')}
+          >
+            Download full audit CSV
+          </button>
+        )}
       </div>
-      <div className="flow-diagram">{figure}</div>
+      {trace && (
+        <p>
+          {'audit' in trace
+            ? 'Select any box to inspect its records. The full audit includes every screening entry and the current selection, regardless of filters.'
+            : 'Select “Selected for synthesis” or a passage count to inspect saved sources. Earlier screening records stay in the project.'}
+        </p>
+      )}
+      <div className="flow-diagram">
+        <div className="flow-figure">
+          {figure}
+          {targets.map(({ metric, x, y }) => (
+            <button
+              key={metric.id}
+              className="flow-target"
+              type="button"
+              style={{
+                left: (x / 668) * 100 + '%',
+                top: (y / height) * 100 + '%',
+                width: (column / 668) * 100 + '%',
+                height: (boxHeight(metric) / height) * 100 + '%',
+              }}
+              aria-label={'Inspect ' + metric.label + ' · ' + metric.count}
+              aria-expanded={branch === metric.id}
+              onClick={(event) => {
+                trigger.current = event.currentTarget
+                select(metric.id)
+                requestAnimationFrame(() => {
+                  panel.current?.focus({ preventScroll: true })
+                  panel.current?.scrollIntoView({ block: 'nearest' })
+                })
+              }}
+            />
+          ))}
+        </div>
+      </div>
+      {trace && active && (
+        <ScreeningAudit
+          panelRef={panel}
+          key={active.id}
+          metric={active}
+          trace={trace}
+          table={table}
+          close={() => {
+            select(undefined)
+            trigger.current?.focus()
+          }}
+        />
+      )}
     </details>
   )
 }

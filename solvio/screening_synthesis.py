@@ -51,13 +51,20 @@ def version(item, choices):
     return digest([str(item.pk), item.papers, choices])
 
 
-def single(item, choices):
+def single(item, choices, *, include_audit=False):
     papers = [paper for paper in item.papers if choices[paper["pmid"]] == "Include"]
-    return {
+    excluded = {uid: {c} for uid, c in choices.items() if c != "Include"}
+    result = {
         "papers": papers,
-        "flow": screening_flow.summary([item], ({c} for c in choices.values() if c != "Include")),
+        "flow": screening_flow.summary([item], excluded.values()),
         **cohort_reviews.preview(item.project, papers, version(item, choices)),
     }
+    if include_audit:
+        groups = {p["pmid"]: [(1, p, choices[p["pmid"]])] for p in item.papers}
+        result["audit"] = screening_flow.audit(
+            [item], [round_info(item, choices)], groups, excluded
+        )
+    return result
 
 
 def round_info(item, choices):
@@ -72,7 +79,7 @@ def round_info(item, choices):
     }
 
 
-def combine(project, ids):
+def combine(project, ids, *, include_audit=False):
     """Keep first appearance order. The same PMID may be screened under different criteria."""
     items = project.screenings.select_related("resolution").in_bulk(ids)
     if len(items) != len(ids):
@@ -119,7 +126,7 @@ def combine(project, ids):
             )
             continue
         papers.append({**occurrences[0][1], "rounds": [n for n, _, _ in occurrences]})
-    return {
+    result = {
         **cohort_reviews.preview(project, papers, digest(versions)),
         "rounds": rounds,
         "papers": papers,
@@ -130,6 +137,11 @@ def combine(project, ids):
         "excludedPmids": list(excluded),
         "flow": screening_flow.summary(items.values(), excluded.values(), conflicts),
     }
+    if include_audit:
+        result["audit"] = screening_flow.audit(
+            [items[key] for key in ids], rounds, groups, excluded, conflicts
+        )
+    return result
 
 
 def freeze(pool, selection, provenance):

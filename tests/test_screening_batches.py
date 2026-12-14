@@ -89,6 +89,15 @@ def test_preview_separates_repetition_conflict_and_exclusion(pool):
         "holds": {"decision": 1, "text": 1},
         "resolutions": {},
     }
+    audit = preview["audit"]
+    assert len(audit["papers"]) == 13 and sum(len(p["entries"]) for p in audit["papers"]) == 17
+    assert [r["id"] for r in audit["rounds"]] == payload["screeningReview"]["ids"]
+    papers = {p["pmid"]: p for p in audit["papers"]}
+    assert papers["3"]["hold"] == "decision" and papers["4"]["hold"] == "text"
+    assert papers["5"]["excluded"] == "Outcome"
+    assert [e["choice"] for e in papers["3"]["entries"]] == ["Include", "Outcome"]
+    assert papers["1"]["hold"] is None and papers["1"]["excluded"] is None
+    assert "Private" not in str(audit) and "excerpt" not in str(audit)
     assert preview["records"] == 17 and preview["unique"] == 13 and preview["excluded"] == 1
     assert [(c["pmid"], c["decisions"], c["texts"]) for c in preview["conflicts"]] == [
         ("3", True, False),
@@ -139,6 +148,13 @@ def test_flow_assigns_one_outcome_per_pmid_even_with_multiple_differences(pool):
     for ids in ([a, b], [b, a]):
         preview = post(client, path, {"ids": [str(r.pk) for r in ids]}).json()
         assert not preview["papers"]
+        audit = preview["audit"]
+        assert [r["id"] for r in audit["rounds"]] == [str(r.pk) for r in ids]
+        assert audit["papers"][2]["hold"] == "both"
+        assert audit["papers"][0]["excluded"] == "Different reasons across screenings"
+        assert [e["choice"] for e in audit["papers"][0]["entries"]] == [
+            r.first["choices"]["1"] for r in ids
+        ]
         assert preview["flow"] == {
             "exclusions": {"Different reasons across screenings": 1, "Outcome": 1},
             "holds": {"both": 1},
@@ -227,6 +243,7 @@ def test_reconciled_synthesis_has_global_citations_and_coverage(pool, extraction
     report = client.get(f"/api/runs/{turn.pk}/synthesis").json()
     summary = report["screeningReview"]
     assert summary["records"] == 17 and summary["total"] == 13 and summary["included"] == 10
+    assert "audit" not in summary and "audit" not in turn.plan["screeningReview"]
     assert summary["flow"] == pool[3]["flow"]
     assert summary["conflicts"] == 2 and summary["excluded"] == 1
     assert [row["pmids"] for row in summary["rounds"]] == [
