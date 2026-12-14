@@ -14,6 +14,7 @@ from .audit import record
 from .models import ScreeningResolution
 from .runs import visible_runs
 from .screening_synthesis import RoundSet, combine, disputed, final_choices, version
+from .study_comparison import overlap_preview
 
 
 def agreement(first, second):
@@ -112,6 +113,9 @@ def detail(item, actor):
         if choices := final_choices(item):
             result["final"] = choices
             result["version"] = version(item, choices)
+            result["overlaps"] = overlap_preview(
+                [paper for paper in item.papers if choices[paper["pmid"]] == "Include"]
+            )
     return JsonResponse(result, headers={"Cache-Control": "no-store"})
 
 

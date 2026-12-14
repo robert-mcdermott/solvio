@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react'
 import { ClipboardCheck } from 'lucide-react'
 import { screeningCsv, type Votes } from './screeningDecisions'
 import { api, download } from './api'
-import { ScreeningSynthesis, CombineScreenings, type SynthesisOptions } from './ScreeningSynthesis'
+import {
+  ScreeningSynthesis,
+  CombineScreenings,
+  type SynthesisOptions,
+  type Overlap,
+} from './ScreeningSynthesis'
 import { decisionLabelForPaper } from './reviewTable'
 import { publicationUrl } from './publicationInventoryData'
 
@@ -16,6 +21,7 @@ type Round = {
 }
 type Results = Votes & {
   version?: string
+  overlaps?: Overlap[]
   agreement: {
     agreed: number
     decided: number
@@ -177,6 +183,7 @@ function Review({
         <ScreeningSynthesis
           id={item.id}
           version={item.version}
+          overlaps={item.overlaps ?? []}
           included={item.papers.filter((p) => item.final?.[p.pmid] === 'Include')}
           options={options}
         />

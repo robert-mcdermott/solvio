@@ -16,6 +16,18 @@ Choose **Literature**, or select **PubMed** alone in Research or Deep research. 
 - **Metadata review.** Each distinct PMID counts once, including citations without an abstract. Retracted articles and editorial notices are excluded from the chart. Inspect **Alerts** for linked notices and identifier conflicts. Different PMIDs with the same DOI are flagged and kept separate. Multiple publications may describe one study. Study eligibility and scientific findings still require review.
 - **Inspect and export.** Select a year, check **No abstract** or **Excluded**, or filter by title, journal, PMID or DOI. The CSV always includes all checked records with the query, retrieval time, publication status and alerts, regardless of the display filter. Titles and journal labels may be shortened. Follow the PMID link to inspect the full record.
 
+### Check reference coverage
+
+Start with a list of known relevant publications, such as the PubMed IDs from a previous review. Define the scope of the list before testing a new query.
+
+1. In a completed PubMed inventory, open **Check reference coverage**. Add up to nine other complete inventories from the same chat and project of origin. Check the query dates and optional screening phrases. Year, phrase and text filters in the display have no effect.
+2. Paste up to 500 distinct PMIDs, separated by whitespace, commas or semicolons. A `PMID:` prefix is optional. Repeated IDs count once. Invalid entries block the calculation until corrected. Solvio compares the list in your browser. It does not save the list to chat or send it to a model or PubMed.
+3. Read **found** as the fraction of reference PMIDs present in at least one inventory before publication exclusions. For example, if two searches return three and two reference papers and share one, they cover four distinct papers. For a five-paper reference list that gives 80% recall against the list. A search's **only here** count measures its unique contribution among the chosen searches.
+4. Check **retained at least once** and **Inspect each PMID**. A paper may appear with different metadata on different dates. The result distinguishes absent records, metadata exclusions, missing abstracts and alerts. An absent paper may fall outside the years or terminology of the searches. Count-only and incomplete inventories cannot establish absence and are unavailable for comparison.
+5. Choose **Download coverage CSV** to keep the audit. Solvio rechecks access and the saved evidence for each inventory. The file includes a row for every reference PMID and search, including misses, with query, retrieval time, run ID, phrase criteria and metadata disposition. Keep this file with the reference list and eligibility rules.
+
+The percentage only measures agreement with the supplied reference list. Even 100% leaves open whether other relevant papers exist. The check makes no assessment of study quality or participant overlap.
+
 ### Screen titles and abstracts
 
 In **Literature**, select **Screen phrases** before sending your question. Use a public topic or affiliation and leave out attachments. This option requests a PubMed inventory even if your question does not ask for a count. For the melanoma example above, try `immunotherapy, checkpoint blockade` under **Prioritize any of** and `mouse, in vitro` under **Flag for review**. You can leave either field empty. Each accepts up to five distinct comma-separated phrases of 2–60 characters.
@@ -91,6 +103,8 @@ Use this when reviewers have finished several batches in a lab project, includin
 4. In the new private chat, open **Screening history** to trace selected PMIDs to each screening. Check how many selected papers supplied passages and inspect the table before using the answer. **Synthesis report** preserves the counts, screening IDs, finalization dates and selected PMIDs.
 
 Solvio extracts passages from up to five papers per call, with a separate usage record for each batch. It can make up to three extraction calls, one synthesis call and one citation review call covering up to eight claim–source pairs. Only papers with selected passages contribute to the synthesis. The model does not receive the original screening questions, votes, reviewer names, rationales or unselected papers.
+
+Choose **Check reference PMIDs against screenings** in the preview to trace known relevant papers. The list stays in this tab. Check which papers were excluded, held out, eligible but unselected, selected for synthesis or outside these screenings. The counts change as you select papers. For retrieval gaps, use [Check reference coverage](#check-reference-coverage) in the original chat.
 
 Coverage refers to the chosen screenings. It cannot establish recall across the original searches. Different PMIDs may describe the same cohort. Check for overlapping participants before interpreting results. Solvio uses saved excerpts without refreshing publication status or searching again.
 
@@ -304,11 +318,15 @@ API clients send `"mode": "investigation"` and `"studyReview": true` without `ad
 
 In **Investigation → Study review**, try “Which studies report changes in patient-reported fatigue at week 8? Compare scoring direction, treatment timing and who contributed paired scores.” Choose **Outcomes & follow-up** for instrument and denominator passages. Both study templates support **Cross-study checks** on new runs with at least two sampled abstracts.
 
-1. Open **Cross-study checks** and choose a **Study pair**. Solvio compares every pair in the sample, up to ten. The panel opens automatically for **Opposite directions**. Check both quotations and select **Open excerpt** to read their context.
+1. Open **Cross-study checks** and choose a **Study pair**. Solvio compares every pair in the sample. Five papers give ten pairs and a combined synthesis of 15 papers gives 105 pairs. The panel opens automatically for **Opposite directions** or **Possible overlap**. Check both quotations and select **Open excerpt** to read their context.
 2. Open **Compare populations and methods**. For example, two fictional cohorts report a fall and a rise in mean fatigue at week 8. Did both count weeks from treatment start? Does a higher score mean worse fatigue in both? Did they analyze similar patients? A week 24 result belongs in a separate comparison.
 3. Choose **Pairs CSV** for one row per pair with IDs, links, passage numbers, quotations and reasons for review. The Markdown transcript includes pair checks alongside each record's selections. These checks stay with the original chat. Project evidence corrections are separate.
 
 The local rules look for a single explicit increase or decrease in a short English result sentence. **Opposite directions** requires matching outcome wording, matching unit labels when present and the same explicit day, week or month. **Check comparability** covers differences in timing, units or missing context. A shared identifier, registration or identical abstract prompts an overlap check. Complex results, null findings and missing selections may require manual review. Different wording can refer to the same endpoint.
+
+For new comparisons, **Possible overlap** names the matching evidence. Solvio checks record identifiers, DOIs, matching abstract excerpts (ignoring case and whitespace differences) and mentions of the same NCT or ISRCTN identifier in the title or excerpt. Before project synthesis, the preview checks eligible papers for shared trial mentions and matching excerpts. Expand a signal to read the saved text and see how many papers in the group are selected.
+
+A registration may be cited in passing. Reports on one trial can analyze distinct subgroups. Two different trials mentioned by one paper stay separate. Inspect recruitment sites, enrollment dates and participant characteristics in the full articles before counting populations. Solvio neither merges different PMIDs nor excludes a paper based on these signals. An unflagged pair may still share participants.
 
 These signals do not establish a contradiction, agreement, comparable effect sizes or independent cohorts. Read the full studies and check uncertainty. Solvio rechecks the stored comparisons against the selected passages before synthesis and project import. The synthesis model receives review prompts for possible conflicts, overlap and comparability within its existing call. Older reviews retain their original output.
 

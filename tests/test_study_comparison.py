@@ -126,3 +126,51 @@ def test_pairs_trace_nonconsecutive_records_and_validate_before_synthesis():
     # Old reviews have no pair annotations and reopen without inferred changes.
     del table["comparison"]
     assert "crossStudyChecks" not in json.loads(agent.dialogue(turn, [])[0]["content"])
+
+
+def test_trial_mentions_in_titles_are_specific_and_preserve_legacy_comparisons():
+    sources, selected, fields = build(
+        DOWN, UP + " ISRCTN12345678.", title=["Study isrctn12345678", "Follow-up"]
+    )
+    turn = SimpleNamespace(
+        mode="investigation",
+        question="Compare",
+        attachment=None,
+        project_context={},
+        searches=[{"citations": [1, 2]}],
+        sources=sources,
+        plan={"studyReview": True, "studyTemplate": "outcomes"},
+    )
+    for version in (1, 2):
+        table = study_review.snapshot(
+            selected, [], fields, template="outcomes", sources=sources, comparison_version=version
+        )
+        turn.plan["studyTable"] = table
+        (pair,) = table["comparison"]["pairs"]
+        assert pair["signal"] == ("overlap" if version == 2 else "opposite")
+        payload = json.loads(agent.dialogue(turn, [])[0]["content"])
+        assert ("ISRCTN12345678" in payload["crossStudyChecks"][0]["prompt"]) == (version == 2)
+    table["comparison"]["version"] = 3
+    with pytest.raises(AccessChanged):
+        study_review.checked_records(turn)
+
+
+def test_overlap_groups_are_direct_not_transitive():
+    from solvio.study_comparison import overlap_preview
+
+    papers = [
+        {"pmid": "1", "title": "NCT12345678", "excerpt": "Primary study."},
+        {
+            "pmid": "2",
+            "title": "Follow-up",
+            "excerpt": "nct12345678, ISRCTN12345678 and NCT12345678.",
+        },
+        {"pmid": "3", "title": "ISRCTN12345678", "excerpt": "Separate report."},
+        {"pmid": "4", "title": "NCT123456789", "excerpt": "Separate   report."},
+        {"pmid": "5", "title": "XNCT12345678", "excerpt": "Another record."},
+    ]
+    assert overlap_preview(papers) == [
+        {"signal": "Shared trial mention ISRCTN12345678", "pmids": ["2", "3"]},
+        {"signal": "Shared trial mention NCT12345678", "pmids": ["1", "2"]},
+        {"signal": "Matching abstract excerpt", "pmids": ["3", "4"]},
+    ]

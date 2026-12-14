@@ -1867,6 +1867,7 @@ function App() {
                           ? send
                           : undefined
                       }
+                      inventoryTurns={t.searches[0]?.bibliography ? turns : undefined}
                       decisions={
                         t.searches[0]?.bibliography ? latestDecisions(t.id, turns) : undefined
                       }

@@ -83,6 +83,7 @@ def pool(settings):
 
 def test_preview_separates_repetition_conflict_and_exclusion(pool):
     client, project, path, preview, payload = pool
+    assert preview["excludedPmids"] == ["5"] and preview["overlaps"] == []
     assert preview["records"] == 17 and preview["unique"] == 13 and preview["excluded"] == 1
     assert [(c["pmid"], c["decisions"], c["texts"]) for c in preview["conflicts"]] == [
         ("3", True, False),
@@ -215,3 +216,24 @@ def test_no_second_extraction_after_change(pool, extraction, change):
     turn = step(turn.pk)
     assert turn.status in ("failed", "stopped") and extraction == ["extraction"]
     assert not turn.answer and "studyTable" not in turn.plan
+
+
+def test_overlap_preview_does_not_merge_papers_or_include_held_records(pool):
+    client, project, path, _, payload = pool
+    ids = payload["screeningReview"]["ids"]
+    for item in project.screenings.all():
+        for paper in item.papers:
+            if paper["pmid"] in {"1", "2", "3", "4", "5", "9"}:
+                paper["excerpt"] += " NCT12345678."
+        item.save()
+    preview = post(client, path, {"ids": ids}).json()
+    assert preview["overlaps"] == [
+        {"signal": "Shared trial mention NCT12345678", "pmids": ["1", "2", "9"]}
+    ]
+    assert len(preview["papers"]) == 10
+    assert post(client, "/api/chat", payload).status_code == 409
+    payload["screeningReview"]["version"] = preview["version"]
+    assert post(client, "/api/chat", payload).status_code == 202
+    turn = Turn.objects.get()
+    assert {s["pmid"] for s in turn.sources} == set(payload["screeningReview"]["pmids"])
+    assert "excludedPmids" not in turn.plan["screeningReview"]

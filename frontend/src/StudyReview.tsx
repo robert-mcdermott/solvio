@@ -176,6 +176,7 @@ function CrossStudyChecks({
   const [index, select] = useState(0)
   if (!items.length) return null
   const { pair, label, rows } = items[index] ?? items[0]
+  const overlaps = items.filter((item) => item.pair.signal === 'overlap').length
   const opposing = items.filter((item) => item.pair.signal === 'opposite').length
   const context: [ReviewField, string][] =
     table.template === 'outcomes'
@@ -194,9 +195,10 @@ function CrossStudyChecks({
           ['limitations', 'Limitations'],
         ]
   return (
-    <details className="cross-study" open={opposing > 0}>
+    <details className="cross-study" open={opposing + overlaps > 0}>
       <summary>
         Cross-study checks · {items.length} {items.length === 1 ? 'pair' : 'pairs'}
+        {overlaps > 0 && <span> · {overlaps} with possible overlap</span>}
         {opposing > 0 && <span> · {opposing} with opposite directions</span>}
       </summary>
       <p>

@@ -50,6 +50,7 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
   const { table, sources, assessments } = data
   const primary = assessments[0]
   const pairs = studyPairs(table)
+  const overlapCount = pairs.filter(({ pair }) => pair.signal === 'overlap').length
   const opposite = pairs.filter((p) => p.pair.signal === 'opposite')
   const methods = methodQuestions(table)
   const included = new Set(table.rows.map((row) => row.source))
@@ -175,6 +176,12 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
             </small>
           </h2>
           <p>
+            {overlapCount > 0 && (
+              <strong>
+                Possible overlap in {overlapCount} of {pairs.length} pairs. Check participant groups
+                before combining findings.{' '}
+              </strong>
+            )}
             Opposite directions can reflect differences in study design. The comparison rules flag
             questions for a researcher to resolve.
           </p>

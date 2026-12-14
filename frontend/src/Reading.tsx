@@ -157,6 +157,7 @@ export function Exchange({
   chartLink,
   findPapers,
   decisions,
+  inventoryTurns,
   reviewInventory,
   screeningProject,
   scatterPilot,
@@ -179,6 +180,7 @@ export function Exchange({
   openRun?: OpenRun
   restoreChart?: () => void
   askAbout?: (point?: import('./chatFigures').Focus) => void
+  inventoryTurns?: Turn[]
   decisions?: import('./publicationInventoryData').Decisions
   screeningProject?: string
   reviewInventory?: (request: import('./publicationInventoryData').ReviewSelection) => void
@@ -819,6 +821,7 @@ export function Exchange({
           key={turn.id}
           turn={turn}
           bibliography={bibliography}
+          inventoryTurns={inventoryTurns}
           review={reviewInventory}
           decisions={decisions}
           jump={jump}

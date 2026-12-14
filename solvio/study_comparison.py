@@ -1,6 +1,7 @@
 """Conservative comparisons of verbatim result selections within a study review."""
 
 import re
+from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
 from itertools import combinations
@@ -101,7 +102,8 @@ def change(row):
     return Change(label, "up" if rising else "down", unit, time)
 
 
-def overlap(a, b):
+def legacy_overlap(a, b):
+    """Keep the original comparison rule for verification of previously saved reports."""
     for key in ("key", "doi", "pmid", "excerpt"):
         value = str(a.get(key) or "").strip().casefold()
         if value and value == str(b.get(key) or "").strip().casefold():
@@ -112,14 +114,65 @@ def overlap(a, b):
     )
 
 
-def compare(left, right, sources):
+TRIAL_MENTION = re.compile(r"\b(?:NCT|ISRCTN)[0-9]{8}\b", re.IGNORECASE)
+
+
+def overlap_keys(source):
+    """Only literal matches. A registration mention may describe a different trial."""
+    keys = set()
+    for field, label in (
+        ("key", "record identifier"),
+        ("pmid", "PMID"),
+        ("doi", "DOI"),
+        ("excerpt", "abstract excerpt"),
+    ):
+        value = " ".join(str(source.get(field) or "").casefold().split())
+        if value:
+            keys.add((label, value))
+    for field in ("title", "excerpt"):
+        for match in TRIAL_MENTION.finditer(source.get(field) or ""):
+            keys.add(("Trial mention", match.group().upper()))
+    return keys
+
+
+def signal_label(key):
+    label, value = key
+    return f"Shared trial mention {value}" if label == "Trial mention" else f"Matching {label}"
+
+
+def overlap_preview(papers):
+    """Group direct matches only. Never link two trials through a third paper."""
+    groups = defaultdict(list)
+    for paper in papers:
+        for key in overlap_keys(paper):
+            groups[key].append(paper["pmid"])
+    return [
+        {"signal": signal_label(key), "pmids": groups[key]}
+        for key in sorted(groups)
+        if len(groups[key]) > 1
+    ]
+
+
+def compare(left, right, sources, *, version):
     a, b = left["source"], right["source"]
     pair = {"left": a, "right": b}
 
     def result(signal, reason):
         return {**pair, "signal": signal, "reason": reason}
 
-    if overlap(sources[a - 1], sources[b - 1]):
+    first_source, second_source = sources[a - 1], sources[b - 1]
+    if version == 2:
+        matches = sorted(overlap_keys(first_source) & overlap_keys(second_source))
+        if matches:
+            signals = ", ".join(signal_label(k) for k in matches[:3])
+            if len(matches) > 3:
+                signals += f" and {len(matches) - 3} more matches"
+            return result(
+                "overlap",
+                signals
+                + ". Check recruitment sites, dates and participant groups before treating the reports as independent.",
+            )
+    elif legacy_overlap(first_source, second_source):
         return result(
             "overlap",
             "A record identifier, registration or abstract matches. Check whether the reports share participants.",
@@ -176,7 +229,12 @@ def compare(left, right, sources):
     )
 
 
-def comparison(rows, sources):
-    pairs = [compare(a, b, sources) for a, b in combinations(rows, 2)]
+def comparison(rows, sources, *, version):
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError
+    pairs = [compare(a, b, sources, version=version) for a, b in combinations(rows, 2)]
     order = ("opposite", "context", "overlap", "different", "unclear", "same")
-    return {"version": 1, "pairs": sorted(pairs, key=lambda item: order.index(item["signal"]))}
+    return {
+        "version": version,
+        "pairs": sorted(pairs, key=lambda item: order.index(item["signal"])),
+    }

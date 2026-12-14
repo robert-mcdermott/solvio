@@ -1,3 +1,4 @@
+import { ScreeningCheck } from './ReferenceCheck'
 import { useState } from 'react'
 import { api, type Accepted } from './api'
 import type { SearchRoute } from './LibrarySearch'
@@ -5,7 +6,10 @@ import { providerNames } from './ResearchOptions'
 
 type Paper = { pmid: string; title: string; excerpt: string; rounds?: number[] }
 type Listed = { id: string; question: string; created: string }
+export type Overlap = { signal: string; pmids: string[] }
 type Pool = {
+  overlaps: Overlap[]
+  excludedPmids: string[]
   version: string
   rounds: { id: string; question: string; finalized: string; total: number; included: number }[]
   records: number
@@ -28,12 +32,16 @@ export type SynthesisOptions = {
 
 export function ScreeningSynthesis({
   included,
+  pool,
+  overlaps,
   id,
   ids,
   version,
   options,
 }: {
   included: Paper[]
+  pool?: Pool
+  overlaps: Overlap[]
   version: string
   options: SynthesisOptions
 } & ({ id: string; ids?: never } | { ids: string[]; id?: never })) {
@@ -50,12 +58,9 @@ export function ScreeningSynthesis({
   const represented = new Set(selection.flatMap((p) => p.rounds ?? [])).size
   const ready = ids ? selected.length >= 2 && represented >= 2 : !!selected.length
   if (!included.length) return <p>No papers are eligible for synthesis.</p>
-  if (!route || !policy)
-    return (
-      <p>To synthesize these excerpts, select a model and enable direct NCBI PubMed in this lab.</p>
-    )
-  const { project, model, reasoning } = route
   async function submit() {
+    if (!route || !policy) return
+    const { project, model, reasoning } = route
     setBusy(true)
     setError('')
     try {
@@ -90,6 +95,36 @@ export function ScreeningSynthesis({
         new private investigation in this project. Expand each title to check the saved excerpt.
         Publication status will not be refreshed.
       </p>
+      {pool && <ScreeningCheck pool={pool} selected={selected} />}
+      {!!overlaps.length && (
+        <div className="notice">
+          <strong>Possible participant overlap</strong>
+          <p>
+            Check recruitment sites, dates and participant groups in the full reports. A shared
+            mention can refer to another study. Solvio keeps each PMID separate.
+          </p>
+          <div className="reference-rows">
+            {overlaps.map(({ signal, pmids }) => (
+              <details key={signal + pmids.join(',')}>
+                <summary>
+                  {signal} · {pmids.filter((id) => selected.includes(id)).length} of {pmids.length}{' '}
+                  selected
+                </summary>
+                {included
+                  .filter((p) => pmids.includes(p.pmid))
+                  .map((p) => (
+                    <div key={p.pmid}>
+                      <b>
+                        PMID {p.pmid} · {p.title}
+                      </b>
+                      <p>{p.excerpt}</p>
+                    </div>
+                  ))}
+              </details>
+            ))}
+          </div>
+        </div>
+      )}
       {included.map((p) => (
         <div key={p.pmid} className="screen-paper">
           <input
@@ -117,53 +152,65 @@ export function ScreeningSynthesis({
           </details>
         </div>
       ))}
-      <div className="study-options">
-        <strong>
-          {selected.length} of {included.length} selected
-          {ids && ' · ' + represented + ' of ' + ids.length + ' screenings represented'}
-        </strong>
-        <label>
-          Extract
-          <select disabled={busy} value={template} onChange={(e) => choose(e.target.value)}>
-            <option value="general">General study details</option>
-            <option value="outcomes">Outcomes &amp; follow-up</option>
-          </select>
-        </label>
-      </div>
-      <label>
-        Research question
-        <textarea
-          disabled={busy}
-          rows={3}
-          maxLength={6000}
-          value={question}
-          onChange={(e) => ask(e.target.value)}
-          placeholder="Which studies used comparable fatigue scales and follow-up periods?"
-        />
-      </label>
-      <p>
-        Send the selected excerpts and question to{' '}
-        <strong>
-          {providerNames[model.provider] || model.provider} / {model.model}
-        </strong>{' '}
-        · {model.cloud ? 'Cloud' : 'Local'} · {reasoning} reasoning.{' '}
-        {selected.length > 0 && (
-          <>
-            Up to {Math.ceil(selected.length / 5) + 2} calls for extraction, synthesis and citation
-            review. Solvio checks up to eight claim–source pairs.{' '}
-          </>
-        )}{' '}
-        Votes, names and rationales stay out of model requests.
-      </p>
-      <p>The new chat keeps the selected excerpts even if the screening is removed.</p>
-      {error && (
-        <p className="notice" role="alert">
-          {error}
+      {route && policy ? (
+        <>
+          <div className="study-options">
+            <strong>
+              {selected.length} of {included.length} selected
+              {ids && ' · ' + represented + ' of ' + ids.length + ' screenings represented'}
+            </strong>
+            <label>
+              Extract
+              <select disabled={busy} value={template} onChange={(e) => choose(e.target.value)}>
+                <option value="general">General study details</option>
+                <option value="outcomes">Outcomes &amp; follow-up</option>
+              </select>
+            </label>
+          </div>
+          <label>
+            Research question
+            <textarea
+              disabled={busy}
+              rows={3}
+              maxLength={6000}
+              value={question}
+              onChange={(e) => ask(e.target.value)}
+              placeholder="Which studies used comparable fatigue scales and follow-up periods?"
+            />
+          </label>
+          <p>
+            Send the selected excerpts and question to{' '}
+            <strong>
+              {providerNames[route.model.provider] || route.model.provider} / {route.model.model}
+            </strong>{' '}
+            · {route.model.cloud ? 'Cloud' : 'Local'} · {route.reasoning} reasoning.{' '}
+            {selected.length > 0 && (
+              <>
+                Up to {Math.ceil(selected.length / 5) + 2} calls for extraction, synthesis and
+                citation review. Solvio checks up to eight claim–source pairs.{' '}
+              </>
+            )}{' '}
+            Votes, names and rationales stay out of model requests.
+          </p>
+          <p>The new chat keeps the selected excerpts even if the screening is removed.</p>
+          {error && (
+            <p className="notice" role="alert">
+              {error}
+            </p>
+          )}
+          <button
+            className="primary"
+            disabled={busy || !question.trim() || !ready}
+            onClick={submit}
+          >
+            {busy ? 'Starting…' : 'Start private synthesis'}
+          </button>
+        </>
+      ) : (
+        <p>
+          To synthesize these excerpts, select a model and enable direct NCBI PubMed in this lab.
         </p>
       )}
-      <button className="primary" disabled={busy || !question.trim() || !ready} onClick={submit}>
-        {busy ? 'Starting…' : 'Start private synthesis'}
-      </button>
     </details>
   )
 }
@@ -312,13 +359,18 @@ export function CombineScreenings({
             </div>
           )}
           {pool.papers.length < 2 ? (
-            <p>
-              At least two eligible papers are needed. Change the screenings or open a single
-              screening below.
-            </p>
+            <>
+              <ScreeningCheck pool={pool} selected={[]} />
+              <p>
+                At least two eligible papers are needed. Change the screenings or open a single
+                screening below.
+              </p>
+            </>
           ) : (
             <ScreeningSynthesis
               included={pool.papers}
+              overlaps={pool.overlaps}
+              pool={pool}
               ids={pool.rounds.map((r) => r.id)}
               version={pool.version}
               options={options}

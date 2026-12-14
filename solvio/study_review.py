@@ -169,7 +169,16 @@ def sample(sources, searches):
     return selected, skipped
 
 
-def snapshot(selected, skipped, choices, *, template="general", legacy=False, sources=None):
+def snapshot(
+    selected,
+    skipped,
+    choices,
+    *,
+    template="general",
+    legacy=False,
+    sources=None,
+    comparison_version=2,
+):
     with_checks = template == "outcomes" and not legacy
     rows = []
     for (number, passages), fields in zip(selected.items(), choices, strict=True):
@@ -192,7 +201,7 @@ def snapshot(selected, skipped, choices, *, template="general", legacy=False, so
     if template != "general":
         table["template"] = template
     if sources is not None and len(rows) >= 2:
-        table["comparison"] = comparison(rows, sources)
+        table["comparison"] = comparison(rows, sources, version=comparison_version)
     return table
 
 
@@ -279,6 +288,7 @@ def checked_records(turn):
                 template=turn.plan.get("studyTemplate", "general"),
                 legacy=table["version"] == 1,
                 sources=turn.sources if "comparison" in table else None,
+                comparison_version=table["comparison"]["version"] if "comparison" in table else 2,
             )
             != table
         ):

@@ -10,28 +10,30 @@ export function useEvidenceDownload(turn: Turn, includeReview = false) {
   const pending = useRef<AbortController | null>(null)
   useEffect(() => () => pending.current?.abort(), [turn.id])
 
-  async function save(name: string, content: string, mime: string) {
+  async function save(name: string, content: string, mime: string, additional: Turn[] = []) {
     if (pending.current) return
     const controller = new AbortController()
     pending.current = controller
     setError('')
     setExporting(true)
     try {
-      const response = await request(
-        'runs/' + turn.id + '/evidence' + (includeReview ? '?review=1' : ''),
-        'GET',
-        undefined,
-        controller.signal,
-      )
-      const current: Evidence = await response.json()
-      if (controller.signal.aborted) return
-      if (
-        JSON.stringify(current.sources) !== JSON.stringify(turn.sources) ||
-        JSON.stringify(current.searches) !== JSON.stringify(turn.searches) ||
-        (includeReview && JSON.stringify(current.review) !== JSON.stringify(turn.review))
-      ) {
-        setError('The saved records changed. Reopen this chat before exporting.')
-        return
+      for (const item of [turn, ...additional]) {
+        const response = await request(
+          'runs/' + item.id + '/evidence' + (includeReview ? '?review=1' : ''),
+          'GET',
+          undefined,
+          controller.signal,
+        )
+        const current: Evidence = await response.json()
+        if (controller.signal.aborted) return
+        if (
+          JSON.stringify(current.sources) !== JSON.stringify(item.sources) ||
+          JSON.stringify(current.searches) !== JSON.stringify(item.searches) ||
+          (includeReview && JSON.stringify(current.review) !== JSON.stringify(item.review))
+        ) {
+          setError('The saved records changed. Reopen this chat before exporting.')
+          return
+        }
       }
       download(name, content, mime)
     } catch {

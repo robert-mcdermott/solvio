@@ -1,3 +1,4 @@
+import { InventoryCheck } from './ReferenceCheck'
 import { useState } from 'react'
 import { Download, ExternalLink } from 'lucide-react'
 import { screenLabel, type Bibliography, type PublicationGroup, type Turn } from './api'
@@ -24,6 +25,7 @@ const pageSize = 15
 export function PublicationInventory({
   turn,
   bibliography: data,
+  inventoryTurns = [],
   review,
   decisions = {},
   jump,
@@ -34,6 +36,7 @@ export function PublicationInventory({
   jump: (id: string) => void
   busy: boolean
   turn: Turn
+  inventoryTurns?: Turn[]
   bibliography: Bibliography
 }) {
   const [choosing, setChoosing] = useState(false)
@@ -66,7 +69,14 @@ export function PublicationInventory({
       Open query in PubMed <ExternalLink aria-hidden="true" size={14} />
     </a>
   )
-  if (!data.rows.length) return source
+  const check = <InventoryCheck turn={turn} turns={inventoryTurns} />
+  if (!data.rows.length)
+    return (
+      <>
+        {source}
+        {check}
+      </>
+    )
   return (
     <section className="timeline pubmed-inventory" aria-label="PubMed inventory">
       <header>
@@ -108,6 +118,7 @@ export function PublicationInventory({
           ))}
         </div>
       )}
+      {check}
       <div className="publication-subsets" role="group" aria-label="Filter by metadata screen">
         {options.map(([id, label, n]) => (
           <button

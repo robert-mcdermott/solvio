@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .publications import PMID
 from .sources import PUBMED
+from .study_comparison import overlap_preview
 
 MAX_ROUNDS = 10
 MAX_PAPERS = 15
@@ -88,10 +89,11 @@ def combine(project, ids):
             seen.add(uid)
             groups.setdefault(uid, []).append((index, paper, choices[uid] == "Include"))
 
-    papers, conflicts = [], []
+    papers, conflicts, excluded = [], [], []
     for uid, occurrences in groups.items():
         decisions = {included for _, _, included in occurrences}
         if True not in decisions:
+            excluded.append(uid)
             continue
         texts = {(paper["title"], paper["excerpt"]) for _, paper, _ in occurrences}
         if len(decisions) > 1 or len(texts) > 1:
@@ -120,7 +122,9 @@ def combine(project, ids):
         "conflicts": conflicts,
         "records": sum(r["total"] for r in rounds),
         "unique": len(groups),
-        "excluded": len(groups) - len(papers) - len(conflicts),
+        "excluded": len(excluded),
+        "excludedPmids": excluded,
+        "overlaps": overlap_preview(papers),
     }
 
 
