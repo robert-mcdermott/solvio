@@ -77,3 +77,77 @@
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+
+.recipient-funding {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+  margin: 16px 0;
+  color: var(--ink);
+  font-size: 14px;
+  min-width: 0;
+}
+.recipient-funding header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.recipient-funding header button {
+  margin-left: auto;
+}
+.recipient-funding summary {
+  cursor: pointer;
+  margin: 12px 0;
+}
+.recipient-funding input {
+  display: block;
+  width: 100%;
+  color: inherit;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+  margin-bottom: 6px;
+}
+.funding-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 295px), 1fr));
+  gap: 22px;
+  margin-top: 20px;
+}
+.funding-charts figure {
+  margin: 0;
+}
+.funding-charts figcaption {
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+.funding-year {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 4ch;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 9px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.funding-charts figure:last-child .funding-year {
+  grid-template-columns: auto minmax(0, 1fr) 13ch;
+}
+.funding-year b {
+  text-align: right;
+  font-weight: 600;
+}
+.funding-year span:nth-child(2) {
+  background: var(--soft);
+}
+.funding-year i {
+  display: block;
+  height: 12px;
+  background: var(--accent);
+  border-radius: 0 3px 3px 0;
+}
+.funding-charts figure:last-child i {
+  background: #6589cd;
+}

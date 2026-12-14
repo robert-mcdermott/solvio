@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from .ncbi import NCBI
 from .reporter import CORE
-from .search_http import WATCH_LIMIT, route_for
+from .search_http import WATCH_LIMIT, portfolio_disclosure, route_for
 from .sources import PMC, PUBMED, REPORTER, TOOLS, WEB
 
 
@@ -254,6 +254,7 @@ def search_manifest(name, service, review):
     return {
         "name": name,
         **route_for(name, service).disclosure(name),
+        **({"recipientSearch": portfolio_disclosure()} if name == REPORTER else {}),
         "reviewRequired": name in review or name == WEB,
         "service": service,
         "description": tool.description + (f" via {service}" if name in (PMC, PUBMED, WEB) else ""),

@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 import httpx
 from django.conf import settings
 
-from . import ncbi, reporter
+from . import funding, ncbi, reporter
 from .ncbi import NCBI
 from .outbound import AccessChanged, before_request, services
 from .publications import PMID, add_alerts, publication_alerts
@@ -116,6 +116,15 @@ def linked_route(kind, service):
 
 WATCH_PAGES = 10
 WATCH_LIMIT = WATCH_PAGES * TOOLS[PUBMED].limit
+
+
+def portfolio_disclosure():
+    return {
+        **route_for(REPORTER, REPORTER).disclosure(REPORTER),
+        "limit": funding.LIMIT,
+        "requestLimit": funding.MAX_PAGES,
+        "timeoutSeconds": 90,
+    }
 
 
 def watch_disclosure():
@@ -342,6 +351,20 @@ class PublicSearch:
             raise AccessChanged
         raw = await self._send(params={"id": self.query}, xml=True)
         return len(ids), [row for row, _ in self._screen(ncbi.articles(raw, ids))]
+
+    async def portfolio(self, spec):
+        if self.kind != REPORTER or self.linked or self.requests or self.service != REPORTER:
+            raise AccessChanged
+        policy = portfolio_disclosure()
+        rows = []
+        total = None
+        while total is None or len(rows) < total:
+            await reporter.pace()
+            body = funding.request(spec, len(rows))
+            data = await self._exchange(self.route.url, None, None, body, False, policy)
+            total, page = funding.page(data, len(rows), total)
+            rows.extend(page)
+        return total, funding.summarize(spec, rows)
 
     async def run(self):
         if self.linked:

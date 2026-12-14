@@ -525,7 +525,15 @@ function Limits({
                   {t.name}
                   <small>{t.description}</small>
                   {t.destination && (
-                    <small className="search-destination">{searchPolicyLabel(t)}</small>
+                    <small className="search-destination">
+                      {t.recipientSearch && 'Topics · '}
+                      {searchPolicyLabel(t)}
+                    </small>
+                  )}
+                  {t.recipientSearch && (
+                    <small className="search-destination">
+                      Recipient only · {searchPolicyLabel(t.recipientSearch)}
+                    </small>
                   )}
                 </span>
                 <select

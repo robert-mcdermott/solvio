@@ -8,7 +8,7 @@ from datetime import timedelta
 
 from deploy.analysis.scatter import validate as validate_scatter
 
-from . import adaptive, scatter_repair, study_review
+from . import adaptive, funding, scatter_repair, study_review
 from .budget import BudgetDenied
 from .context_window import fit_history
 from .evidence import (
@@ -51,6 +51,10 @@ Only give plotting code when the researcher asks for code.
 Use only THIS turn's numbered records for citations. Cite each supported claim immediately with
 separate bracketed numbers like [1] [2]. Do not include a bibliography or links.
 In evidence modes use only details explicitly present in the supplied records.
+When queryCoverage is present, distinguish database matches from the subset retained.
+For a count question state the exact query and the reported match count, including any
+abstract filter. This is a count before screening, not an eligible study or recipient count.
+Never add counts across searches. Never infer a time trend from the retained sample.
 Never supply a missing number, author or result from memory, even with a disclaimer.
 Web search records are discovery leads. Identify them as snippets, not verified findings.
 Their retrieval time does not establish when a page was published or updated. Never claim
@@ -128,6 +132,18 @@ def dialogue(turn, history):
         ),
         "records": [{"number": i, **r} for i, r in enumerate(turn.sources, 1)],
     }
+    if turn.mode in ("research", "deep", "papers", "trials") and "projectLink" not in turn.plan:
+        coverage = [
+            {"source": s["kind"], "query": s["query"], "matches": s["count"], "retained": s["kept"]}
+            for s in getattr(turn, "searches", [])
+            if s.get("kind") in (REPORTER, PUBMED, TRIALS)
+            and "portfolio" not in s
+            and type(s.get("count")) is int
+            and "query" in s
+            and "kept" in s
+        ]
+        if coverage:
+            payload["queryCoverage"] = coverage
     if turn.mode == "chat":
         brief = turn.plan.get("brief", {}).get("text") or getattr(turn, "_brief_text", None)
         if brief:
@@ -649,6 +665,12 @@ async def run(turn, history, route, *, subject=None):
                             yield step
                     if turn.status != "running" or turn.plan.get("resumeAt"):
                         return
+                if "portfolio" in turn.plan:
+                    (trace,) = turn.searches
+                    turn.answer = funding.answer(trace)
+                    turn.status = "complete" if "portfolio" in trace else "failed"
+                    yield turn
+                    return
                 if turn.mode != "chat" and not turn.sources:
                     turn.status = "failed"
                     turn.answer = "I couldn't retrieve evidence for this question. Try different terms or switch to Fast chat for an unsourced discussion."

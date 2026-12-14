@@ -45,3 +45,19 @@ export function referenceLine(source: Source, index: number) {
     '[' + (index + 1) + '] ' + origin + ' · ' + source.title + ' · ' + (source.url || source.key)
   )
 }
+
+export function searchCoverage(searches: Search[], retained: number) {
+  const last = searches.at(-1)
+  if (
+    !last ||
+    last.count === null ||
+    searches.slice(0, -1).some((s) => s.count !== 0 || s.kind !== last.kind || s.focus)
+  )
+    return null
+  if (last.portfolio) return last.kept.toLocaleString() + ' award records · exact recipient'
+  if (last.kind === 'NIH RePORTER')
+    return retained + ' of ' + last.count.toLocaleString() + ' topic matches'
+  if (last.kind === 'PubMed' || last.kind === 'ClinicalTrials.gov')
+    return retained + ' retained from ' + last.count.toLocaleString() + ' query matches'
+  return null
+}

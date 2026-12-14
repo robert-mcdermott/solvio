@@ -124,6 +124,7 @@ type SearchPolicy = ToolVersion & {
   identifiers?: string
 }
 export type Tool = SearchPolicy & {
+  recipientSearch?: SearchPolicy
   name: string
   description: string
   service: string
@@ -145,7 +146,32 @@ export type Claim = {
   quantityChecks?: string[]
   interpretationChecks?: string[]
 }
+export type Portfolio = {
+  recipient: string
+  projects: number
+  excluded: number
+  years: {
+    year: number
+    applications: number
+    projects: number
+    amount: number | null
+    missing: number
+  }[]
+  rows: {
+    id: number
+    core: string
+    number: string
+    title: string
+    pi: string
+    year: number
+    activity: string
+    amount: number | null
+    start: string | null
+    end: string | null
+  }[]
+}
 export type Search = ToolVersion & {
+  portfolio?: Portfolio
   destination?: string
   requests?: number
   elapsedMs?: number

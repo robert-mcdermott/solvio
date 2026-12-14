@@ -189,7 +189,17 @@ export function SourcePicker({
                   {t.description}
                   {t.reviewRequired && ' · Review required'}
                 </small>
-                {t.destination && <small className="search-destination">{transferLabel(t)}</small>}
+                {t.destination && (
+                  <small className="search-destination">
+                    {t.recipientSearch && 'Topics · '}
+                    {transferLabel(t)}
+                  </small>
+                )}
+                {t.recipientSearch && (
+                  <small className="search-destination">
+                    Recipient only · {transferLabel(t.recipientSearch)}
+                  </small>
+                )}
                 {t.health && <small>{healthLabel(t.health)}</small>}
               </span>
               {on && <Check />}

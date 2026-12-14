@@ -1,0 +1,228 @@
+"""Recipient-level RePORTER queries and deterministic summaries of complete result sets."""
+
+import re
+from datetime import date
+
+from . import reporter
+
+PAGE_SIZE = 500
+MAX_PAGES = 8
+LIMIT = PAGE_SIZE * MAX_PAGES
+NAME = re.compile(r"[\w][\w +\-]{2,54}")
+INSTITUTION = re.compile(
+    r"\b(university|college|institute|hospital|center|centre|school|foundation|clinic|laboratory|laboratories)\b",
+    re.I,
+)
+PERIOD = re.compile(
+    r"\b(?:past|last|previous)\s+(one|two|three|four|five|[1-5])\s+(?:completed\s+)?(?:fiscal\s+)?years?\b",
+    re.I,
+)
+FIELDS = """ApplId ProjectNum CoreProjectNum ProjectTitle FiscalYear Organization AwardAmount
+SubprojectId ContactPiName ProjectStartDate ProjectEndDate ActivityCode FundingMechanism IsActive""".split()
+
+
+class Incomplete(ValueError):
+    """A safe explanation of why an institutional result could not be calculated."""
+
+
+def scope(question, previous, terms, today=None):
+    """Only accept a single named recipient from the user's words, never model-invented filters."""
+    if not terms:
+        return None
+    followup = re.search(
+        r"\b(?:more|count|graph|chart|plot|how many|how much|breakdown)\b", question, re.I
+    )
+    prompts = [question] + (list(reversed(previous)) if followup else [])
+    names = [term for term in terms if INSTITUTION.search(term) and NAME.fullmatch(term)]
+    if len(names) != 1:
+        return None
+    name = names[0]
+    context = next((p for p in prompts if name.casefold() in p.casefold()), "")
+    if not context or not re.search(r"\b(grants?|awards?|funding|projects?)\b", context, re.I):
+        return None
+    # Never discard a topical constraint that the researcher actually supplied.
+    request_text = (context + " " + question).casefold().replace(name.casefold(), "")
+    if any(t != name and t.casefold() in request_text for t in terms):
+        return None
+    if len(terms) > 1 and not re.search(
+        r"\b(?:all (?:the )?|active |current )(?:grants|awards|projects)\b", context, re.I
+    ):
+        return None
+    when = question
+    if context != question and not re.search(r"\b(?:years?|active|current|FY\d{4})\b", when, re.I):
+        when = context
+    if re.search(r"\b(?:calendar|FY\s*\d{2,4}|(?:19|20)\d\d)\b", when, re.I):
+        return None
+    match = PERIOD.search(when)
+    active = re.search(r"\b(?:active|current|currently|ongoing)\b", when, re.I)
+    if match and not active:
+        length = match[1].lower()
+        n = int(length) if length.isdigit() else "one two three four five".split().index(length) + 1
+        now = today or date.today()
+        end = now.year if now.month >= 10 else now.year - 1
+        return {"recipient": name, "years": list(range(end - n + 1, end + 1))}
+    if active and not re.search(r"\byears?\b", when, re.I):
+        return {"recipient": name, "years": []}
+    return None
+
+
+def describe(spec):
+    name, years = spec["recipient"], spec["years"]
+    if (
+        set(spec) != {"recipient", "years"}
+        or not NAME.fullmatch(name)
+        or not INSTITUTION.search(name)
+        or not isinstance(years, list)
+        or len(years) > 5
+        or any(type(y) is not int or not 1985 <= y <= 2099 for y in years)
+        or (years and years != list(range(years[0], years[0] + len(years))))
+    ):
+        raise ValueError("Invalid recipient query")
+    period = "FY " + ", ".join(map(str, years)) if years else "active projects"
+    return f"Exact recipient {name} · {period} · exclude subprojects"
+
+
+def request(spec, offset):
+    describe(spec)
+    period = {"fiscal_years": spec["years"]} if spec["years"] else {"include_active_projects": True}
+    return {
+        "criteria": {
+            "org_names_exact_match": [spec["recipient"]],
+            "exclude_subprojects": True,
+            **period,
+        },
+        "include_fields": FIELDS,
+        "offset": offset,
+        "limit": PAGE_SIZE,
+        "sort_field": "appl_id",
+        "sort_order": "asc",
+    }
+
+
+def page(data, offset, total):
+    meta, items = data["meta"], data["results"]
+    count = meta["total"]
+    if (
+        type(count) is not int
+        or count < 0
+        or not isinstance(items, list)
+        or type(meta["offset"]) is not int
+    ):
+        raise ValueError
+    if count > LIMIT:
+        raise Incomplete(
+            f"RePORTER matched {count:,} records, above the {LIMIT:,} record limit. Try a shorter period."
+        )
+    if (
+        (total is not None and count != total)
+        or meta["offset"] != offset
+        or len(items) != min(PAGE_SIZE, count - offset)
+    ):
+        raise Incomplete(
+            "The RePORTER result set changed or a page was incomplete. Retry the search."
+        )
+    return count, items
+
+
+def application(item, spec):
+    org = item["organization"]["org_name"]
+    year, uid, amount = item["fiscal_year"], item["appl_id"], item.get("award_amount")
+    if (
+        org.casefold() != spec["recipient"].casefold()
+        or item["subproject_id"] is not None
+        or (not spec["years"] and item.get("is_active") is False)
+        or type(year) is not int
+        or not 1985 <= year <= 2099
+        or (spec["years"] and year not in spec["years"])
+        or type(uid) is not int
+        or not 0 < uid < 10**11
+    ):
+        raise Incomplete(
+            "RePORTER returned records outside the requested scope. Check the recipient name and retry."
+        )
+    if amount is not None and (type(amount) is not int or not 0 <= amount < 10**12):
+        raise ValueError
+
+    def identifier(key):
+        value = item[key]
+        if not isinstance(value, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9 ./_-]{0,79}", value
+        ):
+            raise ValueError
+        return value
+
+    code = identifier("activity_code")
+    mechanism = reporter.field(item, "funding_mechanism", 100)
+    if code.startswith(("N0", "OT")) or "contract" in mechanism.lower():
+        return None
+    return {
+        "id": uid,
+        "year": year,
+        "amount": amount,
+        "core": identifier("core_project_num"),
+        "number": identifier("project_num"),
+        "title": reporter.field(item, "project_title", 300),
+        "pi": reporter.field(item, "contact_pi_name", 120),
+        "start": reporter.notice_date(item.get("project_start_date")),
+        "end": reporter.notice_date(item.get("project_end_date")),
+        "activity": code,
+    }
+
+
+def summarize(spec, items):
+    if len({item["appl_id"] for item in items}) != len(items):
+        raise Incomplete("RePORTER repeated application IDs. Retry before calculating totals.")
+    rows = [row for item in items if (row := application(item, spec))]
+    years = []
+    for year in spec["years"]:
+        group = [r for r in rows if r["year"] == year]
+        missing = sum(r["amount"] is None for r in group)
+        years.append(
+            {
+                "year": year,
+                "applications": len(group),
+                "projects": len({r["core"] for r in group}),
+                "missing": missing,
+                "amount": None if missing or not group else sum(r["amount"] for r in group),
+            }
+        )
+    return {
+        "recipient": spec["recipient"],
+        "years": years,
+        "excluded": len(items) - len(rows),
+        "projects": len({r["core"] for r in rows}),
+        "rows": sorted(rows, key=lambda r: (-r["year"], r["core"], r["id"])),
+    }
+
+
+def answer(trace):
+    if "portfolio" not in trace:
+        return "I couldn't verify the complete recipient search. No counts or funding totals were calculated."
+    result = trace["portfolio"]
+    name, years = result["recipient"], result["years"]
+    if not trace["count"]:
+        return f"NIH RePORTER returned no records for **{name}** under these filters. Check the exact recipient name, including any earlier names."
+    period = f"FY {years[0]['year']}–{years[-1]['year']}" if years else "the active project search"
+    lines = [
+        f"**{name}** · For {period}, NIH RePORTER returned **{result['projects']:,} distinct core projects** across **{len(result['rows']):,} award records** after exclusions.",
+        "This covers the exact recipient name in RePORTER. Earlier names, partner awards and funding outside RePORTER are outside this search.",
+    ]
+    if years:
+        for y in years:
+            amount = f"${y['amount']:,}" if y["amount"] is not None else "funding unavailable"
+            lines.append(
+                f"- FY {y['year']} — {y['projects']:,} projects · {amount}"
+                if y["applications"]
+                else f"- FY {y['year']} — no matching records"
+            )
+        lines.append(
+            "Counts use distinct core project numbers within each federal fiscal year. Amounts sum reported award dollars once per application, including supplements. Years with missing amounts have no total."
+        )
+    else:
+        lines.append(
+            "Active projects may have been funded in earlier fiscal years. Their award amounts span different years."
+        )
+    lines.append(
+        f"Subprojects were excluded at source. Removed {result['excluded']:,} contract or Other Transaction records. Cooperative agreements are included."
+    )
+    return "\n\n".join(lines)

@@ -1,5 +1,6 @@
 import { ChevronDown, Download, Landmark } from 'lucide-react'
 import type { Turn, Award } from './api'
+import { searchCoverage } from './publications'
 import { awards, fundingCsv } from './funding'
 import { useEvidenceDownload } from './useEvidenceDownload'
 import './funding.css'
@@ -23,9 +24,7 @@ export function Funding({
       <summary>
         <Landmark aria-hidden="true" size={19} />
         <span>NIH RePORTER awards</span>
-        <small>
-          {rows.length} {rows.length === 1 ? 'record' : 'records'}
-        </small>
+        <small>{searchCoverage(turn.searches, rows.length) ?? rows.length + ' topic records'}</small>
         <ChevronDown aria-hidden="true" size={17} />
       </summary>
       <div className="timeline-body">
@@ -46,8 +45,9 @@ export function Funding({
         )}
         {error && <p role="alert">{error}</p>}
         <p>
-          Amounts apply to individual records. Related awards and subprojects can overlap. Project
-          descriptions alone cannot establish outcomes.
+          Topic matches may mention partners. This search has no recipient, active status or fiscal
+          year filter. Amounts apply to individual records. Related awards and subprojects can
+          overlap. Project descriptions alone cannot establish outcomes.
         </p>
         <div className="award-scroll" tabIndex={0} role="region" aria-label="Award records">
           <table aria-label="Project funding">

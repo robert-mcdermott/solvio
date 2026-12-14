@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { awards, fundingCsv, linkedCounts } from '../src/funding.ts'
+import { awards, fundingCsv, linkedCounts, portfolioCsv } from '../src/funding.ts'
+
+import { searchCoverage } from '../src/publications.ts'
 
 const record = {
   kind: 'NIH RePORTER',
@@ -61,4 +63,34 @@ test('project searches distinguish linked IDs from retained abstracts and outage
   )
   assert.equal(linkedCounts([{ linkedPmids: [] }], 0), '0 linked IDs')
   assert.equal(linkedCounts([{ error: 'Timed out' }], 0), 'Project lookup unavailable')
+})
+
+test('query matches stay separate from evidence counts and recipient records', () => {
+  const pubmed = { kind: 'PubMed', count: 87, kept: 6 }
+  const trials = { kind: 'ClinicalTrials.gov', count: 32, kept: 5 }
+  const nih = { kind: 'NIH RePORTER', count: 25, kept: 5 }
+  assert.equal(searchCoverage([pubmed], 6), '6 retained from 87 query matches')
+  assert.equal(searchCoverage([trials], 5), '5 retained from 32 query matches')
+  assert.equal(searchCoverage([pubmed, trials], 11), null)
+  assert.equal(searchCoverage([nih], 5), '5 of 25 topic matches')
+  assert.equal(
+    searchCoverage([{ ...nih, portfolio: {}, kept: 23 }], 0),
+    '23 award records · exact recipient',
+  )
+  assert.equal(searchCoverage([{ ...nih, count: null }], 0), null)
+})
+
+test('recipient export covers all records and protects formula-like text', () => {
+  const rows = Array.from({ length: 27 }, (_, i) => ({
+    id: i + 1,
+    title: '=formula',
+    year: 2025,
+    amount: i === 0 ? null : 0,
+  }))
+  const lines = portfolioCsv({ recipient: 'Sample Center', rows }).trim().split('\r\n')
+  assert.equal(lines.length, 28)
+  assert.ok(lines[1].includes("'=formula"))
+  assert.ok(lines[1].includes('"2025",""'))
+  assert.ok(lines[27].includes('"2025","0"'))
+  assert.ok(lines[27].includes('https://reporter.nih.gov/project-details/27'))
 })

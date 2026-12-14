@@ -7,7 +7,7 @@ import { StudyScreen, ScreeningLog } from './StudyScreen'
 import { StudyReview } from './StudyReview'
 import { ReviewActions } from './ReviewActions'
 import { revisionLabel, type ReviewChoice } from './followup'
-import { exclusionText, sourceLabel, referenceLine } from './publications'
+import { exclusionText, sourceLabel, referenceLine, searchCoverage } from './publications'
 import { PublicationAlerts } from './PublicationAlerts'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
@@ -35,6 +35,7 @@ import { callLabel } from './usage'
 import { decisionLabel, recoveryLabel, searchLabel, searchPolicyLabel, requestLabel } from './api'
 import { useVisibleRead, type Receipt } from './Notifications'
 import { Funding } from './FundingTable'
+import { RecipientFunding } from './RecipientFunding'
 import { linkedCounts } from './funding'
 import { Timeline } from './PublicationTimeline'
 import { modes, trialMention } from './prompts'
@@ -187,6 +188,7 @@ export function Exchange({
   const [copied, setCopied] = useState(false)
   const running = turn.status === 'running'
   const projectLink = turn.plan.projectLink
+  const portfolio = turn.searches[0]?.portfolio
   const registration = turn.plan.registration
   const decision = turn.plan.decision
   const proposal = decision?.action === 'search' ? decision : undefined
@@ -608,7 +610,8 @@ export function Exchange({
             <ChevronDown size={15} /> Search history ·{' '}
             {projectLink
               ? linkedCounts(turn.searches, turn.sources.length)
-              : turn.sources.length + (turn.sources.length === 1 ? ' record' : ' records')}
+              : (searchCoverage(turn.searches, turn.sources.length) ??
+                turn.sources.length + (turn.sources.length === 1 ? ' record' : ' records'))}
           </summary>
           {turn.searches.map((s, i) => (
             <p key={i}>
@@ -699,6 +702,9 @@ export function Exchange({
             </>
           )}
         </>
+      )}
+      {portfolio && !running && !turn.plan.reviewOf && portfolio.rows.length > 0 && (
+        <RecipientFunding key={turn.id} turn={turn} portfolio={portfolio} />
       )}
       {turn.review.length > 0 && (
         <CitationReview turn={turn} inspect={inspect} recheck={recheck} original={original} />

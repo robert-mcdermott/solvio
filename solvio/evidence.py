@@ -8,12 +8,12 @@ from time import monotonic
 
 import httpx
 
-from . import adaptive, project_papers
+from . import adaptive, funding, project_papers
 from .ncbi import NCBI
 from .outbound import services
 from .providers import generate
 from .publications import add_alerts, conflicting_ids, doi, pmid, publication_alerts
-from .search_http import PublicSearch, route_for
+from .search_http import PublicSearch, portfolio_disclosure, route_for
 from .sources import PMC, PUBMED, REPORTER, TOOLS, TRIALS, WEB, plain, publication_year, query_for
 from .tool_registry import SearchArguments, validate_result
 
@@ -22,7 +22,9 @@ questions only to resolve references. Put an exact human gene symbol or compound
 {"terms":["melanoma","immunotherapy","survival"],"trials":false}
 Choose 2 or 3 short, specific, complementary search terms, most important first.
 Prefer common scientific terms, avoid redundant synonyms, punctuation, operators and generic words.
-For project funding questions choose research topic terms. Omit database names and generic
+For institution-wide active grant lists or funding by year, return the full recipient
+institution copied verbatim from the question as the ONLY term. Reuse it on follow-ups.
+For topic-specific project funding questions choose research topic terms. Omit database names and generic
 words like grant, award and funded. Do not invent fiscal year or investigator filters.
 For a named guideline or checklist use its exact acronym and ONE short distinguishing
 concept from its title. Avoid combining multiple subquestions into a single query.
@@ -163,7 +165,7 @@ def trial(row):
     }
 
 
-async def search(client, kind, terms, *, linked=False, created=None):
+async def search(client, kind, terms, *, linked=False, created=None, portfolio=None):
     service = services().get(kind)
     tool = TOOLS[kind]
     terms = project_papers.identifiers(kind, terms) if linked else search_terms(terms)
@@ -175,6 +177,10 @@ async def search(client, kind, terms, *, linked=False, created=None):
             raise ValueError("Date windows require direct PubMed search.")
         start, end = created
         query += f" AND {start:%Y/%m/%d}:{end:%Y/%m/%d}[crdt]"
+    if portfolio is not None:
+        if kind != REPORTER or linked or terms != [portfolio["recipient"]]:
+            raise ValueError("Invalid portfolio request")
+        query = funding.describe(portfolio)
     trace = {
         "kind": kind,
         "query": query,
@@ -205,6 +211,15 @@ async def search(client, kind, terms, *, linked=False, created=None):
     if not linked and kind == REPORTER:
         trace["sort"] = "award notice date (newest first)"
     try:
+        if portfolio is not None:
+            policy = portfolio_disclosure()
+            trace.update(
+                limit=policy["limit"], sort="application ID", requestLimit=policy["requestLimit"]
+            )
+            async with asyncio.timeout(policy["timeoutSeconds"]):
+                count, summary = await lookup.portfolio(portfolio)
+            trace.update(count=count, kept=len(summary["rows"]), portfolio=summary)
+            return trace, []
         async with asyncio.timeout(lookup.policy["timeoutSeconds"]):
             count, records = await lookup.run()
         if kind == PUBMED:
@@ -232,6 +247,8 @@ async def search(client, kind, terms, *, linked=False, created=None):
         if linked and kind == REPORTER:
             trace.update(linkedPmids=lookup.linked_pmids, kept=len(lookup.linked_pmids))
         return trace, [r.model_dump(exclude_unset=True) for r in result.records]
+    except funding.Incomplete as exc:
+        trace.update(failure="invalid_response", error=str(exc))
     except (TimeoutError, httpx.TimeoutException):
         trace.update(failure="timeout", error="Timed out")
     except httpx.HTTPStatusError as exc:
@@ -359,6 +376,23 @@ def lookups(plan):
 def preview_search(plan, available):
     if "projectLink" in plan:
         return project_papers.preview(plan, available)
+    if "portfolio" in plan:
+        spec = plan["portfolio"]
+        if (
+            plan["sources"] != [REPORTER]
+            or plan["terms"] != [spec["recipient"]]
+            or available[REPORTER] != REPORTER
+            or "steps" in plan
+        ):
+            raise ValueError
+        return [
+            {
+                "kind": REPORTER,
+                "service": REPORTER,
+                "query": funding.describe(spec),
+                **portfolio_disclosure(),
+            }
+        ]
     queries = []
     for name, kind, terms in lookups(plan):
         service = available[kind]
@@ -408,6 +442,8 @@ async def prepare(mode, question, previous, tools, route):
             kinds.append(TRIALS)
         if tools:
             kinds = tools
+    if kinds == [REPORTER] and (spec := funding.scope(question, previous, terms)):
+        return {"terms": [spec["recipient"]], "sources": kinds, "portfolio": spec}
     return {"terms": terms, "sources": kinds}
 
 
@@ -438,6 +474,8 @@ def combine(results):
             warnings.append(f"{route} timed out{retry}. Try this search again later.")
         elif last["count"] is None:
             warnings.append(f"{label} was unavailable ({last.get('error', 'request failed')}).")
+        elif "portfolio" in last:
+            continue
         elif not records:
             warnings.append(
                 f"{label} returned no usable records."
@@ -491,6 +529,15 @@ def combine(results):
 async def collect(plan, completed, *, fetch=None):
     """Save in completion order. The caller merges in plan order for stable citations."""
 
+    if "portfolio" in plan:
+        preview_search(plan, services())
+        if REPORTER not in completed:
+            async with httpx.AsyncClient(timeout=TOOLS[REPORTER].timeout) as client:
+                trace, records = await search(
+                    client, REPORTER, plan["terms"], portfolio=plan["portfolio"]
+                )
+            yield REPORTER, ([trace], records)
+        return
     fetch = fetch or retrieve
     if "steps" in plan:
         for name, kind, terms in lookups(plan):
