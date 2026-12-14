@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Biomedical research workspace · Solvio</title>
-<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<title>AI assistant for biomedical research · Solvio</title>
+<meta name="description" content="Solvio is an open-source, self-hosted AI assistant for biomedical research. Review studies, analyze gene expression and survival, and explore interactive plots in chat.">
 <link rel="icon" href="assets/mark.svg">
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/site.js" defer></script>
@@ -25,20 +25,106 @@
 </div></header>
 <main id="main">
 
+
+
+
 <section class="hero">
 <div class="wrap">
 <canvas id="helix" width="1700" height="1260" aria-hidden="true"></canvas>
 <div class="intro">
-<div class="eyebrow"><i></i> Open-source biomedical research</div>
-<h1>From question<br>to <em>evidence.</em></h1>
-<p>Compare published studies with trial records, trace claims to source passages and analyze research tables in a workspace you host.</p>
-<div class="actions"><a class="primary" href="system.html">Install Solvio <span>→</span></a><a href="research.html">Try the tutorial <span>↗</span></a></div>
+<div class="eyebrow"><i></i> Open source · Self-hosted · Research preview</div>
+<h1>An AI assistant for <em>biomedical research</em></h1>
+<p>Ask Solvio to search PubMed, compare studies and run statistical analyses in chat. Trace a claim to its source or ask about a gene in an interactive volcano plot.</p>
+<div class="actions"><a class="primary" href="#analysis">Explore analyses <span>↓</span></a><a href="system.html">Install Solvio <span>→</span></a></div>
+</div>
+<div class="spotlight">
+<figure id="shot-genechat" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. A saved volcano plot in chat highlights ESR1 in 600 synthetic gene expression results, with the selected gene attached to a follow-up question." href="assets/genechat-desktop.png">
+<img fetchpriority="high" alt="A saved volcano plot in chat highlights ESR1 in 600 synthetic gene expression results, with the selected gene attached to a follow-up question." width="1340" height="990" src="assets/genechat-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#explore-a-saved-chart">Ask about a gene in chat <span aria-hidden="true">→</span></a>
+Synthetic breast tumor profiles
+</figcaption>
+</figure>
 </div>
 </div>
 </section>
-<section class="wrap highlights">
-<div class="section-head"><h2>Explore the cohort</h2><a href="gallery.html">View all 32 screenshots →</a></div>
+<nav class="topics wrap" aria-label="On this page">
+<a href="#analysis">Plots and statistics</a><a href="#evidence">Evidence review</a><a href="#example">Guided example</a><a href="#workflows">Data workflows</a><a href="#labs">Lab workspaces</a>
+<a href="gallery.html">All 50 screenshots →</a>
+</nav>
+
+
+
+<section class="highlights" id="analysis">
+<div class="wrap">
+<div class="eyebrow">Plots and statistics</div>
+<div class="section-head">
+<h2>Explore the data behind a result</h2>
+<p>Drop a public CSV or TSV into chat and describe your question. Choose a <a href="research.html#choose-a-research-skill">research skill</a>, check the inputs, run the analysis and export a vector figure. Save an interactive chart in chat to revisit it with <a href="research.html#find-a-saved-result">@result</a>.</p>
+</div>
+<p class="sample-note">All examples use synthetic data and fictional studies. Select any screenshot to enlarge it.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 <div class="tiles">
+
+<figure id="shot-expression" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. Volcano plot of 600 synthetic genes with adjusted p-values and individual GATA3 measurements in two groups of six breast tumor profiles." href="assets/expression-desktop.png">
+<img loading="lazy" alt="Volcano plot of 600 synthetic genes with adjusted p-values and individual GATA3 measurements in two groups of six breast tumor profiles." width="1340" height="990" src="assets/expression-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#explore-differential-expression">Differential expression volcano plot <span aria-hidden="true">→</span></a>
+Compare two groups of normalized log₂ profiles. Select a gene to see individual measurements, fold change and adjusted p-value.
+</figcaption>
+</figure>
+
+<figure id="shot-survival" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. Kaplan–Meier survival curves for two synthetic oncology cohorts with censor marks, pointwise confidence intervals and numbers at risk." href="assets/survival-desktop.png">
+<img loading="lazy" alt="Kaplan–Meier survival curves for two synthetic oncology cohorts with censor marks, pointwise confidence intervals and numbers at risk." width="1340" height="990" src="assets/survival-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#estimate-survival-over-time">Kaplan–Meier curves <span aria-hidden="true">→</span></a>
+Inspect censoring, confidence intervals and the number at risk at any follow-up time. Compare cohorts with a log-rank test or Cox regression.
+</figcaption>
+</figure>
+
+<figure id="shot-forest" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. Six reported risk ratios for moderate or severe fatigue at week 12 with 95% confidence intervals." href="assets/forest-desktop.png">
+<img loading="lazy" alt="Six reported risk ratios for moderate or severe fatigue at week 12 with 95% confidence intervals." width="1340" height="990" src="assets/forest-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#compare-reported-estimates">Forest plot of study estimates <span aria-hidden="true">→</span></a>
+Plot reported estimates and confidence intervals side by side. Select a study to check its source and see which records were excluded.
+</figcaption>
+</figure>
 
 <figure id="shot-paired" data-category="Plots">
 <a class="expand" aria-label="Enlarge screenshot. Baseline and week 8 fatigue scores for 13 synthetic participants, linked to their individual changes and a bootstrap interval." href="assets/paired-desktop.png">
@@ -47,7 +133,18 @@
 </a>
 <figcaption>
 <a href="research.html#measure-within-person-change">Paired fatigue scores <span aria-hidden="true">→</span></a>
+Follow each participant from baseline to week 8. Estimate the mean change with a bootstrap interval and account for incomplete pairs.
+</figcaption>
+</figure>
 
+<figure id="shot-donorchat" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. A saved AnnData chart compares changes in synthetic fluorescence measurements and shows the selected cohort’s median and quartiles." href="assets/donorchat-desktop.png">
+<img loading="lazy" alt="A saved AnnData chart compares changes in synthetic fluorescence measurements and shows the selected cohort’s median and quartiles." width="1340" height="990" src="assets/donorchat-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="anndata.html#discuss-an-anndata-result">AnnData donor comparisons <span aria-hidden="true">→</span></a>
+Check donor coverage and paired changes across visits in a public .h5ad file. Inspection requires the optional Podman runner.
 </figcaption>
 </figure>
 
@@ -57,10 +154,16 @@
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
-<a href="chat-analysis.html#fit-a-line-in-the-browser">Line fits and residuals <span aria-hidden="true">→</span></a>
-
+<a href="chat-analysis.html#fit-a-line-in-the-browser">Linear regression and residuals <span aria-hidden="true">→</span></a>
+Inspect the fitted line alongside its residuals. Select an observation to see where the prediction differs from the measured value.
 </figcaption>
 </figure>
+
+</div>
+
+<details class="more">
+<summary><span>More plot examples (5)</span><span>Fewer plot examples</span></summary>
+<div class="tiles">
 
 <figure id="shot-groups" data-category="Plots">
 <a class="expand" aria-label="Enlarge screenshot. Two box plots show the distributions of week 8 fatigue by enrollment site." href="assets/groups-desktop.png">
@@ -69,17 +172,350 @@
 </a>
 <figcaption>
 <a href="analysis.html#compare-groups">Group comparisons <span aria-hidden="true">→</span></a>
-
+The boxes cover the middle half of each group. The lines inside them mark the medians. Check the number of observed scores before comparing groups.
 </figcaption>
 </figure>
+
+<figure id="shot-distribution" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. A histogram and summary statistics show the spread of week 8 fatigue scores." href="assets/distribution-desktop.png">
+<img loading="lazy" alt="A histogram and summary statistics show the spread of week 8 fatigue scores." width="1340" height="990" src="assets/distribution-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="analysis.html#try-a-reproducible-example">Score distributions <span aria-hidden="true">→</span></a>
+Inspect a bar to trace the count to individual rows. Two participants lack a week 8 score.
+</figcaption>
+</figure>
+
+<figure id="shot-bootstrap" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. A dot plot shows 14 observations, the sample mean and a 95% bootstrap interval." href="assets/bootstrap-desktop.png">
+<img loading="lazy" alt="A dot plot shows 14 observations, the sample mean and a 95% bootstrap interval." width="1340" height="990" src="assets/bootstrap-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#browser-bootstrap">Bootstrap intervals <span aria-hidden="true">→</span></a>
+The browser resamples 14 observed week 8 scores 2,000 times. Download the notebook and numeric input separately to reproduce the result.
+</figcaption>
+</figure>
+
+<figure id="shot-cox" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. Global log-rank test, observed and expected events and age-adjusted Cox hazard ratios for two fictional oncology cohorts." href="assets/cox-desktop.png">
+<img loading="lazy" alt="Global log-rank test, observed and expected events and age-adjusted Cox hazard ratios for two fictional oncology cohorts." width="1340" height="990" src="assets/cox-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#compare-survival-across-cohorts">Log-rank test and Cox regression <span aria-hidden="true">→</span></a>
+Compare the unadjusted test with the fitted hazard ratios. The cohort interval spans 1. Check the proportional hazards diagnostics before interpreting the model.
+</figcaption>
+</figure>
+
+<figure id="shot-proof" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. A printable chart summarizes the distribution of publication years." href="assets/proof-desktop.png">
+<img loading="lazy" alt="A printable chart summarizes the distribution of publication years." width="1340" height="990" src="assets/proof-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#publication-figures">Publication figure <span aria-hidden="true">→</span></a>
+Review the print width and labels before exporting the figure as SVG. Counts come from fictional records.
+</figcaption>
+</figure>
+
+</div>
+</details>
+
+
+</div>
+</section>
+
+<section class="highlights evidence-band" id="evidence">
+<div class="wrap">
+<div class="eyebrow">Evidence review</div>
+<div class="section-head">
+<h2>Do the studies support the same conclusion?</h2>
+<p>Search PubMed, <a href="search.html#trace-a-trial">trace a trial to ClinicalTrials.gov</a> and <a href="search.html#research-funding">look up NIH funding</a>. Screen abstracts, compare quoted passages and check whether an answer uses the right outcome, time point and denominator. <a href="search.html#monitor-pubmed">Watch PubMed</a> for new papers.</p>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="tiles">
+
+<figure id="shot-comparison" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. Two fictional oncology cohorts report opposite changes in mean fatigue at week 8." href="assets/comparison-desktop.png">
+<img loading="lazy" alt="Two fictional oncology cohorts report opposite changes in mean fatigue at week 8." width="1340" height="990" src="assets/comparison-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#compare-study-results">Cross-study checks <span aria-hidden="true">→</span></a>
+Find studies reporting changes in opposite directions. Check population, timing and measurement differences before interpreting a disagreement.
+</figcaption>
+</figure>
+
+<figure id="shot-synthesis" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. Preview of a research synthesis comparing fatigue changes across three fictional oncology cohorts." href="assets/synthesis-desktop.png">
+<img loading="lazy" alt="Preview of a research synthesis comparing fatigue changes across three fictional oncology cohorts." width="1340" height="990" src="assets/synthesis-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#prepare-a-research-synthesis">Research synthesis <span aria-hidden="true">→</span></a>
+Prepare a printable report with references, open questions and a record of citation checks. Follow a finding back to the passages behind it.
+</figcaption>
+</figure>
+
+<figure id="shot-reviewed" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. An evidence table shows the verified number of paired observations and a reviewer note." href="assets/reviewed-desktop.png">
+<img loading="lazy" alt="An evidence table shows the verified number of paired observations and a reviewer note." width="1340" height="990" src="assets/reviewed-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#save-and-review-evidence">Review evidence <span aria-hidden="true">→</span></a>
+Save passages to an evidence table. Two reviewers can make independent selections and record how they resolved a disagreement.
+</figcaption>
+</figure>
+
+</div>
+
+<details class="more">
+<summary><span>More evidence examples (17)</span><span>Fewer evidence examples</span></summary>
+<div class="tiles">
+
+<figure id="shot-prompts" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. Solvio’s prompt library with literature, variant evidence, clinical trial and study design questions." href="assets/prompts-desktop.png">
+<img loading="lazy" alt="Solvio’s prompt library with literature, variant evidence, clinical trial and study design questions." width="1340" height="990" src="assets/prompts-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#plan-the-next-review">Research questions <span aria-hidden="true">→</span></a>
+Choose a starting question, specify the population and outcome, then check which sources can support the answer.
+</figcaption>
+</figure>
+
+<figure id="shot-timeline" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. Horizontal bars show the number of records by publication year from 2019 through 2024." href="assets/timeline-desktop.png">
+<img loading="lazy" alt="Horizontal bars show the number of records by publication year from 2019 through 2024." width="1340" height="990" src="assets/timeline-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#publication-timeline">Publication timeline <span aria-hidden="true">→</span></a>
+Choose a year to filter the retrieved records. This fictional collection shows the years represented in one search result.
+</figcaption>
+</figure>
+
+<figure id="shot-papers" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. Two teaching records appear side by side with publication details and excerpts." href="assets/papers-desktop.png">
+<img loading="lazy" alt="Two teaching records appear side by side with publication details and excerpts." width="1340" height="990" src="assets/papers-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#compare-publications">Compare papers <span aria-hidden="true">→</span></a>
+Compare study methods and denominators while keeping citation numbers visible. Both records are fictional.
+</figcaption>
+</figure>
+
+<figure id="shot-citations" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. A flagged fatigue estimate appears beside the fictional abstract reporting week 8." href="assets/citations-desktop.png">
+<img loading="lazy" alt="A flagged fatigue estimate appears beside the fictional abstract reporting week 8." width="1340" height="990" src="assets/citations-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#check-quantitative-claims">Check quantitative claims <span aria-hidden="true">→</span></a>
+The summary turns an association at week 8 into a causal claim at month 8. Compare both statements before quoting the study.
+</figcaption>
+</figure>
+
+<figure id="shot-sitecontext" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. Citation review shows a fatigue score mismatch and a neighboring sentence about missing clinic surveys." href="assets/sitecontext-desktop.png">
+<img loading="lazy" alt="Citation review shows a fatigue score mismatch and a neighboring sentence about missing clinic surveys." width="1340" height="990" src="assets/sitecontext-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#check-for-overclaims">Check site coverage <span aria-hidden="true">→</span></a>
+The fictional summary gives fatigue the value for pain. The next sentence in the abstract also shows which clinics did not respond.
+</figcaption>
+</figure>
+
+<figure id="shot-watches" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. A weekly PubMed watch shows newly found fictional abstracts for a cancer survivorship project." href="assets/watches-desktop.png">
+<img loading="lazy" alt="A weekly PubMed watch shows newly found fictional abstracts for a cancer survivorship project." width="1340" height="990" src="assets/watches-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#monitor-pubmed">PubMed watches <span aria-hidden="true">→</span></a>
+Open Coverage history to find an earlier partial check, then read the new abstracts and save relevant papers. These are fictional teaching records.
+</figcaption>
+</figure>
+
+<figure id="shot-funding" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. Three fictional awards with recipients, contact investigators, fiscal years and reported amounts." href="assets/funding-desktop.png">
+<img loading="lazy" alt="Three fictional awards with recipients, contact investigators, fiscal years and reported amounts." width="1340" height="990" src="assets/funding-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#research-funding">Research funding <span aria-hidden="true">→</span></a>
+Review fiscal-year amounts and choose Find papers to check publications linked to a core project. These awards are fictional.
+</figcaption>
+</figure>
+
+<figure id="shot-web" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. A research answer distinguishes a PubMed citation from an unverified web snippet." href="assets/web-desktop.png">
+<img loading="lazy" alt="A research answer distinguishes a PubMed citation from an unverified web snippet." width="1340" height="990" src="assets/web-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#general-web-search">Web citations <span aria-hidden="true">→</span></a>
+The study supplies the sample size. The web result points to a page to inspect. Both records in this example are fictional.
+</figcaption>
+</figure>
+
+<figure id="shot-sources" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. The source picker pairs PubMed with web search and shows the destination for each query." href="assets/sources-desktop.png">
+<img loading="lazy" alt="The source picker pairs PubMed with web search and shows the destination for each query." width="1340" height="990" src="assets/sources-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#review-a-search-plan">Choose search sources <span aria-hidden="true">→</span></a>
+Use PubMed for study findings and web search for recent announcements. Verify dates on the original pages.
+</figcaption>
+</figure>
+
+<figure id="shot-adjudication" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. Two reviewers selected different passages for the sample size in a fictional fatigue study." href="assets/adjudication-desktop.png">
+<img loading="lazy" alt="Two reviewers selected different passages for the sample size in a fictional fatigue study." width="1340" height="990" src="assets/adjudication-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#resolve-reviewer-disagreements">Independent review <span aria-hidden="true">→</span></a>
+Decide which population answers the question. Preserve both original selections and explain the final choice.
+</figcaption>
+</figure>
+
+<figure id="shot-screening" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. A researcher selects a paired fatigue study and excludes a survey completion study." href="assets/screening-desktop.png">
+<img loading="lazy" alt="A researcher selects a paired fatigue study and excludes a survey completion study." width="1340" height="990" src="assets/screening-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#screen-studies">Screen studies <span aria-hidden="true">→</span></a>
+Read the abstracts before committing to a comparison. These fictional cohorts report different outcomes.
+</figcaption>
+</figure>
+
+<figure id="shot-outcomes" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. Methods checks link the enrollment and analysis counts to their passages in a fictional fatigue study." href="assets/outcomes-desktop.png">
+<img loading="lazy" alt="Methods checks link the enrollment and analysis counts to their passages in a fictional fatigue study." width="1340" height="990" src="assets/outcomes-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#compare-outcomes-and-follow-up">Outcomes and follow-up <span aria-hidden="true">→</span></a>
+Compare the 120 enrolled participants with the 96 contributing paired scores. Open the excerpt to check why the counts differ.
+</figcaption>
+</figure>
+
+<figure id="shot-studyreview" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. An investigation compares participant counts and eligibility in two fictional oncology abstracts." href="assets/studyreview-desktop.png">
+<img loading="lazy" alt="An investigation compares participant counts and eligibility in two fictional oncology abstracts." width="1340" height="990" src="assets/studyreview-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#study-review">Study review <span aria-hidden="true">→</span></a>
+Check which participants contributed to the estimate. Switch fields to trace the methods or outcomes back to each abstract.
+</figcaption>
+</figure>
+
+<figure id="shot-studies" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. An evidence table comparing fatigue measures, denominators and outcomes across two fictional oncology studies." href="assets/studies-desktop.png">
+<img loading="lazy" alt="An evidence table comparing fatigue measures, denominators and outcomes across two fictional oncology studies." width="1340" height="990" src="assets/studies-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#build-an-evidence-table">Evidence table <span aria-hidden="true">→</span></a>
+Trace each review to a passage. These two fictional cohorts report different outcomes, fatigue change and survey completion.
+</figcaption>
+</figure>
+
+<figure id="shot-fields" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. Custom questions about the follow-up denominator and assessment timing across two fictional oncology cohorts." href="assets/fields-desktop.png">
+<img loading="lazy" alt="Custom questions about the follow-up denominator and assessment timing across two fictional oncology cohorts." width="1340" height="990" src="assets/fields-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#custom-evidence-fields">Custom evidence fields <span aria-hidden="true">→</span></a>
+Specify the denominator and time point you want to compare. Review the excerpts before sending them to a model or select passages manually.
+</figcaption>
+</figure>
+
+<figure id="shot-templates" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. The evidence template library shows two questions about change in fatigue scores and the scale used to measure them." href="assets/templates-desktop.png">
+<img loading="lazy" alt="The evidence template library shows two questions about change in fatigue scores and the scale used to measure them." width="1340" height="990" src="assets/templates-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#reuse-evidence-templates">Evidence templates <span aria-hidden="true">→</span></a>
+Review the questions before reusing them. Each paper keeps its own passage selections, reviewer notes and decisions.
+</figcaption>
+</figure>
+
+<figure id="shot-reviewer" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. A Deep research question uses a separate citation reviewer with its own reasoning level." href="assets/reviewer-desktop.png">
+<img loading="lazy" alt="A Deep research question uses a separate citation reviewer with its own reasoning level." width="1340" height="990" src="assets/reviewer-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="models.html#choose-a-citation-reviewer">Choose a citation reviewer <span aria-hidden="true">→</span></a>
+The reviewer receives cited claims and source excerpts. Check the destination before sending. This example uses a fictional study and simulated settings.
+</figcaption>
+</figure>
+
+</div>
+</details>
+
 
 </div>
 </section>
 
 <section class="walk wrap" id="example">
-<div class="eyebrow">Inside Solvio</div>
+<div class="eyebrow">Guided example · Oncology</div>
 <h2>How do baseline and week 8 fatigue scores compare?</h2>
-<p class="lead">Check the protocol, pair each participant’s scores and account for missing assessments in a synthetic oncology cohort.</p>
+<p class="lead">In this synthetic cohort, 14 of 16 participants reported a week 8 score. Only 13 had both measurements. Check the study protocol and see which pairs contribute to the correlation.</p>
 <div class="tour">
 <div class="steps">
 
@@ -121,14 +557,253 @@ Thirteen of the 16 participants have both measurements. Select a dot to find its
 </figure></div>
 </div>
 </section>
+
+<section class="highlights workflow-band" id="workflows">
+<div class="wrap">
+<div class="eyebrow">Data workflows</div>
+<div class="section-head">
+<h2>Repeat an analysis on a second cohort</h2>
+<p>Ask for a plan in <a href="chat-analysis.html#plan-a-table-workflow">Data Chat</a> or choose the steps yourself. Reuse a workflow with another table, check the column mapping and compare the results. For supported analyses, save settings and use the original file to <a href="research.html#reproduce-and-revise-an-analysis">verify a rerun</a>.</p>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="tiles">
+
+<figure id="shot-workflow" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. Three reviewed analyses show week 8 fatigue, a site comparison and a scatter plot of 13 complete pairs." href="assets/workflow-desktop.png">
+<img loading="lazy" alt="Three reviewed analyses show week 8 fatigue, a site comparison and a scatter plot of 13 complete pairs." width="1340" height="990" src="assets/workflow-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#plan-a-table-workflow">Multi-step analysis <span aria-hidden="true">→</span></a>
+Combine up to four summaries, counts, comparisons or scatter plots. Review each step and check which rows contributed.
+</figcaption>
+</figure>
+
+<figure id="shot-python" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. The bootstrap review displays editable Python source and the proposed browser execution." href="assets/python-desktop.png">
+<img loading="lazy" alt="The bootstrap review displays editable Python source and the proposed browser execution." width="1340" height="990" src="assets/python-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#python-drafts">Review Python <span aria-hidden="true">→</span></a>
+Inspect the Python and seed before approving a browser bootstrap. Download the notebook and numeric input separately for Jupyter.
+</figcaption>
+</figure>
+
+<figure id="shot-rerun" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. Side-by-side week 8 fatigue scores, missing values and site means from two synthetic tables." href="assets/rerun-desktop.png">
+<img loading="lazy" alt="Side-by-side week 8 fatigue scores, missing values and site means from two synthetic tables." width="1340" height="990" src="assets/rerun-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#reuse-a-workflow-across-tables">Compare workflow runs <span aria-hidden="true">→</span></a>
+Map columns in a second table and compare runs side by side. Check missing values, group labels and sample sizes before drawing conclusions.
+</figcaption>
+</figure>
+
+</div>
+
+<details class="more">
+<summary><span>More analysis examples (8)</span><span>Fewer analysis examples</span></summary>
+<div class="tiles">
+
+<figure id="shot-results" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. A search for ESR1 in a saved volcano plot shows its effect estimate and adjusted p-value above a draft question." href="assets/results-desktop.png">
+<img loading="lazy" alt="A search for ESR1 in a saved volcano plot shows its effect estimate and adjusted p-value above a draft question." width="1340" height="990" src="assets/results-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#find-a-saved-result">Find a saved result <span aria-hidden="true">→</span></a>
+Type @result to find a gene in this chat. Choose Ask about selection to include its values with the saved summary in your next question.
+</figcaption>
+</figure>
+
+<figure id="shot-resultchat" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. Interactive volcano plot with controls to save the chart or just the summary in this conversation." href="assets/resultchat-desktop.png">
+<img loading="lazy" alt="Interactive volcano plot with controls to save the chart or just the summary in this conversation." width="1340" height="990" src="assets/resultchat-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#bring-a-result-to-chat">Analysis follow-ups <span aria-hidden="true">→</span></a>
+Review the contrast, adjusted results and labels before saving. A text model can discuss the estimates without seeing an image.
+</figcaption>
+</figure>
+
+<figure id="shot-skillchat" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. A question in the main chat opens a differential expression suggestion with options to use synthetic data or choose a table." href="assets/skillchat-desktop.png">
+<img loading="lazy" alt="A question in the main chat opens a differential expression suggestion with options to use synthetic data or choose a table." width="1340" height="990" src="assets/skillchat-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#start-a-skill-in-chat">Start a skill in chat <span aria-hidden="true">→</span></a>
+Describe an analysis in chat or type / for shortcuts. Review the input and assumptions before running a calculation.
+</figcaption>
+</figure>
+
+<figure id="shot-sample" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. Data Chat shows the synthetic table’s four columns and suggested questions." href="assets/sample-desktop.png">
+<img loading="lazy" alt="Data Chat shows the synthetic table’s four columns and suggested questions." width="1340" height="990" src="assets/sample-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#1-ask-about-a-table">Ask about a table <span aria-hidden="true">→</span></a>
+Start with a suggested question or write your own. Solvio asks you to check its interpretation before calculating.
+</figcaption>
+</figure>
+
+<figure id="shot-table" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. An on-screen preview of participant IDs, baseline and week 8 fatigue scores, and sites." href="assets/table-desktop.png">
+<img loading="lazy" alt="An on-screen preview of participant IDs, baseline and week 8 fatigue scores, and sites." width="1340" height="990" src="assets/table-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="analysis.html#prepare-a-table">Inspect input rows <span aria-hidden="true">→</span></a>
+Inspect the input before choosing columns. A blank cell and the text NA can represent the same missing value.
+</figcaption>
+</figure>
+
+<figure id="shot-history" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. The Artifacts panel lists the first scatter plot and a follow-up group comparison." href="assets/history-desktop.png">
+<img loading="lazy" alt="The Artifacts panel lists the first scatter plot and a follow-up group comparison." width="1340" height="990" src="assets/history-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="analysis.html#keep-a-record">Analysis history <span aria-hidden="true">→</span></a>
+Switch between analyses of the same table. Download any versions you want to keep before leaving Data Chat.
+</figcaption>
+</figure>
+
+<figure id="shot-saved" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. The Oncology outcomes project lists a group comparison and the earlier scatter plot." href="assets/saved-desktop.png">
+<img loading="lazy" alt="The Oncology outcomes project lists a group comparison and the earlier scatter plot." width="1340" height="990" src="assets/saved-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#save-to-a-project">Saved analysis versions <span aria-hidden="true">→</span></a>
+Reopen either version to recalculate it from the saved table. Both versions use the same 16 synthetic participants.
+</figcaption>
+</figure>
+
+<figure id="shot-skills" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. The skill picker offers study comparison, forest plots, differential expression, survival curves and paired outcomes with an optional question for the selected model." href="assets/skills-desktop.png">
+<img loading="lazy" alt="The skill picker offers study comparison, forest plots, differential expression, survival curves and paired outcomes with an optional question for the selected model." width="1340" height="990" src="assets/skills-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#choose-a-research-skill">Research skills <span aria-hidden="true">→</span></a>
+Choose a skill directly or review the question before asking for a suggestion. The next step always waits for your input.
+</figcaption>
+</figure>
+
+</div>
+</details>
+
+
+</div>
+</section>
+
+<section class="highlights" id="labs">
+<div class="wrap">
+<div class="eyebrow">Lab workspaces</div>
+<div class="section-head">
+<h2>Share a project with your lab</h2>
+<p>Host Solvio on your own infrastructure. Keep project records, review notes and saved analyses together. Administrators manage lab access and choose which models to offer. External models and search services can receive submitted content. <a href="search.html#general-web-search">General web search</a> starts off.</p>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+<div class="tiles">
+
+<figure id="shot-library" data-category="Workspace">
+<a class="expand" aria-label="Enlarge screenshot. A project library with two teaching records selected for a question." href="assets/library-desktop.png">
+<img loading="lazy" alt="A project library with two teaching records selected for a question." width="1340" height="990" src="assets/library-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#keep-a-project-record">Project library <span aria-hidden="true">→</span></a>
+Collect papers, notes and instructions in a project. Choose the records to include with each question.
+</figcaption>
+</figure>
+
+<figure id="shot-models" data-category="Workspace">
+<a class="expand" aria-label="Enlarge screenshot. The model selector lists four providers and shows answer reasoning options." href="assets/models-desktop.png">
+<img loading="lazy" alt="The model selector lists four providers and shows answer reasoning options." width="1340" height="990" src="assets/models-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="models.html#configure-multiple-providers">Models and reasoning <span aria-hidden="true">→</span></a>
+Choose from configured Ollama, OpenAI-compatible, Anthropic and AWS Bedrock models. Set reasoning effort where supported.
+</figcaption>
+</figure>
+
+<figure id="shot-branding" data-category="Workspace">
+<a class="expand" aria-label="Enlarge screenshot. An administrator previews a research center’s name and custom colors against light and dark backgrounds." href="assets/branding-desktop.png">
+<img loading="lazy" alt="An administrator previews a research center’s name and custom colors against light and dark backgrounds." width="1340" height="990" src="assets/branding-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="system.html#organization-branding">Organization branding <span aria-hidden="true">→</span></a>
+Set the organization name, logo and colors. Researchers can choose light, dark or system appearance.
+</figcaption>
+</figure>
+
+<figure id="shot-appearance" data-category="Workspace">
+<a class="expand" aria-label="Enlarge screenshot. The workspace in dark mode with the Violet palette selected." href="assets/appearance-desktop.png">
+<img loading="lazy" alt="The workspace in dark mode with the Violet palette selected." width="1340" height="990" src="assets/appearance-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="system.html#workspace-appearance">Dark mode <span aria-hidden="true">→</span></a>
+Use the display settings on this browser or follow the operating system as the light changes.
+</figcaption>
+</figure>
+
+</div>
+
+
+</div>
+</section>
+
 <section class="paths"><div class="wrap">
-<div><div class="eyebrow">For researchers</div><h2>Start with a question.</h2><p>Plan a search, inspect excerpts and keep the records behind your conclusions. Try the sample data in your browser.</p><a href="research.html">Researcher guide →</a></div>
-<div><div class="eyebrow">For administrators</div><h2>Run your own workspace.</h2><p>Start with SQLite and local accounts. Configure model providers, optional single sign-on, lab access and PostgreSQL.</p><a href="system.html">System guide →</a></div>
+<div><div class="eyebrow">For researchers</div><h2>Try a synthetic cohort</h2><p>Run the paired fatigue example in your browser on a local installation. The calculation requires no model or account.</p><a href="research.html#measure-within-person-change">Follow the researcher guide →</a></div>
+<div><div class="eyebrow">For administrators</div><h2>Set up a workspace</h2><p>Start with SQLite and local accounts. Configure PostgreSQL, optional OpenID Connect sign-in and analysis runners as needed.</p><a href="system.html">Read the system guide →</a></div>
 </div></section>
 
 </main>
 <footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
-<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
 </html>

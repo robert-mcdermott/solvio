@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Search and citations · Solvio</title>
-<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<meta name="description" content="Solvio researcher guide · Search and citations. Learn how to use and configure a self-hosted workspace for life sciences and medical research.">
 <link rel="icon" href="assets/mark.svg">
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/site.js" defer></script>
@@ -29,7 +29,7 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" aria-current="page">Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" aria-current="page">Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a>
 
 <h2>System guide</h2>
 <a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a>
@@ -90,6 +90,87 @@ The study supplies the sample size. The web result points to a page to inspect. 
 SERPER_API_KEY=your-server-secret
 </code></pre>
 <p>Use <code>SOLVIO_WEB_SEARCH_PROVIDER=off</code> to remove web search for the installation. An explicit <a href="#allowed-services">service allowlist</a> must also include the selected provider for it to appear. Lab owners can disable <strong>Web search</strong> in <strong>Workspaces → Limits → Only selected sources</strong>. When enabled, web search always requires review. Changing providers invalidates a lab’s pinned selection until the owner approves the new service.</p>
+<h2 id="monitor-pubmed">Monitor PubMed</h2>
+<p>Open a project and choose <strong>Watches → New watch</strong>. For a weekly review of fatigue research, try <code>cancer survivorship, fatigue, patient reported outcomes</code>. Enter up to four public terms, separated by commas. Solvio joins them with AND, requires an abstract and filters by <a href="https://pubmed.ncbi.nlm.nih.gov/help/#pubmedhelp.Dates">PubMed record creation date</a>. An older publication may appear when its record is added.</p><figure id="shot-watches" >
+<a class="expand" aria-label="Enlarge screenshot. A weekly PubMed watch shows newly found fictional abstracts for a cancer survivorship project." href="assets/watches-desktop.png">
+<img loading="lazy" alt="A weekly PubMed watch shows newly found fictional abstracts for a cancer survivorship project." width="1340" height="990" src="assets/watches-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Open Coverage history to find an earlier partial check, then read the new abstracts and save relevant papers. These are fictional teaching records.
+</figcaption>
+</figure>
+<ol>
+<li>Review the search preview, destination and daily or weekly frequency. Keep identifying and confidential information out of the terms. Approve the recurring search and select <strong>Start watch</strong>. A signed-in personal user or a lab editor or owner can schedule up to eight watches per project.</li>
+<li>The first check covers the scheduling date and the preceding one or seven days in UTC. Later checks start one day before the last successful window ended. After a gap, Solvio advances by up to seven days every 15 minutes until current, then resumes the daily or weekly schedule. A failed request leaves the digest and last successful date intact. Solvio retries at the regular interval.</li>
+<li>Compare <strong>matches</strong>, <strong>checked</strong> and <strong>retained</strong>. Solvio checks up to 60 results by relevance, <a href="#publication-alerts">screens publication metadata</a> and keeps usable abstracts. If fewer records were checked than matched, the latest check shows a partial coverage warning. Catch-up advances to the next date window even when this happens. A broad search can miss papers. Expand <strong>Search details</strong> to inspect the exact date range and open the complete search in PubMed. Narrow the terms for better coverage. A digest is a discovery aid and cannot establish that a systematic search is complete.</li>
+<li><strong>New</strong> means the watch has not seen this PMID among its last 500 distinct records. The first check establishes the initial set. The project keeps up to 60 recent matches per watch. Use <strong>Show more abstracts</strong> to review older matches. Read the abstract, follow the PMID and choose <strong>Add to library</strong> to retain a paper for <a href="research.html#build-an-evidence-table">evidence review</a>. These snapshots do not refresh when publication metadata changes.</li>
+<li>Anyone with access to this project can see the terms and digest. The <strong>Watches</strong> tab count shows unseen entries across watches when you open the project. The <a href="#notifications">notification bell</a> lists one alert per updated watch. <strong>Mark seen</strong> clears the entire digest for you, including collapsed entries. Readers can do this without changing other researchers’ counts. Editors can pause or approve resumption. The owner can remove a watch and its digest without affecting papers already saved to the library.</li>
+</ol>
+<p><strong>Review coverage before a literature update.</strong> Expand <strong>Coverage history</strong> to compare up to 30 recent checks, newest first. The summary flags partial and interrupted checks even after the next successful search. Each row shows the time of the check in your local time zone. The date range filters PubMed record creation in UTC. Expand <strong>View query</strong> to inspect the query or repeat it on PubMed. Results can change as records are indexed or corrected.</p>
+<ul>
+<li><strong>All matches checked</strong> means Solvio checked as many records as PubMed reported for that query. Publication screening and missing abstracts can still reduce the retained count.</li>
+<li><strong>Partial coverage</strong> means some matches went unchecked. Use the query link to review that date range. A later overlapping check may cover different records.</li>
+<li><strong>No matches</strong> means PubMed returned zero results. A failed or interrupted check leaves the previous digest intact. A failed check can show batches retrieved before the interruption in the CSV.</li>
+<li><strong>Coverage unknown</strong> means an older check lacks enough information to determine coverage. On upgrade, the history starts with the most recent saved check. Earlier overwritten checks cannot be reconstructed.</li>
+</ul>
+<p>Choose <strong>Coverage CSV</strong> to save the displayed history, including available queries, dates, counts and failure details. Blank values mean unrecorded or inapplicable. Overlapping windows can include the same paper, so adding counts across checks can overstate the number of distinct studies. Exporting leaves read status unchanged. Solvio rechecks access and the watch version before exporting. Lab activity records the export without including search terms or abstracts. Removing the watch removes its history.</p>
+<p><strong>Access and scheduling.</strong> This preview needs a running worker and direct PubMed access through NCBI. Each check has 90 seconds for one search, up to ten batches of six IDs sent back to NCBI for abstracts and one transient retry across the check (12 requests maximum). After upgrading from the six-result preview, choose <strong>Review changes</strong> and approve the updated schedule before searches restart. The worker uses no language model or general web search. It checks the approving account, project access and source policy before requests and before saving. If access is lost or per-search approval becomes required, the next check pauses the watch. Resuming requires fresh approval. Pausing discards unfinished results. A request already sent cannot be recalled.</p>
+<h2 id="check-quantitative-claims">Check quantitative claims</h2>
+<p>In <strong>Deep research</strong> or <strong>Investigation</strong>, optionally <a href="models.html#choose-a-citation-reviewer">choose a separate reviewer</a> before sending. Open <strong>Citation review</strong> below the answer. Solvio checks up to eight claim and citation pairs. The model proposes an assessment and a passage. Solvio verifies that a proposed supporting or conflicting quotation occurs in the cited excerpt. Web snippets and records with publication alerts require manual review. After a timeout or to compare reviewers, <a href="models.html#recheck-citations">recheck citations</a> against the saved excerpts.</p><figure id="shot-citations" >
+<a class="expand" aria-label="Enlarge screenshot. A flagged fatigue estimate appears beside the fictional abstract reporting week 8." href="assets/citations-desktop.png">
+<img loading="lazy" alt="A flagged fatigue estimate appears beside the fictional abstract reporting week 8." width="1340" height="990" src="assets/citations-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+The summary turns an association at week 8 into a causal claim at month 8. Compare both statements before quoting the study.
+</figcaption>
+</figure>
+<p>For a proposed supporting quotation, Solvio also compares numbers and their surrounding words locally. A flagged claim appears as <strong>Needs review</strong> beside the matched passage. For example, a summary might say fatigue fell by four points at month 8 when the excerpt says week 8. Choose <strong>Inspect</strong> to read the original excerpt before using the claim. Solvio preserves the answer so you can see exactly what needs checking.</p>
+<p>The rules check literal numbers and signs, percentages versus percentage points, common time units, some enrollment and analysis labels, and explicit changes such as “rose by” versus “fell by.” They can flag equivalent formats, miss paraphrases or confuse groups when a number appears more than once. They do not convert units, calculate rates or establish that a study supports the interpretation. <strong>Possible support</strong> still needs human review. A flagged passage alone does not establish a contradiction.</p>
+<p>If a passage says “Fatigue fell by 4 points and pain fell by 2 points,” a claim that fatigue fell by 2 points needs review even though both numbers occur in the quotation. Solvio compares explicitly named changes in points, percentages and percentage points. It skips ambiguous assignments such as repeated values for one outcome or a list of changes given only in order.</p>
+<p>Choose <strong>Citation CSV</strong> for a row per reviewed pair with the record identifier, claim, assessment, quotation and separate columns for quantitative and interpretation flags. A flagged passage appears in a separate column. Solvio checks workspace access and the saved review before download. The Markdown transcript includes the flags too. These checks add no model calls and apply to new reviews. Older answers retain their saved assessments.</p>
+<h2 id="check-for-overclaims">Check for overclaims</h2>
+<p>When a reviewer proposes <strong>Possible support</strong>, Solvio also compares the claim's wording with the matched passage and checks the record type. If the interpretation looks stronger than the evidence, the verdict changes to <strong>Needs review</strong>. Open <strong>Inspect</strong> to check the context. A single citation can raise several questions and counts once in the flagged total.</p><figure id="shot-sitecontext" >
+<a class="expand" aria-label="Enlarge screenshot. Citation review shows a fatigue score mismatch and a neighboring sentence about missing clinic surveys." href="assets/sitecontext-desktop.png">
+<img loading="lazy" alt="Citation review shows a fatigue score mismatch and a neighboring sentence about missing clinic surveys." width="1340" height="990" src="assets/sitecontext-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+The fictional summary gives fatigue the value for pain. The next sentence in the abstract also shows which clinics did not respond.
+</figcaption>
+</figure>
+<table>
+<thead>
+<tr>
+<th>If the answer says…</th>
+<th>Look for…</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>“Attendance caused a drop in fatigue”</td>
+<td>Does the excerpt describe an association? Check the study design and the comparison group.</td>
+</tr>
+<tr>
+<td>“The groups were equivalent”</td>
+<td>Did the authors evaluate equivalence or report a nonsignificant difference? Check the interval and prespecified margin.</td>
+</tr>
+<tr>
+<td>“Completion rose across all sites”</td>
+<td>Which sites and groups were included in the reported analysis?</td>
+</tr>
+<tr>
+<td>“Reminders improved follow-up”</td>
+<td>Does the citation report results or describe a planned assessment? For trial descriptions and funding records, find the results report.</td>
+</tr>
+</tbody>
+</table>
+<p>For claims that every site contributed data or entered the analysis, Solvio checks for explicit nonresponse or exclusion. If the selected quotation occurs once in the saved excerpt, Solvio can also display a short sentence immediately before or after it under <strong>Adjacent site context</strong>. That sentence stays separate from the selected quotation in the CSV and Markdown transcript. Check that the limitation applies to the same visit, outcome and group.</p>
+<p>These English wording checks can miss paraphrases, qualifications across sentences and values assigned to the wrong outcome. They may also flag justified claims. They never promote a claim to support, reclassify a conflict or change the original answer. The model still reviews the evidence. The local rules require no additional model call.</p>
 <h2 id="publication-alerts">Publication alerts</h2>
 <p>When you inspect an answer, open <strong>Sources</strong> and look for an amber notice above the excerpt. Open the linked PMID to check what changed. A correction may cover anything from an author name to a result. The alert alone cannot tell you which conclusions still hold.</p>
 <ul>
@@ -111,9 +192,10 @@ SERPER_API_KEY=your-server-secret
 <p>The list shows 20 questions at a time, newest submission first. <strong>Older</strong>, <strong>Newer</strong> and <strong>Latest</strong> navigate through the history. Project filters follow the chat's current project. Each status count covers all matching pages. The visible list refreshes every five seconds while the selected project or workspace has open work and every 20 seconds otherwise. Use the refresh button to check immediately.</p>
 <p>A chat that you delete or lose permission to read also leaves your activity list. Changing workspaces changes the list. While you work in another chat, the sidebar badge counts queued runs, active runs and pending plans together. Updates appear in the app while it is open.</p>
 <h2 id="notifications">Notifications</h2>
-<p>The bell shows unread updates in the selected workspace. Completed answers, failures and plans waiting for your decision appear here. A stopped run or expired plan leaves the inbox. Use <strong>Research activity</strong> for the full history.</p>
+<p>The bell shows unread updates in the selected workspace. Completed answers, failures, plans awaiting your decision and new <a href="#monitor-pubmed">PubMed watch</a> matches appear here. A stopped run or expired plan leaves the inbox. Use <strong>Research activity</strong> for the full history.</p>
 <ul>
-<li>Select an alert to open the exact turn. Solvio marks it read after the turn has been in view in a focused tab for about a second. Opening the inbox alone leaves alerts unread.</li>
+<li>Select a chat alert to open the exact turn. Solvio marks it read after the turn has been in view in a focused tab for about a second. Opening the inbox alone leaves alerts unread.</li>
+<li>Select a PubMed alert to open its project digest. Opening a digest leaves the alert unread. The bell counts one alert per watch and shows the project name and number of new matches. Search terms and abstracts stay in the project.</li>
 <li>Use the checkmark on one alert, or <strong>Mark shown as read</strong> for the displayed batch of up to 20. Older items appear as you clear newer ones. A new arrival outside that batch stays unread.</li>
 <li>Reading an approval request leaves the plan pending. Open <strong>Research activity → Review</strong> to find it again. If you approve, the answer or failure gets its own unread update.</li>
 <li>Read status follows the signed-in account. Guests keep the state for their guest session. Deleting a chat removes its alerts. Losing access hides them, including alerts from a chat moved out of a restricted project.</li>
@@ -146,11 +228,48 @@ Check which participants contributed to the estimate. Switch fields to trace the
 <li><strong>Search.</strong> Solvio saves results and merges overlapping records under their original citation numbers. By default it takes one eligible abstract per search in turn, up to five distinct records. Records with publication alerts or outside the range of 1–100 passages are skipped. Open <strong>Outside the sample</strong> to see exclusions. This small sample follows retrieval order and does not establish study quality or comprehensive coverage.</li>
 <li><strong>Extract.</strong> A single model call selects one passage or none per field. The general template has six fields. The <a href="#compare-outcomes-and-follow-up">outcomes template</a> has eight. Solvio checks passage references against their own records and saves the table before requesting a comparison. Choose <strong>Sample size</strong>, <strong>Outcomes</strong> or another field, then open the paper title to check context. A missing selection means no passage was chosen. It cannot establish that a result was absent.</li>
 <li><strong>Compare.</strong> The selected model receives the question, search context, proposed fields and full saved excerpts of sampled abstracts with selections. This lets it check denominators in adjacent sentences. Check for different populations, time windows or definitions before interpreting a discrepancy.</li>
-<li><strong>Review.</strong> Up to eight claim and citation pairs are checked against their original excerpts. A citation outside the sample cannot receive support. When the supporting quote lacks a number used in the claim, Solvio marks it for review. This literal check can flag equivalent formats and miss errors of interpretation. Treat every verdict as provisional.</li>
+<li><strong>Review.</strong> Up to eight claim and citation pairs are checked against their original excerpts. A citation outside the sample cannot receive support. Solvio flags some <a href="#check-quantitative-claims">quantitative mismatches</a> between the claim and the supporting quote. Treat every verdict as provisional.</li>
 </ol>
 <p>Planning runs before approval. Approval covers public searches and up to three further calls for extraction, comparison and review. Lab model policy and spending limits apply at each call. The queue releases its slot between stages. When no passages are selected, Solvio skips synthesis and review. A malformed extraction stops the workflow with its searches saved. If synthesis or review fails, reopen the chat to inspect completed work. An interrupted reviewer discards partial verdicts and leaves citations marked for manual review.</p>
 <p><strong>CSV</strong> includes the proposed passages, record numbers, source links and reasons for skipping records. The Markdown transcript includes the table, queries and citation checks. The original results stay in the chat. <a href="#save-and-review-evidence">Save the selections to a project</a> for collaborative review.</p>
 <p>API clients send <code>&quot;mode&quot;: &quot;investigation&quot;</code> and <code>&quot;studyReview&quot;: true</code> without <code>adaptive</code>, <code>traceTrial</code> or attachments. Use the same approval endpoint as Compare searches. After retrieval, <code>plan.resumeAt</code> advances through <code>extraction</code>, <code>synthesis</code> and <code>review</code>. The versioned <code>plan.studyTable</code> contains rows with one-based source numbers, per-field passage numbers and the referenced quotes, plus skipped records.</p>
+<h3 id="compare-study-results">Compare study results</h3>
+<p>In <strong>Investigation → Study review</strong>, try “Which studies report changes in patient-reported fatigue at week 8? Compare scoring direction, treatment timing and who contributed paired scores.” Choose <strong>Outcomes &amp; follow-up</strong> for instrument and denominator passages. Both study templates support <strong>Cross-study checks</strong> on new runs with at least two sampled abstracts.</p><figure id="shot-comparison" >
+<a class="expand" aria-label="Enlarge screenshot. Two fictional oncology cohorts report opposite changes in mean fatigue at week 8." href="assets/comparison-desktop.png">
+<img loading="lazy" alt="Two fictional oncology cohorts report opposite changes in mean fatigue at week 8." width="1340" height="990" src="assets/comparison-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Compare treatment timing and eligibility in the original excerpts. A third cohort reports a later visit and stays separate.
+</figcaption>
+</figure>
+<ol>
+<li>Open <strong>Cross-study checks</strong> and choose a <strong>Study pair</strong>. Solvio compares every pair in the sample, up to ten. The panel opens automatically for <strong>Opposite directions</strong>. Check both quotations and select <strong>Open excerpt</strong> to read their context.</li>
+<li>Open <strong>Compare populations and methods</strong>. For example, two fictional cohorts report a fall and a rise in mean fatigue at week 8. Did both count weeks from treatment start? Does a higher score mean worse fatigue in both? Did they analyze similar patients? A week 24 result belongs in a separate comparison.</li>
+<li>Choose <strong>Pairs CSV</strong> for one row per pair with IDs, links, passage numbers, quotations and reasons for review. The Markdown transcript includes pair checks alongside each record's selections. These checks stay with the original chat. Project evidence corrections are separate.</li>
+</ol>
+<p>The local rules look for a single explicit increase or decrease in a short English result sentence. <strong>Opposite directions</strong> requires matching outcome wording, matching unit labels when present and the same explicit day, week or month. <strong>Check comparability</strong> covers differences in timing, units or missing context. A shared identifier, registration or identical abstract prompts an overlap check. Complex results, null findings and missing selections may require manual review. Different wording can refer to the same endpoint.</p>
+<p>These signals do not establish a contradiction, agreement, comparable effect sizes or independent cohorts. Read the full studies and check uncertainty. Solvio rechecks the stored comparisons against the selected passages before synthesis and project import. The synthesis model receives review prompts for possible conflicts, overlap and comparability within its existing call. Older reviews retain their original output.</p>
+<h3 id="prepare-a-research-synthesis">Prepare a research synthesis</h3>
+<p>In a completed <strong>Investigation → Study review</strong>, choose <strong>Synthesis report</strong> above the study fields. Solvio verifies the saved selections against their excerpts and builds a report from the original question, answer and evidence. Opening or downloading it makes no model call or public search.</p><figure id="shot-synthesis" >
+<a class="expand" aria-label="Enlarge screenshot. Preview of a research synthesis comparing fatigue changes across three fictional oncology cohorts." href="assets/synthesis-desktop.png">
+<img loading="lazy" alt="Preview of a research synthesis comparing fatigue changes across three fictional oncology cohorts." width="1340" height="990" src="assets/synthesis-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Follow each reference to its selected passages. Compare treatment timing and missing data before presenting the results at a lab meeting.
+</figcaption>
+</figure>
+<ol>
+<li>Follow the numbered links under <strong>Findings</strong> to the selected passages. Compare any opposing results and check the populations, measurement scales, analysis counts and visit timing. An em dash under <strong>Opposing pairs</strong> means pair checks were unavailable.</li>
+<li>Review <strong>Open questions</strong> and <strong>Citation assessments</strong>. The original assessment and completed rechecks stay separate. Read warnings about failed searches and missing citations. A matched quotation can still support a different interpretation.</li>
+<li>Check <strong>Search coverage and selection</strong> for search terms, dates, screening decisions and skipped records. Free-text screening notes, unrelated chat turns and later edits in a project evidence table stay out of the report. Use the project's <strong>Printable brief</strong> for collaborative corrections and adjudication.</li>
+<li>Optionally choose <strong>Add researcher assessment</strong> and explain your decision. For example, “Compare the week 8 cohorts separately until the teams confirm when follow-up began.” This note stays in the preview and downloaded file. Closing the preview clears it.</li>
+<li>Choose <strong>Download HTML</strong>. Solvio checks access again. If a new review has arrived, inspect the refreshed preview and download again. Open the standalone file in a browser and print it or save as PDF.</li>
+</ol>
+<p>The report includes the question, model response, citation assessments, source details and queries. Check these before sharing. A downloaded copy remains available after access to a project ends. The footer identifies the run, review versions and SHA-256 digest of the report data, excluding the optional assessment. This digest helps compare snapshots and does not authenticate the file.</p>
 <h3 id="save-and-review-evidence">Save and review evidence</h3>
 <p>After extracting studies, sign in as the author and open the <strong>Study review</strong> in the same workspace. Choose <strong>Save to project</strong>, select a project you can edit, then choose <strong>Save and review evidence</strong>. Create a project first if you need one. This step makes no model call.</p><figure id="shot-reviewed" >
 <a class="expand" aria-label="Enlarge screenshot. An evidence table shows the verified number of paired observations and a reviewer note." href="assets/reviewed-desktop.png">
@@ -167,13 +286,13 @@ In this fictional cohort, 96 of 120 enrolled adults contributed paired scores. K
 <p>Choose <strong>Printable brief</strong> for a standalone HTML file with source details, review status, passages and notes. Open it locally to print or save as PDF. A brief can span several pages. Check unreviewed fields and conflicts before sharing. The <strong>CSV</strong> in the project table includes the latest corrections.</p>
 <h3 id="compare-outcomes-and-follow-up">Compare outcomes and follow-up</h3>
 <p>Open <strong>Prompt library → Outcomes &amp; follow-up</strong> to start a draft about patient-reported fatigue in oncology. This shortcut enables screening. Edit the question and send when ready. For your own question, choose <strong>Investigation → Study review</strong>, then select <strong>Outcomes &amp; follow-up</strong> under <strong>Extraction template</strong>. You can use either screening or automatic sampling.</p><figure id="shot-outcomes" >
-<a class="expand" aria-label="Enlarge screenshot. The analyzed field shows a paired fatigue analysis and a survey completion denominator side by side with their source titles." href="assets/outcomes-desktop.png">
-<img loading="lazy" alt="The analyzed field shows a paired fatigue analysis and a survey completion denominator side by side with their source titles." width="1340" height="990" src="assets/outcomes-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. Methods checks link the enrollment and analysis counts to their passages in a fictional fatigue study." href="assets/outcomes-desktop.png">
+<img loading="lazy" alt="Methods checks link the enrollment and analysis counts to their passages in a fictional fatigue study." width="1340" height="990" src="assets/outcomes-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
 
-Compare the denominators in these fictional abstracts. Only one describes a method for handling missing observations.
+Compare the 120 enrolled participants with the 96 contributing paired scores. Open the excerpt to check why the counts differ.
 </figcaption>
 </figure>
 <p>Check the fields on the search approval screen. After extraction, select a field to compare the proposed passages across records. A count of <strong>1/2</strong> means only one of two abstracts has a selected passage for that field. The count describes evidence coverage. It says nothing about the size of the effect or how many participants completed follow-up.</p>
@@ -204,7 +323,9 @@ Compare the denominators in these fictional abstracts. Only one describes a meth
 </tbody>
 </table>
 <p>Open a study title to read the excerpt. Solvio checks passage references and filters some unsuitable count passages, such as a percentage with only a visit time. It cannot establish that a number is the correct denominator. Check selections against the full paper before using them. Each field has room for one passage per abstract. Multiple arms or visits may need further review.</p>
-<p><strong>CSV</strong> and the Markdown transcript retain the template, field names, citations and missing selections. The original general template remains the default for study reviews. New project extractions use six fields. Saved outcome reviews keep all eight. API clients can add <code>&quot;studyTemplate&quot;: &quot;outcomes&quot;</code> to a study review. This changes the extraction and comparison instructions without adding model calls.</p>
+<p><strong>Methods checks.</strong> In new Outcomes &amp; follow-up reviews, expand this section when questions appear. Choose a question to see the relevant fields side by side. The number in brackets identifies the record and § identifies the passage within its excerpt. Choose <strong>Open excerpt</strong> to check the surrounding sentences. For example, if 120 participants enrolled and 96 supplied paired scores, look for eligibility criteria and reasons for missing visits before describing the difference as attrition.</p>
+<p>Solvio applies English-language rules to the selected passages within each abstract. The rules flag some differences in participant counts or follow-up times, shared count passages, possible confusion between survey completion and a change in scores, planned endpoints and missing selections. The model receives the questions during the existing comparison call. This adds no model call. Questions can miss problems or flag legitimate differences. Always check multi-arm studies, repeated measurements, complex counts and units manually. A missing selection leaves the question open.</p>
+<p><strong>CSV</strong> and the Markdown transcript retain the template, field names, citations and missing selections. Version 2 includes the review questions with their field and passage references. The CSV repeats each question on both relevant field rows. Saving to a project copies the original evidence selections. Questions stay with the original chat so they cannot be mistaken for a critique of later reviewer corrections. Older reviews retain their original version. The original general template remains the default for study reviews. New project extractions use six fields. Saved outcome reviews keep all eight. API clients can add <code>&quot;studyTemplate&quot;: &quot;outcomes&quot;</code> to a study review. This changes the extraction and comparison instructions without adding model calls.</p>
 <h3 id="screen-studies">Screen studies</h3>
 <p>In <strong>Investigation → Study review</strong>, turn on <strong>Screen studies before extraction</strong> before sending your question. After you approve the searches, Solvio pauses with the merged records for up to 24 hours. This review covers only the records retained by these searches. It cannot establish systematic coverage.</p><figure id="shot-screening" >
 <a class="expand" aria-label="Enlarge screenshot. A researcher selects a paired fatigue study and excludes a survey completion study." href="assets/screening-desktop.png">
@@ -323,6 +444,10 @@ Use PubMed for study findings and web search for recent announcements. Verify da
 <tr>
 <td>PubMed via Europe PMC</td>
 <td>One query for up to six abstracts and up to one repeat on transient failure</td>
+</tr>
+<tr>
+<td>Scheduled PubMed watch</td>
+<td>One query and up to ten batches of six PubMed IDs, with one transient retry per check</td>
 </tr>
 <tr>
 <td>PubMed via NCBI</td>
@@ -509,7 +634,7 @@ SOLVIO_NCBI_EMAIL=research-it@example.org
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/search.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#research-funding">Research funding</a><a href="#general-web-search">General web search</a><a href="#publication-alerts">Publication alerts</a><a href="#research-activity">Research activity</a><a href="#notifications">Notifications</a><a href="#investigation">Investigation</a><a href="#publication-timeline">Publication timeline</a><a href="#review-a-search-plan">Review a search plan</a><a href="#public-request-limits">Public request limits</a><a href="#tool-registry">Tool registry</a><a href="#recover-an-interrupted-search">Recover an interrupted search</a><a href="#configure-retrieval">Configure retrieval</a><a href="#lab-limits">Lab limits</a><a href="#interpret-a-search">Interpret a search</a>
+<a href="#research-funding">Research funding</a><a href="#general-web-search">General web search</a><a href="#monitor-pubmed">Monitor PubMed</a><a href="#check-quantitative-claims">Check quantitative claims</a><a href="#check-for-overclaims">Check for overclaims</a><a href="#publication-alerts">Publication alerts</a><a href="#research-activity">Research activity</a><a href="#notifications">Notifications</a><a href="#investigation">Investigation</a><a href="#publication-timeline">Publication timeline</a><a href="#review-a-search-plan">Review a search plan</a><a href="#public-request-limits">Public request limits</a><a href="#tool-registry">Tool registry</a><a href="#recover-an-interrupted-search">Recover an interrupted search</a><a href="#configure-retrieval">Configure retrieval</a><a href="#lab-limits">Lab limits</a><a href="#interpret-a-search">Interpret a search</a>
 
 </nav></aside>
 </div>
@@ -517,6 +642,6 @@ SOLVIO_NCBI_EMAIL=research-it@example.org
 </main>
 <footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
-<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
 </html>

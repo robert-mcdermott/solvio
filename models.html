@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Models and reasoning · Solvio</title>
-<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<meta name="description" content="Solvio system guide · Models and reasoning. Learn how to use and configure a self-hosted workspace for life sciences and medical research.">
 <link rel="icon" href="assets/mark.svg">
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/site.js" defer></script>
@@ -29,7 +29,7 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a>
 
 <h2>System guide</h2>
 <a href="system.html" >Install Solvio</a><a href="models.html" aria-current="page">Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a>
@@ -38,6 +38,43 @@
 <div class="eyebrow">System guide</div>
 <h1 id="models-and-reasoning">Models and reasoning</h1>
 <p>The toolbar selects the provider and model for the next answer. A researcher can choose a reasoning level when the server advertises one. The worker checks that the route, endpoint, model and setting still match the queued request. Secrets stay in the server environment. Only completed turns from the same route and endpoint are reused. Changing the model starts a separate context inside the chat.</p>
+<h2 id="context-windows">Context windows</h2>
+<p>Set <code>SOLVIO_CONTEXT_WINDOW</code> for the default route or <code>context_window</code> in each additional <code>[[models]]</code> entry. Use the token capacity of the deployed endpoint, between 4,096 and 10,000,000. Restart the web service and worker together. Leaving it unset shows an unknown limit. This setting controls Solvio's budget and cannot increase a deployment's capacity.</p>
+<p>Solvio estimates one token per three UTF-8 bytes plus message overhead. It reserves 4,096 tokens for an ordinary reply or 16,384 with reasoning enabled or left at the default on a reasoning route. Planning reserves 512 or 2,048 tokens. Each reserve is capped at half the configured window. These estimates do not guarantee a provider token count or generation length. Evidence and system instructions also consume space. The worker removes oldest whole dialogue pairs first. If required input plus the reserve still exceeds the estimate, the call stops before inference. Try a smaller request or another approved deployment. See <a href="research.html#what-the-model-sees">reviewed compaction</a>.</p>
+<h2 id="production-model-routes">Production model routes</h2>
+<p>Ollama is optional. Configure the deployment your organization approves. Solvio sends reviewed analysis summaries and chat briefs as text through the selected adapter. A chart in the transcript requires no image upload or vision capability.</p>
+<p>For an <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle">Azure OpenAI v1 deployment in Microsoft Foundry</a> supporting streaming Chat Completions and bearer authentication, use the OpenAI protocol and supply the deployment name. For example, add this to the model catalog and set the secret on the server.</p>
+<pre><code class="language-toml">[[models]]
+id = &quot;foundry&quot;
+provider = &quot;openai&quot;
+base_url = &quot;https://YOUR-RESOURCE-NAME.openai.azure.com/openai/v1&quot;
+model = &quot;YOUR-DEPLOYMENT-NAME&quot;
+api_key_env = &quot;AZURE_OPENAI_API_KEY&quot;
+levels = []
+</code></pre>
+<p>Verify access, streaming and limits with synthetic data on your deployment before enabling it for a lab. This adapter uses a configured secret. Solvio does not renew Azure identity tokens. For native OpenAI, Anthropic and AWS Bedrock routes see the <a href="https://github.com/robert-mcdermott/solvio/blob/main/models.example.toml">model examples</a>.</p>
+<h2 id="choose-a-citation-reviewer">Choose a citation reviewer</h2>
+<p>In <strong>Deep research</strong> or <strong>Investigation</strong>, choose <strong>Citation reviewer</strong> above the question. <strong>Answer model</strong> is the default. If your workspace offers another route, select it for a second assessment of this answer. Set <strong>Reviewer reasoning</strong> independently when the reviewer supports it. <strong>Off</strong> disables extra reasoning, and <strong>Default</strong> uses the provider setting. Solvio initially selects <strong>Off</strong> when allowed and <strong>Default</strong> otherwise.</p><figure id="shot-reviewer" >
+<a class="expand" aria-label="Enlarge screenshot. A Deep research question uses a separate citation reviewer with its own reasoning level." href="assets/reviewer-desktop.png">
+<img loading="lazy" alt="A Deep research question uses a separate citation reviewer with its own reasoning level." width="1340" height="990" src="assets/reviewer-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+The reviewer receives cited claims and source excerpts. Check the destination before sending. This example uses a fictional study and simulated settings.
+</figcaption>
+</figure>
+<ul>
+<li>Check the destination before sending. The reviewer receives up to eight cited claim and source pairs. It receives the claim text, citation numbers, source types and excerpts. It does not receive the full conversation, attachments, project notes or original question as separate inputs. Claims may repeat material from any of them.</li>
+<li>The reviewer replaces the existing citation check. The answer model still plans searches, selects study passages and writes the answer. Each call uses its own route's rates. An independent route can point to the same underlying model, and agreement cannot establish accuracy.</li>
+<li><strong>Reset</strong> returns to the answer model. After submission, the next question starts with the answer model again. Retrying a turn restores its reviewer for inspection. Changing the answer route does not redirect an explicitly chosen reviewer.</li>
+<li>Open <strong>Citation review</strong> and inspect potential conflicts against the cited passages. The answer stays intact. The chat, Markdown transcript and citation CSV identify the selected reviewer and reasoning. <strong>Model usage</strong> shows calls that reported usage or were metered. A question without eligible citations may skip review.</li>
+<li>Both models and their reasoning settings must be available in the workspace. A changed reviewer destination or revoked permission blocks the run. Solvio never substitutes another reviewer. The reviewer has a 75-second time limit within the worker's overall time budget. A timeout leaves the answer available for manual inspection. An interrupted call may still incur charges.</li>
+</ul>
+<h2 id="recheck-citations">Recheck citations</h2>
+<p>If the reviewer times out or you want a second opinion, open <strong>Citation review → Recheck citations</strong> under the original answer. Confirm the reviewer, reasoning level and destination, then select <strong>Run citation check</strong>. Each check counts as a new request and can incur a model charge. Solvio never retries automatically.</p>
+<p>The new entry uses the same saved claims, record numbers and excerpts. It skips search, study extraction and answer generation. Use <strong>View original answer</strong> to compare the two reviews. A changed verdict shows the first assessment alongside the new one. Check the passage yourself before relying on either assessment. Start a fresh search if you need newer evidence.</p>
+<p>This option requires a completed answer with saved reviewer settings, an unchanged project and search policy, and at least one eligible citation. Study reviews keep their original evidence selection. Web snippets and records with publication alerts remain manual checks. To repeat a check, return to the original answer.</p>
 <h2 id="machine-policy">Machine policy</h2>
 <p>Set <code>SOLVIO_CLOUD_ONLY=1</code> in the deployment's ignored <code>.env</code> for machines without local inference capacity. Restart web and worker processes. This restricts the model list, rejects a local default, and checks the destination before inference. The footer reads <strong>Cloud only</strong>. The process environment takes precedence over the file.</p>
 <ul>
@@ -146,12 +183,12 @@ An example configuration offers several model routes. The selected route determi
 </ul>
 <h2 id="evidence-and-review">Evidence and review</h2>
 <p>The <a href="search.html">search configuration</a> controls the PubMed route and permitted services. The registry includes PubMed abstracts via NCBI or Europe PMC, open-access PubMed Central excerpts via <a href="https://europepmc.org/RestfulWebService">Europe PMC</a>, <a href="https://clinicaltrials.gov/data-api/api">ClinicalTrials.gov</a>, <a href="https://api.reporter.nih.gov/">NIH RePORTER</a>, <a href="https://help.openalex.org/api/">OpenAlex</a>, <a href="https://www.semanticscholar.org/product/api">Semantic Scholar</a>, <a href="https://www.ncbi.nlm.nih.gov/gene/">NCBI Gene</a>, <a href="https://www.ncbi.nlm.nih.gov/geo/info/geo_paccess.html">GEO</a>, <a href="https://www.uniprot.org/help/advanced_search">UniProt</a>, <a href="https://rest.ensembl.org/documentation/info/symbol_lookup">Ensembl</a>, <a href="https://reactome.org/ContentService/">Reactome</a>, <a href="https://platform-docs.opentargets.org/data-access/graphql-api">Open Targets</a> and <a href="https://www.ebi.ac.uk/chembl/api/data/docs">ChEMBL</a>. Optional API keys for OpenAlex and Semantic Scholar are named in the environment example. Some services enforce shared rate limits. Search history records outages and the subset retained for review. Several annotation services return a bounded page count only.</p>
-<p>Deep research checks up to eight numbered claim and source pairs with the same model. It requires a matching passage from the cited record before displaying possible support or conflict. Whitespace is normalized. A matched passage confirms the text is present, while the interpretation remains a model judgment. Missing quotations, unsupported identifiers and unparseable judgments require manual review. Results omit uncited claims. This is exploratory evidence review and does not establish completeness, causality or clinical validity.</p>
+<p>Deep research and Investigation check up to eight numbered claim and source pairs with the selected reviewer. It requires a matching passage from the cited record before displaying possible support or conflict. Whitespace is normalized. A matched passage confirms the text is present, while the interpretation remains a model judgment. Missing quotations, unsupported identifiers and unparseable judgments require manual review. Results omit uncited claims. This is exploratory evidence review and does not establish completeness, causality or clinical validity.</p>
 
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/models.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#machine-policy">Machine policy</a><a href="#configure-multiple-providers">Configure multiple providers</a><a href="#usage-and-cost-estimates">Usage and cost estimates</a><a href="#daily-model-budgets">Daily model budgets</a><a href="#evidence-and-review">Evidence and review</a>
+<a href="#context-windows">Context windows</a><a href="#production-model-routes">Production model routes</a><a href="#choose-a-citation-reviewer">Choose a citation reviewer</a><a href="#recheck-citations">Recheck citations</a><a href="#machine-policy">Machine policy</a><a href="#configure-multiple-providers">Configure multiple providers</a><a href="#usage-and-cost-estimates">Usage and cost estimates</a><a href="#daily-model-budgets">Daily model budgets</a><a href="#evidence-and-review">Evidence and review</a>
 
 </nav></aside>
 </div>
@@ -159,6 +196,6 @@ An example configuration offers several model routes. The selected route determi
 </main>
 <footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
-<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
 </html>

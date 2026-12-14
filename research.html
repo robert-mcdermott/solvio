@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Your first analysis · Solvio</title>
-<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<meta name="description" content="Solvio researcher guide · Your first analysis. Learn how to use and configure a self-hosted workspace for life sciences and medical research.">
 <link rel="icon" href="assets/mark.svg">
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/site.js" defer></script>
@@ -29,7 +29,7 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" aria-current="page">Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a>
+<a href="research.html" aria-current="page">Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a>
 
 <h2>System guide</h2>
 <a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a>
@@ -40,9 +40,9 @@
 <p>How did fatigue change between enrollment and week 8? Prepare a figure and a short note for an oncology research meeting using a synthetic cohort of 16 participants at two sites. The fictional 0–100 scale assigns higher scores to greater fatigue. This demonstration contains no patient data and uses no validated questionnaire.</p>
 <p>The example records are fictional. The calculations run in your browser without an account, model or public search on a default local installation.</p>
 <h2 id="choose-a-research-skill">Choose a research skill</h2>
-<p>Open <strong>Skills</strong> beside <strong>Data</strong> in the chat composer. You can choose either workflow directly. If you want help choosing, review the question and select <strong>Suggest a skill</strong>. Solvio sends just that question (up to 2,000 characters) in one call to the displayed model. Files, project records and chat history stay out of the request. Editing this question leaves your chat draft unchanged. The model can suggest a skill or report no clear match. You decide whether to proceed.</p><figure id="shot-skills" >
-<a class="expand" aria-label="Enlarge screenshot. The skill picker offers study comparison and paired outcomes with an optional question for the selected model." href="assets/skills-desktop.png">
-<img loading="lazy" alt="The skill picker offers study comparison and paired outcomes with an optional question for the selected model." width="1340" height="990" src="assets/skills-desktop.png">
+<p>Open <strong>Skills</strong> beside <strong>Data</strong> in the chat composer. You can choose a workflow directly. If you want help choosing, review the question and select <strong>Suggest a skill</strong>. Solvio sends just that question (up to 2,000 characters) in one call to the displayed model. Files, project records and chat history stay out of the request. Editing this question leaves your chat draft unchanged. The model can suggest a skill or report no clear match. You decide whether to proceed.</p><figure id="shot-skills" >
+<a class="expand" aria-label="Enlarge screenshot. The skill picker offers study comparison, forest plots, differential expression, survival curves and paired outcomes with an optional question for the selected model." href="assets/skills-desktop.png">
+<img loading="lazy" alt="The skill picker offers study comparison, forest plots, differential expression, survival curves and paired outcomes with an optional question for the selected model." width="1340" height="990" src="assets/skills-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
@@ -50,7 +50,10 @@
 Choose a skill directly or review the question before asking for a suggestion. The next step always waits for your input.
 </figcaption>
 </figure>
+<p><strong><a href="#explore-differential-expression">Differential expression</a></strong> compares two groups of normalized log₂ expression profiles or explores a full results table. Inspect the volcano plot and check individual genes.</p>
 <p><strong>Compare studies</strong> helps answer “Which denominator did each publication use for follow-up?” Choose a project, select up to five publications and open the <a href="#build-an-evidence-table">evidence table</a>. Review the endpoint and time window before comparing counts. Model extraction has its own approval. Exporting from the skill adds its name and version to the CSV.</p>
+<p><strong><a href="#compare-reported-estimates">Forest plot</a></strong> compares reported effect estimates and confidence intervals from a structured table. Select a study to inspect its source and export a vector figure.</p>
+<p><strong><a href="#estimate-survival-over-time">Kaplan–Meier survival</a></strong> plots time to an event for one to four cohorts. Check numbers at risk, inspect survival at a chosen follow-up time or <a href="#compare-survival-across-cohorts">compare cohorts</a>.</p>
 <p><strong>Check paired outcomes</strong> helps answer “What was the mean change in fatigue for the same people between baseline and week 8?” Choose <strong>Try 16 synthetic oncology participants</strong> or supply a public CSV or TSV. Use one row per participant with an ID and two measurements in the same unit.</p>
 <ol>
 <li>Choose the ID, before and after columns. Solvio compares trimmed IDs as case-sensitive text across all rows, including incomplete pairs. Blanks, NA, N/A, NULL and repeated IDs stop review. Resolve these in your source table. A unique ID alone cannot establish independent sampling.</li>
@@ -58,6 +61,259 @@ Choose a skill directly or review the question before asking for a suggestion. T
 <li>Inspect the <a href="#measure-within-person-change">paired change plot</a>. Download <strong>Run JSON</strong> to keep the skill version, ID column index (starting at zero), checked row count and calculation details. ID values stay out of the analysis input. A replay checks the calculation. Repeat the skill to check IDs on a new file.</li>
 </ol>
 <p>Use another method for independent groups, clustered samples, adjusted estimates or more than two visits. The skill estimates a mean difference and interval. It does not perform a hypothesis test.</p>
+<h2 id="start-a-skill-in-chat">Start a skill in chat</h2>
+<p>In a new or existing chat, try “Create a volcano plot comparing basal-like and luminal breast tumor profiles.” Solvio matches clear requests locally in Fast chat and default Research. Choose <strong>Try synthetic data</strong>, <strong>Choose a table</strong> or <strong>Use regular chat</strong>. Opening a skill makes no model call. Review the settings and run the analysis in the conversation. <strong>Close analysis</strong> restores the draft. Export the full run before leaving.</p><figure id="shot-skillchat" >
+<a class="expand" aria-label="Enlarge screenshot. A question in the main chat opens a differential expression suggestion with options to use synthetic data or choose a table." href="assets/skillchat-desktop.png">
+<img loading="lazy" alt="A question in the main chat opens a differential expression suggestion with options to use synthetic data or choose a table." width="1340" height="990" src="assets/skillchat-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Describe an analysis in chat or type / for shortcuts. Review the input and assumptions before running a calculation.
+</figcaption>
+</figure>
+<p>Type <code>/</code> at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use <code>/expression</code>, <code>/survival</code>, <code>/forest</code>, <code>/paired</code> or <code>/compare</code>. The last one opens the project publication picker. You can also open <strong>Skills</strong> for an optional model suggestion.</p>
+<p>Type <code>@</code> on its own or after a space at the end of a question. Choose <code>@file</code> for a document, <code>@data</code> to open Data Chat, <a href="#find-a-saved-result"><code>@result</code></a> to choose a saved analysis or, in a project, <code>@project</code> to choose notes, instructions and up to five library records. The picker removes the shortcut and keeps your question. Review the selection before sending. Project material applies to one question and disables public search.</p>
+<h3 id="bring-a-result-to-chat">Bring a result to chat</h3>
+<p>Try <code>/expression</code> with synthetic data. Review the groups, run the analysis and select a gene in the volcano plot. This is a local preview in the transcript. Closing it, leaving the conversation or reloading can discard unsaved work.</p><figure id="shot-resultchat" >
+<a class="expand" aria-label="Enlarge screenshot. Interactive volcano plot with controls to save the chart or just the summary in this conversation." href="assets/resultchat-desktop.png">
+<img loading="lazy" alt="Interactive volcano plot with controls to save the chart or just the summary in this conversation." width="1340" height="990" src="assets/resultchat-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Review the contrast, adjusted results and labels before saving. A text model can discuss the estimates without seeing an image.
+</figcaption>
+</figure>
+<ol>
+<li>Open <strong>Review summary and settings</strong>. Check the contrast direction, test count, correction, cutoffs and selected gene. Sensitive information can appear in labels and small counts. Use public or synthetic data only.</li>
+<li>For supported analyses, <strong>Save settings for replay</strong> keeps settings and fingerprints with either save choice. This starts on for synthetic examples and off for your own files. Keep your original file and download any full results you need.</li>
+<li>Choose <strong>Save chart to chat</strong> to keep the full interactive plot and summary, or <strong>Save summary only</strong> to keep a short summary with up to eight estimates. Read the data disclosure first. Scatter plots contain individual pairs and survival curves can reveal individual events. The original file stays in your browser. Saving stores the result on your Solvio server under chat access and retention rules and calls no model.</li>
+<li>Ask a follow-up in the same chat. The composer selects the summary for Fast chat. Clear the attachment to skip sending it. After reopening the conversation, use <strong>Ask about this result</strong> to select it again.</li>
+</ol>
+<p>Try “Show the volcano plot again” to return to the saved figure. For an older summary, <strong>Restore volcano plot</strong> can reconstruct the default synthetic example when the recomputed summary, estimates and selected gene agree. With saved settings, use the original file to verify and rebuild a plot. Without them, bring the original table back for a new analysis. Solvio never fills in missing genes from a short list of estimates.</p>
+<h3 id="explore-a-saved-chart">Explore a saved chart</h3>
+<p>Select a result in the transcript and choose <strong>Ask about selection</strong>. Check the label above the composer before sending. Clicking a point only changes the display. A sent follow-up includes the summary and the selected values as text. The model cannot inspect the entire figure or recalculate from the original file. Use the link above a previous question to return to the same selection.</p><figure id="shot-genechat" >
+<a class="expand" aria-label="Enlarge screenshot. A saved volcano plot in chat highlights ESR1 in 600 synthetic gene expression results, with the selected gene attached to a follow-up question." href="assets/genechat-desktop.png">
+<img loading="lazy" alt="A saved volcano plot in chat highlights ESR1 in 600 synthetic gene expression results, with the selected gene attached to a follow-up question." width="1340" height="990" src="assets/genechat-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Select a point and choose Ask about selection. The model receives a summary and the selected values as text when you send the question.
+</figcaption>
+</figure>
+<table>
+<thead>
+<tr>
+<th>Figure</th>
+<th>Additional data saved on the server</th>
+<th>Try in chat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Volcano</td>
+<td>All tested gene labels, log₂ fold changes, raw and adjusted p-values and display cutoffs</td>
+<td>Search for ESR1 in the synthetic example. Ask “Which group has lower expression for this gene? How does the adjusted p-value compare with the cutoff?”</td>
+</tr>
+<tr>
+<td>Kaplan–Meier</td>
+<td>Cohort names, follow-up times, risk sets, events, censoring, survival and intervals</td>
+<td>Move the slider to month 12 and ask “How many participants remained at risk in each cohort? What limits the comparison?”</td>
+</tr>
+<tr>
+<td>Forest</td>
+<td>Included study labels, sample sizes, effects and confidence intervals</td>
+<td>Select a study and ask “Does this interval include the null value for this effect measure?”</td>
+</tr>
+<tr>
+<td><a href="anndata.html#discuss-an-anndata-result">AnnData</a></td>
+<td>Group labels and counts for the displayed metric, with medians and quartiles where available</td>
+<td>Select a cohort and ask “How many donors contributed to the paired change? Which visit was the baseline?”</td>
+</tr>
+<tr>
+<td>Correlation scatter</td>
+<td>Both coordinates of every complete pair and the axis labels</td>
+<td>Click a point or move the slider. Ask “What is the change between these two measurements? Can we tell whether this point drives the correlation?”</td>
+</tr>
+</tbody>
+</table>
+<p>Interactive charts are limited to 200 KiB of plotting data and at most 2,000 genes, 1,200 follow-up steps, 100 studies, 81 AnnData groups or 3,000 pairs. Larger charts keep the summary option. Summary bars in older chats and other supported Data Chat analyses also offer selection by label. Summaries cover descriptive statistics, group comparisons, line fits, bootstrap estimates and survival comparisons. Use the download controls in each analysis to keep full results.</p>
+<h3 id="find-a-saved-result">Find a saved result</h3>
+<p>Open <strong>Results</strong> in the chat toolbar or type <code>@result</code> at the end of a draft. Search by chart title, gene, study, group or time. Results appear newest first, with links between revisions indicated by result number. Search runs in your browser and covers completed analyses saved in this conversation and its original project. A summary alone only has the values you saved.</p><figure id="shot-results" >
+<a class="expand" aria-label="Enlarge screenshot. A search for ESR1 in a saved volcano plot shows its effect estimate and adjusted p-value above a draft question." href="assets/results-desktop.png">
+<img loading="lazy" alt="A search for ESR1 in a saved volcano plot shows its effect estimate and adjusted p-value above a draft question." width="1340" height="990" src="assets/results-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Type @result to find a gene in this chat. Choose Ask about selection to include its values with the saved summary in your next question.
+</figcaption>
+</figure>
+<ol>
+<li>After saving the synthetic volcano plot, type “Which group has lower expression? @result” and press Enter. Search for <strong>ESR1</strong>. The full chart has 600 searchable genes, even though the summary lists only five.</li>
+<li>Choose <strong>Show</strong> to jump to the original chart. To ask a question, choose <strong>Ask about selection</strong> on the chart or in the search results. <strong>Ask about result</strong> selects the summary alone. Choosing a result for a question replaces a previously selected chart and keeps your draft.</li>
+<li>Check the label above the composer. Sending the question shares the saved summary and any selected values with the model. Searching and viewing make no model call.</li>
+</ol>
+<p>You can also type “Show ESR1 on the volcano plot” in Fast chat. Solvio prefers the active chart. If several earlier charts match and none is active, choose one from the list. For a new calculation, open the analysis or request a revision.</p>
+<h3 id="reproduce-and-revise-an-analysis">Reproduce and revise an analysis</h3>
+<p>Try changing the fold-change cutoff in the synthetic breast cancer example. Start with <code>/expression</code>, run the analysis, confirm <strong>Save settings for replay</strong> under <strong>Review summary and settings</strong>, then choose <strong>Save chart to chat</strong>.</p>
+<ol>
+<li>In the saved conversation, choose <strong>Reproduce analysis</strong>. Review <strong>Settings and fingerprints</strong>. Select <strong>Use built-in example</strong> for the synthetic example or choose the unchanged original CSV or TSV. A different row order or line ending changes the input fingerprint.</li>
+<li>Choose <strong>Recalculate in browser</strong>. Solvio checks the result fingerprint, summary and any saved chart against the new calculation. If they differ, the original stays in chat and Solvio stops. Check the input, settings and software version.</li>
+<li>Choose <strong>Open full analysis</strong>. Change the minimum absolute log₂ fold change from 1 to 2, apply the cutoffs and review how many genes pass. This changes the display threshold while keeping the original statistical tests.</li>
+<li>Check <strong>Save settings for replay</strong> and save the result in chat again. The new result links to the previous one in the same chat and project when the input and analysis type match. Open <strong>Compare summaries</strong> to read them side by side.</li>
+</ol>
+<p>Replay supports differential expression, forest plots, survival estimates and comparisons, numeric summaries, counts, group comparisons and correlations. It requires HTTPS or localhost and a result saved with settings. Older results remain readable. Keep your original file and exports for long-term use.</p>
+<p>The chat stores column positions, method settings, selections and SHA-256 fingerprints of the input bytes and the settings with the calculation report. Settings can contain sensitive labels, endpoint names and event codes. Review them before saving. Recalculation runs in the browser without an upload or a model call. Model follow-ups omit the replay record.</p>
+<p>Solvio normalizes derived non-integer values to ten significant digits for the fingerprint and numeric comparison. It also checks the displayed summary text exactly. A match shows that Solvio could repeat the calculation. Review the study design, data quality and assumptions separately.</p>
+<h3 id="request-a-revision-in-chat">Request a revision in chat</h3>
+<p>After saving a result with <strong>Save settings for replay</strong>, ask for one change in the main composer. For example, type “Change the fold-change cutoff to 2 and regenerate the volcano plot.” Check that <strong>Review analysis change</strong> appears before pressing Enter. Solvio interprets these short requests in the browser. An ordinary <strong>Send message</strong> goes to the model. Choose <strong>Use Fast chat instead</strong> to discuss a proposed change.</p>
+<p>In Fast chat, Solvio can use the last saved result or the result referenced by the most recent follow-up. For an earlier analysis, select <strong>Ask about this result</strong> on its card. An attached result takes priority. Revisions start from the settings saved with the result, even if you have since clicked another point in the chart.</p>
+<table>
+<thead>
+<tr>
+<th>Saved analysis</th>
+<th>Example request</th>
+<th>Check before saving</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Differential expression</td>
+<td>Change the log2 fold-change cutoff to 2</td>
+<td>The filter is on absolute log₂ fold change. A cutoff of 2 corresponds to a fourfold change in either direction.</td>
+</tr>
+<tr>
+<td>Multiple testing</td>
+<td>Set the adjusted p cutoff to 0.01</td>
+<td>The display filter changes. The original test family stays fixed.</td>
+</tr>
+<tr>
+<td>Multiple testing</td>
+<td>Switch to Bonferroni correction</td>
+<td>Solvio recalculates adjusted p-values. You can also switch to BH.</td>
+</tr>
+<tr>
+<td>Kaplan–Meier</td>
+<td>Show survival at 6 months</td>
+<td>Use the original time unit and check the risk set at that time.</td>
+</tr>
+<tr>
+<td>Forest plot</td>
+<td>Exclude study row 2</td>
+<td>Count from the first data row in the original file. Confirm the study label and justify exclusions. Use “Restore study row 2” to undo this choice.</td>
+</tr>
+<tr>
+<td>Correlation</td>
+<td>Swap the axes</td>
+<td>Units move with the variables. Correlations use the same pairs.</td>
+</tr>
+<tr>
+<td><a href="chat-analysis.html#plan-a-table-workflow">Table workflow</a></td>
+<td>Show step 2</td>
+<td>Verify the chart switches to the second calculation. All step summaries remain in the revision.</td>
+</tr>
+<tr>
+<td>Table summary</td>
+<td>Use blank-only missing values</td>
+<td>Text such as NA will remain in the data and can invalidate a numeric column. Use “Use common missing values” to also exclude NA, N/A and null.</td>
+</tr>
+</tbody>
+</table>
+<p>Review the proposed settings, choose the original table or built-in example and click <strong>Verify and preview change</strong>. Solvio reproduces the original before recalculating. Check the revised values in the local preview. Close it to keep editing the request without saving anything.</p>
+<p><strong>Save revision to chat</strong> stores the request, summary, replay settings and fingerprints alongside a link to the previous result. Review <strong>Include interactive chart</strong> to decide whether to store the new plotting data. It starts on for an interactive original or a synthetic example. Use <strong>Compare summaries</strong> to inspect both results. For changes outside the supported requests, use <strong>Reproduce analysis</strong> and edit the settings in the full analysis.</p>
+<h3 id="what-the-model-sees">What the model sees</h3>
+<p>Type <code>/context</code> or click the context indicator to check estimated Fast chat input and the reply reserve. If an administrator <a href="models.html#context-windows">configures a window</a>, Solvio also displays the limit and warns when the estimate exceeds it. Actual counts vary by model. <strong>Model usage</strong> shows provider counts when available. <strong>Chat context</strong> below an answer shows how many prior exchanges went into synthesis and how many were dropped to fit.</p>
+<p>For ordinary answers Solvio considers up to five recent completed turns with the same model configuration, excluding citation rechecks and saved charts. After you ask about a chart, its summary can appear as prior attachment text in later Fast chat turns. Prior answers are clipped to 5,000 characters each and prior attachment text to 4,000 each. Earlier citation numbers are removed. Changing the model, turning web search off or selecting project material can further limit history. Selecting project context starts a separate question without prior dialogue. Study review synthesis uses the checked records for that review.</p>
+<p>Type <code>/compact</code> for a draft made locally from excerpts of up to 20 recent eligible exchanges. Review the originals and edit the brief. Preserve the endpoint, reference group, units, exclusions, denominators, conflicting evidence and unresolved questions. Attachment contents and source passages are omitted, though answers can quote them. The draft is limited to 4,000 characters. Changing models, web searches, plot drafts and project selections can limit the available history.</p>
+<p>Choose <strong>Use reviewed brief</strong>. Sending the next Fast chat question saves the brief and uses it in place of earlier dialogue. The original transcript stays intact. Further Fast chat questions can use the brief plus recent exchanges while <strong>Brief active</strong> is visible. Choose <strong>Start fresh on next question</strong> in <code>/context</code> to omit the brief and earlier dialogue. A separately attached result will still be sent. Verify conclusions against the original data and sources.</p>
+<h2 id="explore-differential-expression">Explore differential expression</h2>
+<p>Type <code>/expression</code> in chat, then choose <strong>Try synthetic data</strong>. The fictional example compares six basal-like profiles with six luminal profiles across 600 genes. All measurements are simulated. Familiar symbols are labels for the exercise.</p><figure id="shot-expression" >
+<a class="expand" aria-label="Enlarge screenshot. Volcano plot of 600 synthetic genes with adjusted p-values and individual GATA3 measurements in two groups of six breast tumor profiles." href="assets/expression-desktop.png">
+<img loading="lazy" alt="Volcano plot of 600 synthetic genes with adjusted p-values and individual GATA3 measurements in two groups of six breast tumor profiles." width="1340" height="990" src="assets/expression-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Select a gene to inspect individual measurements. The analysis compares synthetic basal-like and luminal profiles. All 600 tests enter the adjustment.
+</figcaption>
+</figure>
+<ol>
+<li>Review the sample assignments, normalization and direction. The effect is mean log₂ expression in the comparison group minus the reference mean. Positive values mean higher expression in the comparison group. Confirm the assumptions and choose <strong>Analyze expression</strong>.</li>
+<li>In the volcano plot, the horizontal axis shows log₂ fold change. Higher points have smaller adjusted p-values. With Benjamini–Hochberg adjustment, adjusted p ≤ 0.05 and absolute log₂ fold change ≥ 1, the example has 38 higher, 39 lower and 523 other genes. These are screening results. The test concerns zero change, even if you set a larger display cutoff.</li>
+<li>Click a point or search for <strong>KRT5</strong> and select its row. Inspect the individual samples and group means behind its +3.839 log₂ fold change. Compare <strong>GATA3</strong> at −3.322. Changing the search, direction, sort order or cutoffs leaves all 600 tests and adjusted p-values unchanged.</li>
+<li>Save <strong>Volcano SVG</strong> and <strong>All results CSV</strong>. The CSV includes every tested gene and exclusion, even with an active filter. Both can contain gene or group names. <strong>Run JSON</strong> stores settings, counts and the SHA-256 fingerprint, without sample values. Keep <strong>Example CSV</strong> or your original file. On HTTPS or localhost, open that file and use <strong>Reopen JSON</strong> to recompute and compare the fingerprint and counts. Check settings again. A match cannot authenticate the settings or verify every individual estimate.</li>
+</ol>
+<h3 id="choose-the-right-input">Choose the right input</h3>
+<p>Open the skill first to use a public or synthetic UTF-8 CSV or TSV up to 16 MiB, 50,000 rows, 100 columns and one million data cells. Use one unique, nonempty feature ID per row. All calculations stay in this browser. For an already open Data Chat table, ask for a volcano plot.</p>
+<ul>
+<li><strong>Normalized log₂ matrix</strong> — Assign at least three independent biological sample columns to each group. Leave annotation columns excluded. Missing measurements (blank, NA, N/A or NULL) and genes with no within-group variation are reported separately. The skill rejects all-nonnegative integer matrices. Confirm the input scale yourself. Raw counts, individual cells, paired observations, batch effects and covariate adjustment require a different model.</li>
+<li><strong>Complete results table</strong> — Map the feature ID, log₂ fold change and raw p-value from one contrast. Name the reference and comparison in the original direction. Include every tested gene before significance filtering. Missing raw p-values are excluded. Never supply adjusted values as raw p-values or only the top hits. The original analysis may have used different filtering or weighting, so compare its test family with the one shown here. Individual measurements are unavailable for imports.</li>
+</ul>
+<h3 id="check-the-statistical-assumptions">Check the statistical assumptions</h3>
+<p>The default two-sided moderated t test pools residual variance across the two groups within a gene and estimates a common empirical Bayes prior across at least ten testable genes. It uses log-variance moments and caps degrees of freedom at the total residual degrees of freedom. With no excess log-variance dispersion it uses the mean variance across genes. This preview uses a simple unweighted two-group design with no mean–variance trend or robust outlier adjustment. See <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5373812/">variance moderation</a> and <a href="https://bioconductor.org/packages/release/bioc/html/limma.html">limma</a>. Choose the two-sided Welch test for separate group variances without moderation.</p>
+<p>Solvio <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/p.adjust.html">adjusts raw p-values</a> over all eligible genes in the supplied contrast. Benjamini–Hochberg targets false discovery rate under independence or suitable positive dependence. Bonferroni targets family-wise error. Neither accounts for additional contrasts or repeated analyses. A displayed zero may reflect rounding in an import or numerical underflow. The vertical scale caps −log₁₀ values at 300. Review the design, exclusions and assumptions with a statistician before using findings in a report.</p>
+<h2 id="estimate-survival-over-time">Estimate survival over time</h2>
+<p>How many participants were still under observation at 12 months, and what was estimated overall survival then? Choose <strong>Skills → Kaplan–Meier survival → Try 36 synthetic participants</strong>. The two fictional oncology cohorts each start with 18 participants. You can also open a public CSV or TSV in Data Chat and ask “Plot Kaplan–Meier curves by cohort with numbers at risk.” Review and calculation run in this browser.</p><figure id="shot-survival" >
+<a class="expand" aria-label="Enlarge screenshot. Kaplan–Meier survival curves for two synthetic oncology cohorts with censor marks, pointwise confidence intervals and numbers at risk." href="assets/survival-desktop.png">
+<img loading="lazy" alt="Kaplan–Meier survival curves for two synthetic oncology cohorts with censor marks, pointwise confidence intervals and numbers at risk." width="1340" height="990" src="assets/survival-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+At 12 months, 9 participants remain at risk in cohort A and 12 in cohort B. Inspect the event counts and uncertainty before comparing curves.
+</figcaption>
+</figure>
+<ol>
+<li>Check the ID, elapsed time, status and optional cohort. Use a single row per participant, up to 10,000 data rows and 1 MiB. <strong>Example CSV</strong> gives the input format. Use nonnegative times in one unit, measured from a common origin. The skill stops on missing or repeated IDs, invalid times, incomplete mapped fields or more than two status codes. IDs are trimmed, case sensitive and checked across cohorts.</li>
+<li>Check the event definition and codebook. In the example, follow-up starts at enrollment. <strong>1</strong> means death from any cause and <strong>0</strong> means the participant was last observed alive. Choose the codes explicitly for your own table. If there is only one code, assign it to the correct status and leave the other as <strong>None observed</strong>. Check the counts before selecting <strong>Estimate survival</strong>.</li>
+<li>Click the plot, move the slider or type a time between observations. At month 12, nine participants in A and twelve in B were at risk immediately before the events and censorings at that time. Estimated survival just after month 12 was 52.4% and 76.3% respectively. At month 12.5 the risk counts are eight and eleven. The survival estimates are unchanged. The median is the first time survival reaches 50% or less, 14 and 22 months in this example. <strong>Not reached</strong> means the curve stayed above 50% during observation.</li>
+<li>Select <strong>Show 95% intervals</strong> to shade the plot. A plus marks censoring. Multiple censorings can share one mark. <strong>Event table CSV</strong> gives the counts at each distinct observed time per cohort. <strong>Export SVG</strong> saves the curves and risk table with the chosen shading. <strong>Run JSON</strong> saves the settings, estimates and file fingerprint. Reopen the same table and choose <strong>Reopen JSON</strong> to recalculate and review the settings again. Replay checks counts and times exactly and allows relative differences up to 10⁻¹² in computed probabilities across browsers. Fingerprinting requires HTTPS or localhost. Exports omit the ID field but can reveal exact follow-up times, labels and small groups. Use only public or synthetic inputs.</li>
+</ol>
+<h3 id="how-to-interpret-the-curves">How to interpret the curves</h3>
+<p>At each distinct event time, Solvio multiplies the previous estimate by the fraction of the risk set without an event. Censoring reduces the risk set for subsequent times. Ties use exact numeric equality. Risk counts are taken before the time and survival after it, following the <a href="https://stat.ethz.ch/R-manual/R-devel/library/survival/html/summary.survfit.html">R survival summary convention</a>. Each curve stops at its last observation. The <a href="https://support.sas.com/documentation/cdl/en/statug/67523/HTML/default/statug_lifetest_details02.htm">Greenwood variance and log–log transformation</a> give pointwise 95% limits. The transformation is undefined at 0% and 100%, so those limits are blank.</p>
+<p>Use this preview for independent participants with a single event endpoint, common entry at elapsed time zero and non-informative right censoring within cohorts. Solvio cannot verify these assumptions. Small late risk sets warrant caution. Do not use this workflow for delayed entry, competing risks, interval censoring, recurrent events or estimating a treatment effect. The optional comparisons below use the same reviewed rows.</p>
+<h2 id="compare-survival-across-cohorts">Compare survival across cohorts</h2>
+<p>Do the two synthetic oncology cohorts differ in overall survival? How does the estimated association change after adjusting for baseline age? Open <strong>Skills → Kaplan–Meier survival → Try 36 synthetic participants</strong>. From the curve view, select <strong>Review settings</strong>. For your own public table, a Data Chat prompt such as “Compare these cohorts with a log-rank test and fit a Cox proportional hazards model adjusting for age” opens the same review. You choose the tests, reference and predictors explicitly.</p><figure id="shot-cox" >
+<a class="expand" aria-label="Enlarge screenshot. Global log-rank test, observed and expected events and age-adjusted Cox hazard ratios for two fictional oncology cohorts." href="assets/cox-desktop.png">
+<img loading="lazy" alt="Global log-rank test, observed and expected events and age-adjusted Cox hazard ratios for two fictional oncology cohorts." width="1340" height="990" src="assets/cox-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Compare the unadjusted test with the fitted hazard ratios. The cohort interval spans 1. Check the proportional hazards diagnostics before interpreting the model.
+</figcaption>
+</figure>
+<ol>
+<li>Check the event coding and cohort counts. Under <strong>Compare survival</strong>, select <strong>Global log-rank test</strong> and <strong>Cox proportional hazards</strong>. Choose <strong>Cohort A</strong> as the reference. Leave the age field unchecked for a cohort-only model. Confirm the review and choose <strong>Estimate survival</strong>.</li>
+<li>Inspect <strong>Comparisons</strong>. The <a href="https://stat.ethz.ch/R-manual/R-devel/library/survival/html/survdiff.html">global log-rank test</a> compares two to four unadjusted curves. The example gives χ²(1) = 2.082 and p = 0.1491. Cohort A had 12 events versus 8.825 expected under the null. The test uses the full risk set before each event time, including tied censorings, with a finite-population correction for tied events. Crossing curves or sparse expected counts warrant particular care.</li>
+<li>Choose <strong>Review settings</strong>, check <strong>Age (years)</strong> and confirm the revised model. The <a href="https://stat.ethz.ch/R-manual/R-devel/library/survival/html/coxph.html">Cox regression</a> uses Efron ties. For B versus A at the same age the hazard ratio is 0.525 with a 95% Wald interval of 0.214 to 1.291. This interval includes 1. The age coefficient describes a one-year increase. The log-rank result stays the same because it uses no predictors. Switch to <strong>Survival curves</strong> to see the original unadjusted curves.</li>
+<li>Inspect the model likelihood-ratio test, two-sided coefficient tests and the <strong>Proportional hazards check</strong>. Per-coefficient and global <a href="https://stat.ethz.ch/R-manual/R-devel/library/survival/html/cox.zph.html">score tests</a> check linear changes in log hazard ratios with elapsed time. The example global p-value is 0.8141. A large p-value cannot confirm the assumption or rule out nonlinear changes. Solvio flags p &lt; 0.05 for review. P-values have no multiplicity adjustment.</li>
+<li>Download <strong>Hazard ratios SVG</strong>, <strong>Comparisons CSV</strong> or <strong>Run JSON</strong>. The CSV includes the method, estimates, test statistics and any failure messages. JSON replay checks the same file and settings, allowing up to 10⁻⁹ relative numerical drift in fitted results. It includes selected predictor names and observed times. It omits participant IDs and individual predictor values. Keep the original CSV or TSV for replay.</li>
+</ol>
+<h3 id="model-limits">Model limits</h3>
+<p>Prespecify the endpoint, time origin and predictors. Use independent participants with non-informative right censoring conditional on the model predictors. Check plausibility of proportional hazards and linear log hazards for continuous predictors. Use only baseline numeric measurements or binary indicators. Each non-reference cohort contributes one coefficient. The browser preview allows up to six coefficients. To model just numeric predictors, select <strong>All participants</strong> for cohort and leave the log-rank option off. Missing values in selected predictors block the run. A singular, separated or nonconverging model may yield no usable estimate. Review sparse groups and few events with a statistician even when a model converges.</p>
+<p>The example illustrates associations only. This preview does not support time-varying covariates, stratified baseline hazards, clustered observations, delayed entry, competing events, treatment recommendations or individual prognosis. Independent biostatistical review is still pending.</p>
+<h2 id="compare-reported-estimates">Compare reported estimates</h2>
+<p>How do the reported risk ratios for moderate or severe fatigue at week 12 vary across studies of an exercise program versus usual care? Choose <strong>Skills → Forest plot → Try seven synthetic studies</strong>. You can also open a public CSV or TSV in Data Chat and ask for a forest plot. The review and figure run in your browser without a model call.</p><figure id="shot-forest" >
+<a class="expand" aria-label="Enlarge screenshot. Six reported risk ratios for moderate or severe fatigue at week 12 with 95% confidence intervals." href="assets/forest-desktop.png">
+<img loading="lazy" alt="Six reported risk ratios for moderate or severe fatigue at week 12 with 95% confidence intervals." width="1340" height="990" src="assets/forest-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Select a study to check its source. One of seven fictional studies lacks confidence bounds and stays in the review table.
+</figcaption>
+</figure>
+<ol>
+<li>Check the study label, point estimate, lower bound and upper bound columns. Use one row per study, up to 100 rows and 1 MiB. <strong>Example CSV</strong> downloads the template. Include a source locator such as a publication identifier and table number, sample size, measure and confidence level when available.</li>
+<li>Confirm the outcome, time point and comparison direction. Use one measure and one confidence level (90%, 95% or 99%). Report ratios on their original scale. Risk ratios (RR), odds ratios (OR) and hazard ratios (HR) use a logarithmic axis with a reference line at 1. Mean differences (MD) and standardized mean differences (SMD) use a linear axis with a reference line at 0. Specify the common unit for MD. See the <a href="https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-06">Cochrane Handbook on effect measures</a>.</li>
+<li>Inspect all rows against the reports. Check that populations, outcome definitions, units, adjustment and follow-up are comparable and that studies do not overlap. Solvio can check mapped values and repeated labels. It cannot verify those study design decisions. Clear a checkbox to omit a study. When editing settings, omissions follow data row numbers.</li>
+<li>Confirm the review and select <strong>Create forest plot</strong>. Six studies appear. Willow 2025 lacks interval bounds and remains in the review table. Select Cedar 2022 to trace its estimate of 1.08 and 95% interval of 0.77 to 1.51 to the fictional source. Each point has the same size. Solvio displays supplied estimates without extracting values from papers, calculating intervals, weighting studies or pooling results.</li>
+<li>Save <strong>Export SVG</strong> for the figure and <strong>Row review CSV</strong> for inclusions and exclusions. Exports include mapped study and source labels. The SVG includes metadata for plotted rows. Keep the original table with <strong>Replay JSON</strong>. Open the same table and choose <strong>Reopen JSON</strong> to check its SHA-256 fingerprint and recompute the saved selection. Review the settings again. This check cannot authenticate who chose them. Replay requires a secure browser context such as localhost or HTTPS.</li>
+</ol>
 <h2 id="read-the-evidence">Read the evidence</h2>
 <p>Before analyzing a table, check its protocol. Here, one row represents one participant and both columns use the same scale. The question calls for a difference within each person. Compare those rules with the source passage behind the citation.</p><figure id="shot-evidence" >
 <a class="expand" aria-label="Enlarge screenshot. The Sources panel displays the synthetic study protocol for citation one." href="assets/evidence-desktop.png">
@@ -107,6 +363,25 @@ Specify the denominator and time point you want to compare. Review the excerpts 
 <li>Each paper can have eight custom fields. Check the wording before saving. Questions are fixed once saved, and you can revise your passage selections through review. Matching names and questions appear in the same row. To extend a question to a new paper, open both records and choose <strong>Add to this paper</strong> in the empty cell.</li>
 <li>Existing selections and independent reviews stay in place. The CSV and printable brief include the question, quote, review status and any model attribution for that field.</li>
 </ul>
+<h3 id="reuse-evidence-templates">Reuse evidence templates</h3>
+<p>For a monthly review of fatigue outcomes, save questions about score change and the measurement scale once. Apply the same wording to each new batch of publications.</p><figure id="shot-templates" >
+<a class="expand" aria-label="Enlarge screenshot. The evidence template library shows two questions about change in fatigue scores and the scale used to measure them." href="assets/templates-desktop.png">
+<img loading="lazy" alt="The evidence template library shows two questions about change in fatigue scores and the scale used to measure them." width="1340" height="990" src="assets/templates-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Review the questions before reusing them. Each paper keeps its own passage selections, reviewer notes and decisions.
+</figcaption>
+</figure>
+<ol>
+<li>In <strong>Evidence table → Add fields</strong>, enter the questions and choose <strong>Save as template</strong>. To start with custom questions already on a paper, open <strong>Templates</strong> and select the paper under <strong>Save questions from this comparison</strong>.</li>
+<li>Give the template a distinct name, check the audience and review the wording. Keep confidential information out of the name and questions. Only those definitions are shared. Saving a template leaves the papers unchanged and makes no model call.</li>
+<li>Open another comparison and choose <strong>Templates</strong>. If other projects have eligible templates, use <strong>Templates from</strong> to select one. Choose <strong>Use questions</strong>, check the papers, then choose <strong>Save for manual review</strong> or <strong>Preview extraction</strong>. The model receives the new questions and numbered excerpts after approval. It receives no template name, ID or previous reviews.</li>
+<li>Editing a question creates an independent draft. Save it under another name to reuse the change. Applying an unchanged template records its name and unique ID alongside each field in the CSV and printable brief.</li>
+</ol>
+<p>Personal templates stay in your personal workspace. Lab editors and owners can share templates, and readers can inspect them. A template follows its project's current visibility. A restricted project's templates can only be used there. Templates in lab-wide projects are available across the lab. Existing copies on papers keep their own project permissions.</p>
+<p>Each project holds up to 30 templates. A personal project owner or lab owner can remove a template from its original project. Removing it preserves questions, provenance and reviews already saved on papers.</p>
 <h3 id="resolve-reviewer-disagreements">Resolve reviewer disagreements</h3>
 <p>A lab can ask two researchers to select evidence independently for a field. For instance, one reviewer may select the 120 participants enrolled and another may select the 96 with scores at both visits. The right denominator depends on the question.</p><figure id="shot-adjudication" >
 <a class="expand" aria-label="Enlarge screenshot. Two reviewers selected different passages for the sample size in a fictional fatigue study." href="assets/adjudication-desktop.png">
@@ -196,7 +471,7 @@ Choose a starting question, specify the population and outcome, then check which
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/research.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#choose-a-research-skill">Choose a research skill</a><a href="#read-the-evidence">Read the evidence</a><a href="#build-an-evidence-table">Build an evidence table</a><a href="#measure-within-person-change">Measure within-person change</a><a href="#check-the-inputs">Check the inputs</a><a href="#inspect-the-plot">Inspect the plot</a><a href="#save-and-reproduce">Save and reproduce</a><a href="#keep-a-project-record">Keep a project record</a><a href="#plan-the-next-review">Plan the next review</a>
+<a href="#choose-a-research-skill">Choose a research skill</a><a href="#start-a-skill-in-chat">Start a skill in chat</a><a href="#explore-differential-expression">Explore differential expression</a><a href="#estimate-survival-over-time">Estimate survival over time</a><a href="#compare-survival-across-cohorts">Compare survival across cohorts</a><a href="#compare-reported-estimates">Compare reported estimates</a><a href="#read-the-evidence">Read the evidence</a><a href="#build-an-evidence-table">Build an evidence table</a><a href="#measure-within-person-change">Measure within-person change</a><a href="#check-the-inputs">Check the inputs</a><a href="#inspect-the-plot">Inspect the plot</a><a href="#save-and-reproduce">Save and reproduce</a><a href="#keep-a-project-record">Keep a project record</a><a href="#plan-the-next-review">Plan the next review</a>
 <a class="sample" download href="assets/synthetic-oncology-fatigue.csv">Download sample CSV ↓</a>
 </nav></aside>
 </div>
@@ -204,6 +479,6 @@ Choose a starting question, specify the population and outcome, then check which
 </main>
 <footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
-<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
 </html>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Install Solvio · Solvio</title>
-<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<meta name="description" content="Solvio system guide · Install Solvio. Learn how to use and configure a self-hosted workspace for life sciences and medical research.">
 <link rel="icon" href="assets/mark.svg">
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/site.js" defer></script>
@@ -29,7 +29,7 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a>
 
 <h2>System guide</h2>
 <a href="system.html" aria-current="page">Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a>
@@ -100,7 +100,57 @@ Check the contrast of each accent before applying organization defaults to the w
 <p>Development stores the SQLite database and generated secret in <code>.solvio/</code>. For PostgreSQL, create the target database, configure <code>DATABASE_URL</code> and run migrations against it. Changing the URL does not move existing data. The <a href="postgres.html">restricted database profile</a> has additional staged setup and upgrade steps.</p>
 <p>The web process runs a worker by default in development. For <a href="architecture.html#running-separate-processes">separate processes</a>, set <code>SOLVIO_INLINE_WORKER=0</code> and start <code>uv run manage.py worker</code> alongside the web service. Use the same database, session secret and model configuration. Read the <a href="architecture.html#deployment">deployment notes</a> before exposing the service.</p>
 <h2 id="optional-python-runners">Optional Python runners</h2>
-<p>Browser bootstrap calculations work without a container. The <a href="scatter-pilot.html">3D scatter pilot</a>, <a href="bootstrap-pilot.html">bootstrap runner</a> and <a href="visit-pilot.html">repeated visits pilot</a> have separate setup steps. These development pilots require explicit approval and an isolated local runner. Leave them disabled on shared servers.</p>
+<p>Browser calculations work without a container. For optional Python pilots, an administrator builds <strong>one shared analysis image</strong> from the repository's <a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/analysis/Containerfile">Containerfile</a>. This is the Dockerfile for both engines. It uses a pinned base and installs the <a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/analysis/pyproject.toml">analysis dependencies</a> from a frozen uv lockfile. The model and web service cannot build images or install packages.</p>
+<p>Use a trusted checkout, public or synthetic data and a single-user loopback installation. Leave these pilots disabled on shared servers. The build may use the network. Each analysis runs offline in a fresh container. The runner uses an immutable image ID. Keep engine access in the runner process and out of the web service and containers.</p>
+<h3 id="build-with-rootless-podman">Build with rootless Podman</h3>
+<p>From the repository root after local setup, choose a trusted <strong>local</strong> rootless connection from <code>podman system connection list</code>. Replace <code>podman-machine</code> below with its name. On Linux with local rootless Podman, omit <code>--connection podman-machine</code> if the default engine is correct.</p>
+<pre><code class="language-sh">podman --connection podman-machine build --http-proxy=false -t localhost/solvio-analysis:dev deploy/analysis
+image_id=$(podman --connection podman-machine image inspect --format '{{.Id}}' localhost/solvio-analysis:dev)
+env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m benchmarks.containers --connection podman-machine --image &quot;$image_id&quot;
+</code></pre>
+<p>Look for three <code>&quot;verified&quot;: true</code> results for visits, scatter and bootstrap. <a href="anndata.html#enable-data-chat">AnnData inspection</a> has a separate check using a public or synthetic file.</p>
+<h3 id="build-with-rootless-docker-on-linux">Build with rootless Docker on Linux</h3>
+<p>For visits, scatter and bootstrap, the <a href="execution-portability.html#rootless-docker">Docker preview</a> uses the same build context. Check the socket, controller and isolation requirements there first. Verification against a real Linux Docker daemon is pending. AnnData and the optional Seaborn image builder require Podman.</p>
+<pre><code class="language-sh">socket=&quot;${XDG_RUNTIME_DIR:?Set XDG_RUNTIME_DIR}/docker.sock&quot;
+docker --host &quot;unix://$socket&quot; build --file deploy/analysis/Containerfile --tag solvio-analysis:dev deploy/analysis
+id=$(docker --host &quot;unix://$socket&quot; image inspect --format '{{.Id}}' solvio-analysis:dev)
+image_id=${id#sha256:}
+env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m benchmarks.containers --docker-socket &quot;$socket&quot; --image &quot;$image_id&quot;
+</code></pre>
+<h3 id="enable-a-pilot">Enable a pilot</h3>
+<p>Building the image does not start a service. Keep the shell with <code>image_id</code> open. Start a separate runner for each desired pilot. Restart the web service with the corresponding environment variables set to <code>1</code>, then refresh the personal workspace. The individual guides use different example tags for the same base recipe. Reuse the verified image ID from this checkout.</p>
+<table>
+<thead>
+<tr>
+<th>Pilot</th>
+<th>Runner module and options in addition to the engine and image ID</th>
+<th>Web flag</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="anndata.html#enable-data-chat">AnnData</a></td>
+<td><code>solvio.inspect_anndata --serve</code></td>
+<td><code>SOLVIO_ANNDATA_PILOT</code></td>
+</tr>
+<tr>
+<td><a href="bootstrap-pilot.html">Bootstrap</a></td>
+<td><code>solvio.podman_runner --bootstrap</code></td>
+<td><code>SOLVIO_BOOTSTRAP_PILOT</code></td>
+</tr>
+<tr>
+<td><a href="scatter-pilot.html">3D scatter</a></td>
+<td><code>solvio.podman_runner --scatter</code></td>
+<td><code>SOLVIO_SCATTER_PILOT</code></td>
+</tr>
+<tr>
+<td><a href="visit-pilot.html">Repeated visits</a></td>
+<td><code>solvio.podman_runner</code></td>
+<td><code>SOLVIO_VISIT_PILOT</code></td>
+</tr>
+</tbody>
+</table>
+<p>For the <a href="analysis-environments.html#build-once">optional histogram environment</a>, review and approve the additional build separately. After changing the bundle or lockfile, let existing jobs finish, rebuild, rerun the checks and restart the runners with the new ID. If a pilot is missing, check the runner terminal, web flag, personal workspace and loopback address.</p>
 <h2 id="back-up-and-upgrade">Back up and upgrade</h2>
 <p><a href="chat-analysis.html#save-to-a-project">Saved analyses</a> include full tables in the database. Include them in backup planning. The optional restricted PostgreSQL profile needs <a href="postgres.html#upgrade-for-saved-analyses">artifact policies</a> after migration 0019.</p>
 <ol>
@@ -128,6 +178,6 @@ Check the contrast of each accent before applying organization defaults to the w
 </main>
 <footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
-<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
 </html>

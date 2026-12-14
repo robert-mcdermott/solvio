@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Data Chat · Solvio</title>
-<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<meta name="description" content="Solvio researcher guide · Data Chat. Learn how to use and configure a self-hosted workspace for life sciences and medical research.">
 <link rel="icon" href="assets/mark.svg">
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/site.js" defer></script>
@@ -29,7 +29,7 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" aria-current="page">Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" aria-current="page">Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a>
 
 <h2>System guide</h2>
 <a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a>
@@ -38,6 +38,7 @@
 <div class="eyebrow">Researcher guide</div>
 <h1 id="research-analysis-in-chat">Research analysis in chat</h1>
 <p><strong>Preview.</strong> Use <a href="#1-ask-about-a-table">data chat</a> for four descriptive methods and <a href="#fit-a-line-in-the-browser">Python line fits</a> on a public CSV or TSV. The <a href="analysis.html">sidebar tool</a> offers the same calculations with manual controls and saved analysis replay. An optional <a href="visit-pilot.html">repeated visits pilot</a> runs a fixed Python script in rootless Podman. You can also <a href="#browser-bootstrap">run a bootstrap analysis in the browser</a>, <a href="#python-drafts">export Python</a> or enable <a href="bootstrap-pilot.html">container execution</a> for selected numeric columns. A separate <a href="scatter-pilot.html">3D scatter pilot</a> runs a limited class of editable NumPy programs on synthetic data. You can <a href="#save-to-a-project">save a browser analysis to a project</a>. Execution of edited table scripts and managed execution are planned.</p>
+<p>For a public or synthetic <code>.h5ad</code> file, <a href="anndata.html#inspect-in-data-chat">inspect AnnData in Data Chat</a>. This opt-in pilot sends the entire file to local Podman after approval. <a href="anndata.html#plan-from-a-question">Plan quality checks from a question</a> in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to <a href="anndata.html#check-donor-coverage">compare donor coverage across conditions and visits</a>, <a href="anndata.html#summarize-donor-medians">summarize donor medians</a> or <a href="anndata.html#compare-two-visits">compare measurements within the same participants at two visits</a>. Download a figure or printable report. You can <a href="anndata.html#reuse-a-workflow">save the workflow</a> and review it against another inspected file.</p>
 <h2 id="design-goal">Design goal</h2>
 <p>A researcher drops a synthetic oncology outcomes table into a chat and asks “How did fatigue change at week 8? Show the missing assessments and make a figure I can take to lab meeting.”</p>
 <p>Solvio shows a dataset card with the columns, types, dimensions and missingness. It asks whether a row represents a visit or a participant if that changes the analysis. The review shows which fields leave the device, which rows qualify, units, the proposed method and where it will run. The answer includes an interactive chart, a short interpretation with limitations, and links to exact counts, methods and code. Selecting a point highlights its rows in the adjacent table. Saving a figure retains its data lineage.</p>
@@ -60,8 +61,57 @@ Start with a suggested question or write your own. Solvio asks you to check its 
 <li>Ask <strong>Compare by Site</strong>. The browser suggests comparing the previous Y measurement across groups. Check that Week 8 fatigue and Site are selected and run it. In <strong>Artifacts</strong>, open <strong>History</strong> to restore the first result or branch from it. <strong>Figure</strong> displays the active result and exports, <strong>Data</strong> pages through the original table and <strong>Methods</strong> shows the settings and input fingerprint when available.</li>
 <li>Save or download results before leaving the data chat or reloading. Unsaved versions disappear. The optional Python pilot has a separate <a href="visit-pilot.html#recent-runs">24-hour run history</a>. To <a href="analysis.html#replay-an-analysis">replay a calculation</a> later, use the original table and that version's Analysis JSON in the sidebar. The JSON does not restore the conversation.</li>
 </ol>
+<h3 id="plan-a-table-workflow">Plan a table workflow</h3>
+<p>Use <strong>Data → Try sample data → Build workflow</strong> to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, <strong>Build workflow</strong> starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons or scatter plots. Each step reads the same original table independently. A step cannot filter the input for another step or use its output.</p><figure id="shot-workflow" >
+<a class="expand" aria-label="Enlarge screenshot. Three reviewed analyses show week 8 fatigue, a site comparison and a scatter plot of 13 complete pairs." href="assets/workflow-desktop.png">
+<img loading="lazy" alt="Three reviewed analyses show week 8 fatigue, a site comparison and a scatter plot of 13 complete pairs." width="1340" height="990" src="assets/workflow-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Fourteen participants have a week 8 score. Only 13 also have a baseline score. Check the denominator on each step before comparing results.
+</figcaption>
+</figure>
+<p>For optional model assistance, select the sample question or type your own in Data Chat.</p>
+<blockquote>
+<p>Summarize Week 8 fatigue, compare Week 8 fatigue by Site, and plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.</p>
+</blockquote>
+<ol>
+<li>Choose <strong>Ask model to plan → Workflow</strong>. Review the question, the selected model and the labels. Clear the ID label to omit that column. <strong>Send for planning</strong> sends the reviewed question and remaining column IDs, labels and inferred types in one request. No rows, filename or previous conversation are included.</li>
+<li>Check the steps against the question. A model can choose the wrong measurement or miss part of the request. Select each step to edit its method, columns and units. Add or remove steps if needed. All steps use the same missing-value rule. Verify the unit of observation before approving.</li>
+<li>Select <strong>Run 3 steps</strong> for the example. Each row represents one participant. Fourteen of 16 have a week 8 score, while 13 have both scores. The two summaries include one participant who cannot contribute to the correlation. These are descriptive results. Correlation does not estimate within-person change.</li>
+<li>Select a step to explore its results and download its exports. <strong>Review summary and settings</strong> shows the step summaries. Check group labels and small counts. <strong>Save chart to chat</strong> for a scatter plot stores the complete pairs. Choose <strong>Save summary only</strong> to omit them. <strong>Save settings for replay</strong> stores the reviewed steps, chart selection and input and result fingerprints. It starts on for synthetic examples and off for uploaded tables.</li>
+<li>In the saved chat, ask “Why do the steps have different denominators?” or <a href="research.html#reproduce-and-revise-an-analysis">reproduce the workflow</a> with the original file. When replay settings are available, “Show step 2” offers a local recalculation and a linked revision displaying the second chart. The other summaries stay available.</li>
+</ol>
+<p>Leaving the workflow clears unsaved edits. A saved summary can contain up to eight estimates per step and 4,000 characters in total. Keep the original file and download the full results for each step you need. For paired change, line fits and specialized research skills, use their dedicated reviews.</p>
+<h3 id="reuse-a-workflow-across-tables">Reuse a workflow across tables</h3>
+<p>Suppose a second site sends a table with a different column order and calls the week 8 measurement “Follow-up score”. Check that the visit, instrument, scale and unit of observation agree before comparing the two runs.</p><figure id="shot-rerun" >
+<a class="expand" aria-label="Enlarge screenshot. Side-by-side week 8 fatigue scores, missing values and site means from two synthetic tables." href="assets/rerun-desktop.png">
+<img loading="lazy" alt="Side-by-side week 8 fatigue scores, missing values and site means from two synthetic tables." width="1340" height="990" src="assets/rerun-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+The second table calls the week 8 score “Follow-up score”. West appears only in the second table. An absent site has no estimate.
+</figcaption>
+</figure>
+<ol>
+<li>Sign in and run a <a href="#plan-a-table-workflow">table workflow</a>. Choose <strong>Save workflow to project</strong>, select or create a project and name the workflow. Review the selected headers, units, settings, fingerprints, counts, category labels and estimates. Even an aggregate can reveal an individual in a small group. Only save public, non-sensitive information.</li>
+<li>Open <strong>Projects → your project → Artifacts</strong> and select the workflow. You can inspect the estimates without a file. They came from a browser calculation. To verify them, select the original CSV or TSV under <strong>Original or new table</strong>, or <strong>Use built-in example</strong> for the sample. Solvio locks the original mapping and checks the recalculated results against the saved version.</li>
+<li>To reuse the plan, choose the second table instead. Solvio matches exact header names even if columns moved. Map <strong>Week 8 fatigue</strong> to <strong>Follow-up score</strong> only after confirming what the new field measures. Each saved field needs a distinct column. Choose <strong>Review mapped steps</strong>, check the observed counts and approve the run. The methods, units and missing-value rule stay fixed across versions.</li>
+<li>Expand <strong>Compare with v1</strong> after running, or choose <strong>Save version</strong> and use <strong>Compare with</strong> when you reopen the workflow. Groups align by label. <strong>Absent</strong> means a label is missing from that run. <strong>Unavailable</strong> means a statistic could not be calculated. Neither means zero. Check denominators and cohort differences before interpreting the results. This comparison does not test for a difference between cohorts.</li>
+<li>Only the latest version can be extended. To branch from an earlier version, choose <strong>Save as a separate analysis in this project</strong>. Project permissions, deletion and the shared 50-version limit apply as <a href="#save-to-a-project">described below</a>.</li>
+</ol>
+<p>Keep the source files. Workflow saves omit table rows, plotted pairs, unused headers, filenames and chat messages. Reusing the workflow makes no model request. Save a chart or summary in the transcript separately to discuss a run.</p>
+<h3 id="reuse-a-research-skill">Reuse a research skill</h3>
+<p>After a differential expression or survival analysis, choose <strong>Save workflow to project</strong> to keep the reviewed settings and aggregate results. Check labels and small groups before saving. Project members with access can see these records.</p>
+<ul>
+<li><strong>Expression</strong> keeps the contrast, method, correction, cutoffs, column positions and counts of tested, skipped, higher and lower genes. Individual sample headers and gene lists stay out of the workflow. Assign sample columns again for a different matrix, even when the column order looks familiar.</li>
+<li><strong>Survival</strong> keeps the time, event and group mappings, cohort counts, events and medians. Optional comparisons include test results and Cox hazard ratios with 95% confidence intervals. Verify the time origin, units, event coding and reference group for every cohort.</li>
+</ul>
+<p>Open the workflow in <strong>Artifacts</strong>. Select the original table to verify a result or a new table to review its column mapping. Choose <strong>Review mapped settings</strong> and check the design before running. For example, confirm that follow-up is still in months and that an event still represents the same endpoint. Compare the aggregates before saving a new version. Keep the source files for verification. Saving a workflow does not save the interactive plot to chat.</p>
 <h3 id="save-to-a-project">Save to a project</h3>
-<p>Sign in, run a numeric summary, category count, group comparison or scatter plot and choose <strong>Save to project</strong>. Select a project or create one, name the analysis and review the destination. Use public, non-sensitive data only. Saving uploads <strong>the entire CSV or TSV</strong>, including unused columns, along with the analysis name, settings and results. It omits your original filename, question and chat. Saving makes no model request.</p><figure id="shot-saved" >
+<p>For AnnData, <a href="anndata.html#save-and-compare-reviews">save and compare aggregate reviews</a> in a personal project. The instructions below cover individual CSV and TSV analyses. For multi-step plans, see <a href="#reuse-a-workflow-across-tables">Reuse a workflow across tables</a>.</p><figure id="shot-saved" >
 <a class="expand" aria-label="Enlarge screenshot. The Oncology outcomes project lists a group comparison and the earlier scatter plot." href="assets/saved-desktop.png">
 <img loading="lazy" alt="The Oncology outcomes project lists a group comparison and the earlier scatter plot." width="1340" height="990" src="assets/saved-desktop.png">
 <span aria-hidden="true">⤢</span>
@@ -71,6 +121,7 @@ Start with a suggested question or write your own. Solvio asks you to check its 
 Reopen either version to recalculate it from the saved table. Both versions use the same 16 synthetic participants.
 </figcaption>
 </figure>
+<p>Sign in, run a numeric summary, category count, group comparison or scatter plot and choose <strong>Save to project</strong>. Select a project or create one, name the analysis and review the destination. Use public, non-sensitive data only. Saving uploads <strong>the entire CSV or TSV</strong>, including unused columns, along with the analysis name, settings and results. It omits your original filename, question and chat. Saving makes no model request.</p>
 <ol>
 <li>Open the project in the sidebar and select <strong>Artifacts</strong>. Select a version. The server verifies the stored table and report hashes. Your browser checks the file fingerprint, recalculates the result and compares it with the saved report. If the numbers differ, inspect the warning. Only recalculated values appear in plots and exports.</li>
 <li>Ask a follow-up such as <strong>Compare by Group</strong> or change the print settings on a chart. Choose <strong>Save version</strong> to add a revision using the original table. The session history and saved version numbers are independent.</li>
@@ -81,7 +132,13 @@ Reopen either version to recalculate it from the saved table. Both versions use 
 <h3 id="what-leaves-the-tab">What leaves the tab</h3>
 <ul>
 <li>
-<p><strong>Save to project</strong> stores the full table and analysis on your Solvio server until deletion. Chat retention settings do not expire project saves.</p>
+<p><a href="research.html#bring-a-result-to-chat"><strong>Save summary only</strong></a> stores the summary, labels and selected values on the server. <strong>Save chart to chat</strong> also stores <a href="research.html#explore-a-saved-chart">the plotted data</a>, which can include individual pairs or follow-up times. <strong><a href="research.html#reproduce-and-revise-an-analysis">Save settings for replay</a></strong> separately stores settings, column positions and file and result fingerprints. Review those fields before saving and keep your original file for local recalculation. Asking about a result sends the summary and any explicitly chosen values to your model.</p>
+</li>
+<li>
+<p><strong><a href="research.html#request-a-revision-in-chat">Request a revision in chat</a></strong> to change a supported setting. <strong>Verify and preview change</strong> runs locally. Saving adds the request, revised summary, settings and fingerprints to chat. Saving the interactive plot requires a separate selection.</p>
+</li>
+<li>
+<p><strong>Save workflow to project</strong> stores the plan, selected headers, fingerprints and aggregate results on your Solvio server. <strong>Save to project</strong> for an individual table analysis stores the full table and analysis. Both stay until deletion, independent of chat retention settings.</p>
 </li>
 <li>
 <p>When enabled, <a href="public-datasets.html">public dataset imports</a> request a specific file through the web service. Only the registered file request goes to the source. The optional <a href="public-datasets.html#ask-for-a-table-in-chat">catalog planner</a> sends the question, listed dataset IDs, titles and column descriptions to the selected model for one suggestion. Fetching the table requires a separate action. <a href="public-datasets.html#replay-a-public-analysis">Public analysis replay</a> uses the saved CSV in the browser.</p>
@@ -250,7 +307,10 @@ The browser resamples 14 observed week 8 scores 2,000 times. Download the notebo
 <p>Use immutable dataset versions, analysis revisions and artifacts. Each revision points to the originating turn, parent revision, dataset digest, reviewed plan, code hash, environment, seed, warnings, exclusions, job record and output checksums. Keep render settings separate from computation. A new chart can reuse a permitted result without another job. Recompute if source bytes or analytical choices change.</p>
 <p>This preview stores the first table and all version reports in SQLite or PostgreSQL. A future deployment option will keep larger inputs in a private object store with opaque keys. Scope each read and write to user, project and lab. Recheck all input permissions before preview, download or sharing. Define revocation, expiry, deletion and backup rules for derived results as well as raw data. Record audit events without logging cells. Leave guest results transient by default.</p>
 <p><a href="#reproduce-in-jupyter">Portable notebook export</a> covers reviewed bootstrap runs. Extend it to additional methods as they gain independent numerical checks. Include stable links to saved project revisions once those are available.</p>
-<p>Prioritize linked multi-panel cohort plots, forest plots with declared intervals, and reviewed time-to-event views with censoring and at-risk tables. Require independent fixtures and biostatistical review for each new method. Offer editable captions, accessible data tables, publication exports, a methods section and a reproducibility bundle. Require explicit inclusion of source data. Label unavailable inputs and avoid promising exact numerical identity across different environments.</p>
+<p>Type <code>/expression</code> or ask for a volcano plot in the <a href="research.html#start-a-skill-in-chat">main composer</a>. <a href="research.html#explore-differential-expression">Differential expression</a> accepts normalized log₂ matrices for two independent groups or complete results tables with raw p-values. Open the skill before choosing larger files to use its 16 MiB limit. Adjustment runs once across all tested genes. Table filters never redefine the family.</p>
+<p>The <a href="research.html#compare-reported-estimates">forest plot skill</a> displays reported estimates and confidence intervals from a reviewed CSV or TSV.</p>
+<p>The <a href="research.html#estimate-survival-over-time">Kaplan–Meier skill</a> takes individual follow-up times and right-censoring codes. Verify the time origin and status before plotting. Use the event table to inspect ties and numbers at risk. Select <a href="research.html#compare-survival-across-cohorts">a global log-rank test or Cox regression</a> under <strong>Compare survival</strong> to review cohort contrasts, numeric baseline predictors and proportional hazards checks.</p>
+<p>Prioritize linked multi-panel cohort plots and independent review of survival methods. Require independent fixtures and biostatistical review for each new method. Offer editable captions, accessible data tables, publication exports, a methods section and a reproducibility bundle. Require explicit inclusion of source data. Label unavailable inputs and avoid promising exact numerical identity across different environments.</p>
 <h2 id="4-offer-managed-execution">4. Offer managed execution</h2>
 <p>See <a href="execution-portability.html">execution previews and reproducible checks</a> for the Docker adapter and browser benchmark.</p>
 <p>Choose a runner by policy, package needs and data location. Never silently move a local analysis to a remote service or switch providers on failure.</p>
@@ -297,6 +357,6 @@ The browser resamples 14 observed week 8 scores 2,000 times. Download the notebo
 </main>
 <footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
-<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
 </html>
