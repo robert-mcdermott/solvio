@@ -393,3 +393,17 @@ dialog:has(.synthesis-tools) .dialog-body header {
   font-size: 22px;
   font-variant-numeric: tabular-nums;
 }
+.resolve-choice {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.resolve-choice textarea {
+  width: 100%;
+  font: inherit;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  resize: vertical;
+}

@@ -131,8 +131,9 @@ Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-co
 | Abstract review preview | [Screen selected PMIDs in chat](search.md#review-selected-publications) with optional AI suggestions, saved researcher decisions and synthesis | Verify passage references, decisions after reload, export provenance and exclusion of unselected records from synthesis |
 | Cross-batch synthesis preview | [Compare up to 15 included publications](search.md#combine-completed-reviews) from one inventory using saved passages | Verify the latest decisions, source numbering, extraction templates, overlap checks and citation coverage |
 | Independent screening preview | [Compare two researchers’ decisions](search.md#independent-screening-in-a-lab-project) on the same excerpts in a shared lab project | Hide the first vote until submission, reject self-review and repeat submissions, verify raw agreement and κ |
-| Project collaboration · planned | [Private and shared project chats](#shared-project-chats) with discoverable research history and selective follow-up context | Confirm membership, prevent cross-project disclosure, preview shared material and verify revocation |
-| Research coverage follow-up | Reconcile screening disagreements and evaluate recall across multiple inventories | Reconcile duplicate IDs across date partitions, distinguish overlapping cohorts and preserve each original search |
+| Screening resolution preview | [Resolve disputed or deferred papers](search.md#independent-screening-in-a-lab-project) and export final decisions | Preserve both original votes and pre-resolution agreement, require reasons and reject competing submissions |
+| Project collaboration preview | [Private and shared project chats](#shared-project-chats) with discoverable research history and selective follow-up context | Confirm membership, prevent cross-project disclosure, preview shared material and verify revocation |
+| Research coverage follow-up | Use confirmed project screening decisions in synthesis and evaluate recall across multiple inventories | Reconcile duplicate IDs across date partitions, distinguish overlapping cohorts and preserve each original search |
 | v0.7 research funding preview | [NIH RePORTER](search.md#research-funding) topic discovery, active recipient awards, fiscal-year charts and CSV | Check IDs, missing amounts, agency roles and separate applications. Keep project aims distinct from outcome evidence |
 | v0.7 project publications preview | [Find papers linked to a funded project](search.md#find-papers-linked-to-a-project) with separate approval of the core project and PubMed IDs | Check mismatched projects, stale approvals, withheld abstracts and attribution across funding years |
 | v0.7 search reliability preview | [Direct NCBI PubMed by default](search.md#configure-retrieval), bounded same-service retry and elapsed time per query | Verify request limits, review disclosures, revocation before retry and source-specific timeout messages |
@@ -192,11 +193,9 @@ The agent may choose among tools the lab has enabled. The runner validates the a
 
 ### Shared project chats
 
-Keep chats private by default, including existing chats moved into a shared project. Let the author mark a thread **Shared with project** after previewing exactly which turns, sources, charts and artifacts will be visible. Start with a read-only version through the selected turn. Later replies stay private until the author publishes an update. Keep private files, hidden review decisions, personal notes and restricted sources out of shared content. Flag sensitive text for review before sharing.
+[Share a reviewed version](search.md#shared-project-chats) of an eligible lab project conversation. Chats stay private by default. Authors with edit access can publish a read-only copy through a chosen turn, update it explicitly or unshare it. Members with project access can search questions, authors, answers and public sources, preview one excerpt and start a private follow-up with a link to the shared version.
 
-Give every authorized project member a searchable **Shared chats** view with author, date, research question and evidence links. A colleague can select findings or sources and start a new investigation with a link to the original version. Preview the context and model destination before sending it. Keep the original transcript intact and show where follow-up work came from.
-
-Recheck project membership and linked-resource access for search, previews, exports and context reuse. Support unsharing, audit history, retention and lab policy. Test removal of a member, moving a chat, revoked file access, pending independent screening, and previously created follow-ups. Explain what remains in existing copies when sharing ends.
+The first version supports text and public PubMed, ClinicalTrials.gov and NIH RePORTER records. Later work will cover selected charts, artifact permissions, exports and per-lab sharing controls. Recheck access before rendering linked resources. Preserve independent screening boundaries and keep private files and hidden decisions out of every preview.
 
 ### Research skills
 

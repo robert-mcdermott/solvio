@@ -51,6 +51,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
+import { ShareChat } from './SharedChats'
 import { Labs, WorkspaceButton } from './Labs'
 import { api, exportChat, labQuery, investigationType, type Investigation } from './api'
 import type {
@@ -1666,6 +1667,15 @@ function App() {
               toggle={() => setResultList(resultList ? undefined : { query: '' })}
             />
           )}
+          {current && !dataset && ws.lab && ws.lab.role !== 'reader' && project && (
+            <ShareChat
+              key={current.id + project.id}
+              thread={current.id}
+              project={project.id}
+              title={project.title}
+              disabled={busy}
+            />
+          )}
           {current && !dataset && (
             <button
               title="Export chat"
@@ -1739,6 +1749,20 @@ function App() {
                   sample: true,
                 })
                 setText('')
+              }}
+              startShared={(run) => {
+                const next = {
+                  id: run.thread,
+                  running: true,
+                  title: run.title,
+                  updated: run.created,
+                  project_id: project.id,
+                }
+                setWs((w) => ({
+                  ...w,
+                  threads: [next, ...w.threads.filter((t) => t.id !== next.id)],
+                }))
+                void loadChat(next.id)
               }}
               searchRoute={target ? { project: project.id, model: target, reasoning } : undefined}
               key={project.id + (watchTarget?.key ?? '')}

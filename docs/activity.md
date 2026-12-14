@@ -12,6 +12,8 @@ Open **Workspaces → Activity** as a lab owner. Choose **All events**, **Projec
 | Analysis saved or deleted | Project ID, analysis revision ID and version. Deletes include every version of that analysis. No table values, names or calculations appear in the event. |
 | Run queued | When a researcher explicitly selects shared materials, this includes the project ID, kinds of context selected, applicable revision and number of records. A job may be stopped before it reaches a provider. |
 | Project export prepared | The server checked current membership and project access, then prepared Markdown notes for the requested revision or citation metadata for the current library. The browser formats the RIS file. Stale selections require a reload. |
+| Screening shared, saved, resolved or removed | The project and screening IDs identify a review. The resolution event counts adjudicated papers. Votes and rationales stay out of the activity log. |
+| Chat shared or unshared | The project and version IDs identify a read-only copy. Replacement records withdrawal and publication separately. Project data events count search matches or identify the opened version. Private follow-ups record the version with the queued run. |
 | Other events | The full history also includes changes to membership, project grants, shared materials and lab policies, as well as other queued runs and related term requests. |
 
 Project loads, refreshes and context pickers can fetch many items in one request. These events cannot establish which items a researcher read or whether a download reached disk. Copying text, private chat and bookmark exports, personal workspaces, rejected requests and sign-in attempts fall outside this history. Previously delivered material cannot be recalled.

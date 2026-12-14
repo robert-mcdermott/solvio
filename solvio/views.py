@@ -23,6 +23,7 @@ from . import (
     project_papers,
     pubmed_inventory,
     scatter_pilot,
+    shared_chats,
     visit_pilot,
     watch_reads,
 )
@@ -205,6 +206,8 @@ def conversation_detail(request, pk):
     if request.method == "DELETE":
         if (lab := scope(request)) and lab.chat_hold:
             return error("This lab has a chat hold. Deletion is paused.", 409)
+        if lab and (item := getattr(thread, "sharedchat", None)):
+            shared_chats.withdraw(item, lab, request.user)
         thread.delete()
         return JsonResponse({"ok": True})
     if request.method == "PATCH":
@@ -224,6 +227,12 @@ def conversation_detail(request, pk):
             thread.project = (
                 get_object_or_404(projects(request), pk=project_id) if project_id else None
             )
+            if (
+                (lab := scope(request))
+                and (item := getattr(thread, "sharedchat", None))
+                and item.project_id != project_id
+            ):
+                shared_chats.withdraw(item, lab, request.user)
             fields.append("project")
         thread.save(update_fields=fields)
         return JsonResponse({"title": thread.title, "project_id": thread.project_id})
@@ -367,6 +376,7 @@ def recheck(request, pk):
 
 
 class Question(BaseModel):
+    shared_ref: shared_chats.SharedRef | None = Field(default=None, alias="sharedRef")
     replay_of: uuid.UUID | None = Field(default=None, alias="replayOf")
     analysis_focus: int | None = Field(
         default=None, alias="analysisFocus", ge=0, lt=3000, strict=True
@@ -422,6 +432,16 @@ def chat(request):
     target = routes().get(data.route)
     if not target or not target.accepts(data.reasoning):
         return error("Select an available model and supported reasoning setting.")
+    if data.shared_ref:
+        if (
+            not data.project
+            or data.mode != "chat"
+            or data.model_fields_set
+            - {"project", "mode", "question", "route", "reasoning", "shared_ref"}
+        ):
+            return error("Start a new private Fast chat with just the selected project excerpt.")
+        if target.fingerprint != data.shared_ref.version:
+            return error("The model changed. Review the destination again.", 409)
     context_actions = sum(map(bool, (data.brief, data.brief_ref, data.fresh)))
     chart = data.attachment and data.attachment.chart
     run_record = data.attachment and data.attachment.run
@@ -639,6 +659,14 @@ def chat(request):
                 except (ValueError, IndexError):
                     return error("Choose a valid selection from this chart.", 400)
             memory = {}
+            if data.shared_ref:
+                if not lab:
+                    return error("Select a shared lab project.", 404)
+                text, link = shared_chats.follow_up(project, lab, data.shared_ref)
+                if len(text) > 20000:
+                    return error("This answer exceeds 20,000 characters. Choose a source instead.")
+                context = {"sharedExcerpt": text}
+                memory["sharedContext"] = link
             if context_actions:
                 try:
                     memory = review_context(thread, target, data)
@@ -778,7 +806,9 @@ def chat(request):
                     context=sorted(context),
                     records=len(records),
                 )
-                if context:
+                if data.shared_ref:
+                    shared["version"] = str(data.shared_ref.id)
+                elif context:
                     shared["revision"] = project.revision
             if review:
                 shared.update(reviewer=review["route"], reviewerReasoning=review["reasoning"])

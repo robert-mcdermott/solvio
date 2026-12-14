@@ -11,6 +11,7 @@ from django.views.decorators.http import require_http_methods
 from . import study_review
 from .access import body, error, projects, workspace_transaction, writable
 from .audit import record
+from .models import ScreeningResolution
 from .runs import visible_runs
 
 
@@ -48,6 +49,44 @@ def agreement(first, second):
     }
 
 
+EXCLUSIONS = [x for x in study_review.EXCLUSIONS if x != "Five-study limit"]
+
+
+def disputed(item):
+    left, right = item.first["choices"], item.second["choices"]
+    return [uid for uid, vote in left.items() if vote == "Defer" or vote != right[uid]]
+
+
+def resolve(request, item):
+    if not item.submitted or hasattr(item, "resolution") or not (required := disputed(item)):
+        return error("No unresolved decisions. Reopen the screening.", 409)
+    data = body(request)
+    decisions = data.get("decisions")
+    if (
+        set(data) != {"decisions"}
+        or not isinstance(decisions, dict)
+        or set(decisions) != set(required)
+    ):
+        return error(
+            "Resolve every deferred paper and every difference, leaving agreements intact."
+        )
+    for decision in decisions.values():
+        if (
+            not isinstance(decision, dict)
+            or set(decision) != {"choice", "reason"}
+            or decision["choice"] not in ["Include", *EXCLUSIONS]
+            or not isinstance(decision["reason"], str)
+            or not 1 <= len(decision["reason"].strip()) <= 500
+        ):
+            return error(
+                "Choose inclusion or an exclusion category and explain each decision in 1–500 characters."
+            )
+        decision["reason"] = decision["reason"].strip()
+    ScreeningResolution.objects.create(
+        screening=item, resolver=request.user.username, decisions=decisions
+    )
+
+
 def summary(item, actor):
     return {
         "id": item.pk,
@@ -55,19 +94,34 @@ def summary(item, actor):
         "question": item.question,
         "submitted": item.submitted,
         "mine": item.author == actor,
+        "pending": len(disputed(item)) if item.submitted and not hasattr(item, "resolution") else 0,
     }
 
 
 def detail(item, actor):
-    result = {**summary(item, actor), "papers": item.papers}
+    result = {**summary(item, actor), "papers": item.papers, "options": EXCLUSIONS}
     if item.submitted:
         result.update(
+            disputed=disputed(item),
             first=item.first,
             second=item.second,
             agreement=agreement(item.first["choices"], item.second["choices"]),
         )
-    else:
-        result["options"] = [x for x in study_review.EXCLUSIONS if x != "Five-study limit"]
+        if resolution := getattr(item, "resolution", None):
+            result["resolution"] = {
+                "name": resolution.resolver,
+                "created": resolution.created,
+                "decisions": resolution.decisions,
+            }
+        if resolution or not result["disputed"]:
+            result["final"] = {
+                **item.first["choices"],
+                **(
+                    {uid: d["choice"] for uid, d in resolution.decisions.items()}
+                    if resolution
+                    else {}
+                ),
+            }
     return JsonResponse(result, headers={"Cache-Control": "no-store"})
 
 
@@ -119,7 +173,7 @@ def share(request, project, data):
     )
 
 
-@require_http_methods(["GET", "POST", "DELETE"])
+@require_http_methods(["GET", "POST", "PATCH", "DELETE"])
 @workspace_transaction
 @transaction.atomic
 def screenings(request, pk, key=None):
@@ -131,7 +185,9 @@ def screenings(request, pk, key=None):
     if request.method == "GET":
         if key:
             return detail(get_object_or_404(project.screenings, pk=key), actor)
-        items = project.screenings.only("id", "created", "question", "submitted", "author")
+        items = project.screenings.select_related("resolution").defer(
+            "papers", "resolution__decisions"
+        )
         return JsonResponse(
             {"items": [summary(item, actor) for item in items]},
             headers={"Cache-Control": "no-store"},
@@ -149,15 +205,23 @@ def screenings(request, pk, key=None):
             item.delete()
             record(lab, request.user, "Screening removed", project=str(pk), screening=str(key))
             return JsonResponse({"ok": True})
+        if request.method == "PATCH":
+            if failure := resolve(request, item):
+                return failure
+            record(
+                lab,
+                request.user,
+                "Screening resolved",
+                project=str(pk),
+                screening=str(key),
+                records=len(disputed(item)),
+            )
+            return detail(item, actor)
         if actor == item.author:
             return error("A different project editor must submit the second review.", 403)
         data = body(request)
         choices = data.get("choices")
-        allowed = [
-            "Include",
-            "Defer",
-            *[s for s in study_review.EXCLUSIONS if s != "Five-study limit"],
-        ]
+        allowed = ["Include", "Defer", *EXCLUSIONS]
         if (
             set(data) != {"choices"}
             or not isinstance(choices, dict)

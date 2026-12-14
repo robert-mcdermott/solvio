@@ -1,3 +1,5 @@
+import { SharedChats } from './SharedChats'
+import type { Accepted } from './api'
 import { IndependentScreening } from './IndependentScreening'
 import { LiteratureWatches } from './LiteratureWatches'
 import { ProjectArtifacts, type OpenArtifact } from './ProjectArtifacts'
@@ -16,6 +18,7 @@ import {
   Layers,
   LockKeyhole,
   MessageSquare,
+  MessagesSquare,
   NotebookPen,
   Plus,
   Settings2,
@@ -82,7 +85,7 @@ export function CreateProject({
           {guest
             ? 'Create an account to keep guest projects across devices.'
             : lab
-              ? 'Your chats stay private.'
+              ? 'Chats are private by default.'
               : 'Group related chats, papers and notes here.'}
         </span>
       </div>
@@ -433,6 +436,7 @@ export function ProjectPage({
   showArtifacts,
   id,
   searchRoute,
+  startShared,
   ws,
   composer,
   open,
@@ -447,6 +451,7 @@ export function ProjectPage({
   watchSync: number
   onWatchChange: () => void
   showArtifacts: boolean
+  startShared: (run: Accepted) => void
   searchRoute?: SearchRoute
   composer: ReactNode
   open: (id: string) => void
@@ -502,6 +507,7 @@ export function ProjectPage({
     )
   const tabs = [
     { label: 'Chats', icon: MessageSquare, count: threads.length },
+    ...(ws.lab ? [{ label: 'Shared chats', icon: MessagesSquare }] : []),
     { label: 'Library', icon: Library, count: project.papers.length },
     { label: 'Notes', icon: NotebookPen },
     ...(ws.lab && editable ? [{ label: 'Screening', icon: ClipboardCheck }] : []),
@@ -576,6 +582,8 @@ export function ProjectPage({
               </p>
             )}
           </>
+        ) : tab === 'Shared chats' && ws.lab ? (
+          <SharedChats key={id} project={id} route={searchRoute} start={startShared} />
         ) : tab === 'Screening' && ws.lab && editable ? (
           <IndependentScreening key={id} project={id} owner={ws.lab.role === 'owner'} />
         ) : tab === 'Watches' ? (

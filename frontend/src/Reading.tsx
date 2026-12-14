@@ -1,3 +1,4 @@
+import { SharedOrigin } from './SharedChats'
 import { linkCitations } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
 import { ResultCard } from './ChatResult'
@@ -350,6 +351,7 @@ export function Exchange({
           )}
         </p>
       )}
+      {turn.plan.sharedContext && <SharedOrigin origin={turn.plan.sharedContext} />}
       {turn.project_context && Object.keys(turn.project_context).length > 0 && (
         <details className="trace context-used">
           <summary>
@@ -358,7 +360,13 @@ export function Exchange({
           </summary>
           {Object.entries(turn.project_context).map(([key, text]) => (
             <p key={key}>
-              <b>{key === 'notes' ? 'Notes' : 'Instructions'}</b>
+              <b>
+                {key === 'sharedExcerpt'
+                  ? 'Shared excerpt'
+                  : key === 'notes'
+                    ? 'Notes'
+                    : 'Instructions'}
+              </b>
               <br />
               {text}
             </p>

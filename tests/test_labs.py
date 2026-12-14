@@ -9,7 +9,7 @@ import pytest
 from asgiref.sync import async_to_sync
 from django.contrib.auth.models import User
 from django.db import connection, connections
-from django.test import Client
+from django.test import Client, override_settings
 from django.utils import timezone
 
 from solvio import evidence, terms, worker
@@ -1431,8 +1431,21 @@ def test_lab_screening_seals_first_vote_and_keeps_chat_private(team):
     assert post(owner, url, choices=choices).status_code == 403
     for bad in [{"1": "Include"}, choices | {"3": "unknown"}, choices | {"5": "Defer"}]:
         assert post(editor, url, choices=bad).status_code == 400
+
+    def resolve(actor, decisions):
+        return actor.patch("/api/" + url, {"decisions": decisions}, content_type=JSON)
+
+    decisions = {
+        "2": {"choice": "Outcome", "reason": "Endpoint outside the review."},
+        "3": {"choice": "Include", "reason": "Eligible cohort confirmed."},
+        "4": {"choice": "Include", "reason": "Secondary endpoint qualifies."},
+    }
+    assert resolve(editor, decisions).status_code == 409
     result = post(editor, url, choices=choices)
     assert result.status_code == 200
+    assert result.json()["disputed"] == ["2", "3", "4"]
+    assert editor.get("/api/" + path).json()["items"][0]["pending"] == 3
+    assert "final" not in result.json()
     assert result.json()["first"]["assisted"] and result.json()["second"]["name"] == "editor"
     assert result.json()["agreement"] == dict(
         decided=3,
@@ -1447,7 +1460,34 @@ def test_lab_screening_seals_first_vote_and_keeps_chat_private(team):
     )
     assert post(editor, url, choices=choices).status_code == 409
     assert editor.delete("/api/" + url).status_code == 403
-    assert owner.get("/api/" + url).json()["second"]["choices"] == choices
+    assert resolve(reader, decisions).status_code == 403
+    assert resolve(outsider, decisions).status_code == 404
+    for bad in [
+        {},
+        decisions | {"1": decisions["2"]},
+        *[
+            decisions | {"2": d}
+            for d in [
+                None,
+                {"choice": "Include", "reason": " "},
+                {"choice": "Defer", "reason": "later"},
+                {"choice": "Five-study limit", "reason": "capacity"},
+                {"choice": "Include", "reason": "x" * 501},
+            ]
+        ],
+    ]:
+        assert resolve(owner, bad).status_code == 400
+    resolved = resolve(owner, decisions)
+    assert resolved.status_code == 200
+    final = resolved.json()
+    assert editor.get("/api/" + path).json()["items"][0]["pending"] == 0
+    assert final["resolution"]["name"] == "owner"
+    assert final["resolution"]["decisions"] == decisions
+    assert final["final"] == choices
+    assert resolve(editor, decisions).status_code == 409
+    assert editor.get("/api/" + url).json() == final | {"mine": False}
+    for field in ["first", "second", "agreement"]:
+        assert final[field] == result.json()[field]
     assert update(owner, action="remove", username="editor").status_code == 200
     assert editor.get("/api/" + url).status_code == 404
     assert owner.delete("/api/" + url).status_code == 200
@@ -1465,3 +1505,194 @@ def test_agreement_handles_missing_classes_and_disagreement():
     assert (
         agreement({"1": "Include", "2": "Outcome"}, {"2": "Include", "1": "Outcome"})["kappa"] == -1
     )
+
+
+@pytest.fixture
+def publication(team):
+    _, editor, *_ = team
+    project = post(editor, "projects", title="Study group").json()["id"]
+    run = chat(editor, project=project).json()
+    turn = Turn.objects.get(pk=run["id"])
+    turn.thread.title = "Secret title"
+    turn.thread.save()
+    turn.question = "Which cohorts?"
+    turn.answer = "Attrition was common [1]."
+    turn.status = "complete"
+    turn.plan = {"terms": ["Secret plan"]}
+    turn.sources = [
+        {
+            "kind": "PubMed",
+            "title": "Study",
+            "key": "PMID 123",
+            "url": "https://pubmed.ncbi.nlm.nih.gov/123/",
+            "excerpt": "Abbreviated abstract",
+            "notes": "Secret source annotation",
+        }
+    ]
+    turn.save()
+    return project, "projects/" + project + "/shared", turn
+
+
+def test_publication_version_privacy_and_private_reuse(team, publication):
+    owner, editor, reader, other = team
+    project, path, turn = publication
+    base = "/api/" + path
+    thread = str(turn.thread_id)
+    assert reader.get(base).json()["items"] == []
+    assert post(owner, path, thread=thread).status_code == 404
+    assert post(reader, path, thread=thread).status_code == 403
+    assert other.get(base).status_code == 404
+    later = Turn.objects.create(
+        thread=turn.thread,
+        project_origin=project,
+        mode="chat",
+        status="complete",
+        question="Private next step",
+        answer="MRN 1234",
+    )
+    draft = post(editor, path, thread=thread).json()
+    assert draft["entries"][1]["warning"]
+    assert "Secret" not in json.dumps(draft)
+    args = dict(thread=thread, count=1, digest=draft["digest"])
+    assert post(editor, path, **args, entries=[]).status_code == 400
+    assert post(editor, path, **(args | {"count": 3})).status_code == 400
+    later.answer = "Changed"
+    later.save()
+    assert post(editor, path, **args).status_code == 409
+    args["digest"] = post(editor, path, thread=thread).json()["digest"]
+    item = post(editor, path, **args).json()
+    assert post(editor, path, **args).status_code == 409
+    url = base + "/" + item["id"]
+    detail = reader.get(url)
+    assert detail["Cache-Control"] == "no-store"
+    assert LabEvent.objects.filter(
+        actor="reader", action="Project data served", detail__sharedChat=item["id"]
+    ).exists()
+    assert detail.json()["entries"] == draft["entries"][:1]
+    for secret in ["Secret", thread, str(turn.pk), "Private next step", "Changed"]:
+        assert secret not in detail.content.decode()
+    assert reader.get(base + "?q=attrition").json()["items"][0]["id"] == item["id"]
+    assert reader.get(base + "?q=Private").json()["items"] == []
+    assert reader.get("/api/conversations/" + thread).status_code == 404
+    assert reader.delete(url).status_code == 404
+    assert other.get(url).status_code == 404
+    ref = dict(id=item["id"], entry=0, version=routes()["default"].fingerprint)
+    assert chat(reader, project=project, sharedRef=ref | {"version": "old"}).status_code == 409
+    assert chat(reader, project=project, sharedRef=ref, thread=thread).status_code == 400
+    assert chat(reader, project=project, sharedRef=ref | {"entry": 1}).status_code == 404
+    assert chat(reader, project=project, sharedRef=ref | {"source": 1}).status_code == 404
+    assert chat(reader, project=project, sharedRef=ref, tools=["PubMed"]).status_code == 400
+    elsewhere = post(owner, "projects", title="Other project").json()["id"]
+    assert chat(reader, project=elsewhere, sharedRef=ref).status_code == 404
+    run = chat(reader, project=project, sharedRef=ref).json()
+    copy = Turn.objects.get(pk=run["id"])
+    assert str(copy.thread_id) != thread and copy.plan["sharedContext"]["id"] == item["id"]
+    assert copy.project_context == {"sharedExcerpt": turn.question + "\n\n" + turn.answer}
+    assert editor.get("/api/conversations/" + run["thread"]).status_code == 404
+    source = chat(reader, project=project, sharedRef=ref | {"source": 0}).json()
+    assert Turn.objects.get(pk=source["id"]).project_context == {
+        "sharedExcerpt": "PMID 123\n\nStudy\n\nAbbreviated abstract"
+    }
+    assert "Attrition" not in owner.get("/api/lab").content.decode()
+    from solvio.agent import dialogue
+
+    payload = json.loads(dialogue(copy, [])[-1]["content"])
+    assert payload["project"] == copy.project_context
+    assert "Secret" not in json.dumps(payload)
+    with override_settings(SEARCH_SERVICES={}):
+        assert reader.get(base).json()["items"] == []
+        assert reader.get(url).status_code == 404
+        assert chat(reader, project=project, sharedRef=ref).status_code == 404
+    new = post(
+        editor,
+        path,
+        thread=thread,
+        count=2,
+        digest=post(editor, path, thread=thread).json()["digest"],
+    ).json()
+    assert reader.get(url).status_code == 404
+    assert chat(reader, project=project, sharedRef=ref).status_code == 404
+    url = base + "/" + new["id"]
+    assert len(reader.get(url).json()["entries"]) == 2
+    assert access(owner, project, ["editor"]).status_code == 200
+    assert reader.get(url).status_code == 404
+    assert reader.get(base).status_code == 404
+    assert chat(reader, project=project, sharedRef=ref | {"id": new["id"]}).status_code == 404
+    assert owner.delete(url).status_code == 200
+    assert editor.get(url).status_code == 404
+    copy.refresh_from_db()
+    assert turn.answer in copy.project_context["sharedExcerpt"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"attachment": {"text": "Private file"}},
+        {"project_context": {"notes": "Never share"}},
+        {"mode": "collection"},
+        {"project_origin": None},
+        {"status": "awaiting"},
+        {"plan": {"screening": {"choices": {"1": "Include"}}}},
+        {"plan": {"savedAnalysis": True}},
+        {"sources": [{"kind": "PubMed", "url": "https://unapproved.invalid/"}]},
+    ],
+)
+def test_share_stops_before_private_context(team, publication, change):
+    _, editor, *_ = team
+    project, path, turn = publication
+    Turn.objects.filter(pk=turn.pk).update(**change)
+    Turn.objects.create(
+        thread=turn.thread,
+        project_origin=project,
+        status="complete",
+        answer="Quotes the private answer",
+    )
+    response = post(editor, path, thread=str(turn.thread_id)).json()
+    assert response["entries"] == [] and response["truncated"]
+
+
+@pytest.mark.parametrize("action", ["move", "delete", "retention", "unshare", "remove"])
+def test_share_lifetime(team, publication, action):
+    owner, editor, reader, _ = team
+    project, path, turn = publication
+    thread = str(turn.thread_id)
+    draft = post(editor, path, thread=thread).json()
+    item = post(editor, path, thread=thread, count=1, digest=draft["digest"]).json()
+    url = "/api/" + path + "/" + item["id"]
+    chat_path = "/api/conversations/" + thread
+    if action == "move":
+        assert editor.patch(chat_path, {"project": None}, content_type=JSON).status_code == 200
+    elif action == "delete":
+        assert editor.delete(chat_path).status_code == 200
+    elif action == "retention":
+        turn.thread.delete()
+    elif action == "remove":
+        assert update(owner, action="remove", username="reader").status_code == 200
+        assert reader.get(url).status_code == 404
+        assert editor.get(url).status_code == 200
+        return
+    else:
+        assert editor.delete(url).status_code == 200
+        assert editor.get(chat_path).status_code == 200
+    assert reader.get(url).status_code == 404
+    assert owner.get("/api/" + path).json()["items"] == []
+
+
+def test_unanimous_screening_is_final_without_resolution(team):
+    from solvio.models import ScreeningRound
+
+    owner, editor, *_ = team
+    project = post(owner, "projects", title="Screening").json()["id"]
+    votes = {"12": "Include", "13": "Study design"}
+    item = ScreeningRound.objects.create(
+        project_id=project,
+        origin=uuid4(),
+        author=User.objects.get(username="owner").pk,
+        question="Which cohorts?",
+        papers=[{"pmid": uid} for uid in votes],
+        first={"name": "owner", "choices": votes},
+    )
+    url = f"projects/{project}/screenings/{item.pk}"
+    result = post(editor, url, choices=votes).json()
+    assert result["final"] == votes and not result["disputed"] and "resolution" not in result
+    assert owner.patch("/api/" + url, {"decisions": {}}, content_type=JSON).status_code == 409

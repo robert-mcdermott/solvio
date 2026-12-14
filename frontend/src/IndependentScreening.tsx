@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ClipboardCheck } from 'lucide-react'
-import { api } from './api'
+import { screeningCsv, type Votes } from './screeningDecisions'
+import { api, download } from './api'
 import { decisionLabelForPaper } from './reviewTable'
 import { publicationUrl } from './publicationInventoryData'
 
@@ -9,12 +10,10 @@ type Round = {
   question: string
   created: string
   submitted: string | null
+  pending: number
   mine: boolean
 }
-type Vote = { name: string; choices: Record<string, string>; assisted?: boolean }
-type Results = {
-  first: Vote
-  second: Vote
+type Results = Votes & {
   agreement: {
     agreed: number
     decided: number
@@ -28,8 +27,9 @@ type Results = {
   }
 }
 type Detail = Round & {
+  options: string[]
   papers: { pmid: string; title: string; excerpt: string }[]
-} & (Results | { options: string[] })
+} & (Results | { first?: never })
 
 const endpoint = (project: string) => 'projects/' + project + '/screenings'
 
@@ -98,7 +98,7 @@ function Agreement({ result }: { result: Results }) {
         {first.assisted
           ? 'Solvio provided AI suggestions to the first reviewer.'
           : 'No AI suggestions were shown in this screening.'}{' '}
-        Resolve differences together before starting a new synthesis. This comparison leaves chat
+        These statistics always reflect the original votes. Final decisions leave private chat
         decisions unchanged.
       </p>
     </>
@@ -119,12 +119,49 @@ function Review({
   const [choices, setChoices] = useState<Record<string, string>>({})
   const [confirm, setConfirm] = useState(false)
   const ready = item.papers.every((p) => !!choices[p.pmid])
-  const voting = 'options' in item && !item.mine
+  const voting = !('agreement' in item) && !item.mine
+  const [reasons, setReasons] = useState<Record<string, string>>({})
+  const [verified, setVerified] = useState(false)
+  const resolving = 'agreement' in item && !item.final
+  const complete = resolving && item.disputed.every((id) => choices[id] && reasons[id]?.trim())
+  function exportFinal() {
+    if (!('agreement' in item) || !item.final) return
+    download('screening-' + item.id + '.csv', screeningCsv(item), 'text/csv')
+  }
   return (
     <section className="review-sample screening" aria-label="Independent screening">
       <h3>{item.question}</h3>
       {'agreement' in item ? (
-        <Agreement result={item} />
+        <>
+          <Agreement result={item} />
+          {item.final ? (
+            <div className="inventory-action">
+              <strong>
+                Final · {Object.values(item.final).filter((x) => x === 'Include').length} of{' '}
+                {item.papers.length} included
+              </strong>
+              <span>
+                {item.resolution
+                  ? 'Resolved by ' +
+                    item.resolution.name +
+                    ' · ' +
+                    new Date(item.resolution.created).toLocaleString()
+                  : 'All decisions match'}
+              </span>
+              <button className="subtle" onClick={exportFinal}>
+                Download decisions CSV
+              </button>
+            </div>
+          ) : (
+            <p>
+              <strong>
+                Resolve {item.disputed.length} {item.disputed.length === 1 ? 'paper' : 'papers'}
+              </strong>{' '}
+              · Discuss differences and deferrals with the reviewers. Record a final decision and
+              rationale for each. Leaving discards your draft.
+            </p>
+          )}
+        </>
       ) : (
         <p>
           {item.mine
@@ -133,7 +170,7 @@ function Review({
         </p>
       )}
       {item.papers.map((p) => {
-        const a = 'first' in item ? item.first.choices[p.pmid] : ''
+        const a = 'agreement' in item ? item.first.choices[p.pmid] : ''
         const b = 'second' in item ? item.second.choices[p.pmid] : ''
         return (
           <div key={p.pmid} className="screen-row">
@@ -161,6 +198,42 @@ function Review({
                 <div>
                   {item.second.name} · {decisionLabelForPaper(b)}
                 </div>
+                {item.final ? (
+                  <>
+                    <strong>Final · {decisionLabelForPaper(item.final[p.pmid])}</strong>
+                    {item.resolution?.decisions[p.pmid] && (
+                      <div>{item.resolution.decisions[p.pmid].reason}</div>
+                    )}
+                  </>
+                ) : (
+                  item.disputed.includes(p.pmid) && (
+                    <div className="resolve-choice">
+                      <select
+                        aria-label={'Final decision for PMID ' + p.pmid}
+                        disabled={busy}
+                        value={choices[p.pmid] || ''}
+                        onChange={(e) => setChoices({ ...choices, [p.pmid]: e.target.value })}
+                      >
+                        <option value="">Final decision…</option>
+                        <option>Include</option>
+                        {item.options.map((s) => (
+                          <option key={s} value={s}>
+                            Exclude · {s}
+                          </option>
+                        ))}
+                      </select>
+                      <textarea
+                        aria-label={'Rationale for PMID ' + p.pmid}
+                        placeholder="Reason for final decision"
+                        rows={2}
+                        maxLength={500}
+                        disabled={busy}
+                        value={reasons[p.pmid] || ''}
+                        onChange={(e) => setReasons({ ...reasons, [p.pmid]: e.target.value })}
+                      />
+                    </div>
+                  )
+                )}
               </div>
             ) : (
               !item.mine && (
@@ -185,6 +258,32 @@ function Review({
         )
       })}
       <div className="inventory-action">
+        {resolving && (
+          <>
+            <label>
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={verified}
+                onChange={(e) => setVerified(e.target.checked)}
+              />{' '}
+              I’ve reviewed these decisions. Saving them is permanent.
+            </label>
+            <button
+              className="primary"
+              disabled={busy || !complete || !verified}
+              onClick={() =>
+                request(item.id, 'PATCH', {
+                  decisions: Object.fromEntries(
+                    item.disputed.map((id) => [id, { choice: choices[id], reason: reasons[id] }]),
+                  ),
+                })
+              }
+            >
+              Save final decisions
+            </button>
+          </>
+        )}
         {voting && (
           <button
             className="primary"
@@ -197,7 +296,7 @@ function Review({
         {owner &&
           (confirm ? (
             <>
-              <span>Remove the shared copy and both votes?</span>
+              <span>Remove the shared copy, votes and any final decisions?</span>
               <button className="link" disabled={busy} onClick={() => setConfirm(false)}>
                 Cancel
               </button>
@@ -297,7 +396,9 @@ export function IndependentScreening({ project, owner }: { project: string; owne
               <small>
                 {new Date(item.created).toLocaleString()} ·{' '}
                 {item.submitted
-                  ? 'View agreement'
+                  ? item.pending
+                    ? 'Resolve ' + item.pending + ' · View agreement'
+                    : 'Final decisions · View agreement'
                   : item.mine
                     ? 'Waiting for reviewer'
                     : 'Review independently'}

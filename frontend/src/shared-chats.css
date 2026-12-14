@@ -1,0 +1,60 @@
+dialog:has(.shared-panel),
+dialog:has(.shared-turn) {
+  width: min(720px, 94vw);
+}
+.shared-panel,
+.shared-turn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.shared-panel input[type='search'],
+.shared-panel select,
+.shared-panel textarea {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px;
+  background: var(--soft);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  color: inherit;
+  font: inherit;
+}
+.shared-turn {
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+.shared-turn:first-child {
+  border: none;
+}
+.shared-turn h3,
+.shared-turn p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.shared-turn > button {
+  justify-self: start;
+}
+.shared-panel summary,
+.shared-turn summary {
+  color: var(--strong-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.publication-preview {
+  background: var(--soft);
+  padding: 0 16px;
+  border-radius: 12px;
+  overflow: auto;
+  max-height: 38dvh;
+  white-space: pre-wrap;
+  overscroll-behavior: contain;
+}
+p.publication-preview {
+  padding-block: 14px;
+}

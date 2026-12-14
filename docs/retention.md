@@ -11,7 +11,7 @@ A hold affects subsequent operations. A batch already committed cannot be restor
 ## Review a batch
 
 1. Open **Workspaces → Limits → Chat retention** in the intended lab. Enter 1 to 36,500 whole days and save. Clear the field and save to disable cleanup.
-2. Choose **Preview cleanup**. Solvio counts the oldest 100 eligible chats, their turns and attachments. The preview reveals no titles, author list, questions, answers or attachment names. It includes private lab chats of current and former members, even when project access has changed.
+2. Choose **Preview cleanup**. Solvio counts the oldest 100 eligible chats, their turns and attachments. The preview reveals no titles, author list, questions, answers or attachment names. It includes private lab chats of current and former members, even when project access has changed. Deleting a chat also removes its [shared version](search.md#shared-project-chats). This version does not add a separate chat to the count. Private follow-ups have their own retention clocks. Independent project screening copies and resolutions remain until removed separately.
 3. Review the lab name, UTC cutoff and counts. **Cancel** discards the preview. To proceed, type `DELETE` and select the button showing the number of chats. Solvio has no undo. Preview each subsequent batch separately.
 4. Review the aggregate event in **Activity**. If the connection drops during confirmation, check Activity and preview again before taking further action.
 

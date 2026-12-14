@@ -34,7 +34,9 @@ from solvio.models import (
     OIDCIdentity,
     Paper,
     Project,
+    ScreeningResolution,
     ScreeningRound,
+    SharedChat,
     Turn,
     WatchRead,
 )
@@ -337,6 +339,7 @@ def upgrade():
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/reviewer.sql").read_text())
         cursor.execute(Path("deploy/postgres/screening_rounds.sql").read_text())
+        cursor.execute(Path("deploy/postgres/project_collaboration.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -580,6 +583,23 @@ def main():
             papers=[],
             first={},
         )
+        denied(
+            lambda: ScreeningResolution.objects.create(
+                screening=item, resolver="owner", decisions={}
+            )
+        )
+        original = Conversation.objects.create(
+            owner_id=people["owner"], lab_id=lab, project_id=project, title="Private"
+        )
+        published = SharedChat.objects.create(
+            project_id=project,
+            thread=original,
+            author=people["owner"],
+            name="owner",
+            title="Selected",
+            entries=[],
+            kinds=[],
+        )
         assert (
             ScreeningRound.objects.filter(pk=item.pk).update(second={}, submitted=timezone.now())
             == 0
@@ -595,9 +615,24 @@ def main():
             == 0
         )
         denied(lambda: ScreeningRound.objects.update(first={}))
+        ScreeningResolution.objects.create(screening=item, resolver="editor", decisions={})
+        denied(lambda: ScreeningResolution.objects.update(decisions={}))
+        denied(lambda: SharedChat.objects.update(title="Changed"))
+        assert not Conversation.objects.filter(pk=original.pk).exists()
+        assert SharedChat.objects.filter(pk=published.pk).delete()[0] == 0
     with transaction.atomic():
         bind_workspace(people["reader"], lab)
         assert not ScreeningRound.objects.exists()
+        assert not ScreeningResolution.objects.exists()
+        assert SharedChat.objects.get().pk == published.pk
+        assert not Conversation.objects.filter(pk=original.pk).exists()
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM solvio_conversation WHERE id=%s", [original.pk])
+        assert not SharedChat.objects.exists()
+    with transaction.atomic():
+        bind_workspace(people["reader"], lab)
         assert str(Project.objects.get().pk) == project
         assert LiteratureWatch.objects.update(next_run=None) == 0
         assert WatchRead.objects.get().user_id == people["reader"]

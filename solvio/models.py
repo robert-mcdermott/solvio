@@ -120,6 +120,17 @@ class ScreeningRound(models.Model):
         ordering = ["-created", "pk"]
 
 
+class ScreeningResolution(models.Model):
+    """One final set of decisions, kept separately from the paired votes."""
+
+    screening = models.OneToOneField(
+        ScreeningRound, primary_key=True, related_name="resolution", on_delete=models.CASCADE
+    )
+    resolver = models.CharField(max_length=150)
+    created = models.DateTimeField(auto_now_add=True)
+    decisions = models.JSONField()
+
+
 class LiteratureWatch(models.Model):
     """Shared project subscription. The worker never needs to read project notes or papers."""
 
@@ -230,6 +241,23 @@ class Conversation(LabScoped):
 
     class Meta:
         ordering = ["-updated"]
+
+
+class SharedChat(models.Model):
+    """Replaceable project publication, tied to the lifetime of its private chat."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, related_name="shared_chats", on_delete=models.CASCADE)
+    thread = models.OneToOneField(Conversation, on_delete=models.CASCADE)
+    author = models.PositiveBigIntegerField()
+    name = models.CharField(max_length=150)
+    created = models.DateTimeField(auto_now_add=True)
+    title = models.CharField(max_length=120)
+    kinds = models.JSONField()
+    entries = models.JSONField()
+
+    class Meta:
+        ordering = ["-created", "pk"]
 
 
 @receiver(pre_delete, sender=settings.AUTH_USER_MODEL)

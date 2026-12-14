@@ -262,11 +262,19 @@ export type Turn = {
   id: string
   question: string
   mode: Mode | 'collection'
-  project_context?: Partial<ProjectNotes>
+  project_context?: Partial<ProjectNotes> & { sharedExcerpt?: string }
   route: string
   reasoning: string
   tools: string[]
   plan: {
+    sharedContext?: {
+      id: string
+      project: string
+      name: string
+      created: string
+      entry: number
+      source: number | null
+    }
     savedAnalysis?: boolean
     analysisRef?: string
     replayOf?: string

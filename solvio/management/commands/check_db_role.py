@@ -5,6 +5,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 
 POLICIES = {
+    "solvio_screeningresolution": {"resolution_read", "resolution_add", "resolution_remove"},
+    "solvio_sharedchat": {"shared_read", "shared_add", "shared_remove"},
     "solvio_screeninground": {"round_read", "round_share", "round_submit", "round_remove"},
     "solvio_watchread": {"receipt_private"},
     "solvio_literaturewatch": {
@@ -147,6 +149,20 @@ class Command(BaseCommand):
             """)
             if cursor.fetchone() != (service == "web",) * 4 + (False,):
                 raise CommandError("Unexpected screening privileges. Check screening_rounds.sql.")
+            cursor.execute("""
+                SELECT has_table_privilege('solvio_screeningresolution','INSERT'),
+                       has_table_privilege('solvio_screeningresolution','DELETE'),
+                       has_table_privilege('solvio_sharedchat','INSERT'),
+                       has_table_privilege('solvio_sharedchat','DELETE'),
+                       has_any_column_privilege('solvio_screeningresolution','UPDATE'),
+                       has_any_column_privilege('solvio_sharedchat','UPDATE'),
+                       EXISTS (SELECT FROM pg_constraint WHERE conrelid='solvio_sharedchat'::regclass
+                         AND confrelid='solvio_conversation'::regclass AND confdeltype='c')
+            """)
+            if cursor.fetchone() != (service == "web",) * 4 + (False, False, True):
+                raise CommandError(
+                    "Unexpected collaboration privileges. Check project_collaboration.sql."
+                )
             for table, policies in POLICIES.items():
                 cursor.execute(
                     """

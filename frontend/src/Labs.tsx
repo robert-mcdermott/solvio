@@ -526,7 +526,8 @@ function Limits({
                   <small>{t.description}</small>
                   {t.destination && (
                     <small className="search-destination">
-                      {(t.recipientSearch || t.registrySearch || t.publicationSearch) && 'Topics · '}
+                      {(t.recipientSearch || t.registrySearch || t.publicationSearch) &&
+                        'Topics · '}
                       {searchPolicyLabel(t)}
                     </small>
                   )}
@@ -676,9 +677,10 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
         <>
           {ws.lab && (
             <p>
-              People with project access share libraries, notes and instructions. Your lab chats and
-              bookmarks are private to you. The lab owner can see who loaded shared project data,
-              requested an export or started a run.{' '}
+              People with project access share libraries, notes and instructions. Chats and
+              bookmarks are private by default. Editors and owners can share read-only chat versions
+              with the project. The lab owner can see who loaded shared project data, requested an
+              export or started a run.{' '}
               {ws.lab.role === 'reader'
                 ? 'Readers can inspect projects and ask questions.'
                 : 'You can edit shared projects.'}
