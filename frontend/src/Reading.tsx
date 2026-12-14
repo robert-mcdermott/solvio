@@ -1,3 +1,4 @@
+import { screeningScope } from './screeningDecisions'
 import { SharedOrigin } from './SharedChats'
 import { linkCitations } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
@@ -569,6 +570,21 @@ export function Exchange({
             deciding={deciding}
           />
         </section>
+      ) : turn.plan.screeningReview ? (
+        <div className="plan">
+          <strong>
+            Project screening · Finalized{' '}
+            {new Date(turn.plan.screeningReview.finalized).toLocaleString()}
+          </strong>
+          <p>{screeningScope(turn.plan.screeningReview)}</p>
+          <div className="sample-head">
+            {turn.plan.screeningReview.pmids.map((id, i) => (
+              <button key={id} className="link" onClick={() => inspect(i)}>
+                [{i + 1}] PMID {id}
+              </button>
+            ))}
+          </div>
+        </div>
       ) : turn.plan.combinedReview ? (
         <div className="plan">
           <strong>Cross-batch synthesis · {turn.plan.combinedReview.papers.length} papers</strong>
@@ -745,7 +761,9 @@ export function Exchange({
             turn.plan.checkpoint === 'approved'
           }
           projects={running || turn.plan.combinedReview ? undefined : evidenceProjects}
-          screened={!!turn.plan.screening || !!turn.plan.combinedReview}
+          screened={
+            !!turn.plan.screening || !!turn.plan.combinedReview || !!turn.plan.screeningReview
+          }
           table={turn.plan.studyTable}
           sources={turn.sources}
           inspect={inspect}
@@ -837,6 +855,7 @@ export function Exchange({
           !projectLink &&
           !turn.plan.inventoryReview &&
           !turn.plan.combinedReview &&
+          !turn.plan.screeningReview &&
           !turn.plan.reviewOf && (
             <button className="icon" title="Edit and ask again" onClick={retry}>
               <RotateCcw />

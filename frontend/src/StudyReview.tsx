@@ -329,7 +329,7 @@ export function StudyReview({
       )}
       <p>
         {screened
-          ? 'You selected these abstracts during screening.'
+          ? 'These abstracts were selected through researcher screening.'
           : 'Solvio sampled up to five abstracts across the searches.'}{' '}
         {outcomes && 'Counts show abstracts with a proposed passage per field. '}Check the proposed
         passages against the original records. A missing selection does not mean the paper omitted

@@ -247,7 +247,11 @@ def reuse_records(turn, history):
     turn.plan = {k: prior.plan[k] for k in ("terms", "sources") if k in prior.plan}
     if policy and policy == prior.plan.get("policy"):
         turn.plan["policy"] = policy
-    turn.notice = "Using the previous evidence set and its original search dates."
+    turn.notice = (
+        "Using the previous evidence set and its original search dates."
+        if prior.searches
+        else "Using the previous evidence set without a new search."
+    )
     return True
 
 
@@ -613,7 +617,9 @@ async def synthesize(turn, history, route):
         await draft_scatter(turn, route)
         return
     turn.stage = "Reviewing sources" if turn.sources else "Preparing an answer"
-    if "combinedReview" in turn.plan:
+    if "screeningReview" in turn.plan:
+        turn.stage = "Synthesizing final screening selections"
+    elif "combinedReview" in turn.plan:
         turn.stage = "Comparing included papers across reviews"
     elif "inventoryReview" in turn.plan:
         turn.stage = "Synthesizing selected publications"
@@ -621,6 +627,11 @@ async def synthesize(turn, history, route):
         turn.stage = "Comparing findings across searches"
     yield turn
     system = SYSTEM + study_review.GUIDANCE if turn.plan.get("studyReview") else SYSTEM
+    if "screeningReview" in turn.plan:
+        system += """
+These saved abstract excerpts were selected from a completed two-reviewer screening.
+No new search or publication status check occurred. Discuss only the selected excerpts.
+A screening decision indicates relevance only. It does not validate study quality."""
     if "combinedReview" in turn.plan:
         system += """
 These are selected saved excerpts from multiple reviews of one inventory.
@@ -674,11 +685,12 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                 return
             resume_at = turn.plan.pop("resumeAt", None)
             studying = turn.plan.get("studyReview")
-            screened = "screening" in turn.plan
+            from_project = "screeningReview" in turn.plan
+            screened = from_project or "screening" in turn.plan
             if screened:
                 if (
                     not studying
-                    or not turn.plan.get("screenStudies")
+                    or (not from_project and not turn.plan.get("screenStudies"))
                     or resume_at not in ("extraction", "synthesis", "review")
                     or turn.plan.get("checkpoint") != "approved"
                     or turn.retrieval is not None

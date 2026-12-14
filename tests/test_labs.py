@@ -1696,3 +1696,183 @@ def test_unanimous_screening_is_final_without_resolution(team):
     result = post(editor, url, choices=votes).json()
     assert result["final"] == votes and not result["disputed"] and "resolution" not in result
     assert owner.patch("/api/" + url, {"decisions": {}}, content_type=JSON).status_code == 409
+
+
+@pytest.fixture
+def final_screening(team, settings):
+    from solvio.models import ScreeningRound
+
+    settings.SEARCH_SERVICES = {"PubMed": "NCBI"}
+    owner, editor, *_ = team
+    project = post(owner, "projects", title="Review").json()["id"]
+    papers = [
+        {
+            "pmid": uid,
+            "title": "Study " + uid,
+            "excerpt": f"Sample {uid} enrolled adults. Fatigue was measured in group {uid}.",
+        }
+        for uid in "1234"
+    ]
+    item = ScreeningRound.objects.create(
+        project_id=project,
+        origin=uuid4(),
+        author=User.objects.get(username="owner").pk,
+        question="Private eligibility question",
+        papers=papers,
+        first={
+            "name": "owner",
+            "assisted": True,
+            "choices": {"1": "Include", "2": "Outcome", "3": "Defer", "4": "Include"},
+        },
+    )
+    path = f"projects/{project}/screenings/{item.pk}"
+    second = post(
+        editor, path, choices={"1": "Include", "2": "Outcome", "3": "Include", "4": "Include"}
+    )
+    assert second.json()["pending"] == 1
+    final = owner.patch(
+        "/api/" + path,
+        {"decisions": {"3": {"choice": "Include", "reason": "Private rationale"}}},
+        content_type=JSON,
+    )
+    payload = dict(
+        question="Compare fatigue outcomes.",
+        mode="investigation",
+        studyReview=True,
+        project=project,
+        searchPolicy=signature(Lab.objects.get()),
+        screeningReview={
+            "id": str(item.pk),
+            "pmids": ["1", "3"],
+            "version": final.json()["version"],
+            "modelVersion": routes()["default"].fingerprint,
+        },
+    )
+    return path, payload
+
+
+def test_final_screening_reuses_only_selected_excerpts(team, final_screening, monkeypatch):
+    from solvio import agent, review, study_review
+    from solvio.study_passages import FIELDS
+
+    owner, editor, reader, _ = team
+    path, payload = final_screening
+    stages = []
+
+    async def extract(system, messages, **kw):
+        stages.append("extraction")
+        records = json.loads(messages[0]["content"])
+        assert len(records) == 2 and records["R2"]["R2.1"] == "Sample 3 enrolled adults."
+        assert all(
+            x not in str(messages) for x in ("Private", "Sample 2", "Sample 4", "owner", "editor")
+        )
+        yield json.dumps({k: dict.fromkeys(FIELDS) | {"outcomes": k + ".2"} for k in records})
+
+    async def answer(system, messages, **kw):
+        stages.append("answer")
+        assert len(messages) == 1 and "two-reviewer" in system
+        assert all(
+            x not in str(messages) for x in ("Private", "Sample 2", "Sample 4", "owner", "editor")
+        )
+        assert [r["number"] for r in json.loads(messages[0]["content"])["records"]] == [1, 2]
+        yield "Fatigue was measured in group 3 [2]."
+
+    async def assess(system, messages, **kw):
+        stages.append("review")
+        assert "Private" not in str(messages) and "Sample 2" not in str(messages)
+        yield json.dumps(
+            [{"index": 0, "verdict": "support", "quote": "Fatigue was measured in group 3."}]
+        )
+
+    monkeypatch.setattr(study_review, "generate", extract)
+    monkeypatch.setattr(agent, "generate", answer)
+    monkeypatch.setattr(review, "generate", assess)
+    monkeypatch.setattr(agent, "search", lambda *a, **kw: pytest.fail("No discovery or retrieval"))
+    response = post(editor, "chat", **payload)
+    assert response.status_code == 202, response.content
+    run = response.json()
+    url = "/api/conversations/" + run["thread"]
+    assert owner.get(url).status_code == reader.get(url).status_code == 404
+    assert LabEvent.objects.filter(
+        actor="editor", action="Run queued", detail__screening=payload["screeningReview"]["id"]
+    ).exists()
+    for stage in ("extraction", "synthesis", "review"):
+        job = async_to_sync(worker.claim)()
+        assert str(job.pk) == run["id"] and job.plan["resumeAt"] == stage
+        async_to_sync(worker.execute)(job)
+    assert stages == ["extraction", "answer", "review"]
+    assert owner.delete("/api/" + path).status_code == 200
+    turn = editor.get(url).json()["turns"][0]
+    assert turn["status"] == "complete" and turn["review"][0]["verdict"] == "support"
+    assert turn["searches"] == [] and "Private" not in json.dumps(turn)
+    report_url = "/api/runs/" + run["id"] + "/synthesis"
+    report = editor.get(report_url).json()
+    assert report["screened"] and not report["searches"]
+    assert [r["key"] for r in report["sources"]] == ["PMID 1", "PMID 3"]
+    origin = report["screeningReview"]
+    assert origin["resolved"] == 1 and origin["assisted"]
+    assert origin["total"] == 4 and origin["included"] == 3
+    assert origin["pmids"] == ["1", "3"] and "Private" not in json.dumps(report)
+    assert owner.get(report_url).status_code == 404
+    changed = turn["plan"]
+    changed["screeningReview"]["included"] = 4
+    Turn.objects.filter(pk=run["id"]).update(plan=changed)
+    assert editor.get(report_url).status_code == 409
+
+
+def test_screening_synthesis_checks_selection_and_access(team, final_screening):
+    from solvio.models import ScreeningResolution
+
+    owner, editor, reader, outsider = team
+    path, payload = final_screening
+    selection = payload["screeningReview"]
+    assert post(reader, "chat", **payload).status_code == 403
+    assert post(outsider, "chat", **payload).status_code == 404
+    other = post(owner, "projects", title="Other").json()["id"]
+    assert post(editor, "chat", **(payload | {"project": other})).status_code == 404
+    for options in [
+        {"thread": str(uuid4())},
+        {"mode": "chat"},
+        {"screenStudies": True},
+        {"tools": ["PubMed"]},
+        {"searchPolicy": ""},
+    ]:
+        assert post(editor, "chat", **(payload | options)).status_code == 400
+    for change in [
+        {"pmids": ids} for ids in [[], ["2"], ["3", "1"], ["1", "1"], ["7"], list("123456")]
+    ] + [{"version": "0" * 64}, {"modelVersion": "0" * 64}]:
+        assert post(
+            editor, "chat", **(payload | {"screeningReview": selection | change})
+        ).status_code in (400, 409)
+    ScreeningResolution.objects.all().delete()
+    assert post(editor, "chat", **payload).status_code == 409
+    assert not Turn.objects.exists()
+    assert owner.delete("/api/" + path).status_code == 200
+    assert post(editor, "chat", **payload).status_code == 404
+
+
+@pytest.mark.parametrize("change", ["role", "access", "excerpt", "policy"])
+def test_screening_synthesis_rechecks_before_billing(
+    team, final_screening, change, monkeypatch, settings
+):
+    from solvio import study_review
+
+    owner, editor, *_ = team
+    _, payload = final_screening
+    key = post(editor, "chat", **payload).json()["id"]
+    if change == "role":
+        assert update(owner, action="member", username="editor", role="reader").status_code == 200
+    elif change == "access":
+        assert access(owner, payload["project"], []).status_code == 200
+    elif change == "policy":
+        settings.SEARCH_SERVICES = {}
+    else:
+        turn = Turn.objects.get(pk=key)
+        turn.sources[0]["excerpt"] = "Unexpected substitution."
+        turn.save()
+    monkeypatch.setattr(study_review, "generate", lambda *a, **kw: pytest.fail("No extraction"))
+    job = async_to_sync(worker.claim)()
+    if job:
+        async_to_sync(worker.execute)(job)
+    turn = Turn.objects.get(pk=key)
+    assert turn.status in ("failed", "stopped") and not turn.usage

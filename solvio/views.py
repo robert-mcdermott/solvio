@@ -23,6 +23,7 @@ from . import (
     project_papers,
     pubmed_inventory,
     scatter_pilot,
+    screening_synthesis,
     shared_chats,
     visit_pilot,
     watch_reads,
@@ -376,6 +377,9 @@ def recheck(request, pk):
 
 
 class Question(BaseModel):
+    screening_review: screening_synthesis.Selection | None = Field(
+        default=None, alias="screeningReview"
+    )
     shared_ref: shared_chats.SharedRef | None = Field(default=None, alias="sharedRef")
     replay_of: uuid.UUID | None = Field(default=None, alias="replayOf")
     analysis_focus: int | None = Field(
@@ -442,6 +446,28 @@ def chat(request):
             return error("Start a new private Fast chat with just the selected project excerpt.")
         if target.fingerprint != data.shared_ref.version:
             return error("The model changed. Review the destination again.", 409)
+    screening = data.screening_review
+    if screening:
+        if (
+            not data.project
+            or not data.study_review
+            or not data.search_policy
+            or data.model_fields_set
+            - {
+                "question",
+                "project",
+                "mode",
+                "study_review",
+                "study_template",
+                "screening_review",
+                "route",
+                "reasoning",
+                "search_policy",
+            }
+        ):
+            return error("Choose final inclusions for a new private study review.")
+        if target.fingerprint != screening.model_version:
+            return error("The model changed. Check the destination again.", 409)
     context_actions = sum(map(bool, (data.brief, data.brief_ref, data.fresh)))
     chart = data.attachment and data.attachment.chart
     run_record = data.attachment and data.attachment.run
@@ -675,6 +701,19 @@ def chat(request):
                         "Chat context changed. Reopen the chat and review the brief again.", 409
                     )
             searches = []
+            if screening:
+                if not lab or lab.role not in {"owner", "editor"}:
+                    return error("Only project reviewers can use a screening.", 403)
+                if enabled_services(lab).get(PUBMED) != NCBI:
+                    return error("Project screening requires direct NCBI PubMed.", 403)
+                item = get_object_or_404(project.screenings, pk=screening.id)
+                try:
+                    records, provenance = screening_synthesis.assemble(item, screening)
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    return error(
+                        "Reopen the final screening and choose up to five included papers in order.",
+                        409,
+                    )
             if combined:
                 if enabled_services(lab).get(PUBMED) != NCBI:
                     return error("Combining reviews requires direct NCBI PubMed.", 403)
@@ -772,6 +811,13 @@ def chat(request):
                 plan["traceTrial"] = True
             if data.review_search or data.mode == "investigation":
                 plan["checkpoint"] = "requested"
+            if screening:
+                plan.update(
+                    screeningReview=provenance,
+                    sources=[PUBMED],
+                    checkpoint="approved",
+                    resumeAt="extraction",
+                )
             if combined:
                 plan.update(
                     combinedReview=combined.model_dump(mode="json"),
@@ -806,7 +852,9 @@ def chat(request):
                     context=sorted(context),
                     records=len(records),
                 )
-                if data.shared_ref:
+                if screening:
+                    shared["screening"] = str(screening.id)
+                elif data.shared_ref:
                     shared["version"] = str(data.shared_ref.id)
                 elif context:
                     shared["revision"] = project.revision

@@ -585,7 +585,18 @@ export function ProjectPage({
         ) : tab === 'Shared chats' && ws.lab ? (
           <SharedChats key={id} project={id} route={searchRoute} start={startShared} />
         ) : tab === 'Screening' && ws.lab && editable ? (
-          <IndependentScreening key={id} project={id} owner={ws.lab.role === 'owner'} />
+          <IndependentScreening
+            key={id}
+            project={id}
+            owner={ws.lab.role === 'owner'}
+            route={searchRoute}
+            start={startShared}
+            policy={
+              ws.tools.some((t) => t.name === 'PubMed' && t.service === 'NCBI')
+                ? ws.searchPolicy
+                : undefined
+            }
+          />
         ) : tab === 'Watches' ? (
           <LiteratureWatches
             key={id}

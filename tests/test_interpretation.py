@@ -160,3 +160,24 @@ def test_offline_review_never_resolves_routes(monkeypatch):
     report = benchmark_review.offline_report()
     assert report["pairs"] == 20 and not report["falseAlarms"]
     assert report["missed"] == []
+
+
+@pytest.mark.parametrize(
+    "label,change,supported",
+    [
+        ("**Synthetic example 2:**", 3, True),
+        ("**Record 2:**", 3, True),
+        ("Example 2:", 3, True),
+        ("**Synthetic example 4:**", 3, False),
+        ("**Synthetic example 2:**", 5, False),
+        ("**Treatment arm 2:**", 3, False),
+    ],
+)
+def test_quantity_review_only_ignores_a_matching_record_label(label, change, supported):
+    quote = "Fatigue decreased by 3 points at week 8."
+    claim = f"- {label} “Fatigue decreased by {change} points at week 8” [2]."
+    source = {"kind": PUBMED, "excerpt": quote}
+    raw = json.dumps([{"index": 0, "verdict": "support", "quote": quote}])
+    (row,) = review.validate_review(review.cited_claims(claim), [source, source], raw)
+    assert (row["verdict"] == "support") is supported
+    assert ("quantityChecks" in row) is not supported

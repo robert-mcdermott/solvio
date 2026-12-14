@@ -1,3 +1,4 @@
+import { screeningScope, type ScreeningOrigin } from './screeningDecisions'
 import { useEffect, useRef, useState } from 'react'
 import { Download } from 'lucide-react'
 import Markdown from 'react-markdown'
@@ -16,6 +17,7 @@ type Snapshot = Model &
     version: number
     digest: string
     screened: boolean
+    screeningReview?: ScreeningOrigin
     table: ReviewTable
     citationCount: number
     assessments: {
@@ -69,17 +71,21 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
       <h1>{data.question}</h1>
       <div className="sr-meta">
         {table.template === 'outcomes' ? 'Outcomes & follow-up' : 'General study review'} ·{' '}
-        {data.searches.some((s) => s.review)
-          ? 'Cross-batch synthesis'
-          : data.screened
-            ? 'Researcher screening'
-            : 'Automatic sample'}{' '}
+        {data.screeningReview
+          ? 'Independent project screening'
+          : data.searches.some((s) => s.review)
+            ? 'Cross-batch synthesis'
+            : data.screened
+              ? 'Researcher screening'
+              : 'Automatic sample'}{' '}
         · PubMed abstracts
       </div>
       <div className="sr-totals">
         <div>
           <strong>{sources.length}</strong>
-          {data.searches.some((s) => s.review) ? 'Saved records' : 'Records retrieved'}
+          {data.screeningReview || data.searches.some((s) => s.review)
+            ? 'Saved records'
+            : 'Records retrieved'}
         </div>
         <div>
           <strong>{table.rows.length}</strong>Abstracts sampled
@@ -279,13 +285,20 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
           </section>
         )
       })}
-      <h2>Search coverage and selection</h2>
+      <h2>{data.screeningReview ? 'Screening and selection' : 'Search coverage and selection'}</h2>
+      {data.screeningReview && (
+        <div className="sr-meta">
+          Screening {data.screeningReview.id} · Finalized {data.screeningReview.finalized}
+        </div>
+      )}
       <p>
-        {data.searches.some((s) => s.review)
-          ? 'The researcher combined saved passages from prior reviews. The queries and dates below refer to the original lookups. Bracketed citations are numbered for this comparison. Publication status has not been refreshed.'
-          : data.screened
-            ? 'The researcher selected the included abstracts during screening. Free-text screening notes are omitted.'
-            : 'Solvio sampled up to five eligible abstracts across search topics.'}
+        {data.screeningReview
+          ? screeningScope(data.screeningReview)
+          : data.searches.some((s) => s.review)
+            ? 'The researcher combined saved passages from prior reviews. The queries and dates below refer to the original lookups. Bracketed citations are numbered for this comparison. Publication status has not been refreshed.'
+            : data.screened
+              ? 'The researcher selected the included abstracts during screening. Free-text screening notes are omitted.'
+              : 'Solvio sampled up to five eligible abstracts across search topics.'}
       </p>
       {data.searches.map((search, i) => (
         <section key={i} className="sr-search">
@@ -302,7 +315,7 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
           </div>
         </section>
       ))}
-      <h3>Outside the sample · {table.skipped.length}</h3>
+      {!data.screeningReview && <h3>Outside the sample · {table.skipped.length}</h3>}
       {table.skipped.map((item) => {
         const source = sources[item.source - 1]
         return (
@@ -388,8 +401,8 @@ export default function SynthesisReport({ run, close }: { run: string; close: ()
     <Modal title="Research synthesis" close={close}>
       <div className="synthesis-tools">
         <div>
-          Includes your question, saved answer, search terms and reviews. Check before sharing. Open
-          the HTML file to print or save as PDF.
+          Includes your question, saved answer, evidence history and reviews. Check before sharing.
+          Open the HTML file to print or save as PDF.
         </div>
         <button className="primary" onClick={save} disabled={!data || busy}>
           <Download size={16} />

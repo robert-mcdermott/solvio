@@ -1073,6 +1073,55 @@ def main():
             assert result["usage"][0]["stage"] == "extraction"
     print("Study review stages released old leases and resumed on the same private run")
 
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        submitted = ScreeningRound.objects.create(
+            project_id=destination,
+            origin=uuid4(),
+            author=people["owner"],
+            question="Synthetic cohort",
+            papers=[{"pmid": "123", "title": "Example", "excerpt": "Sample"}],
+            first={"name": "owner", "choices": {"123": "Include"}},
+        )
+    path = f"projects/{destination}/screenings/{submitted.pk}"
+    final = request(editor, path, choices={"123": "Include"})
+    queued = request(
+        owner,
+        "chat",
+        mode="investigation",
+        project=destination,
+        question="Which outcomes?",
+        studyReview=True,
+        studyTemplate="outcomes",
+        searchPolicy=workspace(owner)["searchPolicy"],
+        screeningReview={
+            "id": final["id"],
+            "pmids": ["123"],
+            "version": final["version"],
+            "modelVersion": routes()["default"].fingerprint,
+        },
+    )
+    connect("solvio_worker")
+    with (
+        patch("solvio.study_review.generate", extract),
+        patch("solvio.agent.generate", answer),
+        patch("solvio.agent.assess", return_value=([], "")),
+        patch("solvio.evidence.retrieve") as lookup,
+    ):
+        for stage in ("extraction", "synthesis", "review"):
+            job = claim()
+            assert job and str(job.pk) == queued["id"] and job.plan.get("resumeAt") == stage
+            with worker.job_scope(job):
+                denied(lambda: ScreeningRound.objects.exists())
+            async_to_sync(worker.execute)(job)
+        lookup.assert_not_called()
+    connect("solvio_web")
+    report_url = "/api/runs/" + queued["id"] + "/synthesis"
+    report = owner.get(report_url).json()
+    assert not report["searches"] and report["screeningReview"]["pmids"] == ["123"]
+    assert editor.get(report_url).status_code == 404
+    print("Final screening synthesis used only the private snapshot under restricted worker leases")
+
     queued = request(owner, "chat", mode="investigation", adaptive=True, question="Example")
     connect("solvio_worker")
     with patch("solvio.evidence.plan", return_value=(["example", "survey"], False)):

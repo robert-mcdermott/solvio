@@ -18,6 +18,7 @@ from . import (
     inventory_review,
     project_papers,
     pubmed_inventory,
+    screening_synthesis,
     trial_registry,
 )
 from .ncbi import NCBI
@@ -418,6 +419,8 @@ def trial_link(records):
 def matches_review(turn, available):
     plan = turn.plan
     try:
+        if "screeningReview" in plan:
+            return available.get(PUBMED) == NCBI and screening_synthesis.verified(turn)
         if "combinedReview" in plan:
             return combined_review.matches(turn, available)
         if "inventoryReview" in plan:

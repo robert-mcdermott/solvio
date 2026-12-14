@@ -3,6 +3,7 @@
 import hashlib
 import json
 
+from . import screening_synthesis
 from .method_checks import outcome_checks
 from .outbound import AccessChanged
 from .providers import ProviderError, generate
@@ -111,6 +112,11 @@ def validate_selection(sources, pending, choices, *, inventory=False):
 
 
 def selection(turn):
+    if "screeningReview" in turn.plan:
+        selected, blocked = eligibility(turn.sources)
+        if blocked or not screening_synthesis.verified(turn):
+            raise AccessChanged
+        return selected, []
     if "combinedReview" in turn.plan:
         selected, blocked = eligibility(turn.sources)
         if blocked or not 2 <= len(selected) <= 15:

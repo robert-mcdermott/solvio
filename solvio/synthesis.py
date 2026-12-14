@@ -64,13 +64,20 @@ def report(turn, repeats):
         "provider": turn.provider,
         "route": turn.route,
         "reasoning": turn.reasoning,
-        "screened": bool(turn.plan.get("screenStudies") or turn.plan.get("combinedReview")),
+        "screened": any(
+            k in turn.plan for k in ("screenStudies", "combinedReview", "screeningReview")
+        ),
         "sources": [project_fields(source, source_fields) for source in turn.sources],
         "searches": [project_fields(search, search_fields) for search in turn.searches],
         "table": table,
         "citationCount": len(pairs),
         "assessments": [assessment(turn, pairs, excerpts)],
     }
+    if "screeningReview" in turn.plan:
+        data["screeningReview"] = project_fields(
+            turn.plan["screeningReview"],
+            ("id", "finalized", "pmids", "resolved", "total", "included", "assisted"),
+        )
     for retry in repeats:
         data["assessments"].append(assessment(retry, pairs, excerpts))
     # A second GET at download detects edits and reviews completed since preview.
@@ -89,7 +96,7 @@ def synthesis(request, pk):
         and turn.plan.get("studyTable")
         and turn.plan.get("checkpoint") == "approved"
         and turn.answer.strip()
-        and turn.searches
+        and (turn.searches or "screeningReview" in turn.plan)
     ):
         raise Http404
     repeats = (

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { ClipboardCheck } from 'lucide-react'
 import { screeningCsv, type Votes } from './screeningDecisions'
-import { api, download } from './api'
+import { api, download, type Accepted } from './api'
+import type { SearchRoute } from './LibrarySearch'
+import { providerNames } from './ResearchOptions'
 import { decisionLabelForPaper } from './reviewTable'
 import { publicationUrl } from './publicationInventoryData'
 
@@ -14,6 +16,7 @@ type Round = {
   mine: boolean
 }
 type Results = Votes & {
+  version?: string
   agreement: {
     agreed: number
     decided: number
@@ -105,12 +108,145 @@ function Agreement({ result }: { result: Results }) {
   )
 }
 
+type SynthesisOptions = {
+  route?: SearchRoute
+  policy?: string
+  start: (run: Accepted) => void
+}
+
+function ScreeningSynthesis({
+  item,
+  options,
+}: {
+  item: Detail & Results
+  options: SynthesisOptions
+}) {
+  const { route, policy, start } = options
+  const included = item.papers.filter((p) => item.final?.[p.pmid] === 'Include')
+  const [selected, select] = useState<string[]>(() =>
+    included.length <= 5 ? included.map((p) => p.pmid) : [],
+  )
+  const [question, ask] = useState('')
+  const [template, choose] = useState('general')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (!included.length) return <p>No papers were included in this screening.</p>
+  if (!route || !policy)
+    return (
+      <p>To synthesize these excerpts, select a model and enable direct NCBI PubMed in this lab.</p>
+    )
+  const { project, model, reasoning } = route
+  async function submit() {
+    setBusy(true)
+    setError('')
+    try {
+      const run = await api<Accepted>('chat', 'POST', {
+        project,
+        mode: 'investigation',
+        studyReview: true,
+        studyTemplate: template,
+        question,
+        route: model.id,
+        reasoning,
+        searchPolicy: policy,
+        screeningReview: {
+          id: item.id,
+          version: item.version,
+          modelVersion: model.version,
+          pmids: included.filter((p) => selected.includes(p.pmid)).map((p) => p.pmid),
+        },
+      })
+      start(run)
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <details className="screen-synthesis">
+      <summary>Synthesize final inclusions</summary>
+      <p>
+        Choose up to five papers for a new private investigation in this project. Expand each title
+        to check the saved excerpt. Publication status will not be refreshed.
+      </p>
+      {included.map((p) => (
+        <div key={p.pmid} className="screen-paper">
+          <input
+            aria-label={'Include PMID ' + p.pmid + ' in synthesis'}
+            type="checkbox"
+            disabled={busy || (!selected.includes(p.pmid) && selected.length >= 5)}
+            checked={selected.includes(p.pmid)}
+            onChange={(e) =>
+              select(
+                e.target.checked ? [...selected, p.pmid] : selected.filter((uid) => uid !== p.pmid),
+              )
+            }
+          />
+          <details>
+            <summary>
+              {p.title} · PMID {p.pmid}
+            </summary>
+            <p>{p.excerpt}</p>
+          </details>
+        </div>
+      ))}
+      <div className="study-options">
+        <strong>
+          {selected.length} of {included.length} selected
+        </strong>
+        <label>
+          Extract
+          <select disabled={busy} value={template} onChange={(e) => choose(e.target.value)}>
+            <option value="general">General study details</option>
+            <option value="outcomes">Outcomes &amp; follow-up</option>
+          </select>
+        </label>
+      </div>
+      <label>
+        Research question
+        <textarea
+          disabled={busy}
+          rows={3}
+          maxLength={6000}
+          value={question}
+          onChange={(e) => ask(e.target.value)}
+          placeholder="Which studies used comparable fatigue scales and follow-up periods?"
+        />
+      </label>
+      <p>
+        Send the selected excerpts and question to{' '}
+        <strong>
+          {providerNames[model.provider] || model.provider} / {model.model}
+        </strong>{' '}
+        · {model.cloud ? 'Cloud' : 'Local'} · {reasoning} reasoning. Up to three calls for
+        extraction, synthesis and citation review. Votes, names and rationales stay out of model
+        requests.
+      </p>
+      <p>The new chat keeps the selected excerpts even if the screening is removed.</p>
+      {error && (
+        <p className="notice" role="alert">
+          {error}
+        </p>
+      )}
+      <button
+        className="primary"
+        disabled={busy || !question.trim() || !selected.length}
+        onClick={submit}
+      >
+        {busy ? 'Starting…' : 'Start private synthesis'}
+      </button>
+    </details>
+  )
+}
+
 function Review({
+  options,
   item,
   owner,
   request,
   busy,
 }: {
+  options: SynthesisOptions
   item: Detail
   owner: boolean
   request: (id: string, method: string, data?: unknown) => void
@@ -169,6 +305,7 @@ function Review({
             : 'Check each abstract excerpt independently. Submitting reveals both decisions to project reviewers and cannot be undone. Leaving discards your draft.'}
         </p>
       )}
+      {'agreement' in item && item.final && <ScreeningSynthesis item={item} options={options} />}
       {item.papers.map((p) => {
         const a = 'agreement' in item ? item.first.choices[p.pmid] : ''
         const b = 'second' in item ? item.second.choices[p.pmid] : ''
@@ -314,7 +451,11 @@ function Review({
   )
 }
 
-export function IndependentScreening({ project, owner }: { project: string; owner: boolean }) {
+export function IndependentScreening({
+  project,
+  owner,
+  ...options
+}: { project: string; owner: boolean } & SynthesisOptions) {
   const [items, setItems] = useState<Round[]>([])
   const [detail, setDetail] = useState<Detail>()
   const [busy, setBusy] = useState(false)
@@ -375,7 +516,14 @@ export function IndependentScreening({ project, owner }: { project: string; owne
         </p>
       )}
       {detail ? (
-        <Review key={detail.id} item={detail} owner={owner} request={request} busy={busy} />
+        <Review
+          options={options}
+          key={detail.id}
+          item={detail}
+          owner={owner}
+          request={request}
+          busy={busy}
+        />
       ) : (
         <>
           <p className="project-hint">

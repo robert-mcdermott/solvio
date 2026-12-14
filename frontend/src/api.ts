@@ -1,3 +1,4 @@
+import { screeningScope, type ScreeningOrigin } from './screeningDecisions.ts'
 import type { AnalysisRecord } from './chatReplay'
 import type { ChatFigure, Focus } from './chatFigures'
 import { claimMarkdown } from './citations.ts'
@@ -292,6 +293,7 @@ export type Turn = {
     bibliography?: { screen?: PublicationScreen }
     screenStudies?: boolean
     screening?: Screening
+    screeningReview?: ScreeningOrigin
     combinedReview?: { turn: string; papers: { review: string; pmid: string }[] }
     inventoryReview?: { turn: string; pmids: string[]; assist: boolean }
     suggestions?: import('./reviewTable').Suggestions
@@ -543,6 +545,14 @@ export function exportChat(title: string, turns: Turn[]) {
         t.plan.bibliography?.screen
           ? 'Title and abstract screening · ' + screenLabel(t.plan.bibliography.screen)
           : '',
+        t.plan.screeningReview
+          ? 'Project screening ' +
+            t.plan.screeningReview.id +
+            ' · Finalized ' +
+            t.plan.screeningReview.finalized +
+            ' · ' +
+            screeningScope(t.plan.screeningReview)
+          : '',
         t.plan.savedAnalysis ? 'Saved analysis snapshot · No model call' : '',
         t.plan.replayOf ? 'Revision of saved result ' + t.plan.replayOf : '',
         t.plan.analysisRef ? 'Follow-up on saved result ' + t.plan.analysisRef : '',
@@ -654,7 +664,11 @@ export function exportChat(title: string, turns: Turn[]) {
             (s.linkedPmids?.length ? ' · Linked PMIDs ' + s.linkedPmids.join(', ') : '') +
             (s.citations?.length ? ' · records ' + s.citations.map((n) => `[${n}]`).join(' ') : ''),
         ),
-        t.sources.length ? '### Retrieved records' : '',
+        t.sources.length
+          ? t.plan.screeningReview
+            ? '### Saved screening records'
+            : '### Retrieved records'
+          : '',
         ...t.sources.map(
           (s, i) =>
             '[' +

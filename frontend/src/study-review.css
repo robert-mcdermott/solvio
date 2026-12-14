@@ -407,3 +407,32 @@ dialog:has(.synthesis-tools) .dialog-body header {
   padding: 8px;
   resize: vertical;
 }
+
+.screen-synthesis {
+  margin: 14px 0;
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+}
+.screen-synthesis summary {
+  cursor: pointer;
+  color: var(--strong-accent);
+  font-weight: 600;
+}
+.screen-synthesis .study-options {
+  margin: 14px 0;
+}
+.screen-paper {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding: 9px 0;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+}
+.screen-paper input {
+  margin-top: 4px;
+  accent-color: var(--accent);
+}

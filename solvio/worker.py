@@ -179,8 +179,11 @@ def job_services(turn, route, expected):
         lab = thread.lab
         if not permits_reviewer(lab, turn):
             return None
+        role = role_for(lab, thread.owner_id) if lab else None
+        if "screeningReview" in turn.plan and role not in ("owner", "editor"):
+            return None
         if lab and not (
-            role_for(lab, thread.owner_id)
+            role
             and permits(lab, route, turn.reasoning)
             and visible_threads(thread.owner, lab).filter(pk=thread.pk).exists()
         ):

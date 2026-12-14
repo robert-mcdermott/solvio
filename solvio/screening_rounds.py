@@ -13,6 +13,7 @@ from .access import body, error, projects, workspace_transaction, writable
 from .audit import record
 from .models import ScreeningResolution
 from .runs import visible_runs
+from .screening_synthesis import disputed, final_choices, version
 
 
 def agreement(first, second):
@@ -50,11 +51,6 @@ def agreement(first, second):
 
 
 EXCLUSIONS = [x for x in study_review.EXCLUSIONS if x != "Five-study limit"]
-
-
-def disputed(item):
-    left, right = item.first["choices"], item.second["choices"]
-    return [uid for uid, vote in left.items() if vote == "Defer" or vote != right[uid]]
 
 
 def resolve(request, item):
@@ -113,15 +109,9 @@ def detail(item, actor):
                 "created": resolution.created,
                 "decisions": resolution.decisions,
             }
-        if resolution or not result["disputed"]:
-            result["final"] = {
-                **item.first["choices"],
-                **(
-                    {uid: d["choice"] for uid, d in resolution.decisions.items()}
-                    if resolution
-                    else {}
-                ),
-            }
+        if choices := final_choices(item):
+            result["final"] = choices
+            result["version"] = version(item, choices)
     return JsonResponse(result, headers={"Cache-Control": "no-store"})
 
 

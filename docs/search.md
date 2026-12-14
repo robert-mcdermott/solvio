@@ -62,11 +62,24 @@ API clients send a new investigation question with `studyReview`, the current `s
 3. Open **View agreement** to compare votes. Raw agreement is the fraction of jointly decided papers where reviewers both included or both excluded. Cohen’s κ adjusts for agreement expected from the reviewers’ marginal inclusion rates. Solvio shows a dash when the denominator is zero. A deferral by either reviewer removes the pair from both calculations. Different exclusion reasons count as agreement on exclusion and are shown separately. Small batches can yield unstable estimates. Agreement does not establish correctness.
 4. Discuss every inclusion disagreement, difference in exclusion reason and deferral. An editor with access or the lab owner can select **Include** or an exclusion category and record a rationale of up to 500 characters per disputed paper. Do not enter private notes or identifiers. Matching decisions carry over automatically.
 5. Review the whole batch, confirm and choose **Save final decisions**. Only the first submission is accepted. Solvio keeps the resolver, time and reasons alongside the original votes. If both votes already match on every paper and neither reviewer deferred, the batch is final immediately.
-6. Choose **Download decisions CSV** for the PMID, title, both reviewers’ decisions, AI assistance indicator, final disposition and rationale. Store it with the review materials. Original agreement statistics and private screenings remain unchanged. To change the studies entering a synthesis, return to the inventory and submit a new screening with the agreed choices.
+6. Choose **Download decisions CSV** for the PMID, title, both reviewers’ decisions, AI assistance indicator, final disposition and rationale. Store it with the review materials. Original agreement statistics and private screenings remain unchanged. [Synthesize the final inclusions](#synthesize-final-inclusions) directly from the project. The original inventory’s cross-batch synthesis still uses the original researcher’s submitted decisions.
 
 Sharing creates a project copy of the question, eligible titles, PMIDs, excerpts and decisions. Before submission the second reviewer receives no first vote, AI proposal, free-text screening notes or chat history. After submission, authorized project editors and the owner can see both names, decisions and whether Solvio supplied AI suggestions to the first reviewer. The second review uses no model. The app cannot prevent reviewers from learning each other’s decisions elsewhere.
 
 Project permissions apply on every request. Lab readers cannot participate. Deleting the original chat leaves the project copy available. The lab owner can remove that copy from **Screening** without changing the original chat. A second copy cannot be created from the same screening while the first one exists.
+
+### Synthesize final inclusions
+
+In a lab project, choose **Screening → Final decisions → Synthesize final inclusions**. The lab owner or an editor with project access can use this after every vote is settled. This works even if the original researcher has deleted their private chat. Direct NCBI PubMed must be enabled for the lab.
+
+1. Check the saved excerpts. Choose one to five included papers from this screening. With more than five inclusions, the selection starts empty. The count shows how much of the included set this run will cover.
+2. Choose **General study details** or **Outcomes & follow-up**. Enter a focused question such as “Which studies used comparable fatigue scales at eight weeks, and how did they handle missing assessments?”
+3. Verify the model destination and choose **Start private synthesis**. Solvio opens a private chat in this project. The run can make up to three model calls to select passages, synthesize findings and check citations. Model requests use the selected excerpts and your new question. They omit the original conversation, screening question, individual votes, reviewer names, rationales and unselected records.
+4. Inspect the table and numbered records. Check which papers contributed passages. If none did, the run stops without generating a synthesis. Open **Synthesis report** for the finalization time, screening ID, selection counts, passages and citation checks.
+
+This uses the saved excerpts without a new public search. Check the full articles and current publication status separately. Inclusion is an eligibility decision, not a study quality rating. The new chat keeps its copy if the project screening is removed. Follow-up work remains subject to lab access and chat retention.
+
+API clients submit a new `investigation` to `POST /api/chat` with `project`, `question`, `studyReview: true`, the current `searchPolicy`, model `route`, `reasoning`, and optional `studyTemplate`. Supply `screeningReview` with the screening’s `id` and `version` from the final detail response, the model’s `modelVersion` fingerprint and 1–5 included `pmids` as strings in screening order. Omit `thread`, tools, files and other context. The server builds the evidence from the project copy and validates the saved selection again at each stage.
 
 ### Shared project chats
 

@@ -98,7 +98,12 @@ def validate_review(pairs, sources, raw):
         source = sources[row["source"] - 1]
         # A matching bullet label is a record reference. Leave other numbers,
         # including mismatched labels and every reported measurement, intact.
-        statement = re.sub(rf"^[-*] (?:Example|Record) {row['source']}:\s+", "", claim, flags=re.I)
+        statement = re.sub(
+            rf"^[-*] (?P<bold>\*\*)?(?:Example|Synthetic example|Record) {row['source']}:(?(bold)\*\*)\s+",
+            "",
+            claim,
+            flags=re.I,
+        )
         if numbers := quantity_checks(statement, quote):
             row["quantityChecks"] = numbers
         wording = interpretation_checks(claim, quote, source.get("kind"))

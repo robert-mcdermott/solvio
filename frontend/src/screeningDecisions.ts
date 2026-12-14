@@ -51,3 +51,35 @@ export function screeningCsv(
 
   return rows.map((row) => row.map(csvCell).join(',')).join('\r\n')
 }
+
+export type ScreeningOrigin = {
+  id: string
+  finalized: string
+  total: number
+  included: number
+  resolved: number
+  assisted: boolean
+  pmids: string[]
+}
+
+export function screeningScope(origin: ScreeningOrigin) {
+  const count = origin.pmids.length
+  return [
+    count +
+      ' of ' +
+      origin.included +
+      ' final inclusions selected from ' +
+      origin.total +
+      ' screened.',
+    origin.included > count
+      ? origin.included - count + ' included but outside this synthesis.'
+      : '',
+    origin.resolved
+      ? 'Decisions resolved by a reviewer for ' + origin.resolved + ' of ' + origin.total + '.'
+      : 'Both reviewers agreed on all decisions.',
+    origin.assisted ? 'The first reviewer saw AI suggestions.' : '',
+    'Saved PubMed excerpts only. No new search or publication status check.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
