@@ -5,7 +5,7 @@ import type { Artifact } from './artifacts.ts'
 export type AnnDataItem = Omit<Artifact, 'operation'> & {
   operation: 'ad-summary' | 'ad-coverage' | 'ad-annotations'
 }
-export type Metric = 'Donors' | 'Observations' | 'Donor medians'
+export type Metric = 'Donors' | 'Observations' | 'Donor medians' | 'Paired change'
 export type Summary = {
   report: Inspection
   coverage: Coverage | null
@@ -88,6 +88,15 @@ export function compareRuns(a: Summary, b: Summary) {
         Object.values(fields).filter((f) => f.missing).length + ' of ' + Object.keys(fields).length,
       'Distinct donors': coverage?.counts.donor.distinct ?? '—',
       'Missing donor IDs': coverage?.counts.donor.missing ?? '—',
+      'Baseline → follow-up': coverage?.plan.pair
+        ? coverage.plan.pair.baseline + ' → ' + coverage.plan.pair.followup
+        : '—',
+      'Paired donors': coverage?.plan.pair
+        ? coverage.groups
+            .filter((g) => g.change)
+            .map((g) => (g.condition ? g.condition + ' · ' : '') + g.change!.donors)
+            .join(' / ')
+        : '—',
       'Visit field': label('visit'),
       'Recorded visits':
         coverage && mapping.visit
@@ -124,6 +133,7 @@ export function compareRuns(a: Summary, b: Summary) {
   const left = describe(a),
     right = describe(b)
   const fieldLabels = new Set([
+    'Baseline → follow-up',
     'Measurement field',
     'Visit field',
     'Condition field',

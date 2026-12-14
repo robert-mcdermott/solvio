@@ -2,6 +2,19 @@
 
 Before comparing cohorts, check whether observations can be linked to donors, samples and visits. The Data Chat and command-line pilots use the same local rootless Podman runner. It accepts **public or synthetic data only**. It is available in the development checkout after v0.7.0-alpha.1.
 
+## What is a donor?
+
+A **donor** is the individual whose cells or tissue were sampled. In a human study this is usually a participant or patient. For example, a study of immune cells might record fluorescence in blood samples collected from the same participants at two visits.
+
+| Level | Example | What to check |
+| --- | --- | --- |
+| Donor | One study participant | The ID stays the same across visits and identifies only one individual. |
+| Visit | Week 0 or week 4 | Confirm the schedule and units. |
+| Sample | One blood specimen | A participant can provide multiple specimens. |
+| Observation | One measured cell | Confirm what each row represents in this file. |
+
+If 20 participants each contribute 500 cells, the study has 10,000 cell measurements from 20 people. Counting all those cells as independent participants would overstate the size of the study. For a participant-level question, first summarize the cells for each person. For a question about change over time, [compare measurements within the same people](#compare-two-visits).
+
 ## Inspect in Data Chat
 
 1. After [enabling the runner](#enable-data-chat), open a personal workspace. Drop a single public or synthetic `.h5ad` file onto chat or use **Data → Choose file**. The attachment button works too.
@@ -17,7 +30,7 @@ Try “How many donors have data at every visit in each cohort? Plot the donor c
 
 For optional model assistance, select **Ask model to plan**. Check the model and the exact question (up to 2,000 characters). Remove any sensitive details you typed before choosing **Send question only**. Solvio sends one planning request without adding the file, field names, counts or chat history. The model can propose only the supported checks and figures. It cannot start a run.
 
-Review the grouping, figure and checks. **Check every visit** requires at least two recorded visit levels. **Check sample IDs** looks for a sample associated with multiple donors. Resolve any missing mappings, confirm them and [approve the coverage run](#check-donor-coverage) separately. One offline Podman run computes the grouped counts and any requested donor summaries. The browser prepares the figure and report. Coverage JSON retains the full aggregate result, including all-visit counts even when you omit that display step, and records the versioned plan, its source and whether you edited it. It omits the question.
+Review the grouping, figure and checks. **Check every visit** requires at least two recorded visit levels. **Check sample IDs** looks for a sample associated with multiple donors. Resolve any missing mappings, confirm them and [approve the coverage run](#check-donor-coverage) separately. One offline Podman run computes the grouped counts and any requested single-visit summaries. Comparing two visits adds a second approved run. The browser prepares the figure and report. Coverage JSON retains the full aggregate result, including all-visit counts even when you omit that display step, and records the versioned plan, its source and whether you edited it. It omits the question.
 
 For “Which annotation fields have missing values?” choose **Run annotation check in browser**. This ranks fields by missing observations using the existing inventory. It requires no second upload. Download the results before editing the question, plan or mapping, since edits clear temporary results.
 
@@ -35,7 +48,26 @@ Try “Plot donor medians of fluorescence by cohort and visit.” Use the update
 
 For the example, Cohort A at week 4 has 10 recorded donors. Nine have usable measurements. The median of their medians is 126 AU, with quartiles of 118 and 134 AU. Cohort B has no observations at week 8. An empty group has no estimate.
 
-The distribution describes the donors available in each group. **Check every visit** adds a coverage check and leaves these summaries unchanged. Visit-to-visit differences can reflect which donors contributed. This pilot does not estimate within-donor changes, test hypotheses or read expression matrix values.
+The distribution describes the donors available in each group. **Check every visit** adds a coverage check and leaves these summaries unchanged. Visit-to-visit differences can reflect which donors contributed. For change within participants, use the paired analysis below. The pilot does not test hypotheses or read expression matrix values.
+
+## Compare two visits
+
+Try “Plot changes in cell fluorescence within each participant from week 0 to week 4 by cohort.” The following command creates a fictional longitudinal dataset with unequal cell counts and incomplete follow-up.
+
+```sh
+uv run --locked --with anndata==0.13.5 docs/examples/synthetic_anndata.py --longitudinal longitudinal.h5ad
+```
+
+1. [Enable the local runner](#enable-data-chat) with the current analysis image. Inspect the file and choose **Try paired changes**. You can also enable **Compare two visits** in a donor summary grouped by visit or by condition and visit.
+2. Map `donor_id`, `condition`, `visit` and the measurement `fluorescence`. Confirm the mapping and approve the donor summary. Check that the ID represents the same participant across visits and that the units and scales are comparable.
+3. Choose **0** as the baseline and **4** as follow-up. The direction is always follow-up minus baseline. Solvio leaves both choices to you, even if your question mentions specific weeks. Confirm the direction and select **Approve & run paired change**. This sends the original file to the local runner again.
+4. Compare **Both visits** with **Used**. The former counts IDs recorded at both visits. The latter counts those with usable measurements at both. The runner subtracts each participant’s baseline median from their follow-up median before summarizing the differences. Each usable pair gets equal weight. No missing values are imputed. Groups with fewer than two usable pairs show counts alone.
+
+In this example, Cohort A has 10 participants recorded at both visits. One lacks a usable measurement, leaving nine pairs with median change +6 AU. Cohort B has seven pairs with median change −3 AU. The lines show the middle 50% of changes. These descriptive results cannot establish a treatment effect.
+
+When condition is mapped, the runner matches IDs within each named condition and excludes missing condition labels from pairing. With visit alone, it matches IDs across the file. Missing visit labels are always excluded from pairing. Other visits are irrelevant to eligibility. Single-visit summaries still include all available observations.
+
+The selected visit labels and direction are recorded in the report, saved review and reproducibility bundle. A reusable workflow contains the paired step and field mappings. Choose both labels again for each new file.
 
 ## Reuse a workflow
 
@@ -64,7 +96,7 @@ The server verifies the stored report when you open it. To repeat the computatio
 
 ## Export and verify a bundle
 
-Open a completed annotation or coverage review in Data Chat or reopen a saved review in **Artifacts**. If the plan includes a figure, select **Donors**, **Observations** or, for numeric summaries, **Donor medians** first. Choose **Reproducibility bundle**, read the quality flags, open **Preview methods draft** and select **Download ZIP**. The browser prepares the archive without another upload or model call.
+Open a completed annotation or coverage review in Data Chat or reopen a saved review in **Artifacts**. If the plan includes a figure, select **Donors**, **Observations**, **Donor medians** or **Paired change** as available first. Choose **Reproducibility bundle**, read the quality flags, open **Preview methods draft** and select **Download ZIP**. The browser prepares the archive without another upload or model call.
 
 Check the field names, units, group labels and fingerprints before sharing. The ZIP excludes the original file, filename, individual donor and sample IDs, question and chat. Keep the original public or synthetic file separately for replay.
 

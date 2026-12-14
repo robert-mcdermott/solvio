@@ -47,7 +47,8 @@ function SaveDialog({
   const [newName, setNewName] = useState('')
   const [title, setTitle] = useState(
     snapshot.coverage?.plan.mapping.measurement
-      ? 'Donor medians · ' + snapshot.coverage.plan.mapping.measurement
+      ? (snapshot.coverage.plan.pair ? 'Paired change · ' : 'Donor medians · ') +
+          snapshot.coverage.plan.mapping.measurement
       : snapshot.coverage
         ? 'Donor coverage'
         : 'Annotation completeness',

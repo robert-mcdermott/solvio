@@ -55,6 +55,25 @@ export function reviewNotes({ report, coverage, proposal }: Summary) {
         '/coverage/groups',
       )
   }
+  if (plan.pair) {
+    groups.forEach((g, i) => {
+      const c = g.change
+      if (!c) return
+      const label = g.condition === null ? 'The pooled group' : 'Condition “' + g.condition + '”'
+      if (c.donors < c.both_visits)
+        add(
+          label + ' has fewer usable pairs than donors recorded at both visits.',
+          'Check measurement completeness at both visits.',
+          '/coverage/groups/' + i + '/change/donors',
+        )
+      if (c.donors < 2)
+        add(
+          label + ' has fewer than two usable pairs.',
+          'Paired estimates are withheld for this group.',
+          '/coverage/groups/' + i + '/change',
+        )
+    })
+  }
   if (counts.donor.missing)
     add(
       'Donor IDs are missing for ' +
@@ -162,7 +181,26 @@ export function methods({ report, coverage, metric, proposal }: Summary) {
           label(m.measurement) +
           ' for each donor within each group, pooling recorded observations across samples. We excluded observations without a donor ID or a finite measurement from these statistics. We gave each contributing donor equal weight. For groups with at least two contributing donors, we report the mean, sample standard deviation, median and quartiles of donor medians. We linearly interpolated quartiles at fractional ranks (n − 1)p on a zero-based scale. We did not restrict these summaries to donors with complete visits.',
       )
-    if (metric)
+    const pair = coverage.plan.pair
+    if (pair)
+      paragraphs.push(
+        'We matched recorded donor IDs ' +
+          (m.condition
+            ? 'within each named condition, excluding missing condition labels'
+            : 'across the file') +
+          '. We subtracted each donor’s median at baseline (“' +
+          pair.baseline +
+          '”) from their median at follow-up (“' +
+          pair.followup +
+          '”) using ' +
+          label(m.visit) +
+          '. Each donor with a usable measurement at both visits contributed one difference. We excluded missing visit labels and did not impute missing measurements. We summarized differences using the same descriptive statistics and withheld estimates for fewer than two pairs.',
+      )
+    if (metric === 'Paired change')
+      paragraphs.push(
+        'The figure shows the median and interquartile range of within-donor differences.',
+      )
+    else if (metric)
       paragraphs.push(
         'The figure shows ' +
           (metric === 'Donor medians'
@@ -216,6 +254,8 @@ export async function reviewBundle(
   if (
     !!coverage !== (intent.groupBy !== 'none') ||
     !!coverage?.plan.mapping.measurement !== intent.steps.includes('donor_summary') ||
+    !!coverage?.plan.pair !== intent.steps.includes('paired_change') ||
+    (metric === 'Paired change' && !coverage?.plan.pair) ||
     (metric === 'Donor medians' && !coverage?.plan.mapping.measurement) ||
     !!metric !== intent.steps.some((step) => step.endsWith('_plot'))
   )

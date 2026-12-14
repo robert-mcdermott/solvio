@@ -38,7 +38,7 @@ class Summary(Contract):
     report: Report
     coverage: Coverage | None
     proposal: Proposal
-    metric: Literal["Donors", "Observations", "Donor medians"] | None
+    metric: Literal["Donors", "Observations", "Donor medians", "Paired change"] | None
 
     def check(self):
         intent = self.proposal.intent
@@ -68,6 +68,8 @@ class Summary(Contract):
                 raise ValueError
         if (
             isinstance(mapping, SummaryMapping) != ("donor_summary" in steps)
+            or bool(plan.pair) != ("paired_change" in steps)
+            or (self.metric == "Paired change" and not plan.pair)
             or (self.metric == "Donor medians" and "donor_summary" not in steps)
             or plan.sha256 != self.report.inventory.sha256
             or plan.image != self.report.image

@@ -171,9 +171,10 @@ def annotation(node, length):
 def numeric(node):
     if isinstance(node, h5py.Dataset):
         return node.dtype.kind in "iuf" and node.dtype.itemsize <= 8
-    return node.attrs.get("encoding-type") == "nullable-integer" and child(
-        node, "values"
-    ).dtype.kind in "iu"
+    return (
+        node.attrs.get("encoding-type") == "nullable-integer"
+        and child(node, "values").dtype.kind in "iu"
+    )
 
 
 def donor_summary(indices, donors, measurements):
@@ -190,7 +191,17 @@ def donor_summary(indices, donors, measurements):
                 require(abs(int(value)) <= 2**53 - 1, "measurement")
             by_donor[donors[i]].append(float(value))
             used += 1
-    values = sorted(statistics.median(rows) for rows in by_donor.values())
+    medians = {donor: statistics.median(rows) for donor, rows in by_donor.items()}
+    return {
+        "donors": len(medians),
+        "used": used,
+        "missing": missing,
+        "statistics": describe(medians.values()),
+    }, medians
+
+
+def describe(measurements):
+    values = sorted(measurements)
     stats = None
     if len(values) >= 2:
         q1, median, q3 = statistics.quantiles(values, n=4, method="inclusive")
@@ -203,7 +214,18 @@ def donor_summary(indices, donors, measurements):
         }
         # Normalize signed zero before the JSON round trip through the browser.
         stats = {key: value or 0.0 for key, value in stats.items()}
-    return {"donors": len(values), "used": used, "missing": missing, "statistics": stats}
+    return stats
+
+
+def paired_change(baseline, followup):
+    before_ids, before = baseline
+    after_ids, after = followup
+    paired = before.keys() & after.keys()
+    return {
+        "both_visits": len(before_ids & after_ids),
+        "donors": len(paired),
+        "statistics": describe(after[d] - before[d] for d in paired),
+    }
 
 
 def levels(values):
@@ -229,7 +251,13 @@ def coverage(obs, rows, fields, plan):
     require(mapping["donor"] and (mapping["condition"] or mapping["visit"]), "mapping")
     require(len(set(names)) == len(names) and set(names) <= set(fields), "mapping")
     measure = mapping.get("measurement")
-    require(bool(measure) == (plan["operation"] == "anndata.donor_summary.v1"), "mapping")
+    pair = plan.get("pair")
+    operation = plan["operation"]
+    require(bool(pair) == (operation == "anndata.paired_change.v1"), "mapping")
+    require(
+        bool(measure) == (operation in ("anndata.donor_summary.v1", "anndata.paired_change.v1")),
+        "mapping",
+    )
     if measure:
         require(numeric(child(obs, measure)), "measurement")
     columns = {}
@@ -240,6 +268,9 @@ def coverage(obs, rows, fields, plan):
 
     conditions = levels(columns["condition"])
     visits = levels(columns["visit"])
+    if pair:
+        labels = {display(v) for v in visits if v is not None}
+        require(len({pair["baseline"], pair["followup"]} & labels) == 2, "mapping")
     by_group = defaultdict(list)
     donor_groups = defaultdict(set)
     sample_donors = defaultdict(set)
@@ -269,16 +300,21 @@ def coverage(obs, rows, fields, plan):
     for condition in conditions:
         slices = []
         common = None
+        endpoints = {}
         within = []
         for visit in visits:
             indices = by_group[condition, visit]
             within.extend(indices)
             item = {"visit": display(visit), "counts": counts(indices)}
             if measure:
-                item["summary"] = donor_summary(indices, columns["donor"], columns["measurement"])
+                item["summary"], medians = donor_summary(
+                    indices, columns["donor"], columns["measurement"]
+                )
             slices.append(item)
             if visit is not None:
                 donors = {columns["donor"][i] for i in indices} - {None}
+                if pair and item["visit"] in pair.values():
+                    endpoints[item["visit"]] = donors, medians
                 common = donors if common is None else common & donors
         groups.append(
             {
@@ -288,6 +324,10 @@ def coverage(obs, rows, fields, plan):
                 "visits": slices,
             }
         )
+        if pair and (not mapping["condition"] or condition is not None):
+            groups[-1]["change"] = paired_change(
+                endpoints[pair["baseline"]], endpoints[pair["followup"]]
+            )
     return {
         "plan": plan,
         "counts": counts(range(rows)),

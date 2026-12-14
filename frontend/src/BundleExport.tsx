@@ -73,11 +73,13 @@ function AnnotationTable({ report }: { report: Summary['report'] }) {
 export async function renderReview({ review, findings, figure }: Presentation) {
   const { renderToStaticMarkup } = await import('react-dom/server')
   const { report, coverage, proposal } = review
-  const title = coverage?.plan.mapping.measurement
-    ? 'Donor-level summary'
-    : coverage
-      ? 'Donor coverage'
-      : 'Annotation completeness'
+  const title = coverage?.plan.pair
+    ? 'Within-donor change'
+    : coverage?.plan.mapping.measurement
+      ? 'Donor-level summary'
+      : coverage
+        ? 'Donor coverage'
+        : 'Annotation completeness'
   const content = renderToStaticMarkup(
     <main className="ad-print">
       <h1>Solvio · {title}</h1>
@@ -144,11 +146,13 @@ export function BundleExport({ review, findings, figure }: Presentation) {
       )
       download(
         'solvio-' +
-          (review.coverage?.plan.mapping.measurement
-            ? 'donor-summary'
-            : review.coverage
-              ? 'coverage'
-              : 'annotations') +
+          (review.coverage?.plan.pair
+            ? 'paired-change'
+            : review.coverage?.plan.mapping.measurement
+              ? 'donor-summary'
+              : review.coverage
+                ? 'coverage'
+                : 'annotations') +
           '-' +
           inventory.sha256.slice(0, 8) +
           '.zip',
@@ -184,11 +188,13 @@ export function BundleExport({ review, findings, figure }: Presentation) {
             <p>
               {inventory.observations.toLocaleString()} observations ·{' '}
               {review.metric
-                ? (review.metric === 'Donor medians'
-                    ? 'Donor medians'
-                    : review.metric === 'Donors'
-                      ? 'Donor counts'
-                      : 'Observation counts') + ' (SVG)'
+                ? (review.metric === 'Paired change'
+                    ? 'Paired change'
+                    : review.metric === 'Donor medians'
+                      ? 'Donor medians'
+                      : review.metric === 'Donors'
+                        ? 'Donor counts'
+                        : 'Observation counts') + ' (SVG)'
                 : 'Tables only'}{' '}
               · Input {inventory.sha256.slice(0, 12)}
             </p>

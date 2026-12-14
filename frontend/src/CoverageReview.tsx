@@ -7,6 +7,7 @@ import {
   verifyCoverage,
   type Coverage,
   type CoveragePlan,
+  type VisitPair,
   type Mapping,
   type Inspection,
 } from './anndata'
@@ -14,7 +15,7 @@ import { received, manualPlan, type Metric } from './anndataHistory'
 import { SaveAnnData } from './SaveAnnData'
 import { workflow, type Proposal } from './anndataPlan'
 import './coverage.css'
-import { DonorFigure, DonorTable } from './DonorSummary'
+import { DonorFigure, DonorTable, ChangeTable } from './DonorSummary'
 import { BundleExport, renderReview } from './BundleExport'
 
 type Props = {
@@ -25,6 +26,10 @@ type Props = {
 }
 
 export function CoverageReview({ report, mapping, file, proposal }: Props) {
+  const paired = proposal?.intent.steps.includes('paired_change')
+  const [preview, setPreview] = useState<Coverage>()
+  const [baseline, setBaseline] = useState('')
+  const [followup, setFollowup] = useState('')
   const [result, setResult] = useState<Coverage>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -32,7 +37,7 @@ export function CoverageReview({ report, mapping, file, proposal }: Props) {
   const issue = coverageIssue(report, mapping)
   useEffect(() => () => active.current?.abort(), [])
 
-  async function run() {
+  async function run(pair?: VisitPair) {
     if (issue || active.current) return
     const controller = new AbortController()
     active.current = controller
@@ -44,14 +49,24 @@ export function CoverageReview({ report, mapping, file, proposal }: Props) {
       if (sha256 !== report.inventory.sha256)
         throw Error('File changed. Inspect the original again.')
       const plan: CoveragePlan = {
-        operation: mapping.measurement ? 'anndata.donor_summary.v1' : 'anndata.coverage.v1',
+        ...(pair && { pair }),
+        operation: pair
+          ? 'anndata.paired_change.v1'
+          : mapping.measurement
+            ? 'anndata.donor_summary.v1'
+            : 'anndata.coverage.v1',
         sha256,
         image: report.image,
         mapping,
       }
       const body = await new Blob([JSON.stringify(plan), '\n', input]).arrayBuffer()
       const response = await request('analysis/anndata/coverage', 'POST', body, controller.signal)
-      setResult(received(verifyCoverage(await response.json(), report, mapping), response))
+      const data = await response.json()
+      if (data.plan?.operation !== plan.operation)
+        throw Error('The returned operation differs from the approved analysis.')
+      const checked = received(verifyCoverage(data, report, mapping, pair), response)
+      if (paired && !pair) setPreview(checked)
+      else setResult(checked)
     } catch (e) {
       if (!controller.signal.aborted)
         setError(e instanceof Error ? e.message : 'Coverage checks failed.')
@@ -60,7 +75,78 @@ export function CoverageReview({ report, mapping, file, proposal }: Props) {
       setBusy(false)
     }
   }
-  if (result) return <CoverageResults proposal={proposal} data={result} report={report} />
+  if (result)
+    return (
+      <>
+        <CoverageResults proposal={proposal} data={result} report={report} />
+        {preview && (
+          <button className="subtle" onClick={() => setResult(undefined)}>
+            Review another visit pair
+          </button>
+        )}
+      </>
+    )
+  if (preview) {
+    const levels = preview.groups[0].visits.flatMap((v) => (v.visit === null ? [] : [v.visit]))
+    const units = report.inventory.fields[mapping.visit].units
+    const ready = baseline && followup && baseline !== followup
+    return (
+      <section className="ad-notice">
+        <strong>Choose two visits for paired change</strong>
+        <p>
+          Recorded levels of <b>{mapping.visit}</b> ({units ?? 'units unspecified'}). Confirm the
+          visit order from the study schedule. The missing category cannot be an endpoint.
+        </p>
+        <div className="ad-mapping">
+          <label>
+            Baseline visit
+            <select disabled={busy} value={baseline} onChange={(e) => setBaseline(e.target.value)}>
+              <option value="">Choose baseline</option>
+              {levels.map((level) => (
+                <option key={level} disabled={level === followup} value={level}>
+                  {level}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Follow-up visit
+            <select disabled={busy} value={followup} onChange={(e) => setFollowup(e.target.value)}>
+              <option value="">Choose follow-up</option>
+              {levels.map((level) => (
+                <option key={level} disabled={level === baseline} value={level}>
+                  {level}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {ready && (
+          <p>
+            For each matched donor, compute median <b>{mapping.measurement}</b> at <b>{followup}</b>{' '}
+            minus the median at <b>{baseline}</b>.
+          </p>
+        )}
+        <p>
+          Match recorded IDs in <b>{mapping.donor}</b>{' '}
+          {mapping.condition
+            ? 'within each recorded condition. Exclude missing conditions.'
+            : 'across the whole file. Confirm IDs are unique across cohorts.'}{' '}
+          Require a usable value at both visits. Approval resends the complete file and selected
+          visits to local Podman.
+        </p>
+        <button
+          className="primary"
+          disabled={busy || !ready}
+          onClick={() => run({ baseline, followup })}
+        >
+          {busy ? 'Computing…' : 'Approve & run paired change'}
+        </button>
+        {error && <p role="alert">{error}</p>}
+        <DonorTable data={preview} report={report} />
+      </section>
+    )
+  }
   return (
     <section className="ad-notice">
       <strong>
@@ -91,7 +177,7 @@ export function CoverageReview({ report, mapping, file, proposal }: Props) {
             results and exports. Confirm that the grouping fields contain public categories without
             identifiers. No model is used.
           </p>
-          <button className="primary" onClick={run} disabled={busy}>
+          <button className="primary" onClick={() => run()} disabled={busy}>
             {busy
               ? 'Computing…'
               : mapping.measurement
@@ -116,6 +202,7 @@ function groupName(name: string | null, field: string) {
 }
 
 function Figure({ data, metric, report }: View) {
+  if (metric === 'Paired change') return <DonorFigure data={data} report={report} paired />
   if (metric === 'Donor medians') return <DonorFigure data={data} report={report} />
   const { mapping } = data.plan
   const rows = data.groups.flatMap((group) =>
@@ -251,11 +338,18 @@ function Findings({ data, report, metric, proposal }: View) {
           </>
         )}
       </p>
+      {mapping.measurement && (
+        <p>
+          Each donor ID should identify one individual across samples and visits. Each individual
+          contributes at most one value per group to these summaries.
+        </p>
+      )}
       {showPlot && (
         <div className="ad-figure">
           <Figure data={data} report={report} metric={metric} />
         </div>
       )}
+      {data.plan.pair && <ChangeTable data={data} report={report} />}
       {mapping.measurement && <DonorTable data={data} report={report} />}
       <h4>Coverage by condition</h4>
       <div className="ad-grid">
@@ -379,11 +473,13 @@ export function CoverageResults({
   const showPlot = !proposal || proposal.intent.steps.some((s) => s.endsWith('_plot'))
   const [metric, setMetric] = useState<Metric>(
     savedMetric ??
-      (proposal?.intent.steps.includes('summary_plot')
-        ? 'Donor medians'
-        : proposal?.intent.steps.includes('observation_plot')
-          ? 'Observations'
-          : 'Donors'),
+      (proposal?.intent.steps.includes('change_plot')
+        ? 'Paired change'
+        : proposal?.intent.steps.includes('summary_plot')
+          ? 'Donor medians'
+          : proposal?.intent.steps.includes('observation_plot')
+            ? 'Observations'
+            : 'Donors'),
   )
   const [error, setError] = useState('')
   const ref = useRef<HTMLElement>(null)
@@ -400,9 +496,13 @@ export function CoverageResults({
   const findings = <Findings {...props} />
   const measures: Metric[] = ['Donors', 'Observations']
   if (data.plan.mapping.measurement) measures.unshift('Donor medians')
+  if (data.plan.pair) measures.unshift('Paired change')
   const stem =
-    (data.plan.mapping.measurement ? 'solvio-donor-summary-' : 'solvio-coverage-') +
-    data.plan.sha256.slice(0, 8)
+    (data.plan.pair
+      ? 'solvio-paired-change-'
+      : data.plan.mapping.measurement
+        ? 'solvio-donor-summary-'
+        : 'solvio-coverage-') + data.plan.sha256.slice(0, 8)
   function svg() {
     const figure = ref.current?.querySelector('svg[role="img"]')
     if (figure)
@@ -422,7 +522,13 @@ export function CoverageResults({
   }
   return (
     <section ref={ref} className="ad-results">
-      <h2>{data.plan.mapping.measurement ? 'Donor-level summary' : 'Donor coverage'}</h2>
+      <h2>
+        {data.plan.pair
+          ? 'Within-donor change'
+          : data.plan.mapping.measurement
+            ? 'Donor-level summary'
+            : 'Donor coverage'}
+      </h2>
       <div className="ad-actions">
         {showPlot && (
           <>

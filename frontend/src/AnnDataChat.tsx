@@ -99,8 +99,9 @@ export function AnnDataChat({
             <>
               <h2>Inspect this AnnData file?</h2>
               <p>
-                Check matrix dimensions, layers and annotation coverage. Review possible donor,
-                sample, condition and visit fields before choosing how to group observations.
+                Check matrix dimensions, layers and observation annotations. A donor is the
+                individual a specimen came from. One participant can contribute several blood or
+                tissue samples, each with many measured cells.
               </p>
               <div className="ad-notice">
                 <strong>
@@ -278,6 +279,11 @@ function Inventory({
             <>
               <h3>Review field mappings</h3>
               <p>
+                Use the same <b>donor ID</b> for a participant across visits. A <b>sample ID</b>
+                identifies a particular specimen, such as one blood draw. Each observation may
+                represent a single cell. Check what each row represents in this dataset.
+              </p>
+              <p>
                 {proposal?.reusedWorkflowSha256
                   ? 'Check the saved field names and units against this study. Choose replacements for any unmatched fields.'
                   : 'Suggestions use column names. Check them against the study design. Leave uncertain roles unmapped.'}
@@ -285,9 +291,15 @@ function Inventory({
               <div className="ad-mapping">
                 {(proposal ? planRoles(proposal.intent) : roles).map((role) => (
                   <label key={role}>
-                    {role[0].toUpperCase() + role.slice(1)}
+                    {role === 'donor'
+                      ? 'Donor (participant)'
+                      : role[0].toUpperCase() + role.slice(1)}
                     <select
-                      aria-label={role[0].toUpperCase() + role.slice(1)}
+                      aria-label={
+                        role === 'donor'
+                          ? 'Donor (participant)'
+                          : role[0].toUpperCase() + role.slice(1)
+                      }
                       value={mapping[role] ?? ''}
                       onChange={(e) => {
                         setMapping({ ...selection, [role]: e.target.value })

@@ -73,6 +73,8 @@ async def inspect(request, grouped=False):
                     return error(
                         "The runner changed. Inspect the file again before continuing.", 409
                     )
+                if response.status_code == 422 and grouped and plan.pair:
+                    return error("Check the measurement and both recorded visit labels.", 422)
                 if (
                     response.status_code == 422
                     and grouped

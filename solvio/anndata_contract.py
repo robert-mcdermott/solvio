@@ -116,18 +116,28 @@ class SummaryMapping(Mapping):
     measurement: Label
 
 
+class VisitPair(Contract):
+    baseline: Label
+    followup: Label
+
+
 class CoveragePlan(Contract):
-    operation: Literal["anndata.coverage.v1", "anndata.donor_summary.v1"]
+    operation: Literal[
+        "anndata.coverage.v1", "anndata.donor_summary.v1", "anndata.paired_change.v1"
+    ]
+    pair: VisitPair | None = Field(default=None, exclude_if=lambda value: value is None)
     sha256: Hex
     image: Hex
     mapping: Mapping | SummaryMapping
 
     @model_validator(mode="after")
     def check_operation(self):
-        if isinstance(self.mapping, SummaryMapping) != (
-            self.operation == "anndata.donor_summary.v1"
-        ):
+        if isinstance(self.mapping, SummaryMapping) != (self.operation != "anndata.coverage.v1"):
             raise ValueError
+        if bool(self.pair) != (self.operation == "anndata.paired_change.v1"):
+            raise ValueError
+        if self.pair:
+            check_labels([self.pair.baseline, self.pair.followup], self.mapping.visit)
         return self
 
     @classmethod
@@ -219,7 +229,38 @@ class Visit(Contract):
     summary: DonorSummary | None = None
 
 
+class PairedChange(Contract):
+    both_visits: Count
+    donors: Count
+    statistics: DonorStatistics | None
+
+    def check(self, group, pair):
+        visits = {v.visit: v for v in group.visits}
+        if pair.baseline not in visits or pair.followup not in visits:
+            raise ValueError
+        before, after = visits[pair.baseline], visits[pair.followup]
+        a, b = before.counts.donor.distinct, after.counts.donor.distinct
+        usable_a, usable_b = before.summary.donors, after.summary.donors
+        stats = self.statistics
+        if (
+            not max(group.at_all_visits or 0, a + b - group.counts.donor.distinct)
+            <= self.both_visits
+            <= min(a, b)
+            or (
+                sum(v.visit is not None for v in group.visits) == 2
+                and self.both_visits != group.at_all_visits
+            )
+            or not self.both_visits - (a - usable_a) - (b - usable_b)
+            <= self.donors
+            <= min(self.both_visits, usable_a, usable_b)
+            or (self.donors >= 2) != bool(stats)
+            or (stats and not stats.q1 <= stats.median <= stats.q3)
+        ):
+            raise ValueError
+
+
 class Group(Contract):
+    change: PairedChange | None = None
     condition: Label | None
     counts: Totals
     visits: list[Visit] = Field(min_length=1, max_length=9)
@@ -260,6 +301,13 @@ class Coverage(Contract):
                     raise ValueError
                 if visit.summary:
                     visit.summary.check(visit.counts)
+            eligible = plan.pair is not None and (
+                not mapping.condition or group.condition is not None
+            )
+            if eligible != (group.change is not None):
+                raise ValueError
+            if group.change:
+                group.change.check(group, plan.pair)
             group.counts.check(mapping, [v.counts for v in group.visits])
             sizes = [v.counts.donor.distinct for v in group.visits if v.visit is not None]
             common = group.at_all_visits

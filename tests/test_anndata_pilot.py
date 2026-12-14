@@ -435,3 +435,48 @@ def test_donor_summary_contract(web, coverage, monkeypatch, case):
         assert response.status_code == 400
     else:
         assert response.status_code == 502
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["valid", "swap", "same", "unknown", "extra", "missing", "overlap", "count", "disclosure"],
+)
+def test_paired_change_requires_exact_endpoints_and_verified_overlap(
+    web, coverage, monkeypatch, case
+):
+    plan = coverage["plan"]
+    plan.update(operation="anndata.paired_change.v1", pair={"baseline": "0", "followup": "8"})
+    plan["mapping"]["measurement"] = "signal"
+    group = coverage["groups"][0]
+    group["change"] = dict(donors=1, both_visits=1, statistics=None)
+    for v in group["visits"]:
+        v["summary"] = dict(donors=1, used=1, missing=0, statistics=None)
+    if case == "same":
+        plan["pair"]["baseline"] = "8"
+    if case == "extra":
+        plan["pair"]["code"] = "unsupported"
+    if case == "unknown":
+        plan["pair"]["followup"] = "4"
+    body = submission(plan)
+    if case == "swap":
+        plan["pair"] = {"baseline": "8", "followup": "0"}
+    if case == "missing":
+        del group["change"]
+    if case == "overlap":
+        group["change"]["both_visits"] = 0
+    if case == "count":
+        group["change"]["donors"] = 0
+    if case == "disclosure":
+        group["change"]["statistics"] = dict(mean=2, sd=0, median=2, q1=2, q3=2)
+    monkeypatch.setattr(
+        httpx,
+        "AsyncHTTPTransport",
+        lambda **kwargs: httpx.MockTransport(lambda req: httpx.Response(200, json=coverage)),
+    )
+    response = web.post(URL + "/coverage", body, content_type=TYPE)
+    if case == "valid":
+        assert response.status_code == 200 and response.json() == coverage
+    elif case in ("same", "extra"):
+        assert response.status_code == 400
+    else:
+        assert response.status_code == 502

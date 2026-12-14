@@ -11,6 +11,7 @@ import type { WorkflowReview } from './anndataWorkflow'
 import {
   exampleQuestion,
   summaryQuestion,
+  pairedQuestion,
   intentFor,
   localIntent,
   missingness,
@@ -55,6 +56,7 @@ export function AnnDataPlanner({
   const complete = !!intent?.steps.includes('complete_visits')
   const samples = !!intent?.steps.includes('sample_ids')
   const summarize = !!intent?.steps.includes('donor_summary')
+  const paired = !!intent?.steps.includes('paired_change')
   const figure = intent?.steps.find((s) => s.endsWith('_plot')) ?? 'none'
   const valid = !!question.trim() && question.length <= 2000
   function propose(value: string) {
@@ -119,12 +121,13 @@ export function AnnDataPlanner({
     checkSamples = samples,
     chart = figure,
     summary = summarize,
+    matchVisits = paired,
   ) {
     if (proposal)
       change({
         ...proposal,
         edited: true,
-        intent: intentFor(group, checkVisits, checkSamples, chart, summary),
+        intent: intentFor(group, checkVisits, checkSamples, chart, summary, matchVisits),
       })
   }
   return (
@@ -183,6 +186,15 @@ export function AnnDataPlanner({
         >
           Try donor summaries
         </button>
+        <button
+          className="link"
+          onClick={() => {
+            edit(pairedQuestion)
+            propose(pairedQuestion)
+          }}
+        >
+          Try paired changes
+        </button>
       </div>
       <small>Browser planning uses local rules. Model planning requires a separate review.</small>
       {question.length > 2000 && <p role="alert">Shorten the question to 2,000 characters.</p>}
@@ -223,6 +235,7 @@ export function AnnDataPlanner({
                   }
                 >
                   <option value="none">Table only</option>
+                  {paired && <option value="change_plot">Paired changes and quartiles</option>}
                   {summarize && <option value="summary_plot">Donor medians and quartiles</option>}
                   <option value="donor_plot">Donors</option>
                   <option value="observation_plot">Observations</option>
@@ -242,6 +255,29 @@ export function AnnDataPlanner({
                 />
                 Summarize donor medians
               </label>
+              {summarize && intent.groupBy !== 'condition' && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={paired}
+                    onChange={(e) =>
+                      revise(
+                        intent.groupBy,
+                        complete,
+                        samples,
+                        e.target.checked && figure === 'summary_plot'
+                          ? 'change_plot'
+                          : !e.target.checked && figure === 'change_plot'
+                            ? 'summary_plot'
+                            : figure,
+                        summarize,
+                        e.target.checked,
+                      )
+                    }
+                  />
+                  Compare two visits
+                </label>
+              )}
               {intent.groupBy !== 'condition' && (
                 <label>
                   <input
@@ -265,9 +301,11 @@ export function AnnDataPlanner({
           <p>
             {intent.groupBy === 'none'
               ? 'Uses the inspected annotation totals in this tab.'
-              : summarize
-                ? 'Select a numeric observation field below. One offline Podman run computes donor medians within each group and summarizes them with equal weight per donor.'
-                : 'Review the fields below. One offline Podman run computes the grouped counts. The figure and report use those counts in this tab.'}
+              : paired
+                ? 'Review the numeric measurement and donor identifiers. After the first approved run, choose the baseline and follow-up labels. Paired changes require a second approval.'
+                : summarize
+                  ? 'Select a numeric observation field below and confirm the measurement units. One offline Podman run computes donor medians within each group and summarizes them with equal weight per donor.'
+                  : 'Review the fields below. One offline Podman run computes the grouped counts. The figure and report use those counts in this tab.'}
           </p>
           <button className="link" onClick={() => change()}>
             Return to manual mapping

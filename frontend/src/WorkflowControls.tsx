@@ -31,7 +31,9 @@ export function SaveWorkflow({
       </button>
       <small>
         Reusable JSON with checks, mapped field names, units and runner versions. Excludes data
-        values, questions, results and approvals.
+        values, questions, results and approvals.{' '}
+        {intent.steps.includes('paired_change') &&
+          'Choose both visit labels again when reusing this workflow.'}
       </small>
     </div>
   )

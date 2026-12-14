@@ -6,6 +6,8 @@ export const stepNames = {
   complete_visits: 'Check donor coverage at every visit',
   sample_ids: 'Check sample IDs for conflicting donors',
   donor_summary: 'Summarize a numeric measurement using one median per donor',
+  paired_change: 'Match donors at two selected visits and summarize within-donor changes',
+  change_plot: 'Plot the median and quartiles of paired changes',
   summary_plot: 'Plot the median and quartiles across donor medians',
   donor_plot: 'Plot distinct donors',
   observation_plot: 'Plot observations',
@@ -24,6 +26,8 @@ export type Proposal = {
 export const exampleQuestion =
   'How many donors have data at every visit in each cohort? Plot the donor counts.'
 export const summaryQuestion = 'Plot donor medians of fluorescence by cohort and visit.'
+export const pairedQuestion =
+  'Plot changes in cell fluorescence within each participant from week 0 to week 4 by cohort.'
 export const unsupported =
   'Try asking about missing annotations, donor medians or donor counts by condition or visit. This pilot cannot filter rows, identify individuals or analyze expression.'
 
@@ -39,6 +43,10 @@ export function validateIntent(raw: unknown): Intent {
     new Set(steps).size !== steps.length ||
     steps[0] !== 'missingness' ||
     (groupBy === 'none' ? steps.length !== 1 : steps[1] !== 'coverage') ||
+    (steps.includes('paired_change') &&
+      (groupBy === 'condition' ||
+        !steps.slice(0, steps.indexOf('paired_change')).includes('donor_summary'))) ||
+    (steps.includes('change_plot') && !steps.includes('paired_change')) ||
     (steps.includes('summary_plot') && !steps.includes('donor_summary')) ||
     (steps.includes('complete_visits') && groupBy === 'condition') ||
     steps.slice(0, -1).some((s) => s.endsWith('_plot'))
@@ -53,6 +61,7 @@ export function intentFor(
   samples: boolean,
   figure: string,
   summary = false,
+  paired = false,
 ): Intent {
   const steps: Step[] = ['missingness']
   if (groupBy !== 'none') {
@@ -60,6 +69,10 @@ export function intentFor(
     if (groupBy !== 'condition' && complete) steps.push('complete_visits')
     if (samples) steps.push('sample_ids')
     if (summary) steps.push('donor_summary')
+    if (paired && summary && groupBy !== 'condition') {
+      steps.push('paired_change')
+      if (figure === 'change_plot') steps.push('change_plot')
+    }
     if (summary && figure === 'summary_plot') steps.push('summary_plot')
     if (figure === 'donor_plot' || figure === 'observation_plot') steps.push(figure)
   }
@@ -68,12 +81,13 @@ export function intentFor(
 
 export function localIntent(question: string): Intent | null {
   const q = question.toLowerCase().replace(/[-_]/g, ' ')
+  const namedVisit = /\b(?:week|day|visit|month)\s*\d/.test(q)
   // Prefer a clarification over silently substituting a descriptive check for another analysis.
   if (
     /\b(expression|differential|significan\w*|p value|test|survival|correlat\w*|regress\w*|cluster\w*|genes?|markers?|predict\w*|treatment effect|code|script|python|execute|install|filter\w*|excluding|exclude|only|except|without|ignore|heatmap|umap|tsne)\b/.test(
       q,
     ) ||
-    /\b(?:week|day|visit|month|cohort|arm|group)\s*\d|\b(?:which|list|identify|name|show me the names of)\s+(?:individual\s+)?(?:donors|patients|participants|subjects|donor ids)\b/.test(
+    /\b(?:cohort|arm|group)\s*\d|\b(?:which|list|identify|name|show me the names of)\s+(?:individual\s+)?(?:donors|patients|participants|subjects|donor ids)\b/.test(
       q,
     )
   )
@@ -88,10 +102,31 @@ export function localIntent(question: string): Intent | null {
     )
   const gaps = /\b(missing\w*|gaps?|incomplete|completeness|blank\w*|empty)\b/.test(q)
   const plot = /\b(chart\w*|plot\w*|graph\w*|figure|visuali[sz]\w*)\b/.test(q)
+  if (namedVisit && !/\b(changes?|differences?)\b/.test(q)) return null
   if (!condition && !visit) {
     if (gaps && !plot && /\b(annotations?|fields?|metadata|columns?|values?|ids?)\b/.test(q))
       return intentFor('none', false, false, '')
     return null
+  }
+  if (
+    visit &&
+    /\b(changes?|differences?)\b/.test(q) &&
+    /\b(donors?|patients?|subjects?|participants?)\b/.test(q)
+  ) {
+    if (
+      /\b(percent\w*|relative|ratios?|fold|means?|averages?|trends?|counts?|coverage|between (groups|conditions|cohorts)|unpaired|independent|slope|rates?)\b|%/.test(
+        q,
+      )
+    )
+      return null
+    return intentFor(
+      condition ? 'both' : 'visit',
+      false,
+      samples,
+      plot ? 'change_plot' : '',
+      true,
+      true,
+    )
   }
   const summary =
     /\b(medians?|descriptive (statistics|summaries|summary)|summari[sz]e|summaries|summary)\b/.test(
@@ -162,10 +197,10 @@ export function planIssue(report: Inspection, mapping: Mapping, intent: Intent) 
   const problem = coverageIssue(report, scopeMapping(mapping, intent))
   if (problem) return problem
   if (
-    intent.steps.includes('complete_visits') &&
+    (intent.steps.includes('complete_visits') || intent.steps.includes('paired_change')) &&
     report.inventory.fields[mapping.visit].distinct < 2
   )
-    return 'Visit completeness needs at least two recorded visit levels. Choose another field or remove this check.'
+    return 'This check needs at least two recorded visit levels. Choose another field or remove this check.'
 }
 
 export function missingness(report: Inspection) {

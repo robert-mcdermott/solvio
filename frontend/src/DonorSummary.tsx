@@ -97,11 +97,106 @@ export function DonorTable(props: Props) {
   )
 }
 
-export function DonorFigure(props: Props) {
-  const { title, visitHeader, rows } = summaries(props)
+function changes({ data, report }: Props) {
+  const { mapping: m, pair } = data.plan
+  const fields = report.inventory.fields
+  const name = m.measurement!
+  const title = 'Change in ' + name + ' (' + (fields[name].units ?? 'units unspecified') + ')'
+  const unit = fields[m.visit].units
+  const visitHeader = unit ? 'Visits (' + unit + ')' : 'Visits'
+  const visit = pair!.baseline + ' → ' + pair!.followup
+  const rows = data.groups.flatMap((g) => {
+    if (!g.change) return []
+    const a = g.visits.find((v) => v.visit === pair!.baseline)!.counts.donor.distinct
+    const b = g.visits.find((v) => v.visit === pair!.followup)!.counts.donor.distinct
+    return [
+      {
+        condition: g.condition ?? 'All',
+        visit,
+        observations: a + b,
+        baselineOnly: a - g.change.both_visits,
+        followupOnly: b - g.change.both_visits,
+        ...g.change,
+      },
+    ]
+  })
+  return { title, visitHeader, rows }
+}
+
+export function ChangeTable(props: Props) {
+  const { title, visitHeader, rows } = changes(props)
+  const pair = props.data.plan.pair!
+  return (
+    <>
+      <h4>
+        {title} · {visitHeader} {pair.baseline} → {pair.followup}
+      </h4>
+      <p>
+        Follow-up minus baseline for each donor with usable measurements at both visits. The first
+        three counts track recorded donor IDs. Missing pairs lack a usable measurement at one or
+        both visits.
+      </p>
+      <div className="ad-grid ad-summary-table">
+        <table aria-label="Paired donor changes">
+          <thead>
+            <tr>
+              <th>Condition</th>
+              <th>Baseline only</th>
+              <th>Follow-up only</th>
+              <th>Both visits</th>
+              <th>Missing pairs</th>
+              <th>Used</th>
+              <th>Median</th>
+              <th>Q1 – Q3</th>
+              <th>Mean</th>
+              <th>SD</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.condition}>
+                <th scope="row">{r.condition}</th>
+                <td>{r.baselineOnly}</td>
+                <td>{r.followupOnly}</td>
+                <td>{r.both_visits}</td>
+                <td>{r.both_visits - r.donors}</td>
+                <td>
+                  <b>{r.donors}</b>
+                </td>
+                {r.statistics ? (
+                  <>
+                    <td>
+                      <b>{format(r.statistics.median)}</b>
+                    </td>
+                    <td>
+                      {format(r.statistics.q1)} – {format(r.statistics.q3)}
+                    </td>
+                    <td>{format(r.statistics.mean)}</td>
+                    <td>{format(r.statistics.sd)}</td>
+                  </>
+                ) : (
+                  <td colSpan={4}>{r.donors ? 'One pair · withheld' : 'No usable pairs'}</td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Estimates require at least two usable pairs. Missing visit labels
+        {props.data.plan.mapping.condition ? ' and missing condition labels' : ''} are excluded from
+        pairing. Donors may differ from those in the single-visit summaries below.
+      </p>
+    </>
+  )
+}
+
+export function DonorFigure(props: Props & { paired?: boolean }) {
+  const { paired } = props
+  const { title, visitHeader, rows } = paired ? changes(props) : summaries(props)
   const stats = rows.flatMap((r) => (r.statistics ? [r.statistics] : []))
-  const low = Math.min(...stats.map((s) => s.q1))
-  const high = Math.max(...stats.map((s) => s.q3))
+  const low = Math.min(paired ? 0 : Infinity, ...stats.map((s) => s.q1))
+  const high = Math.max(paired ? 0 : -Infinity, ...stats.map((s) => s.q3))
   const column = (labels: string[]) => Math.max(100, ...labels.map((s) => s.length * 10 + 16))
   const visitX = 18 + column(rows.map((r) => r.condition))
   const left = visitX + column([visitHeader, ...rows.map((r) => r.visit)]) + 28
@@ -123,12 +218,12 @@ export function DonorFigure(props: Props) {
       width={width}
       height={height}
       role="img"
-      aria-label={'Distribution of donor medians for ' + title}
+      aria-label={(paired ? 'Paired change · ' : 'Distribution of donor medians for ') + title}
       fontFamily="Arial, sans-serif"
       fontSize="13"
       fill="#213753"
     >
-      <title>{title + ' · Donor medians by group'}</title>
+      <title>{title + (paired ? ' · Paired changes by group' : ' · Donor medians by group')}</title>
       <desc>
         Dots mark the median across donors. Lines span the first and third quartiles. Input SHA-256{' '}
         {props.data.plan.sha256}
@@ -138,7 +233,9 @@ export function DonorFigure(props: Props) {
         {title}
       </text>
       <text x={18} y={48}>
-        Median across donors · Lines span the middle 50% of donor medians
+        {paired
+          ? 'Follow-up minus baseline · Median and middle 50% of within-donor changes'
+          : 'Median across donors · Lines span the middle 50% of donor medians'}
       </text>
       <g fontWeight="bold">
         <text x={18} y={78}>
@@ -162,6 +259,17 @@ export function DonorFigure(props: Props) {
           </text>
         </g>
       ))}
+      {paired && !!stats.length && (
+        <line
+          x1={x(0)}
+          x2={x(0)}
+          y1={88}
+          y2={height - 52}
+          stroke="#506887"
+          strokeWidth={1.5}
+          strokeDasharray="4 3"
+        />
+      )}
       {rows.map(({ condition, visit, statistics: s, donors, observations }, i) => {
         const y = 105 + 34 * i
         return (
@@ -210,11 +318,15 @@ export function DonorFigure(props: Props) {
               </>
             ) : (
               <text x={left} y={y + 4} fill="#596a80">
-                {donors
-                  ? 'One donor · withheld'
-                  : observations
-                    ? 'No usable donors'
-                    : 'No observations'}
+                {paired
+                  ? donors
+                    ? 'One pair · withheld'
+                    : 'No usable pairs'
+                  : donors
+                    ? 'One donor · withheld'
+                    : observations
+                      ? 'No usable donors'
+                      : 'No observations'}
               </text>
             )}
             <text x={width - 18} y={y + 4} textAnchor="end">
@@ -224,7 +336,9 @@ export function DonorFigure(props: Props) {
         )
       })}
       <text x={18} y={height - 10} fill="#526680" fontSize={12}>
-        n = donors with recorded values · Descriptive summaries within each group
+        {paired
+          ? 'n = usable donor pairs · Dashed line marks no change'
+          : 'n = donors with recorded values · Descriptive summaries within each group'}
       </text>
     </svg>
   )

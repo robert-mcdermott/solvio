@@ -84,8 +84,11 @@ export type DonorSummary = {
     q3: number
   } | null
 }
+export type VisitPair = { baseline: string; followup: string }
+export type PairedChange = Pick<DonorSummary, 'donors' | 'statistics'> & { both_visits: number }
 export type CoveragePlan = {
-  operation: 'anndata.coverage.v1' | 'anndata.donor_summary.v1'
+  operation: 'anndata.coverage.v1' | 'anndata.donor_summary.v1' | 'anndata.paired_change.v1'
+  pair?: VisitPair
   image: string
   sha256: string
   mapping: Mapping
@@ -99,6 +102,7 @@ export type Coverage = {
     condition: string | null
     counts: Totals
     at_all_visits: number | null
+    change?: PairedChange
     visits: { visit: string | null; counts: Totals; summary?: DonorSummary }[]
   }[]
 }
@@ -114,6 +118,51 @@ export function coverageIssue(report: Inspection, mapping: Mapping) {
     )
   )
     return 'Use at most eight distinct values for each grouping field. Leave high-cardinality fields unmapped.'
+}
+
+function validStatistics(donors: number, stats: DonorSummary['statistics']) {
+  if (donors < 2) return stats === null
+  return (
+    !!stats &&
+    [stats.q1, stats.median, stats.q3, stats.mean, stats.sd].every(Number.isFinite) &&
+    stats.q1 <= stats.median &&
+    stats.median <= stats.q3 &&
+    stats.sd >= 0
+  )
+}
+
+function validChanges(result: Coverage, pair?: VisitPair) {
+  const { plan, groups } = result
+  if (!pair) return !plan.pair && groups.every((g) => !g.change)
+  if (
+    !plan.mapping.measurement ||
+    !plan.mapping.visit ||
+    pair.baseline === pair.followup ||
+    plan.pair?.baseline !== pair.baseline ||
+    plan.pair.followup !== pair.followup
+  )
+    return false
+  return groups.every((group) => {
+    const { change, visits } = group
+    if (plan.mapping.condition && group.condition === null) return !change
+    const before = visits.find((v) => v.visit === pair.baseline)
+    const after = visits.find((v) => v.visit === pair.followup)
+    if (!before?.summary || !after?.summary || !change) return false
+    const a = before.counts.donor.distinct,
+      b = after.counts.donor.distinct
+    const { donors, both_visits: both, statistics } = change
+    const missing = a - before.summary.donors + (b - after.summary.donors)
+    return (
+      Number.isInteger(both) &&
+      Number.isInteger(donors) &&
+      both >= Math.max(group.at_all_visits ?? 0, a + b - group.counts.donor.distinct) &&
+      both <= Math.min(a, b) &&
+      (visits.filter((v) => v.visit !== null).length !== 2 || both === group.at_all_visits) &&
+      donors >= Math.max(0, both - missing) &&
+      donors <= Math.min(both, before.summary.donors, after.summary.donors) &&
+      validStatistics(donors, statistics)
+    )
+  })
 }
 
 function validSummaries(result: Coverage, report: Inspection) {
@@ -135,12 +184,7 @@ function validSummaries(result: Coverage, report: Inspection) {
       donors > Math.min(used, counts.donor.distinct) ||
       !!donors !== !!used ||
       counts.donor.distinct - donors > known - used ||
-      donors >= 2 !== !!stats ||
-      (stats &&
-        (![stats.q1, stats.median, stats.q3, stats.mean, stats.sd].every(Number.isFinite) ||
-          stats.q1 > stats.median ||
-          stats.median > stats.q3 ||
-          stats.sd < 0))
+      !validStatistics(donors, stats)
     )
       return false
     missing += summary.missing
@@ -148,7 +192,12 @@ function validSummaries(result: Coverage, report: Inspection) {
   return missing === field.missing
 }
 
-export function verifyCoverage(result: Coverage, report: Inspection, mapping: Mapping) {
+export function verifyCoverage(
+  result: Coverage,
+  report: Inspection,
+  mapping: Mapping,
+  pair: VisitPair | undefined = result.plan.pair,
+) {
   const { fields, sha256, observations } = report.inventory
   const plan = result.plan
   const matches = (role: 'donor' | 'sample') => {
@@ -167,7 +216,13 @@ export function verifyCoverage(result: Coverage, report: Inspection, mapping: Ma
   }
   const groups = result.groups
   if (
-    plan.operation !== (mapping.measurement ? 'anndata.donor_summary.v1' : 'anndata.coverage.v1') ||
+    !validChanges(result, pair) ||
+    plan.operation !==
+      (pair
+        ? 'anndata.paired_change.v1'
+        : mapping.measurement
+          ? 'anndata.donor_summary.v1'
+          : 'anndata.coverage.v1') ||
     plan.mapping.measurement !== mapping.measurement ||
     !validSummaries(result, report) ||
     plan.sha256 !== sha256 ||

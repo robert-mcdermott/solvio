@@ -175,3 +175,33 @@ test('summary workflow retains field and units, rejects type drift and inconsist
   a.summary.statistics = { mean: 1, sd: 0, q1: 1, median: 1, q3: 1 }
   await assert.rejects(unpack(data))
 })
+
+test('paired reviews export the approved direction, reject invalid pairs and require fresh labels for reuse', async () => {
+  const data = fixture()
+  const { coverage, report } = data
+  const pair = { baseline: '7', followup: '0' }
+  data.metric = 'Paired change'
+  data.proposal.intent = intentFor('visit', false, false, 'change_plot', true, true)
+  report.inventory.fields.signal = { numeric: true, missing: 0, distinct: 2, units: 'AU' }
+  coverage.plan.mapping.measurement = 'signal'
+  coverage.plan.operation = 'anndata.paired_change.v1'
+  coverage.plan.pair = pair
+  const group = coverage.groups[0]
+  group.change = { both_visits: 0, donors: 0, statistics: null }
+  for (const v of group.visits) {
+    const n = v.counts.donor.distinct
+    v.summary = { donors: n, used: n, missing: 0, statistics: null }
+  }
+  const { files } = await unpack(data)
+  assert.match(files['methods.txt'], /baseline \(“7”\).*follow-up \(“0”\)/)
+  assert.match(files['review.json'], /fewer than two usable pairs/)
+  assert.deepEqual(JSON.parse(files['summary.json']).coverage.plan.pair, pair)
+  assert.doesNotMatch(files['workflow.json'], /baseline|followup/)
+  const workflow = await readWorkflow(new Blob([files['workflow.json']]), report)
+  assert.deepEqual(workflow.proposal.intent, data.proposal.intent)
+  pair.followup = '7'
+  await assert.rejects(unpack(data))
+  pair.followup = '0'
+  group.change.both_visits = 1
+  await assert.rejects(unpack(data))
+})

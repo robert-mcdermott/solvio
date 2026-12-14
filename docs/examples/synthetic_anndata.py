@@ -13,7 +13,11 @@ from scipy import sparse
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    path = parser.parse_args().output
+    parser.add_argument(
+        "--longitudinal", action="store_true", help="Add fictional within-donor changes"
+    )
+    args = parser.parse_args()
+    path = args.output
     if path.exists() or path.suffix.lower() != ".h5ad":
         parser.error("Choose a new .h5ad path.")
     rows = []
@@ -40,6 +44,14 @@ def main():
         else 100
         for i, (donor, _, _, week) in enumerate(rows)
     ]
+    if args.longitudinal:
+        # Vary changes across donors and cohorts independently of the number of cells.
+        obs["fluorescence"] += [
+            (week / 4) * ((6 if arm == "Cohort A" else -3) + int(donor[1:]) % 5 - 2)
+            if donor and week
+            else 0
+            for donor, _, arm, week in rows
+        ]
     matrix = sparse.csr_matrix(np.zeros((len(rows), 3), dtype=np.int32))
     ad.AnnData(X=matrix, obs=obs).write_h5ad(path)
     with h5py.File(path, "r+") as root:

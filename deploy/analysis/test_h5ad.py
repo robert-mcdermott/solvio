@@ -116,7 +116,7 @@ def test_broken_input_and_size_limit(monkeypatch):
     assert h5ad.inspect_file(io.BytesIO(b"bad")) == {"error": "limit"}
 
 
-def run_coverage(path, **changes):
+def run_coverage(path, pair=None, **changes):
     data = path.read_bytes()
     mapping = {
         "donor": "donor_id",
@@ -133,6 +133,8 @@ def run_coverage(path, **changes):
         "mapping": mapping,
         "image": "a" * 64,
     }
+    if pair:
+        plan.update(operation="anndata.paired_change.v1", pair=pair)
     return h5ad.inspect_file(io.BytesIO(data), plan)
 
 
@@ -262,3 +264,48 @@ def test_reject_nonmeasurement_fields(tmp_path, kind):
     field = {"string": "note", "category": "sample_id", "same": "visit"}.get(kind, "score")
     result = run_coverage(path, condition="", sample="", measurement=field)
     assert result == {"error": "mapping" if kind == "same" else "measurement"}
+
+
+def test_paired_change_matches_medians_within_recorded_group_only(tmp_path):
+    # A donor can appear more than once at a visit, or use the same ID in another group.
+    obs = pd.DataFrame(
+        [
+            ("alpha", "pre", "A", 0),
+            ("alpha", "pre", "A", 4),
+            ("alpha", "post", "A", 6),
+            ("beta", "pre", "A", 12),
+            ("beta", "post", "A", 10),
+            ("gamma", "pre", "A", 1000),
+            ("gamma", "post", "A", np.nan),
+            ("gamma", "post", "B", 9),
+            ("delta", "pre", "B", 1),
+            ("delta", "post", "B", 2),
+            ("beta", None, "A", 999),
+            (None, "post", "A", 500),
+            ("epsilon", "pre", None, 3),
+            ("epsilon", "post", None, 1),
+        ],
+        columns=["donor_id", "visit", "condition", "score"],
+    )
+    obs.index = obs.index.astype(str)
+    path = tmp_path / "pairs.h5ad"
+    ad.AnnData(X=sparse.csr_matrix((len(obs), 1)), obs=obs).write_h5ad(path)
+
+    def run(a, b):
+        return run_coverage(
+            path, sample="", measurement="score", pair={"baseline": a, "followup": b}
+        )
+
+    result = run("pre", "post")
+    a, b, gap = result["groups"]
+    assert a["change"]["both_visits"] == 3
+    assert a["change"]["donors"] == 2
+    # Differences are +4 and -2. Subtracting unpaired visit medians would give -4.
+    assert a["change"]["statistics"] == pytest.approx(
+        dict(mean=1, median=1, q1=-0.5, q3=2.5, sd=np.sqrt(18))
+    )
+    assert b["change"] == dict(both_visits=1, donors=1, statistics=None)
+    assert "change" not in gap and "alpha" not in json.dumps(result)
+    reverse = run("post", "pre")["groups"][0]["change"]["statistics"]
+    assert reverse["median"] == -1 and reverse["q1"] == -2.5 and reverse["q3"] == 0.5
+    assert run("pre", "pre") == run("unknown", "post") == {"error": "mapping"}

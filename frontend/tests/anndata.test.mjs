@@ -12,6 +12,7 @@ import {
 import {
   localIntent,
   exampleQuestion,
+  pairedQuestion,
   validateIntent,
   scopeMapping,
   planIssue,
@@ -417,4 +418,30 @@ test('donor summaries require a distinct recorded numeric field and explicit sum
   assert.deepEqual(scopeMapping(mapping, localIntent(exampleQuestion)), choice)
   data.inventory.fields.value.distinct = 0
   assert.match(planIssue(data, mapping, intent), /numeric/)
+})
+
+test('paired changes require a numeric summary with visits and explicit endpoints', () => {
+  const plan = localIntent(
+    'Plot paired changes in donor fluorescence between two visits by cohort.',
+  )
+  assert.deepEqual(validateIntent(plan), {
+    groupBy: 'both',
+    steps: ['missingness', 'coverage', 'donor_summary', 'paired_change', 'change_plot'],
+  })
+  assert.deepEqual(localIntent(pairedQuestion), plan)
+  assert.equal(localIntent('Count donors at week 4'), null)
+  assert.throws(() => validateIntent({ ...plan, groupBy: 'condition' }))
+  for (const step of ['paired_change', 'donor_summary']) {
+    assert.throws(() => validateIntent({ ...plan, steps: plan.steps.filter((x) => x !== step) }))
+  }
+  for (const q of [
+    'Plot percent change per donor by visit',
+    'Changes between cohorts by donor and visit',
+    'Test changes in donor fluorescence between visits',
+  ])
+    assert.equal(localIntent(q), null)
+  assert.deepEqual(
+    localIntent('Describe within-donor changes across visits'),
+    intentFor('visit', false, false, 'none', true, true),
+  )
 })

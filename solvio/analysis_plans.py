@@ -92,7 +92,11 @@ follow-up gaps or donors at every visit, only for visit or both. Append "sample_
 if asked to check samples or specimens. For descriptive summaries of one numeric
 observation annotation by donor, append "donor_summary". This computes the median
 within each donor per group and describes those medians across donors. It cannot
-summarize donor means or model changes. Append "summary_plot" last only for a
+summarize donor means. For descriptive within-donor change across two visits,
+use "visit" or "both", append "paired_change" after "donor_summary" and append
+"change_plot" last if requested. The researcher selects the two visits separately.
+Do not propose this for differences between independent groups, percent change,
+trends or inference. Append "summary_plot" last only for a
 requested chart of donor medians. For counts, if a figure is requested, append "donor_plot"
 or "observation_plot" last. Never repeat a step. Example for paired visits per cohort
 with a donor chart: {"groupBy":"both","steps":["missingness","coverage","complete_visits","donor_plot"]}.
