@@ -1,0 +1,84 @@
+import { plotNames, type SavedResult } from './chartRecall.ts'
+import { followupTimes, selectedValue } from './chatFigures.ts'
+import type { Snapshot } from './resultSummary.ts'
+
+export function resultDescription({ source, kind }: SavedResult) {
+  const f = source.figure
+  if (!f) return kind ? 'Summary only · ' + plotNames[kind] : 'Summary'
+  switch (f.kind) {
+    case 'volcano':
+      return (
+        'Volcano plot · ' +
+        f.genes.length +
+        ' genes · ' +
+        f.correction +
+        ' ≤ ' +
+        f.alpha +
+        ' · |log₂ FC| ≥ ' +
+        f.minimum
+      )
+    case 'forest':
+      return 'Forest plot · ' + f.studies.length + ' studies · ' + f.measure
+    case 'survival':
+      return 'Survival curves · ' + f.curves.length + ' cohorts · ' + f.endpoint
+    case 'anndata':
+      return [f.metric, f.visits, f.rows.length + ' groups'].filter(Boolean).join(' · ')
+    case 'scatter':
+      return 'Scatter plot · ' + f.pairs.length + ' pairs · ' + f.x + ' vs ' + f.y
+  }
+}
+
+// Use the chart's own order, including censor times and groups with withheld estimates.
+// Never search the original file, model messages or unrelated project artifacts.
+function pointLabels({ figure: f, chart }: Snapshot) {
+  if (!f) return chart.rows.map((r) => r.label)
+  switch (f.kind) {
+    case 'volcano':
+      return f.genes.map((g) => g.name)
+    case 'forest':
+      return f.studies.map((s) => s.study)
+    case 'anndata':
+      return f.rows.map((r) => r.label)
+    case 'survival':
+      return followupTimes(f).map((t) => t + ' ' + f.unit)
+    case 'scatter':
+      return f.pairs.map((_, i) => 'Point ' + (i + 1))
+  }
+}
+
+export function searchResults(entries: SavedResult[], query: string, choices?: string[]) {
+  const q = query.trim().toLowerCase()
+  const numbers = new Map(entries.map(({ turn }, i) => [turn.id, i + 1]))
+  return entries
+    .flatMap((entry) => {
+      const { turn, source } = entry
+      if (choices && !choices.includes(turn.id)) return []
+      const description = resultDescription(entry)
+      const number = numbers.get(turn.id)!
+      const parent = turn.plan.replayOf && numbers.get(turn.plan.replayOf)
+      const heading = [
+        'Result ' + number,
+        source.chart.title,
+        source.chart.axis,
+        description,
+        source.text,
+        source.figure?.kind === 'survival' ? source.figure.curves.map((c) => c.name).join(' ') : '',
+        source.chart.synthetic ? 'synthetic' : '',
+        parent ? 'revision of ' + parent : '',
+      ]
+        .join(' ')
+        .toLowerCase()
+      const hits = q
+        ? pointLabels(source).flatMap((label, index) => {
+            const key = label.toLowerCase()
+            return key.includes(q) ? [{ index, label, exact: key === q }] : []
+          })
+        : []
+      if (!hits.length && !heading.includes(q)) return []
+      const exact = hits.filter((h) => h.exact)
+      const match = exact.length === 1 ? exact[0] : hits.length === 1 ? hits[0] : undefined
+      const point = match ? selectedValue(source.chart, source.figure, match.index) : undefined
+      return [{ entry, description, number, parent, point, count: hits.length }]
+    })
+    .reverse()
+}

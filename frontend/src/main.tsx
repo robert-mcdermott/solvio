@@ -1,5 +1,6 @@
 import { ChartRecall } from './RestorePlot'
-import { recallSource, plotNames, plotKind } from './chartRecall'
+import { ResultsButton, ResultList } from './ResultList'
+import { recallSource, plotNames, plotKind, savedResults } from './chartRecall'
 import type { ReusedSkill } from './skillHistory'
 import { RevisionDialog } from './RevisionDialog'
 import { proposeRevision, exampleRevision, revisionSource } from './chatRevisions'
@@ -18,7 +19,7 @@ import { PublicTables } from './DatasetImport'
 import { datasetIntent, type PublicSession } from './publicTables'
 import { isScatterPrompt, plotFollowup, type PlotSource } from './xyz'
 import type { ReviewChoice } from './followup'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Activity,
@@ -217,6 +218,7 @@ function App() {
     {},
   )
   function jumpToResult(id: string, index?: number) {
+    setResultList(undefined)
     if (index !== undefined)
       setChartLinks((old) => ({ ...old, [id]: { index, revision: (old[id]?.revision ?? 0) + 1 } }))
     setJump(id)
@@ -267,6 +269,15 @@ function App() {
   const latestPlot = [...turns].reverse().find((t) => t.plan.scatterCode)?.id
   const [skipDataset, setSkipDataset] = useState('')
   const [restore, setRestore] = useState<{ id: string; question?: string }>()
+  const saved = useMemo(() => savedResults(turns, project?.id), [turns, project?.id])
+  const [resultList, setResultList] = useState<{
+    query: string
+    choices?: string[]
+    request?: string
+  }>()
+  const choosingPlot = resultList?.request === text ? resultList.choices : undefined
+  const canChooseResult =
+    saved.length > 0 && !busy && !pending && !selection && !memory && (!file || !!file.chart)
   const restoreTurn =
     restore &&
     turns.find(
@@ -638,6 +649,7 @@ function App() {
   }
 
   function clearSelection() {
+    setResultList(undefined)
     reviewChange(undefined)
     skipChange(undefined)
     setDraft(undefined)
@@ -657,6 +669,7 @@ function App() {
     setDragging(false)
     setJump('')
     setChartLinks({})
+    setResultList(undefined)
     setRestore(undefined)
     setShowArtifacts(false)
     setWatchTarget(undefined)
@@ -841,11 +854,12 @@ function App() {
   }
   function askAbout(turn: Turn, point?: Focus) {
     if (!turn.attachment?.chart || turn.status !== 'complete') return
-    if ((file && !(turn.id === resultId && file.chart)) || selection)
+    if ((file && !file.chart) || selection || memory)
       return report('Clear the current file or project selection before asking about this result.')
     if ((turn.project_origin ?? null) !== (project?.id ?? null))
       return report('Open this result in its original project.')
     skipChange(undefined)
+    setResultList(undefined)
     selectResult(turn.id)
     setFile(modelSummary(turn.attachment, point))
     setMode('chat')
@@ -968,11 +982,24 @@ function App() {
       return report(
         'Finish or clear your draft, attachment or project selection before finding linked papers.',
       )
+    setResultList(undefined)
     if (!link && recall) {
       setError('')
+      if ('choices' in recall) {
+        setResultList({ ...recall, request: text })
+        return
+      }
       if (recall.source.figure) {
+        if (
+          file?.selection &&
+          recall.index !== undefined &&
+          file.selection.index !== recall.index
+        ) {
+          // A request to view another gene shouldn't leave the old gene selected for follow-up.
+          setFile(modelSummary(recall.source))
+        }
         setText('')
-        jumpToResult(recall.turn.id)
+        jumpToResult(recall.turn.id, recall.index)
       } else setRestore({ id: recall.turn.id, question: text.trim() })
       return
     }
@@ -1232,13 +1259,27 @@ function App() {
         <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
       <Composer
+        chooseResult={
+          canChooseResult
+            ? () => {
+                setResultList({ query: '' })
+                document.querySelector<HTMLInputElement>('#thread-results input')?.select()
+              }
+            : undefined
+        }
         recall={
           recall
-            ? (recall.source.figure ? 'Show ' : 'Restore ') + plotNames[recall.kind]
+            ? 'choices' in recall
+              ? 'Choose a saved result'
+              : (recall.source.figure ? 'Show ' : 'Restore ') +
+                plotNames[recall.kind] +
+                (recall.index !== undefined && recall.source.figure?.kind === 'volcano'
+                  ? ' · ' + recall.source.figure.genes[recall.index].name
+                  : '')
             : undefined
         }
         revision={
-          savedRun && attached?.attachment?.chart
+          !recall && savedRun && attached?.attachment?.chart
             ? {
                 title: attached.attachment.chart.title,
                 example: exampleRevision(savedRun.settings),
@@ -1295,7 +1336,11 @@ function App() {
           setSkipDataset('')
           if (!next.trim()) setSkipScatter(false)
         }}
-        {...{ input, text, mode, setMode, file, setFile, busy, send, report }}
+        setFile={(next) => {
+          selectResult(undefined)
+          setFile(next)
+        }}
+        {...{ input, text, mode, setMode, file, busy, send, report }}
         investigation={!trials && investigation === 'trial' ? 'compare' : investigation}
         setInvestigation={setInvestigation}
         studyTemplate={studyTemplate}
@@ -1364,6 +1409,10 @@ function App() {
     !pending &&
     !dataset
   const workingInChat = !!dataset || !!restoring || !!choosingData || revising
+  const showResults = !!saved.length && !workingInChat && !busy && !pending
+  useEffect(() => {
+    if (!showResults) setResultList(undefined)
+  }, [showResults])
   const blockTable =
     !!dataset ||
     !!restoring ||
@@ -1585,6 +1634,13 @@ function App() {
             <ChevronDown size={15} />
           </button>
           <div className="spacer" />
+          {showResults && (
+            <ResultsButton
+              count={saved.length}
+              open={!!resultList}
+              toggle={() => setResultList(resultList ? undefined : { query: '' })}
+            />
+          )}
           {current && !dataset && (
             <button
               title="Export chat"
@@ -1604,6 +1660,39 @@ function App() {
             <CircleHelp />
           </button>
         </header>
+        {showResults && resultList && (
+          <ResultList
+            switching={!!choosingPlot && !!file?.chart}
+            key={choosingPlot ? resultList.request : 'browse'}
+            entries={saved}
+            choices={choosingPlot}
+            initial={resultList.query}
+            close={() => {
+              setResultList(undefined)
+              focus()
+            }}
+            show={(entry, point) => {
+              if (choosingPlot) {
+                if (!entry.source.figure) {
+                  setResultList(undefined)
+                  setRestore({ id: entry.turn.id, question: text.trim() })
+                  return
+                }
+                setText('')
+                if (file?.chart) askAbout(entry.turn, point)
+              }
+              jumpToResult(entry.turn.id, point?.index)
+            }}
+            ask={
+              canChooseResult && !choosingPlot
+                ? (entry, point) => {
+                    jumpToResult(entry.turn.id, point?.index)
+                    askAbout(entry.turn, point)
+                  }
+                : undefined
+            }
+          />
+        )}
         {!workingInChat && home && project ? (
           <ResultBridge.Provider
             value={blockTable ? null : (result) => persistResult(result, result.chart.title, text)}

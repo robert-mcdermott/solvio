@@ -41,6 +41,7 @@ export function Composer({
   warning,
   projectSelection,
   chooseProject,
+  chooseResult,
   regular,
   chooseStudies,
   trySkill,
@@ -99,6 +100,7 @@ export function Composer({
   warning?: boolean
   projectSelection: boolean
   chooseProject?: () => void
+  chooseResult?: () => void
   regular: () => void
   chooseStudies: () => void
   trySkill: (skill: TableSkill) => void
@@ -110,16 +112,20 @@ export function Composer({
   report: (s: string) => void
 }) {
   const skillFile = useRef<HTMLInputElement>(null)
+  const [parsing, setParsing] = useState(false)
   const [item, highlight] = useState(0)
   const [dismissed, dismiss] = useState<string>()
   const choices =
-    busy || dismissed === text ? [] : chatMenu(text, !!chooseProject, !!file, shortcuts && !skill)
+    busy || dismissed === text
+      ? []
+      : chatMenu(text, !!chooseProject, !!file, shortcuts && !skill, !!chooseResult && !parsing)
   const selected = item < choices.length ? item : 0
   function choose(cmd: string) {
     input.current?.focus()
     if (cmd.startsWith('@')) setText(text.slice(0, text.lastIndexOf('@')))
     else if (cmd === '/context' || cmd === '/compact') setText('')
     else return setText(cmd + ' ')
+    if (cmd === '@result') chooseResult?.()
     if (cmd === '@project') chooseProject?.()
     if (cmd === '@data') startData()
     if (cmd === '@file') picker.current?.click()
@@ -129,6 +135,10 @@ export function Composer({
     if (busy || parsing || !text.trim()) return
     if (choices.length) return choose(choices[selected][0])
     if (recall) return send()
+    if (!chooseResult && dismissed !== text && /(?:^|\s)@result$/i.test(text))
+      return report(
+        'Choose a chat with a saved result and clear any document or project selection first.',
+      )
     if (!skill && (file || projectSelection) && chatSkill(text, true))
       return report('Remove the attachment or project selection to start a skill.')
     if (!chooseProject && dismissed !== text && /(?:^|\s)@project$/i.test(text))
@@ -139,7 +149,6 @@ export function Composer({
   }
   const picker = useRef<HTMLInputElement>(null)
   const menu = useRef<HTMLDivElement>(null)
-  const [parsing, setParsing] = useState(false)
   const [open, setOpen] = useState(false)
   const { pubmed, trials, available } = searchOptions(tools)
   const { required, conditional } = labReview(tools, mode, selectedSources)

@@ -1,3 +1,5 @@
+import { searchResults } from '../src/resultSearch.ts'
+import { savedResults } from '../src/chartRecall.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseTable, sampleTable } from '../src/dataset.ts'
@@ -33,6 +35,20 @@ function checkProjection(s, fig, index, forbidden) {
   assert.doesNotMatch(raw, /private-hash|file-not-shared/)
   assert.doesNotMatch(raw, forbidden)
   const choice = selectedValue(s.chart, JSON.parse(raw), index)
+  const entries = savedResults(
+    [
+      {
+        id: 'test',
+        status: 'complete',
+        plan: { savedAnalysis: true },
+        attachment: { ...s, figure: fig },
+      },
+    ],
+    undefined,
+  )
+  const found = searchResults(entries, choice.label)
+  assert.deepEqual(found[0].point, choice)
+  assert.equal(searchResults(entries, 'participant-secret').length, 0)
   const summary = modelSummary({ ...s, figure: fig }, choice)
   assert.deepEqual(summary, { ...s, selection: choice })
   assert.equal('figure' in summary, false)

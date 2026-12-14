@@ -1,8 +1,9 @@
+import { searchResults } from '../src/resultSearch.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { annotationSummary, groupFigure, groupSummary } from '../src/anndataChart.ts'
 import { disclosure, modelSummary, selectedValue } from '../src/chatFigures.ts'
-import { recallSource } from '../src/chartRecall.ts'
+import { recallSource, savedResults } from '../src/chartRecall.ts'
 
 const report = {
   inventory: {
@@ -109,6 +110,11 @@ test('recall a stored or summary-only AnnData analysis and distinguish other cha
   const summary = groupSummary(figure, data, report)
   for (const attachment of [summary, { ...summary, figure }]) {
     const turn = { id: 'saved', plan: { savedAnalysis: true }, status: 'complete', attachment }
+    if (attachment.figure) {
+      const entries = savedResults([turn], undefined)
+      const [match] = searchResults(entries, figure.rows[1].label)
+      assert.deepEqual(match.point, selectedValue(summary.chart, figure, 1))
+    }
     for (const q of [
       'Show the paired change chart again',
       'show this plot',

@@ -56,6 +56,7 @@ FEATURES = {
     "rerun": Feature("Compare workflow runs", "reuse-a-workflow-across-tables", "Workspace"),
     "workflow": Feature("Multi-step analysis", "plan-a-table-workflow", "Workspace"),
     "donorchat": Feature("Paired changes in chat", "discuss-an-anndata-result", "Plots"),
+    "results": Feature("Find a saved result", "find-a-saved-result", "Workspace"),
     "resultchat": Feature("Analysis follow-ups", "bring-a-result-to-chat", "Workspace"),
     "skillchat": Feature("Start a skill in chat", "start-a-skill-in-chat", "Workspace"),
     "cox": Feature("Survival comparisons", "compare-survival-across-cohorts", "Plots"),

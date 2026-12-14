@@ -69,49 +69,97 @@ export function plotRequest(text: string) {
   if (/^(?:plot|chart|graph|figure|it)$/.test(noun)) return 'latest'
 }
 
+export function savedResults(turns: Turn[], project: string | undefined) {
+  return turns.flatMap((turn) => {
+    if (
+      !turn.id ||
+      !turn.plan.savedAnalysis ||
+      turn.status !== 'complete' ||
+      !turn.attachment?.chart ||
+      (turn.project_origin ?? undefined) !== project
+    )
+      return []
+    const source = { ...turn.attachment, chart: turn.attachment.chart }
+    return [{ turn, source, kind: plotKind(source) }]
+  })
+}
+export type SavedResult = ReturnType<typeof savedResults>[number]
+
+function matchesMetric(source: Snapshot, question: string) {
+  const metric =
+    source.figure?.kind === 'anndata'
+      ? source.figure.metric
+      : source.chart.title.slice('AnnData · '.length)
+  const expected = /paired change/i.test(question)
+    ? 'Paired change'
+    : /donor median/i.test(question)
+      ? 'Donor medians'
+      : /observation count/i.test(question)
+        ? 'Observations'
+        : /donor (?:count|coverage)/i.test(question)
+          ? 'Donors'
+          : undefined
+  return !expected || metric === expected
+}
+
+type Recall =
+  | (SavedResult & { kind: keyof typeof plotNames; index?: number })
+  | { choices: string[]; query: string }
+
 export function recallSource(
   turns: Turn[],
   project: string | undefined,
   question: string,
   selected?: string,
-) {
-  const kind = plotRequest(question)
+): Recall | undefined {
+  const gene = question
+    .trim()
+    .match(
+      /^(?:(?:can|could|would) you )?(?:please )?(?:show|find|locate|highlight|select)(?: me)? ([a-z0-9][a-z0-9_.-]{0,79}) (?:on|in) (?:the |my |this |that )?volcano plot(?: again)?[.!?]?$/i,
+    )?.[1]
+  const kind = gene ? 'volcano' : plotRequest(question)
   if (!kind) return
   const last = turns.at(-1)
   if (!selected && last?.status !== 'complete') return
-  const explicit = selected ?? last?.plan.analysisRef
-  const target = explicit
-    ? turns.find((t) => t.id === explicit)
-    : [...turns].reverse().find((t) => t.plan.savedAnalysis)
-  if (
-    !target?.plan.savedAnalysis ||
-    !target.attachment?.chart ||
-    target.status !== 'complete' ||
-    (target.project_origin ?? undefined) !== project
-  )
-    return
-  if (!explicit && last !== target && kind === 'latest' && !plotRequest(last?.question ?? ''))
-    return
-  const source = { ...target.attachment, chart: target.attachment.chart }
-  const actual = plotKind(source)
-  if (!actual || (kind !== 'latest' && kind !== actual)) return
-  if (actual === 'anndata' && kind === 'anndata') {
-    const metric =
-      source.figure?.kind === 'anndata'
-        ? source.figure.metric
-        : source.chart.title.slice('AnnData · '.length)
-    const expected = /paired change/i.test(question)
-      ? 'Paired change'
-      : /donor median/i.test(question)
-        ? 'Donor medians'
-        : /observation count/i.test(question)
-          ? 'Observations'
-          : /donor (?:count|coverage)/i.test(question)
-            ? 'Donors'
-            : undefined
-    if (expected && metric !== expected) return
+  const entries = savedResults(turns, project)
+  if (selected && !entries.some(({ turn }) => turn.id === selected)) return
+  const matches = entries.flatMap(({ turn, source, kind: actual }) => {
+    if (!actual || (kind !== 'latest' && kind !== actual)) return []
+    if (actual === 'anndata' && !matchesMetric(source, question)) return []
+    return [{ turn, source, kind: actual }]
+  })
+  if (!matches.length) return
+  const active = selected ?? last?.plan.analysisRef ?? last?.id
+  const current = matches.find((m) => m.turn.id === active)
+  // A named request can refer to a different chart than the one in the composer.
+  // Require an explicit choice before switching results.
+  if (selected && !current) {
+    if (kind === 'latest') return
+    return { choices: matches.map((m) => m.turn.id), query: gene ?? '' }
   }
-  return { turn: target, source, kind: actual }
+  if (kind === 'latest' && !current) {
+    if (
+      last?.plan.analysisRef ||
+      !plotRequest(last?.question ?? '') ||
+      matches.at(-1)?.turn.id !== entries.at(-1)?.turn.id
+    )
+      return
+    return matches.at(-1)
+  }
+  if (gene) {
+    const hits = matches.flatMap((m) => {
+      const fig = m.source.figure
+      if (fig?.kind !== 'volcano') return []
+      const index = fig.genes.findIndex((g) => g.name.toLowerCase() === gene.toLowerCase())
+      return index < 0 ? [] : [{ ...m, index }]
+    })
+    const focused = hits.find((m) => m.turn.id === active)
+    if (focused) return focused
+    if (!current && hits.length === 1) return hits[0]
+    return { choices: matches.map((m) => m.turn.id), query: gene }
+  }
+  if (!current && matches.length > 1) return { choices: matches.map((m) => m.turn.id), query: '' }
+  return current ?? matches[0]
 }
 
 // An older synthetic result may have only five displayed genes. Recompute from the

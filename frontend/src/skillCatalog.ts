@@ -62,6 +62,7 @@ export function chatMenu(
   project: boolean,
   attached: boolean,
   skillsEnabled: boolean,
+  results = false,
 ) {
   const token = text.match(/(?:^|\s)(@[a-z]*)$/i)?.[1]
   if (token) {
@@ -72,6 +73,7 @@ export function chatMenu(
             ['@data', 'Open Data Chat'],
           ]
         : []),
+      ...(results ? [['@result', 'Choose a saved result from this chat']] : []),
       ...(project ? [['@project', 'Choose project records, notes or instructions']] : []),
     ]
     return items.filter(([cmd]) => cmd.startsWith(token.toLowerCase()))

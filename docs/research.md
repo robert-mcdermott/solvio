@@ -30,7 +30,7 @@ In a new or existing chat, try “Create a volcano plot comparing basal-like and
 
 Type `/` at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use `/expression`, `/survival`, `/forest`, `/paired` or `/compare`. The last one opens the project publication picker. You can also open **Skills** for an optional model suggestion.
 
-Type `@` on its own or after a space at the end of a question. Choose `@file` for a document, `@data` to open Data Chat or, in a project, `@project` to choose notes, instructions and up to five library records. The picker removes the shortcut and keeps your question. Review the selection before sending. Project material applies to one question and disables public search.
+Type `@` on its own or after a space at the end of a question. Choose `@file` for a document, `@data` to open Data Chat, [`@result`](#find-a-saved-result) to choose a saved analysis or, in a project, `@project` to choose notes, instructions and up to five library records. The picker removes the shortcut and keeps your question. Review the selection before sending. Project material applies to one question and disables public search.
 
 ### Bring a result to chat
 
@@ -56,6 +56,16 @@ Select a result in the transcript and choose **Ask about selection**. Check the 
 | Correlation scatter | Both coordinates of every complete pair and the axis labels | Click a point or move the slider. Ask “What is the change between these two measurements? Can we tell whether this point drives the correlation?” |
 
 Interactive charts are limited to 200 KiB of plotting data and at most 2,000 genes, 1,200 follow-up steps, 100 studies, 81 AnnData groups or 3,000 pairs. Larger charts keep the summary option. Summary bars in older chats and other supported Data Chat analyses also offer selection by label. Summaries cover descriptive statistics, group comparisons, line fits, bootstrap estimates and survival comparisons. Use the download controls in each analysis to keep full results.
+
+### Find a saved result
+
+Open **Results** in the chat toolbar or type `@result` at the end of a draft. Search by chart title, gene, study, group or time. Results appear newest first, with links between revisions indicated by result number. Search runs in your browser and covers completed analyses saved in this conversation and its original project. A summary alone only has the values you saved.
+
+1. After saving the synthetic volcano plot, type “Which group has lower expression? @result” and press Enter. Search for **ESR1**. The full chart has 600 searchable genes, even though the summary lists only five.
+2. Choose **Show** to jump to the original chart. To ask a question, choose **Ask about selection** on the chart or in the search results. **Ask about result** selects the summary alone. Choosing a result for a question replaces a previously selected chart and keeps your draft.
+3. Check the label above the composer. Sending the question shares the saved summary and any selected values with the model. Searching and viewing make no model call.
+
+You can also type “Show ESR1 on the volcano plot” in Fast chat. Solvio prefers the active chart. If several earlier charts match and none is active, choose one from the list. For a new calculation, open the analysis or request a revision.
 
 ### Reproduce and revise an analysis
 

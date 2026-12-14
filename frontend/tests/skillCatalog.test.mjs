@@ -77,3 +77,12 @@ test('shortcuts are scoped to available actions and standalone triggers', () => 
   for (const s of ['foo@', 'email@data', 'ng/ml', '/usr/lib', '/paired samples', 'Read @data now'])
     assert.deepEqual(menu(s), [])
 })
+
+test('offer @result only in eligible conversations, even when switching saved charts', () => {
+  assert.deepEqual(
+    chatMenu('What changed? @res', false, true, false, true).map(([key]) => key),
+    ['@result'],
+  )
+  assert.deepEqual(chatMenu('@result', false, false, true), [])
+  assert.deepEqual(chatMenu('team@result', false, false, true, true), [])
+})

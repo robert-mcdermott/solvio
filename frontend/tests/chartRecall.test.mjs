@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { recallSource, plotRequest, recoverExample, restorePlot } from '../src/chartRecall.ts'
+import { searchResults } from '../src/resultSearch.ts'
+import {
+  savedResults,
+  recallSource,
+  plotRequest,
+  recoverExample,
+  restorePlot,
+} from '../src/chartRecall.ts'
 import { expressionExample, initialExpression, analyzeExpression } from '../src/expression.ts'
 import { expressionSummary } from '../src/resultSummary.ts'
 import { readDataset } from '../src/dataset.ts'
@@ -72,4 +79,65 @@ test('a stored run requires the original file and matching recalculation to rest
   assert.deepEqual(restored.figure, figure)
   await assert.rejects(restorePlot(summary, { ...table, sha256: 'bad' }), /original file/)
   await assert.rejects(restorePlot({ ...summary, text: 'modified' }, table), /differs/)
+})
+
+const other = {
+  ...result,
+  id: 'other',
+  attachment: { ...snapshot, chart: { ...snapshot.chart, title: 'Correlation' } },
+}
+test('named recall finds an older chart and offers a choice when the context is ambiguous', () => {
+  const second = { ...result, id: 'v2' }
+  assert.equal(recallSource([result, other], undefined, question).turn.id, 'r')
+  assert.equal(recallSource([result, other], undefined, 'show that plot').turn.id, 'other')
+  assert.deepEqual(recallSource([result, second, other], undefined, question).choices, ['r', 'v2'])
+  assert.equal(recallSource([result, second, other, follow], undefined, question).turn.id, 'r')
+  assert.equal(recallSource([result, second, other], undefined, question, 'v2').turn.id, 'v2')
+  assert.deepEqual(recallSource([result, other], undefined, question, 'other').choices, ['r'])
+})
+
+test('find a gene beyond the short summary in the correct saved chart without extrapolating', async () => {
+  const attachment = await recoverExample(snapshot)
+  const complete = { ...result, attachment }
+  const index = attachment.figure.genes.findIndex((g) => g.name === 'ESR1')
+  assert.ok(index >= 0 && !snapshot.chart.rows.some((r) => r.label === 'ESR1'))
+  const q = 'Show ESR1 on the volcano plot'
+  const hit = recallSource([complete, other], undefined, q)
+  assert.equal(hit.turn.id, 'r')
+  assert.equal(hit.index, index)
+  assert.deepEqual(recallSource([result], undefined, q), { choices: ['r'], query: 'ESR1' })
+  assert.equal(recallSource([complete], undefined, q + ' with a new cutoff'), undefined)
+  assert.equal(recallSource([complete], undefined, 'Give me R code to ' + q), undefined)
+  const entries = savedResults(
+    [complete, { ...complete, id: 'v2', plan: { savedAnalysis: true, replayOf: 'r' } }],
+    undefined,
+  )
+  const [revision, original] = searchResults(entries, ' esr1 ')
+  assert.equal(revision.number, 2)
+  assert.equal(revision.parent, original.number)
+  assert.equal(revision.point.index, index)
+  assert.match(revision.point.detail, /adjusted p/)
+  assert.equal(searchResults(entries, 'volcano', ['v2'])[0].number, 2)
+  assert.equal(searchResults(entries, 'SIM')[0].point, undefined)
+  assert.equal(searchResults(entries, 'no_such_gene').length, 0)
+})
+
+test('restrict the result index to completed analyses of this project and searchable summary labels', () => {
+  const entries = savedResults(
+    [
+      result,
+      follow,
+      { ...result, id: 'private', project_origin: 'p' },
+      { ...result, id: 'failed', status: 'failed' },
+      { ...result, id: 'copy', plan: { analysisRef: 'r' } },
+    ],
+    undefined,
+  )
+  assert.deepEqual(
+    entries.map((e) => e.turn.id),
+    ['r'],
+  )
+  assert.equal(searchResults(entries, 'CDH3')[0].point.label, 'CDH3')
+  assert.equal(searchResults(entries, 'ESR1').length, 0)
+  assert.equal(searchResults(entries, 'synthetic')[0].point, undefined)
 })

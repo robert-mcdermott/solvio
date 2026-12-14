@@ -56,6 +56,11 @@ SCENES = {
         "Interactive volcano plot with controls to save the chart or just the summary in this conversation.",
         "Review the contrast, adjusted results and labels before saving. A text model can discuss the estimates without seeing an image.",
     ),
+    "results": (
+        "research",
+        "A search for ESR1 in a saved volcano plot shows its effect estimate and adjusted p-value above a draft question.",
+        "Type @result to find a gene in this chat. Choose Ask about selection to include its values with the saved summary in your next question.",
+    ),
     "skillchat": (
         "research",
         "A question in the main chat opens a differential expression suggestion with options to use synthetic data or choose a table.",
@@ -508,7 +513,7 @@ def scene(page, name):
             sample.get_by_role("button", name="CSV").click()
         assert "Of 120 enrolled, 96 provided paired scores." in download.value.path().read_text()
         sample.evaluate("el => el.scrollIntoView({block:'center'})")
-    elif name in {"skillchat", "expression", "resultchat"}:
+    elif name in {"skillchat", "expression", "resultchat", "results"}:
         page.get_by_label("Ask Solvio").fill(
             "Create a volcano plot comparing basal-like and luminal breast tumor profiles."
         )
@@ -520,6 +525,19 @@ def scene(page, name):
             button("Analyze expression").click()
             page.locator(".de-focus h3").filter(has_text="GATA3").wait_for()
             assert "600 tested" in page.locator(".de-count").inner_text()
+            if name == "results":
+                page.route(
+                    "**/api/chat",
+                    lambda route: route.fulfill(status=400, json={"error": "Demo capture only"}),
+                )
+                with page.expect_request("**/api/chat") as sent:
+                    button("Save chart to chat").click()
+                result = sent.value.post_data_json
+                saved_plot_history(page, result["thread"], result["attachment"])
+                page.reload()
+                page.get_by_text("Saved in chat · No model call", exact=False).wait_for()
+                find_saved_gene(page)
+                return
             if name == "resultchat":
                 button("Save chart to chat").wait_for()
                 assert page.locator(".transcript .analysis-draft .de-focus").count() == 1
@@ -891,9 +909,8 @@ def check_synthesis(page):
     dialog.get_by_role("alert").filter(has_text="Could not verify").wait_for()
 
 
-def check_plot_recall(page, thread, summary, plot, record):
-    """Exercise old summary-only turns and modern figures without running a model."""
-    chart = summary.copy()
+def saved_plot_history(page, thread, chart):
+    """Show the synthetic chart computed by the browser in a completed chat turn."""
 
     def history(route):
         response = route.fetch()
@@ -917,6 +934,27 @@ def check_plot_recall(page, thread, summary, plot, record):
         route.fulfill(response=response, json=data)
 
     page.route("**/api/conversations/" + thread, history)
+
+
+def find_saved_gene(page):
+    draft = page.get_by_label("Ask Solvio")
+    draft.fill("Show ESR1 on the volcano plot")
+    draft.press("Enter")
+    page.locator(".chart-choice strong").filter(has_text="ESR1").wait_for()
+    assert not draft.input_value()
+    draft.fill("Which group has lower expression? @result")
+    draft.press("Enter")
+    results = page.get_by_role("region", name="Results in this chat")
+    lookup = results.get_by_role("searchbox", name="Search saved results")
+    lookup.fill("ESR1")
+    results.get_by_role("button", name="Ask about selection").wait_for()
+    return results, lookup
+
+
+def check_plot_recall(page, thread, summary, plot, record):
+    """Exercise old summary-only turns and modern figures without running a model."""
+    chart = summary.copy()
+    saved_plot_history(page, thread, chart)
     for stored in (False, True):
         if stored:
             chart["figure"] = plot
@@ -938,6 +976,26 @@ def check_plot_recall(page, thread, summary, plot, record):
     def button(name):
         return page.get_by_role("button", name=name, exact=True)
 
+    # Use the whole saved figure, even when the gene isn't among the summary rows.
+    search.fill("GATA3")
+    results, lookup = find_saved_gene(page)
+    results.get_by_role("button", name="Ask about selection").click()
+    assert draft.input_value().strip() == "Which group has lower expression?"
+    page.locator(".composer .file").filter(has_text="ESR1").wait_for()
+    with page.expect_request("**/api/chat") as sent:
+        draft.press("Enter")
+    payload = sent.value.post_data_json
+    assert payload["analysisRef"] == "00000000-0000-0000-0000-000000000001"
+    assert payload["analysisFocus"] == next(
+        i for i, g in enumerate(plot["genes"]) if g["name"] == "ESR1"
+    )
+    assert payload["thread"] == thread and payload["mode"] == "chat" and "attachment" not in payload
+    page.reload()
+    button("Results in this chat · 1").click()
+    lookup.fill("GATA3")
+    lookup.press("Enter")
+    page.locator(".chart-choice strong").filter(has_text="GATA3").wait_for()
+    assert not results.count()
     button("Ask about this result").click()
     draft.fill("Change the log2 fold-change cutoff to 2")
     draft.press("Enter")
