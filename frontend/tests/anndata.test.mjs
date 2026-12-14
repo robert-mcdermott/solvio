@@ -19,6 +19,7 @@ import {
   workflow,
   intentFor,
 } from '../src/anndataPlan.ts'
+import { readWorkflow, saveWorkflow } from '../src/anndataWorkflow.ts'
 import { hash } from '../src/visits.ts'
 
 const fields = {
@@ -214,4 +215,113 @@ test('annotation audit uses existing counts and export excludes the draft and mo
     }),
     { version: 1, source: 'Browser rules', edited: true, ...intent },
   )
+})
+
+const inspection = {
+  image: 'a'.repeat(64),
+  environment: { script: 'b'.repeat(64), lock: 'c'.repeat(64) },
+  inventory: {
+    sha256: 'd'.repeat(64),
+    observations: 40,
+    fields: {
+      donor_id: { units: null, distinct: 10 },
+      specimen: { units: null, distinct: 20 },
+      arm: { units: null, distinct: 2 },
+      visit: { units: 'week', distinct: 3 },
+    },
+  },
+}
+const selected = { donor: 'donor_id', sample: 'specimen', condition: 'arm', visit: 'visit' }
+const savedIntent = localIntent(exampleQuestion)
+const savedContent = saveWorkflow(inspection, savedIntent, selected)
+const asFile = (obj) => new Blob([JSON.stringify(obj)])
+
+test('workflow exports use only required fields, versioned steps and runner pins', async () => {
+  const saved = JSON.parse(savedContent)
+  assert.deepEqual(saved, {
+    schema: 'solvio.anndata.workflow.v1',
+    intent: savedIntent,
+    fields: {
+      donor: { name: 'donor_id', units: null },
+      condition: { name: 'arm', units: null },
+      visit: { name: 'visit', units: 'week' },
+    },
+    runner: { image: inspection.image, ...inspection.environment },
+  })
+  const other = structuredClone(inspection)
+  other.inventory.sha256 = 'e'.repeat(64)
+  const { mapping, proposal } = await readWorkflow(new Blob([savedContent]), other)
+  assert.deepEqual(mapping, { ...selected, sample: '' })
+  assert.deepEqual(workflow(proposal), {
+    version: 1,
+    ...savedIntent,
+    edited: false,
+    source: 'Saved workflow',
+    reusedWorkflowSha256: await hash(savedContent),
+  })
+  assert.equal(saveWorkflow(other, proposal.intent, mapping), savedContent)
+  assert.throws(() => saveWorkflow(inspection, savedIntent, { ...selected, donor: '' }), /donor/)
+})
+
+test('annotation-only reuse carries no mapping and sample checks require their own field', async () => {
+  for (const axis of ['none', 'condition', 'visit', 'both']) {
+    const intent = intentFor(axis, true, true, 'observation_plot')
+    const file = new Blob([saveWorkflow(inspection, intent, selected)])
+    const { fields, mapping, proposal } = await readWorkflow(file, inspection)
+    assert.deepEqual(proposal.intent, intent)
+    assert.deepEqual(mapping, scopeMapping(selected, intent))
+    assert.equal(fields.length, axis === 'none' ? 0 : axis === 'both' ? 4 : 3)
+  }
+})
+
+test('reuse never guesses a replacement for renamed, empty or changed-unit fields', async () => {
+  const other = structuredClone(inspection)
+  const fields = other.inventory.fields
+  fields.subject = fields.donor_id
+  delete fields.donor_id
+  fields.arm.distinct = 0
+  fields.visit.units = 'day'
+  const review = await readWorkflow(new Blob([savedContent]), other)
+  assert.deepEqual(review.mapping, { donor: '', sample: '', condition: '', visit: '' })
+  assert.deepEqual(
+    review.fields.map((f) => f.issue),
+    ['Field absent', 'No recorded values', 'Units changed to day'],
+  )
+  assert.match(planIssue(other, review.mapping, review.proposal.intent), /donor/)
+  fields.arm.distinct = 2
+  fields.visit.distinct = 1
+  assert.match(
+    planIssue(other, { ...selected, donor: 'subject' }, review.proposal.intent),
+    /two recorded/,
+  )
+  fields.visit.distinct = 10
+  assert.match(planIssue(other, { ...selected, donor: 'subject' }, review.proposal.intent), /eight/)
+})
+
+test('workflow import refuses mismatched runtimes, unexpected properties and unsupported operations', async () => {
+  for (const key of ['lock', 'script', 'image']) {
+    const data = JSON.parse(savedContent)
+    data.runner[key] = 'e'.repeat(64)
+    await assert.rejects(readWorkflow(asFile(data), inspection), /environment/)
+  }
+  const data = JSON.parse(savedContent)
+  for (const bad of [
+    null,
+    [],
+    { ...data, schema: 'solvio.anndata.workflow.v2' },
+    { ...data, approved: true },
+    { ...data, runner: { ...data.runner, command: 'extra' } },
+    { ...data, intent: { ...savedIntent, steps: ['missingness', 'coverage', 'run_code'] } },
+    { ...data, fields: { ...data.fields, sample: data.fields.donor } },
+    { ...data, fields: { ...data.fields, donor: data.fields.visit } },
+    { ...data, fields: { ...data.fields, donor: { name: '../other', units: null } } },
+    { ...data, fields: { ...data.fields, donor: { name: 'subject', units: [] } } },
+    {
+      ...data,
+      fields: { ...data.fields, visit: { name: 'timepoint', units: 'week', values: [1] } },
+    },
+  ])
+    await assert.rejects(readWorkflow(asFile(bad), inspection), /workflow/)
+  for (const raw of ['', 'x'.repeat(16385), '{', 'null', new Uint8Array([255])])
+    await assert.rejects(readWorkflow(new Blob([raw]), inspection), /workflow/)
 })

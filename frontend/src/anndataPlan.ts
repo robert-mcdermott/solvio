@@ -12,7 +12,13 @@ export const stepNames = {
 export type Step = keyof typeof stepNames
 export type GroupBy = 'none' | 'condition' | 'visit' | 'both'
 export type Intent = { groupBy: GroupBy; steps: Step[] }
-export type Proposal = { intent: Intent; source: string; usage?: string; edited?: boolean }
+export type Proposal = {
+  intent: Intent
+  source: string
+  usage?: string
+  edited?: boolean
+  reusedWorkflowSha256?: string
+}
 export const exampleQuestion =
   'How many donors have data at every visit in each cohort? Plot the donor counts.'
 export const unsupported =
@@ -139,6 +145,7 @@ export function missingness(report: Inspection) {
 export function workflow(proposal: Proposal) {
   return {
     version: 1,
+    ...(proposal.reusedWorkflowSha256 && { reusedWorkflowSha256: proposal.reusedWorkflowSha256 }),
     source: proposal.source,
     edited: !!proposal.edited,
     groupBy: proposal.intent.groupBy,

@@ -382,6 +382,9 @@ function Results({
               {proposal.intent.steps.map((step) => stepNames[step]).join(' → ')}
             </p>
           )}
+          {proposal?.reusedWorkflowSha256 && (
+            <p>Workflow SHA-256 · {proposal.reusedWorkflowSha256}</p>
+          )}
           <p>
             AnnData observation annotations only. Blank, masked and nonfinite values and missing
             categorical codes are excluded from distinct counts. Unmapped dimensions are pooled.

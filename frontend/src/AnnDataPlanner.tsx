@@ -3,7 +3,9 @@ import { ListChecks, Sparkles } from 'lucide-react'
 import { Modal } from './Dialogs'
 import { download, request, type ResearchModel } from './api'
 import { callLabel, type CallUsage } from './usage'
-import type { Inspection } from './anndata'
+import type { Inspection, Mapping } from './anndata'
+import { LoadWorkflow, SaveWorkflow } from './WorkflowControls'
+import type { WorkflowReview } from './anndataWorkflow'
 import {
   exampleQuestion,
   intentFor,
@@ -18,6 +20,8 @@ import {
 } from './anndataPlan'
 
 type Props = {
+  report: Inspection
+  apply: (review: WorkflowReview) => void
   model?: ResearchModel
   reasoning: string
   question: string
@@ -28,6 +32,8 @@ type Props = {
 }
 
 export function AnnDataPlanner({
+  report,
+  apply,
   model,
   reasoning,
   question,
@@ -109,9 +115,18 @@ export function AnnDataPlanner({
   }
   return (
     <section className="ad-planner">
-      <h3>
-        <ListChecks size={20} /> Plan an analysis
-      </h3>
+      <div className="ad-planner-heading">
+        <h3>
+          <ListChecks size={20} /> Plan an analysis
+        </h3>
+        <LoadWorkflow
+          report={report}
+          apply={(review) => {
+            setNotice('')
+            apply(review)
+          }}
+        />
+      </div>
       <label>
         Research question
         <textarea
@@ -157,6 +172,9 @@ export function AnnDataPlanner({
             {proposal.edited ? ' · Edited' : ''}
             {proposal.usage ? ' · ' + proposal.usage : ''}
           </small>
+          {proposal.reusedWorkflowSha256 && (
+            <small>Workflow SHA-256 · {proposal.reusedWorkflowSha256}</small>
+          )}
           <ol>
             {intent.steps.map((step) => (
               <li key={step}>{stepNames[step]}</li>
@@ -254,7 +272,15 @@ export function AnnDataPlanner({
   )
 }
 
-export function AnnotationAudit({ report, proposal }: { report: Inspection; proposal: Proposal }) {
+export function AnnotationAudit({
+  report,
+  proposal,
+  mapping,
+}: {
+  report: Inspection
+  proposal: Proposal
+  mapping: Mapping
+}) {
   const [rows, setRows] = useState<ReturnType<typeof missingness>>()
   if (!rows)
     return (
@@ -312,6 +338,7 @@ export function AnnotationAudit({ report, proposal }: { report: Inspection; prop
       >
         Download annotation check
       </button>
+      <SaveWorkflow report={report} intent={proposal.intent} mapping={mapping} />
     </section>
   )
 }

@@ -13,6 +13,8 @@ import {
   workflow,
   type Proposal,
 } from './anndataPlan'
+import type { WorkflowReview } from './anndataWorkflow'
+import { SaveWorkflow } from './WorkflowControls'
 import './anndata.css'
 
 export function AnnDataChat({
@@ -144,6 +146,21 @@ function Inventory({
   const mapping = proposal ? scopeMapping(selection, proposal.intent) : selection
   const annotationOnly = proposal?.intent.groupBy === 'none'
   const [confirmed, setConfirmed] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const [savedFields, setSavedFields] = useState<WorkflowReview['fields']>([])
+  function reviewPlan(next?: Proposal, loaded?: WorkflowReview) {
+    setRevision((value) => value + 1)
+    setConfirmed(false)
+    if (loaded) {
+      edit('')
+      setMapping(loaded.mapping)
+      setSavedFields(loaded.fields)
+    } else if (proposal?.reusedWorkflowSha256 && !next?.reusedWorkflowSha256) {
+      setMapping(suggestions(report))
+      setSavedFields([])
+    }
+    setProposal(next)
+  }
   const issue = proposal
     ? planIssue(report, mapping, proposal.intent)
     : mappingIssue(report, mapping)
@@ -200,13 +217,12 @@ function Inventory({
         edit={edit}
         proposal={proposal}
         initialUnsupported={!!initial.trim() && !proposal}
-        change={(p) => {
-          setConfirmed(false)
-          setProposal(p)
-        }}
+        report={report}
+        apply={(review) => reviewPlan(review.proposal, review)}
+        change={reviewPlan}
       />
       {annotationOnly && proposal && (
-        <AnnotationAudit key={JSON.stringify(proposal)} report={report} proposal={proposal} />
+        <AnnotationAudit mapping={mapping} key={revision} report={report} proposal={proposal} />
       )}
       {names.length ? (
         <>
@@ -253,17 +269,21 @@ function Inventory({
             <>
               <h3>Review field mappings</h3>
               <p>
-                Suggestions use column names. Check them against the study design. Leave uncertain
-                roles unmapped.
+                {proposal?.reusedWorkflowSha256
+                  ? 'Check the saved field names and units against this study. Choose replacements for any unmatched fields.'
+                  : 'Suggestions use column names. Check them against the study design. Leave uncertain roles unmapped.'}
               </p>
               <div className="ad-mapping">
                 {(proposal ? planRoles(proposal.intent) : roles).map((role) => (
                   <label key={role}>
                     {role[0].toUpperCase() + role.slice(1)}
                     <select
+                      aria-label={role[0].toUpperCase() + role.slice(1)}
                       value={mapping[role]}
                       onChange={(e) => {
                         setMapping({ ...selection, [role]: e.target.value })
+                        if (proposal?.reusedWorkflowSha256)
+                          setProposal({ ...proposal, edited: true })
                         setConfirmed(false)
                       }}
                     >
@@ -271,9 +291,18 @@ function Inventory({
                       {names.map((name) => (
                         <option key={name} disabled={!fields[name].distinct} value={name}>
                           {name}
+                          {fields[name].units && ' · ' + fields[name].units}
                         </option>
                       ))}
                     </select>
+                    {savedFields
+                      .filter((field) => field.role === role && field.issue)
+                      .map(({ name, units, issue }) => (
+                        <small key={role}>
+                          Saved as {name}
+                          {units && ' · ' + units}. {issue}.
+                        </small>
+                      ))}
                     {report.candidates[role].length > 1 && (
                       <small>Multiple matches · {report.candidates[role].join(', ')}</small>
                     )}
@@ -317,6 +346,9 @@ function Inventory({
           {confirmed ? 'Download review JSON' : 'Download inventory JSON'}
         </button>
       </div>
+      {confirmed && proposal && (
+        <SaveWorkflow report={report} intent={proposal.intent} mapping={mapping} />
+      )}
       {confirmed && (
         <CoverageReview proposal={proposal} file={file} report={report} mapping={mapping} />
       )}

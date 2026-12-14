@@ -23,6 +23,19 @@ For “Which annotation fields have missing values?” choose **Run annotation c
 
 These checks cover the entire file. They cannot select a subset of observations, list individual donors, evaluate expression or execute generated code.
 
+## Reuse a workflow
+
+To repeat a quality review on another public or synthetic file, start with a [plan from a question](#plan-from-a-question). Use **Try example** to practice on the [synthetic cohort](#try-a-synthetic-cohort).
+
+1. Choose **Save workflow** after confirming a coverage mapping or running the browser annotation check. Keep the downloaded `solvio-anndata-workflow.json` with your analysis notes. Inventory, review and result files serve different purposes and cannot be loaded as workflows.
+2. Inspect the next file. Choose **Load workflow** in **Plan an analysis** and select the saved JSON. The browser checks the steps, required fields and runner versions locally. If the image, inspection script or dependency lock differs, make a new plan for this environment.
+3. Check the preview and choose **Apply for review**. This clears the current analysis question and temporary results. A saved field must have the same name and units and contain recorded values to be preselected. Resolve any missing mappings and check the study design, even if every field matches.
+4. Confirm the mapping and approve the coverage run again. For an annotations-only workflow choose **Run annotation check in browser**. Result downloads record the imported workflow’s SHA-256 and whether the plan was edited. Keep the original workflow to interpret that fingerprint.
+
+For example, a second study may use `participant_id` for donors and record visits in days instead of weeks. Confirm that the identifier refers to the same experimental unit and check the visit schedule before remapping. Solvio does not convert units or pool studies.
+
+Workflow JSON (up to 16 KiB) contains the versioned steps, grouping, mapped field names and units, and fingerprints of the runner image, script and dependency lock. It excludes observations, file identifiers, questions, results and approvals. Check field names before sharing. The pilot stores no workflow in your account.
+
 ## Check donor coverage
 
 Use this check before comparing groups. Map a donor identifier and at least one condition or visit field. A sample field is optional. Use unique donor IDs across the entire file. If the same ID is reused for different people in different cohorts, the pooled count will be misleading.

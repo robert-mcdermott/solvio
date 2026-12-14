@@ -104,11 +104,78 @@
   border: 1px solid var(--line);
   border-radius: 14px;
 }
-.ad-planner h3 {
+.ad-planner-heading,
+.ad-save {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 15px;
+}
+.ad-planner-heading {
+  justify-content: space-between;
+}
+.ad-save {
+  margin-top: 15px;
+}
+.ad-save small {
+  flex: 1 1 255px;
+}
+dialog:has(.ad-load) {
+  width: min(640px, 94vw);
+  max-height: 92dvh;
+}
+.ad-planner .dialog-body h2 {
+  margin: 0;
+  font-size: 26px;
+}
+.ad-load {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.ad-load input {
+  max-width: 100%;
+}
+.ad-load input::file-selector-button {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  color: var(--strong-accent);
+  padding: 7px 12px;
+  border-radius: 8px;
+  margin-right: 10px;
+  cursor: pointer;
+}
+.ad-load h3 {
+  margin: 16px 0 6px;
+}
+.ad-load ol {
+  margin: 4px 0;
+  padding-left: 22px;
+}
+.ad-load li::marker {
+  color: var(--strong-accent);
+  font-weight: 600;
+}
+.ad-load .ad-actions {
+  justify-content: flex-end;
+  margin-bottom: 0;
+}
+.ad-load .ad-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ad-load [role='alert'] {
+  font-weight: 600;
+}
+.ad-proposal small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ad-planner-heading > h3 {
   display: flex;
   align-items: center;
   gap: 9px;
-  margin: 0 0 15px;
+  margin: 0;
 }
 .ad-planner textarea {
   display: block;
