@@ -1,3 +1,4 @@
+import type { TableSkill } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
 import { ResearchSkills } from './ResearchSkills'
 import type { Reopened } from './artifacts'
@@ -176,7 +177,7 @@ function App() {
     file: File
     initial: string
     sample: boolean
-    tableSkill?: 'paired_outcomes' | 'forest_plot'
+    tableSkill?: TableSkill
     publicSession?: PublicSession
     restored?: Restored
     reopened?: Reopened
@@ -876,7 +877,7 @@ function App() {
     sample = false,
     restored?: Restored,
     publicSession?: PublicSession,
-    tableSkill?: 'paired_outcomes' | 'forest_plot',
+    tableSkill?: TableSkill,
   ) {
     setDragging(false)
     if (dataset || busy || pending || file)

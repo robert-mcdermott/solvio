@@ -1,0 +1,42 @@
+.survival th:last-child {
+  width: 24%;
+}
+.survival th:first-child {
+  width: 21%;
+}
+.survival .km-control {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 14px 0;
+  color: var(--body-text);
+  font-size: 14px;
+}
+.km-control label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.km-control input[type='text'] {
+  width: 85px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--body-text);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.km-control input[type='range'] {
+  flex: 1;
+  accent-color: var(--accent);
+  cursor: pointer;
+  min-width: 100px;
+}
+.survival p[role='status'] {
+  color: var(--strong-accent);
+  background: var(--soft);
+  border-radius: 8px;
+  padding: 12px;
+}

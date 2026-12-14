@@ -318,7 +318,9 @@ def test_fit_plan(client, monkeypatch, patch):
         assert response.json()["plan"] == plan
 
 
-@pytest.mark.parametrize("choice", ["compare_studies", "paired_outcomes", "forest_plot", None])
+@pytest.mark.parametrize(
+    "choice", ["compare_studies", "paired_outcomes", "forest_plot", "kaplan_meier", None]
+)
 def test_skill_suggestion_uses_only_reviewed_question(client, monkeypatch, choice):
     data = {**DATA, "target": "skill", "question": "Compare published outcomes"}
     del data["columns"]
@@ -326,6 +328,7 @@ def test_skill_suggestion_uses_only_reviewed_question(client, monkeypatch, choic
 
     async def fake(system, messages, **options):
         assert "untrusted" in system and options["planning"]
+        assert choice is None or choice in system
         messages_sent.extend(messages)
         yield json.dumps({"skill": choice})
 

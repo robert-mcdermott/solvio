@@ -21,6 +21,14 @@ export const skills = {
     output: 'Interactive figure, SVG, row review and replay JSON',
     reason: 'This question calls for plotting reported study estimates and their intervals.',
   },
+  kaplan_meier: {
+    version: 1,
+    title: 'Kaplan–Meier survival',
+    description:
+      'Estimate survival over time from individual event or right-censoring times in CSV or TSV.',
+    output: 'Interactive curves, numbers at risk, SVG and event table CSV',
+    reason: 'This question calls for a descriptive time-to-event analysis with right censoring.',
+  },
   paired_outcomes: {
     version: 1,
     title: 'Check paired outcomes',
@@ -31,6 +39,7 @@ export const skills = {
   },
 } as const
 export type Skill = keyof typeof skills
+export type TableSkill = Exclude<Skill, 'compare_studies'>
 export function suggestion(response: {
   toolId: string
   toolVersion: number

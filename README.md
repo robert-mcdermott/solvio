@@ -30,7 +30,7 @@ Workers [share capacity across workspaces](docs/architecture.md#workspace-schedu
 
 ### Choose a research skill
 
-Open **Skills** in the chat composer. **Compare studies** opens a project library for passage-by-passage review. **[Forest plot](docs/research.md#compare-reported-estimates)** displays study estimates and confidence intervals from a reviewed table. **Check paired outcomes** checks participant IDs, then prepares a browser analysis for approval. Choose directly or ask the selected model to [suggest a skill](docs/research.md#choose-a-research-skill) using only a question you review.
+Open **Skills** in the chat composer. **Compare studies** opens a project library for passage-by-passage review. **[Forest plot](docs/research.md#compare-reported-estimates)** displays study estimates and confidence intervals from a reviewed table. **[Kaplan–Meier survival](docs/research.md#estimate-survival-over-time)** plots right-censored follow-up with numbers at risk. **Check paired outcomes** checks participant IDs, then prepares a browser analysis for approval. Choose directly or ask the selected model to [suggest a skill](docs/research.md#choose-a-research-skill) using only a question you review.
 
 ### Try an evidence review
 

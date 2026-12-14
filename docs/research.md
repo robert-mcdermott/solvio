@@ -12,6 +12,8 @@ Open **Skills** beside **Data** in the chat composer. You can choose a workflow 
 
 **[Forest plot](#compare-reported-estimates)** compares reported effect estimates and confidence intervals from a structured table. Select a study to inspect its source and export a vector figure.
 
+**[Kaplan–Meier survival](#estimate-survival-over-time)** plots time to an event for one to four cohorts. Check numbers at risk and inspect survival at a chosen follow-up time.
+
 **Check paired outcomes** helps answer “What was the mean change in fatigue for the same people between baseline and week 8?” Choose **Try 16 synthetic oncology participants** or supply a public CSV or TSV. Use one row per participant with an ID and two measurements in the same unit.
 
 1. Choose the ID, before and after columns. Solvio compares trimmed IDs as case-sensitive text across all rows, including incomplete pairs. Blanks, NA, N/A, NULL and repeated IDs stop review. Resolve these in your source table. A unique ID alone cannot establish independent sampling.
@@ -19,6 +21,21 @@ Open **Skills** beside **Data** in the chat composer. You can choose a workflow 
 3. Inspect the [paired change plot](#measure-within-person-change). Download **Run JSON** to keep the skill version, ID column index (starting at zero), checked row count and calculation details. ID values stay out of the analysis input. A replay checks the calculation. Repeat the skill to check IDs on a new file.
 
 Use another method for independent groups, clustered samples, adjusted estimates or more than two visits. The skill estimates a mean difference and interval. It does not perform a hypothesis test.
+
+## Estimate survival over time
+
+How many participants were still under observation at 12 months, and what was estimated overall survival then? Choose **Skills → Kaplan–Meier survival → Try 36 synthetic participants**. The two fictional oncology cohorts each start with 18 participants. You can also open a public CSV or TSV in Data Chat and ask “Plot Kaplan–Meier curves by cohort with numbers at risk.” Review and calculation run in this browser.
+
+1. Check the ID, elapsed time, status and optional cohort. Use a single row per participant, up to 10,000 data rows and 1 MiB. **Example CSV** gives the input format. Use nonnegative times in one unit, measured from a common origin. The skill stops on missing or repeated IDs, invalid times, incomplete mapped fields or more than two status codes. IDs are trimmed, case sensitive and checked across cohorts.
+2. Check the event definition and codebook. In the example, follow-up starts at enrollment. **1** means death from any cause and **0** means the participant was last observed alive. Choose the codes explicitly for your own table. If there is only one code, assign it to the correct status and leave the other as **None observed**. Check the counts before selecting **Estimate survival**.
+3. Click the plot, move the slider or type a time between observations. At month 12, nine participants in A and twelve in B were at risk immediately before the events and censorings at that time. Estimated survival just after month 12 was 52.4% and 76.3% respectively. At month 12.5 the risk counts are eight and eleven. The survival estimates are unchanged. The median is the first time survival reaches 50% or less, 14 and 22 months in this example. **Not reached** means the curve stayed above 50% during observation.
+4. Select **Show 95% intervals** to shade the plot. A plus marks censoring. Multiple censorings can share one mark. **Event table CSV** gives the counts at each distinct observed time per cohort. **Export SVG** saves the curves and risk table with the chosen shading. **Run JSON** saves the settings, estimates and file fingerprint. Reopen the same table and choose **Reopen JSON** to recalculate and review the settings again. Replay checks counts and times exactly and allows relative differences up to 10⁻¹² in computed probabilities across browsers. Fingerprinting requires HTTPS or localhost. Exports omit the ID field but can reveal exact follow-up times, labels and small groups. Use only public or synthetic inputs.
+
+### How to interpret the curves
+
+At each distinct event time, Solvio multiplies the previous estimate by the fraction of the risk set without an event. Censoring reduces the risk set for subsequent times. Ties use exact numeric equality. Risk counts are taken before the time and survival after it, following the [R survival summary convention](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/summary.survfit.html). Each curve stops at its last observation. The [Greenwood variance and log–log transformation](https://support.sas.com/documentation/cdl/en/statug/67523/HTML/default/statug_lifetest_details02.htm) give pointwise 95% limits. The transformation is undefined at 0% and 100%, so those limits are blank.
+
+Use this descriptive preview for independent participants with a single event endpoint, common entry at elapsed time zero and non-informative right censoring within cohorts. Solvio cannot verify these assumptions. Small late risk sets warrant caution. Do not use this workflow for delayed entry, competing risks, interval censoring, recurrent events or estimating a treatment effect. It does not perform a log-rank test or fit a Cox model.
 
 ## Compare reported estimates
 

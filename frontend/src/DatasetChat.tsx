@@ -1,3 +1,6 @@
+import type { TableSkill } from './skillCatalog'
+import { Survival } from './SurvivalPanel'
+import { wantsSurvival } from './survival'
 import { ForestPlot } from './ForestPlot'
 import { isStudyExample, wantsForest } from './forest'
 import { FitPanel, FitView, type FitDraft } from './FitPanel'
@@ -56,7 +59,7 @@ import { tools, pythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
-  tableSkill?: 'paired_outcomes' | 'forest_plot'
+  tableSkill?: TableSkill
   sample?: boolean
   saveOptions?: SaveOptions
   reopened?: Reopened
@@ -184,10 +187,12 @@ function Conversation({
 }: Props & { table: Dataset }) {
   const pairedSkill = tableSkill === 'paired_outcomes'
   const forestExample = useMemo(() => isStudyExample(table), [table])
-  const [forest, showForest] = useState(
-    tableSkill === 'forest_plot' ||
-      (!sample && !tableSkill && !restored && !reopened && !publicSession && wantsForest(initial)),
-  )
+  const [skillView, showSkillView] = useState<'forest_plot' | 'kaplan_meier' | undefined>(() => {
+    if (tableSkill === 'forest_plot' || tableSkill === 'kaplan_meier') return tableSkill
+    if (sample || tableSkill || restored || reopened || publicSession) return
+    if (wantsForest(initial)) return 'forest_plot'
+    if (wantsSurvival(initial)) return 'kaplan_meier'
+  })
   const example =
     sample &&
     !reopened &&
@@ -254,7 +259,7 @@ function Conversation({
   useEffect(() => {
     scroll.current?.scrollTo(0, 0)
     if (!draft && !revision) input.current?.focus()
-  }, [draft?.question, current, forest])
+  }, [draft?.question, current, skillView])
   function addBrowserRun(entry: Verified) {
     setBrowserRuns((previous) => [entry, ...previous].slice(0, 10))
     showBootstrap(entry.run.key)
@@ -294,7 +299,8 @@ function Conversation({
   function propose() {
     const text = question.trim()
     if (!text) return
-    if (wantsForest(text)) return showForest(true)
+    if (wantsSurvival(text)) return showSkillView('kaplan_meier')
+    if (wantsForest(text)) return showSkillView('forest_plot')
     if (/\bbootstrap(?:ping)?\b/i.test(text)) {
       setPanel(model ? 'model' : 'script')
       return
@@ -401,12 +407,14 @@ function Conversation({
   const pair = plan && paired(plan.operation)
   const questionShown = draft?.question ?? revision?.question
   const intro = !draft && !revision && !bootstrap
-  if (forest)
+  if (skillView === 'kaplan_meier')
+    return <Survival table={table} back={() => showSkillView(undefined)} exit={exit} />
+  if (skillView === 'forest_plot')
     return (
       <ForestPlot
         table={table}
         example={forestExample}
-        back={() => showForest(false)}
+        back={() => showSkillView(undefined)}
         exit={exit}
       />
     )
@@ -462,8 +470,13 @@ function Conversation({
           {intro && (
             <>
               <h2>What would you like to explore?</h2>
+              {!example && fields.length >= 3 && (
+                <button className="subtle" onClick={() => showSkillView('kaplan_meier')}>
+                  Kaplan–Meier survival
+                </button>
+              )}{' '}
               {!example && fields.length >= 4 && (
-                <button className="subtle" onClick={() => showForest(true)}>
+                <button className="subtle" onClick={() => showSkillView('forest_plot')}>
                   Forest plot
                 </button>
               )}{' '}

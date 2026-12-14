@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   ArrowLeft,
   ChartNoAxesGantt,
+  ChartLine,
   ChevronRight,
   Table2,
   ChartNoAxesCombined,
@@ -14,7 +15,8 @@ import { callLabel, type CallUsage } from './usage'
 import { PaperList } from './ProjectLibrary'
 import { useProject } from './Projects'
 import { StudyTable } from './StudyTable'
-import { skills, publication, suggestion, type Skill } from './skillCatalog'
+import { skills, publication, suggestion, type Skill, type TableSkill } from './skillCatalog'
+import { survivalExample } from './survival'
 import { exampleStudies } from './forest'
 import { sampleTable } from './dataset'
 import './research-skills.css'
@@ -26,7 +28,7 @@ type Props = {
   projects: Project[]
   current?: string
   editable: boolean
-  openTable: (file: File, sample: boolean, skill: 'paired_outcomes' | 'forest_plot') => void
+  openTable: (file: File, sample: boolean, skill: TableSkill) => void
   createProject?: () => void
 }
 
@@ -69,7 +71,25 @@ function Publications({
   )
 }
 
+const examples = {
+  kaplan_meier: {
+    csv: survivalExample,
+    name: 'synthetic-survival.csv',
+    label: 'Try 36 synthetic participants',
+  },
+  forest_plot: {
+    csv: exampleStudies,
+    name: 'synthetic-fatigue-studies.csv',
+    label: 'Try seven synthetic studies',
+  },
+  paired_outcomes: {
+    csv: sampleTable,
+    name: 'synthetic-oncology-fatigue.csv',
+    label: 'Try 16 synthetic oncology participants',
+  },
+}
 const icons = {
+  kaplan_meier: ChartLine,
   forest_plot: ChartNoAxesGantt,
   compare_studies: Table2,
   paired_outcomes: ChartNoAxesCombined,
@@ -182,7 +202,13 @@ export function ResearchSkills({
             </>
           ) : (
             <>
-              {chosen === 'forest_plot' ? (
+              {chosen === 'kaplan_meier' ? (
+                <p>
+                  Use one row per participant with a unique ID, elapsed follow-up and a status code.
+                  Optionally compare up to four cohorts. Confirm a common time origin, endpoint and
+                  right censoring before estimating survival.
+                </p>
+              ) : chosen === 'forest_plot' ? (
                 <p>
                   Use one study per row with a label, estimate and two confidence bounds. Check that
                   the outcome, time point, measure and comparison match across rows. No pooled
@@ -212,23 +238,12 @@ export function ResearchSkills({
               </label>
               <button
                 className="subtle"
-                onClick={() =>
-                  chosen === 'forest_plot'
-                    ? openTable(
-                        new File([exampleStudies], 'synthetic-fatigue-studies.csv'),
-                        true,
-                        chosen,
-                      )
-                    : openTable(
-                        new File([sampleTable], 'synthetic-oncology-fatigue.csv'),
-                        true,
-                        chosen,
-                      )
-                }
+                onClick={() => {
+                  const { csv, name } = examples[chosen]
+                  openTable(new File([csv], name), true, chosen)
+                }}
               >
-                {chosen === 'forest_plot'
-                  ? 'Try seven synthetic studies'
-                  : 'Try 16 synthetic oncology participants'}
+                {examples[chosen].label}
               </button>
             </>
           )}

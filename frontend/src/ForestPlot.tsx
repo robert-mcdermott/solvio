@@ -251,8 +251,8 @@ export function ForestPlot({ table, example, back, exit }: Props) {
         </button>
       </div>
       <div className="transcript" ref={scroll}>
-        <div className="forest">
-          <div className="forest-actions">
+        <div className="forest study-tool">
+          <div className="study-actions">
             <h2>Forest plot</h2>
             {plotted ? (
               <button className="subtle" onClick={() => changeView(false)}>
@@ -299,7 +299,7 @@ export function ForestPlot({ table, example, back, exit }: Props) {
           {!plotted && (
             <>
               <h3>Match the study columns</h3>
-              <div className="forest-grid">
+              <div className="study-grid">
                 {roles.map((key) => (
                   <label key={key}>
                     {fields[key]}
@@ -323,7 +323,7 @@ export function ForestPlot({ table, example, back, exit }: Props) {
                 ))}
               </div>
               <h3>Define a common comparison</h3>
-              <div className="forest-grid">
+              <div className="study-grid">
                 <label className="wide">
                   Outcome and time point
                   <input
@@ -385,14 +385,14 @@ export function ForestPlot({ table, example, back, exit }: Props) {
           )}
           {plotted && report && current && (
             <>
-              <div className="forest-scroll">
+              <div className="study-scroll">
                 <Figure report={report} active={current.row} select={select} />
               </div>
               <div className="forest-detail" aria-live="polite">
                 <strong>{current.study}</strong> · Row {current.row} · {interval(current.values)}
                 {current.source && ' · ' + current.source}
               </div>
-              <div className="forest-actions">
+              <div className="study-actions">
                 <button className="primary" onClick={() => void svg(report)}>
                   <Download size={16} />
                   Export SVG
@@ -433,7 +433,7 @@ export function ForestPlot({ table, example, back, exit }: Props) {
                   exclusions follow row numbers when you edit settings.
                 </p>
               )}
-              <div className="forest-scroll">
+              <div className="study-scroll">
                 <table>
                   <thead>
                     <tr>
@@ -489,7 +489,7 @@ export function ForestPlot({ table, example, back, exit }: Props) {
               </div>
               {!plotted && (
                 <>
-                  <label className="forest-confirm">
+                  <label className="study-confirm">
                     <input
                       type="checkbox"
                       checked={confirmed}

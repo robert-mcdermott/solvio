@@ -31,6 +31,11 @@ SCENES = {
         "Week 8 fatigue plotted against baseline fatigue in a synthetic oncology cohort.",
         "Thirteen of the 16 participants have both measurements. Select a dot to find its source row.",
     ),
+    "survival": (
+        "research",
+        "Kaplan–Meier survival curves for two synthetic oncology cohorts with censor marks, pointwise confidence intervals and numbers at risk.",
+        "At 12 months, 9 participants remain at risk in cohort A and 12 in cohort B. Inspect the event counts and uncertainty before comparing curves.",
+    ),
     "forest": (
         "research",
         "Six reported risk ratios for moderate or severe fatigue at week 12 with 95% confidence intervals.",
@@ -128,7 +133,7 @@ SCENES = {
     ),
     "skills": (
         "research",
-        "The skill picker offers study comparison, forest plots and paired outcomes with an optional question for the selected model.",
+        "The skill picker offers study comparison, forest plots, survival curves and paired outcomes with an optional question for the selected model.",
         "Choose a skill directly or review the question before asking for a suggestion. The next step always waits for your input.",
     ),
     "studies": (
@@ -413,6 +418,18 @@ def scene(page, name):
             sample.get_by_role("button", name="CSV").click()
         assert "Of 120 enrolled, 96 provided paired scores." in download.value.path().read_text()
         sample.evaluate("el => el.scrollIntoView({block:'center'})")
+    elif name == "survival":
+        button("Research skills").click()
+        page.locator(".skill-item").filter(has_text="Kaplan–Meier survival").click()
+        button("Try 36 synthetic participants").click()
+        page.get_by_role("table", name="Cohort preview").wait_for()
+        assert button("Estimate survival").is_disabled()
+        page.get_by_role("checkbox", name="I checked the time origin").check()
+        button("Estimate survival").click()
+        page.get_by_role("checkbox", name="Show 95% intervals").check()
+        page.get_by_role("textbox", name="Follow-up time").fill("12")
+        page.get_by_text("52.4%", exact=True).wait_for()
+        page.get_by_text("76.3%", exact=True).wait_for()
     elif name == "forest":
         button("Research skills").click()
         page.locator(".skill-item").filter(has_text="Forest plot").click()
@@ -744,6 +761,42 @@ def check_synthesis(page):
     )
     save.click()
     dialog.get_by_role("alert").filter(has_text="Could not verify").wait_for()
+
+
+def check_survival(page):
+    """Inspect follow-up between events, export the curve and replay the same file."""
+    time = page.get_by_role("textbox", name="Follow-up time")
+    time.fill("12.5")
+    table = page.get_by_role("table", name="Survival at selected follow-up")
+    assert table.locator("tbody tr").first.locator("td").all_text_contents()[:5] == [
+        "Cohort A",
+        "8",
+        "0",
+        "0",
+        "52.4%",
+    ]
+    time.fill("25")
+    page.get_by_text("Enter a follow-up time", exact=False).wait_for()
+    page.get_by_role("slider", name="Inspect follow-up").press("End")
+    assert time.input_value() == "24"
+    with page.expect_download() as figure:
+        page.get_by_role("button", name="Export SVG").click()
+    svg = figure.value.path().read_text()
+    assert "Number at risk" in svg and "SYNTHETIC EXAMPLE" in svg and "<circle" not in svg
+    with page.expect_download() as events:
+        page.get_by_role("button", name="Event table CSV").click()
+    csv = events.value.path().read_text()
+    assert '"Cohort B","24","2","0","2"' in csv and "S36" not in csv
+    with page.expect_download() as saved:
+        page.get_by_role("button", name="Run JSON").click()
+    data = saved.value.path().read_bytes()
+    assert [c["median"] for c in json.loads(data)["curves"]] == [14, 22]
+    page.get_by_role("button", name="Review settings").click()
+    page.locator(".survival input[type=file]").set_input_files(
+        {"name": "survival.json", "mimeType": "application/json", "buffer": data}
+    )
+    page.get_by_text("Recalculation matches", exact=False).wait_for()
+    assert page.get_by_role("button", name="Estimate survival").is_disabled()
 
 
 def check_forest(page):
@@ -1109,6 +1162,8 @@ def capture(names):
                                 "Enrollment count at baseline." in html
                                 and "Analysis count for paired change." in html
                             )
+                        if name == "survival":
+                            check_survival(page)
                         if name == "forest":
                             check_forest(page)
                         if name == "skills":

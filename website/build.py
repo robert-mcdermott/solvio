@@ -52,6 +52,7 @@ class Feature(NamedTuple):
 
 
 FEATURES = {
+    "survival": Feature("Kaplan–Meier curves", "estimate-survival-over-time", "Plots"),
     "forest": Feature("Study estimates", "compare-reported-estimates", "Plots"),
     "paired": Feature("Paired fatigue scores", "measure-within-person-change", "Plots"),
     "groups": Feature("Group comparisons", "compare-groups", "Plots"),
