@@ -4,6 +4,7 @@ import hashlib
 import io
 import math
 import re
+from collections import defaultdict
 
 import h5py
 import numpy as np
@@ -138,7 +139,7 @@ def plain_values(node, length):
     return [None if hidden else v for v, hidden in zip(raw, mask, strict=True)]
 
 
-def annotation(node, length):
+def annotation_values(node, length):
     if node.attrs.get("encoding-type") == "categorical":
         labels = child(node, "categories")
         size = series_length(labels)
@@ -149,10 +150,13 @@ def annotation(node, length):
         items = (None if code == -1 else categories[code] for code in codes)
     else:
         items = plain_values(node, length)
+    return (normalized(item) for item in items)
+
+
+def annotation(node, length):
     distinct = set()
     missing = 0
-    for item in items:
-        value = normalized(item)
+    for value in annotation_values(node, length):
         if value is None:
             missing += 1
         else:
@@ -160,7 +164,92 @@ def annotation(node, length):
     return {"missing": missing, "distinct": len(distinct), "units": units(node)}
 
 
-def inspect_file(stream):
+def levels(values):
+    unique = set(values)
+    ordered = sorted(unique - {None})
+    require(len(ordered) <= 8, "groups")
+    if None in unique:
+        ordered.append(None)
+    return ordered
+
+
+def display(value):
+    if value is None:
+        return None
+    text = label(str(value))
+    require(text == text.strip() and len(text) <= 40, "label")
+    return text
+
+
+def coverage(obs, rows, fields, plan):
+    mapping = plan["mapping"]
+    names = [name for name in mapping.values() if name]
+    require(mapping["donor"] and (mapping["condition"] or mapping["visit"]), "mapping")
+    require(len(set(names)) == len(names) and set(names) <= set(fields), "mapping")
+    columns = {}
+    for role, name in mapping.items():
+        values = list(annotation_values(child(obs, name), rows)) if name else [None] * rows
+        require(not name or any(value is not None for value in values), "mapping")
+        columns[role] = values
+
+    conditions = levels(columns["condition"])
+    visits = levels(columns["visit"])
+    by_group = defaultdict(list)
+    donor_groups = defaultdict(set)
+    sample_donors = defaultdict(set)
+    for i, (donor, sample, condition, visit) in enumerate(
+        zip(
+            columns["donor"], columns["sample"], columns["condition"], columns["visit"], strict=True
+        )
+    ):
+        by_group[condition, visit].append(i)
+        if donor is not None:
+            if condition is not None:
+                donor_groups[donor].add(condition)
+            if sample is not None:
+                sample_donors[sample].add(donor)
+
+    def counts(indices):
+        result = {"observations": len(indices)}
+        for role in ("donor", "sample"):
+            if not mapping[role]:
+                result[role] = None
+                continue
+            values = [columns[role][i] for i in indices]
+            result[role] = {"missing": values.count(None), "distinct": len(set(values) - {None})}
+        return result
+
+    groups = []
+    for condition in conditions:
+        slices = []
+        common = None
+        within = []
+        for visit in visits:
+            indices = by_group[condition, visit]
+            within.extend(indices)
+            slices.append({"visit": display(visit), "counts": counts(indices)})
+            if visit is not None:
+                donors = {columns["donor"][i] for i in indices} - {None}
+                common = donors if common is None else common & donors
+        groups.append(
+            {
+                "condition": display(condition),
+                "counts": counts(within),
+                "at_all_visits": len(common) if len(set(visits) - {None}) >= 2 else None,
+                "visits": slices,
+            }
+        )
+    return {
+        "plan": plan,
+        "counts": counts(range(rows)),
+        "groups": groups,
+        "shared_donors": sum(len(groups) > 1 for groups in donor_groups.values()),
+        "conflicting_samples": sum(len(ids) > 1 for ids in sample_donors.values()),
+    }
+
+
+def inspect_file(stream, plan=None):
+
     try:
         data = stream.read(LIMIT + 1)
         require(len(data) <= LIMIT, "limit")
@@ -181,8 +270,12 @@ def inspect_file(stream):
                 require(isinstance(group, h5py.Group) and len(group) <= 16, "limit")
                 for name in group:
                     layers[name] = matrix(child(group, name), shape)
+            fingerprint = hashlib.sha256(data).hexdigest()
+            if plan is not None:
+                require(plan["sha256"] == fingerprint, "mapping")
+                return coverage(obs, rows, fields, plan)
             return {
-                "sha256": hashlib.sha256(data).hexdigest(),
+                "sha256": fingerprint,
                 "observations": rows,
                 "variables": columns,
                 "X": x,

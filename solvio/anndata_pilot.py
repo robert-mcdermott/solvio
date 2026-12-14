@@ -9,7 +9,15 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
 from .access import error, limited
-from .anndata_contract import MAX_BYTES, SOCKET, InspectionError, Report
+from .anndata_contract import (
+    MAX_BYTES,
+    PLAN_BYTES,
+    SOCKET,
+    Coverage,
+    CoveragePlan,
+    InspectionError,
+    Report,
+)
 from .pilot_http import listening
 from .visit_pilot import local_access
 
@@ -19,7 +27,7 @@ def available(request):
 
 
 @sync_to_async
-def read_approved(request):
+def read_approved(request, grouped):
     if not available(request):
         return error("Local AnnData inspection is unavailable.", 404)
     if limited(request, "anndata-pilot", 12):
@@ -28,8 +36,9 @@ def read_approved(request):
         "Content-Encoding"
     ):
         return error("Choose a single unencoded AnnData file.", 415)
+    limit = MAX_BYTES + PLAN_BYTES if grouped else MAX_BYTES
     length = request.headers.get("Content-Length", "")
-    if not length.isdecimal() or len(length) > 8 or not 0 < int(length) <= MAX_BYTES:
+    if not length.isdecimal() or len(length) > 8 or not 0 < int(length) <= limit:
         return error("Choose a nonempty file up to 32 MiB.", 413)
     # Only this route accepts a bounded binary stream. Leave JSON upload limits intact.
     data = request.read(int(length) + 1)
@@ -39,17 +48,32 @@ def read_approved(request):
 
 
 @require_POST
-async def inspect(request):
-    data = await read_approved(request)
+async def inspect(request, grouped=False):
+    data = await read_approved(request, grouped)
     if isinstance(data, JsonResponse):
         return data
+    if grouped:
+        try:
+            plan = CoveragePlan.unpack(data)[0]
+        except ValueError:
+            return error("Check the original file and the confirmed field mapping.")
+    url = "http://runner/coverage" if grouped else "http://runner/"
     try:
         async with httpx.AsyncClient(
             transport=httpx.AsyncHTTPTransport(uds=str(SOCKET)), trust_env=False, timeout=65
         ) as client:
-            async with client.stream("POST", "http://runner/", content=data) as response:
+            async with client.stream("POST", url, content=data) as response:
                 if response.status_code == 429:
                     return error("Another inspection is running. Try again shortly.", 429)
+                if response.status_code == 409:
+                    return error(
+                        "The runner changed. Inspect the file again before continuing.", 409
+                    )
+                if response.status_code == 422 and grouped:
+                    return error(
+                        "Check mappings and group labels. Use up to eight levels per field and labels up to 40 characters.",
+                        422,
+                    )
                 if response.status_code == 422:
                     return error(
                         "Unsupported or invalid AnnData. Check the format and inspection limits.",
@@ -61,7 +85,10 @@ async def inspect(request):
                     if len(payload) + len(chunk) > 192000:
                         raise ValueError
                     payload.extend(chunk)
-        report = Report.model_validate_json(payload).verified(hashlib.sha256(data).hexdigest())
+        if grouped:
+            report = Coverage.model_validate_json(payload).verified(plan)
+        else:
+            report = Report.model_validate_json(payload).verified(hashlib.sha256(data).hexdigest())
     except (ValueError, InspectionError, httpx.HTTPError):
         return error("Could not verify the inspection. Check the local runner and its image.", 502)
     return JsonResponse(report, headers={"Cache-Control": "no-store"})

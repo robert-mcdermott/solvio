@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  coverageIssue,
+  verifyCoverage,
   fileIssue,
   isAnnData,
   suggestions,
@@ -50,4 +52,44 @@ test('bind results to original file bytes and inventory version', async () => {
   assert.equal(verifyInspection(report, 'abc'), report)
   assert.throws(() => verifyInspection(report, 'def'))
   assert.throws(() => verifyInspection({ ...report, schema: 'other' }, 'abc'))
+})
+
+test('coverage needs a reviewed donor and a bounded dimension', () => {
+  const selected = { donor: 'donor_id', condition: '', sample: 'sample_id', visit: '' }
+  assert.ok(coverageIssue(report, selected))
+  assert.ok(coverageIssue(report, { ...selected, donor: '', visit: 'subject' }))
+  assert.equal(coverageIssue(report, { ...selected, visit: 'subject' }), undefined)
+  const large = { inventory: { fields: { ...fields, time: { distinct: 9 } } } }
+  assert.ok(coverageIssue(large, { ...selected, visit: 'time' }))
+})
+
+test('match coverage to image, input, mapping, counts and missing annotations', () => {
+  const mapping = { donor: 'id', condition: '', sample: '', visit: 'week' }
+  const donor = { distinct: 3, missing: 2 }
+  const inventory = {
+    sha256: 'checked',
+    observations: 5,
+    fields: { id: donor, week: { distinct: 1, missing: 1 } },
+  }
+  const plan = { operation: 'anndata.coverage.v1', sha256: 'checked', image: 'abc', mapping }
+  const coverage = {
+    plan,
+    counts: { donor, sample: null, observations: 5 },
+    groups: [
+      {
+        condition: null,
+        counts: { observations: 5 },
+        visits: [
+          { visit: '1', counts: { observations: 4 } },
+          { visit: null, counts: { observations: 1 } },
+        ],
+      },
+    ],
+  }
+  const review = { inventory, image: 'abc' }
+  assert.equal(verifyCoverage(coverage, review, mapping), coverage)
+  assert.throws(() => verifyCoverage(coverage, { ...review, image: 'changed' }, mapping))
+  assert.throws(() => verifyCoverage(coverage, review, { ...mapping, visit: '' }))
+  inventory.fields.week.missing = 0
+  assert.throws(() => verifyCoverage(coverage, review, mapping))
 })

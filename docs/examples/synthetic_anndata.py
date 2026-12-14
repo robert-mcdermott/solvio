@@ -1,0 +1,41 @@
+"""Write a small, fictional single-cell dataset for the local coverage tutorial."""
+
+import argparse
+from pathlib import Path
+
+import anndata as ad
+import h5py
+import numpy as np
+import pandas as pd
+from scipy import sparse
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    path = parser.parse_args().output
+    if path.exists() or path.suffix.lower() != ".h5ad":
+        parser.error("Choose a new .h5ad path.")
+    rows = []
+    # Multiple observations per specimen. Each cohort has different follow-up coverage.
+    for arm, counts in (("Cohort A", (12, 10, 8)), ("Cohort B", (10, 7, 0))):
+        for week, donors in zip((0, 4, 8), counts, strict=True):
+            for number in range(1, donors + 1):
+                donor = f"{arm[-1]}{number:02d}"
+                sample = f"{donor}-W{week}"
+                rows.extend([(donor, sample, arm, week)] * (10 + number))
+    rows.extend([(None, None, "Cohort A", 4), ("B01", "B01-U", "Cohort B", None)])
+    obs = pd.DataFrame(
+        rows,
+        columns=["donor_id", "sample_id", "condition", "visit"],
+        index=[f"cell-{i}" for i in range(len(rows))],
+    )
+    obs["visit"] = obs["visit"].astype("Int32")
+    matrix = sparse.csr_matrix(np.zeros((len(rows), 3), dtype=np.int32))
+    ad.AnnData(X=matrix, obs=obs).write_h5ad(path)
+    with h5py.File(path, "r+") as root:
+        root["obs/visit"].attrs["unit"] = "week"
+
+
+if __name__ == "__main__":
+    main()

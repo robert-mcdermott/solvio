@@ -109,3 +109,96 @@ def test_broken_input_and_size_limit(monkeypatch):
     assert h5ad.inspect_file(io.BytesIO(b"bad")) == {"error": "invalid"}
     monkeypatch.setattr(h5ad, "LIMIT", 2)
     assert h5ad.inspect_file(io.BytesIO(b"bad")) == {"error": "limit"}
+
+
+def run_coverage(path, **changes):
+    data = path.read_bytes()
+    mapping = {
+        "donor": "donor_id",
+        "sample": "sample_id",
+        "condition": "condition",
+        "visit": "visit",
+        **changes,
+    }
+    plan = {
+        "operation": "anndata.coverage.v1",
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "mapping": mapping,
+        "image": "a" * 64,
+    }
+    return h5ad.inspect_file(io.BytesIO(data), plan)
+
+
+def cohort(tmp_path):
+    obs = pd.DataFrame(
+        {
+            "donor_id": [
+                "hiddenA",
+                "hiddenA",
+                "hiddenA",
+                "hiddenB",
+                None,
+                "hiddenB",
+                "hiddenC",
+                "hiddenC",
+            ],
+            "sample_id": [
+                "private1",
+                "private1",
+                "private2",
+                "private1",
+                None,
+                "private3",
+                "private4",
+                "private5",
+            ],
+            "condition": ["A", "A", "A", "A", "A", "B", "B", None],
+            "visit": pd.array([0, 0, 4, 0, 4, 0, None, 4], dtype="Int32"),
+        },
+        index=[f"private-{i}" for i in range(8)],
+    )
+    path = tmp_path / "cohort.h5ad"
+    ad.AnnData(X=sparse.csr_matrix((8, 3)), obs=obs).write_h5ad(path)
+    return path
+
+
+def test_group_counts_preserve_missing_and_empty_strata(tmp_path):
+    data = run_coverage(cohort(tmp_path))
+    assert data["counts"] == {
+        "observations": 8,
+        "donor": {"missing": 1, "distinct": 3},
+        "sample": {"missing": 1, "distinct": 5},
+    }
+    assert data["shared_donors"] == 1 and data["conflicting_samples"] == 1
+    a, b, missing = data["groups"]
+    assert [g["condition"] for g in data["groups"]] == ["A", "B", None]
+    assert a["at_all_visits"] == 1 and b["at_all_visits"] == 0
+    assert [v["visit"] for v in a["visits"]] == ["0", "4", None]
+    assert [v["counts"]["observations"] for v in a["visits"]] == [3, 2, 0]
+    assert a["visits"][0]["counts"]["donor"]["distinct"] == 2
+    assert a["visits"][1]["counts"]["donor"]["missing"] == 1
+    assert b["visits"][1]["counts"]["observations"] == 0
+    assert b["visits"][2]["counts"]["observations"] == 1
+    assert missing["counts"]["observations"] == 1
+    assert "hidden" not in json.dumps(data) and "private" not in json.dumps(data)
+
+
+def test_optional_dimensions_and_limits(tmp_path):
+    path = cohort(tmp_path)
+    data = run_coverage(path, condition="", sample="")
+    assert len(data["groups"]) == 1 and data["counts"]["sample"] is None
+    assert data["groups"][0]["at_all_visits"] == 1
+    data = run_coverage(path, visit="")
+    assert all(g["at_all_visits"] is None for g in data["groups"])
+    for changes in [
+        {"donor": ""},
+        {"condition": "", "visit": ""},
+        {"donor": "visit"},
+        {"sample": "absent"},
+    ]:
+        assert run_coverage(path, **changes) == {"error": "mapping"}
+    obs = pd.DataFrame(
+        {"donor_id": ["masked"] * 9, "visit": list(range(9))}, index=[str(i) for i in range(9)]
+    )
+    ad.AnnData(X=np.zeros((9, 1)), obs=obs).write_h5ad(path)
+    assert run_coverage(path, condition="", sample="") == {"error": "groups"}

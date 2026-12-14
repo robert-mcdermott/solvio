@@ -54,7 +54,8 @@ elif sys.argv[1:] == ["inspect"]:
     os.environ["HDF5_PLUGIN_PRELOAD"] = "::"
     from h5ad import inspect_file
 
-    result = inspect_file(sys.stdin.buffer)
+    plan = json.loads(sys.stdin.buffer.readline(4097))
+    result = inspect_file(sys.stdin.buffer, plan)
 elif sys.argv[1:] == ["scatter"]:
     # Only reached in the isolated container, after the runtime checks above.
     import numpy as np

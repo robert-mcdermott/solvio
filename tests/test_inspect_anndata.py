@@ -57,7 +57,7 @@ async def test_isolated_aggregate_and_provenance(monkeypatch, environment, inven
     assert "1 missing   2 distinct   1 repeated" in pilot.summary(report)
     assert check.await_count == 2 and command.await_count == 2
     for invocation, mode, payload in zip(
-        command.await_args_list, ("inspect-probe", "inspect"), (b"", DATA), strict=True
+        command.await_args_list, ("inspect-probe", "inspect"), (b"", b"null\n" + DATA), strict=True
     ):
         args, stdin = invocation.args
         assert args[-2:] == [IMAGE, mode] and stdin == payload

@@ -123,6 +123,7 @@ urlpatterns = [
     path("api/analysis/scatter/<uuid:turn>", scatter_pilot.jobs),
     path("api/analysis/scatter/<uuid:turn>/<str:key>", scatter_pilot.detail),
     path("api/analysis/anndata", anndata_pilot.inspect),
+    path("api/analysis/anndata/coverage", anndata_pilot.inspect, {"grouped": True}),
     path("api/analysis/visits", visit_pilot.visits),
     path("api/analysis/visits/jobs", visit_pilot.jobs),
     re_path(r"^api/analysis/visits/jobs/(?P<key>[0-9a-f]{32})$", visit_pilot.detail),

@@ -1,5 +1,6 @@
 """Bounded inventory shared by the local inspector and the web bridge."""
 
+import hashlib
 import re
 from pathlib import Path
 from typing import Annotated, Literal
@@ -19,6 +20,8 @@ ROLES = {
     "visit": {"visit", "time", "timepoint", "day", "week"},
 }
 ERRORS = {
+    "mapping": "Check that mapped fields exist, are distinct and contain values.",
+    "groups": "Choose at most eight conditions and eight visits.",
     "invalid": "Invalid, unsupported or incomplete AnnData file.",
     "limit": "The dataset exceeds the inspection limits.",
     "label": "Unsupported field, layer or unit label.",
@@ -94,3 +97,134 @@ class Report(Contract):
         if self.candidates != candidates(self.inventory.fields):
             raise InspectionError("Unexpected field suggestions.")
         return self.model_dump(by_alias=True)
+
+
+# A single bounded JSON line precedes the binary input only on the coverage route.
+PLAN_BYTES = 4096
+
+
+class Mapping(Contract):
+    donor: Label
+    sample: Label | Literal[""]
+    condition: Label | Literal[""]
+    visit: Label | Literal[""]
+
+
+class CoveragePlan(Contract):
+    operation: Literal["anndata.coverage.v1"]
+    sha256: Hex
+    image: Hex
+    mapping: Mapping
+
+    @classmethod
+    def unpack(cls, request):
+        end = request.find(b"\n", 0, PLAN_BYTES)
+        if end < 1 or not 0 < len(request) - end - 1 <= MAX_BYTES:
+            raise ValueError
+        plan = cls.model_validate_json(request[:end])
+        data = request[end + 1 :]
+        selected = [name for name in plan.mapping.model_dump().values() if name]
+        if (
+            not (plan.mapping.condition or plan.mapping.visit)
+            or len(set(selected)) != len(selected)
+            or plan.sha256 != hashlib.sha256(data).hexdigest()
+        ):
+            raise ValueError
+        return plan, data
+
+
+Count = Annotated[int, Field(ge=0, le=100_000)]
+
+
+class Counts(Contract):
+    missing: Count
+    distinct: Count
+
+
+class Totals(Contract):
+    observations: Count
+    donor: Counts
+    sample: Counts | None
+
+    def check(self, mapping, parts=()):
+        if bool(mapping.sample) != (self.sample is not None):
+            raise ValueError
+        if parts and self.observations != sum(p.observations for p in parts):
+            raise ValueError
+        for role in ("donor", "sample"):
+            field = getattr(self, role)
+            if field is None:
+                continue
+            present = self.observations - field.missing
+            if not 0 <= field.distinct <= present or bool(present) != bool(field.distinct):
+                raise ValueError
+            if parts:
+                rows = [getattr(p, role) for p in parts]
+                sizes = [row.distinct for row in rows]
+                if sum(row.missing for row in rows) != field.missing or not max(
+                    sizes
+                ) <= field.distinct <= sum(sizes):
+                    raise ValueError
+
+
+class Visit(Contract):
+    visit: Label | None
+    counts: Totals
+
+
+class Group(Contract):
+    condition: Label | None
+    counts: Totals
+    visits: list[Visit] = Field(min_length=1, max_length=9)
+    at_all_visits: Count | None
+
+
+def check_labels(labels, mapped):
+    recorded = [value for value in labels if value is not None]
+    if (
+        bool(recorded) != bool(mapped)
+        or len(recorded) > 8
+        or len(set(labels)) != len(labels)
+        or any(len(value) > 40 or value != value.strip() for value in recorded)
+    ):
+        raise ValueError
+
+
+class Coverage(Contract):
+    plan: CoveragePlan
+    counts: Totals
+    groups: list[Group] = Field(min_length=1, max_length=9)
+    shared_donors: Count
+    conflicting_samples: Count
+
+    def verified(self, plan):
+        if self.plan != plan or not self.counts.observations or not self.counts.donor.distinct:
+            raise ValueError
+        mapping = plan.mapping
+        check_labels([g.condition for g in self.groups], mapping.condition)
+        visits = [v.visit for v in self.groups[0].visits]
+        check_labels(visits, mapping.visit)
+        for group in self.groups:
+            if not group.counts.observations or [v.visit for v in group.visits] != visits:
+                raise ValueError
+            for visit in group.visits:
+                visit.counts.check(mapping)
+            group.counts.check(mapping, [v.counts for v in group.visits])
+            sizes = [v.counts.donor.distinct for v in group.visits if v.visit is not None]
+            common = group.at_all_visits
+            if len(sizes) < 2:
+                if common is not None:
+                    raise ValueError
+            elif common is None or not sum(sizes) - (
+                len(sizes) - 1
+            ) * group.counts.donor.distinct <= common <= min(sizes):
+                raise ValueError
+        self.counts.check(mapping, [g.counts for g in self.groups])
+        if (
+            self.shared_donors > self.counts.donor.distinct
+            or self.shared_donors * 2
+            > sum(g.counts.donor.distinct for g in self.groups if g.condition is not None)
+            or self.conflicting_samples > (self.counts.sample.distinct if self.counts.sample else 0)
+        ):
+            raise ValueError
+        return self.model_dump()

@@ -14,7 +14,10 @@ from .analysis_packages import BUNDLE
 from .anndata_contract import (
     ERRORS,
     MAX_BYTES,
+    PLAN_BYTES,
     SOCKET,
+    Coverage,
+    CoveragePlan,
     Environment,
     Failure,
     InspectionError,
@@ -38,13 +41,20 @@ class InspectionRunner(Runner):
                 raise InspectionError("Rebuild the analysis image for this checkout.")
         return environment
 
-    async def inspect(self, data):
+    async def inspect(self, data, plan=None):
         if not 0 < len(data) <= MAX_BYTES:
             raise InspectionError("Choose a nonempty .h5ad file up to 32 MiB.")
         try:
             environment = await self.prepare()
-            raw = await self.container(data)
+            if plan and (
+                plan.image != self.image or plan.sha256 != hashlib.sha256(data).hexdigest()
+            ):
+                raise InspectionError("The file or runner changed.")
+            header = plan.model_dump_json() if plan else "null"
+            raw = await self.container(header.encode() + b"\n" + data)
             try:
+                if plan:
+                    return Coverage.model_validate_json(raw).verified(plan)
                 inventory = Inventory.model_validate_json(raw)
             except ValidationError:
                 failure = Failure.model_validate_json(raw)
@@ -111,13 +121,16 @@ def inspection_service(runner):
     # Files are transient. Do not spool them to the analysis job database.
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
 
+    @app.post("/coverage")
     @app.post("/")
     async def inspect(request: Request):
         if runner.guard.locked():
             raise HTTPException(429)
         async with runner.guard:
+            grouped = request.url.path == "/coverage"
+            limit = MAX_BYTES + PLAN_BYTES if grouped else MAX_BYTES
             length = request.headers.get("content-length", "")
-            if not length.isdecimal() or len(length) > 8 or not 0 < int(length) <= MAX_BYTES:
+            if not length.isdecimal() or len(length) > 8 or not 0 < int(length) <= limit:
                 raise HTTPException(413)
             data = bytearray()
             async with asyncio.timeout(30):
@@ -128,6 +141,11 @@ def inspection_service(runner):
             if len(data) != int(length):
                 raise HTTPException(400)
             try:
+                if grouped:
+                    plan, file = CoveragePlan.unpack(bytes(data))
+                    if plan.image != runner.image:
+                        raise HTTPException(409)
+                    return await runner.inspect(file, plan)
                 return await runner.inspect(bytes(data))
             except InspectionError as exc:
                 if str(exc) in ERRORS.values():

@@ -7,8 +7,36 @@ Before comparing cohorts, check whether observations can be linked to donors, sa
 1. After [enabling the runner](#enable-data-chat), open a personal workspace. Drop a single public or synthetic `.h5ad` file onto chat or use **Data → Choose file**. The attachment button works too.
 2. Review the destination and choose **Approve & inspect in Podman**. This sends the entire file to the loopback web service and its private runner. The browser keeps your filename and draft out of the upload. The pilot does not call a model, interpret the draft, or save a run to the database. The web server can temporarily buffer uploads on disk.
 3. Check counts, units and missingness. **Download inventory JSON** exports the same verified inventory as the command line. Keep the identifiers of the input and environment for reproducibility.
-4. Review the proposed donor, sample, condition and visit fields. Multiple matches and fields with no recorded values stay unmapped. Change any suggestion or leave it unmapped. Select **Confirm mapping** to include your choices in **Download review JSON**. Changing a field requires confirmation again. This step records your choices in the export only. It does not run comparisons or establish the experimental unit.
-5. Use **Back to chat** to restore your draft. Leaving or refreshing discards the temporary review.
+4. Review the proposed donor, sample, condition and visit fields. Multiple matches and fields with no recorded values stay unmapped. Change any suggestion or leave it unmapped. Select **Confirm mapping** to include your choices in **Download review JSON**. Changing a field requires confirmation again. Confirmation alone makes no further request.
+5. Optionally [check donor coverage](#check-donor-coverage) and download the results.
+6. Use **Back to chat** to restore your draft. Leaving or refreshing discards the temporary review.
+
+## Check donor coverage
+
+Use this check before comparing groups. Map a donor identifier and at least one condition or visit field. A sample field is optional. Use unique donor IDs across the entire file. If the same ID is reused for different people in different cohorts, the pooled count will be misleading.
+
+1. Confirm the mapping and review the proposed grouping. Make sure the condition and visit fields contain only public category labels. The results and downloads show those labels. Never use personal identifiers as group labels.
+2. Select **Approve & run coverage checks**. The browser resends the complete file and reviewed mapping to the local runner. The operation checks the file fingerprint and image ID. A changed mapping clears the results and requires approval again.
+3. Switch between **Donors** and **Observations** to see whether similar numbers of observations come from similar numbers of donors. Inspect the table for observations without donor or sample IDs. A sample ID associated with several donor IDs prompts a review of the sample annotations.
+4. Use **Figure SVG** for an editable vector figure or **Printable report** for a standalone HTML file containing the selected chart, counts, methods and provenance. Print it or save as PDF. **Coverage JSON** preserves the inventory, versioned operation, reviewed mapping, aggregate counts and tool fingerprints.
+
+### How to read the report
+
+Each observation contributes once. Within each condition and visit, each recorded donor or sample ID counts once regardless of the number of observations. A missing donor ID still contributes to the observation count. A donor can appear in multiple groups. The overall count uses unique IDs across the file.
+
+Unmapped dimensions are pooled. Mapped fields have a separate missing category when needed. The report displays every combination of observed conditions and visits, including empty combinations. Numeric visits sort numerically and text labels sort as text. It supports up to eight nonmissing values per grouping field and simple, nonblank labels of up to 40 characters.
+
+**At every visit** counts donors with at least one observation at each nonmissing visit level seen anywhere in the file, within a condition. With only one visit level the report shows a dash. A zero can reflect a different visit schedule or missing metadata. Check the study design before attributing it to loss to follow-up. This descriptive check does not assess expression values or establish independent replication.
+
+### Try a synthetic cohort
+
+From the repository root, create a fictional dataset using a temporary test dependency. Choose a new output path. The generator creates observation annotations and a placeholder matrix.
+
+```sh
+uv run --locked --with anndata==0.13.5 docs/examples/synthetic_anndata.py cohort-visits.h5ad
+```
+
+Drop the file into Data Chat. Map `donor_id`, `sample_id`, `condition` and `visit` to their corresponding roles. Expect 724 observations and 22 distinct donors. One observation lacks both identifiers and one lacks a visit. Eight donors in Cohort A appear at weeks 0, 4 and 8. Cohort B has no week 8 observations.
 
 ## Enable Data Chat
 
@@ -60,7 +88,7 @@ Four observations have a donor ID. Three different IDs appear, so one observatio
 
 The host checks the image against the inspector and lockfile before sending any file bytes. The container receives the file through standard input with no host file mount, no network, a read-only root filesystem, one CPU, 512 MiB of memory and a 20-second runtime limit. Output is capped at 192,000 bytes. The command uses no chat session, application database or model. Keep inventories private because field names, unit labels and fingerprints may identify a study.
 
-The inspector supports a subset of the [AnnData on-disk format](https://anndata.scverse.org/en/stable/fileformat-prose.html), including dense arrays, CSR and CSC matrices, version 0.2.0 data frames, categorical columns and nullable annotations. It reads observation annotations for counts and inspects matrix shapes without loading expression values. It omits row identifiers, individual annotation values and feature names. Other groups such as embeddings, raw matrices and unstructured metadata are outside the inspection.
+The initial inventory supports a subset of the [AnnData on-disk format](https://anndata.scverse.org/en/stable/fileformat-prose.html), including dense arrays, CSR and CSC matrices, version 0.2.0 data frames, categorical columns and nullable annotations. It reads observation annotations for counts and inspects matrix shapes without loading expression values. It omits row identifiers, individual annotation values and feature names. The separately approved coverage report includes condition and visit labels. Other groups such as embeddings, raw matrices and unstructured metadata are outside the inspection.
 
 Limits include 32 MiB per file, 100,000 entries per axis, 64 columns per annotation table, two million observation annotation entries and 16 layers. The pilot restricts labels to 80 characters and rejects unsupported encodings and external storage on inspected paths. For a rejected file, check its format, size and annotations with the data provider. Do not convert unknown uploads on the application host.
 
@@ -69,5 +97,5 @@ Limits include 32 MiB per file, 100,000 entries per axis, 64 columns per annotat
 From the repository root, run the optional format tests and the host checks. This uses an ephemeral AnnData test dependency. The tests generate their own files.
 
 ```sh
-uv run --locked --with anndata==0.13.5 python -m pytest -q deploy/analysis/test_h5ad.py tests/test_inspect_anndata.py
+uv run --locked --with anndata==0.13.5 python -m pytest -q deploy/analysis/test_h5ad.py tests/test_inspect_anndata.py tests/test_anndata_pilot.py
 ```

@@ -3,6 +3,7 @@ import { Check, ChevronLeft, Download, Layers, MonitorCheck, ShieldCheck } from 
 import { download, request } from './api'
 import { hash } from './visits'
 import { mappingIssue, roles, suggestions, verifyInspection, type Inspection } from './anndata'
+import { CoverageReview } from './CoverageReview'
 import './anndata.css'
 
 export function AnnDataChat({
@@ -64,7 +65,7 @@ export function AnnDataChat({
           </div>
           {initial.trim() && <p>Chat draft held in this tab · {initial}</p>}
           {report ? (
-            <Inventory report={report} />
+            <Inventory report={report} file={file} />
           ) : (
             <>
               <h2>Inspect this AnnData file?</h2>
@@ -100,7 +101,7 @@ export function AnnDataChat({
   )
 }
 
-function Inventory({ report }: { report: Inspection }) {
+function Inventory({ report, file }: { report: Inspection; file: File }) {
   const { observations, variables, fields, layers, X, sha256 } = report.inventory
   const names = Object.keys(fields)
   const [mapping, setMapping] = useState(() => suggestions(report))
@@ -250,6 +251,7 @@ function Inventory({ report }: { report: Inspection }) {
           {confirmed ? 'Download review JSON' : 'Download inventory JSON'}
         </button>
       </div>
+      {confirmed && <CoverageReview file={file} report={report} mapping={mapping} />}
       <details>
         <summary>Verified input and environment</summary>
         <p>Input SHA-256 · {sha256}</p>

@@ -1,4 +1,5 @@
 import hashlib
+import json
 import socket
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -142,3 +143,110 @@ async def test_no_queue_or_oversized_stream(monkeypatch):
         monkeypatch.setattr(inspector, "MAX_BYTES", 4)
         assert (await client.post("/", content=DATA)).status_code == 413
     runner.inspect.assert_not_awaited()
+
+
+@pytest.fixture
+def coverage():
+    plan = {
+        "operation": "anndata.coverage.v1",
+        "image": "a" * 64,
+        "sha256": hashlib.sha256(DATA).hexdigest(),
+        "mapping": {"donor": "person", "sample": "", "condition": "", "visit": "week"},
+    }
+
+    def counts(n):
+        return {"observations": n, "donor": {"distinct": 1, "missing": 0}, "sample": None}
+
+    return {
+        "plan": plan,
+        "counts": counts(2),
+        "groups": [
+            {
+                "condition": None,
+                "counts": counts(2),
+                "at_all_visits": 1,
+                "visits": [{"visit": v, "counts": counts(1)} for v in ("0", "8")],
+            }
+        ],
+        "shared_donors": 0,
+        "conflicting_samples": 0,
+    }
+
+
+def submission(plan):
+    return json.dumps(plan).encode() + b"\n" + DATA
+
+
+def test_verified_coverage_and_stale_image(web, coverage, report, monkeypatch):
+    runner = inspector.InspectionRunner(None, "a" * 64)
+    runner.prepare = AsyncMock(return_value=report["environment"])
+    runner.container = AsyncMock(return_value=json.dumps(coverage).encode())
+    monkeypatch.setattr(
+        httpx,
+        "AsyncHTTPTransport",
+        lambda **kwargs: httpx.ASGITransport(app=inspector.inspection_service(runner)),
+    )
+    url = URL + "/coverage"
+    body = submission(coverage["plan"])
+    assert web.post(url, body, content_type=TYPE, HTTP_X_SOLVIO_LAB="x").status_code == 404
+    assert web.post(url, body, content_type=TYPE, REMOTE_ADDR="192.0.2.1").status_code == 404
+    result = web.post(url, body, content_type=TYPE)
+    assert result.json() == coverage and result["Cache-Control"] == "no-store"
+    header, binary = runner.container.await_args.args[0].split(b"\n", 1)
+    assert json.loads(header) == coverage["plan"] and binary == DATA
+    runner.image = "f" * 64
+    assert web.post(url, body, content_type=TYPE).status_code == 409
+    assert runner.container.await_count == 1
+
+
+@pytest.mark.parametrize("problem", ["file", "unknown", "donor", "group", "duplicate", "header"])
+def test_coverage_input_rejected_before_runner(web, coverage, monkeypatch, problem):
+    plan = coverage["plan"]
+    if problem == "unknown":
+        plan["code"] = "ignored"
+    if problem == "donor":
+        plan["mapping"]["donor"] = ""
+    if problem == "group":
+        plan["mapping"]["visit"] = ""
+    if problem == "duplicate":
+        plan["mapping"]["sample"] = "person"
+    body = submission(plan)
+    if problem == "file":
+        body += b"changed"
+    if problem == "header":
+        body = b" " * 4097 + body
+    monkeypatch.setattr(
+        httpx, "AsyncHTTPTransport", lambda **kwargs: pytest.fail("sent invalid job")
+    )
+    assert web.post(URL + "/coverage", body, content_type=TYPE).status_code == 400
+
+
+@pytest.mark.parametrize(
+    "problem", ["image", "map", "missing", "count", "sample", "common", "label", "pii"]
+)
+def test_unverified_coverage_blocked(web, coverage, monkeypatch, problem):
+    body = submission(coverage["plan"])
+    group = coverage["groups"][0]
+    if problem == "image":
+        coverage["plan"]["image"] = "f" * 64
+    elif problem == "map":
+        coverage["plan"]["mapping"]["donor"] = "other"
+    elif problem == "count":
+        group["counts"]["observations"] = 1
+    elif problem == "missing":
+        group["visits"][0]["counts"]["donor"]["missing"] = 2
+    elif problem == "sample":
+        group["counts"]["sample"] = {"missing": 1, "distinct": 1}
+    elif problem == "common":
+        group["at_all_visits"] = 0
+    elif problem == "label":
+        group["visits"][0]["visit"] = "8"
+    elif problem == "pii":
+        group["donors"] = ["secret"]
+    monkeypatch.setattr(
+        httpx,
+        "AsyncHTTPTransport",
+        lambda **kwargs: httpx.MockTransport(lambda req: httpx.Response(200, json=coverage)),
+    )
+    res = web.post(URL + "/coverage", body, content_type=TYPE)
+    assert res.status_code == 502 and b"secret" not in res.content
