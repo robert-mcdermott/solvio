@@ -29,6 +29,7 @@ export function Composer({
   file,
   setFile,
   startData,
+  anndataPilot,
   openSkills,
   busy,
   send,
@@ -68,6 +69,7 @@ export function Composer({
   setText: (t: string) => void
   mode: Mode
   setMode: (m: Mode) => void
+  anndataPilot?: boolean
   startData: (file?: File) => void
   openSkills: () => void
   file: Attachment | null
@@ -132,7 +134,7 @@ export function Composer({
   }, [])
   async function attach(f?: File) {
     if (!f) return
-    if (/\.(csv|tsv)$/i.test(f.name)) {
+    if (/\.(csv|tsv|h5ad)$/i.test(f.name)) {
       startData(f)
       return
     }
@@ -209,7 +211,7 @@ export function Composer({
           type="file"
           hidden
           ref={picker}
-          accept={fileTypes}
+          accept={anndataPilot ? fileTypes + ',.h5ad' : fileTypes}
           onChange={(e) => {
             attach(e.target.files?.[0])
             e.target.value = ''
@@ -218,7 +220,11 @@ export function Composer({
         <button
           type="button"
           className="attach"
-          title="Attach a public PDF, text, Markdown, CSV or TSV"
+          title={
+            anndataPilot
+              ? 'Attach a public document, table or AnnData file'
+              : 'Attach a public PDF, text, Markdown, CSV or TSV'
+          }
           disabled={parsing}
           onClick={() => picker.current?.click()}
         >

@@ -18,6 +18,7 @@ DIST = ROOT / "frontend" / "dist"
 LOCAL = ROOT / ".solvio"
 LOCAL.mkdir(mode=0o700, exist_ok=True)
 PRODUCTION = os.getenv("SOLVIO_PRODUCTION") == "1"
+ANNDATA_PILOT = os.getenv("SOLVIO_ANNDATA_PILOT") == "1"
 BOOTSTRAP_PILOT = os.getenv("SOLVIO_BOOTSTRAP_PILOT") == "1"
 SCATTER_PILOT = os.getenv("SOLVIO_SCATTER_PILOT") == "1"
 VISIT_PILOT = os.getenv("SOLVIO_VISIT_PILOT") == "1"

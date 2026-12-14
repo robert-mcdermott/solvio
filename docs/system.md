@@ -58,7 +58,46 @@ The web process runs a worker by default in development. For [separate processes
 
 ## Optional Python runners
 
-Browser bootstrap calculations work without a container. The [3D scatter pilot](scatter-pilot.md), [bootstrap runner](bootstrap-pilot.md) and [repeated visits pilot](visit-pilot.md) have separate setup steps. These development pilots require explicit approval and an isolated local runner. Leave them disabled on shared servers.
+Browser calculations work without a container. For optional Python pilots, an administrator builds **one shared analysis image** from the repository's [Containerfile](../deploy/analysis/Containerfile). This is the Dockerfile for both engines. It uses a pinned base and installs the [analysis dependencies](../deploy/analysis/pyproject.toml) from a frozen uv lockfile. The model and web service cannot build images or install packages.
+
+Use a trusted checkout, public or synthetic data and a single-user loopback installation. Leave these pilots disabled on shared servers. The build may use the network. Each analysis runs offline in a fresh container. The runner uses an immutable image ID. Keep engine access in the runner process and out of the web service and containers.
+
+### Build with rootless Podman
+
+From the repository root after local setup, choose a trusted **local** rootless connection from `podman system connection list`. Replace `podman-machine` below with its name. On Linux with local rootless Podman, omit `--connection podman-machine` if the default engine is correct.
+
+```sh
+podman --connection podman-machine build --http-proxy=false -t localhost/solvio-analysis:dev deploy/analysis
+image_id=$(podman --connection podman-machine image inspect --format '{{.Id}}' localhost/solvio-analysis:dev)
+env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m benchmarks.containers --connection podman-machine --image "$image_id"
+```
+
+Look for three `"verified": true` results for visits, scatter and bootstrap. [AnnData inspection](anndata.md#enable-data-chat) has a separate check using a public or synthetic file.
+
+### Build with rootless Docker on Linux
+
+For visits, scatter and bootstrap, the [Docker preview](execution-portability.md#rootless-docker) uses the same build context. Check the socket, controller and isolation requirements there first. Verification against a real Linux Docker daemon is pending. AnnData and the optional Seaborn image builder require Podman.
+
+```sh
+socket="${XDG_RUNTIME_DIR:?Set XDG_RUNTIME_DIR}/docker.sock"
+docker --host "unix://$socket" build --file deploy/analysis/Containerfile --tag solvio-analysis:dev deploy/analysis
+id=$(docker --host "unix://$socket" image inspect --format '{{.Id}}' solvio-analysis:dev)
+image_id=${id#sha256:}
+env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m benchmarks.containers --docker-socket "$socket" --image "$image_id"
+```
+
+### Enable a pilot
+
+Building the image does not start a service. Keep the shell with `image_id` open. Start a separate runner for each desired pilot. Restart the web service with the corresponding environment variables set to `1`, then refresh the personal workspace. The individual guides use different example tags for the same base recipe. Reuse the verified image ID from this checkout.
+
+| Pilot | Runner module and options in addition to the engine and image ID | Web flag |
+| --- | --- | --- |
+| [AnnData](anndata.md#enable-data-chat) | `solvio.inspect_anndata --serve` | `SOLVIO_ANNDATA_PILOT` |
+| [Bootstrap](bootstrap-pilot.md) | `solvio.podman_runner --bootstrap` | `SOLVIO_BOOTSTRAP_PILOT` |
+| [3D scatter](scatter-pilot.md) | `solvio.podman_runner --scatter` | `SOLVIO_SCATTER_PILOT` |
+| [Repeated visits](visit-pilot.md) | `solvio.podman_runner` | `SOLVIO_VISIT_PILOT` |
+
+For the [optional histogram environment](analysis-environments.md#build-once), review and approve the additional build separately. After changing the bundle or lockfile, let existing jobs finish, rebuild, rerun the checks and restart the runners with the new ID. If a pilot is missing, check the runner terminal, web flag, personal workspace and loopback address.
 
 ## Back up and upgrade
 

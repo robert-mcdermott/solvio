@@ -188,7 +188,7 @@ async def test_bad_draft_is_never_executable(monkeypatch):
 @pytest.mark.django_db(transaction=True)
 def test_chat_draft_owned_review_and_expiry(monkeypatch, settings):
     settings.SCATTER_PILOT = True
-    monkeypatch.setattr(scatter_pilot, "SCATTER_SOCKET", SimpleNamespace(is_socket=lambda: True))
+    monkeypatch.setattr(scatter_pilot, "listening", lambda endpoint: True)
     calls = []
     client = Client(HTTP_HOST="localhost")
     request = {"mode": "chat", "scatter": True, "question": "Plot 500 random XYZ points in 3D"}
@@ -271,7 +271,7 @@ def test_chat_draft_owned_review_and_expiry(monkeypatch, settings):
 @pytest.mark.django_db(transaction=True)
 def test_chat_revision_uses_selected_program_and_never_replays_answer_text(monkeypatch, settings):
     settings.SCATTER_PILOT = True
-    monkeypatch.setattr(scatter_pilot, "SCATTER_SOCKET", SimpleNamespace(is_socket=lambda: True))
+    monkeypatch.setattr(scatter_pilot, "listening", lambda endpoint: True)
     client = Client(HTTP_HOST="localhost")
     initial = {"mode": "chat", "scatter": True, "question": "Plot 500 random XYZ points"}
     selected = PROGRAM.replace("500", "2000").replace("42", "73")

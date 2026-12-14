@@ -242,6 +242,7 @@ export type Workspace = {
   datasets?: PublicTable[]
   bootstrapPilot?: boolean
   scatterPilot?: boolean
+  anndataPilot?: boolean
   visitPilot?: boolean
   models: ResearchModel[]
   searchPolicy?: string
@@ -270,10 +271,15 @@ export async function request(path: string, method = 'GET', data?: unknown, sign
     signal,
     headers: {
       ...(labId !== null ? { 'X-Solvio-Lab': labId } : {}),
-      ...(data instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+      ...(data instanceof FormData
+        ? {}
+        : {
+            'Content-Type':
+              data instanceof ArrayBuffer ? 'application/octet-stream' : 'application/json',
+          }),
       'X-CSRFToken': token || '',
     },
-    body: data instanceof FormData ? data : JSON.stringify(data),
+    body: data instanceof FormData || data instanceof ArrayBuffer ? data : JSON.stringify(data),
   })
   if (!response.ok && response.status === 404 && labId !== null && path === 'workspace') {
     window.location.replace('/?access=ended')

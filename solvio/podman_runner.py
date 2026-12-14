@@ -115,7 +115,9 @@ class Runner:
     async def container(self, data=None):
         await self.check()
         name = f"solvio-{self.mode}-" + uuid.uuid4().hex
-        action = [self.probe_action] if data is None else [] if self.mode == "visits" else [self.mode]
+        action = (
+            [self.probe_action] if data is None else [] if self.mode == "visits" else [self.mode]
+        )
         if self.docker:
             return await self.docker.run(command, DOCKER_LIMITS, name, action, data or b"")
         args = [*self.engine, "run", *LIMITS, "--name", name, self.image, *action]
@@ -244,15 +246,21 @@ async def main():
         endpoint, submission, engine = SCATTER_SOCKET, ScatterJob, ScatterRunner
     else:
         endpoint, submission, engine = SOCKET, Submission, Runner
-    os.umask(0o077)
-    endpoint.parent.mkdir(mode=0o700, exist_ok=True)
-    if endpoint.parent.stat().st_mode & 0o077 or endpoint.parent.stat().st_uid != os.getuid():
-        raise RuntimeError("Runner directory must be private")
     runner = engine(args.connection, args.image, docker_socket=args.docker_socket)
     await runner.prepare()
     alternative = None
     if args.figure_image:
         alternative = await figure_runner(args.connection, runner, args.figure_image)
+    await serve_private(
+        endpoint, lambda: service(runner, endpoint.with_suffix(".sqlite3"), submission, alternative)
+    )
+
+
+async def serve_private(endpoint, make_app):
+    os.umask(0o077)
+    endpoint.parent.mkdir(mode=0o700, exist_ok=True)
+    if endpoint.parent.stat().st_mode & 0o077 or endpoint.parent.stat().st_uid != os.getuid():
+        raise RuntimeError("Runner directory must be private")
     # Serialize startup and recover an abandoned socket after an unclean exit.
     import fcntl
     import socket
@@ -271,7 +279,7 @@ async def main():
         sock.bind(str(endpoint))
         try:
             config = uvicorn.Config(
-                service(runner, endpoint.with_suffix(".sqlite3"), submission, alternative),
+                make_app(),
                 access_log=False,
                 proxy_headers=False,
             )

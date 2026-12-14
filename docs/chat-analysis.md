@@ -2,6 +2,8 @@
 
 **Preview.** Use [data chat](#1-ask-about-a-table) for four descriptive methods and [Python line fits](#fit-a-line-in-the-browser) on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [run a bootstrap analysis in the browser](#browser-bootstrap), [export Python](#python-drafts) or enable [container execution](bootstrap-pilot.md) for selected numeric columns. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. You can [save a browser analysis to a project](#save-to-a-project). Execution of edited table scripts and managed execution are planned.
 
+For a public or synthetic `.h5ad` file, [inspect AnnData in Data Chat](anndata.md#inspect-in-data-chat). This opt-in pilot sends the entire file to local Podman after approval, shows annotation coverage and lets you review field mappings without a model.
+
 ## Design goal
 
 A researcher drops a synthetic oncology outcomes table into a chat and asks “How did fatigue change at week 8? Show the missing assessments and make a figure I can take to lab meeting.”

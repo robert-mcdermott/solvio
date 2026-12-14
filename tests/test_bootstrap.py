@@ -1,5 +1,4 @@
 import json
-from types import SimpleNamespace
 
 import pytest
 from django.test import Client
@@ -121,7 +120,7 @@ async def test_offline_runner_and_recovery(tmp_path, monkeypatch):
 @pytest.mark.django_db(transaction=True)
 def test_approvals_and_workspace_boundaries(settings, monkeypatch):
     settings.BOOTSTRAP_PILOT = True
-    monkeypatch.setattr(pilot, "BOOTSTRAP_SOCKET", SimpleNamespace(is_socket=lambda: True))
+    monkeypatch.setattr(pilot, "listening", lambda endpoint: True)
     calls = []
 
     async def send(endpoint, method, path, payload=None):
@@ -182,7 +181,7 @@ def test_approvals_and_workspace_boundaries(settings, monkeypatch):
 @pytest.mark.django_db(transaction=True)
 def test_review_binds_only_an_installed_environment(settings, monkeypatch):
     settings.BOOTSTRAP_PILOT = True
-    monkeypatch.setattr(pilot, "BOOTSTRAP_SOCKET", SimpleNamespace(is_socket=lambda: True))
+    monkeypatch.setattr(pilot, "listening", lambda endpoint: True)
     standard = PROFILE | {"image": "d" * 64}
     figure = standard | {
         "profile": "e" * 64,

@@ -59,6 +59,8 @@ import { ReviewerPicker, ModelPicker, SourcePicker, effortName } from './Researc
 import { AnswerNote, ContextBar, CreateProject, ProjectPage } from './Projects'
 import type { Project, Selection } from './api'
 import { NotificationBell, Notifications, type Receipt } from './Notifications'
+import { isAnnData, fileIssue } from './anndata'
+import { AnnDataChat } from './AnnDataChat'
 import { DatasetChat } from './DatasetChat'
 import { VisitHistory } from './VisitHistory'
 import { repeatSample, type Restored } from './visits'
@@ -882,7 +884,13 @@ function App() {
       setChoosingData(true)
       return
     }
-    if (!/\.(csv|tsv)$/i.test(source.name))
+    if (isAnnData(source)) {
+      const issue = fileIssue(source, ws.anndataPilot)
+      if (issue) {
+        setChoosingData(false)
+        return report(issue)
+      }
+    } else if (!/\.(csv|tsv)$/i.test(source.name))
       return report('Choose a CSV or TSV file to analyze. Use the plus button for documents.')
     setChoosingData(false)
     setError('')
@@ -920,6 +928,7 @@ function App() {
       )}
       <Composer
         openSkills={() => show('skills')}
+        anndataPilot={ws.anndataPilot}
         startData={startData}
         dismissDataset={intent ? () => setSkipDataset(text) : undefined}
         plotHint={
@@ -1119,13 +1128,16 @@ function App() {
           if (!e.dataTransfer.types.includes('Files')) return
           e.preventDefault()
           setDragging(false)
-          if (e.dataTransfer.files.length !== 1)
-            return report('Drop one CSV or TSV file at a time.')
+          if (e.dataTransfer.files.length !== 1) return report('Drop one dataset at a time.')
           startData(e.dataTransfer.files[0])
         }}
       >
         {dragging && (
-          <div className="dataset-drop">Drop a public CSV or TSV to analyze in this tab</div>
+          <div className="dataset-drop">
+            {ws.anndataPilot
+              ? 'Drop a public CSV, TSV or AnnData file to review'
+              : 'Drop a public CSV or TSV to analyze in this tab'}
+          </div>
         )}
         <header className="toolbar">
           <button className="icon mobile" title="Open navigation" onClick={() => setMobile(true)}>
@@ -1180,7 +1192,17 @@ function App() {
             <CircleHelp />
           </button>
         </header>
-        {dataset ? (
+        {dataset && isAnnData(dataset.file) ? (
+          <AnnDataChat
+            file={dataset.file}
+            initial={dataset.initial}
+            exit={() => {
+              setText(dataset.initial)
+              setDataset(undefined)
+              focus()
+            }}
+          />
+        ) : dataset ? (
           <DatasetChat
             {...dataset}
             saveOptions={
@@ -1347,11 +1369,16 @@ function App() {
         </footer>
       </main>
       {choosingData && (
-        <Modal title="Analyze a table in chat" close={() => setChoosingData(false)}>
+        <Modal
+          title={ws.anndataPilot ? 'Analyze data in chat' : 'Analyze a table in chat'}
+          close={() => setChoosingData(false)}
+        >
           <div className="data-analysis">
             <p>
-              Drop one public CSV or TSV onto the chat, or choose a file. Your table stays in this
-              tab. Model planning is optional.
+              Drop a public dataset onto the chat, or choose a file. CSV and TSV analysis starts in
+              this tab. Model planning is optional.
+              {ws.anndataPilot &&
+                ' AnnData inspection sends the entire file to the local runner only after approval. No model is used.'}
               {(ws.visitPilot || ws.bootstrapPilot) &&
                 ' Python pilots ask before sending selected numeric values to the local runner.'}
             </p>
@@ -1371,14 +1398,19 @@ function App() {
                 Choose file
                 <input
                   type="file"
-                  accept=".csv,.tsv"
+                  accept={ws.anndataPilot ? '.csv,.tsv,.h5ad' : '.csv,.tsv'}
                   onChange={(e) => {
                     const f = e.target.files?.[0]
                     if (f) startData(f)
                   }}
                 />
               </label>
-              <small>UTF-8 with a header · Up to 1 MiB and 10,000 rows</small>
+              <small>CSV or TSV with a header · UTF-8 · Up to 1 MiB and 10,000 rows</small>
+              {ws.anndataPilot && (
+                <small>
+                  AnnData (.h5ad) · Up to 32 MiB · Local Podman inspection after approval
+                </small>
+              )}
             </div>
             <button
               className="sample-data"

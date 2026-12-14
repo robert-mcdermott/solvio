@@ -1,0 +1,264 @@
+import { useEffect, useRef, useState } from 'react'
+import { Check, ChevronLeft, Download, Layers, MonitorCheck, ShieldCheck } from 'lucide-react'
+import { download, request } from './api'
+import { hash } from './visits'
+import { mappingIssue, roles, suggestions, verifyInspection, type Inspection } from './anndata'
+import './anndata.css'
+
+export function AnnDataChat({
+  file,
+  initial,
+  exit,
+}: {
+  file: File
+  initial: string
+  exit: () => void
+}) {
+  const [report, setReport] = useState<Inspection>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const active = useRef<AbortController | null>(null)
+  useEffect(() => () => active.current?.abort(), [])
+
+  async function inspect() {
+    if (active.current) return
+    const controller = new AbortController()
+    active.current = controller
+    setBusy(true)
+    setError('')
+    try {
+      const data = await file.arrayBuffer()
+      const fingerprint = await hash(data)
+      const response = await request('analysis/anndata', 'POST', data, controller.signal)
+      setReport(verifyInspection(await response.json(), fingerprint))
+    } catch (e) {
+      if (!controller.signal.aborted)
+        setError(e instanceof Error ? e.message : 'Inspection failed.')
+    } finally {
+      active.current = null
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="dataset-chat">
+      <div className="dataset-bar">
+        <button className="link" onClick={exit}>
+          <ChevronLeft size={16} />
+          Back to chat
+        </button>
+        <span>
+          <MonitorCheck size={16} />
+          Local Podman · Temporary session
+        </span>
+      </div>
+      <div className="transcript">
+        <div className="line-length dataset-body ad-review">
+          <div className="dataset-badge">
+            <span>
+              <Layers size={22} />
+            </span>
+            <div>
+              <strong>{file.name}</strong>
+              <small>AnnData · {file.size.toLocaleString()} bytes</small>
+            </div>
+          </div>
+          {initial.trim() && <p>Chat draft held in this tab · {initial}</p>}
+          {report ? (
+            <Inventory report={report} />
+          ) : (
+            <>
+              <h2>Inspect this AnnData file?</h2>
+              <p>
+                Check matrix dimensions, layers and annotation coverage. Review possible donor,
+                sample, condition and visit fields before choosing how to group observations.
+              </p>
+              <div className="ad-notice">
+                <strong>
+                  <ShieldCheck size={17} />
+                  Public or synthetic data only
+                </strong>
+                <p>
+                  Approval sends the complete file to this Solvio server and its local Podman runner
+                  for a read-only inspection. The container has no network access. No model receives
+                  your file or question.
+                </p>
+                <small>
+                  Solvio does not save this file or inventory to chat history. Download the results
+                  before leaving.
+                </small>
+              </div>
+              <button className="primary" onClick={inspect} disabled={busy}>
+                {busy ? 'Inspecting in Podman…' : 'Approve & inspect in Podman'}
+              </button>
+              {busy && <p role="status">Checking the image, file fingerprint and annotations…</p>}
+              {error && <p role="alert">{error}</p>}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Inventory({ report }: { report: Inspection }) {
+  const { observations, variables, fields, layers, X, sha256 } = report.inventory
+  const names = Object.keys(fields)
+  const [mapping, setMapping] = useState(() => suggestions(report))
+  const [confirmed, setConfirmed] = useState(false)
+  const issue = mappingIssue(report, mapping)
+  const donor = fields[mapping.donor]
+  const exportData = () =>
+    download(
+      confirmed ? 'solvio-anndata-review.json' : 'solvio-anndata-inventory.json',
+      JSON.stringify(
+        confirmed ? { schema: 'solvio.anndata.review.v1', report, mapping } : report,
+        null,
+        2,
+      ),
+      'application/json',
+    )
+  return (
+    <>
+      <h2>AnnData inventory</h2>
+      <div className="ad-stats">
+        {(
+          [
+            ['Observations', observations],
+            ['Variables', variables],
+            ['Layers', Object.keys(layers).length],
+            ['Annotations', names.length],
+          ] as const
+        ).map(([label, n]) => (
+          <div key={label}>
+            <strong>{n.toLocaleString()}</strong>
+            <small>{label}</small>
+          </div>
+        ))}
+      </div>
+      <div className="dataset-columns">
+        <span>
+          X · {X ? X.storage.toUpperCase() + ' · ' + (X.units || 'units unknown') : 'absent'}
+        </span>
+        {Object.entries(layers).map(([k, v]) => (
+          <span key={k}>
+            layers/{k} · {v.storage.toUpperCase()} · {v.units || 'units unknown'}
+          </span>
+        ))}
+      </div>
+      {names.length ? (
+        <>
+          <h3>Observation coverage</h3>
+          <div className="ad-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Field</th>
+                  <th>Recorded</th>
+                  <th>Missing</th>
+                  <th>Distinct</th>
+                  <th>Repeated</th>
+                </tr>
+              </thead>
+              <tbody>
+                {names.map((name) => {
+                  const { missing, distinct, units } = fields[name]
+                  const n = observations - missing
+                  return (
+                    <tr key={name}>
+                      <th scope="row">
+                        {name}
+                        {units && <small>{units}</small>}
+                      </th>
+                      <td>
+                        <progress aria-label={name + ' recorded'} value={n} max={observations} />
+                        {n.toLocaleString()}
+                      </td>
+                      <td>{missing.toLocaleString()}</td>
+                      <td>{distinct.toLocaleString()}</td>
+                      <td>{(n - distinct).toLocaleString()}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <small>
+            The Repeated column counts observations beyond the first for each recorded value.
+            Missing values are excluded.
+          </small>
+          <h3>Review field mappings</h3>
+          <p>
+            Suggestions use column names. Check them against the study design. Leave uncertain roles
+            unmapped.
+          </p>
+          <div className="ad-mapping">
+            {roles.map((role) => (
+              <label key={role}>
+                {role[0].toUpperCase() + role.slice(1)}
+                <select
+                  value={mapping[role]}
+                  onChange={(e) => {
+                    setMapping({ ...mapping, [role]: e.target.value })
+                    setConfirmed(false)
+                  }}
+                >
+                  <option value="">Unmapped</option>
+                  {names.map((name) => (
+                    <option key={name} disabled={!fields[name].distinct} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                {report.candidates[role].length > 1 && (
+                  <small>Multiple matches · {report.candidates[role].join(', ')}</small>
+                )}
+              </label>
+            ))}
+          </div>
+          <p>
+            {donor ? (
+              <>
+                {donor.distinct.toLocaleString()} distinct donor IDs across{' '}
+                {(observations - donor.missing).toLocaleString()} annotated observations.{' '}
+              </>
+            ) : (
+              'No donor field selected. '
+            )}
+            Observation counts alone cannot establish independent samples or paired visits.
+          </p>
+          {issue && <p role="status">{issue}</p>}
+        </>
+      ) : (
+        <p>
+          No observation annotations recorded. Donors and visits cannot be identified from these
+          dimensions.
+        </p>
+      )}
+      <div className="ad-actions">
+        {!!names.length && (
+          <button
+            className="primary"
+            disabled={!!issue || confirmed}
+            onClick={() => setConfirmed(true)}
+          >
+            {confirmed && <Check size={16} />}
+            {confirmed ? 'Mapping confirmed' : 'Confirm mapping'}
+          </button>
+        )}
+        <button className="subtle" onClick={exportData}>
+          <Download size={16} />
+          {confirmed ? 'Download review JSON' : 'Download inventory JSON'}
+        </button>
+      </div>
+      <details>
+        <summary>Verified input and environment</summary>
+        <p>Input SHA-256 · {sha256}</p>
+        <p>
+          Python {report.environment.python} · h5py {report.environment.h5py} · NumPy{' '}
+          {report.environment.numpy}
+        </p>
+        <p>Podman image · {report.image}</p>
+      </details>
+    </>
+  )
+}

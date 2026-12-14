@@ -1,9 +1,24 @@
 """Shared transport and error mapping for approved local analysis jobs."""
 
+import socket
+
 import httpx
 from django.http import JsonResponse
 
 from .access import error
+
+
+def listening(endpoint):
+    # A killed runner can leave its Unix socket behind.
+    try:
+        if not endpoint.is_socket():
+            return False
+        with socket.socket(socket.AF_UNIX) as probe:
+            probe.settimeout(0.1)
+            probe.connect(str(endpoint))
+        return True
+    except OSError:
+        return False
 
 
 async def runner_request(endpoint, method, path, payload=None):

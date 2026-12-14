@@ -15,7 +15,7 @@ from deploy.analysis.scatter import validate
 from . import scatter_repair
 from .access import body, error, limited, owned, workspace_transaction
 from .models import Turn
-from .pilot_http import runner_request, runner_response
+from .pilot_http import listening, runner_request, runner_response
 from .scatter_contract import SCATTER_SOCKET, ScatterJob
 from .visit_contract import Contract, RunKey, digest
 from .visit_pilot import local_access
@@ -29,7 +29,7 @@ class CodeReview(Contract):
 
 
 def available(request):
-    return settings.SCATTER_PILOT and local_access(request) and SCATTER_SOCKET.is_socket()
+    return settings.SCATTER_PILOT and local_access(request) and listening(SCATTER_SOCKET)
 
 
 @sync_to_async

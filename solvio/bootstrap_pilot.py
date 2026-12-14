@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from .access import body, error
 from .analysis_packages import package_request
 from .bootstrap_contract import BOOTSTRAP_SOCKET, TEMPLATE, BootstrapJob, Review
-from .pilot_http import runner_request, runner_response
+from .pilot_http import listening, runner_request, runner_response
 from .visit_contract import Hex, RunKey, digest
 from .visit_pilot import local_access, permitted
 
@@ -43,7 +43,7 @@ async def choices():
 
 
 def available(request):
-    return settings.BOOTSTRAP_PILOT and local_access(request) and BOOTSTRAP_SOCKET.is_socket()
+    return settings.BOOTSTRAP_PILOT and local_access(request) and listening(BOOTSTRAP_SOCKET)
 
 
 async def dispatch(request, owner, *, review=False, key=None):

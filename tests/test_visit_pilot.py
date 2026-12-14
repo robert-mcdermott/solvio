@@ -21,9 +21,7 @@ RESULT = {
 @pytest.fixture
 def pilot(settings, tmp_path, monkeypatch):
     settings.VISIT_PILOT = True
-    monkeypatch.setattr(
-        visit_pilot, "SOCKET", type("Endpoint", (), {"is_socket": lambda self: True})()
-    )
+    monkeypatch.setattr(visit_pilot, "listening", lambda endpoint: True)
     return Client(HTTP_HOST="localhost")
 
 

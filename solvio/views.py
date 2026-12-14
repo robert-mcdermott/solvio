@@ -16,7 +16,15 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as InputError
 
-from . import bootstrap_pilot, datasets, project_papers, scatter_pilot, visit_pilot, watch_reads
+from . import (
+    anndata_pilot,
+    bootstrap_pilot,
+    datasets,
+    project_papers,
+    scatter_pilot,
+    visit_pilot,
+    watch_reads,
+)
 from .access import (
     Attachment,
     allowed,
@@ -83,6 +91,7 @@ def workspace(request):
             "branding": public_brand(),
             "staff": request.user.is_staff,
             "canBrand": request.user.is_staff and request.user.is_superuser,
+            "anndataPilot": anndata_pilot.available(request),
             "visitPilot": visit_pilot.available(request),
             "datasets": datasets.catalog(lab) if settings.GUESTS or allowed(request.user) else [],
             "bootstrapPilot": bootstrap_pilot.available(request),

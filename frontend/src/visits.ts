@@ -69,8 +69,11 @@ export function projectVisits(table: Dataset, data: Correlation, id: number) {
   return { data: JSON.stringify(rows), visits }
 }
 
-export async function hash(text: string) {
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+export async function hash(text: string | ArrayBuffer) {
+  const bytes = await crypto.subtle.digest(
+    'SHA-256',
+    typeof text === 'string' ? new TextEncoder().encode(text) : text,
+  )
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 

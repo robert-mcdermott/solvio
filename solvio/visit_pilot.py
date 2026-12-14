@@ -11,6 +11,7 @@ from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_http_methods
 
 from .access import allowed, body, error, is_guest, limited
+from .pilot_http import listening
 from .visit_contract import SOCKET, Submission
 
 
@@ -25,7 +26,7 @@ def local_access(request):
 
 
 def available(request):
-    return settings.VISIT_PILOT and local_access(request) and SOCKET.is_socket()
+    return settings.VISIT_PILOT and local_access(request) and listening(SOCKET)
 
 
 @sync_to_async
