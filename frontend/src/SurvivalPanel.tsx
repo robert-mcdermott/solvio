@@ -9,6 +9,7 @@ import { download } from './api'
 import type { Dataset } from './dataset'
 import {
   atTime,
+  endTime,
   checkSurvival,
   eventCSV,
   initialSurvival,
@@ -27,7 +28,7 @@ import {
 } from './survival'
 import { ComparisonOptions, InferenceResults } from './SurvivalComparison'
 import { checkComparison } from './survivalInference'
-import { endTime, SurvivalFigure } from './SurvivalFigure'
+import { SurvivalFigure } from './SurvivalFigure'
 import './forest.css'
 import './survival.css'
 

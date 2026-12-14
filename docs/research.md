@@ -69,6 +69,26 @@ The chat stores column positions, method settings, selections and SHA-256 finger
 
 Solvio normalizes derived non-integer values to ten significant digits for the fingerprint and numeric comparison. It also checks the displayed summary text exactly. A match shows that Solvio could repeat the calculation. Review the study design, data quality and assumptions separately.
 
+### Request a revision in chat
+
+After saving a result with **Save settings for replay**, ask for one change in the main composer. For example, type “Change the fold-change cutoff to 2 and regenerate the volcano plot.” Check that **Review analysis change** appears before pressing Enter. Solvio interprets these short requests in the browser. An ordinary **Send message** goes to the model. Choose **Use Fast chat instead** to discuss a proposed change.
+
+In Fast chat, Solvio can use the last saved result or the result referenced by the most recent follow-up. For an earlier analysis, select **Ask about this result** on its card. An attached result takes priority. Revisions start from the settings saved with the result, even if you have since clicked another point in the chart.
+
+| Saved analysis | Example request | Check before saving |
+| --- | --- | --- |
+| Differential expression | Change the log2 fold-change cutoff to 2 | The filter is on absolute log₂ fold change. A cutoff of 2 corresponds to a fourfold change in either direction. |
+| Multiple testing | Set the adjusted p cutoff to 0.01 | The display filter changes. The original test family stays fixed. |
+| Multiple testing | Switch to Bonferroni correction | Solvio recalculates adjusted p-values. You can also switch to BH. |
+| Kaplan–Meier | Show survival at 6 months | Use the original time unit and check the risk set at that time. |
+| Forest plot | Exclude study row 2 | Count from the first data row in the original file. Confirm the study label and justify exclusions. Use “Restore study row 2” to undo this choice. |
+| Correlation | Swap the axes | Units move with the variables. Correlations use the same pairs. |
+| Table summary | Use blank-only missing values | Text such as NA will remain in the data and can invalidate a numeric column. Use “Use common missing values” to also exclude NA, N/A and null. |
+
+Review the proposed settings, choose the original table or built-in example and click **Verify and preview change**. Solvio reproduces the original before recalculating. Check the revised values in the local preview. Close it to keep editing the request without saving anything.
+
+**Save revision to chat** stores the request, summary, replay settings and fingerprints alongside a link to the previous result. Check **Include interactive chart** to store the new plotting data as well. Each revision has its own choice. Use **Compare summaries** to inspect both results. For changes outside the supported requests, use **Reproduce analysis** and edit the settings in the full analysis.
+
 ### What the model sees
 
 Type `/context` or click the context indicator to check estimated Fast chat input and the reply reserve. If an administrator [configures a window](models.md#context-windows), Solvio also displays the limit and warns when the estimate exceeds it. Actual counts vary by model. **Model usage** shows provider counts when available. **Chat context** below an answer shows how many prior exchanges went into synthesis and how many were dropped to fit.

@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react'
-import { atTime, riskTicks, type Curve, type SurvivalReport } from './survival'
+import { atTime, endTime, riskTicks, type Curve, type SurvivalReport } from './survival'
 
 const colors = ['#086e68', '#9e4619', '#454db1', '#88266b']
 const dash = [undefined, '8 4', '3 4', '10 4 2 4']
@@ -9,9 +9,6 @@ const left = 154,
   bottom = 367
 const y = (s: number) => top + (1 - s) * (bottom - top)
 const x = (t: number, max: number) => left + (right - left) * (t / max)
-export function endTime(curves: Curve[]) {
-  return Math.max(...curves.map((c) => c.steps[c.steps.length - 1].time))
-}
 function paths(c: Curve, max: number) {
   let line = 'M' + left + ' ' + top,
     marks = '',

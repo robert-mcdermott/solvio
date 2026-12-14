@@ -1,3 +1,5 @@
+import { RevisionDialog } from './RevisionDialog'
+import { proposeRevision, exampleRevision, revisionSource } from './chatRevisions'
 import type { ReopenedRun } from './chatReplay'
 import { modelSummary, type Focus } from './chatFigures'
 import { ResultBridge } from './ChatResult'
@@ -233,6 +235,8 @@ function App() {
   const current = ws.threads.find((t) => t.id === thread)
   const project = ws.projects.find((p) => p.id === (thread ? current?.project_id : projectHome))
   const selection = project && draft?.project === project.id ? draft : undefined
+  const [reviewing, reviewChange] = useState<string>()
+  const [bypass, skipChange] = useState<string>()
   const info = historyFor(turns, project?.id, target)
   const estimate = estimateInput(ws.systemEstimate ?? 1600, text, file, info, memory)
   const limit = target?.contextWindow
@@ -271,6 +275,26 @@ function App() {
   const matchedSkill = allowSkill
     ? chatSkill(text, mode !== 'chat' && (mode !== 'research' || !!sources.length || reviewSearch))
     : undefined
+  const implicit =
+    !file &&
+    !resultId &&
+    !selection &&
+    !memory &&
+    !scatter &&
+    !intent &&
+    !matchedSkill &&
+    mode === 'chat' &&
+    !!text.trim()
+  const attached =
+    file?.chart && resultId
+      ? revisionSource(turns, project?.id, resultId)
+      : implicit
+        ? revisionSource(turns, project?.id)
+        : undefined
+  const savedRun = attached?.attachment?.run
+  const revisionKey = attached?.id + '|' + text
+  const proposal =
+    savedRun && bypass !== revisionKey ? proposeRevision(text, savedRun.settings) : undefined
   const requestMode =
     file?.chart || memory
       ? 'chat'
@@ -576,6 +600,8 @@ function App() {
   }
 
   function clearSelection() {
+    reviewChange(undefined)
+    skipChange(undefined)
     setDraft(undefined)
     changeMemory(undefined)
     selectResult(undefined)
@@ -583,6 +609,8 @@ function App() {
   }
 
   function navigate(id: string, projectId = '') {
+    reviewChange(undefined)
+    skipChange(undefined)
     changeMemory(undefined)
     selectResult(undefined)
     setDataset(undefined)
@@ -778,6 +806,7 @@ function App() {
       return report('Clear the current file or project selection before asking about this result.')
     if ((turn.project_origin ?? null) !== (project?.id ?? null))
       return report('Open this result in its original project.')
+    skipChange(undefined)
     selectResult(turn.id)
     setFile(modelSummary(turn.attachment, point))
     setMode('chat')
@@ -808,10 +837,7 @@ function App() {
     setText('')
   }
   async function saveResult(result: ChartSnapshot) {
-    if (!target || busy || pending || !dataset)
-      throw Error('Choose a model and finish active requests before saving.')
-    if (!ws.name && !ws.guests) throw Error('Sign in before saving a result.')
-    const serial = generation.current
+    if (!dataset) throw Error('Reopen the analysis before saving.')
     const prior = dataset.fromChat
     const replayOf =
       prior &&
@@ -819,7 +845,22 @@ function App() {
       result.run.input === prior.table.sha256
         ? prior.source
         : undefined
-    const question = result.chart.title
+    const draftText =
+      !dataset.fromChat && (dataset.tableSkill || dataset.initial.trim().startsWith('/'))
+        ? ''
+        : dataset.initial
+    return persistResult(result, result.chart.title, draftText, replayOf)
+  }
+  async function persistResult(
+    result: ChartSnapshot,
+    question: string,
+    draftText: string,
+    replayOf?: string,
+  ) {
+    if (!target || busy || pending)
+      throw Error('Choose a model and finish active requests before saving.')
+    if (!ws.name && !ws.guests) throw Error('Sign in before saving a result.')
+    const serial = generation.current
     const saved = await api<Accepted>('chat', 'POST', {
       question,
       attachment: result,
@@ -873,11 +914,9 @@ function App() {
     setError('')
     setFile(modelSummary(result))
     selectResult(saved.id)
-    setText(
-      !dataset.fromChat && (dataset.tableSkill || dataset.initial.trim().startsWith('/'))
-        ? ''
-        : dataset.initial,
-    )
+    reviewChange(undefined)
+    skipChange(undefined)
+    setText(draftText)
     atEnd.current = true
     history.replaceState(null, '', '#' + saved.thread)
     focus()
@@ -887,6 +926,12 @@ function App() {
       return report(
         'Finish or clear your draft, attachment or project selection before finding linked papers.',
       )
+    if (!link && proposal && !busy && !pending) {
+      if ('error' in proposal) return
+      setError('')
+      reviewChange(revisionKey)
+      return
+    }
     const submissionMode = link ? 'research' : requestMode
     const selectedReviewer = !link && reviewMode ? reviewer : undefined
     if (
@@ -1137,6 +1182,16 @@ function App() {
         <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
       <Composer
+        revision={
+          savedRun && attached?.attachment?.chart
+            ? {
+                title: attached.attachment.chart.title,
+                example: exampleRevision(savedRun.settings),
+                request: proposal,
+                skip: () => skipChange(revisionKey),
+              }
+            : undefined
+        }
         openSkills={() => show('skills')}
         skill={matchedSkill}
         shortcuts={allowSkill}
@@ -1181,6 +1236,7 @@ function App() {
         }
         setText={(next) => {
           setText(next)
+          skipChange(undefined)
           setSkipDataset('')
           if (!next.trim()) setSkipScatter(false)
         }}
@@ -1616,6 +1672,25 @@ function App() {
           only. Verify findings and exclude sensitive data.
         </footer>
       </main>
+      {reviewing === revisionKey &&
+        proposal &&
+        'settings' in proposal &&
+        attached?.attachment?.chart &&
+        !busy &&
+        !pending &&
+        !dataset && (
+          <RevisionDialog
+            key={revisionKey}
+            source={{ ...attached.attachment, chart: attached.attachment.chart }}
+            proposal={proposal}
+            question={text.trim()}
+            close={() => {
+              reviewChange(undefined)
+              focus()
+            }}
+            save={(result) => persistResult(result, text.trim(), '', attached.id)}
+          />
+        )}
       {choosingData && (
         <Modal
           title={ws.anndataPilot ? 'Analyze data in chat' : 'Analyze a table in chat'}

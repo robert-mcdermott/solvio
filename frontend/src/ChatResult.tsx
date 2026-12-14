@@ -172,18 +172,7 @@ export function BringToChat({
             Saving closes this temporary analysis. Export the full results first if you need them.
           </p>
           {figure ? (
-            <label className="save-interactive">
-              <input
-                type="checkbox"
-                disabled={busy}
-                checked={interactive}
-                onChange={(e) => include(e.target.checked)}
-              />
-              <span>
-                <strong>Include interactive chart</strong>
-                <small>Also store on this Solvio server · {disclosure(figure)}</small>
-              </span>
-            </label>
+            <InteractiveOption {...{ figure, interactive, busy, include }} />
           ) : (
             plot && <p>Chart exceeds the interactive size limit. The summary can still be saved.</p>
           )}
@@ -241,5 +230,32 @@ export function BringToChat({
         error && <p role="alert">{error}</p>
       )}
     </>
+  )
+}
+
+export function InteractiveOption({
+  figure,
+  interactive,
+  busy,
+  include,
+}: {
+  figure: ChatFigure
+  interactive: boolean
+  busy: boolean
+  include: (on: boolean) => void
+}) {
+  return (
+    <label className="save-interactive">
+      <input
+        type="checkbox"
+        disabled={busy}
+        checked={interactive}
+        onChange={(e) => include(e.target.checked)}
+      />
+      <span>
+        <strong>Include interactive chart</strong>
+        <small>Also store on this Solvio server · {disclosure(figure)}</small>
+      </span>
+    </label>
   )
 }

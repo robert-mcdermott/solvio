@@ -204,6 +204,9 @@ export function Exchange({
   if (turn.plan.savedAnalysis && turn.attachment?.chart) {
     return (
       <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
+        {turn.plan.replayOf && turn.question !== turn.attachment.chart.title && (
+          <div className="question">{turn.question}</div>
+        )}
         {turn.plan.replayOf && original?.attachment && (
           <RevisionLink
             previous={original.attachment}

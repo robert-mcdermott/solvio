@@ -61,7 +61,7 @@ export async function makeRecord({ input, settings, report }: RunSource): Promis
   return { version: 'solvio.chat-run.v1', input, output, settings }
 }
 
-function recalculate(table: Dataset, settings: Settings, interactive: boolean) {
+export function recalculate(table: Dataset, settings: Settings, interactive: boolean) {
   const kind = settings.kind
   switch (kind) {
     case 'expression': {

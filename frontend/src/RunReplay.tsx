@@ -126,18 +126,14 @@ export function RevisionLink({
     </div>
   )
 }
-export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRun }) {
-  const [visible, show] = useState(false)
+export function useReplayInput(snapshot: Snapshot) {
   const [input, setInput] = useState<{ file: File; table: Dataset }>()
   const [pending, wait] = useState(false)
   const [error, fail] = useState('')
-  const [verified, setVerified] = useState<ReopenedRun['calculation']>()
   const run = snapshot.run
-  if (!run) return null
   function clear() {
     setInput(undefined)
     fail('')
-    setVerified(undefined)
   }
   async function choose(file: File) {
     if (!run) return
@@ -151,6 +147,52 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
       wait(false)
     }
   }
+
+  const fields = run && (
+    <>
+      <p>
+        Choose the unchanged original CSV or TSV. Solvio checks its SHA-256 fingerprint and repeats
+        the calculation in this tab. No file upload or model call.
+      </p>
+      {snapshot.chart.synthetic && (
+        <button
+          type="button"
+          className="subtle"
+          disabled={pending}
+          onClick={() => void choose(skillExample(examples[run.settings.kind]))}
+        >
+          Use built-in example
+        </button>
+      )}
+      <label>
+        Original table
+        <input
+          type="file"
+          accept=".csv,.tsv"
+          disabled={pending}
+          onChange={(e) => {
+            const f = e.currentTarget.files?.[0]
+            if (f) void choose(f)
+            e.currentTarget.value = ''
+          }}
+        />
+      </label>
+      {input && (
+        <p role="status">
+          <CheckCircle2 size={16} /> Input matches · {input.file.name} · {input.table.rows.length}{' '}
+          rows
+        </p>
+      )}
+    </>
+  )
+  return { fields, input, clear, error, fail, pending, wait }
+}
+export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRun }) {
+  const [visible, show] = useState(false)
+  const { fields, input, clear, error, fail, pending, wait } = useReplayInput(snapshot)
+  const [verified, setVerified] = useState<ReopenedRun['calculation']>()
+  const run = snapshot.run
+  if (!run) return null
   async function verify() {
     if (!input) return
     wait(true)
@@ -170,6 +212,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
         className="subtle"
         onClick={() => {
           clear()
+          setVerified(undefined)
           show(true)
         }}
       >
@@ -181,6 +224,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
           close={() => {
             if (!pending) {
               clear()
+              setVerified(undefined)
               show(false)
             }
           }}
@@ -188,39 +232,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
           <div className="run-replay">
             <h3>{snapshot.chart.title}</h3>
             <SettingsPreview {...run} />
-            <p>
-              Choose the unchanged original CSV or TSV. Solvio checks its SHA-256 fingerprint and
-              repeats the calculation in this tab. No file upload or model call.
-            </p>
-            {snapshot.chart.synthetic && (
-              <button
-                type="button"
-                className="subtle"
-                disabled={pending}
-                onClick={() => void choose(skillExample(examples[run.settings.kind]))}
-              >
-                Use built-in example
-              </button>
-            )}
-            <label>
-              Original table
-              <input
-                type="file"
-                accept=".csv,.tsv"
-                disabled={pending}
-                onChange={(e) => {
-                  const f = e.currentTarget.files?.[0]
-                  if (f) void choose(f)
-                  e.currentTarget.value = ''
-                }}
-              />
-            </label>
-            {input && (
-              <p role="status">
-                <CheckCircle2 size={16} /> Input matches · {input.file.name} ·{' '}
-                {input.table.rows.length} rows
-              </p>
-            )}
+            {!verified && fields}
             {error && <p role="alert">{error}</p>}
             {verified && input ? (
               <>

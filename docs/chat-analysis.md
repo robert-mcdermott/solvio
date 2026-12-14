@@ -39,6 +39,8 @@ Projects hold up to 50 saved versions in total. Use localhost or HTTPS for finge
 
 - **[Bring to chat](research.md#bring-a-result-to-chat)** opens a local preview. **Save to chat** stores the summary, labels and chart values on the server. **Include interactive chart** additionally stores [the plotted data](research.md#explore-a-saved-chart), which can include individual pairs or follow-up times. **[Save settings for replay](research.md#reproduce-and-revise-an-analysis)** separately stores the analysis settings, column positions and file and result fingerprints. Keep your original file for local recalculation. Review those fields before saving. Asking about a result sends the summary and any explicitly chosen values to your model. Saving ends this temporary session.
 
+- **[Request a revision in chat](research.md#request-a-revision-in-chat)** to change a supported setting. **Verify and preview change** runs locally. Saving adds the request, revised summary, settings and fingerprints to chat. Saving the interactive plot requires a separate selection.
+
 - **Save to project** stores the full table and analysis on your Solvio server until deletion. Chat retention settings do not expire project saves.
 
 - When enabled, [public dataset imports](public-datasets.md) request a specific file through the web service. Only the registered file request goes to the source. The optional [catalog planner](public-datasets.md#ask-for-a-table-in-chat) sends the question, listed dataset IDs, titles and column descriptions to the selected model for one suggestion. Fetching the table requires a separate action. [Public analysis replay](public-datasets.md#replay-a-public-analysis) uses the saved CSV in the browser.

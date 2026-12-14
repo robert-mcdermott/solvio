@@ -33,6 +33,7 @@ export function Composer({
   anndataPilot,
   openSkills,
   skill,
+  revision,
   shortcuts,
   inspect,
   historyLabel,
@@ -83,6 +84,12 @@ export function Composer({
   anndataPilot?: boolean
   startData: (file?: File) => void
   openSkills: () => void
+  revision?: {
+    title: string
+    example: string
+    request?: { error: string } | { note: string }
+    skip: () => void
+  }
   skill?: Skill
   shortcuts: boolean
   inspect: (compact?: boolean) => void
@@ -313,6 +320,34 @@ export function Composer({
           </button>
         </div>
       )}
+      {!busy && revision && (!text.trim() || revision.request) && (
+        <div className="plot-hint" role="status">
+          {revision.request ? (
+            <>
+              {'error' in revision.request
+                ? revision.request.error
+                : 'Review change · ' + revision.title + ' · No model call'}
+              <button type="button" className="link" onClick={revision.skip}>
+                Use Fast chat instead
+              </button>
+            </>
+          ) : (
+            <>
+              Try a revision
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  setText(revision.example)
+                  input.current?.focus()
+                }}
+              >
+                {revision.example}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       <textarea
         ref={input}
         value={text}
@@ -501,9 +536,13 @@ export function Composer({
                   ? 'Choose shortcut'
                   : dismissDataset
                     ? 'Review public datasets'
-                    : 'Send message'
+                    : revision?.request
+                      ? 'Review analysis change'
+                      : 'Send message'
             }
-            disabled={!text.trim() || parsing}
+            disabled={
+              !text.trim() || parsing || !!(revision?.request && 'error' in revision.request)
+            }
           >
             <ArrowUp size={22} strokeWidth={2.3} />
           </button>

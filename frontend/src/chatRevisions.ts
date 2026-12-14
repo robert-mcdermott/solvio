@@ -1,0 +1,200 @@
+import { changes, makeRecord, recalculate, reproduce, type Settings } from './chatReplay.ts'
+import type { Snapshot } from './resultSummary.ts'
+import { measurement } from './descriptive.ts'
+import type { Turn } from './api'
+import type { Dataset } from './dataset.ts'
+import { validFilters } from './expression.ts'
+import { endTime } from './survival.ts'
+import { fitsChat } from './chatFigures.ts'
+
+export type Proposal = { settings: Settings; note: string }
+type Request = Proposal | { error: string }
+
+// An explicit attachment wins. Never search older turns for a plausible match.
+export function revisionSource(turns: Turn[], project: string | undefined, selected?: string) {
+  const last = turns.at(-1)
+  const id =
+    selected ??
+    (last?.status === 'complete' && (last.project_origin ?? undefined) === project
+      ? (last.plan.analysisRef ?? last.id)
+      : undefined)
+  if (!id) return
+  return turns.find(
+    (t) =>
+      t.id === id &&
+      t.plan.savedAnalysis &&
+      t.attachment?.run &&
+      t.attachment.chart &&
+      t.status === 'complete' &&
+      (t.project_origin ?? undefined) === project,
+  )
+}
+
+export function exampleRevision(s: Settings) {
+  switch (s.kind) {
+    case 'expression':
+      return 'Set the log2 fold-change cutoff to ' + (s.filters.minimum === 2 ? 1 : 2)
+    case 'survival':
+      return 'Show survival at ' + (s.time === 12 ? 6 : 12) + ' ' + s.plan.unit
+    case 'forest':
+      return s.omitted.length ? 'Restore study row ' + s.omitted[0] : 'Exclude study row 2'
+    case 'table':
+      return s.plan.operation === 'scatter'
+        ? 'Swap the axes'
+        : s.plan.missing === 'common'
+          ? 'Use blank-only missing values'
+          : 'Use common missing values'
+  }
+}
+
+// Accept a whole request or none of it. Never silently drop a second instruction.
+export function proposeRevision(text: string, s: Settings): Request | undefined {
+  const q = text
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/[.?!]$/, '')
+    .replace(/^(?:(?:can|could|would) you )?(?:please )?/, '')
+    .replace(
+      /,? (?:and |then )(?:regenerate|redraw|update|replot) (?:the |this )?(?:(volcano|scatter|forest) )?(?:plot|chart|figure)$/,
+      (suffix, kind) =>
+        !kind ||
+        kind ===
+          (s.kind === 'expression' ? 'volcano' : s.kind === 'table' ? s.plan.operation : s.kind)
+          ? ''
+          : suffix,
+    )
+  const change = (settings: Settings, note: string): Request =>
+    changes(s, settings).length
+      ? { settings, note }
+      : { error: 'This result already uses that setting.' }
+  const command = q.replace(/^(?:change|set|use|adjust|switch)(?: the)? /, '')
+  if (s.kind === 'expression' && command !== q) {
+    const m = command.match(
+      /^((?:absolute )?(?:log[₂2] )?(?:fold[- ]change|fc)|adjusted p(?:[- ]value)?|fdr)(?: cutoff| threshold)?(?: to| at| of| =)? (-?(?:\d+(?:\.\d+)?|\.\d+))$/,
+    )
+    if (m) {
+      const effect = /change|fc/.test(m[1])
+      if (m[1] === 'fdr' && s.plan.correction !== 'BH')
+        return {
+          error: 'This run uses Bonferroni. Choose an adjusted p cutoff or switch to BH first.',
+        }
+      const value = measurement(m[2])
+      if (value === null) return { error: 'Choose a cutoff with at most 15 significant digits.' }
+      const filters = { ...s.filters, [effect ? 'minimum' : 'alpha']: value }
+      if (!validFilters(filters))
+        return {
+          error:
+            'Use an absolute log₂ fold change of at least 0 and an adjusted p cutoff above 0 and at most 1.',
+        }
+      return change(
+        { ...s, filters },
+        'Display filter only. The volcano plot uses absolute log₂ fold change and adjusted p-values. Tests and correction stay the same.',
+      )
+    }
+    const method = command.match(
+      /^(?:(?:multiple[- ]testing )?correction )?(?:to )?(bh|benjamini-hochberg|bonferroni)(?: correction)?$/,
+    )
+    if (method)
+      return change(
+        { ...s, plan: { ...s.plan, correction: method[1] === 'bonferroni' ? 'Bonferroni' : 'BH' } },
+        'Recalculate adjusted p-values for the same family of tests. Keep the original contrast and display cutoffs.',
+      )
+  }
+  if (s.kind === 'survival' && /survival|follow[- ]up|hours?|days?|weeks?|months?|years?/.test(q)) {
+    const m = q.match(
+      /^(?:show|report|estimate|change|set|use|inspect)(?: the)?(?: survival| follow[- ]up(?: time)?| estimate)?(?: at| to)? (\d+(?:\.\d+)?)(?: (hours?|days?|weeks?|months?|years?))?$/,
+    )
+    if (m) {
+      if (m[2] && m[2].replace(/s?$/, 's') !== s.plan.unit)
+        return { error: 'Use the saved time unit of ' + s.plan.unit + '.' }
+      const time = measurement(m[1])
+      if (time === null)
+        return { error: 'Choose a valid follow-up time with at most 15 significant digits.' }
+      return change(
+        { ...s, time },
+        'Inspect Kaplan–Meier estimates at ' +
+          m[1] +
+          ' ' +
+          s.plan.unit +
+          ' from ' +
+          s.plan.origin +
+          '. Keep cohort and censoring definitions unchanged.',
+      )
+    }
+  }
+  if (s.kind === 'forest') {
+    const m = q.match(/^(exclude|omit|restore|include) (?:study )?(?:data )?row ([1-9]\d?|100)$/)
+    if (m) {
+      const row = Number(m[2])
+      const add = ['exclude', 'omit'].includes(m[1])
+      const omitted = new Set(s.omitted)
+      if (add) omitted.add(row)
+      else omitted.delete(row)
+      return change(
+        { ...s, omitted: [...omitted].sort((a, b) => a - b) },
+        'Use original table row ' +
+          row +
+          ' (first data row is 1). Check the study label before saving. No pooling.',
+      )
+    }
+  }
+  if (s.kind === 'table') {
+    const p = s.plan
+    if (
+      p.operation === 'scatter' &&
+      p.y &&
+      /^(?:swap|switch|reverse|flip) (?:the )?(?:x and y )?axes$/.test(q)
+    )
+      return change(
+        { ...s, plan: { ...p, x: p.y, y: p.x, unit: p.yUnit, yUnit: p.unit } },
+        'Exchange the x and y columns with their units. The same complete pairs contribute to both correlations.',
+      )
+    const m = command.match(
+      /^(?:missing (?:rule|values) to )?(blank[- ]only|common)(?: missing values)?$/,
+    )
+    if (m && command !== q)
+      return change(
+        { ...s, plan: { ...p, missing: m[1] === 'common' ? 'common' : 'blank' } },
+        m[1] === 'common'
+          ? 'Treat blanks, NA, N/A and null as missing.'
+          : 'Treat only blank cells as missing. Check remaining text in numeric columns.',
+      )
+  }
+  if (
+    /^(?:change|set|use|adjust|switch|swap|reverse|flip|exclude|omit|restore|include|show|report|estimate|inspect)\b.*\b(?:cutoff|threshold|fold.change|correction|fdr|axes|row|missing values|survival at|follow.up time)\b/.test(
+      q,
+    )
+  )
+    return {
+      error: 'Try one supported change at a time, for example “' + exampleRevision(s) + '”.',
+    }
+}
+
+// Always reproduce before changing settings. The preview stays in the tab until explicit save.
+export async function previewRevision(table: Dataset, saved: Snapshot, proposal: Proposal) {
+  const original = await reproduce(table, saved)
+  const s = proposal.settings
+  if (original.kind !== s.kind) throw Error('Choose the original analysis type.')
+  let detail = ''
+  if (original.kind === 'survival' && s.kind === 'survival') {
+    const last = endTime(original.report.curves)
+    if (s.time === null || s.time < 0 || s.time > last)
+      throw Error('Choose a follow-up between 0 and ' + last + ' ' + s.plan.unit + '.')
+  }
+  if (original.kind === 'forest' && s.kind === 'forest') {
+    const study = original.report.studies.find(
+      (r) => s.omitted.includes(r.row) !== original.report.omitted.includes(r.row),
+    )
+    if (!study?.values) throw Error('Choose a valid study row in the original table.')
+    detail = (s.omitted.includes(study.row) ? 'Excluded' : 'Restored') + ' · ' + study.study
+  }
+  const updated = recalculate(table, s, true)
+  const run = await makeRecord({ input: table.sha256, settings: s, report: updated.report })
+  const figure = updated.figure && fitsChat(updated.figure) ? updated.figure : undefined
+  return {
+    detail,
+    snapshot: { ...updated.snapshot, run, figure },
+    oversize: !!updated.figure && !figure,
+  }
+}

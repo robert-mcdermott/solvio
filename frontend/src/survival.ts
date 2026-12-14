@@ -226,6 +226,10 @@ export function kaplanMeier(group: Group): Curve {
 }
 
 // Risk immediately before t, survival immediately after t, never extend follow-up.
+export function endTime(curves: Curve[]) {
+  return Math.max(...curves.map((c) => c.steps[c.steps.length - 1].time))
+}
+
 export function atTime(curve: Curve, time: number) {
   const steps = curve.steps
   let lo = 0,
