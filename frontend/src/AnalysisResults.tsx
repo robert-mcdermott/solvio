@@ -34,6 +34,7 @@ export function defaultFigure(): FigureSettings {
 }
 
 export function AnalysisResults({
+  plan,
   table,
   analysis,
   back,
@@ -41,6 +42,7 @@ export function AnalysisResults({
   savedFigure,
   controls,
 }: {
+  plan?: import('./dataPlans').Plan
   controls?: FigureProps
   verification?: { matched: boolean; field?: string }
   savedFigure?: FigureSettings
@@ -99,6 +101,15 @@ export function AnalysisResults({
         </button>
       </div>
       <BringToChat
+        source={
+          plan
+            ? () => ({
+                input: table.sha256,
+                report: analysis.report,
+                settings: { kind: 'table', plan },
+              })
+            : undefined
+        }
         plot={paired ? () => scatterData(paired) : undefined}
         build={() => tableSummary(analysis, isSample(table))}
       />

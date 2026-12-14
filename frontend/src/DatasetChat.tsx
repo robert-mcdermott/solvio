@@ -1,3 +1,4 @@
+import type { ReopenedRun } from './chatReplay'
 import { ExpressionPanel } from './ExpressionPanel'
 import { wantsExpression } from './expression'
 import type { TableSkill } from './skillCatalog'
@@ -61,6 +62,7 @@ import { tools, pythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
+  fromChat?: ReopenedRun
   tableSkill?: TableSkill
   sample?: boolean
   saveOptions?: SaveOptions
@@ -80,15 +82,17 @@ type Props = {
 export function DatasetChat(props: Props) {
   const expression =
     props.tableSkill === 'differential_expression' ||
-    (!props.tableSkill &&
+    (!props.fromChat &&
+      !props.tableSkill &&
       !props.sample &&
       !props.reopened &&
       !props.restored &&
       !props.publicSession &&
       wantsExpression(props.initial))
-  const [table, setTable] = useState<Dataset>()
+  const [table, setTable] = useState<Dataset | undefined>(props.fromChat?.table)
   const [error, setError] = useState('')
   useEffect(() => {
+    if (props.fromChat) return
     let live = true
     readDataset(props.file, expression)
       .then((data) => {
@@ -100,7 +104,7 @@ export function DatasetChat(props: Props) {
     return () => {
       live = false
     }
-  }, [props.file, expression])
+  }, [props.file, expression, props.fromChat])
   if (!table)
     return (
       <div className="line-length dataset-loading">
@@ -115,7 +119,15 @@ export function DatasetChat(props: Props) {
         )}
       </div>
     )
-  if (expression) return <ExpressionPanel table={table} exit={props.exit} />
+  const restored = props.fromChat?.calculation
+  if (expression)
+    return (
+      <ExpressionPanel
+        replay={restored?.kind === 'expression' ? restored : undefined}
+        table={table}
+        exit={props.exit}
+      />
+    )
   return <Conversation {...props} table={table} />
 }
 
@@ -180,6 +192,7 @@ function recover({ data, artifact }: Restored): Version[] {
 }
 
 function Conversation({
+  fromChat,
   tableSkill,
   sample,
   file,
@@ -201,7 +214,7 @@ function Conversation({
   const [skillView, showSkillView] = useState<Exclude<TableSkill, 'paired_outcomes'> | undefined>(
     () => {
       if (tableSkill === 'forest_plot' || tableSkill === 'kaplan_meier') return tableSkill
-      if (sample || tableSkill || restored || reopened || publicSession) return
+      if (fromChat || sample || tableSkill || restored || reopened || publicSession) return
       if (wantsForest(initial)) return 'forest_plot'
       if (wantsSurvival(initial)) return 'kaplan_meier'
     },
@@ -214,7 +227,18 @@ function Conversation({
     file.name === 'synthetic-oncology-fatigue.csv'
   const fields = useMemo(() => schema(table), [table])
   const [saving, setSaving] = useState(false)
-  const replay = reopened?.replay ?? publicSession?.replay
+  const restoredChat = fromChat?.calculation
+  const replay =
+    reopened?.replay ??
+    publicSession?.replay ??
+    (restoredChat?.kind === 'table'
+      ? {
+          plan: restoredChat.plan,
+          result: restoredChat.result,
+          figure: undefined,
+          verification: { matched: true },
+        }
+      : undefined)
   const proposal = publicSession?.suggestion
   const [question, setQuestion] = useState(
     proposal || replay ? '' : (publicSession?.question ?? initial),
@@ -225,11 +249,17 @@ function Conversation({
       : replay
         ? [
             {
-              question: reopened ? reopened.item.title : 'Replay saved public analysis',
+              question: reopened
+                ? reopened.item.title
+                : fromChat
+                  ? 'Reproduced from chat'
+                  : 'Replay saved public analysis',
               saved: reopened,
               source: reopened
                 ? 'Recalculated from project table'
-                : 'Recalculated from verified CSV',
+                : fromChat
+                  ? 'Recalculated from matching table'
+                  : 'Recalculated from verified CSV',
               plan: replay.plan,
               parent: null,
               figure: replay.figure ?? defaultFigure(),
@@ -400,6 +430,7 @@ function Conversation({
         />
       ) : (
         <AnalysisResults
+          plan={revision.plan}
           key={current}
           table={table}
           analysis={result}
@@ -424,10 +455,18 @@ function Conversation({
   if (skillView === 'differential_expression')
     return <ExpressionPanel table={table} exit={exit} back={() => showSkillView(undefined)} />
   if (skillView === 'kaplan_meier')
-    return <Survival table={table} back={() => showSkillView(undefined)} exit={exit} />
+    return (
+      <Survival
+        replay={restoredChat?.kind === 'survival' ? restoredChat : undefined}
+        table={table}
+        back={() => showSkillView(undefined)}
+        exit={exit}
+      />
+    )
   if (skillView === 'forest_plot')
     return (
       <ForestPlot
+        restored={restoredChat?.kind === 'forest' ? restoredChat.report : undefined}
         table={table}
         example={forestExample}
         back={() => showSkillView(undefined)}

@@ -115,7 +115,13 @@ def dialogue(turn, history):
         "question": turn.question,
         "mode": turn.mode,
         "attachment": (
-            {k: v for k, v in turn.attachment.items() if k != "figure"} if turn.attachment else None
+            {
+                k: v
+                for k, v in turn.attachment.items()
+                if k in {"name", "text", "chart", "selection"}
+            }
+            if turn.attachment
+            else None
         ),
         "records": [{"number": i, **r} for i, r in enumerate(turn.sources, 1)],
     }

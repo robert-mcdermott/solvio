@@ -1121,10 +1121,18 @@ def capture(names):
                             option = page.get_by_role("checkbox", name="Include interactive chart")
                             assert not option.is_checked()
                             option.check()
+                            replay = page.get_by_role("checkbox", name="Save settings for replay")
+                            assert not replay.is_checked()
+                            replay.check()
                             page.get_by_role("searchbox", name="Find gene in chart").fill("ESR1")
                             page.locator(".chart-choice strong").filter(has_text="ESR1").wait_for()
                             with page.expect_request("**/api/chat") as sent:
                                 page.get_by_role("button", name="Save to chat").click()
+                            record = sent.value.post_data_json["attachment"]["run"]
+                            assert set(record) == {"input", "output", "settings", "version"}
+                            assert record["version"] == "solvio.chat-run.v1"
+                            assert record["settings"]["kind"] == "expression"
+                            assert len(record["input"]) == len(record["output"]) == 64
                             plot = sent.value.post_data_json["attachment"]["figure"]
                             assert plot["kind"] == "volcano" and len(plot["genes"]) == 600
                             assert set(plot["genes"][0]) == {"name", "effect", "p", "adjusted"}

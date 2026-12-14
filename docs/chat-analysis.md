@@ -37,7 +37,7 @@ Projects hold up to 50 saved versions in total. Use localhost or HTTPS for finge
 
 ### What leaves the tab
 
-- **[Bring to chat](research.md#bring-a-result-to-chat)** opens a local preview. **Save to chat** stores the summary, labels and chart values on the server. **Include interactive chart** additionally stores [the plotted data](research.md#explore-a-saved-chart), which can include individual pairs or follow-up times. Review those fields before saving. Asking about a result sends the summary and any explicitly chosen values to your model. Saving ends this temporary session.
+- **[Bring to chat](research.md#bring-a-result-to-chat)** opens a local preview. **Save to chat** stores the summary, labels and chart values on the server. **Include interactive chart** additionally stores [the plotted data](research.md#explore-a-saved-chart), which can include individual pairs or follow-up times. **[Save settings for replay](research.md#reproduce-and-revise-an-analysis)** separately stores the analysis settings, column positions and file and result fingerprints. Keep your original file for local recalculation. Review those fields before saving. Asking about a result sends the summary and any explicitly chosen values to your model. Saving ends this temporary session.
 
 - **Save to project** stores the full table and analysis on your Solvio server until deletion. Chat retention settings do not expire project saves.
 

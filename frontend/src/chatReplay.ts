@@ -1,0 +1,187 @@
+import { readDataset, type Dataset } from './dataset.ts'
+import { calculate, checkPlan, type Plan as TablePlan } from './dataPlans.ts'
+import {
+  analyzeExpression,
+  validFilters,
+  type Filters,
+  type Plan as ExpressionPlan,
+} from './expression.ts'
+import { included, isStudyExample, reportFor, reviewStudies, type ForestPlan } from './forest.ts'
+import { survivalReport, type SurvivalPlan } from './survival.ts'
+import {
+  expressionSummary,
+  tableSummary,
+  isSample,
+  forestSummary,
+  survivalSummary,
+  type Snapshot,
+} from './resultSummary.ts'
+import {
+  forestData,
+  volcanoData,
+  scatterData,
+  survivalData,
+  type ChatFigure,
+} from './chatFigures.ts'
+
+export type Settings =
+  | { kind: 'table'; plan: TablePlan }
+  | { kind: 'expression'; plan: ExpressionPlan; filters: Filters; selected: number }
+  | { kind: 'forest'; plan: ForestPlan; omitted: number[] }
+  | { kind: 'survival'; plan: SurvivalPlan; time: number | null }
+
+export type AnalysisRecord = {
+  version: 'solvio.chat-run.v1'
+  input: string
+  output: string
+  settings: Settings
+}
+export type RunSource = { input: string | null; settings: Settings; report: unknown }
+
+// JSON fields can return in a different key order on PostgreSQL. Retain input and
+// settings exactly. Normalize derived floating-point values for browser math differences.
+function canonical(data: unknown, derived = false) {
+  return JSON.stringify(data, (_, value) => {
+    if (derived && typeof value === 'number' && !Number.isInteger(value))
+      return +value.toPrecision(10)
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((k) => [k, value[k]]),
+    )
+  })
+}
+export async function makeRecord({ input, settings, report }: RunSource): Promise<AnalysisRecord> {
+  if (!input || !globalThis.crypto?.subtle)
+    throw Error('Use HTTPS or localhost to create fingerprints.')
+  const bytes = new TextEncoder().encode(canonical(settings) + '\n' + canonical(report, true))
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  const output = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('')
+  return { version: 'solvio.chat-run.v1', input, output, settings }
+}
+
+function recalculate(table: Dataset, settings: Settings, interactive: boolean) {
+  const kind = settings.kind
+  switch (kind) {
+    case 'expression': {
+      const { filters, selected } = settings
+      if (!validFilters(filters)) throw Error('Invalid display cutoffs.')
+      const report = analyzeExpression(table, settings.plan)
+      const gene = report.genes[selected]
+      if (!gene) throw Error('The original gene is missing.')
+      const snapshot = expressionSummary(report, filters, gene)
+      const figure = interactive ? volcanoData(report, filters, gene) : undefined
+      return { kind, report, filters, selected, snapshot, figure }
+    }
+    case 'forest': {
+      const report = reportFor(
+        reviewStudies(table, settings.plan, isStudyExample(table)),
+        settings.omitted,
+      )
+      if (!included(report).length) throw Error('No studies included.')
+      return {
+        kind,
+        report,
+        snapshot: forestSummary(report),
+        figure: interactive ? forestData(report) : undefined,
+      }
+    }
+    case 'survival': {
+      const report = survivalReport(table, settings.plan)
+      const time = settings.time ?? undefined
+      if (time === undefined && !report.inference) throw Error('Missing comparison settings.')
+      return {
+        kind,
+        report,
+        time,
+        snapshot: survivalSummary(report, time),
+        figure: interactive && time !== undefined ? survivalData(report, time) : undefined,
+      }
+    }
+    case 'table': {
+      const issue = checkPlan(table, settings.plan)
+      if (issue) throw Error(issue)
+      const result = calculate(table, settings.plan)
+      return {
+        kind,
+        plan: settings.plan,
+        result,
+        report: result.report,
+        snapshot: tableSummary(result, isSample(table)),
+        figure: interactive && 'points' in result ? scatterData(result) : undefined,
+      }
+    }
+  }
+}
+export type Recalculated = ReturnType<typeof recalculate>
+export type ReopenedRun = { source: string; table: Dataset; calculation: Recalculated }
+
+export async function matchInput(file: File, run: AnalysisRecord) {
+  if (run.version !== 'solvio.chat-run.v1') throw Error('Unsupported run version.')
+  const input = await readDataset(file, run.settings.kind === 'expression')
+  if (!input.sha256 || input.sha256 !== run.input)
+    throw Error('File fingerprint differs or is unavailable. Choose the unchanged original file.')
+  return input
+}
+
+export async function reproduce(table: Dataset, saved: Snapshot): Promise<Recalculated> {
+  const run = saved.run
+  if (!run || run.version !== 'solvio.chat-run.v1' || table.sha256 !== run.input)
+    throw Error('Check the run version and original file.')
+  const rebuilt = recalculate(table, run.settings, !!saved.figure)
+  const check = await makeRecord({
+    input: table.sha256,
+    settings: run.settings,
+    report: rebuilt.report,
+  })
+  const values = (s: Snapshot, figure?: ChatFigure) =>
+    canonical({ chart: s.chart, text: s.text, figure }, true)
+  if (
+    check.output !== run.output ||
+    values(rebuilt.snapshot, rebuilt.figure) !== values(saved, saved.figure)
+  )
+    throw Error(
+      'The calculation differs from the saved result. Check the settings and Solvio version. The original is unchanged.',
+    )
+  return rebuilt
+}
+
+export function changes(before: Settings, after: Settings) {
+  if (before.kind !== after.kind) return ['Analysis type']
+  const fields = (s: Settings) => {
+    const { plan, kind, ...rest } = s
+    if (s.kind === 'expression')
+      return {
+        ...plan,
+        'Adjusted p cutoff': s.filters.alpha,
+        '|log₂ FC| cutoff': s.filters.minimum,
+        'Selected gene index': s.selected,
+      } as Record<string, unknown>
+    return { ...plan, ...rest } as Record<string, unknown>
+  }
+  const a = fields(before),
+    b = fields(after)
+  const labels: Record<string, string> = {
+    time: 'Follow-up time',
+    omitted: 'Excluded study rows',
+    x: 'First column',
+    y: 'Second column',
+    missing: 'Missing value rule',
+    columns: 'Column mapping',
+    comparison: 'Comparison',
+    method: 'Method',
+    correction: 'Correction',
+  }
+  const display = (v: unknown) =>
+    v == null || v === '' ? 'none' : Array.isArray(v) ? v.join(', ') || 'none' : String(v)
+  return Array.from(new Set([...Object.keys(a), ...Object.keys(b)]))
+    .filter((k) => canonical(a[k]) !== canonical(b[k]))
+    .map((k) => {
+      const label = labels[k] ?? k
+      const values = [a[k], b[k]]
+      if (values.some((v) => v && typeof v === 'object' && !Array.isArray(v))) return label
+      const valueChange = values.map(display).join(' → ')
+      return valueChange.length > 96 ? label : label + ' ' + valueChange
+    })
+}

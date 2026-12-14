@@ -1,0 +1,257 @@
+import { useState } from 'react'
+import { RotateCcw, CheckCircle2 } from 'lucide-react'
+import { Modal } from './Dialogs'
+import { matchInput, reproduce, changes, type Settings, type ReopenedRun } from './chatReplay'
+import type { Dataset } from './dataset'
+import type { Snapshot } from './resultSummary'
+import type { Attachment } from './api'
+import { skillExample } from './ResearchSkills'
+import './run-replay.css'
+
+export type OpenRun = (file: File, run: Omit<ReopenedRun, 'source'>) => string | undefined
+
+const examples = {
+  table: 'paired_outcomes',
+  forest: 'forest_plot',
+  expression: 'differential_expression',
+  survival: 'kaplan_meier',
+} as const
+const methods = {
+  moderated: 'Moderated t-test',
+  welch: 'Welch t-test',
+  import: 'Imported estimates',
+  summary: 'Numeric summary',
+  counts: 'Category counts',
+  groups: 'Group comparison',
+  scatter: 'Correlation',
+}
+function describe(s: Settings) {
+  switch (s.kind) {
+    case 'expression':
+      return [
+        methods[s.plan.method],
+        s.plan.contrast + ' vs ' + s.plan.baseline,
+        s.plan.correction + ' ≤ ' + s.filters.alpha,
+        '|log₂ FC| ≥ ' + s.filters.minimum,
+      ]
+    case 'forest':
+      return [
+        s.plan.outcome,
+        s.plan.comparison,
+        s.plan.measure + ' · ' + s.plan.level + '% CI',
+        s.omitted.length + ' excluded by reviewer',
+      ]
+    case 'survival':
+      return [
+        s.plan.endpoint,
+        s.plan.unit + ' from ' + s.plan.origin,
+        s.time === null ? 'Cohort comparison' : 'Follow-up ' + s.time,
+        s.plan.comparison?.cox ? 'Cox regression' : '',
+        s.plan.comparison?.logRank ? 'Log-rank' : '',
+      ]
+    case 'table':
+      return [
+        methods[s.plan.operation],
+        [s.plan.x, s.plan.y].filter(Boolean).join(' and '),
+        'Missing values · ' + s.plan.missing,
+      ]
+  }
+}
+export function SettingsPreview({
+  settings,
+  input,
+  output,
+}: {
+  settings: Settings
+  input: string
+  output?: string
+}) {
+  return (
+    <div className="run-settings">
+      <p>{describe(settings).filter(Boolean).join(' · ')}</p>
+      <details>
+        <summary>Settings and fingerprints</summary>
+        <p>
+          Input SHA-256 <code>{input}</code>
+        </p>
+        {output && (
+          <p>
+            Result SHA-256 <code>{output}</code>
+          </p>
+        )}
+        <p>
+          {settings.kind === 'table'
+            ? 'Column c1 is the first column.'
+            : 'Column indexes start at zero. −1 means no column selected.'}
+        </p>
+        <pre>{JSON.stringify(settings, null, 2)}</pre>
+      </details>
+    </div>
+  )
+}
+export function RevisionLink({
+  previous,
+  current,
+  jump,
+}: {
+  previous: Attachment
+  current: Attachment
+  jump: () => void
+}) {
+  if (!previous.run || !current.run) return null
+  const diff = changes(previous.run.settings, current.run.settings)
+  return (
+    <div className="run-revision">
+      <button type="button" className="link" onClick={jump}>
+        ↖ Previous result
+      </button>
+      <span>
+        {diff.length
+          ? 'Changed settings · ' + diff.join(', ')
+          : previous.run.output === current.run.output
+            ? 'Same settings and result fingerprint'
+            : 'Same settings · different calculation'}
+      </span>
+      <details>
+        <summary>Compare summaries</summary>
+        <div>
+          {[previous, current].map((item, i) => (
+            <section key={i}>
+              <strong>{i ? 'This result' : 'Previous result'}</strong>
+              <p>{item.text}</p>
+            </section>
+          ))}
+        </div>
+      </details>
+    </div>
+  )
+}
+export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRun }) {
+  const [visible, show] = useState(false)
+  const [input, setInput] = useState<{ file: File; table: Dataset }>()
+  const [pending, wait] = useState(false)
+  const [error, fail] = useState('')
+  const [verified, setVerified] = useState<ReopenedRun['calculation']>()
+  const run = snapshot.run
+  if (!run) return null
+  function clear() {
+    setInput(undefined)
+    fail('')
+    setVerified(undefined)
+  }
+  async function choose(file: File) {
+    if (!run) return
+    clear()
+    wait(true)
+    try {
+      setInput({ file, table: await matchInput(file, run) })
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  async function verify() {
+    if (!input) return
+    wait(true)
+    fail('')
+    try {
+      setVerified(await reproduce(input.table, snapshot))
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="subtle"
+        onClick={() => {
+          clear()
+          show(true)
+        }}
+      >
+        <RotateCcw size={15} /> Reproduce analysis
+      </button>
+      {visible && (
+        <Modal
+          title="Reproduce analysis"
+          close={() => {
+            if (!pending) {
+              clear()
+              show(false)
+            }
+          }}
+        >
+          <div className="run-replay">
+            <h3>{snapshot.chart.title}</h3>
+            <SettingsPreview {...run} />
+            <p>
+              Choose the unchanged original CSV or TSV. Solvio checks its SHA-256 fingerprint and
+              repeats the calculation in this tab. No file upload or model call.
+            </p>
+            {snapshot.chart.synthetic && (
+              <button
+                type="button"
+                className="subtle"
+                disabled={pending}
+                onClick={() => void choose(skillExample(examples[run.settings.kind]))}
+              >
+                Use built-in example
+              </button>
+            )}
+            <label>
+              Original table
+              <input
+                type="file"
+                accept=".csv,.tsv"
+                disabled={pending}
+                onChange={(e) => {
+                  const f = e.currentTarget.files?.[0]
+                  if (f) void choose(f)
+                  e.currentTarget.value = ''
+                }}
+              />
+            </label>
+            {input && (
+              <p role="status">
+                <CheckCircle2 size={16} /> Input matches · {input.file.name} ·{' '}
+                {input.table.rows.length} rows
+              </p>
+            )}
+            {error && <p role="alert">{error}</p>}
+            {verified && input ? (
+              <>
+                <p role="status">
+                  <CheckCircle2 size={16} /> Result fingerprint and saved values match. Check the
+                  method and assumptions before interpretation.
+                </p>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => {
+                    const issue = open(input.file, { table: input.table, calculation: verified })
+                    if (issue) fail(issue)
+                  }}
+                >
+                  Open full analysis
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="primary"
+                disabled={!input || pending}
+                onClick={() => void verify()}
+              >
+                {pending ? 'Checking…' : 'Recalculate in browser'}
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}

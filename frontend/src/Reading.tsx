@@ -1,3 +1,4 @@
+import { RevisionLink, type OpenRun } from './RunReplay'
 import { ResultCard } from './ChatResult'
 import { CitationReview, type RecheckOptions } from './CitationReview'
 import { reviewFields } from './reviewTable'
@@ -138,6 +139,7 @@ const ScatterLab = lazy(() => import('./ScatterLab'))
 
 export function Exchange({
   askAbout,
+  openRun,
   chartLink,
   findPapers,
   scatterPilot,
@@ -157,6 +159,7 @@ export function Exchange({
   decide,
   deciding,
 }: {
+  openRun?: OpenRun
   askAbout?: (point?: import('./chatFigures').Focus) => void
   findPapers?: (award: Award) => void
   scatterPilot?: boolean
@@ -201,7 +204,15 @@ export function Exchange({
   if (turn.plan.savedAnalysis && turn.attachment?.chart) {
     return (
       <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
+        {turn.plan.replayOf && original?.attachment && (
+          <RevisionLink
+            previous={original.attachment}
+            current={turn.attachment}
+            jump={() => jump(original.id)}
+          />
+        )}
         <ResultCard
+          open={turn.status === 'complete' && !busy ? openRun : undefined}
           key={chartLink?.revision}
           initial={chartLink?.index}
           result={{ ...turn.attachment, chart: turn.attachment.chart }}

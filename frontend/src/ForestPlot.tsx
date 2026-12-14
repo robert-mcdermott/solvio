@@ -26,13 +26,19 @@ import './forest.css'
 
 import { ForestFigure as Figure, interval } from './ForestFigure'
 
-type Props = { table: Dataset; example: boolean; back: () => void; exit: () => void }
-export function ForestPlot({ table, example, back, exit }: Props) {
-  const [plan, setPlan] = useState(() => initialPlan(table, example))
+type Props = {
+  restored?: ForestReport
+  table: Dataset
+  example: boolean
+  back: () => void
+  exit: () => void
+}
+export function ForestPlot({ table, example, back, exit, restored }: Props) {
+  const [plan, setPlan] = useState(() => restored?.plan ?? initialPlan(table, example))
   const [synthetic, setSynthetic] = useState(example)
-  const [omitted, setOmitted] = useState<number[]>([])
+  const [omitted, setOmitted] = useState<number[]>(restored?.omitted ?? [])
   const [confirmed, confirm] = useState(false)
-  const [plotted, plot] = useState(false)
+  const [plotted, plot] = useState(!!restored)
   const [active, select] = useState<number>()
   const [message, notify] = useState('')
   const scroll = useRef<HTMLDivElement>(null)
@@ -238,7 +244,15 @@ export function ForestPlot({ table, example, back, exit }: Props) {
                 {current.source && ' · ' + current.source}
               </div>
               <div className="study-actions">
-                <BringToChat plot={() => forestData(report)} build={() => forestSummary(report)} />
+                <BringToChat
+                  source={() => ({
+                    input: report.sha256,
+                    report,
+                    settings: { kind: 'forest', plan: report.plan, omitted: report.omitted },
+                  })}
+                  plot={() => forestData(report)}
+                  build={() => forestSummary(report)}
+                />
                 <button className="primary" onClick={() => void svg(report)}>
                   <Download size={16} />
                   Export SVG

@@ -38,7 +38,7 @@ Type `@` on its own or after a space at the end of a question. Choose `@file` fo
 
 1. Check the summary chart, labels, methods and **Summary and values**. For expression, check the contrast direction, test count, correction, cutoffs and selected gene. Sensitive information can appear in group names or small counts. Use public or synthetic data only.
 2. Leave **Include interactive chart** unchecked for just the summary and up to eight estimates. To explore the figure later, check it and review the additional data Solvio will store. The original file stays out of chat. A scatter plot still contains individual pairs, and survival curves can reveal individual events.
-3. Download any run records, input files and full results needed for replay. **Save to chat** closes the working analysis and stores the reviewed result in the conversation. Saving calls no model. The result follows chat retention and access rules. Sign in for access across devices.
+3. To rerun a supported analysis later, choose **Save settings for replay**. Review the settings and keep the original input file. Download any run records and full results you need. **Save to chat** closes the working analysis and stores the reviewed result in the conversation. Saving calls no model. The result follows chat retention and access rules. Sign in for access across devices.
 4. The composer initially selects the summary for Fast chat. Clear the attachment to skip sending it. After reopening the chat, choose **Ask about this result** to use the summary again.
 
 ### Explore a saved chart
@@ -53,6 +53,21 @@ Select a result in the transcript and choose **Ask about selection**. Check the 
 | Correlation scatter | Both coordinates of every complete pair and the axis labels | Click a point or move the slider. Ask “What is the change between these two measurements? Can we tell whether this point drives the correlation?” |
 
 Interactive charts are limited to 200 KiB of plotting data and at most 2,000 genes, 1,200 follow-up steps, 100 studies or 3,000 pairs. Larger charts keep the summary option. Summary bars in older chats and other supported Data Chat analyses also offer selection by label. Summaries cover descriptive statistics, group comparisons, line fits, bootstrap estimates and survival comparisons. The separate sidebar analysis tool and other pilots retain their own export options.
+
+### Reproduce and revise an analysis
+
+Try changing the fold-change cutoff in the synthetic breast cancer example. Start with `/expression`, run the analysis, then choose **Bring to chat** and **Save settings for replay**. You can save settings independently of the interactive chart. Both choices start off.
+
+1. In the saved conversation, choose **Reproduce analysis**. Review **Settings and fingerprints**. Select **Use built-in example** for the synthetic example or choose the unchanged original CSV or TSV. A different row order or line ending changes the input fingerprint.
+2. Choose **Recalculate in browser**. Solvio checks the result fingerprint, summary and any saved chart against the new calculation. If they differ, the original stays in chat and Solvio stops. Check the input, settings and software version.
+3. Choose **Open full analysis**. Change the minimum absolute log₂ fold change from 1 to 2, apply the cutoffs and review how many genes pass. This changes the display threshold while keeping the original statistical tests.
+4. Use **Bring to chat** and check **Save settings for replay** again. The new result links to the previous one in the same chat and project when the input and analysis type match. Open **Compare summaries** to read them side by side.
+
+Replay supports differential expression, forest plots, survival estimates and comparisons, numeric summaries, counts, group comparisons and correlations. It requires HTTPS or localhost and a result saved with settings. Older results remain readable. Keep your original file and exports for long-term use.
+
+The chat stores column positions, method settings, selections and SHA-256 fingerprints of the input bytes and the settings with the calculation report. Settings can contain sensitive labels, endpoint names and event codes. Review them before saving. Recalculation runs in the browser without an upload or a model call. Model follow-ups omit the replay record.
+
+Solvio normalizes derived non-integer values to ten significant digits for the fingerprint and numeric comparison. It also checks the displayed summary text exactly. A match shows that Solvio could repeat the calculation. Review the study design, data quality and assumptions separately.
 
 ### What the model sees
 

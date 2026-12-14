@@ -1,3 +1,4 @@
+import type { AnalysisRecord } from './chatReplay'
 import type { ChatFigure, Focus } from './chatFigures'
 import { claimMarkdown } from './citations.ts'
 import {
@@ -54,6 +55,7 @@ export type Attachment = {
   name: string
   text: string
   chart?: ChartSummary
+  run?: AnalysisRecord
   figure?: ChatFigure
   selection?: Focus
 }
@@ -198,6 +200,7 @@ export type Turn = {
   plan: {
     savedAnalysis?: boolean
     analysisRef?: string
+    replayOf?: string
     brief?: Brief
     briefRef?: string
     fresh?: boolean
@@ -442,6 +445,7 @@ export function exportChat(title: string, turns: Turn[]) {
       [
         '## ' + t.question,
         t.plan.savedAnalysis ? 'Saved analysis snapshot · No model call' : '',
+        t.plan.replayOf ? 'Revision of saved result ' + t.plan.replayOf : '',
         t.plan.analysisRef ? 'Follow-up on saved result ' + t.plan.analysisRef : '',
         t.plan.brief
           ? 'Reviewed brief · ' + t.plan.brief.basis.length + ' turns (contents omitted)'

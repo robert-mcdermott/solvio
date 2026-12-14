@@ -1,3 +1,4 @@
+import type { ReopenedRun } from './chatReplay'
 import { modelSummary, type Focus } from './chatFigures'
 import { ResultBridge } from './ChatResult'
 import type { Snapshot as ChartSnapshot } from './resultSummary'
@@ -181,6 +182,7 @@ function App() {
   const editable = ws.lab?.role !== 'reader'
   const target = ws.models.find((m) => m.id === route)
   const [dataset, setDataset] = useState<{
+    fromChat?: ReopenedRun
     file: File
     initial: string
     sample: boolean
@@ -343,7 +345,7 @@ function App() {
         ) {
           clearSelection()
           setMode('chat')
-          setDataset((old) => (old?.reopened ? undefined : old))
+          setDataset((old) => (old?.reopened || old?.fromChat ? undefined : old))
           setProjectHome('')
           setError(
             'This project changed in another tab. Review the chat and select any context again.',
@@ -781,15 +783,47 @@ function App() {
     setMode('chat')
     focus()
   }
+  function openReplay(turn: Turn, source: File, run: Omit<ReopenedRun, 'source'>) {
+    if (busy || pending || selection || (file && !(file.chart && resultId === turn.id)))
+      return 'Finish the current request or clear your attachment and selection first.'
+    if ((turn.project_origin ?? null) !== (project?.id ?? null))
+      return 'Open this result in its original project.'
+    if (!turns.some((t) => t.id === turn.id && t.status === 'complete'))
+      return 'Reopen the saved result first.'
+    const skill = {
+      expression: 'differential_expression',
+      forest: 'forest_plot',
+      survival: 'kaplan_meier',
+      table: undefined,
+    } as const
+    setFile(null)
+    selectResult(undefined)
+    setDataset({
+      file: source,
+      initial: text,
+      sample: !!turn.attachment?.chart?.synthetic,
+      tableSkill: skill[run.calculation.kind],
+      fromChat: { ...run, source: turn.id },
+    })
+    setText('')
+  }
   async function saveResult(result: ChartSnapshot) {
     if (!target || busy || pending || !dataset)
       throw Error('Choose a model and finish active requests before saving.')
     if (!ws.name && !ws.guests) throw Error('Sign in before saving a result.')
     const serial = generation.current
+    const prior = dataset.fromChat
+    const replayOf =
+      prior &&
+      result.run?.settings.kind === prior.calculation.kind &&
+      result.run.input === prior.table.sha256
+        ? prior.source
+        : undefined
     const question = result.chart.title
     const saved = await api<Accepted>('chat', 'POST', {
       question,
       attachment: result,
+      replayOf,
       mode: 'chat',
       route,
       reasoning,
@@ -821,7 +855,7 @@ function App() {
         contextVersion: target.version,
         project_origin: project?.id,
         tools: [],
-        plan: { savedAnalysis: true },
+        plan: { savedAnalysis: true, replayOf },
         status: 'running',
         answer: '',
         notice: '',
@@ -839,7 +873,11 @@ function App() {
     setError('')
     setFile(modelSummary(result))
     selectResult(saved.id)
-    setText(dataset.tableSkill || dataset.initial.trim().startsWith('/') ? '' : dataset.initial)
+    setText(
+      !dataset.fromChat && (dataset.tableSkill || dataset.initial.trim().startsWith('/'))
+        ? ''
+        : dataset.initial,
+    )
     atEnd.current = true
     history.replaceState(null, '', '#' + saved.thread)
     focus()
@@ -1496,11 +1534,14 @@ function App() {
                   <Exchange
                     key={t.id}
                     turn={t}
+                    openRun={(source, run) => openReplay(t, source, run)}
                     askAbout={(point) => askAbout(t, point)}
                     jump={jumpToResult}
                     chartLink={chartLinks[t.id]}
                     original={
-                      t.plan.reviewOf ? turns.find((x) => x.id === t.plan.reviewOf) : undefined
+                      t.plan.reviewOf || t.plan.replayOf
+                        ? turns.find((x) => x.id === (t.plan.reviewOf ?? t.plan.replayOf))
+                        : undefined
                     }
                     recheck={
                       !busy &&

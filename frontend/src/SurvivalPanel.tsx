@@ -1,3 +1,4 @@
+import type { Recalculated } from './chatReplay'
 import { survivalData } from './chatFigures'
 import { BringToChat } from './ChatResult'
 import { survivalSummary } from './resultSummary'
@@ -36,7 +37,7 @@ function percent(value: number | null) {
   if (value < 1 && value >= 0.9995) return '>99.9%'
   return (100 * value).toFixed(1) + '%'
 }
-function Results({ report }: { report: SurvivalReport }) {
+function Results({ report, initial }: { report: SurvivalReport; initial?: number }) {
   const { plan, curves } = report
   const stops = useMemo(
     () =>
@@ -48,7 +49,9 @@ function Results({ report }: { report: SurvivalReport }) {
       ].sort((a, b) => a - b),
     [curves],
   )
-  const [selection, choose] = useState(() => String(stops[Math.floor((stops.length - 1) / 2)]))
+  const [selection, choose] = useState(() =>
+    String(initial ?? stops[Math.floor((stops.length - 1) / 2)]),
+  )
   const entered = measurement(selection)
   const valid = entered !== null && entered >= 0 && entered <= endTime(curves)
   const time = valid ? entered : undefined
@@ -82,6 +85,11 @@ function Results({ report }: { report: SurvivalReport }) {
       </div>
       {time !== undefined && (
         <BringToChat
+          source={() => ({
+            input: report.sha256,
+            report,
+            settings: { kind: 'survival', plan: report.plan, time },
+          })}
           plot={() => survivalData(report, time)}
           build={() => survivalSummary(report, time)}
         />
@@ -214,12 +222,17 @@ function Results({ report }: { report: SurvivalReport }) {
   )
 }
 
-type Props = { table: Dataset; back: () => void; exit: () => void }
-export function Survival({ table, back, exit }: Props) {
+type Props = {
+  replay?: Extract<Recalculated, { kind: 'survival' }>
+  table: Dataset
+  back: () => void
+  exit: () => void
+}
+export function Survival({ table, back, exit, replay }: Props) {
   const example = useMemo(() => isSurvivalExample(table), [table])
-  const [plan, setPlan] = useState(() => initialSurvival(table))
+  const [plan, setPlan] = useState(() => replay?.report.plan ?? initialSurvival(table))
   const [confirmed, confirm] = useState(false)
-  const [report, setReport] = useState<SurvivalReport>()
+  const [report, setReport] = useState<SurvivalReport | undefined>(replay?.report)
   const [message, notify] = useState('')
   const scroll = useRef<HTMLDivElement>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -231,7 +244,9 @@ export function Survival({ table, back, exit }: Props) {
       return (e as Error).message
     }
   }, [table, plan])
-  const [resultsTab, setResultsTab] = useState(false)
+  const [resultsTab, setResultsTab] = useState(
+    !!replay?.report.inference && replay.time === undefined,
+  )
   let comparisonIssue = ''
   if (plan.comparison && typeof preview !== 'string') {
     try {
@@ -359,11 +374,21 @@ export function Survival({ table, back, exit }: Props) {
               )}
               {resultsTab ? (
                 <>
-                  <BringToChat build={() => survivalSummary(report)} />
+                  <BringToChat
+                    source={() => ({
+                      input: report.sha256,
+                      report,
+                      settings: { kind: 'survival', plan: report.plan, time: null },
+                    })}
+                    build={() => survivalSummary(report)}
+                  />
                   <InferenceResults report={report} />
                 </>
               ) : (
-                <Results report={report} />
+                <Results
+                  initial={replay?.report === report ? replay.time : undefined}
+                  report={report}
+                />
               )}
             </>
           ) : (

@@ -1,0 +1,81 @@
+.run-replay,
+.run-settings,
+.run-revision {
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.run-replay label {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+.run-replay input[type='file'] {
+  max-width: 100%;
+}
+.run-settings {
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin: 10px 0;
+}
+.dialog-body .run-settings p {
+  margin: 0 0 8px;
+}
+.run-settings pre {
+  font-size: 12px;
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.run-settings code {
+  display: block;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.run-settings summary,
+.run-revision summary {
+  color: var(--strong-accent);
+  cursor: pointer;
+}
+.run-replay [role='status'] svg {
+  vertical-align: middle;
+  color: var(--strong-accent);
+}
+.run-replay [role='alert'] {
+  font-weight: 600;
+}
+.result-card > .subtle + .subtle {
+  margin-left: 8px;
+}
+.run-revision {
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-bottom: 10px;
+}
+.run-revision span {
+  margin-left: 14px;
+}
+.run-revision details {
+  margin-top: 6px;
+}
+.run-revision details > div {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  margin-top: 10px;
+}
+.run-revision p {
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+@media (max-width: 520px) {
+  .result-card > .subtle + .subtle {
+    margin-left: 0;
+  }
+  .run-revision span {
+    display: block;
+    margin: 6px 0;
+  }
+}

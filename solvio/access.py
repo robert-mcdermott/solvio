@@ -12,6 +12,7 @@ from django.db.models import Q
 from django.http import Http404, JsonResponse
 from pydantic import BaseModel, Field
 
+from .analysis_records import AnalysisRecord
 from .chat_figures import Figure
 from .db_scope import bind_workspace
 from .models import Bookmark, Conversation, Lab, Membership, Project
@@ -187,6 +188,7 @@ class ChartSummary(BaseModel):
 
 class Attachment(BaseModel):
     model_config = {"extra": "forbid"}
+    run: AnalysisRecord | None = None
     figure: Figure | None = None
     chart: ChartSummary | None = None
     name: str = Field(min_length=1, max_length=160, pattern=r"(?i)^.+\.(txt|md|csv|tsv|pdf)$")

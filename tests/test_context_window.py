@@ -340,3 +340,103 @@ def test_followup_selections(client, messages, figure, value):
     done(client, thread=str(snap.thread_id), analysisRef=str(snap.pk), analysisFocus=0)
     assert value in str(messages[-1])
     assert "5001" not in str(messages[-1])
+
+
+def recorded_table():
+    plan = dict(operation="scatter", x="c1", y="c2", missing="common", unit="", yUnit="points")
+    return saved_chart(None) | {
+        "run": dict(
+            version="solvio.chat-run.v1",
+            input="a" * 64,
+            output="b" * 64,
+            settings=dict(kind="table", plan=plan),
+        )
+    }
+
+
+def test_revision_is_scoped_and_settings_never_reach_models(client, messages):
+    record = recorded_table()
+    original = done(client, attachment=record)
+    thread = str(original.thread_id)
+    previous = str(original.pk)
+    assert not messages
+    other = done(client)
+    assert (
+        post(client, thread=str(other.thread_id), replayOf=previous, attachment=record).status_code
+        == 409
+    )
+    assert post(Client(), thread=thread, replayOf=previous, attachment=record).status_code in (
+        401,
+        404,
+    )
+    assert post(client, replayOf=previous, attachment=record).status_code == 400
+    assert (
+        post(client, thread=thread, replayOf=previous, attachment=saved_chart(None)).status_code
+        == 400
+    )
+    assert (
+        post(
+            client,
+            thread=thread,
+            replayOf=previous,
+            attachment=record | {"run": record["run"] | {"input": "c" * 64}},
+        ).status_code
+        == 409
+    )
+    assert (
+        post(
+            client,
+            thread=thread,
+            replayOf=previous,
+            attachment=record
+            | {
+                "run": record["run"]
+                | {
+                    "settings": dict(
+                        kind="survival",
+                        plan=dict(
+                            columns=dict(id=0, time=1, status=2, group=-1),
+                            event="D",
+                            censored="C",
+                            unit="days",
+                            origin="Enrollment",
+                            endpoint="Survival",
+                        ),
+                        time=2,
+                    )
+                }
+            },
+        ).status_code
+        == 409
+    )
+    record["run"]["settings"]["plan"]["missing"] = "blank"
+    record["run"]["output"] = "d" * 64
+    revision = done(client, thread=thread, replayOf=previous, attachment=record)
+    assert revision.plan["replayOf"] == previous
+    assert revision.attachment["run"] == record["run"]
+    saved = client.get("/api/conversations/" + thread).json()["turns"]
+    assert saved[0]["attachment"]["run"]["settings"]["plan"]["missing"] == "common"
+    assert saved[1]["plan"]["replayOf"] == previous
+    done(client, thread=thread, analysisRef=str(revision.pk), analysisFocus=0)
+    assert "Example summary" in str(messages[-1])
+    assert "run" not in json.loads(messages[-1][-1]["content"])["attachment"]
+    done(client, thread=thread)
+    assert "a" * 64 not in str(messages)
+    assert "d" * 64 not in str(messages)
+    assert "yUnit" not in str(messages)
+
+
+def test_replay_contract_rejects_extra_inputs(client):
+    record = recorded_table()
+    run = record["run"]
+    assert post(client, attachment=dict(name="sample.txt", text="test", run=run)).status_code == 400
+    for invalid in [
+        dict(input="unknown"),
+        dict(version="v2"),
+        dict(code="pass"),
+        dict(settings=dict(kind="script", plan={})),
+        dict(settings=dict(kind="table", plan=run["settings"]["plan"] | {"rows": [1]})),
+        dict(settings=dict(kind="table", plan=run["settings"]["plan"] | {"x": "c101"})),
+    ]:
+        assert post(client, attachment=record | {"run": run | invalid}).status_code == 400
+    assert not Turn.objects.exists()

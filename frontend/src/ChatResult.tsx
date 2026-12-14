@@ -1,3 +1,5 @@
+import { RunReplay, SettingsPreview, type OpenRun } from './RunReplay'
+import { makeRecord, type RunSource } from './chatReplay'
 import { createContext, useContext, useState } from 'react'
 import { MessagesSquare, ArrowUpRight } from 'lucide-react'
 import { ChatFigureView } from './ChatFigureView'
@@ -19,11 +21,13 @@ export function ResultCard({
   result,
   ask,
   preview = false,
+  open,
   initial,
 }: {
   result: Snapshot
   ask?: (focus?: Focus) => void
   preview?: boolean
+  open?: OpenRun
   initial?: number
 }) {
   const { chart, text, figure } = result
@@ -109,11 +113,22 @@ export function ResultCard({
           Ask about this result <ArrowUpRight size={15} />
         </button>
       )}
+      {result.run && open && <RunReplay snapshot={result} open={open} />}
     </section>
   )
 }
 
-export function BringToChat({ build, plot }: { build: () => Snapshot; plot?: () => ChatFigure }) {
+export function BringToChat({
+  build,
+  plot,
+  source,
+}: {
+  build: () => Snapshot
+  plot?: () => ChatFigure
+  source?: () => RunSource
+}) {
+  const [record, setRecord] = useState<RunSource>()
+  const [keep, choose] = useState(false)
   const [figure, offer] = useState<ChatFigure>()
   const [interactive, include] = useState(false)
   const save = useContext(ResultBridge)
@@ -130,6 +145,8 @@ export function BringToChat({ build, plot }: { build: () => Snapshot; plot?: () 
           try {
             fail('')
             const result = build()
+            setRecord(source?.())
+            choose(false)
             const data = plot?.()
             offer(data && fitsChat(data) ? data : undefined)
             include(false)
@@ -170,6 +187,27 @@ export function BringToChat({ build, plot }: { build: () => Snapshot; plot?: () 
           ) : (
             plot && <p>Chart exceeds the interactive size limit. The summary can still be saved.</p>
           )}
+          {record?.input && (
+            <>
+              <label className="save-interactive">
+                <input
+                  type="checkbox"
+                  checked={keep}
+                  disabled={busy}
+                  onChange={(e) => choose(e.target.checked)}
+                />
+                <span>
+                  <strong>Save settings for replay</strong>
+                  <small>
+                    Store column positions, analysis settings and input and result fingerprints in
+                    this chat. Revisions on the same file link to the original result. Keep the file
+                    for future checks.
+                  </small>
+                </span>
+              </label>
+              {keep && <SettingsPreview settings={record.settings} input={record.input} />}
+            </>
+          )}
           <ResultCard
             key={String(interactive)}
             result={interactive ? { ...preview, figure } : preview}
@@ -187,7 +225,8 @@ export function BringToChat({ build, plot }: { build: () => Snapshot; plot?: () 
             onClick={async () => {
               wait(true)
               try {
-                await save(interactive ? { ...preview, figure } : preview)
+                const run = keep && record ? await makeRecord(record) : undefined
+                await save({ ...preview, figure: interactive ? figure : undefined, run })
               } catch (e) {
                 fail((e as Error).message)
               } finally {

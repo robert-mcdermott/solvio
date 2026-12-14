@@ -1,0 +1,117 @@
+"""Declarative browser replay settings. Never accept executable expressions or file contents."""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+Column = Annotated[int, Field(ge=0, le=99)]
+OptionalColumn = Annotated[int, Field(ge=-1, le=99)]
+ColumnId = Annotated[str, Field(pattern=r"^c(?:[1-9][0-9]?|100)$")]
+Label = Annotated[str, Field(max_length=80)]
+Unit = Annotated[str, Field(max_length=40)]
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+
+class ExpressionPlan(Settings):
+    method: Literal["import", "welch", "moderated"]
+    gene: Column
+    effect: OptionalColumn
+    p: OptionalColumn
+    reference: list[Column] = Field(max_length=100)
+    comparison: list[Column] = Field(max_length=100)
+    baseline: Label
+    contrast: Label
+    correction: Literal["BH", "Bonferroni"]
+
+
+class Filters(Settings):
+    alpha: float = Field(gt=0, le=1)
+    minimum: float = Field(ge=0)
+
+
+class Expression(Settings):
+    kind: Literal["expression"]
+    plan: ExpressionPlan
+    filters: Filters
+    selected: int = Field(ge=0, lt=100000)
+
+
+class SurvivalColumns(Settings):
+    id: Column
+    time: Column
+    status: Column
+    group: OptionalColumn
+
+
+class Comparison(Settings):
+    logRank: bool
+    cox: bool
+    reference: Label
+    covariates: list[Column] = Field(max_length=100)
+
+
+class SurvivalPlan(Settings):
+    columns: SurvivalColumns
+    event: Label
+    censored: Label
+    unit: Literal["hours", "days", "weeks", "months", "years"]
+    origin: Label
+    endpoint: Label
+    comparison: Comparison | None = None
+
+
+class Survival(Settings):
+    kind: Literal["survival"]
+    plan: SurvivalPlan
+    time: Annotated[float, Field(ge=0)] | None
+
+
+class ForestColumns(Settings):
+    study: Column
+    estimate: Column
+    lower: Column
+    upper: Column
+    source: OptionalColumn
+    size: OptionalColumn
+    measure: OptionalColumn
+    level: OptionalColumn
+
+
+class ForestPlan(Settings):
+    columns: ForestColumns
+    outcome: Label
+    comparison: Label
+    measure: Literal["RR", "OR", "HR", "MD", "SMD"]
+    level: Literal["90", "95", "99"]
+    units: Unit
+
+
+class Forest(Settings):
+    kind: Literal["forest"]
+    plan: ForestPlan
+    omitted: list[Annotated[int, Field(ge=1, le=100)]] = Field(max_length=100)
+
+
+class TablePlan(Settings):
+    operation: Literal["summary", "counts", "groups", "scatter"]
+    x: ColumnId
+    y: ColumnId | None
+    missing: Literal["common", "blank"]
+    unit: Unit
+    yUnit: Unit
+
+
+class Table(Settings):
+    kind: Literal["table"]
+    plan: TablePlan
+
+
+class AnalysisRecord(Settings):
+    version: Literal["solvio.chat-run.v1"]
+    input: Digest
+    output: Digest
+    settings: Annotated[Expression | Survival | Forest | Table, Field(discriminator="kind")]

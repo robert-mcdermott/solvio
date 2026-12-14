@@ -363,6 +363,7 @@ def recheck(request, pk):
 
 
 class Question(BaseModel):
+    replay_of: uuid.UUID | None = Field(default=None, alias="replayOf")
     analysis_focus: int | None = Field(
         default=None, alias="analysisFocus", ge=0, lt=3000, strict=True
     )
@@ -416,6 +417,11 @@ def chat(request):
         return error("Select an available model and supported reasoning setting.")
     context_actions = sum(map(bool, (data.brief, data.brief_ref, data.fresh)))
     chart = data.attachment and data.attachment.chart
+    run_record = data.attachment and data.attachment.run
+    if run_record and not chart:
+        return error("Save run settings with an analysis summary.")
+    if data.replay_of and (not run_record or not data.thread):
+        return error("Save revisions with a run record in the original chat.")
     if data.attachment and data.attachment.figure and not chart:
         return error("Save interactive figures with an analysis summary.")
     if data.analysis_focus is not None and not data.analysis_ref:
@@ -566,6 +572,22 @@ def chat(request):
             )
             if attachment:
                 attachment = {key: value for key, value in attachment.items() if value is not None}
+            if data.replay_of:
+                parent = thread.turns.filter(
+                    pk=data.replay_of,
+                    project_origin=data.project,
+                    status="complete",
+                    plan__savedAnalysis=True,
+                ).first()
+                prior = (parent.attachment or {}).get("run") if parent else None
+                if (
+                    not prior
+                    or prior["input"] != run_record.input
+                    or prior["settings"]["kind"] != run_record.settings.kind
+                ):
+                    return error(
+                        "Use the original chat, input and analysis type for revisions.", 409
+                    )
             if data.analysis_ref:
                 saved = thread.turns.filter(
                     pk=data.analysis_ref,
@@ -632,6 +654,8 @@ def chat(request):
             plan = {"policy": signature(lab)} if search else memory
             if chart:
                 plan["savedAnalysis"] = True
+                if data.replay_of:
+                    plan["replayOf"] = str(data.replay_of)
             if data.analysis_ref:
                 plan["analysisRef"] = str(data.analysis_ref)
             if papers:

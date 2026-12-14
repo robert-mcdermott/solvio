@@ -1,3 +1,4 @@
+import type { Recalculated } from './chatReplay'
 import { volcanoData } from './chatFigures'
 import { BringToChat } from './ChatResult'
 import { expressionSummary } from './resultSummary'
@@ -178,6 +179,7 @@ function Mapping({
 }
 const pageSize = 10
 function Explore({
+  initial = 0,
   table,
   report,
   filters,
@@ -186,10 +188,11 @@ function Explore({
   table: Dataset
   report: ExpressionReport
   filters: Filters
+  initial?: number
   setFilters: (f: Filters) => void
 }) {
   const { genes, skipped, plan } = report
-  const [selected, pick] = useState(genes[0])
+  const [selected, pick] = useState(genes[initial] ?? genes[0])
   const [query, search] = useState('')
   const [subset, filter] = useState('All')
   const [sort, order] = useState('p')
@@ -353,6 +356,16 @@ function Explore({
           </button>
         )}
         <BringToChat
+          source={() => ({
+            input: report.sha256,
+            report,
+            settings: {
+              kind: 'expression',
+              plan: report.plan,
+              filters,
+              selected: genes.indexOf(selected),
+            },
+          })}
           plot={() => volcanoData(report, filters, selected)}
           build={() => expressionSummary(report, filters, selected)}
         />
@@ -477,18 +490,20 @@ function Explore({
 }
 
 export function ExpressionPanel({
+  replay,
   table,
   exit,
   back,
 }: {
   table: Dataset
   exit: () => void
+  replay?: Extract<Recalculated, { kind: 'expression' }>
   back?: () => void
 }) {
-  const [plan, setPlan] = useState(() => initialExpression(table))
-  const [filters, setFilters] = useState<Filters>({ alpha: 0.05, minimum: 1 })
+  const [plan, setPlan] = useState(() => replay?.report.plan ?? initialExpression(table))
+  const [filters, setFilters] = useState<Filters>(replay?.filters ?? { alpha: 0.05, minimum: 1 })
   const [checked, confirm] = useState(false)
-  const [report, show] = useState<ExpressionReport>()
+  const [report, show] = useState<ExpressionReport | undefined>(replay?.report)
   const [error, fail] = useState(''),
     [notice, notify] = useState('')
   const scroll = useRef<HTMLDivElement>(null),
@@ -593,7 +608,13 @@ export function ExpressionPanel({
           </p>
           {notice && <p role="status">{notice}</p>}
           {report ? (
-            <Explore report={report} table={table} filters={filters} setFilters={setFilters} />
+            <Explore
+              initial={replay?.report === report ? replay.selected : 0}
+              report={report}
+              table={table}
+              filters={filters}
+              setFilters={setFilters}
+            />
           ) : (
             <>
               <Mapping table={table} plan={plan} update={update} />
