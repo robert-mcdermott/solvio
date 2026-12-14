@@ -9,7 +9,11 @@ import type { Summary } from './anndataHistory'
 import styles from './coverage.css?inline'
 import { version } from '../package.json'
 
-type Presentation = { review: Summary; findings?: ReactNode; figure?: ReactNode }
+type Presentation = {
+  review: Summary
+  findings?: ReactNode
+  figure?: ReactNode
+}
 
 function Checks({ review }: { review: Summary }) {
   const notes = reviewNotes(review)
@@ -19,7 +23,7 @@ function Checks({ review }: { review: Summary }) {
       {notes.length ? (
         <ul>
           {notes.map((n) => (
-            <li key={n.evidence}>
+            <li key={n.finding}>
               <b>{n.finding}</b> {n.review}
             </li>
           ))}
@@ -69,7 +73,11 @@ function AnnotationTable({ report }: { report: Summary['report'] }) {
 export async function renderReview({ review, findings, figure }: Presentation) {
   const { renderToStaticMarkup } = await import('react-dom/server')
   const { report, coverage, proposal } = review
-  const title = coverage ? 'Donor coverage' : 'Annotation completeness'
+  const title = coverage?.plan.mapping.measurement
+    ? 'Donor-level summary'
+    : coverage
+      ? 'Donor coverage'
+      : 'Annotation completeness'
   const content = renderToStaticMarkup(
     <main className="ad-print">
       <h1>Solvio · {title}</h1>
@@ -95,6 +103,8 @@ export async function renderReview({ review, findings, figure }: Presentation) {
       {coverage && (
         <p>
           {roles.map((key) => key + ' · ' + (coverage.plan.mapping[key] || 'unmapped')).join(' / ')}
+          {coverage.plan.mapping.measurement &&
+            ' / measurement · ' + coverage.plan.mapping.measurement}
         </p>
       )}
       <p>
@@ -134,7 +144,11 @@ export function BundleExport({ review, findings, figure }: Presentation) {
       )
       download(
         'solvio-' +
-          (review.coverage ? 'coverage' : 'annotations') +
+          (review.coverage?.plan.mapping.measurement
+            ? 'donor-summary'
+            : review.coverage
+              ? 'coverage'
+              : 'annotations') +
           '-' +
           inventory.sha256.slice(0, 8) +
           '.zip',
@@ -170,7 +184,11 @@ export function BundleExport({ review, findings, figure }: Presentation) {
             <p>
               {inventory.observations.toLocaleString()} observations ·{' '}
               {review.metric
-                ? (review.metric === 'Donors' ? 'Donor counts' : 'Observation counts') + ' (SVG)'
+                ? (review.metric === 'Donor medians'
+                    ? 'Donor medians'
+                    : review.metric === 'Donors'
+                      ? 'Donor counts'
+                      : 'Observation counts') + ' (SVG)'
                 : 'Tables only'}{' '}
               · Input {inventory.sha256.slice(0, 12)}
             </p>
@@ -182,8 +200,8 @@ export function BundleExport({ review, findings, figure }: Presentation) {
             <div className="save-disclosure">
               <b>Check labels before sharing</b>
               <p>
-                The ZIP includes field names, units, group labels and fingerprints. The original
-                file, filename, question and chat stay out of the export.
+                The ZIP includes field names, units, group labels, aggregate statistics and
+                fingerprints. The original file, filename, question and chat stay out of the export.
               </p>
             </div>
             <Checks review={review} />

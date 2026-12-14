@@ -386,3 +386,35 @@ test('saved comparisons flag new units and keep zeros distinct from omitted chec
   assert.equal(row.left, 0)
   assert.equal(row.right, '—')
 })
+
+test('donor summaries require a distinct recorded numeric field and explicit summary step', () => {
+  const intent = localIntent('Plot donor medians of fluorescence by cohort and visit.')
+  assert.deepEqual(validateIntent(intent), {
+    groupBy: 'both',
+    steps: ['missingness', 'coverage', 'donor_summary', 'summary_plot'],
+  })
+  assert.throws(() =>
+    validateIntent({ ...intent, steps: ['missingness', 'coverage', 'summary_plot'] }),
+  )
+  assert.equal(localIntent('Plot mean signal per donor by cohort'), null)
+  const data = {
+    inventory: {
+      fields: {
+        arm: { distinct: 2 },
+        week: { numeric: true, distinct: 2 },
+        donor: { distinct: 3 },
+        value: { numeric: true, distinct: 5 },
+        tag: { distinct: 2 },
+      },
+    },
+  }
+  const choice = { condition: 'arm', donor: 'donor', visit: 'week', sample: '' }
+  assert.match(planIssue(data, choice, intent), /measurement/)
+  for (const measurement of ['tag', 'week'])
+    assert.ok(planIssue(data, { ...choice, measurement }, intent))
+  const mapping = { ...choice, measurement: 'value' }
+  assert.equal(planIssue(data, mapping, intent), undefined)
+  assert.deepEqual(scopeMapping(mapping, localIntent(exampleQuestion)), choice)
+  data.inventory.fields.value.distinct = 0
+  assert.match(planIssue(data, mapping, intent), /numeric/)
+})

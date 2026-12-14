@@ -119,11 +119,13 @@ def test_verify_and_replay_only_when_requested(tmp_path, parts, monkeypatch):
         calls.append(request.url.path)
         if request.url.path == "/":
             assert request.content == b"original"
-            return httpx.Response(200, json=snapshot.report.model_dump(by_alias=True))
+            return httpx.Response(
+                200, json=snapshot.report.model_dump(by_alias=True, exclude_unset=True)
+            )
         header, data = request.content.split(b"\n", 1)
         assert json.loads(header) == snapshot.coverage.plan.model_dump()
         assert data == b"original"
-        result = snapshot.coverage.model_dump()
+        result = snapshot.coverage.model_dump(exclude_unset=True)
         if len(calls) > 2:
             result["shared_donors"] = 1
         return httpx.Response(200, json=result)

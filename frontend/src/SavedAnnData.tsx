@@ -53,7 +53,10 @@ export function AnnDataHistory({
         <small>
           AnnData · Saved {stamp(item)} · {item.rows.toLocaleString()} observations
         </small>
-        <p>This review uses saved counts. Solvio didn’t store the original file in this project.</p>
+        <p>
+          This review uses saved aggregate results. Solvio didn’t store the original file in this
+          project.
+        </p>
         {items.length > 1 && (
           <label>
             Compare with

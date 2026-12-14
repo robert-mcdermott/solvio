@@ -111,10 +111,12 @@ class AnnDataProposal(Contract):
             "coverage",
             "complete_visits",
             "sample_ids",
+            "donor_summary",
+            "summary_plot",
             "donor_plot",
             "observation_plot",
         ]
-    ] = Field(max_length=5)
+    ] = Field(max_length=6)
 
     @model_validator(mode="after")
     def validate_sequence(self):
@@ -125,6 +127,7 @@ class AnnDataProposal(Contract):
         if (
             len(set(self.steps)) != len(self.steps)
             or self.steps[:2] != ["missingness", "coverage"]
+            or ("summary_plot" in self.steps and "donor_summary" not in self.steps)
             or ("complete_visits" in self.steps and self.groupBy == "condition")
             or any(step.endswith("_plot") for step in self.steps[:-1])
         ):

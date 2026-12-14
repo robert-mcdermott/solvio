@@ -73,6 +73,15 @@ async def inspect(request, grouped=False):
                     return error(
                         "The runner changed. Inspect the file again before continuing.", 409
                     )
+                if (
+                    response.status_code == 422
+                    and grouped
+                    and plan.operation == "anndata.donor_summary.v1"
+                ):
+                    return error(
+                        "Check group labels and choose a numeric measurement within the supported range.",
+                        422,
+                    )
                 if response.status_code == 422 and grouped:
                     return error(
                         "Check mappings and group labels. Use up to eight levels per field and labels up to 40 characters.",

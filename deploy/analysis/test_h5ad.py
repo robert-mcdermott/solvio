@@ -62,7 +62,12 @@ def test_real_writer_aggregate_only(tmp_path, monkeypatch, matrix, storage):
     assert report["layers"]["counts"] == {"storage": "csr", "units": "counts"}
     assert report["fields"]["donor_id"] == {"distinct": 3, "missing": 1, "units": None}
     assert report["fields"]["sample_id"]["distinct"] == 4
-    assert report["fields"]["visit"] == {"distinct": 3, "missing": 1, "units": "week"}
+    assert report["fields"]["visit"] == {
+        "distinct": 3,
+        "missing": 1,
+        "units": "week",
+        "numeric": True,
+    }
     assert report["fields"]["score"]["missing"] == report["fields"]["note"]["missing"] == 1
     assert "privateA" not in json.dumps(report) and "row0" not in json.dumps(report)
 
@@ -121,7 +126,9 @@ def run_coverage(path, **changes):
         **changes,
     }
     plan = {
-        "operation": "anndata.coverage.v1",
+        "operation": "anndata.donor_summary.v1"
+        if "measurement" in mapping
+        else "anndata.coverage.v1",
         "sha256": hashlib.sha256(data).hexdigest(),
         "mapping": mapping,
         "image": "a" * 64,
@@ -202,3 +209,56 @@ def test_optional_dimensions_and_limits(tmp_path):
     )
     ad.AnnData(X=np.zeros((9, 1)), obs=obs).write_h5ad(path)
     assert run_coverage(path, condition="", sample="") == {"error": "groups"}
+
+
+def test_weight_donors_equally_with_missing_and_nonfinite_measurements(tmp_path):
+    obs = pd.DataFrame(
+        {
+            "donor_id": ["private-A"] * 5
+            + ["private-B", "private-C", "private-D", None, "private-A"],
+            "condition": ["First"] * 9 + ["Second"],
+            "score": [0, 2, 4, 6, np.nan, 12, -3, np.inf, 90, 5],
+        },
+        index=[str(i) for i in range(10)],
+    )
+    file = tmp_path / "measure.h5ad"
+    ad.AnnData(X=sparse.csr_matrix((10, 1)), obs=obs).write_h5ad(file)
+    result = run_coverage(file, measurement="score", sample="", visit="")
+    first, second = (g["visits"][0] for g in result["groups"])
+    # Per-donor medians are 3, 12, -3. The 4th recorded donor has no finite score.
+    expected = obs.iloc[:9].replace([np.inf], np.nan).groupby("donor_id").score.median().dropna()
+    summary = first["summary"]
+    assert first["counts"]["donor"] == {"distinct": 4, "missing": 1}
+    assert (summary["donors"], summary["used"], summary["missing"]) == (3, 6, 2)
+    assert summary["statistics"] == pytest.approx(
+        {"median": 3, "q1": 0, "q3": 7.5, "mean": 4, "sd": expected.std()}
+    )
+    assert second["summary"] == {"donors": 1, "used": 1, "missing": 0, "statistics": None}
+    assert "private-" not in json.dumps(result)
+
+
+def test_nullable_numeric_measurement_and_empty_combinations(tmp_path):
+    path = cohort(tmp_path)
+    with h5py.File(path, "r+") as root:
+        obs = root["obs"]
+        obs.copy("visit", "measurement")
+        obs.attrs["column-order"] = [*obs.attrs["column-order"], "measurement"]
+    result = run_coverage(path, measurement="measurement")
+    a, b, _ = result["groups"]
+    assert a["visits"][0]["summary"]["statistics"] == dict.fromkeys(
+        ("mean", "median", "sd", "q1", "q3"), 0
+    )
+    assert b["visits"][1]["summary"] == {"donors": 0, "used": 0, "missing": 0, "statistics": None}
+    assert b["visits"][2]["summary"] == {"donors": 0, "used": 0, "missing": 1, "statistics": None}
+
+
+@pytest.mark.parametrize("kind", ["string", "category", "bool", "extreme", "integer", "same"])
+def test_reject_nonmeasurement_fields(tmp_path, kind):
+    path = example(tmp_path)
+    if kind in ("extreme", "integer", "bool"):
+        with h5py.File(path, "r+") as root:
+            del root["obs/score"]
+            root["obs/score"] = [{"extreme": 1e250, "integer": 2**53 + 1, "bool": True}[kind]] * 5
+    field = {"string": "note", "category": "sample_id", "same": "visit"}.get(kind, "score")
+    result = run_coverage(path, condition="", sample="", measurement=field)
+    assert result == {"error": "mapping" if kind == "same" else "measurement"}

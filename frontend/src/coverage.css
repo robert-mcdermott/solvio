@@ -45,6 +45,17 @@
 .ad-grid td {
   padding: 8px 10px;
 }
+.ad-summary-table :is(th, td) {
+  min-width: 0;
+  text-align: right;
+  padding: 7px 6px;
+}
+.ad-summary-table td {
+  white-space: nowrap;
+}
+.ad-summary-table th:first-child {
+  min-width: 78px;
+}
 .ad-grid th:first-child {
   text-align: left;
 }
@@ -92,6 +103,10 @@
   .ad-print .ad-grid table {
     font-size: 11px;
     table-layout: fixed;
+  }
+  .ad-print .ad-summary-table td {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .ad-print .ad-grid th,
   .ad-print .ad-grid td {

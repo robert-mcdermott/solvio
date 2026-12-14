@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .visit_contract import Contract, Hex
 
@@ -20,6 +20,7 @@ ROLES = {
     "visit": {"visit", "time", "timepoint", "day", "week"},
 }
 ERRORS = {
+    "measurement": "Choose a numeric measurement within the supported range.",
     "mapping": "Check that mapped fields exist, are distinct and contain values.",
     "groups": "Choose at most eight conditions and eight visits.",
     "invalid": "Invalid, unsupported or incomplete AnnData file.",
@@ -48,6 +49,7 @@ class Matrix(Contract):
 
 
 class FieldCounts(Contract):
+    numeric: bool = False
     missing: int = Field(ge=0)
     distinct: int = Field(ge=0)
     units: Label | None
@@ -96,7 +98,7 @@ class Report(Contract):
         self.inventory.check(expected)
         if self.candidates != candidates(self.inventory.fields):
             raise InspectionError("Unexpected field suggestions.")
-        return self.model_dump(by_alias=True)
+        return self.model_dump(by_alias=True, exclude_unset=True)
 
 
 # A single bounded JSON line precedes the binary input only on the coverage route.
@@ -110,11 +112,23 @@ class Mapping(Contract):
     visit: Label | Literal[""]
 
 
+class SummaryMapping(Mapping):
+    measurement: Label
+
+
 class CoveragePlan(Contract):
-    operation: Literal["anndata.coverage.v1"]
+    operation: Literal["anndata.coverage.v1", "anndata.donor_summary.v1"]
     sha256: Hex
     image: Hex
-    mapping: Mapping
+    mapping: Mapping | SummaryMapping
+
+    @model_validator(mode="after")
+    def check_operation(self):
+        if isinstance(self.mapping, SummaryMapping) != (
+            self.operation == "anndata.donor_summary.v1"
+        ):
+            raise ValueError
+        return self
 
     @classmethod
     def unpack(cls, request):
@@ -167,9 +181,42 @@ class Totals(Contract):
                     raise ValueError
 
 
+Finite = Annotated[float, Field(allow_inf_nan=False)]
+
+
+class DonorStatistics(Contract):
+    mean: Finite
+    sd: Finite = Field(ge=0)
+    q1: Finite
+    median: Finite
+    q3: Finite
+
+
+class DonorSummary(Contract):
+    donors: Count
+    used: Count
+    missing: Count
+    statistics: DonorStatistics | None
+
+    def check(self, counts):
+        known = counts.observations - counts.donor.missing
+        stats = self.statistics
+        if (
+            self.used > known
+            or not known - self.used <= self.missing <= counts.observations - self.used
+            or self.donors > min(self.used, counts.donor.distinct)
+            or counts.donor.distinct - self.donors > known - self.used
+            or bool(self.used) != bool(self.donors)
+            or (self.donors >= 2) != bool(stats)
+            or (stats and not stats.q1 <= stats.median <= stats.q3)
+        ):
+            raise ValueError
+
+
 class Visit(Contract):
     visit: Label | None
     counts: Totals
+    summary: DonorSummary | None = None
 
 
 class Group(Contract):
@@ -209,6 +256,10 @@ class Coverage(Contract):
                 raise ValueError
             for visit in group.visits:
                 visit.counts.check(mapping)
+                if isinstance(mapping, SummaryMapping) != (visit.summary is not None):
+                    raise ValueError
+                if visit.summary:
+                    visit.summary.check(visit.counts)
             group.counts.check(mapping, [v.counts for v in group.visits])
             sizes = [v.counts.donor.distinct for v in group.visits if v.visit is not None]
             common = group.at_all_visits
@@ -227,4 +278,4 @@ class Coverage(Contract):
             or self.conflicting_samples > (self.counts.sample.distinct if self.counts.sample else 0)
         ):
             raise ValueError
-        return self.model_dump()
+        return self.model_dump(exclude_unset=True)

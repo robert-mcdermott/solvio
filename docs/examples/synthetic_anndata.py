@@ -31,9 +31,19 @@ def main():
         index=[f"cell-{i}" for i in range(len(rows))],
     )
     obs["visit"] = obs["visit"].astype("Int32")
+    # Fictional intensities. Unequal cell counts and one donor with no usable values.
+    obs["fluorescence"] = [
+        np.nan
+        if donor == "A02" and week == 4
+        else 100 + 4 * int(donor[1:]) + i % 5
+        if donor
+        else 100
+        for i, (donor, _, _, week) in enumerate(rows)
+    ]
     matrix = sparse.csr_matrix(np.zeros((len(rows), 3), dtype=np.int32))
     ad.AnnData(X=matrix, obs=obs).write_h5ad(path)
     with h5py.File(path, "r+") as root:
+        root["obs/fluorescence"].attrs["unit"] = "AU"
         root["obs/visit"].attrs["unit"] = "week"
 
 

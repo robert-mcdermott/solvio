@@ -8,7 +8,7 @@ Before comparing cohorts, check whether observations can be linked to donors, sa
 2. Review the destination and choose **Approve & inspect in Podman**. This sends the entire file to the loopback web service and its private runner. The browser keeps your filename and draft out of the upload. Inspection uses no model and saves no run to the database. The web server can temporarily buffer uploads on disk.
 3. Check counts, units and missingness. **Download inventory JSON** exports the same verified inventory as the command line. Keep the identifiers of the input and environment for reproducibility.
 4. [Plan from a question](#plan-from-a-question) or review the proposed donor, sample, condition and visit fields manually. Multiple matches and fields with no recorded values stay unmapped. Change any suggestion or leave it unmapped. Select **Confirm mapping** to include your choices in **Download review JSON**. Changing a field requires confirmation again. Confirmation alone makes no further request.
-5. Optionally [check donor coverage](#check-donor-coverage) and download the results.
+5. Optionally [check donor coverage](#check-donor-coverage) or [summarize a numeric measurement](#summarize-donor-medians) and download the results.
 6. Use **Back to chat** to restore your draft. Leaving or refreshing discards unsaved results. Signed-in researchers can [save completed reviews](#save-and-compare-reviews) before leaving.
 
 ## Plan from a question
@@ -17,11 +17,25 @@ Try “How many donors have data at every visit in each cohort? Plot the donor c
 
 For optional model assistance, select **Ask model to plan**. Check the model and the exact question (up to 2,000 characters). Remove any sensitive details you typed before choosing **Send question only**. Solvio sends one planning request without adding the file, field names, counts or chat history. The model can propose only the supported checks and figures. It cannot start a run.
 
-Review the grouping, figure and checks. **Check every visit** requires at least two recorded visit levels. **Check sample IDs** looks for a sample associated with multiple donors. Resolve any missing mappings, confirm them and [approve the coverage run](#check-donor-coverage) separately. One offline Podman run computes the grouped counts. The browser prepares the figure and report. Coverage JSON retains the full aggregate result, including all-visit counts even when you omit that display step, and records the versioned plan, its source and whether you edited it. It omits the question.
+Review the grouping, figure and checks. **Check every visit** requires at least two recorded visit levels. **Check sample IDs** looks for a sample associated with multiple donors. Resolve any missing mappings, confirm them and [approve the coverage run](#check-donor-coverage) separately. One offline Podman run computes the grouped counts and any requested donor summaries. The browser prepares the figure and report. Coverage JSON retains the full aggregate result, including all-visit counts even when you omit that display step, and records the versioned plan, its source and whether you edited it. It omits the question.
 
 For “Which annotation fields have missing values?” choose **Run annotation check in browser**. This ranks fields by missing observations using the existing inventory. It requires no second upload. Download the results before editing the question, plan or mapping, since edits clear temporary results.
 
 These checks cover the entire file. They cannot select a subset of observations, list individual donors, evaluate expression or execute generated code.
+
+## Summarize donor medians
+
+Try “Plot donor medians of fluorescence by cohort and visit.” Use the updated [synthetic cohort](#try-a-synthetic-cohort) and [rebuild the local analysis image](#enable-data-chat) if you have the earlier inspector.
+
+1. Inspect the file and select **Try donor summaries** or plan your own question. You can also select **Summarize donor medians** in a grouped plan. Choose **Condition and visit** to keep visits separate. Selecting just one dimension pools observations across the other.
+2. Check the donor, condition and visit mappings. Under **Measurement**, select `fluorescence` (AU). Confirm that the field measures the same quantity on the same scale across groups. Never choose identifiers or category codes as measurements. Solvio offers recorded numeric observation columns, including nullable integers. The inspector excludes booleans, text and categoricals. Measurement magnitudes must be at most 10¹⁰⁰ and integers must fall within ±(2⁵³ − 1).
+3. Choose **Confirm mapping**, review the exclusions and select **Approve & run donor summary**. The local runner computes one median per recorded donor ID in each group, pooling all usable observations from that donor across samples. Donors receive equal weight in the group summary. Rows without a donor ID or finite measurement remain in coverage counts. They contribute no value to the distribution.
+4. Read the used and total donor and observation counts together. Missing measurement counts include missing measurements on rows without donor IDs. Groups with fewer than two contributing donors show counts alone. Small groups can still reveal individual measurements. Use public or synthetic data only.
+5. The **Donor medians** figure shows the median across donors as a dot and the middle 50% as a line. The table adds the mean and sample standard deviation of the donor medians. Quartiles use linear interpolation between sorted donor medians at zero-based rank (n − 1)p. **Summary JSON** retains full precision. Use **Figure SVG**, **Printable report** or a [reproducibility bundle](#export-and-verify-a-bundle) for sharing.
+
+For the example, Cohort A at week 4 has 10 recorded donors. Nine have usable measurements. The median of their medians is 126 AU, with quartiles of 118 and 134 AU. Cohort B has no observations at week 8. An empty group has no estimate.
+
+The distribution describes the donors available in each group. **Check every visit** adds a coverage check and leaves these summaries unchanged. Visit-to-visit differences can reflect which donors contributed. This pilot does not estimate within-donor changes, test hypotheses or read expression matrix values.
 
 ## Reuse a workflow
 
@@ -40,7 +54,7 @@ Workflow JSON (up to 16 KiB) contains the versioned steps, grouping, mapped fiel
 
 Sign in to a personal workspace before inspecting a public or synthetic dataset. After an annotation check or coverage run, choose **Save to project**. Choose or create a private project, name the review and confirm the save. Save within 24 hours of inspection. If verification expires, inspect the file and rerun the checks.
 
-Solvio keeps the inventory, field names, units, aggregate counts, group labels, mappings, analysis settings and file and runner fingerprints. Keep sensitive details out of names and labels. The original file, filename, individual donor and sample IDs, research question and chat stay out of the saved review. Guests and lab workspaces cannot save AnnData reviews.
+Solvio keeps the inventory, field names, units, aggregate results, group labels, mappings, analysis settings and file and runner fingerprints. Keep sensitive details out of names and labels. The original file, filename, individual donor and sample IDs, research question and chat stay out of the saved review. Guests and lab workspaces cannot save AnnData reviews.
 
 1. Open the project and select **Artifacts**. Choose a review to reopen the saved results without another upload, model call or Podman run. Coverage reviews support printable reports and JSON downloads. If a figure was requested, switch metrics and export SVG. **Save workflow** downloads the reviewed settings for use on another inspection.
 2. With two or more reviews, choose **Compare with**. Check whether the inputs, runner images, steps and field units match. A dash indicates an unused check or mapping. Zero is a measured count. The comparison keeps each study’s groups and visit schedule separate. Matching names alone cannot establish comparable cohorts.
@@ -50,7 +64,7 @@ The server verifies the stored report when you open it. To repeat the computatio
 
 ## Export and verify a bundle
 
-Open a completed annotation or coverage review in Data Chat or reopen a saved review in **Artifacts**. If the plan includes a figure, select **Donors** or **Observations** first. Choose **Reproducibility bundle**, read the quality flags, open **Preview methods draft** and select **Download ZIP**. The browser prepares the archive without another upload or model call.
+Open a completed annotation or coverage review in Data Chat or reopen a saved review in **Artifacts**. If the plan includes a figure, select **Donors**, **Observations** or, for numeric summaries, **Donor medians** first. Choose **Reproducibility bundle**, read the quality flags, open **Preview methods draft** and select **Download ZIP**. The browser prepares the archive without another upload or model call.
 
 Check the field names, units, group labels and fingerprints before sharing. The ZIP excludes the original file, filename, individual donor and sample IDs, question and chat. Keep the original public or synthetic file separately for replay.
 
@@ -66,7 +80,7 @@ uv run --locked -m solvio.verify_anndata review.zip
 uv run --locked -m solvio.verify_anndata review.zip --input cohort-visits.h5ad
 ```
 
-For an independent recomputation, [start the local AnnData runner](#enable-data-chat) with the matching image and environment. Replay sends the original file to that runner after verifying the input fingerprint. It compares the inventory and environment before repeating any coverage checks and requires an exact match of the aggregate counts. It never executes code from the ZIP.
+For an independent recomputation, [start the local AnnData runner](#enable-data-chat) with the matching image and environment. Replay sends the original file to that runner after verifying the input fingerprint. It compares the inventory and environment before repeating any coverage checks and requires an exact match of the aggregate counts and statistics. It never executes code from the ZIP.
 
 ```sh
 uv run --locked -m solvio.verify_anndata review.zip --input cohort-visits.h5ad --replay
@@ -93,7 +107,7 @@ Unmapped dimensions are pooled. Mapped fields have a separate missing category w
 
 ### Try a synthetic cohort
 
-From the repository root, create a fictional dataset using a temporary test dependency. Choose a new output path. The generator creates observation annotations and a placeholder matrix.
+From the repository root, create a fictional dataset using a temporary test dependency. Choose a new output path. The generator creates observation annotations, a synthetic fluorescence measurement with 12 missing values and a placeholder matrix.
 
 ```sh
 uv run --locked --with anndata==0.13.5 docs/examples/synthetic_anndata.py cohort-visits.h5ad
@@ -151,7 +165,7 @@ Four observations have a donor ID. Three different IDs appear, so one observatio
 
 The host checks the image against the inspector and lockfile before sending any file bytes. The container receives the file through standard input with no host file mount, no network, a read-only root filesystem, one CPU, 512 MiB of memory and a 20-second runtime limit. Output is capped at 192,000 bytes. The command uses no chat session, application database or model. Keep inventories private because field names, unit labels and fingerprints may identify a study.
 
-The initial inventory supports a subset of the [AnnData on-disk format](https://anndata.scverse.org/en/stable/fileformat-prose.html), including dense arrays, CSR and CSC matrices, version 0.2.0 data frames, categorical columns and nullable annotations. It reads observation annotations for counts and inspects matrix shapes without loading expression values. It omits row identifiers, individual annotation values and feature names. The separately approved coverage report includes condition and visit labels. Other groups such as embeddings, raw matrices and unstructured metadata are outside the inspection.
+The initial inventory supports a subset of the [AnnData on-disk format](https://anndata.scverse.org/en/stable/fileformat-prose.html), including dense arrays, CSR and CSC matrices, version 0.2.0 data frames, categorical columns and nullable annotations. It reads observation annotations for counts and inspects matrix shapes without loading expression values. It omits row identifiers, individual annotation values and feature names. The separately approved report includes condition and visit labels and any requested aggregate measurement statistics. Other groups such as embeddings, raw matrices and unstructured metadata are outside the inspection.
 
 Limits include 32 MiB per file, 100,000 entries per axis, 64 columns per annotation table, two million observation annotation entries and 16 layers. The pilot restricts labels to 80 characters and rejects unsupported encodings and external storage on inspected paths. For a rejected file, check its format, size and annotations with the data provider. Do not convert unknown uploads on the application host.
 

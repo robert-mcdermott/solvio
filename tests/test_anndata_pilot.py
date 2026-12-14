@@ -384,3 +384,54 @@ def test_project_snapshots_are_private_and_account_bound(reviewed, web):
         assert web.get(path + "/" + key).status_code == 404
         assert web.delete(path + "/" + key).status_code == 404
     assert ArtifactRevision.objects.count() == 1
+
+
+@pytest.mark.parametrize(
+    "case", ["valid", "metric", "step", "counts", "missing", "single", "quartiles", "sd", "leak"]
+)
+def test_donor_summary_contract(web, coverage, monkeypatch, case):
+    plan = coverage["plan"]
+    plan.update(operation="anndata.donor_summary.v1")
+    plan["mapping"]["measurement"] = "signal"
+    group = coverage["groups"][0]
+    for counts in [coverage["counts"], group["counts"]]:
+        counts.update(observations=4, donor={"distinct": 2, "missing": 0})
+    group["at_all_visits"] = 2
+    for visit in group["visits"]:
+        visit["counts"].update(observations=2, donor={"distinct": 2, "missing": 0})
+        visit["summary"] = dict(
+            donors=2,
+            used=2,
+            missing=0,
+            statistics=dict(mean=2.0, sd=1.414, median=2.0, q1=1.5, q3=2.5),
+        )
+    summary = group["visits"][0]["summary"]
+    if case == "metric":
+        plan["mapping"]["measurement"] = "person"
+    elif case == "step":
+        plan["operation"] = "anndata.coverage.v1"
+    elif case == "counts":
+        summary["donors"] = 3
+    elif case == "missing":
+        summary["missing"] = 1
+    elif case == "single":
+        summary.update(donors=1, used=1, missing=1)
+    elif case == "quartiles":
+        summary["statistics"]["q1"] = 2.1
+    elif case == "sd":
+        summary["statistics"]["sd"] = -1
+    elif case == "leak":
+        summary["identifiers"] = ["private-A"]
+    monkeypatch.setattr(
+        httpx,
+        "AsyncHTTPTransport",
+        lambda **kwargs: httpx.MockTransport(lambda req: httpx.Response(200, json=coverage)),
+    )
+    response = web.post(URL + "/coverage", submission(plan), content_type=TYPE)
+    assert b"private-A" not in response.content
+    if case == "valid":
+        assert response.status_code == 200 and response.json() == coverage
+    elif case in ("metric", "step"):
+        assert response.status_code == 400
+    else:
+        assert response.status_code == 502

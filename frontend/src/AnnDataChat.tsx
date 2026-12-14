@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronLeft, Download, Layers, MonitorCheck, ShieldCheck } from 'lucide-react'
 import { download, request, type ResearchModel } from './api'
 import { hash } from './visits'
-import { mappingIssue, roles, suggestions, verifyInspection, type Inspection } from './anndata'
+import {
+  mappingIssue,
+  roles,
+  suggestions,
+  verifyInspection,
+  type Inspection,
+  type Mapping,
+} from './anndata'
 import { received } from './anndataHistory'
 import { CoverageReview } from './CoverageReview'
 import { AnnDataPlanner, AnnotationAudit } from './AnnDataPlanner'
@@ -144,7 +151,8 @@ function Inventory({
     const intent = initial.length <= 2000 && localIntent(initial)
     return intent ? { intent, source: 'Browser rules' } : undefined
   })
-  const mapping = proposal ? scopeMapping(selection, proposal.intent) : selection
+  const { measurement, ...manual } = selection
+  const mapping: Mapping = proposal ? scopeMapping(selection, proposal.intent) : manual
   const annotationOnly = proposal?.intent.groupBy === 'none'
   const [confirmed, setConfirmed] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -159,7 +167,7 @@ function Inventory({
     } else if (proposal?.reusedWorkflowSha256 && !next?.reusedWorkflowSha256) {
       setMapping(suggestions(report))
       setSavedFields([])
-    }
+    } else if (measurement && !next?.intent.steps.includes('donor_summary')) setMapping(manual)
     setProposal(next)
   }
   const issue = proposal
@@ -280,7 +288,7 @@ function Inventory({
                     {role[0].toUpperCase() + role.slice(1)}
                     <select
                       aria-label={role[0].toUpperCase() + role.slice(1)}
-                      value={mapping[role]}
+                      value={mapping[role] ?? ''}
                       onChange={(e) => {
                         setMapping({ ...selection, [role]: e.target.value })
                         if (proposal?.reusedWorkflowSha256)
@@ -289,12 +297,21 @@ function Inventory({
                       }}
                     >
                       <option value="">Unmapped</option>
-                      {names.map((name) => (
-                        <option key={name} disabled={!fields[name].distinct} value={name}>
-                          {name}
-                          {fields[name].units && ' · ' + fields[name].units}
-                        </option>
-                      ))}
+                      {names
+                        .filter((name) => role !== 'measurement' || fields[name].numeric)
+                        .map((name) => (
+                          <option
+                            key={name}
+                            disabled={
+                              !fields[name].distinct ||
+                              (role === 'measurement' && roles.some((r) => mapping[r] === name))
+                            }
+                            value={name}
+                          >
+                            {name}
+                            {fields[name].units && ' · ' + fields[name].units}
+                          </option>
+                        ))}
                     </select>
                     {savedFields
                       .filter((field) => field.role === role && field.issue)
@@ -304,7 +321,13 @@ function Inventory({
                           {units && ' · ' + units}. {issue}.
                         </small>
                       ))}
-                    {report.candidates[role].length > 1 && (
+                    {role === 'measurement' && (
+                      <small>
+                        Choose a measured quantity. Avoid identifiers and category codes. Confirm
+                        units before running.
+                      </small>
+                    )}
+                    {role !== 'measurement' && report.candidates[role].length > 1 && (
                       <small>Multiple matches · {report.candidates[role].join(', ')}</small>
                     )}
                   </label>

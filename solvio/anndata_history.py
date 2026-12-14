@@ -7,11 +7,11 @@ from typing import Literal
 from django.core import signing
 from pydantic import Field
 
-from .anndata_contract import Coverage, Report
+from .anndata_contract import Coverage, Report, SummaryMapping
 from .tool_registry import AnnDataProposal
 from .visit_contract import Contract, Hex
 
-OPERATIONS = ("ad-coverage", "ad-annotations")
+OPERATIONS = ("ad-coverage", "ad-annotations", "ad-summary")
 RECEIPT = "X-Solvio-Inspection"
 
 
@@ -38,7 +38,7 @@ class Summary(Contract):
     report: Report
     coverage: Coverage | None
     proposal: Proposal
-    metric: Literal["Donors", "Observations"] | None
+    metric: Literal["Donors", "Observations", "Donor medians"] | None
 
     def check(self):
         intent = self.proposal.intent
@@ -55,8 +55,21 @@ class Summary(Contract):
             return
         plan = self.coverage.plan
         mapping = plan.mapping
+        if isinstance(mapping, SummaryMapping):
+            field = self.report.inventory.fields.get(mapping.measurement)
+            summaries = [v.summary for g in self.coverage.groups for v in g.visits]
+            if (
+                not field
+                or not field.numeric
+                or not field.distinct
+                or any(item is None for item in summaries)
+                or sum(item.missing for item in summaries) != field.missing
+            ):
+                raise ValueError
         if (
-            plan.sha256 != self.report.inventory.sha256
+            isinstance(mapping, SummaryMapping) != ("donor_summary" in steps)
+            or (self.metric == "Donor medians" and "donor_summary" not in steps)
+            or plan.sha256 != self.report.inventory.sha256
             or plan.image != self.report.image
             or bool(mapping.condition) != (intent.groupBy in ("condition", "both"))
             or bool(mapping.visit) != (intent.groupBy in ("visit", "both"))

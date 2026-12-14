@@ -148,3 +148,30 @@ test('incompatible figures and changed counts block export', async () => {
   data.coverage.counts.observations++
   await assert.rejects(unpack(data), /inventory/)
 })
+
+test('summary workflow retains field and units, rejects type drift and inconsistent results', async () => {
+  const data = fixture()
+  data.metric = 'Donor medians'
+  data.proposal.intent = intentFor('visit', true, false, 'summary_plot', true)
+  data.report.inventory.fields.signal = { numeric: true, missing: 1, distinct: 1, units: 'AU' }
+  data.coverage.plan.operation = 'anndata.donor_summary.v1'
+  data.coverage.plan.mapping.measurement = 'signal'
+  const [a, b] = data.coverage.groups[0].visits
+  a.summary = { donors: 1, used: 1, missing: 0, statistics: null }
+  b.summary = { donors: 0, used: 0, missing: 1, statistics: null }
+  const { files } = await unpack(data)
+  const file = new Blob([files['workflow.json']])
+  assert.match(files['methods.txt'], /median of “signal” \(AU\)/)
+  assert.match(files['review.json'], /withheld/)
+  assert.equal((await readWorkflow(file, data.report)).mapping.measurement, 'signal')
+  const changed = structuredClone(data)
+  changed.report.inventory.fields.signal.numeric = false
+  const result = await readWorkflow(file, changed.report)
+  assert.ok(!result.mapping.measurement)
+  assert.match(result.fields.at(-1).issue, /Numeric/)
+  a.summary.used = 0
+  await assert.rejects(unpack(data))
+  a.summary.used = 1
+  a.summary.statistics = { mean: 1, sd: 0, q1: 1, median: 1, q3: 1 }
+  await assert.rejects(unpack(data))
+})

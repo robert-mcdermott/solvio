@@ -31,6 +31,30 @@ export function reviewNotes({ report, coverage, proposal }: Summary) {
   if (!coverage) return notes
   const { plan, groups, counts } = coverage
   const { mapping } = plan
+  if (mapping.measurement) {
+    if (!fields[mapping.measurement].units)
+      add(
+        'The measurement has no recorded unit.',
+        'Confirm the scale before comparing groups.',
+        '/coverage/plan/mapping/measurement',
+      )
+    const strata = groups.flatMap((g) => g.visits).filter((v) => v.counts.observations)
+    const incomplete = strata.filter((v) => v.summary!.donors < v.counts.donor.distinct)
+    if (incomplete.length)
+      add(
+        'Some donors lack usable measurements in ' +
+          incomplete.length +
+          (incomplete.length === 1 ? ' group.' : ' groups.'),
+        'Review the donor denominators. Missing measurements can change which donors contribute to each summary.',
+        '/coverage/groups',
+      )
+    if (strata.some((v) => !v.summary!.statistics))
+      add(
+        'Some populated groups have fewer than two donors with usable measurements.',
+        'Summary statistics are withheld for these groups.',
+        '/coverage/groups',
+      )
+  }
   if (counts.donor.missing)
     add(
       'Donor IDs are missing for ' +
@@ -132,10 +156,20 @@ export function methods({ report, coverage, metric, proposal }: Summary) {
           (m.condition ? ', separately within each condition' : '') +
           '.',
       )
+    if (m.measurement)
+      paragraphs.push(
+        'We calculated the median of ' +
+          label(m.measurement) +
+          ' for each donor within each group, pooling recorded observations across samples. We excluded observations without a donor ID or a finite measurement from these statistics. We gave each contributing donor equal weight. For groups with at least two contributing donors, we report the mean, sample standard deviation, median and quartiles of donor medians. We linearly interpolated quartiles at fractional ranks (n − 1)p on a zero-based scale. We did not restrict these summaries to donors with complete visits.',
+      )
     if (metric)
       paragraphs.push(
         'The figure shows ' +
-          (metric === 'Donors' ? 'distinct recorded donor IDs' : 'observation counts') +
+          (metric === 'Donor medians'
+            ? 'the median and interquartile range of donor medians'
+            : metric === 'Donors'
+              ? 'distinct recorded donor IDs'
+              : 'observation counts') +
           ' by ' +
           by +
           '.',
@@ -147,7 +181,12 @@ export function methods({ report, coverage, metric, proposal }: Summary) {
   return paragraphs.join('\n\n') + '\n'
 }
 
-type Assets = { script: string; lock: string; license: string; version: string }
+type Assets = {
+  script: string
+  lock: string
+  license: string
+  version: string
+}
 type Rendered = { html: string; svg?: string }
 // Project storage sorts object keys. Normalize live results the same way for stable exports.
 const pretty = (value: unknown) =>
@@ -176,6 +215,8 @@ export async function reviewBundle(
   const { intent } = proposal
   if (
     !!coverage !== (intent.groupBy !== 'none') ||
+    !!coverage?.plan.mapping.measurement !== intent.steps.includes('donor_summary') ||
+    (metric === 'Donor medians' && !coverage?.plan.mapping.measurement) ||
     !!metric !== intent.steps.some((step) => step.endsWith('_plot'))
   )
     throw Error('The selected steps do not match the displayed results.')
@@ -241,5 +282,8 @@ export async function reviewBundle(
     Object.fromEntries(Object.entries(files).map(([name, value]) => [name, strToU8(value)])),
     { mtime: new Date(2020, 0, 1) },
   )
-  return { blob: new Blob([new Uint8Array(bytes)], { type: 'application/zip' }), sourceIncluded }
+  return {
+    blob: new Blob([new Uint8Array(bytes)], { type: 'application/zip' }),
+    sourceIncluded,
+  }
 }

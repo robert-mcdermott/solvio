@@ -3,9 +3,9 @@ import { intentFor, stepNames, type Proposal } from './anndataPlan.ts'
 import type { Artifact } from './artifacts.ts'
 
 export type AnnDataItem = Omit<Artifact, 'operation'> & {
-  operation: 'ad-coverage' | 'ad-annotations'
+  operation: 'ad-summary' | 'ad-coverage' | 'ad-annotations'
 }
-export type Metric = 'Donors' | 'Observations'
+export type Metric = 'Donors' | 'Observations' | 'Donor medians'
 export type Summary = {
   report: Inspection
   coverage: Coverage | null
@@ -105,6 +105,12 @@ export function compareRuns(a: Summary, b: Summary) {
               )
               .join(' / ')
           : '—',
+      'Measurement field': coverage?.plan.mapping.measurement
+        ? coverage.plan.mapping.measurement +
+          ' (' +
+          (fields[coverage.plan.mapping.measurement].units ?? 'units unspecified') +
+          ')'
+        : '—',
       'Donor field': label('donor'),
       'Condition field': label('condition'),
       'Distinct samples': coverage?.counts.sample?.distinct ?? '—',
@@ -117,7 +123,13 @@ export function compareRuns(a: Summary, b: Summary) {
   }
   const left = describe(a),
     right = describe(b)
-  const fieldLabels = new Set(['Visit field', 'Condition field', 'Donor field', 'Sample field'])
+  const fieldLabels = new Set([
+    'Measurement field',
+    'Visit field',
+    'Condition field',
+    'Donor field',
+    'Sample field',
+  ])
   const rows = (Object.keys(left) as (keyof typeof left)[]).map((label) => ({
     label,
     left: left[label],

@@ -89,7 +89,11 @@ For donor counts or observation coverage, groupBy is "condition" (group or cohor
 "visit" (time point), or "both" (visits within cohorts). Steps must start with
 ["missingness","coverage"]. Append "complete_visits" if asked about paired visits,
 follow-up gaps or donors at every visit, only for visit or both. Append "sample_ids"
-if asked to check samples or specimens. If a figure is requested, append "donor_plot"
+if asked to check samples or specimens. For descriptive summaries of one numeric
+observation annotation by donor, append "donor_summary". This computes the median
+within each donor per group and describes those medians across donors. It cannot
+summarize donor means or model changes. Append "summary_plot" last only for a
+requested chart of donor medians. For counts, if a figure is requested, append "donor_plot"
 or "observation_plot" last. Never repeat a step. Example for paired visits per cohort
 with a donor chart: {"groupBy":"both","steps":["missingness","coverage","complete_visits","donor_plot"]}.
 There is no filtering, identification of individuals, inference or expression analysis.

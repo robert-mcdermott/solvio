@@ -65,7 +65,9 @@ export function SaveAnalysis({
             let id = project
             const data = snapshot(file, result, figure, parent ? { parent: parent.id } : { title })
             if (!id) {
-              const target = await api<Project>('projects', 'POST', { title: newTitle.trim() })
+              const target = await api<Project>('projects', 'POST', {
+                title: newTitle.trim(),
+              })
               created(target)
               setProject(target.id)
               id = target.id
@@ -174,7 +176,11 @@ export type OpenArtifact = (data: Awaited<ReturnType<typeof reopen>>) => void
 
 type Item = Artifact | AnnDataItem
 function isAnnData(item: Item): item is AnnDataItem {
-  return item.operation === 'ad-coverage' || item.operation === 'ad-annotations'
+  return (
+    item.operation === 'ad-summary' ||
+    item.operation === 'ad-coverage' ||
+    item.operation === 'ad-annotations'
+  )
 }
 
 export function ProjectArtifacts({
@@ -245,8 +251,12 @@ export function ProjectArtifacts({
             {isAnnData(item) ? (
               <>
                 AnnData ·{' '}
-                {item.operation === 'ad-coverage' ? 'Donor coverage' : 'Annotation completeness'} ·{' '}
-                {item.rows.toLocaleString()} observations ·{' '}
+                {item.operation === 'ad-summary'
+                  ? 'Donor summary'
+                  : item.operation === 'ad-coverage'
+                    ? 'Donor coverage'
+                    : 'Annotation completeness'}{' '}
+                · {item.rows.toLocaleString()} observations ·{' '}
                 {new Date(item.created).toLocaleString()}
               </>
             ) : (

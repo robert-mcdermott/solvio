@@ -8,7 +8,11 @@ const invalid =
 type Role = keyof Mapping
 type Field = { name: string; units: string | null }
 type FieldReview = Field & { role: Role; issue?: string }
-export type WorkflowReview = { proposal: Proposal; mapping: Mapping; fields: FieldReview[] }
+export type WorkflowReview = {
+  proposal: Proposal
+  mapping: Mapping
+  fields: FieldReview[]
+}
 
 function runner(report: Inspection) {
   const { script, lock } = report.environment
@@ -21,7 +25,7 @@ export function saveWorkflow(report: Inspection, intent: Intent, mapping: Mappin
   if (issue) throw Error(issue)
   const fields = Object.fromEntries(
     planRoles(intent).map((role) => {
-      const name = mapping[role]
+      const name = mapping[role]!
       return [role, { name, units: report.inventory.fields[name].units }]
     }),
   )
@@ -97,12 +101,20 @@ export async function readWorkflow(file: Blob, report: Inspection): Promise<Work
     const units = field.units === null ? null : label(field.units)
     if (names.has(name)) throw Error(invalid)
     names.add(name)
-    const issue = fieldIssue(report, { name, units })
+    const issue =
+      fieldIssue(report, { name, units }) ??
+      (role === 'measurement' && !report.inventory.fields[name].numeric
+        ? 'Numeric field required'
+        : undefined)
     if (!issue) mapping[role] = name
     return { role, name, units, issue }
   })
   return {
-    proposal: { intent, source: 'Saved workflow', reusedWorkflowSha256: await hash(bytes) },
+    proposal: {
+      intent,
+      source: 'Saved workflow',
+      reusedWorkflowSha256: await hash(bytes),
+    },
     mapping,
     fields,
   }

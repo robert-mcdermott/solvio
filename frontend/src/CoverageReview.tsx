@@ -14,9 +14,15 @@ import { received, manualPlan, type Metric } from './anndataHistory'
 import { SaveAnnData } from './SaveAnnData'
 import { workflow, type Proposal } from './anndataPlan'
 import './coverage.css'
+import { DonorFigure, DonorTable } from './DonorSummary'
 import { BundleExport, renderReview } from './BundleExport'
 
-type Props = { report: Inspection; mapping: Mapping; file: File; proposal?: Proposal }
+type Props = {
+  report: Inspection
+  mapping: Mapping
+  file: File
+  proposal?: Proposal
+}
 
 export function CoverageReview({ report, mapping, file, proposal }: Props) {
   const [result, setResult] = useState<Coverage>()
@@ -38,7 +44,7 @@ export function CoverageReview({ report, mapping, file, proposal }: Props) {
       if (sha256 !== report.inventory.sha256)
         throw Error('File changed. Inspect the original again.')
       const plan: CoveragePlan = {
-        operation: 'anndata.coverage.v1',
+        operation: mapping.measurement ? 'anndata.donor_summary.v1' : 'anndata.coverage.v1',
         sha256,
         image: report.image,
         mapping,
@@ -59,7 +65,7 @@ export function CoverageReview({ report, mapping, file, proposal }: Props) {
     <section className="ad-notice">
       <strong>
         <FileChartColumn size={18} />
-        Check donor coverage
+        {mapping.measurement ? 'Review donor summary' : 'Check donor coverage'}
       </strong>
       {issue ? (
         <p>{issue}</p>
@@ -68,15 +74,29 @@ export function CoverageReview({ report, mapping, file, proposal }: Props) {
           <p>
             Count distinct IDs in <b>{mapping.donor}</b> by{' '}
             <b>{[mapping.condition, mapping.visit].filter(Boolean).join(' and ')}</b>. Check missing
-            annotations{mapping.sample ? ' and sample IDs linked to multiple donors' : ''}.
+            annotations
+            {mapping.sample ? ' and sample IDs linked to multiple donors' : ''}.
           </p>
+          {mapping.measurement && (
+            <p>
+              Summarize <b>{mapping.measurement}</b> (
+              {report.inventory.fields[mapping.measurement].units ?? 'units unspecified'}) using the
+              median of recorded values per donor within each group. Omit rows missing a donor ID or
+              measurement from these statistics. Donors receive equal weight. Summary values for
+              small groups can be identifying. Use public or synthetic measurements only.
+            </p>
+          )}
           <p>
             Approval resends the complete file and mapping to local Podman. Group labels appear in
             results and exports. Confirm that the grouping fields contain public categories without
             identifiers. No model is used.
           </p>
           <button className="primary" onClick={run} disabled={busy}>
-            {busy ? 'Checking coverage…' : 'Approve & run coverage checks'}
+            {busy
+              ? 'Computing…'
+              : mapping.measurement
+                ? 'Approve & run donor summary'
+                : 'Approve & run coverage checks'}
           </button>
           {error && <p role="alert">{error}</p>}
         </>
@@ -85,12 +105,18 @@ export function CoverageReview({ report, mapping, file, proposal }: Props) {
   )
 }
 
-type View = { data: Coverage; report: Inspection; metric: Metric; proposal?: Proposal }
+type View = {
+  data: Coverage
+  report: Inspection
+  metric: Metric
+  proposal?: Proposal
+}
 function groupName(name: string | null, field: string) {
   return name ?? (field ? '[Missing]' : 'All')
 }
 
 function Figure({ data, metric, report }: View) {
+  if (metric === 'Donor medians') return <DonorFigure data={data} report={report} />
   const { mapping } = data.plan
   const rows = data.groups.flatMap((group) =>
     group.visits.map((v, i) => ({
@@ -126,7 +152,7 @@ function Figure({ data, metric, report }: View) {
       fontSize="13"
       fill="#1e3146"
     >
-      <title>{title} by group</title>
+      <title>{title + ' by group'}</title>
       <desc>
         Counts include recorded group labels and a separate missing category. Input SHA-256{' '}
         {data.plan.sha256}
@@ -230,6 +256,7 @@ function Findings({ data, report, metric, proposal }: View) {
           <Figure data={data} report={report} metric={metric} />
         </div>
       )}
+      {mapping.measurement && <DonorTable data={data} report={report} />}
       <h4>Coverage by condition</h4>
       <div className="ad-grid">
         <table>
@@ -352,7 +379,11 @@ export function CoverageResults({
   const showPlot = !proposal || proposal.intent.steps.some((s) => s.endsWith('_plot'))
   const [metric, setMetric] = useState<Metric>(
     savedMetric ??
-      (proposal?.intent.steps.includes('observation_plot') ? 'Observations' : 'Donors'),
+      (proposal?.intent.steps.includes('summary_plot')
+        ? 'Donor medians'
+        : proposal?.intent.steps.includes('observation_plot')
+          ? 'Observations'
+          : 'Donors'),
   )
   const [error, setError] = useState('')
   const ref = useRef<HTMLElement>(null)
@@ -367,12 +398,16 @@ export function CoverageResults({
     proposal: proposal ?? manualPlan(data),
   }
   const findings = <Findings {...props} />
-  const stem = 'solvio-coverage-' + data.plan.sha256.slice(0, 8)
+  const measures: Metric[] = ['Donors', 'Observations']
+  if (data.plan.mapping.measurement) measures.unshift('Donor medians')
+  const stem =
+    (data.plan.mapping.measurement ? 'solvio-donor-summary-' : 'solvio-coverage-') +
+    data.plan.sha256.slice(0, 8)
   function svg() {
     const figure = ref.current?.querySelector('svg[role="img"]')
     if (figure)
       download(
-        stem + '-' + metric.toLowerCase() + '.svg',
+        stem + '-' + metric.toLowerCase().replace(' ', '-') + '.svg',
         new XMLSerializer().serializeToString(figure),
         'image/svg+xml',
       )
@@ -387,11 +422,11 @@ export function CoverageResults({
   }
   return (
     <section ref={ref} className="ad-results">
-      <h2>Donor coverage</h2>
+      <h2>{data.plan.mapping.measurement ? 'Donor-level summary' : 'Donor coverage'}</h2>
       <div className="ad-actions">
         {showPlot && (
           <>
-            {(['Donors', 'Observations'] as const).map((m) => (
+            {measures.map((m) => (
               <button
                 key={m}
                 className={m === metric ? 'primary' : 'subtle'}
@@ -429,7 +464,7 @@ export function CoverageResults({
             )
           }
         >
-          Coverage JSON
+          {data.plan.mapping.measurement ? 'Summary JSON' : 'Coverage JSON'}
         </button>
         <BundleExport
           key={'bundle-' + metric}

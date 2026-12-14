@@ -5,6 +5,8 @@ export const stepNames = {
   coverage: 'Count distinct donors and observations',
   complete_visits: 'Check donor coverage at every visit',
   sample_ids: 'Check sample IDs for conflicting donors',
+  donor_summary: 'Summarize a numeric measurement using one median per donor',
+  summary_plot: 'Plot the median and quartiles across donor medians',
   donor_plot: 'Plot distinct donors',
   observation_plot: 'Plot observations',
 } as const
@@ -21,8 +23,9 @@ export type Proposal = {
 }
 export const exampleQuestion =
   'How many donors have data at every visit in each cohort? Plot the donor counts.'
+export const summaryQuestion = 'Plot donor medians of fluorescence by cohort and visit.'
 export const unsupported =
-  'Try asking about missing annotations or donor counts by condition or visit. This pilot cannot filter rows, identify individuals or analyze expression.'
+  'Try asking about missing annotations, donor medians or donor counts by condition or visit. This pilot cannot filter rows, identify individuals or analyze expression.'
 
 export function validateIntent(raw: unknown): Intent {
   if (!raw || typeof raw !== 'object' || Object.keys(raw).sort().join(',') !== 'groupBy,steps')
@@ -36,6 +39,7 @@ export function validateIntent(raw: unknown): Intent {
     new Set(steps).size !== steps.length ||
     steps[0] !== 'missingness' ||
     (groupBy === 'none' ? steps.length !== 1 : steps[1] !== 'coverage') ||
+    (steps.includes('summary_plot') && !steps.includes('donor_summary')) ||
     (steps.includes('complete_visits') && groupBy === 'condition') ||
     steps.slice(0, -1).some((s) => s.endsWith('_plot'))
   )
@@ -48,12 +52,15 @@ export function intentFor(
   complete: boolean,
   samples: boolean,
   figure: string,
+  summary = false,
 ): Intent {
   const steps: Step[] = ['missingness']
   if (groupBy !== 'none') {
     steps.push('coverage')
     if (groupBy !== 'condition' && complete) steps.push('complete_visits')
     if (samples) steps.push('sample_ids')
+    if (summary) steps.push('donor_summary')
+    if (summary && figure === 'summary_plot') steps.push('summary_plot')
     if (figure === 'donor_plot' || figure === 'observation_plot') steps.push(figure)
   }
   return { groupBy, steps }
@@ -86,6 +93,19 @@ export function localIntent(question: string): Intent | null {
       return intentFor('none', false, false, '')
     return null
   }
+  const summary =
+    /\b(medians?|descriptive (statistics|summaries|summary)|summari[sz]e|summaries|summary)\b/.test(
+      q,
+    ) &&
+    /\b(donors?|participants?|patients?|subjects?|individuals?)\b/.test(q) &&
+    !/\b(counts?|how many|number of|coverage|attendance)\b/.test(q)
+  if (
+    /\b(means?|averages?|change|changes|difference|differences|trends?|fold|distribution|boxplot|violin)\b/.test(
+      q,
+    ) ||
+    (!summary && /\bmedians?\b/.test(q))
+  )
+    return null
   if (!counts && !samples) return null
   const complete =
     visit &&
@@ -98,18 +118,24 @@ export function localIntent(question: string): Intent | null {
     condition && visit ? 'both' : condition ? 'condition' : 'visit',
     complete,
     samples,
-    plot ? (observations ? 'observation_plot' : 'donor_plot') : '',
+    plot ? (summary ? 'summary_plot' : observations ? 'observation_plot' : 'donor_plot') : '',
+    summary,
   )
 }
 
 export function scopeMapping(mapping: Mapping, intent: Intent): Mapping {
-  const projected: Mapping = { donor: '', sample: '', condition: '', visit: '' }
-  for (const role of planRoles(intent)) projected[role] = mapping[role]
+  const projected: Mapping = {
+    donor: '',
+    sample: '',
+    condition: '',
+    visit: '',
+  }
+  for (const role of planRoles(intent)) projected[role] = mapping[role] ?? ''
   return projected
 }
 
 export function planRoles(intent: Intent) {
-  return roles.filter(
+  const selected: (keyof Mapping)[] = roles.filter(
     (role) =>
       intent.groupBy !== 'none' &&
       (role === 'donor' ||
@@ -117,10 +143,20 @@ export function planRoles(intent: Intent) {
           ? intent.steps.includes('sample_ids')
           : intent.groupBy === 'both' || intent.groupBy === role)),
   )
+  if (intent.steps.includes('donor_summary')) selected.push('measurement')
+  return selected
 }
 
 export function planIssue(report: Inspection, mapping: Mapping, intent: Intent) {
   if (intent.groupBy === 'none') return
+  if (
+    intent.steps.includes('donor_summary') &&
+    !Object.entries(report.inventory.fields).some(
+      ([name, field]) =>
+        field.numeric && field.distinct && !roles.some((role) => mapping[role] === name),
+    )
+  )
+    return 'No unused numeric annotation has recorded values. Review the grouping fields or turn off donor summaries.'
   const absent = planRoles(intent).filter((role) => !mapping[role])
   if (absent.length) return 'Choose a field for ' + absent.join(', ') + ' or revise the plan.'
   const problem = coverageIssue(report, scopeMapping(mapping, intent))
@@ -145,7 +181,9 @@ export function missingness(report: Inspection) {
 export function workflow(proposal: Proposal) {
   return {
     version: 1,
-    ...(proposal.reusedWorkflowSha256 && { reusedWorkflowSha256: proposal.reusedWorkflowSha256 }),
+    ...(proposal.reusedWorkflowSha256 && {
+      reusedWorkflowSha256: proposal.reusedWorkflowSha256,
+    }),
     source: proposal.source,
     edited: !!proposal.edited,
     groupBy: proposal.intent.groupBy,

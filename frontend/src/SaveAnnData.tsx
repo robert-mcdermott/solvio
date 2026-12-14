@@ -46,7 +46,11 @@ function SaveDialog({
   const [project, setProject] = useState(current || ws.projects[0]?.id || '')
   const [newName, setNewName] = useState('')
   const [title, setTitle] = useState(
-    snapshot.coverage ? 'Donor coverage' : 'Annotation completeness',
+    snapshot.coverage?.plan.mapping.measurement
+      ? 'Donor medians · ' + snapshot.coverage.plan.mapping.measurement
+      : snapshot.coverage
+        ? 'Donor coverage'
+        : 'Annotation completeness',
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -68,7 +72,9 @@ function SaveDialog({
             const data = saveRequest(title, snapshot)
             let dest = ws.projects.find((p) => p.id === project)
             if (!project) {
-              dest = await api<Project>('projects', 'POST', { title: newName.trim() })
+              dest = await api<Project>('projects', 'POST', {
+                title: newName.trim(),
+              })
               created(dest)
               setProject(dest.id)
             }
@@ -117,7 +123,7 @@ function SaveDialog({
         <div className="save-disclosure">
           <strong>Private to your account · Public or synthetic data only</strong>
           <p>
-            Store the analysis settings, inventory, field names, units, aggregate counts
+            Store the analysis settings, inventory, field names, units, aggregate results
             {snapshot.coverage ? ', group labels and mapping' : ''}, and file and runner
             fingerprints in this project.
           </p>

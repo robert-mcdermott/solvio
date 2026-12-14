@@ -1,11 +1,17 @@
 export const roles = ['donor', 'sample', 'condition', 'visit'] as const
 type Role = (typeof roles)[number]
-export type Mapping = Record<Role, string>
+export type Mapping = Record<Role, string> & { measurement?: string }
 type Matrix = { storage: 'dense' | 'csr' | 'csc'; units: string | null }
 export type Inspection = {
   schema: 'solvio.anndata.inventory.v1'
   image: string
-  environment: { python: string; h5py: string; numpy: string; lock: string; script: string }
+  environment: {
+    python: string
+    h5py: string
+    numpy: string
+    lock: string
+    script: string
+  }
   candidates: Record<Role, string[]>
   inventory: {
     sha256: string
@@ -13,7 +19,15 @@ export type Inspection = {
     variables: number
     X: Matrix | null
     layers: Record<string, Matrix>
-    fields: Record<string, { missing: number; distinct: number; units: string | null }>
+    fields: Record<
+      string,
+      {
+        missing: number
+        distinct: number
+        units: string | null
+        numeric?: boolean
+      }
+    >
   }
 }
 
@@ -46,7 +60,9 @@ export function suggestions(report: Inspection) {
 
 export function mappingIssue(report: Inspection, mapping: Mapping) {
   const fields = report.inventory.fields
-  const chosen = roles.map((r) => mapping[r]).filter(Boolean)
+  const chosen = Object.values(mapping).filter(Boolean)
+  if (mapping.measurement && !fields[mapping.measurement]?.numeric)
+    return 'Choose a numeric observation annotation for the measurement.'
   if (chosen.some((name) => !Object.hasOwn(fields, name) || !fields[name].distinct))
     return 'Choose fields with recorded values.'
   if (new Set(chosen).size !== chosen.length)
@@ -56,8 +72,20 @@ export function mappingIssue(report: Inspection, mapping: Mapping) {
 
 type Counts = { distinct: number; missing: number }
 type Totals = { observations: number; donor: Counts; sample: Counts | null }
+export type DonorSummary = {
+  donors: number
+  used: number
+  missing: number
+  statistics: {
+    mean: number
+    sd: number
+    q1: number
+    median: number
+    q3: number
+  } | null
+}
 export type CoveragePlan = {
-  operation: 'anndata.coverage.v1'
+  operation: 'anndata.coverage.v1' | 'anndata.donor_summary.v1'
   image: string
   sha256: string
   mapping: Mapping
@@ -71,7 +99,7 @@ export type Coverage = {
     condition: string | null
     counts: Totals
     at_all_visits: number | null
-    visits: { visit: string | null; counts: Totals }[]
+    visits: { visit: string | null; counts: Totals; summary?: DonorSummary }[]
   }[]
 }
 
@@ -86,6 +114,38 @@ export function coverageIssue(report: Inspection, mapping: Mapping) {
     )
   )
     return 'Use at most eight distinct values for each grouping field. Leave high-cardinality fields unmapped.'
+}
+
+function validSummaries(result: Coverage, report: Inspection) {
+  const name = result.plan.mapping.measurement
+  const visits = result.groups.flatMap((group) => group.visits)
+  if (!name) return visits.every((v) => !v.summary)
+  const field = report.inventory.fields[name]
+  if (!field?.numeric || !field.distinct) return false
+  let missing = 0
+  for (const { counts, summary } of visits) {
+    if (!summary) return false
+    const { donors, used, statistics: stats } = summary
+    const known = counts.observations - counts.donor.missing
+    if (
+      ![donors, used, summary.missing].every((x) => Number.isInteger(x) && x >= 0) ||
+      used > known ||
+      used + summary.missing < known ||
+      used + summary.missing > counts.observations ||
+      donors > Math.min(used, counts.donor.distinct) ||
+      !!donors !== !!used ||
+      counts.donor.distinct - donors > known - used ||
+      donors >= 2 !== !!stats ||
+      (stats &&
+        (![stats.q1, stats.median, stats.q3, stats.mean, stats.sd].every(Number.isFinite) ||
+          stats.q1 > stats.median ||
+          stats.median > stats.q3 ||
+          stats.sd < 0))
+    )
+      return false
+    missing += summary.missing
+  }
+  return missing === field.missing
 }
 
 export function verifyCoverage(result: Coverage, report: Inspection, mapping: Mapping) {
@@ -107,7 +167,9 @@ export function verifyCoverage(result: Coverage, report: Inspection, mapping: Ma
   }
   const groups = result.groups
   if (
-    plan.operation !== 'anndata.coverage.v1' ||
+    plan.operation !== (mapping.measurement ? 'anndata.donor_summary.v1' : 'anndata.coverage.v1') ||
+    plan.mapping.measurement !== mapping.measurement ||
+    !validSummaries(result, report) ||
     plan.sha256 !== sha256 ||
     plan.image !== report.image ||
     roles.some((role) => plan.mapping[role] !== mapping[role]) ||

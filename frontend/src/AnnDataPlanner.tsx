@@ -10,6 +10,7 @@ import { LoadWorkflow, SaveWorkflow } from './WorkflowControls'
 import type { WorkflowReview } from './anndataWorkflow'
 import {
   exampleQuestion,
+  summaryQuestion,
   intentFor,
   localIntent,
   missingness,
@@ -53,6 +54,7 @@ export function AnnDataPlanner({
   const intent = proposal?.intent
   const complete = !!intent?.steps.includes('complete_visits')
   const samples = !!intent?.steps.includes('sample_ids')
+  const summarize = !!intent?.steps.includes('donor_summary')
   const figure = intent?.steps.find((s) => s.endsWith('_plot')) ?? 'none'
   const valid = !!question.trim() && question.length <= 2000
   function propose(value: string) {
@@ -87,8 +89,12 @@ export function AnnDataPlanner({
         },
         controller.signal,
       )
-      const data: { toolId: string; toolVersion: number; plan: unknown; usage: CallUsage[] } =
-        await response.json()
+      const data: {
+        toolId: string
+        toolVersion: number
+        plan: unknown
+        usage: CallUsage[]
+      } = await response.json()
       if (controller.signal.aborted) return
       if (data.toolId !== 'plan_anndata' || data.toolVersion !== 1)
         throw Error('Unknown planner version. Refresh to try again.')
@@ -107,12 +113,18 @@ export function AnnDataPlanner({
       setBusy(false)
     }
   }
-  function revise(group: GroupBy, checkVisits = complete, checkSamples = samples, chart = figure) {
+  function revise(
+    group: GroupBy,
+    checkVisits = complete,
+    checkSamples = samples,
+    chart = figure,
+    summary = summarize,
+  ) {
     if (proposal)
       change({
         ...proposal,
         edited: true,
-        intent: intentFor(group, checkVisits, checkSamples, chart),
+        intent: intentFor(group, checkVisits, checkSamples, chart, summary),
       })
   }
   return (
@@ -162,6 +174,15 @@ export function AnnDataPlanner({
         >
           Try example
         </button>
+        <button
+          className="link"
+          onClick={() => {
+            edit(summaryQuestion)
+            propose(summaryQuestion)
+          }}
+        >
+          Try donor summaries
+        </button>
       </div>
       <small>Browser planning uses local rules. Model planning requires a separate review.</small>
       {question.length > 2000 && <p role="alert">Shorten the question to 2,000 characters.</p>}
@@ -202,6 +223,7 @@ export function AnnDataPlanner({
                   }
                 >
                   <option value="none">Table only</option>
+                  {summarize && <option value="summary_plot">Donor medians and quartiles</option>}
                   <option value="donor_plot">Donors</option>
                   <option value="observation_plot">Observations</option>
                 </select>
@@ -210,6 +232,16 @@ export function AnnDataPlanner({
           </div>
           {intent.groupBy !== 'none' && (
             <div className="ad-actions">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={summarize}
+                  onChange={(e) =>
+                    revise(intent.groupBy, complete, samples, figure, e.target.checked)
+                  }
+                />
+                Summarize donor medians
+              </label>
               {intent.groupBy !== 'condition' && (
                 <label>
                   <input
@@ -233,7 +265,9 @@ export function AnnDataPlanner({
           <p>
             {intent.groupBy === 'none'
               ? 'Uses the inspected annotation totals in this tab.'
-              : 'Review the fields below. One offline Podman run computes the grouped counts. The figure and report use those counts in this tab.'}
+              : summarize
+                ? 'Select a numeric observation field below. One offline Podman run computes donor medians within each group and summarizes them with equal weight per donor.'
+                : 'Review the fields below. One offline Podman run computes the grouped counts. The figure and report use those counts in this tab.'}
           </p>
           <button className="link" onClick={() => change()}>
             Return to manual mapping

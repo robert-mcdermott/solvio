@@ -318,7 +318,11 @@ def save_anndata(request, project):
         project=project,
         version=1,
         title=submission.title.strip(),
-        operation="ad-coverage" if result.coverage else "ad-annotations",
+        operation="ad-summary"
+        if "donor_summary" in result.proposal.intent.steps
+        else "ad-coverage"
+        if result.coverage
+        else "ad-annotations",
         rows=inventory.observations,
         sha256=inventory.sha256,
         report=raw,

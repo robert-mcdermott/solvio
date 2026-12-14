@@ -4,6 +4,7 @@ import hashlib
 import io
 import math
 import re
+import statistics
 from collections import defaultdict
 
 import h5py
@@ -161,7 +162,48 @@ def annotation(node, length):
             missing += 1
         else:
             distinct.add(value)
-    return {"missing": missing, "distinct": len(distinct), "units": units(node)}
+    result = {"missing": missing, "distinct": len(distinct), "units": units(node)}
+    if numeric(node):
+        result["numeric"] = True
+    return result
+
+
+def numeric(node):
+    if isinstance(node, h5py.Dataset):
+        return node.dtype.kind in "iuf" and node.dtype.itemsize <= 8
+    return node.attrs.get("encoding-type") == "nullable-integer" and child(
+        node, "values"
+    ).dtype.kind in "iu"
+
+
+def donor_summary(indices, donors, measurements):
+    # Each donor contributes once per stratum, even with unequal observations per sample.
+    by_donor = defaultdict(list)
+    missing = used = 0
+    for i in indices:
+        value = measurements[i]
+        if value is None:
+            missing += 1
+        elif donors[i] is not None:
+            require(abs(float(value)) <= 1e100, "measurement")
+            if isinstance(value, np.integer):
+                require(abs(int(value)) <= 2**53 - 1, "measurement")
+            by_donor[donors[i]].append(float(value))
+            used += 1
+    values = sorted(statistics.median(rows) for rows in by_donor.values())
+    stats = None
+    if len(values) >= 2:
+        q1, median, q3 = statistics.quantiles(values, n=4, method="inclusive")
+        stats = {
+            "q1": q1,
+            "median": median,
+            "q3": q3,
+            "mean": statistics.mean(values),
+            "sd": statistics.stdev(values),
+        }
+        # Normalize signed zero before the JSON round trip through the browser.
+        stats = {key: value or 0.0 for key, value in stats.items()}
+    return {"donors": len(values), "used": used, "missing": missing, "statistics": stats}
 
 
 def levels(values):
@@ -186,6 +228,10 @@ def coverage(obs, rows, fields, plan):
     names = [name for name in mapping.values() if name]
     require(mapping["donor"] and (mapping["condition"] or mapping["visit"]), "mapping")
     require(len(set(names)) == len(names) and set(names) <= set(fields), "mapping")
+    measure = mapping.get("measurement")
+    require(bool(measure) == (plan["operation"] == "anndata.donor_summary.v1"), "mapping")
+    if measure:
+        require(numeric(child(obs, measure)), "measurement")
     columns = {}
     for role, name in mapping.items():
         values = list(annotation_values(child(obs, name), rows)) if name else [None] * rows
@@ -227,7 +273,10 @@ def coverage(obs, rows, fields, plan):
         for visit in visits:
             indices = by_group[condition, visit]
             within.extend(indices)
-            slices.append({"visit": display(visit), "counts": counts(indices)})
+            item = {"visit": display(visit), "counts": counts(indices)}
+            if measure:
+                item["summary"] = donor_summary(indices, columns["donor"], columns["measurement"])
+            slices.append(item)
             if visit is not None:
                 donors = {columns["donor"][i] for i in indices} - {None}
                 common = donors if common is None else common & donors

@@ -66,7 +66,7 @@ class InspectionRunner(Runner):
             "schema": "solvio.anndata.inventory.v1",
             "image": self.image,
             "environment": environment.model_dump(),
-            "inventory": inventory.model_dump(),
+            "inventory": inventory.model_dump(exclude_unset=True),
             "candidates": candidates(inventory.fields),
         }
 

@@ -150,12 +150,14 @@ def check_input(summary, source, replay=False):
             response.raise_for_status()
             return response.json()
 
-        if run("", data) != summary.report.model_dump(by_alias=True):
+        if run("", data) != summary.report.model_dump(by_alias=True, exclude_unset=True):
             raise Mismatch("Inventory, environment or image differs. Coverage was not run.")
         if summary.coverage:
             header = summary.coverage.plan.model_dump_json().encode()
-            if run("coverage", header + b"\n" + data) != summary.coverage.model_dump():
-                raise Mismatch("Recomputed coverage differs from the recorded counts.")
+            if run("coverage", header + b"\n" + data) != summary.coverage.model_dump(
+                exclude_unset=True
+            ):
+                raise Mismatch("Recomputed coverage differs from the recorded results.")
 
 
 def main():
@@ -195,7 +197,7 @@ def main():
     if args.input:
         print("Input fingerprint matches.")
     if args.replay:
-        print("Exact replay match for inventory, environment and all recorded aggregate counts.")
+        print("Exact replay match for inventory, environment and all recorded aggregate results.")
     else:
         print("No analysis was rerun.")
 
