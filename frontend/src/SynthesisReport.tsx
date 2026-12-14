@@ -1,3 +1,6 @@
+import { PopulationExplorer } from './PopulationExplorer'
+import { studyPopulation } from './population'
+import populationStyles from './population.css?inline'
 import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory, type ScreeningOrigin } from './screeningDecisions'
 import { useEffect, useRef, useState } from 'react'
@@ -185,6 +188,9 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
           ))}
         </section>
       )}
+      <PopulationExplorer
+        data={studyPopulation(table, sources, data.screeningReview?.cohortReviews)}
+      />
       {pairs.length > 0 && (
         <>
           <h2>
@@ -414,6 +420,7 @@ export default function SynthesisReport({ run, close }: { run: string; close: ()
       const html =
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>Solvio · Research synthesis</title><style>body{margin:0;background:#f3f6f6}' +
         styles +
+        populationStyles +
         '</style></head><body>' +
         body +
         '</body></html>'

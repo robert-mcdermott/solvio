@@ -68,7 +68,11 @@ type StudyPair = {
   directions?: ('up' | 'down')[]
 }
 export type ReviewTable = {
-  comparison?: { version: number; pairs: StudyPair[] }
+  comparison?: {
+    version: number
+    pairs: StudyPair[]
+    groups?: { signal: string; records: number[] }[]
+  }
   template?: StudyTemplate
   version: number
   rows: StudyRow[]
@@ -102,7 +106,7 @@ function checkText(row: StudyRow, check: MethodCheck) {
 }
 
 export function studyPairs(table: ReviewTable) {
-  if (!table.comparison || ![1, 2].includes(table.comparison.version)) return []
+  if (!table.comparison || ![1, 2, 3].includes(table.comparison.version)) return []
   const rows = new Map(table.rows.map((row) => [row.source, row]))
   return table.comparison.pairs.flatMap((pair) => {
     const a = rows.get(pair.left),

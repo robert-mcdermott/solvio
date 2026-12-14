@@ -141,16 +141,24 @@ def test_trial_mentions_in_titles_are_specific_and_preserve_legacy_comparisons()
         sources=sources,
         plan={"studyReview": True, "studyTemplate": "outcomes"},
     )
-    for version in (1, 2):
+    for version in (1, 2, 3):
         table = study_review.snapshot(
             selected, [], fields, template="outcomes", sources=sources, comparison_version=version
         )
         turn.plan["studyTable"] = table
         (pair,) = table["comparison"]["pairs"]
-        assert pair["signal"] == ("overlap" if version == 2 else "opposite")
+        assert pair["signal"] == ("overlap" if version >= 2 else "opposite")
         payload = json.loads(agent.dialogue(turn, [])[0]["content"])
-        assert ("ISRCTN12345678" in payload["crossStudyChecks"][0]["prompt"]) == (version == 2)
-    table["comparison"]["version"] = 3
+        assert ("ISRCTN12345678" in payload["crossStudyChecks"][0]["prompt"]) == (version >= 2)
+        if version < 3:
+            assert "groups" not in table["comparison"]
+    assert table["comparison"]["groups"] == [
+        {"signal": "Shared trial mention ISRCTN12345678", "records": [1, 2]}
+    ]
+    table["comparison"]["groups"][0]["records"].append(3)
+    with pytest.raises(AccessChanged):
+        study_review.checked_records(turn)
+    table["comparison"]["version"] = 4
     with pytest.raises(AccessChanged):
         study_review.checked_records(turn)
 
@@ -174,3 +182,25 @@ def test_overlap_groups_are_direct_not_transitive():
         {"signal": "Shared trial mention NCT12345678", "pmids": ["1", "2"]},
         {"signal": "Matching abstract excerpt", "pmids": ["3", "4"]},
     ]
+
+
+def test_population_groups_preserve_source_numbers_without_inferred_links():
+    sources, _, _ = build(DOWN, UP, UP, DOWN, DOWN)
+    for i, mentions in enumerate(
+        ["NCT00000001", "NCT00000001", "NCT00000001 NCT00000002", "NCT00000002", ""]
+    ):
+        sources[i]["title"] = mentions
+    selected = {i: split_passages(sources[i - 1]["excerpt"]) for i in (1, 3, 4, 5)}
+    fields = [dict.fromkeys(OUTCOME_FIELDS) | {"outcomes": 2} for _ in selected]
+    result = study_review.snapshot(selected, [], fields, template="outcomes", sources=sources)[
+        "comparison"
+    ]
+    assert result["version"] == 3
+    assert result["groups"] == [
+        {"signal": "Shared trial mention NCT00000001", "records": [1, 3]},
+        {"signal": "Shared trial mention NCT00000002", "records": [3, 4]},
+    ]
+    assert {(p["left"], p["right"]) for p in result["pairs"] if p["signal"] == "overlap"} == {
+        (1, 3),
+        (3, 4),
+    }

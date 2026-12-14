@@ -110,6 +110,16 @@ Coverage refers to the chosen screenings. It cannot establish recall across the 
 
 API clients first send an ordered `ids` array of screening UUIDs to `POST /api/projects/<project>/screenings/preview`. Follow the single-screening request above, replacing `screeningReview.id` with the same `screeningReview.ids` array. Use the preview's `version` and 2–15 distinct `pmids` in preview order. The server recomputes eligibility before accepting the request.
 
+### Explore study populations
+
+Open **Synthesize final inclusions** or the combined screening preview. When papers have direct matches, the **Study population explorer** shows each flagged pair once. Choose **Selected for synthesis** to focus on the current selection, or filter by a shared trial mention or matching record text. Each group uses a direct match. If paper 2 mentions trials A and B, papers about A and B stay in separate groups unless they also match directly.
+
+Read across a publication’s row to a numbered column. Select a marked cell to inspect the pair and [assess the supporting passages](#assess-participant-overlap). **S** means shared participants, **I** independent groups, **?** uncertain and **○** unassessed. A dot means no direct flag. Papers without any flagged pairs in this view are omitted. An unflagged pair may still share participants.
+
+**Recheck assessments** marks a pair judged independent when each paper was also judged to share participants with a third paper in view. For example, a pooled follow-up could include two distinct age groups reported separately. All three judgments could be correct. The project preview also marks a switch between shared and independent in the two latest revisions. These prompts never change decisions, merge publications or estimate unique participant counts.
+
+After synthesis, open **Cross-study checks** in chat to explore the saved comparisons. Numbers in the preview refer to the eligible paper list. In chat and the static HTML report they refer to the numbered sources for that synthesis. These views use only the saved judgments for the selected papers. Comparison version 3 saves the match groups. Older comparisons retain their original pair flags without group filters.
+
 ### Assess participant overlap
 
 In **Screening**, open a finalized screening and expand **Synthesize final inclusions**, or preview a combination of screenings. When two eligible papers share a [potential overlap signal](#compare-study-results), a lab owner or editor with access to this project can review the pair.

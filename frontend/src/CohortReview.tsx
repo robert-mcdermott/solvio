@@ -1,3 +1,5 @@
+import { PopulationExplorer } from './PopulationExplorer'
+import { screeningPopulation } from './population'
 import { useState } from 'react'
 import { api } from './api'
 import { decisions, reviewPairs, type CohortData, type ReviewState } from './cohortReviews'
@@ -72,6 +74,12 @@ export function CohortReview({
         {active.length} flagged {active.length === 1 ? 'pair' : 'pairs'} in your selection ·{' '}
         {active.length - reviewed} unassessed · {uncertain} uncertain
       </p>
+      <PopulationExplorer
+        data={screeningPopulation(included, selected, data.overlaps, pairs)}
+        current={current.key}
+        choose={choose}
+        disabled={busy || editing}
+      />
       <label>
         Review a publication pair
         <select

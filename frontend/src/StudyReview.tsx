@@ -1,3 +1,6 @@
+import { PopulationExplorer } from './PopulationExplorer'
+import { studyPopulation } from './population'
+import type { CohortLabel } from './cohortReviews'
 import { lazy, Suspense, useState } from 'react'
 import { Download, Table2, FolderPlus, FileText } from 'lucide-react'
 import { api, download, type Source, type Paper, type Project } from './api'
@@ -164,10 +167,12 @@ function MethodsChecks({
 }
 
 function CrossStudyChecks({
+  cohortReviews,
   table,
   sources,
   inspect,
 }: {
+  cohortReviews?: CohortLabel[]
   table: ReviewTable
   sources: Source[]
   inspect: (index: number) => void
@@ -205,6 +210,13 @@ function CrossStudyChecks({
         These checks compare wording in selected results. A difference alone cannot establish a
         contradiction. Check the full reports and whether participants overlap.
       </p>
+      {overlaps > 0 && (
+        <PopulationExplorer
+          data={studyPopulation(table, sources, cohortReviews)}
+          current={String(index)}
+          choose={(key) => select(Number(key))}
+        />
+      )}
       <div className="pair-controls">
         <label>
           Study pair
@@ -282,6 +294,7 @@ function CrossStudyChecks({
 }
 
 export function StudyReview({
+  cohortReviews,
   projects,
   run,
   screened,
@@ -290,6 +303,7 @@ export function StudyReview({
   sources,
   inspect,
 }: {
+  cohortReviews?: CohortLabel[]
   run: string
   projects?: Project[]
   screened: boolean
@@ -381,7 +395,12 @@ export function StudyReview({
           })}
         </>
       )}
-      <CrossStudyChecks table={table} sources={sources} inspect={inspect} />
+      <CrossStudyChecks
+        cohortReviews={cohortReviews}
+        table={table}
+        sources={sources}
+        inspect={inspect}
+      />
       {outcomes && <MethodsChecks table={table} inspect={inspect} />}
       {!!table.skipped.length && (
         <details>

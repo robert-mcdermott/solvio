@@ -140,17 +140,20 @@ def signal_label(key):
     return f"Shared trial mention {value}" if label == "Trial mention" else f"Matching {label}"
 
 
-def overlap_preview(papers):
-    """Group direct matches only. Never link two trials through a third paper."""
+def overlap_groups(records):
+    """Index each literal match separately, including distinct groups with the same label."""
     groups = defaultdict(list)
-    for paper in papers:
+    for ref, paper in records:
         for key in overlap_keys(paper):
-            groups[key].append(paper["pmid"])
-    return [
-        {"signal": signal_label(key), "pmids": groups[key]}
-        for key in sorted(groups)
-        if len(groups[key]) > 1
-    ]
+            groups[key].append(ref)
+    for key in sorted(groups):
+        if len(groups[key]) > 1:
+            yield signal_label(key), groups[key]
+
+
+def overlap_preview(papers):
+    records = ((paper["pmid"], paper) for paper in papers)
+    return [{"signal": signal, "pmids": refs} for signal, refs in overlap_groups(records)]
 
 
 def compare(left, right, sources, *, version):
@@ -161,7 +164,7 @@ def compare(left, right, sources, *, version):
         return {**pair, "signal": signal, "reason": reason}
 
     first_source, second_source = sources[a - 1], sources[b - 1]
-    if version == 2:
+    if version >= 2:
         matches = sorted(overlap_keys(first_source) & overlap_keys(second_source))
         if matches:
             signals = ", ".join(signal_label(k) for k in matches[:3])
@@ -230,11 +233,17 @@ def compare(left, right, sources, *, version):
 
 
 def comparison(rows, sources, *, version):
-    if type(version) is not int or version not in (1, 2):
+    if type(version) is not int or version not in (1, 2, 3):
         raise ValueError
     pairs = [compare(a, b, sources, version=version) for a, b in combinations(rows, 2)]
     order = ("opposite", "context", "overlap", "different", "unclear", "same")
-    return {
+    result = {
         "version": version,
         "pairs": sorted(pairs, key=lambda item: order.index(item["signal"])),
     }
+    if version == 3:
+        records = ((row["source"], sources[row["source"] - 1]) for row in rows)
+        result["groups"] = [
+            {"signal": signal, "records": refs} for signal, refs in overlap_groups(records)
+        ]
+    return result

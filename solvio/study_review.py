@@ -177,7 +177,7 @@ def snapshot(
     template="general",
     legacy=False,
     sources=None,
-    comparison_version=2,
+    comparison_version=3,
 ):
     with_checks = template == "outcomes" and not legacy
     rows = []
@@ -288,7 +288,7 @@ def checked_records(turn):
                 template=turn.plan.get("studyTemplate", "general"),
                 legacy=table["version"] == 1,
                 sources=turn.sources if "comparison" in table else None,
-                comparison_version=table["comparison"]["version"] if "comparison" in table else 2,
+                comparison_version=table["comparison"]["version"] if "comparison" in table else 3,
             )
             != table
         ):

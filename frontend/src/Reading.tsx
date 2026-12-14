@@ -787,6 +787,7 @@ export function Exchange({
       )}
       {turn.plan.studyTable && (
         <StudyReview
+          cohortReviews={turn.plan.screeningReview?.cohortReviews}
           run={turn.id}
           reportReady={
             turn.status === 'complete' &&
