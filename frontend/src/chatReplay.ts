@@ -1,3 +1,4 @@
+import { runWorkflow, workflowSummary, workflowFigure, type WorkflowPlan } from './tableWorkflow.ts'
 import { readDataset, type Dataset } from './dataset.ts'
 import { calculate, checkPlan, type Plan as TablePlan } from './dataPlans.ts'
 import {
@@ -25,6 +26,7 @@ import {
 } from './chatFigures.ts'
 
 export type Settings =
+  | { kind: 'workflow'; plan: WorkflowPlan }
   | { kind: 'table'; plan: TablePlan }
   | { kind: 'expression'; plan: ExpressionPlan; filters: Filters; selected: number }
   | { kind: 'forest'; plan: ForestPlan; omitted: number[] }
@@ -99,6 +101,18 @@ export function recalculate(table: Dataset, settings: Settings, interactive: boo
         figure: interactive && time !== undefined ? survivalData(report, time) : undefined,
       }
     }
+    case 'workflow': {
+      const plan = settings.plan
+      const results = runWorkflow(table, plan)
+      return {
+        kind,
+        plan,
+        results,
+        report: results.map((r) => r.report),
+        snapshot: workflowSummary(table, results, plan.focus),
+        figure: interactive ? workflowFigure(results, plan.focus) : undefined,
+      }
+    }
     case 'table': {
       const issue = checkPlan(table, settings.plan)
       if (issue) throw Error(issue)
@@ -149,6 +163,23 @@ export async function reproduce(table: Dataset, saved: Snapshot): Promise<Recalc
 
 export function changes(before: Settings, after: Settings) {
   if (before.kind !== after.kind) return ['Analysis type']
+  if (before.kind === 'workflow' && after.kind === 'workflow') {
+    const { steps, focus } = before.plan
+    const next = after.plan
+    const differences =
+      focus !== next.focus ? ['Chart step ' + (focus + 1) + ' → ' + (next.focus + 1)] : []
+    if (steps.length !== next.steps.length)
+      differences.push('Steps ' + steps.length + ' → ' + next.steps.length)
+    steps.forEach((plan, i) => {
+      if (next.steps[i])
+        for (const field of changes(
+          { kind: 'table', plan },
+          { kind: 'table', plan: next.steps[i] },
+        ))
+          differences.push('Step ' + (i + 1) + ' · ' + field)
+    })
+    return differences
+  }
   const fields = (s: Settings) => {
     const { plan, kind, ...rest } = s
     if (s.kind === 'expression')

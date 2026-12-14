@@ -83,6 +83,7 @@ In Fast chat, Solvio can use the last saved result or the result referenced by t
 | Kaplan–Meier | Show survival at 6 months | Use the original time unit and check the risk set at that time. |
 | Forest plot | Exclude study row 2 | Count from the first data row in the original file. Confirm the study label and justify exclusions. Use “Restore study row 2” to undo this choice. |
 | Correlation | Swap the axes | Units move with the variables. Correlations use the same pairs. |
+| [Table workflow](chat-analysis.md#plan-a-table-workflow) | Show step 2 | Verify the chart switches to the second calculation. All step summaries remain in the revision. |
 | Table summary | Use blank-only missing values | Text such as NA will remain in the data and can invalidate a numeric column. Use “Use common missing values” to also exclude NA, N/A and null. |
 
 Review the proposed settings, choose the original table or built-in example and click **Verify and preview change**. Solvio reproduces the original before recalculating. Check the revised values in the local preview. Close it to keep editing the request without saving anything.

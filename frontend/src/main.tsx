@@ -824,6 +824,7 @@ function App() {
       forest: 'forest_plot',
       survival: 'kaplan_meier',
       table: undefined,
+      workflow: undefined,
     } as const
     setFile(null)
     selectResult(undefined)

@@ -1,0 +1,132 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readDataset, sampleTable } from '../src/dataset.ts'
+import { schema, projection, calculate } from '../src/dataPlans.ts'
+import {
+  modelWorkflow,
+  exampleQuestion,
+  suggestsWorkflow,
+  runWorkflow,
+  startWorkflow,
+  workflowIssues,
+  workflowSummary,
+  workflowFigure,
+} from '../src/tableWorkflow.ts'
+import { changes, makeRecord, reproduce } from '../src/chatReplay.ts'
+import { previewRevision, proposeRevision } from '../src/chatRevisions.ts'
+import { modelSummary } from '../src/chatFigures.ts'
+
+const table = await readDataset(new File([sampleTable], 'private-name.csv'))
+const fields = schema(table).slice(1)
+const plan = startWorkflow(true).plan
+const steps = plan.steps.map(({ operation, x, y, missing }) => ({ operation, x, y, missing }))
+const [summary, groups, scatter] = steps
+
+test('recognize compound questions without treating a single plot as multiple steps', () => {
+  assert.ok(suggestsWorkflow(exampleQuestion))
+  assert.ok(suggestsWorkflow('Count categories in Site and summarize baseline fatigue.'))
+  assert.ok(!suggestsWorkflow('Plot a scatter plot of scores versus time.'))
+  assert.ok(!suggestsWorkflow('Compare fatigue by site.'))
+})
+
+test('the planning request contains only the reviewed schema and one question', () => {
+  const request = projection(
+    'Explore scores',
+    fields.map((f) => ({ ...f, rows: [123], label: 'column ' + f.id })),
+    { id: 'route', model: 'model', provider: 'provider' },
+    'default',
+  )
+  assert.deepEqual(Object.keys(request).sort(), [
+    'columns',
+    'model',
+    'provider',
+    'question',
+    'reasoning',
+    'route',
+  ])
+  assert.doesNotMatch(JSON.stringify(request), /Baseline|ID|North|private-name|rows|sha256|c1/)
+  assert.deepEqual(modelWorkflow({ steps }, fields), plan)
+})
+test('model output is validated as a whole against only the selected columns', () => {
+  const empty = [...fields, { id: 'c5', kind: 'empty', label: 'No data' }]
+  for (const bad of [
+    [],
+    [summary],
+    [summary, summary],
+    [summary, groups, scatter, groups, summary],
+    [summary, { ...groups, y: 'c1' }],
+    [summary, { ...scatter, x: 'c4' }],
+    [summary, { ...scatter, y: 'c2' }],
+    [summary, { ...groups, y: 'c5' }],
+    [summary, { ...groups, missing: 'blank' }],
+    [summary, { ...groups, code: 'extra' }],
+    [summary, { ...groups, operation: 'custom' }],
+    [summary, { ...scatter, x: 'step1' }],
+  ]) {
+    assert.throws(() => modelWorkflow({ steps: bad }, empty))
+  }
+  assert.throws(() => modelWorkflow({ steps, rows: [] }, fields))
+})
+test('review catches duplicates, invalid columns and missing codes before execution', () => {
+  assert.ok(workflowIssues(table, startWorkflow(false).plan).every(Boolean))
+  assert.throws(() => runWorkflow(table, { ...plan, focus: 3 }), /valid result/)
+  assert.throws(
+    () => runWorkflow(table, { ...plan, steps: [...plan.steps, plan.steps[1]] }),
+    /Step 4/,
+  )
+  assert.throws(
+    () =>
+      runWorkflow(table, { ...plan, steps: plan.steps.map((s) => ({ ...s, missing: 'blank' })) }),
+    /data row 5/,
+  )
+})
+test('independent steps use different observed sets, never cumulative exclusions', () => {
+  const results = runWorkflow(table, plan)
+  assert.deepEqual(
+    results,
+    plan.steps.map((step) => calculate(table, step)),
+  )
+  assert.deepEqual(
+    results.map((r) => r.report.observed),
+    [14, 14, 13],
+  )
+  assert.deepEqual(
+    results.map((r) => r.report.missing),
+    [2, 2, 3],
+  )
+  assert.equal(workflowFigure(results, 2).pairs.length, 13)
+  const counts = { ...plan.steps[0], operation: 'counts', x: 'c4' }
+  const four = runWorkflow(table, { focus: 3, steps: [...plan.steps, counts] })
+  assert.equal(four[3].report.observed, 16)
+  assert.match(workflowSummary(table, four, 3).text, /Step 4 · Synthetic example · Category counts/)
+})
+test('save and reproduce every step, with only the selected chart in chat', async () => {
+  const results = runWorkflow(table, plan)
+  const settings = { kind: 'workflow', plan }
+  const run = await makeRecord({
+    input: table.sha256,
+    settings,
+    report: results.map((r) => r.report),
+  })
+  const saved = { ...workflowSummary(table, results, 2), figure: workflowFigure(results, 2), run }
+  const projected = JSON.stringify(modelSummary(saved))
+  assert.match(projected, /Step 1 .*Numeric summary/)
+  assert.match(projected, /Step 2 .*Group comparison/)
+  assert.match(projected, /Step 3 .*Correlation/)
+  assert.doesNotMatch(projected, /private-name|sha256|\x22pairs\x22|\x22run\x22|\x22steps\x22/)
+  assert.deepEqual((await reproduce(table, JSON.parse(JSON.stringify(saved)))).results, results)
+  const proposal = proposeRevision('Show step 2', settings)
+  assert.deepEqual(changes(settings, proposal.settings), ['Chart step 3 → 2'])
+  const { snapshot } = await previewRevision(table, saved, proposal)
+  assert.match(snapshot.chart.title, /Group comparison/)
+  assert.equal(snapshot.figure, undefined)
+  assert.deepEqual((await reproduce(table, snapshot)).results, results)
+  assert.ok(proposeRevision('Show step 5', settings).error)
+  const tamper = structuredClone(saved)
+  tamper.run.settings.plan.steps[0].x = 'c2'
+  await assert.rejects(reproduce(table, tamper), /differs/)
+  await assert.rejects(
+    reproduce(table, { ...saved, text: saved.text.replace('14 observed', '15 observed') }),
+    /differs/,
+  )
+})

@@ -168,6 +168,18 @@ class Proposal(Arguments):
     operation: Literal["summary", "counts", "groups", "scatter"]
 
 
+class WorkflowProposal(Contract):
+    steps: list[Proposal] = Field(min_length=2, max_length=4)
+
+    @model_validator(mode="after")
+    def distinct_steps(self):
+        if len({(s.operation, s.x, s.y) for s in self.steps}) != len(self.steps):
+            raise ValueError("Choose distinct steps.")
+        if len({s.missing for s in self.steps}) != 1:
+            raise ValueError("Use one missing-value rule throughout.")
+        return self
+
+
 class FitProposal(Arguments):
     operation: Literal["ols", "theil_sen"]
     y: str
@@ -230,6 +242,7 @@ PLANNERS = {
         inputs=DatasetInput,
         transfer="Question, approved dataset IDs, titles and column descriptions",
     ),
+    "workflow": Planner("plan_workflow", "Plan a descriptive table workflow", WorkflowProposal),
     "browser": Planner("plan_browser", "Propose a browser calculation", Proposal),
     "fit": Planner("plan_fit", "Propose a two-column Python line fit", FitProposal),
     "python": Planner("plan_python", "Propose a Python draft", DraftProposal, version=2),

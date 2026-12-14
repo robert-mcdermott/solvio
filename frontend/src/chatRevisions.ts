@@ -38,6 +38,8 @@ export function exampleRevision(s: Settings) {
       return 'Show survival at ' + (s.time === 12 ? 6 : 12) + ' ' + s.plan.unit
     case 'forest':
       return s.omitted.length ? 'Restore study row ' + s.omitted[0] : 'Exclude study row 2'
+    case 'workflow':
+      return 'Show step ' + (s.plan.focus === 0 ? 2 : 1)
     case 'table':
       return s.plan.operation === 'scatter'
         ? 'Swap the axes'
@@ -136,6 +138,18 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
         'Use original table row ' +
           row +
           ' (first data row is 1). Check the study label before saving. No pooling.',
+      )
+    }
+  }
+  if (s.kind === 'workflow') {
+    const m = q.match(/^(?:show|display|select) (?:the chart (?:from|for) )?step (\d+)$/)
+    if (m) {
+      const focus = Number(m[1]) - 1
+      if (focus < 0 || focus >= s.plan.steps.length)
+        return { error: 'Choose a step from 1 to ' + s.plan.steps.length + '.' }
+      return change(
+        { ...s, plan: { ...s.plan, focus } },
+        'Show the chart from step ' + (focus + 1) + ' and keep all step summaries.',
       )
     }
   }

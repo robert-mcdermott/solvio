@@ -504,3 +504,55 @@ def test_anndata_malformed_steps_fail_closed(ann_client, monkeypatch, raw):
     monkeypatch.setattr(analysis_plans, "generate", fake)
     response = ann_client.post(URL, ANN_DATA, content_type=JSON)
     assert response.status_code == 502 and "plan" not in response.json()
+
+
+def test_workflow_plans_one_request_and_only_selected_fields(client, monkeypatch):
+    steps = [
+        PLAN | dict(operation="summary", y=None),
+        PLAN,
+        PLAN | dict(operation="groups", y="c4"),
+    ]
+    sent = []
+
+    async def fake(system, messages, **options):
+        sent.append((system, json.loads(messages[0]["content"])))
+        yield json.dumps({"steps": steps})
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+    response = send(client, target="workflow")
+    assert response.status_code == 200
+    assert response.json()["plan"] == {"steps": steps}
+    assert response.json()["toolId"] == "plan_workflow"
+    assert sent == [(analysis_plans.WORKFLOW_PROMPT, {k: DATA[k] for k in ("question", "columns")})]
+    assert not Turn.objects.exists()
+    assert send(client, target="workflow", rows=[[1, 2]]).status_code == 400
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        [PLAN],
+        [PLAN] * 2,
+        [PLAN] * 5,
+        [PLAN, PLAN | dict(operation="groups", y="c9")],
+        [PLAN, PLAN | dict(operation="summary", y=None, missing="common")],
+        [PLAN, PLAN | dict(operation="summary", y=None, code="not allowed")],
+        [PLAN, PLAN | dict(operation="counts", x="c5", y=None)],
+        [PLAN, PLAN | dict(operation="scatter", y="c4")],
+        [PLAN, PLAN | dict(operation="summary", x="c4", y=None)],
+        [PLAN, PLAN | dict(operation="fit")],
+        [PLAN, PLAN | dict(operation="groups", y="c2")],
+        [PLAN, PLAN | dict(operation="counts", y="c3")],
+        [PLAN, PLAN | dict(operation="summary", x="step1", y=None)],
+    ],
+)
+def test_workflow_rejects_entire_invalid_proposal(client, monkeypatch, bad):
+    async def fake(*args, **options):
+        yield json.dumps({"steps": bad})
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+    columns = [*DATA["columns"], {"id": "c5", "kind": "empty", "label": "Unknown"}]
+    response = send(client, target="workflow", columns=columns)
+    assert response.status_code == 502
+    assert "plan" not in response.json()

@@ -1,3 +1,11 @@
+import { PlanControls, WorkflowPanel } from './WorkflowPanel'
+import {
+  exampleQuestion,
+  modelWorkflow,
+  suggestsWorkflow,
+  startWorkflow,
+  type WorkflowDraft,
+} from './tableWorkflow'
 import type { ReopenedRun } from './chatReplay'
 import { ExpressionPanel } from './ExpressionPanel'
 import { wantsExpression } from './expression'
@@ -50,7 +58,6 @@ import {
   localPlan,
   modelPlan,
   operations,
-  paired,
   projection,
   schema,
   type Field,
@@ -239,6 +246,11 @@ function Conversation({
           verification: { matched: true },
         }
       : undefined)
+  const [workflow, setWorkflow] = useState<WorkflowDraft | undefined>(() =>
+    restoredChat?.kind === 'workflow'
+      ? { question: '', source: 'Reproduced from chat', plan: restoredChat.plan }
+      : undefined,
+  )
   const proposal = publicSession?.suggestion
   const [question, setQuestion] = useState(
     proposal || replay ? '' : (publicSession?.question ?? initial),
@@ -342,6 +354,7 @@ function Conversation({
   function propose() {
     const text = question.trim()
     if (!text) return
+    if (example && text === exampleQuestion) return setWorkflow(startWorkflow(true))
     if (wantsExpression(text)) return showSkillView('differential_expression')
     if (wantsSurvival(text)) return showSkillView('kaplan_meier')
     if (wantsForest(text)) return showSkillView('forest_plot')
@@ -358,6 +371,7 @@ function Conversation({
       setPanel('python')
       return
     }
+    if (model && suggestsWorkflow(text)) return setPanel('model')
     const { plan, notice } = localPlan(text, fields, revision?.plan)
     review(text, plan, 'Browser suggestion', notice)
   }
@@ -449,9 +463,23 @@ function Conversation({
       ))
     )
   const plan = draft?.plan
-  const pair = plan && paired(plan.operation)
   const questionShown = draft?.question ?? revision?.question
   const intro = !draft && !revision && !bootstrap
+  if (workflow)
+    return (
+      <WorkflowPanel
+        draft={workflow}
+        table={table}
+        fields={fields}
+        restored={
+          restoredChat?.kind === 'workflow' && workflow.plan === restoredChat.plan
+            ? restoredChat.results
+            : undefined
+        }
+        exit={exit}
+        back={() => setWorkflow(undefined)}
+      />
+    )
   if (skillView === 'differential_expression')
     return <ExpressionPanel table={table} exit={exit} back={() => showSkillView(undefined)} />
   if (skillView === 'kaplan_meier')
@@ -486,6 +514,15 @@ function Conversation({
             ? 'Saved · v' + revision.saved.item.version
             : 'Not yet saved to chat'}
         </span>
+        {fields.length >= 2 && (
+          <button
+            className="subtle"
+            disabled={!!draft}
+            onClick={() => setWorkflow(startWorkflow(!!example))}
+          >
+            Build workflow
+          </button>
+        )}
         {fields.filter((f) => f.kind === 'number').length >= 2 && (
           <button className="subtle" disabled={!!draft} onClick={() => beginFit(question.trim())}>
             Fit line
@@ -584,7 +621,7 @@ function Conversation({
                 {fields.length > 8 && <span>+{fields.length - 8} more</span>}
               </div>
               <div className="dataset-examples">
-                {promptExamples(fields).map((q, i) => (
+                {[...promptExamples(fields), ...(example ? [exampleQuestion] : [])].map((q, i) => (
                   <button
                     key={i}
                     onClick={() => {
@@ -642,84 +679,7 @@ function Conversation({
               </div>
               <small>{draft.source} · Calculation in this browser</small>
               {notice && <p role="status">{notice}</p>}
-              <div className="analysis-options">
-                <label>
-                  Analysis
-                  <select
-                    value={plan.operation}
-                    onChange={(e) =>
-                      change({ operation: e.target.value as Plan['operation'], y: null, yUnit: '' })
-                    }
-                  >
-                    {Object.entries(operations).map(([key, value]) => (
-                      <option key={key} value={key}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Missing values
-                  <select
-                    value={plan.missing}
-                    onChange={(e) => change({ missing: e.target.value as Plan['missing'] })}
-                  >
-                    <option value="blank">Blanks only</option>
-                    <option value="common">Blanks, NA, N/A and NULL</option>
-                  </select>
-                </label>
-              </div>
-              <div className="analysis-options">
-                <label>
-                  {plan.operation === 'scatter' ? 'X axis' : 'Column'}
-                  <select value={plan.x} onChange={(e) => change({ x: e.target.value, unit: '' })}>
-                    <option value="">Choose a column</option>
-                    {fields.map((f) => (
-                      <option value={f.id} key={f.id}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {pair && (
-                  <label>
-                    {plan.operation === 'scatter' ? 'Y axis' : 'Group by'}
-                    <select
-                      value={plan.y ?? ''}
-                      onChange={(e) => change({ y: e.target.value || null, yUnit: '' })}
-                    >
-                      <option value="">Choose a column</option>
-                      {fields.map((f) => (
-                        <option value={f.id} key={f.id}>
-                          {f.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
-              {plan.operation !== 'counts' && (
-                <div className="analysis-options">
-                  <label>
-                    {plan.operation === 'scatter' ? 'X unit' : 'Unit'} (optional)
-                    <input
-                      maxLength={40}
-                      value={plan.unit}
-                      onChange={(e) => change({ unit: e.target.value })}
-                    />
-                  </label>
-                  {plan.operation === 'scatter' && (
-                    <label>
-                      Y unit (optional)
-                      <input
-                        maxLength={40}
-                        value={plan.yUnit}
-                        onChange={(e) => change({ yUnit: e.target.value })}
-                      />
-                    </label>
-                  )}
-                </div>
-              )}
+              <PlanControls {...{ fields, plan, change }} />
               {problem || error ? (
                 <p role="alert" className="notice">
                   {problem || error}
@@ -993,6 +953,10 @@ function Conversation({
           reasoning={reasoning}
           close={() => setPanel(undefined)}
           accept={review}
+          acceptWorkflow={(next) => {
+            setPanel(undefined)
+            setWorkflow(next)
+          }}
           acceptFit={(draft) => {
             setFitDraft(draft)
             setPanel('fit')
@@ -1297,7 +1261,9 @@ function ModelReview({
   accept,
   acceptScript,
   acceptFit,
+  acceptWorkflow,
 }: {
+  acceptWorkflow: (draft: WorkflowDraft) => void
   acceptFit: (draft: FitDraft) => void
   acceptScript: (suggestion: Suggestion) => void
   question: string
@@ -1308,7 +1274,13 @@ function ModelReview({
   accept: (q: string, plan: Plan, source: string, message?: string) => void
 }) {
   const [target, setTarget] = useState(
-    wantsFit(question) ? 'fit' : /\bbootstrap(?:ping)?\b/i.test(question) ? 'python' : 'browser',
+    wantsFit(question)
+      ? 'fit'
+      : /\bbootstrap(?:ping)?\b/i.test(question)
+        ? 'python'
+        : suggestsWorkflow(question)
+          ? 'workflow'
+          : 'browser',
   )
   const python = target === 'python'
   const [text, setText] = useState(question)
@@ -1332,6 +1304,17 @@ function ModelReview({
       const response = await request('analysis/plan', 'POST', body, controller.signal)
       const result: ToolVersion & { plan: unknown; usage: CallUsage[] } = await response.json()
       if (controller.signal.aborted) return
+      if (target === 'workflow') {
+        acceptWorkflow({
+          plan: modelWorkflow(result.plan, selected),
+          question: text.trim(),
+          source: [
+            model.model + ' proposal' + versionLabel(result),
+            ...result.usage.map(callLabel),
+          ].join(' · '),
+        })
+        return
+      }
       if (target === 'fit') {
         acceptFit({
           plan: fitPlan(result.plan, selected),
@@ -1392,6 +1375,13 @@ function ModelReview({
           >
             Browser analysis
           </button>
+          <button
+            disabled={busy}
+            aria-pressed={target === 'workflow'}
+            onClick={() => setTarget('workflow')}
+          >
+            Workflow
+          </button>
           <button disabled={busy} aria-pressed={python} onClick={() => setTarget('python')}>
             Python draft
           </button>
@@ -1399,6 +1389,13 @@ function ModelReview({
             Python fit
           </button>
         </div>
+        {target === 'workflow' && (
+          <p>
+            Ask for two to four summaries, category counts, group comparisons or scatter plots on
+            this table. Each step uses the original rows. You can edit the plan before running it
+            locally.
+          </p>
+        )}
         {target === 'fit' && (
           <p>
             Propose a straight line using two numeric columns, linear or log10 scales, and ordinary

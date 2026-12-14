@@ -1,0 +1,61 @@
+.model-disclosure .analysis-mode {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.workflow-body h2 {
+  margin-top: 14px;
+}
+.workflow-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(152px, 100%), 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.workflow-steps button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 14px;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.workflow-steps button[aria-pressed='true'],
+.workflow-steps button:hover {
+  border-color: var(--accent);
+  background: var(--tint);
+  color: var(--strong-accent);
+}
+.workflow-steps small {
+  margin-top: auto;
+  font-variant-numeric: tabular-nums;
+}
+.workflow-steps small[data-error='true'] {
+  color: var(--error);
+}
+.workflow-body .analysis-actions:first-child {
+  margin-top: 0;
+}
+.workflow-body .workflow-check,
+.workflow-share {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+}
+.workflow-check input {
+  accent-color: var(--accent);
+}
+.workflow-share {
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 15px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.workflow-share .subtle {
+  background: var(--panel);
+}

@@ -36,6 +36,11 @@ SCENES = {
         "Volcano plot of 600 synthetic genes with adjusted p-values and individual GATA3 measurements in two groups of six breast tumor profiles.",
         "Select a gene to inspect individual measurements. The model compares synthetic basal-like and luminal profiles. All 600 tests enter the adjustment.",
     ),
+    "workflow": (
+        "chat-analysis",
+        "Three reviewed analyses show week 8 fatigue, a site comparison and a scatter plot of 13 complete pairs.",
+        "Fourteen participants have a week 8 score. Only 13 also have a baseline score. Check the denominator on each step before comparing results.",
+    ),
     "resultchat": (
         "research",
         "Preview of synthetic expression estimates and the values available for a follow-up in chat.",
@@ -670,6 +675,18 @@ def scene(page, name):
         field.wait_for()
         if name == "sample":
             page.get_by_text("What would you like to explore?").wait_for()
+        elif name == "workflow":
+            button("Build workflow").click()
+            run = button("Run 3 steps")
+            assert run.is_disabled()
+            steps = page.get_by_role("group", name="Analysis steps")
+            assert steps.get_by_role("button").count() == 3
+            assert steps.get_by_text("14 of 16 observed rows").count() == 2
+            steps.get_by_text("13 of 16 complete pairs").wait_for()
+            page.get_by_role("checkbox", name="I reviewed all steps").check()
+            run.click()
+            page.locator(".scatter-surface").wait_for()
+            page.get_by_text("All 3 summaries", exact=False).wait_for()
         elif name == "paired":
             button("Review paired change").click()
             button("Review browser run").click()
@@ -713,12 +730,11 @@ def scene(page, name):
             if name == "distribution":
                 field.fill("Summarize Week 8 fatigue. Treat NA as missing.")
             else:
-                prefix = (
-                    "Compare Week 8 fatigue by"
+                button(
+                    "Compare Week 8 fatigue by Site. Treat NA as missing."
                     if name == "groups"
-                    else "Plot Week 8 fatigue versus"
-                )
-                page.get_by_role("button", name=prefix).click()
+                    else "Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing."
+                ).click()
             field.press("Enter")
             run = button("Run analysis")
             run.wait_for()

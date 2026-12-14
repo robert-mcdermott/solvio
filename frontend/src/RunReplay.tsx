@@ -12,6 +12,7 @@ export type OpenRun = (file: File, run: Omit<ReopenedRun, 'source'>) => string |
 
 const examples = {
   table: 'paired_outcomes',
+  workflow: 'paired_outcomes',
   forest: 'forest_plot',
   expression: 'differential_expression',
   survival: 'kaplan_meier',
@@ -49,6 +50,12 @@ function describe(s: Settings) {
         s.plan.comparison?.cox ? 'Cox regression' : '',
         s.plan.comparison?.logRank ? 'Log-rank' : '',
       ]
+    case 'workflow':
+      return [
+        s.plan.steps.length + ' steps',
+        'Chart from step ' + (s.plan.focus + 1),
+        ...s.plan.steps.map((step) => methods[step.operation]),
+      ]
     case 'table':
       return [
         methods[s.plan.operation],
@@ -80,7 +87,7 @@ export function SettingsPreview({
           </p>
         )}
         <p>
-          {settings.kind === 'table'
+          {settings.kind === 'table' || settings.kind === 'workflow'
             ? 'Column c1 is the first column.'
             : 'Column indexes start at zero. −1 means no column selected.'}
         </p>

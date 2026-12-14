@@ -440,3 +440,32 @@ def test_replay_contract_rejects_extra_inputs(client):
     ]:
         assert post(client, attachment=record | {"run": run | invalid}).status_code == 400
     assert not Turn.objects.exists()
+
+
+def test_workflow_replay_is_scoped_to_summary(client, messages):
+    record = recorded_table()
+    step = record["run"]["settings"]["plan"]
+    summary = step | dict(operation="summary", y=None, yUnit="")
+    plan = dict(steps=[summary, step], focus=1)
+    record["run"]["settings"] = dict(kind="workflow", plan=plan)
+    for invalid in [
+        dict(focus=2),
+        dict(steps=[step]),
+        dict(steps=[step, step]),
+        dict(steps=[summary, step | dict(missing="blank")]),
+        dict(steps=[summary, step | dict(y=None)]),
+        dict(steps=[summary, step | dict(rows=[1])]),
+    ]:
+        record["run"]["settings"]["plan"] = plan | invalid
+        assert post(client, attachment=record).status_code == 400
+    record["run"]["settings"]["plan"] = plan
+    original = done(client, attachment=record)
+    record["run"]["settings"]["plan"]["focus"] = 0
+    revision = done(
+        client, thread=str(original.thread_id), replayOf=str(original.pk), attachment=record
+    )
+    assert not messages
+    done(client, thread=str(original.thread_id), analysisRef=str(revision.pk))
+    payload = json.loads(messages[-1][-1]["content"])["attachment"]
+    assert "Example summary" in payload["text"]
+    assert "run" not in payload and "steps" not in payload

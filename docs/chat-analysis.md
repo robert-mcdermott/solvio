@@ -22,6 +22,22 @@ Use public, non-sensitive data only. Choose **Data → Try sample data** or drop
 4. Ask **Compare by Site**. The browser suggests comparing the previous Y measurement across groups. Check that Week 8 fatigue and Site are selected and run it. In **Artifacts**, open **History** to restore the first result or branch from it. **Figure** displays the active result and exports, **Data** pages through the original table and **Methods** shows the settings and input fingerprint when available.
 5. Save or download results before leaving the data chat or reloading. Unsaved versions disappear. The optional Python pilot has a separate [24-hour run history](visit-pilot.md#recent-runs). To [replay a calculation](analysis.md#replay-an-analysis) later, use the original table and that version's Analysis JSON in the sidebar. The JSON does not restore the conversation.
 
+### Plan a table workflow
+
+Use **Data → Try sample data → Build workflow** to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, **Build workflow** starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons or scatter plots. Each step reads the same original table independently. A step cannot filter the input for another step or use its output.
+
+For optional model assistance, select the sample question or type your own in Data Chat.
+
+> Summarize Week 8 fatigue, compare Week 8 fatigue by Site, and plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.
+
+1. Choose **Ask model to plan → Workflow**. Review the question, the selected model and the labels. Clear the ID label to omit that column. **Send for planning** sends the reviewed question and remaining column IDs, labels and inferred types in one request. No rows, filename or previous conversation are included.
+2. Check the steps against the question. A model can choose the wrong measurement or miss part of the request. Select each step to edit its method, columns and units. Add or remove steps if needed. All steps use the same missing-value rule. Verify the unit of observation before approving.
+3. Select **Run 3 steps** for the example. Each row represents one participant. Fourteen of 16 have a week 8 score, while 13 have both scores. The two summaries include one participant who cannot contribute to the correlation. These are descriptive results. Correlation does not estimate within-person change.
+4. Select a step to explore its results and download its exports. **Bring to chat** previews all step summaries and the selected chart. Review group labels and small counts. **Include interactive chart** for a scatter plot stores the complete pairs. **Save settings for replay** stores the reviewed steps, chart selection and input and result fingerprints. Both choices start off.
+5. In the saved chat, ask “Why do the steps have different denominators?” or [reproduce the workflow](research.md#reproduce-and-revise-an-analysis) with the original file. When replay settings are available, “Show step 2” offers a local recalculation and a linked revision displaying the second chart. The other summaries stay available.
+
+Leaving the workflow clears unsaved edits. A saved summary can contain up to eight estimates per step and 4,000 characters in total. Keep the original file and download the full results for each step you need. For paired change, line fits and specialized research skills, use their dedicated reviews.
+
 ### Save to a project
 
 For AnnData, [save and compare aggregate reviews](anndata.md#save-and-compare-reviews) in a personal project. The instructions below cover CSV and TSV analyses.

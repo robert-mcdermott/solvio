@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Column = Annotated[int, Field(ge=0, le=99)]
@@ -110,8 +110,32 @@ class Table(Settings):
     plan: TablePlan
 
 
+class WorkflowPlan(Settings):
+    steps: list[TablePlan] = Field(min_length=2, max_length=4)
+    focus: int = Field(ge=0, le=3)
+
+    @model_validator(mode="after")
+    def check_steps(self):
+        if self.focus >= len(self.steps) or len({s.missing for s in self.steps}) != 1:
+            raise ValueError("Invalid chart selection or missing-value rule.")
+        if len({(s.operation, s.x, s.y) for s in self.steps}) != len(self.steps):
+            raise ValueError("Duplicate workflow step.")
+        for step in self.steps:
+            paired = step.operation in {"scatter", "groups"}
+            if paired != (step.y is not None) or step.x == step.y:
+                raise ValueError("Check the workflow columns.")
+        return self
+
+
+class Workflow(Settings):
+    kind: Literal["workflow"]
+    plan: WorkflowPlan
+
+
 class AnalysisRecord(Settings):
     version: Literal["solvio.chat-run.v1"]
     input: Digest
     output: Digest
-    settings: Annotated[Expression | Survival | Forest | Table, Field(discriminator="kind")]
+    settings: Annotated[
+        Expression | Survival | Forest | Table | Workflow, Field(discriminator="kind")
+    ]
