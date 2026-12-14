@@ -191,8 +191,13 @@ export function SourcePicker({
                 </small>
                 {t.destination && (
                   <small className="search-destination">
-                    {(t.recipientSearch || t.registrySearch) && 'Topics · '}
+                    {(t.recipientSearch || t.registrySearch || t.publicationSearch) && 'Topics · '}
                     {transferLabel(t)}
+                  </small>
+                )}
+                {t.publicationSearch && (
+                  <small className="search-destination">
+                    PubMed inventory · {transferLabel(t.publicationSearch)}
                   </small>
                 )}
                 {t.registrySearch && (

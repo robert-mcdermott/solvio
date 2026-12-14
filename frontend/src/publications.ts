@@ -54,6 +54,10 @@ export function searchCoverage(searches: Search[], retained: number) {
     searches.slice(0, -1).some((s) => s.count !== 0 || s.kind !== last.kind || s.focus)
   )
     return null
+  if (last.bibliography)
+    return last.bibliography.countOnly
+      ? last.count.toLocaleString() + ' matches · count only'
+      : last.kept.toLocaleString() + ' retained · ' + last.count.toLocaleString() + ' PMIDs checked'
   if (last.registry)
     return (
       last.kept.toLocaleString() +

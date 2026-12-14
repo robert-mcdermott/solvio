@@ -31,13 +31,17 @@ def author(node):
     )
 
 
-def articles(raw, ids):
+def articles(raw, ids, *, strict=False):
     try:
         root = fromstring(raw)
     except (ParseError, DefusedXmlException) as exc:
         raise ValueError("Invalid PubMed response") from exc
     if root.tag != "PubmedArticleSet" or root.find(".//ERROR") is not None:
         raise ValueError("Unexpected PubMed response")
+    if strict:
+        returned = [entry.findtext("MedlineCitation/PMID") for entry in root]
+        if len(returned) != len(ids) or set(returned) != set(ids):
+            raise ValueError("Unexpected PubMed batch membership")
     rows = {}
     for entry in root.findall("PubmedArticle"):
         citation = entry.find("MedlineCitation")
@@ -80,5 +84,7 @@ def articles(raw, ids):
                 "pubType": [text(n) for n in article.findall("PublicationTypeList/PublicationType")]
             },
         }
+    if strict and len(rows) != len(ids):
+        raise ValueError("Incomplete PubMed batch")
     # EFetch response order is not a ranking.
     return [rows[uid] for uid in ids if uid in rows]

@@ -7,7 +7,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from .ncbi import NCBI
 from .reporter import CORE
-from .search_http import WATCH_LIMIT, portfolio_disclosure, registry_disclosure, route_for
+from .search_http import (
+    WATCH_LIMIT,
+    bibliography_disclosure,
+    portfolio_disclosure,
+    registry_disclosure,
+    route_for,
+)
 from .sources import PMC, PUBMED, REPORTER, TOOLS, TRIALS, WEB
 
 
@@ -254,6 +260,11 @@ def search_manifest(name, service, review):
     return {
         "name": name,
         **route_for(name, service).disclosure(name),
+        **(
+            {"publicationSearch": bibliography_disclosure()}
+            if name == PUBMED and service == NCBI
+            else {}
+        ),
         **({"registrySearch": registry_disclosure()} if name == TRIALS else {}),
         **({"recipientSearch": portfolio_disclosure()} if name == REPORTER else {}),
         "reviewRequired": name in review or name == WEB,

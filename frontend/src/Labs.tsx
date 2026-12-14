@@ -526,8 +526,13 @@ function Limits({
                   <small>{t.description}</small>
                   {t.destination && (
                     <small className="search-destination">
-                      {(t.recipientSearch || t.registrySearch) && 'Topics · '}
+                      {(t.recipientSearch || t.registrySearch || t.publicationSearch) && 'Topics · '}
                       {searchPolicyLabel(t)}
+                    </small>
+                  )}
+                  {t.publicationSearch && (
+                    <small className="search-destination">
+                      PubMed inventory · {searchPolicyLabel(t.publicationSearch)}
                     </small>
                   )}
                   {t.registrySearch && (

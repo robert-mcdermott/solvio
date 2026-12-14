@@ -3,19 +3,59 @@
 import asyncio
 import json
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from time import monotonic
+from types import ModuleType
+from typing import NamedTuple
 
 import httpx
 
-from . import adaptive, funding, project_papers, trial_registry
+from . import adaptive, funding, project_papers, pubmed_inventory, trial_registry
 from .ncbi import NCBI
 from .outbound import services
 from .providers import generate
 from .publications import add_alerts, conflicting_ids, doi, pmid, publication_alerts
-from .search_http import PublicSearch, portfolio_disclosure, registry_disclosure, route_for
+from .search_http import (
+    PublicSearch,
+    bibliography_disclosure,
+    portfolio_disclosure,
+    registry_disclosure,
+    route_for,
+)
 from .sources import PMC, PUBMED, REPORTER, TOOLS, TRIALS, WEB, plain, publication_year, query_for
 from .tool_registry import SearchArguments, validate_result
+
+
+class Inventory(NamedTuple):
+    kind: str
+    service: str
+    module: ModuleType
+    disclosure: Callable[[], dict]
+
+
+INVENTORIES = {
+    "portfolio": Inventory(REPORTER, REPORTER, funding, portfolio_disclosure),
+    "registry": Inventory(TRIALS, TRIALS, trial_registry, registry_disclosure),
+    "bibliography": Inventory(PUBMED, NCBI, pubmed_inventory, bibliography_disclosure),
+}
+
+
+def inventory_key(plan):
+    keys = INVENTORIES.keys() & plan.keys()
+    if not keys:
+        return None
+    if len(keys) != 1 or "steps" in plan or "projectLink" in plan:
+        raise ValueError("Conflicting searches")
+    return next(iter(keys))
+
+
+def inventory_query(key, spec, kind, service, terms):
+    expected, destination, module, _ = INVENTORIES[key]
+    if kind != expected or service != destination or terms != module.validate(spec):
+        raise ValueError("Invalid inventory request")
+    return module.describe(spec)
+
 
 PLANNER = """Extract search concepts from the latest biomedical question, using previous
 questions only to resolve references. Put an exact human gene symbol or compound name first when relevant. Return only JSON with this shape:
@@ -165,7 +205,17 @@ def trial(row):
     }
 
 
-async def search(client, kind, terms, *, linked=False, created=None, portfolio=None, registry=None):
+async def search(
+    client,
+    kind,
+    terms,
+    *,
+    linked=False,
+    created=None,
+    portfolio=None,
+    registry=None,
+    bibliography=None,
+):
     service = services().get(kind)
     tool = TOOLS[kind]
     terms = project_papers.identifiers(kind, terms) if linked else search_terms(terms)
@@ -177,14 +227,20 @@ async def search(client, kind, terms, *, linked=False, created=None, portfolio=N
             raise ValueError("Date windows require direct PubMed search.")
         start, end = created
         query += f" AND {start:%Y/%m/%d}:{end:%Y/%m/%d}[crdt]"
-    if portfolio is not None:
-        if kind != REPORTER or linked or terms != [portfolio["recipient"]]:
-            raise ValueError("Invalid portfolio request")
-        query = funding.describe(portfolio)
-    if registry is not None:
-        if kind != TRIALS or linked or terms != trial_registry.validate(registry):
-            raise ValueError("Invalid registry request")
-        query = trial_registry.describe(registry)
+    inventories = {
+        k: v
+        for k, v in (
+            ("portfolio", portfolio),
+            ("registry", registry),
+            ("bibliography", bibliography),
+        )
+        if v is not None
+    }
+    key = inventory_key(inventories)
+    if key and service:
+        if linked or created:
+            raise ValueError("Incompatible inventory mode")
+        query = inventory_query(key, inventories[key], kind, service, terms)
     trace = {
         "kind": kind,
         "query": query,
@@ -210,26 +266,24 @@ async def search(client, kind, terms, *, linked=False, created=None, portfolio=N
     trace["destination"] = lookup.route.disclosure(kind)["destination"]
     if linked and kind == PUBMED:
         trace["limit"] = len(terms)
-    if not linked and kind == PUBMED and service == NCBI:
+    if not linked and kind == PUBMED and service == NCBI and not key:
         trace["sort"] = "relevance"
     if not linked and kind == REPORTER:
         trace["sort"] = "award notice date (newest first)"
     try:
-        if registry is not None:
-            policy = registry_disclosure()
+        if key:
+            policy = INVENTORIES[key].disclosure()
             trace.update(limit=policy["limit"], requestLimit=policy["requestLimit"])
             async with asyncio.timeout(policy["timeoutSeconds"]):
-                count, summary = await lookup.registry(registry)
-            trace.update(count=count, kept=len(summary["rows"]), registry=summary)
-            return trace, []
-        if portfolio is not None:
-            policy = portfolio_disclosure()
-            trace.update(
-                limit=policy["limit"], sort="application ID", requestLimit=policy["requestLimit"]
-            )
-            async with asyncio.timeout(policy["timeoutSeconds"]):
-                count, summary = await lookup.portfolio(portfolio)
-            trace.update(count=count, kept=len(summary["rows"]), portfolio=summary)
+                if key == "registry":
+                    count, summary = await lookup.registry(registry)
+                elif key == "bibliography":
+                    count, summary = await lookup.bibliography(bibliography)
+                else:
+                    trace["sort"] = "application ID"
+                    count, summary = await lookup.portfolio(portfolio)
+            trace[key] = summary
+            trace.update(count=count, kept=sum(not row.get("excluded") for row in summary["rows"]))
             return trace, []
         async with asyncio.timeout(lookup.policy["timeoutSeconds"]):
             count, records = await lookup.run()
@@ -258,7 +312,7 @@ async def search(client, kind, terms, *, linked=False, created=None, portfolio=N
         if linked and kind == REPORTER:
             trace.update(linkedPmids=lookup.linked_pmids, kept=len(lookup.linked_pmids))
         return trace, [r.model_dump(exclude_unset=True) for r in result.records]
-    except (funding.Incomplete, trial_registry.Incomplete) as exc:
+    except (funding.Incomplete, trial_registry.Incomplete, pubmed_inventory.Incomplete) as exc:
         trace.update(failure="invalid_response", error=str(exc))
     except (TimeoutError, httpx.TimeoutException):
         trace.update(failure="timeout", error="Timed out")
@@ -280,7 +334,7 @@ async def search(client, kind, terms, *, linked=False, created=None, portfolio=N
     ):
         trace.update(failure="invalid_response", error="No usable response")
     finally:
-        if lookup.watch:
+        if lookup.watch or bibliography is not None:
             trace.update(pages=lookup.pages, checked=lookup.checked)
         trace["requests"] = lookup.requests
         trace["elapsedMs"] = round((monotonic() - started) * 1000)
@@ -385,42 +439,14 @@ def lookups(plan):
 
 
 def preview_search(plan, available):
+    if key := inventory_key(plan):
+        kind, service, _, disclosure = INVENTORIES[key]
+        if plan["sources"] != [kind] or available[kind] != service:
+            raise ValueError
+        query = inventory_query(key, plan[key], kind, service, plan["terms"])
+        return [{"kind": kind, "service": service, "query": query, **disclosure()}]
     if "projectLink" in plan:
         return project_papers.preview(plan, available)
-    if "registry" in plan:
-        spec = plan["registry"]
-        if (
-            plan["sources"] != [TRIALS]
-            or available[TRIALS] != TRIALS
-            or plan["terms"] != trial_registry.validate(spec)
-            or any(key in plan for key in ("portfolio", "steps", "projectLink"))
-        ):
-            raise ValueError
-        return [
-            {
-                "kind": TRIALS,
-                "service": TRIALS,
-                "query": trial_registry.describe(spec),
-                **registry_disclosure(),
-            }
-        ]
-    if "portfolio" in plan:
-        spec = plan["portfolio"]
-        if (
-            plan["sources"] != [REPORTER]
-            or plan["terms"] != [spec["recipient"]]
-            or available[REPORTER] != REPORTER
-            or "steps" in plan
-        ):
-            raise ValueError
-        return [
-            {
-                "kind": REPORTER,
-                "service": REPORTER,
-                "query": funding.describe(spec),
-                **portfolio_disclosure(),
-            }
-        ]
     queries = []
     for name, kind, terms in lookups(plan):
         service = available[kind]
@@ -457,6 +483,18 @@ async def prepare(mode, question, previous, tools, route):
     if mode == "investigation":
         steps = investigation_steps(await proposal(INVESTIGATOR, question, previous, route))
         return {"steps": steps, "sources": [PUBMED]} if steps else {}
+    if (
+        mode == "papers" or (mode in ("research", "deep") and tools == [PUBMED])
+    ) and pubmed_inventory.requested(question):
+        if services().get(PUBMED) != NCBI:
+            return {}
+        data = await proposal(pubmed_inventory.PROMPT, question, previous, route)
+        try:
+            spec = pubmed_inventory.scope(data, question, previous)
+            terms = pubmed_inventory.validate(spec)
+        except ValueError:
+            return {}
+        return {"terms": terms, "sources": [PUBMED], "bibliography": spec}
     if (
         mode == "trials" or mode in ("research", "deep") and tools == [TRIALS]
     ) and trial_registry.requested(question):
@@ -511,7 +549,7 @@ def combine(results):
             warnings.append(f"{route} timed out{retry}. Try this search again later.")
         elif last["count"] is None:
             warnings.append(f"{label} was unavailable ({last.get('error', 'request failed')}).")
-        elif "portfolio" in last or "registry" in last:
+        elif INVENTORIES.keys() & last.keys():
             continue
         elif not records:
             warnings.append(
@@ -566,9 +604,9 @@ def combine(results):
 async def collect(plan, completed, *, fetch=None):
     """Save in completion order. The caller merges in plan order for stable citations."""
 
-    if "portfolio" in plan or "registry" in plan:
+    if key := inventory_key(plan):
         preview_search(plan, services())
-        kind, key = (TRIALS, "registry") if "registry" in plan else (REPORTER, "portfolio")
+        kind = INVENTORIES[key].kind
         if kind not in completed:
             async with httpx.AsyncClient(timeout=TOOLS[kind].timeout) as client:
                 trace, records = await search(client, kind, plan["terms"], **{key: plan[key]})

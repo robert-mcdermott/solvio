@@ -1,10 +1,20 @@
 # Public search services
 
-Solvio sends PubMed abstract queries directly to NCBI by default. Administrators can choose Europe PMC instead. Both routes cover international publications. Neither filters by author affiliation or study location. A search never switches services after a failure.
+Solvio sends PubMed abstract queries directly to NCBI by default. Administrators can choose Europe PMC instead. Both routes cover international publications. Topic searches cover all affiliations and study locations. Direct NCBI also supports [publication counts by author affiliation](#pubmed-inventories). A search never switches services after a failure.
 
 ## Understanding search counts
 
-For a single PubMed or ClinicalTrials.gov query, **Search history** shows how many records Solvio retained and how many the database matched. Expand it to check the exact query, limit, exclusions and any retries. A regular chat search requests up to six PubMed abstracts or five trial records. The match count is measured before screening. PubMed queries require an abstract. Trial keyword matches can describe a collaborator or site. Neither count establishes eligibility. Searches can overlap, so avoid adding the counts.
+For a single PubMed or ClinicalTrials.gov query, **Search history** shows how many records Solvio retained and how many the database matched. Expand it to check the exact query, limit, exclusions and any retries. A regular chat search requests up to six PubMed abstracts or five trial records. The match count is measured before screening. PubMed topic discovery requires an abstract. Trial keyword matches can describe a collaborator or site. Neither count establishes eligibility. Searches can overlap, so avoid adding the counts.
+
+## PubMed inventories
+
+Choose **Literature**, or select **PubMed** alone in Research or Deep research. This requires the direct NCBI provider. Ask “How many melanoma papers list Fred Hutchinson Cancer Center as an affiliation from 2021 to 2025? Graph by year.” Use **Review plan** to check the terms and dates before sending the search.
+
+- **Search scope.** Solvio combines one optional institution in the affiliation field and up to three quoted topic phrases in the title/abstract field. All supplied phrases must match. Check the [PubMed field definitions](https://pubmed.ncbi.nlm.nih.gov/help/) and the exact query in chat. Any author’s affiliation can match. Earlier institutional names, missing affiliations and variants affect coverage. This count says nothing about where participants received care.
+- **Dates.** Give a publication year, an inclusive range or the past one to ten years. “Past five years” uses the five most recently completed calendar years. With no date filter, all years are eligible. The query uses publication dates. The chart uses the year in the returned citation, preferring the journal issue year when available. Online and issue years can differ, including at the edges of the selected range.
+- **Coverage.** At up to 1,000 matches, Solvio fixes the PMID list and retrieves the metadata in batches of 50. Missing, unexpected or repeated IDs and failed batches stop the breakdown. Above 1,000 matches Solvio reports the database count alone. Narrow the topic or date range to inspect records. Avoid summing separate queries because they can overlap.
+- **Metadata review.** Each distinct PMID counts once, including citations without an abstract. Retracted articles and editorial notices are excluded from the chart. Inspect **Alerts** for linked notices and identifier conflicts. Different PMIDs with the same DOI are flagged and kept separate. Multiple publications may describe one study. Study eligibility and scientific findings still require review.
+- **Inspect and export.** Select a year, check **No abstract** or **Excluded**, or filter by title, journal, PMID or DOI. The CSV always includes all checked records with the query, retrieval time, publication status and alerts, regardless of the display filter. Titles and journal labels may be shortened. Follow the PMID link to inspect the full record.
 
 ## Clinical trial inventories
 
@@ -351,6 +361,7 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | PubMed via Europe PMC | One query for up to six abstracts and up to one repeat on transient failure |
 | Scheduled PubMed watch | One query and up to ten batches of six PubMed IDs, with one transient retry per check |
 | PubMed via NCBI | One query and, if records match, one request with up to six PubMed IDs. At most one of these requests can repeat on transient failure |
+| PubMed inventory via NCBI | One fielded query and up to 20 batches of 50 PMIDs. One shared transient retry, at most 22 requests within 90 seconds |
 | NIH RePORTER topic | One topic query for up to five project records |
 | NIH RePORTER recipient | Exact recipient name and active status or completed fiscal years. Up to eight requests of 500 records with subprojects excluded |
 | ClinicalTrials.gov topic | One keyword query for up to five trial records and the matching registry count |
@@ -471,7 +482,7 @@ For API clients, `GET /api/workspace` includes `reviewRequired` on each enabled 
 
 - The direct route uses [ESearch and EFetch](https://www.ncbi.nlm.nih.gov/books/NBK25501/) with the [PubMed abstract filter](https://pubmed.ncbi.nlm.nih.gov/help/), relevance sorting and up to six PMIDs. One XML response supplies the abstracts. Solvio verifies returned PMIDs against the requested set and restores their search order.
 - The [Europe PMC route](https://europepmc.org/RestfulWebService) uses `SRC:MED` and `HAS_ABSTRACT:Y` for abstracts. Open-access excerpts use a separate search and up to two article downloads. Disabling Europe PMC removes both paths.
-- Within the 25-second PubMed deadline, Solvio can repeat one failed request to the same provider after a transport error, timeout or HTTP 502, 503 or 504. It respects Retry-After by stopping, and stops on rate limits. An expired overall deadline ends the attempt. A failed abstract fetch can retry with the same PMIDs without repeating the search. Each request rechecks access. Search history includes elapsed time and shows if the worker retried.
+- Within the 25-second PubMed topic discovery deadline, Solvio can repeat one failed request to the same provider after a transport error, timeout or HTTP 502, 503 or 504. It respects Retry-After by stopping, and stops on rate limits. An expired overall deadline ends the attempt. A failed abstract fetch can retry with the same PMIDs without repeating the search. Each request rechecks access. Search history includes elapsed time and shows if the worker retried.
 - A zero-hit query with more than two concepts can retry once with the first two, except for single-term tools and general web search. Search history and Markdown exports show the actual queries, services, timestamps and retention counts. Records with missing titles or abstracts and detected retractions are excluded from PubMed results. Always verify the original publication and its current status.
 - PubMed, Gene and GEO share a minimum interval of 380 ms between NCBI request starts within one worker process. For multiple workers or other applications sharing an outgoing IP, coordinate the aggregate request rate externally or use a single retrieval worker. Solvio has no cross-process rate limiter.
 

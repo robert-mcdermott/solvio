@@ -8,16 +8,18 @@ from datetime import timedelta
 
 from deploy.analysis.scatter import validate as validate_scatter
 
-from . import adaptive, funding, scatter_repair, study_review, trial_registry
+from . import adaptive, pubmed_inventory, scatter_repair, study_review, trial_registry
 from .budget import BudgetDenied
 from .context_window import fit_history
 from .evidence import (
+    INVENTORIES,
     PAPER_FOCUS,
     PUBMED,
     TRIAL_FOCUS,
     TRIALS,
     collect,
     combine,
+    inventory_key,
     lookups,
     matches_review,
     prepare,
@@ -359,13 +361,22 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
         if tracing and (turn.mode != "investigation" or TRIALS not in services()):
             raise AccessChanged
         turn.plan = await prepare(
-            "papers" if tracing or adapting else turn.mode,
+            "paper_topics" if tracing or adapting else turn.mode,
             turn.question,
             previous,
             turn.tools,
             route,
         )
         if not turn.plan:
+            if (turn.mode == "papers" or turn.tools == [PUBMED]) and pubmed_inventory.requested(
+                turn.question
+            ):
+                turn.notice = (
+                    "Publication inventories require direct NCBI PubMed. This workspace uses a different service."
+                    if services().get(PUBMED) != "NCBI"
+                    else "For a PubMed inventory, give a topic or institution and optionally a publication year or range such as 2021–2025. Leave out author names, journal filters and unsupported date ranges."
+                )
+                return
             if (turn.mode == "trials" or turn.tools == [TRIALS]) and trial_registry.requested(
                 turn.question
             ):
@@ -670,14 +681,9 @@ async def run(turn, history, route, *, subject=None):
                             yield step
                     if turn.status != "running" or turn.plan.get("resumeAt"):
                         return
-                if "portfolio" in turn.plan or "registry" in turn.plan:
+                if key := inventory_key(turn.plan):
                     (trace,) = turn.searches
-                    key, format_answer = (
-                        ("registry", trial_registry.answer)
-                        if "registry" in turn.plan
-                        else ("portfolio", funding.answer)
-                    )
-                    turn.answer = format_answer(trace)
+                    turn.answer = INVENTORIES[key].module.answer(trace)
                     turn.status = "complete" if key in trace else "failed"
                     yield turn
                     return

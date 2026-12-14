@@ -126,7 +126,8 @@ Use server configuration for [Ollama](https://docs.ollama.com/cloud), [OpenAI-co
 | v0.7 source provenance preview | [Optional general web search](search.md#general-web-search) with explicit query approval, source labels and administrative controls | Keep snippets out of automated claim verification. Test disabled search, provider changes and mixed citations |
 | v0.7 independent review preview | [Collect a second passage choice](research.md#resolve-reviewer-disagreements) and preserve the resolution rationale | Check concurrent edits, reviewer identity and pending-field visibility in exports |
 | Clinical trial inventory preview | [ClinicalTrials.gov role and status filters](search.md#clinical-trial-inventories), status chart and CSV | Verify site and status together, account for unmatched names, reject partial pages and duplicate IDs |
-| Research coverage follow-up | Add field-specific literature searches with explicit scope and complete exports | Separate author affiliation from topic and publication date from indexing date. Validate date partitions, duplicate IDs and interrupted retrieval before reporting totals |
+| PubMed inventory preview | [Author affiliation, topic and publication year](search.md#pubmed-inventories) with an interactive chart and audit CSV | Reconcile up to 1,000 PMIDs, keep citations without abstracts, flag conflicting identifiers and withhold partial charts |
+| Research coverage follow-up | Save larger searches in resumable batches and screen records against explicit criteria | Validate date partitions, duplicate IDs, access changes, interruptions and researcher decisions before reporting eligible-study counts |
 | v0.7 research funding preview | [NIH RePORTER](search.md#research-funding) topic discovery, active recipient awards, fiscal-year charts and CSV | Check IDs, missing amounts, agency roles and separate applications. Keep project aims distinct from outcome evidence |
 | v0.7 project publications preview | [Find papers linked to a funded project](search.md#find-papers-linked-to-a-project) with separate approval of the core project and PubMed IDs | Check mismatched projects, stale approvals, withheld abstracts and attribution across funding years |
 | v0.7 search reliability preview | [Direct NCBI PubMed by default](search.md#configure-retrieval), bounded same-service retry and elapsed time per query | Verify request limits, review disclosures, revocation before retry and source-specific timeout messages |
@@ -229,13 +230,13 @@ The publication timeline and comparison table use saved literature searches. Res
 
 ### Search depth and coverage
 
-**Planned.** Choose depth according to the question and show it in the search plan. Keep the number of records sent to the model per call independent of how many Solvio retrieves.
+**In progress.** Choose depth according to the question and show it in the search plan. Keep the number of records sent to the model per call independent of how many Solvio retrieves.
 
 1. **Discovery.** Offer a few relevant examples with query, source, retrieval time and matching versus retained counts. Let the researcher expand coverage in the same thread without losing earlier citations.
 2. **Evidence synthesis.** Save matching IDs, remove duplicates and screen in batches against explicit criteria. Track exclusions with reasons, distinguish multiple papers about one trial and look for contradictory findings before writing a synthesis. Show how many matched, were retrieved, screened and included. Preserve progress across interruptions.
 3. **Counts, charts and exports.** For a raw match count, use the database count and show the exact filters. For distributions and eligible-study counts, reconcile the full requested set by stable ID before aggregating. Provide source links and a downloadable table. Name any incomplete interval or failed page and withhold unsupported totals.
 
-The registry inventory now covers sponsor, collaborator, facility and status filters with paginated NCT IDs. Next, add PubMed field and date filters, batched PMID retrieval and separate handling of citations without abstracts. Test missed pages, repeated IDs, changing source counts, filters ignored by providers and searches that exceed a lab budget. Measure recall against researcher-reviewed sets, cost, elapsed time and citation accuracy before increasing default depth.
+The registry inventory now covers sponsor, collaborator, facility and status filters with paginated NCT IDs. The direct PubMed inventory separates author affiliation from topic, retrieves PMIDs in batches and marks citations without abstracts. Next, persist larger searches across interruptions and connect the resulting sets to study screening with recorded inclusion and exclusion reasons. Test missed pages, repeated IDs, changing source counts, filters ignored by providers and searches that exceed a lab budget. Measure recall against researcher-reviewed sets, cost, elapsed time and citation accuracy before increasing default depth.
 
 ### Retrieval and model evaluation
 

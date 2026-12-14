@@ -1,0 +1,82 @@
+.pubmed-inventory {
+  padding: 18px;
+  color: var(--ink);
+}
+.pubmed-inventory header,
+.publication-subsets,
+.publication-match {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.pubmed-inventory .year-chart button {
+  grid-template-columns: 74px 1fr 6ch;
+}
+.pubmed-inventory .year-track span {
+  background: var(--blue-ink);
+}
+.publication-subsets {
+  margin-top: 16px;
+  justify-content: flex-start;
+}
+.publication-subsets button {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 13px;
+  padding: 6px 10px;
+  color: var(--body-text);
+}
+.publication-subsets button[aria-pressed='true'] {
+  color: var(--strong-accent);
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.pubmed-inventory input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 10px;
+  color: inherit;
+  background: var(--soft);
+}
+.publication-match {
+  font-size: 13px;
+}
+.publication-match a {
+  margin-left: auto;
+}
+.pubmed-inventory small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.pubmed-inventory ul {
+  list-style: none;
+  max-height: 400px;
+  overflow: auto;
+  margin: 0 0 10px;
+  padding: 0;
+}
+.pubmed-inventory li {
+  border-top: 1px solid var(--line);
+  padding: 10px 4px;
+}
+.pubmed-inventory li a {
+  color: var(--strong-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pubmed-inventory li > a {
+  display: block;
+  font-weight: 600;
+}
+.publication-flag,
+.pubmed-inventory li strong {
+  display: inline-block;
+  margin: 4px 8px 0 0;
+  color: var(--warning);
+  font-size: 12px;
+}

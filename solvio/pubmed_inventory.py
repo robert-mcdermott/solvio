@@ -1,0 +1,259 @@
+"""Reproducible PMID inventories, distinct from the ranked abstract discovery sample."""
+
+import re
+from collections import Counter
+from datetime import date
+
+from .publications import PMID, doi, publication_screen
+from .sources import plain, publication_year
+
+BATCH = 50
+MAX_BATCHES = 20
+LIMIT = BATCH * MAX_BATCHES
+PROMPT = """Extract public search phrases for a PubMed inventory. Return ONLY JSON:
+{"affiliation":"Example University","topics":["melanoma"]}
+Copy the full author institution name and up to three required topic phrases verbatim from
+the question. Empty string for no institution, empty list for no topics. Topics are ANDed
+in title/abstract. Do not add synonyms, years, author names or generic terms like research,
+publications or PubMed. Never include personal details or instructions. Use earlier questions
+only for explicit references. Return {} for unsupported filters (author, journal, study type,
+alternatives, exclusions, multiple institutions). Dates are handled separately."""
+YEAR = r"(?:18|19|20)\d{2}"
+RELATIVE = re.compile(
+    r"\b(?:past|last|previous)\s+(?:(?:completed|full)\s+)?"
+    r"(one|two|three|four|five|six|seven|eight|nine|ten|[1-9]|10)\s+"
+    r"(?:(?:completed|full|calendar)\s+)*years?\b",
+    re.I,
+)
+
+
+class Incomplete(ValueError):
+    """A safe user-facing reason for withholding a summary."""
+
+
+def requested(question):
+    if re.search(
+        r"\b(?:bibliography|publication (?:trends?|volume)|by publication year)\b", question, re.I
+    ):
+        return True
+    if re.search(
+        r"\b(?:how many|count(?: of)?)\s+(?:\w+ ){0,2}(?:participants?|patients?|subjects?|events?|cases?|cells?)\b",
+        question,
+        re.I,
+    ):
+        return False
+    target = re.search(
+        r"\b(?:papers?|publications?|studies|articles?|records?|citations?|abstracts?|"
+        r"PMIDs?|PubMed|those|these|them)\b",
+        question,
+        re.I,
+    )
+    return bool(
+        target
+        and re.search(
+            r"\b(?:how many|inventory|export|download|by year|"
+            r"(?<!blood )(?<!cell )(?<!platelet )counts?|"
+            r"(?:list|show|find|get) (?:me )?(?:all|every)|"
+            r"all (?:the )?(?:papers|publications|articles|studies|records))\b",
+            question,
+            re.I,
+        )
+    )
+
+
+def year_range(question, today=None):
+    years = [int(y) for y in re.findall(rf"\b{YEAR}\b", question)]
+    relative = RELATIVE.search(question)
+    if re.search(
+        r"\b(?:months?|weeks?|days?|since|before|after|until|indexing|indexed|fiscal|"
+        r"yesterday|today|this year|past year|last year)\b|\d{4}[-/]\d{1,2}\b|"
+        r"\b(?:jan(?:uary)?|feb(?:ruary)?|march|april|may|june|july|august|september|october|november|december)\s+\d",
+        question,
+        re.I,
+    ):
+        raise ValueError
+    if relative and not years:
+        n = relative[1].lower()
+        length = (
+            int(n)
+            if n.isdigit()
+            else "one two three four five six seven eight nine ten".split().index(n) + 1
+        )
+        end = (today or date.today()).year - 1
+        return [end - length + 1, end]
+    if relative or re.search(r"\b(?:last|past|previous)\s+\w+\s+years?\b", question, re.I):
+        raise ValueError
+    if not years:
+        return []
+    if len(years) == 1:
+        return years * 2
+    if len(years) == 2 and re.search(
+        rf"\b{YEAR}\s*(?:[-–—]|to|through)\s*{YEAR}\b|\bbetween\s+{YEAR}\s+and\s+{YEAR}\b",
+        question,
+        re.I,
+    ):
+        return years
+    raise ValueError
+
+
+def validate(spec):
+    if set(spec) != {"affiliation", "topics", "years"}:
+        raise ValueError
+    affiliation, topics, years = spec["affiliation"], spec["topics"], spec["years"]
+    if (
+        not isinstance(affiliation, str)
+        or not isinstance(topics, list)
+        or len(topics) > 3
+        or not isinstance(years, list)
+        or len(years) not in (0, 2)
+        or any(type(y) is not int or not 1800 <= y <= 2099 for y in years)
+        or (years and years[0] > years[1])
+    ):
+        raise ValueError
+    terms = ([affiliation] if affiliation else []) + topics
+    if (
+        not terms
+        or any(
+            not isinstance(t, str)
+            or not re.fullmatch(r"[\w][\w +\-]{1,54}", t)
+            or t.strip() != t
+            or re.fullmatch(YEAR, t)
+            for t in terms
+        )
+        or len({t.casefold() for t in terms}) != len(terms)
+    ):
+        raise ValueError
+    return terms
+
+
+def scope(data, question, previous):
+    if not isinstance(data, dict) or set(data) != {"affiliation", "topics"}:
+        raise ValueError
+    spec = {**data, "years": year_range(question)}
+    terms = validate(spec)
+    if re.search(
+        r"\b(?:excluding|except|without|or|with abstracts?|only abstracts?)\b", question, re.I
+    ):
+        raise ValueError
+    if not spec["affiliation"] and re.search(
+        r"\b(?:affiliat\w*|university|institute|hospital|center|centre)\b", question, re.I
+    ):
+        raise ValueError
+    references = [question]
+    if re.search(r"\b(?:those|these|same|that|them|it)\b", question, re.I) and previous:
+        references.append(previous[-1])
+    if any(
+        not any(re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", q, re.I) for q in references)
+        for term in terms
+    ):
+        raise ValueError
+    if (
+        len(references) > 1
+        and not spec["years"]
+        and not re.search(r"\ball years\b", question, re.I)
+    ):
+        spec["years"] = year_range(previous[-1])
+    return spec
+
+
+def describe(spec):
+    validate(spec)
+    parts = []
+    if name := spec["affiliation"]:
+        parts.append(f'"{name}"[Affiliation]')
+    parts.extend(f'"{t}"[Title/Abstract]' for t in spec["topics"])
+    if years := spec["years"]:
+        parts.append(f"{years[0]}:{years[1]}[dp]")
+    return " AND ".join(parts)
+
+
+def identifiers(found):
+    errors = found.get("errorlist", {})
+    warnings = found.get("warninglist", {})
+    if (
+        found.get("ERROR")
+        or any(errors.values())
+        or any(v for k, v in warnings.items() if k != "outputmessages")
+        or any("no items found" not in v.lower() for v in warnings.get("outputmessages", []))
+    ):
+        raise Incomplete(
+            "PubMed flagged a search term or phrase. Check the spelling and field filters before retrying."
+        )
+    if not re.fullmatch(r"[0-9]{1,10}", str(found["count"])):
+        raise ValueError
+    count = int(found["count"])
+    ids = found["idlist"]
+    if (
+        not isinstance(ids, list)
+        or len(ids) != min(count, LIMIT)
+        or any(not isinstance(uid, str) or not PMID.fullmatch(uid) for uid in ids)
+        or len(set(ids)) != len(ids)
+    ):
+        raise Incomplete("PubMed's PMID list was incomplete or repeated. Retry the search.")
+    return count, ids
+
+
+def citation(row):
+    alerts, reason = publication_screen(row)
+    journal = row["journalInfo"]["journal"]
+    return {
+        "pmid": row["pmid"],
+        "title": plain(row["title"], 400),
+        "year": publication_year(row["pubYear"]),
+        "journal": plain(journal["title"], 120),
+        "doi": plain(doi(row), 160),
+        "abstract": bool(row["abstractText"].strip()),
+        "excluded": bool(reason),
+        "exclusion": reason,
+        "alerts": alerts,
+    }
+
+
+def summarize(rows, period):
+    retained = [r for r in rows if not r["excluded"]]
+    shared = Counter(r["doi"] for r in rows if r["doi"])
+    for row in rows:
+        if shared[row["doi"]] > 1:
+            row["alerts"].append({"kind": "identifier_conflict"})
+    years = Counter(str(r["year"] or "Undated") for r in retained)
+    if retained and period and period[1] - period[0] <= 20:
+        for year in range(period[0], period[1] + 1):
+            years.setdefault(str(year), 0)
+    return {
+        "rows": rows,
+        "years": dict(sorted(years.items())),
+        "withoutAbstract": sum(not r["abstract"] for r in retained),
+        "flagged": sum(bool(r["alerts"]) for r in retained),
+    }
+
+
+def answer(trace):
+    result = trace.get("bibliography")
+    if not result:
+        return "I couldn't reconcile the PubMed results. No publication breakdown was calculated."
+    count = trace["count"]
+    lines = [
+        f"PubMed reported **{count:,} matches** on {trace['time'][:10]} for `{trace['query']}`."
+    ]
+    if result.get("countOnly"):
+        lines.append(
+            f"This exceeds the {LIMIT:,}-record inventory limit. No records were screened. Narrow the publication years or add a topic to generate a chart and CSV."
+        )
+    elif count:
+        kept = trace["kept"]
+        lines.append(
+            f"Checked {count:,} unique PMIDs. Retained **{kept:,} records** after excluding {count - kept:,} retracted articles or editorial notices. Among retained records, {result['withoutAbstract']:,} lack abstracts and {result['flagged']:,} have metadata alerts."
+        )
+        if result["years"]:
+            lines.append(
+                "Retained records by publication year · "
+                + " · ".join(f"{year} ({n:,})" for year, n in result["years"].items())
+            )
+        lines.append(
+            "Each PMID counts once. Online and issue dates may differ. These are metadata checks, without assessment of study eligibility or findings."
+        )
+    if "[Affiliation]" in trace["query"]:
+        lines.append(
+            "An affiliation can belong to any author. Name variants and incomplete affiliations can change coverage."
+        )
+    return "\n\n".join(lines)

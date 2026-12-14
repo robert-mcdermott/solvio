@@ -41,7 +41,7 @@ class Tool:
 TOOLS = {
     t.name: t
     for t in [
-        Tool("search_pubmed", PUBMED, "Published abstracts", 6, version=3),
+        Tool("search_pubmed", PUBMED, "Published abstracts", 6, version=4),
         Tool(
             "search_trials",
             TRIALS,

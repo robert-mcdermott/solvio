@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 import httpx
 from django.conf import settings
 
-from . import funding, ncbi, reporter, trial_registry
+from . import funding, ncbi, pubmed_inventory, reporter, trial_registry
 from .ncbi import NCBI
 from .outbound import AccessChanged, before_request, services
 from .publications import PMID, add_alerts, publication_alerts
@@ -116,6 +116,16 @@ def linked_route(kind, service):
 
 WATCH_PAGES = 10
 WATCH_LIMIT = WATCH_PAGES * TOOLS[PUBMED].limit
+
+
+def bibliography_disclosure():
+    return {
+        **route_for(PUBMED, NCBI).disclosure(PUBMED),
+        "limit": pubmed_inventory.LIMIT,
+        "pageSize": pubmed_inventory.BATCH,
+        "requestLimit": pubmed_inventory.MAX_BATCHES + 2,
+        "timeoutSeconds": 90,
+    }
 
 
 def registry_disclosure():
@@ -361,6 +371,39 @@ class PublicSearch:
             raise AccessChanged
         raw = await self._send(params={"id": self.query}, xml=True)
         return len(ids), [row for row, _ in self._screen(ncbi.articles(raw, ids))]
+
+    async def bibliography(self, spec):
+        if (
+            self.kind != PUBMED
+            or self.service != NCBI
+            or self.watch
+            or self.linked
+            or self.requests
+            or self.query != pubmed_inventory.describe(spec)
+        ):
+            raise AccessChanged
+        self.policy = bibliography_disclosure()
+        self.max_steps = 1 + pubmed_inventory.MAX_BATCHES
+        # One ESearch fixes the entire ID set. Later requests only receive those IDs.
+        response = await self._send(params={"term": self.query, "retmax": pubmed_inventory.LIMIT})
+        count, ids = pubmed_inventory.identifiers(response["esearchresult"])
+        if count > pubmed_inventory.LIMIT:
+            return count, {"rows": [], "countOnly": True}
+        rows = []
+        size = pubmed_inventory.BATCH
+        for start in range(0, count, size):
+            page = ids[start : start + size]
+            raw = await self._send(identifier=",".join(page), xml=True)
+            try:
+                batch = ncbi.articles(raw, page, strict=True)
+            except ValueError as exc:
+                raise pubmed_inventory.Incomplete(
+                    "The retrieved records did not match the requested PMIDs. Retry or narrow the search."
+                ) from exc
+            rows.extend(pubmed_inventory.citation(row) for row in batch)
+            self.pages += 1
+            self.checked += len(page)
+        return count, pubmed_inventory.summarize(rows, spec["years"])
 
     async def registry(self, spec):
         if self.kind != TRIALS or self.linked or self.requests or self.service != TRIALS:

@@ -126,6 +126,7 @@ type SearchPolicy = ToolVersion & {
 export type Tool = SearchPolicy & {
   recipientSearch?: SearchPolicy
   registrySearch?: SearchPolicy
+  publicationSearch?: SearchPolicy
   name: string
   description: string
   service: string
@@ -185,7 +186,27 @@ export type Registry = {
     start: string
   }[]
 }
+export type Bibliography = {
+  countOnly?: boolean
+  years?: Record<string, number>
+  flagged?: number
+  withoutAbstract?: number
+  rows: {
+    pmid: string
+    title: string
+    year: number | null
+    journal: string
+    doi: string
+    abstract: boolean
+    excluded: boolean
+    exclusion?: string
+    alerts: PublicationAlert[]
+  }[]
+}
 export type Search = ToolVersion & {
+  bibliography?: Bibliography
+  checked?: number
+  pages?: number
   registry?: Registry
   portfolio?: Portfolio
   destination?: string
@@ -585,12 +606,14 @@ export function exportChat(title: string, turns: Turn[]) {
             ' · ' +
             (s.count === null
               ? s.error || 'unavailable'
-              : s.kept +
-                ' retained from ' +
-                s.count +
-                (s.kind === 'Web search' ? ' listings (limit ' : ' hits (limit ') +
-                s.limit +
-                ')') +
+              : s.bibliography?.countOnly
+                ? s.count + ' matches (count only)'
+                : s.kept +
+                  ' retained from ' +
+                  s.count +
+                  (s.kind === 'Web search' ? ' listings (limit ' : ' hits (limit ') +
+                  s.limit +
+                  ')') +
             exclusionText(s) +
             (s.linkedPmids?.length ? ' · Linked PMIDs ' + s.linkedPmids.join(', ') : '') +
             (s.citations?.length ? ' · records ' + s.citations.map((n) => `[${n}]`).join(' ') : ''),

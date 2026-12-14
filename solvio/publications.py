@@ -23,19 +23,26 @@ ALERTS = {
 
 def publication_alerts(row):
     """None excludes withdrawn articles and editorial notices. [] means no known alert."""
+    alerts, reason = publication_screen(row)
+    return None if reason else alerts
+
+
+def publication_screen(row):
+    """Share the exclusion rule between discovery and the inventory audit."""
     types = {t.casefold() for t in row.get("pubTypeList", {}).get("pubType", [])}
-    if any("retract" in t for t in types) or types & {
-        "published erratum",
-        "expression of concern",
-        "correction",
-        "erratum",
-    }:
-        return None
+    if any("retract" in t for t in types):
+        return [], "Retraction or retracted publication"
+    if types & {"published erratum", "expression of concern", "correction", "erratum"}:
+        return [], "Correction or concern notice"
     alerts = []
     for link in row.get("commentCorrectionList", {}).get("commentCorrection", []):
         relation = "".join(link["type"].casefold().split())
         if relation in EXCLUDE:
-            return None
+            return [], (
+                "Retraction or retracted publication"
+                if relation.startswith("retract")
+                else "Correction or concern notice"
+            )
         if kind := ALERTS.get(relation):
             item = {"kind": kind}
             uid = link.get("id")
@@ -52,7 +59,7 @@ def publication_alerts(row):
         a["kind"] == "revised" for a in alerts
     ):
         alerts.append({"kind": "revised"})
-    return alerts
+    return alerts, ""
 
 
 def pmid(record):

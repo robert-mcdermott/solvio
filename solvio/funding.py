@@ -66,7 +66,7 @@ def scope(question, previous, terms, today=None):
     return None
 
 
-def describe(spec):
+def validate(spec):
     name, years = spec["recipient"], spec["years"]
     if (
         set(spec) != {"recipient", "years"}
@@ -78,6 +78,12 @@ def describe(spec):
         or (years and years != list(range(years[0], years[0] + len(years))))
     ):
         raise ValueError("Invalid recipient query")
+    return [name]
+
+
+def describe(spec):
+    (name,) = validate(spec)
+    years = spec["years"]
     period = "FY " + ", ".join(map(str, years)) if years else "active projects"
     return f"Exact recipient {name} · {period} · exclude subprojects"
 

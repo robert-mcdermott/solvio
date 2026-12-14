@@ -35,6 +35,7 @@ import { callLabel } from './usage'
 import { decisionLabel, recoveryLabel, searchLabel, searchPolicyLabel, requestLabel } from './api'
 import { useVisibleRead, type Receipt } from './Notifications'
 import { Funding } from './FundingTable'
+import { PublicationInventory } from './PublicationInventory'
 import { TrialInventory } from './TrialInventory'
 import { RecipientFunding } from './RecipientFunding'
 import { linkedCounts } from './funding'
@@ -191,6 +192,7 @@ export function Exchange({
   const projectLink = turn.plan.projectLink
   const portfolio = turn.searches[0]?.portfolio
   const registry = turn.searches[0]?.registry
+  const bibliography = turn.searches[0]?.bibliography
   const registration = turn.plan.registration
   const decision = turn.plan.decision
   const proposal = decision?.action === 'search' ? decision : undefined
@@ -629,11 +631,16 @@ export function Exchange({
               <br />
               {s.count === null
                 ? s.error || 'Unavailable'
-                : s.kept +
-                  ' retained from ' +
-                  s.count.toLocaleString() +
-                  (s.kind === 'Web search' ? ' listings · limit ' : ' matches · limit ') +
-                  s.limit}
+                : s.bibliography?.countOnly
+                  ? s.count.toLocaleString() + ' matches · no records screened'
+                  : s.kept +
+                    ' retained from ' +
+                    s.count.toLocaleString() +
+                    (s.kind === 'Web search' ? ' listings · limit ' : ' matches · limit ') +
+                    s.limit}
+              {!!s.bibliography &&
+                !!s.pages &&
+                ' · ' + s.pages + (s.pages === 1 ? ' batch' : ' batches')}
               {s.linkedPmids?.length ? <> · Linked PMIDs {s.linkedPmids.join(', ')}</> : null}
               {exclusionText(s)}
               {!!s.duplicates && ' · ' + s.duplicates + ' duplicate(s) removed'}
@@ -704,6 +711,9 @@ export function Exchange({
             </>
           )}
         </>
+      )}
+      {bibliography && !running && !turn.plan.reviewOf && (
+        <PublicationInventory key={turn.id} turn={turn} bibliography={bibliography} />
       )}
       {registry && !running && !turn.plan.reviewOf && registry.rows.length > 0 && (
         <TrialInventory key={turn.id} turn={turn} registry={registry} />
