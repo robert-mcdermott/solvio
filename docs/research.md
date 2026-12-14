@@ -44,11 +44,13 @@ This works in Data Chat for descriptive summaries, group comparisons, correlatio
 
 ### What the model sees
 
-Use `/context` for the history rules. A context window limits how much information a model can process in one call, including instructions, your question, evidence and room for the answer. **Model usage** reports token counts after the call when available. It cannot tell you how much room the next request will have.
+Type `/context` or click the context indicator to check estimated Fast chat input and the reply reserve. If an administrator [configures a window](models.md#context-windows), Solvio also displays the limit and warns when the estimate exceeds it. Actual counts vary by model. **Model usage** shows provider counts when available. **Chat context** below an answer shows how many prior exchanges went into synthesis and how many were dropped to fit.
 
 For ordinary answers Solvio considers up to five recent completed turns with the same model configuration, excluding citation rechecks and saved charts. After you ask about a chart, its summary can appear as prior attachment text in later Fast chat turns. Prior answers are clipped to 5,000 characters each and prior attachment text to 4,000 each. Earlier citation numbers are removed. Changing the model, turning web search off or selecting project material can further limit history. Selecting project context starts a separate question without prior dialogue. Study review synthesis uses the checked records for that review.
 
-The transcript can be longer than the model’s input. Solvio does not automatically compact older messages into a summary. For a long study, save decisions such as the reference group, endpoint definition, sample exclusions and unresolved discrepancies in project notes. Include the relevant notes again when asking the next question. Verify claims against the original records.
+Type `/compact` for a draft made locally from excerpts of up to 20 recent eligible exchanges. Review the originals and edit the brief. Preserve the endpoint, reference group, units, exclusions, denominators, conflicting evidence and unresolved questions. Attachment contents and source passages are omitted, though answers can quote them. The draft is limited to 4,000 characters. Changing models, web searches, plot drafts and project selections can limit the available history.
+
+Choose **Use reviewed brief**. Sending the next Fast chat question saves the brief and uses it in place of earlier dialogue. The original transcript stays intact. Further Fast chat questions can use the brief plus recent exchanges while **Brief active** is visible. Choose **Start fresh on next question** in `/context` to omit the brief and earlier dialogue. A separately attached result will still be sent. Verify conclusions against the original data and sources.
 
 ## Explore differential expression
 
