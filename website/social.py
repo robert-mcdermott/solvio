@@ -1,0 +1,76 @@
+"""Render share cards offline with the site's own type, artwork and synthetic data."""
+
+import json
+import struct
+import subprocess
+
+from capture import HERE
+from playwright.sync_api import sync_playwright
+
+SITE = "https://robert-mcdermott.github.io/solvio/"
+CARDS = {"social.png": (1200, 630), "social-github.png": (1280, 640)}
+ALT = (
+    "Solvio, open-source and self-hosted AI for biomedical research. "
+    "Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes."
+)
+
+
+DESCRIPTIONS = {
+    "index": "Solvio is an open-source, self-hosted AI assistant for biomedical research. Review evidence, run statistical analyses and explore interactive plots in chat.",
+    "gallery": "Explore desktop screenshots of Solvio’s interactive plots, study reviews and lab projects with synthetic examples.",
+    "research": "Try Solvio’s research skills with synthetic data. Explore a volcano plot, compare survival curves and ask about selected results in chat.",
+    "search": "Search PubMed, follow trial registrations, check citations against source passages and prepare a research synthesis in Solvio.",
+    "chat-analysis": "Plan an analysis in Data Chat, review the inputs, run a calculation and compare results across tables.",
+    "analysis": "Explore a public CSV or TSV in your browser. Check missing values, compare groups, inspect correlations and export vector figures.",
+    "public-datasets": "Import a teaching dataset into Solvio, check its source and license, then reproduce the calculation with the same table.",
+    "scatter-pilot": "Review a NumPy simulation and explore synthetic coordinates in a rotating 3D scatter plot with Solvio’s optional Podman pilot.",
+    "bootstrap-pilot": "Configure the optional container runner for reviewed bootstrap calculations and reopen completed runs in Data Chat.",
+    "visit-pilot": "Compare pooled visits with participant means using the optional repeated measurements pilot and a synthetic dataset.",
+    "anndata": "Inspect a public AnnData file with Solvio’s optional Podman runner. Check donor coverage and compare measurements across visits.",
+    "system": "Install Solvio with local accounts and SQLite. Configure models, optional analysis runners, lab access and organization branding.",
+    "models": "Configure model providers and reasoning levels in Solvio. Review context limits and choose a model to check citations.",
+    "architecture": "See how Solvio handles research conversations, background jobs, lab membership and access to shared projects.",
+    "oidc": "Set up optional OpenID Connect sign-in for Solvio and review how it works alongside local accounts.",
+    "entra": "Configure optional Microsoft Entra ID sign-in for a self-hosted Solvio installation.",
+    "postgres": "Configure PostgreSQL for Solvio and test the optional row-level security policies for lab and project data.",
+    "activity": "Review lab events, project data access and exports in the Solvio activity log.",
+    "retention": "Configure chat retention, daily cleanup and holds for a Solvio lab workspace.",
+    "analysis-environments": "Build an optional analysis environment for Data Chat and review a bootstrap histogram with Seaborn.",
+    "execution-portability": "Compare Solvio’s browser and container execution options, including rootless Podman and the Linux Docker adapter.",
+}
+
+
+def render_cards(assets, template):
+    example = json.loads(
+        subprocess.check_output(["node", "--experimental-strip-types", "social.mjs"], cwd=HERE)
+    )
+    preview = assets / "social.html"
+    preview.write_text(template.render(**example))
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page()
+            page.route(
+                "**/*",
+                lambda route: (
+                    route.continue_()
+                    if route.request.url.startswith(assets.as_uri() + "/")
+                    else route.abort()
+                ),
+            )
+            page.goto(preview.as_uri())
+            page.evaluate("document.fonts.ready")
+            if not page.evaluate("""() => document.images[0].naturalWidth > 0 &&
+                [...document.fonts].every(font => font.status === 'loaded') &&
+                document.querySelector('canvas').getContext('2d').getTransform().a === 2"""):
+                raise ValueError("Incomplete artwork or fonts on social card")
+            for filename, (width, height) in CARDS.items():
+                page.set_viewport_size({"width": width, "height": height})
+                image = page.screenshot(path=assets / filename)
+                if struct.unpack(">II", image[16:24]) != (width, height):
+                    raise ValueError(f"Unexpected social card dimensions: {filename}")
+                if len(image) >= 1_000_000:
+                    raise ValueError(f"Social card is too large: {filename}")
+            browser.close()
+    finally:
+        preview.unlink()

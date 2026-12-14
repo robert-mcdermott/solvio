@@ -3,8 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{title}} · Solvio</title>
-<meta name="description" content="{% if page=='index' %}Solvio is an open-source, self-hosted AI assistant for biomedical research. Review studies, analyze gene expression and survival, and explore interactive plots in chat.{% elif page=='gallery' %}Explore Solvio screenshots of statistical analyses, interactive plots, evidence reviews and lab projects using synthetic examples.{% else %}Solvio {{group|lower}} · {{title}}. Learn how to use and configure a self-hosted workspace for life sciences and medical research.{% endif %}">
+{% set heading = title ~ " · Solvio" %}
+<title>{{heading}}</title>
+<meta name="description" content="{{description}}">
+<link rel="canonical" href="{{canonical}}">
+<meta property="og:site_name" content="Solvio">
+<meta property="og:type" content="{{'article' if group else 'website'}}">
+<meta property="og:url" content="{{canonical}}">
+<meta property="og:title" content="{{heading}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:image" content="{{preview_image}}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{preview_alt}}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{heading}}">
+<meta name="twitter:description" content="{{description}}">
+<meta name="twitter:image" content="{{preview_image}}">
+<meta name="twitter:image:alt" content="{{preview_alt}}">
 <link rel="icon" href="assets/mark.svg">
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/site.js" defer></script>

@@ -35,6 +35,13 @@ Use `--readme` alone to render the paired fatigue analysis and copy the desktop 
 
 The capture script copies application sources into a temporary directory, builds the UI using the installed frontend dependencies, migrates an empty SQLite database and creates a demonstration user. The chat answer and records are fixed teaching examples. The browser computes the oncology plots and both bootstrap intervals. The capture script does not run a container. Model choices illustrate a sample configuration. No developer database, sign-in session, model credentials or live research queries are used. The demo server listens on an ephemeral loopback port. Browser requests are limited to that origin.
 
+## Social previews
+
+Every build renders two PNGs in `output/site/solvio/assets/`. The renderer uses the local fonts, logo, helix and the application’s synthetic differential expression example. It requires Chromium even if all gallery captures are cached. Update `SITE` in `website/social.py` if the deployment URL changes.
+
+- The website uses `social.png` (1200 × 630) with Open Graph and X card metadata. Edit the titles in `build.py`, the descriptions in `social.py` and the artwork in `social.html`.
+- For GitHub repository links, upload `social-github.png` (1280 × 640) under **Settings → General → Social preview** whenever the artwork changes. Publishing Pages does not update that setting.
+
 ## Publish to gh-pages
 
 Review and push the source on main first. Use a clean, dedicated publishing checkout with the same origin. The publisher checks the branch, remote revisions and working tree, replaces generated files, stages the output and prints the diff summary. Review with `git diff --cached` from a second terminal in the publishing checkout. Type `publish` to commit, push and verify the remote branch. Pressing Enter leaves changes staged for inspection. No force push is used.

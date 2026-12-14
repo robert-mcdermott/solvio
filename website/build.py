@@ -14,6 +14,7 @@ from urllib.parse import unquote, urlsplit
 from capture import CACHE, HERE, ROOT, SCENES, SIZES, capture, stamp
 from jinja2 import Environment, FileSystemLoader
 from markdown_it import MarkdownIt
+from social import ALT, DESCRIPTIONS, SITE, render_cards
 
 REPO = "https://github.com/robert-mcdermott/solvio"
 OUT = ROOT / "output/site/solvio"
@@ -251,6 +252,7 @@ def generate(folder):
         module = ROOT / f"frontend/node_modules/@fontsource-variable/{font}"
         shutil.copyfile(module / f"files/{font}-latin-wght-normal.woff2", assets / f"{font}.woff2")
         shutil.copyfile(module / "LICENSE", assets / f"{font}-LICENSE.txt")
+    render_cards(assets, ENV.get_template("social.html"))
     for name in SCENES:
         for size in SIZES:
             file = f"{name}-{size}.png"
@@ -277,6 +279,10 @@ def generate(folder):
         group = next((g for g, items in GROUPS.items() if page in items), None)
         result = ENV.get_template("layout.html").render(
             repo=REPO,
+            canonical=SITE if page == "index" else f"{SITE}{page}.html",
+            preview_image=SITE + "assets/social.png",
+            preview_alt=ALT,
+            description=DESCRIPTIONS[page],
             page=page,
             title=title,
             features=FEATURES,

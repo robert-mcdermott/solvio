@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Solvio social preview</title>
+<style>
+@font-face { font-family:DM; src:url(dm-sans.woff2); font-weight:100 1000; }
+@font-face { font-family:Source; src:url(source-serif-4.woff2); font-weight:200 900; }
+body {
+  margin:0;
+  height:100vh;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:0 5.5vw;
+  box-sizing:border-box;
+  overflow:hidden;
+  color:#102f36;
+  font:500 20px DM;
+  background:radial-gradient(ellipse at 88% 50%,#a2dacc,transparent 65%),linear-gradient(115deg,#fbfcfa,#e4f5f1);
+}
+canvas {
+  position:absolute;
+  z-index:-1;
+  width:1110px;
+  right:-215px;
+  top:50%;
+  transform:translateY(-50%);
+  mask-image:linear-gradient(90deg,transparent 17%,black 39%);
+}
+header {display:flex;align-items:center;gap:14px;font-size:68px;font-weight:760;letter-spacing:-3px}
+h1 {margin:45px 0 50px;font:500 81px/.99 Source;letter-spacing:-4px}
+em {color:#006c64}
+aside {display:flex;align-items:center;gap:15px;color:#006c64;text-transform:uppercase;letter-spacing:2px;font-weight:720;font-size:20px}
+aside::before {content:"";width:38px;height:3px;background:currentColor}
+figure {
+  width:545px;
+  padding:28px 12px 14px;
+  margin:0;
+  background:white;
+  border-radius:24px;
+  box-shadow:0 26px 60px -14px #073e5055,0 4px 12px #10303b10;
+  border:1px solid #c7deda;
+}
+small {display:block;margin-left:18px;color:#006c64;text-transform:uppercase;letter-spacing:1.7px;font-size:15px;font-weight:740}
+h2 {font-size:30px;letter-spacing:-1.1px;margin:4px 18px 12px}
+svg {display:block;font-size:16px;fill:#395765}
+.Lower {fill:#2c62a7}
+.Higher {fill:#c4432d}
+.Other {fill:#91a4b4;opacity:.65}
+</style>
+<canvas id="helix" width="1700" height="1260"></canvas>
+<main>
+<header><img src="mark.svg" alt="" width="77" height="77">Solvio</header>
+<h1>AI for<br><em>biomedical</em><br>research</h1>
+<aside>Open source · Self-hosted</aside>
+</main>
+<figure>
+<small>Synthetic data · {{points|length}} genes</small>
+<h2>{{contrast}}</h2>
+<svg viewBox="0 0 545 345" xmlns="http://www.w3.org/2000/svg">
+<g transform="translate(59 14)">
+{% for i in range(5) %}
+<path d="M{{46+92*i}} 0v270" stroke="#e0e9ee"/>
+<text x="{{46+92*i}}" y="293" text-anchor="middle">{{2*i-4}}</text>
+{% endfor %}
+{% for i in range(4) %}
+<path d="M0 {{90*i}}h460" stroke="#dfe9ee"/>
+<text x="-12" y="{{90*i+5}}" text-anchor="end">{{9-3*i}}</text>
+{% endfor %}
+<path d="M0 0V270H460" fill="none" stroke="#819ba5"/>
+<path d="M{{cutoffs[0]}} 0v270M{{cutoffs[1]}} 0v270M0 {{threshold}}h460" stroke-width="1.5" stroke="#9caeb6" stroke-dasharray="5 5"/>
+<text transform="translate(-34 135) rotate(-90)" text-anchor="middle">−log₁₀ (BH adjusted p)</text>
+<text x="230" y="322" text-anchor="middle">log₂ fold change</text>
+{% for point in points|reverse %}
+<circle class="{{point.group}}" cx="{{point.x}}" cy="{{point.y}}" r="{{3 if point.group=='Other' else 4.6}}"/>
+{% endfor %}
+{% for point in points if point.name in ['ESR1','GATA3','KRT5'] %}
+<g transform="translate({{point.x}} {{point.y}})">
+{% if point.name=='ESR1' %}
+<circle r="10" stroke="#173a50" stroke-width="2" fill="none"/>
+<rect x="-33" y="16" width="66" height="28" rx="6" fill="#173a50"/>
+<text x="0" y="36" text-anchor="middle" font-weight="750" fill="white">ESR1</text>
+{% else %}
+<text y="-13" text-anchor="middle" font-weight="740" fill="#173a50">{{point.name}}</text>
+{% endif %}
+</g>
+{% endfor %}
+</g>
+</svg>
+</figure>
+<script src="helix.js"></script>
+</html>

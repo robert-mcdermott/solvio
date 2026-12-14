@@ -6,11 +6,38 @@ from threading import Thread
 
 from capture import SCENES, SIZES
 from playwright.sync_api import expect, sync_playwright
+from social import ALT, DESCRIPTIONS, SITE
 
 
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
+
+
+def check_preview(page, path):
+    canonical = SITE if path.stem == "index" else SITE + path.name
+    expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", canonical)
+    expected = {
+        "og:site_name": "Solvio",
+        "og:url": canonical,
+        "og:type": "website" if path.stem in {"index", "gallery"} else "article",
+        "og:image:width": "1200",
+        "og:image:height": "630",
+        "og:image:type": "image/png",
+        "twitter:card": "summary_large_image",
+    }
+    for key in ("og", "twitter"):
+        expected.update(
+            {
+                f"{key}:title": page.title(),
+                f"{key}:description": DESCRIPTIONS[path.stem],
+                f"{key}:image": SITE + "assets/social.png",
+                f"{key}:image:alt": ALT,
+            }
+        )
+    for key, value in expected.items():
+        attribute = "property" if key.startswith("og:") else "name"
+        expect(page.locator(f'meta[{attribute}="{key}"]')).to_have_attribute("content", value)
 
 
 def verify(folder):
@@ -41,6 +68,7 @@ def verify(folder):
                 )
                 for path in sorted(folder.glob("*.html")):
                     page.goto(base + path.name)
+                    check_preview(page, path)
                     page.evaluate("document.fonts.ready")
                     for width in [1366, 390]:
                         page.set_viewport_size({"width": width, "height": 850})
