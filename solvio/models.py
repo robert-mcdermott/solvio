@@ -102,6 +102,24 @@ class Project(LabScoped):
         ordering = ["-updated"]
 
 
+class ScreeningRound(models.Model):
+    """Explicit lab project copy. Neither chat access nor retention is inherited."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, related_name="screenings", on_delete=models.CASCADE)
+    origin = models.UUIDField(unique=True)
+    author = models.PositiveBigIntegerField()
+    question = models.TextField()
+    papers = models.JSONField()
+    first = models.JSONField()
+    second = models.JSONField(null=True)
+    created = models.DateTimeField(auto_now_add=True)
+    submitted = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["-created", "pk"]
+
+
 class LiteratureWatch(models.Model):
     """Shared project subscription. The worker never needs to read project notes or papers."""
 

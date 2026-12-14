@@ -45,6 +45,27 @@ Return to the inventory to see the latest submitted decision per PMID. Use **Unr
 
 API clients send an investigation request in the original thread with `studyReview` and `screenStudies` enabled. Set `inventoryReview` to an object containing `turn` (inventory turn UUID), `pmids` (one to ten distinct PMID strings) and `assist` (boolean). Approve the listed IDs with the current `reviewId`. Use the new `reviewId` for [screening decisions](#screen-studies). In this workflow the non-inclusion choices also allow `Defer`.
 
+### Combine completed reviews
+
+Open **Combine completed reviews** in the original PubMed inventory after submitting a screening. Choose the extraction template used by the reviews. Check the original questions and choose 2–15 distinct publications across at least two completed reviews. Only the latest submitted decision for each PMID counts. A later exclusion or deferral removes that paper from future selections. A failed or incomplete review, an empty passage selection or a different template cannot supply evidence.
+
+Ask a focused question such as “Which cohorts report fatigue at eight weeks, and do their scales and populations support a comparison?” Select **Synthesize selected papers** to send the question, saved abstract excerpts, selected passages and comparison checks to the answer model. This starts a new turn immediately. The citation reviewer can check up to eight claim–source pairs. The two calls use the current model settings and lab budget. If the model context is too small, select fewer papers.
+
+Solvio rechecks the saved selections, numbers the combined papers together and compares all pairs, including pairs that cross batch boundaries. Inspect the table, potential cohort overlap and missing results. Each lookup retains its original date and query. Use the review links to inspect earlier decisions. The new answer and downloadable synthesis report use the combined numbering. The report records which prior reviews supplied the papers. Verify current publication status separately because this step reuses saved evidence without a network lookup to PubMed. The comparison is descriptive and cannot establish that cohorts are independent or that all claims were checked.
+
+API clients send a new investigation question with `studyReview`, the current `searchPolicy`, the original thread and project, and the matching `studyTemplate`. Set `combinedReview` to an object with `turn` (inventory UUID) and `papers` (a list of objects containing `review`, the screening turn UUID, and `pmid`, a string). The server resolves all evidence from the chat. It rejects changed selections and mixed templates.
+
+### Independent screening in a lab project
+
+1. In a lab project chat, expand **Study screening** on a saved inventory review. Choose **Request independent review** and read the sharing notice. Check that your review question describes the eligibility criteria and does not disclose your decisions. Select **Share with project reviewers**.
+2. A different editor or the lab owner opens **Screening** in that project. They read the same eligible excerpts, then include, exclude with a reason or defer each paper. **Submit independent review** records their decision for every paper at once. Only one second submission is accepted. Both votes are final.
+3. Open **View agreement** to compare votes. Raw agreement is the fraction of jointly decided papers where reviewers both included or both excluded. Cohen’s κ adjusts for agreement expected from the reviewers’ marginal inclusion rates. Solvio shows a dash when the denominator is zero. A deferral by either reviewer removes the pair from both calculations. Different exclusion reasons count as agreement on exclusion and are shown separately. Small batches can yield unstable estimates. Agreement does not establish correctness.
+4. Discuss disputed papers before revisiting the inventory. The comparison leaves the original decisions intact. Submit a new screening in chat to revise which papers enter a future synthesis.
+
+Sharing creates a project copy of the question, eligible titles, PMIDs, excerpts and decisions. Before submission the second reviewer receives no first vote, AI proposal, free-text screening notes or chat history. After submission, authorized project editors and the owner can see both names, decisions and whether Solvio supplied AI suggestions to the first reviewer. The second review uses no model. The app cannot prevent reviewers from learning each other’s decisions elsewhere.
+
+Project permissions apply on every request. Lab readers cannot participate. Deleting the original chat leaves the project copy available. The lab owner can remove that copy from **Screening** without changing the original chat. A second copy cannot be created from the same screening while the first one exists.
+
 ### Interrupted inventories
 
 The server saves the initial PMID list and each verified batch privately during retrieval. Chat shows progress counts. If a worker drops out, the queue can resume once after four minutes, within 24 hours of that worker starting. Solvio checks current access, the search policy, any approval, the saved criteria and the ordered records before continuing. A request in flight at interruption may repeat. Search history shows how many saved records were reused and counts only recorded requests.

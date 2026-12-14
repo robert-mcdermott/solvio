@@ -9,6 +9,7 @@ from django.contrib.auth.models import User
 from solvio import agent, evidence, inventory_review, ncbi, review, study_review, worker
 from solvio.meter import Meter
 from solvio.models import Conversation, Turn
+from solvio.search_policy import signature
 from solvio.sources import PUBMED
 from solvio.study_passages import FIELDS
 
@@ -257,3 +258,192 @@ def test_untrusted_proposals():
     ]:
         with pytest.raises(ValueError):
             inventory_review.parse(raw, records)
+
+
+def saved_batch(parent, ids, *, omit=None):
+    sources = [
+        {
+            "kind": PUBMED,
+            "key": "PMID " + uid,
+            "title": "Study " + uid,
+            "excerpt": f"Fatigue decreased by {uid} points at week 8.",
+        }
+        for uid in ids
+    ]
+    choices = {str(i): "Include" if uid != omit else "Outcome" for i, uid in enumerate(ids, 1)}
+    plan = {
+        "inventoryReview": {"turn": str(parent.pk), "pmids": ids, "assist": False},
+        "screenStudies": True,
+        "studyReview": True,
+        "checkpoint": "approved",
+        "synthesisSaved": True,
+        "screening": {
+            **study_review.candidates(sources, inventory=True),
+            "choices": choices,
+            "criteria": "Private note",
+        },
+    }
+    item = Turn(
+        thread=parent.thread,
+        status="complete",
+        mode="investigation",
+        question="Old question",
+        answer="Old answer",
+        plan=plan,
+        sources=sources,
+        searches=[
+            {
+                "kind": PUBMED,
+                "service": ncbi.NCBI,
+                "query": ",".join(ids),
+                "focus": "Selected abstracts",
+                "time": "2026-01-01",
+                "count": len(ids),
+                "kept": len(ids),
+                "citations": list(range(1, len(ids) + 1)),
+            }
+        ],
+    )
+    selected, skipped = study_review.selection(item)
+    plan["studyTable"] = study_review.snapshot(
+        selected,
+        skipped,
+        [dict.fromkeys(FIELDS) | {"outcomes": 1} for _ in selected],
+        sources=sources,
+    )
+    item.save()
+    return item
+
+
+@pytest.fixture
+def combined(inventory):
+    parent = Turn.objects.get()
+    groups = [
+        saved_batch(parent, ["1", "2", "3", "4"], omit="2"),
+        saved_batch(parent, ["5", "6", "7"]),
+    ]
+    papers = [
+        {"review": str(t.pk), "pmid": uid}
+        for t in groups
+        for uid in t.plan["inventoryReview"]["pmids"]
+        if uid != "2"
+    ]
+    return {
+        "thread": str(parent.thread_id),
+        "question": "Compare outcomes",
+        "mode": "investigation",
+        "studyReview": True,
+        "searchPolicy": signature(),
+        "combinedReview": {"turn": str(parent.pk), "papers": papers},
+    }
+
+
+def test_combined_review_reuses_verified_excerpts(client, combined, inventory, monkeypatch):
+    async def answer(system, messages, **kw):
+        assert (
+            len(messages) == 1
+            and "Old answer" not in str(messages)
+            and "Private note" not in str(messages)
+        )
+        payload = json.loads(messages[0]["content"])
+        assert [row["number"] for row in payload["records"]] == list(range(1, 7))
+        assert [s["citations"] for s in payload["searches"]] == [[1, 2, 3], [4, 5, 6]]
+        yield "Fatigue decreased by 7 points at week 8 [6]."
+
+    async def check(system, messages, **kw):
+        yield json.dumps(
+            [
+                {
+                    "index": 0,
+                    "verdict": "support",
+                    "quote": "Fatigue decreased by 7 points at week 8.",
+                }
+            ]
+        )
+
+    monkeypatch.setattr(agent, "generate", answer)
+    monkeypatch.setattr(review, "generate", check)
+    monkeypatch.setattr(
+        study_review, "generate", lambda *a, **kw: pytest.fail("Unexpected extraction")
+    )
+    accepted = post(client, "chat", **combined)
+    assert accepted.status_code == 202, accepted.content
+    turn = Turn.objects.get(pk=accepted.json()["id"])
+    step(turn)
+    assert turn.plan.get("resumeAt") == "review", turn.notice
+    step(turn)
+    assert turn.status == "complete" and turn.review[0]["verdict"] == "support"
+    assert not inventory["requests"] and not inventory["calls"]
+    report = client.get(f"/api/runs/{turn.pk}/synthesis").json()
+    assert report["screened"] and len(report["table"]["comparison"]["pairs"]) == 15
+    assert [s["key"] for s in report["sources"]] == ["PMID " + uid for uid in "134567"]
+    assert len({s["review"] for s in report["searches"]}) == 2
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "duplicate",
+        "excluded",
+        "stale",
+        "template",
+        "tampered",
+        "wrong_parent",
+        "single",
+        "too_many",
+        "policy",
+    ],
+)
+def test_combined_review_rejects_invalid_scope(client, combined, case):
+    request = combined["combinedReview"]
+    papers = request["papers"]
+    if case == "duplicate":
+        papers.append(papers[0])
+    if case == "excluded":
+        papers[0]["pmid"] = "2"
+    if case == "stale":
+        saved_batch(Turn.objects.get(pk=request["turn"]), ["1", "9"], omit="1")
+    if case == "template":
+        combined["studyTemplate"] = "outcomes"
+    if case == "tampered":
+        t = Turn.objects.get(pk=papers[0]["review"])
+        t.plan["studyTable"]["rows"][0]["quotes"]["1"] = "Invented text."
+        t.save()
+    if case == "wrong_parent":
+        request["turn"] = str(uuid4())
+    if case == "single":
+        request["papers"] = papers[:3]
+    if case == "too_many":
+        request["papers"] = papers * 3
+    if case == "policy":
+        combined["searchPolicy"] = "old"
+    assert post(client, "chat", **combined).status_code in (400, 409)
+    assert claim() is None
+
+
+def test_three_full_batches_produce_all_pairs(client, inventory):
+    parent = Turn.objects.get()
+    rows = parent.searches[0]["bibliography"]["rows"]
+    rows[:] = [dict(rows[0], pmid=str(n)) for n in range(1, 16)]
+    parent.save()
+    refs = []
+    for start in (1, 6, 11):
+        ids = [str(n) for n in range(start, start + 5)]
+        batch = saved_batch(parent, ids)
+        refs.extend({"review": str(batch.pk), "pmid": uid} for uid in ids)
+    result = post(
+        client,
+        "chat",
+        thread=str(parent.thread_id),
+        mode="investigation",
+        studyReview=True,
+        question="Compare all cohorts",
+        searchPolicy=signature(),
+        combinedReview={"turn": str(parent.pk), "papers": refs},
+    )
+    assert result.status_code == 202
+    turn = Turn.objects.get(pk=result.json()["id"])
+    assert len(study_review.checked_records(turn)) == 15
+    assert len(turn.plan["studyTable"]["comparison"]["pairs"]) == 105
+    assert [r["citations"] for r in turn.searches] == [list(range(i, i + 5)) for i in (1, 6, 11)]
+    assert not inventory["requests"]

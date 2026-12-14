@@ -1119,9 +1119,11 @@ function App() {
         tools: requestedTools,
         mode: submissionMode,
         projectPapers: award ? { turn: award.turn, applicationId: award.applicationId } : undefined,
-        inventoryReview: batch
-          ? { turn: batch.turn, pmids: batch.pmids, assist: batch.assist }
-          : undefined,
+        combinedReview: batch?.combined ? { turn: batch.turn, papers: batch.combined } : undefined,
+        inventoryReview:
+          batch && !batch.combined
+            ? { turn: batch.turn, pmids: batch.pmids, assist: batch.assist }
+            : undefined,
         scatter,
         scatterRevision:
           followup && base
@@ -1139,8 +1141,9 @@ function App() {
             ? studyTemplate
             : undefined,
         publicationScreen: submissionMode === 'papers' && !file ? publicationScreen : undefined,
-        screenStudies:
-          !!batch || (submissionMode === 'investigation' && investigation === 'screen'),
+        screenStudies: batch
+          ? !batch.combined
+          : submissionMode === 'investigation' && investigation === 'screen',
         traceTrial:
           !batch && submissionMode === 'investigation' && trials && investigation === 'trial',
         adaptive: !batch && submissionMode === 'investigation' && investigation === 'adaptive',
@@ -1826,6 +1829,11 @@ function App() {
                         t.plan.policy === ws.searchPolicy &&
                         hasReviewableClaims(t)
                           ? { models: ws.models, submit: (choice) => void recheck(t, choice) }
+                          : undefined
+                      }
+                      screeningProject={
+                        ws.lab && ws.lab.role !== 'reader' && project?.id === t.project_origin
+                          ? project?.id
                           : undefined
                       }
                       reviewInventory={

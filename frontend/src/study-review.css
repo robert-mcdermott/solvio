@@ -369,3 +369,27 @@ dialog:has(.synthesis-tools) .dialog-body header {
     gap: 8px;
   }
 }
+
+.screen-share {
+  margin-top: 14px;
+}
+.screen-share summary {
+  cursor: pointer;
+  color: var(--strong-accent);
+  font-weight: 600;
+}
+.agreement-summary {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--muted);
+}
+.agreement-summary strong {
+  display: block;
+  color: var(--strong-accent);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}

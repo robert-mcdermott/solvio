@@ -208,6 +208,7 @@ export type Bibliography = {
   }[]
 }
 export type Search = ToolVersion & {
+  review?: string
   resumedRecords?: number
   bibliography?: Bibliography
   checked?: number
@@ -283,6 +284,7 @@ export type Turn = {
     bibliography?: { screen?: PublicationScreen }
     screenStudies?: boolean
     screening?: Screening
+    combinedReview?: { turn: string; papers: { review: string; pmid: string }[] }
     inventoryReview?: { turn: string; pmids: string[]; assist: boolean }
     suggestions?: import('./reviewTable').Suggestions
     studyTable?: ReviewTable

@@ -1,0 +1,178 @@
+"""Independent human screening of an explicitly shared project snapshot."""
+
+from uuid import UUID
+
+from django.db import transaction
+from django.http import Http404, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods
+
+from . import study_review
+from .access import body, error, projects, workspace_transaction, writable
+from .audit import record
+from .runs import visible_runs
+
+
+def agreement(first, second):
+    """Binary inclusion agreement on jointly decided records, before reconciliation."""
+    both_in = both_out = first_only = second_only = deferred = reason_differences = 0
+    for uid, left in first.items():
+        right = second[uid]
+        if "Defer" in (left, right):
+            deferred += 1
+        elif left == right == "Include":
+            both_in += 1
+        elif left == "Include":
+            first_only += 1
+        elif right == "Include":
+            second_only += 1
+        else:
+            both_out += 1
+            reason_differences += left != right
+    n = len(first) - deferred
+    agreed = both_in + both_out
+    expected = (both_in + first_only) * (both_in + second_only) + (both_out + first_only) * (
+        both_out + second_only
+    )
+    return {
+        "decided": n,
+        "agreed": agreed,
+        "deferred": deferred,
+        "bothIn": both_in,
+        "bothOut": both_out,
+        "firstOnly": first_only,
+        "secondOnly": second_only,
+        "differentReasons": reason_differences,
+        "kappa": (agreed * n - expected) / (n * n - expected) if n * n != expected else None,
+    }
+
+
+def summary(item, actor):
+    return {
+        "id": item.pk,
+        "created": item.created,
+        "question": item.question,
+        "submitted": item.submitted,
+        "mine": item.author == actor,
+    }
+
+
+def detail(item, actor):
+    result = {**summary(item, actor), "papers": item.papers}
+    if item.submitted:
+        result.update(
+            first=item.first,
+            second=item.second,
+            agreement=agreement(item.first["choices"], item.second["choices"]),
+        )
+    else:
+        result["options"] = [x for x in study_review.EXCLUSIONS if x != "Five-study limit"]
+    return JsonResponse(result, headers={"Cache-Control": "no-store"})
+
+
+def share(request, project, data):
+    try:
+        origin = UUID(data["run"])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return error("Choose a saved screening from this project.")
+    run = get_object_or_404(
+        visible_runs(request),
+        pk=origin,
+        thread__project=project,
+        project_origin=project.pk,
+        mode="investigation",
+        status__in=["complete", "failed", "stopped"],
+        plan__has_key="inventoryReview",
+        plan__screening__has_key="choices",
+    )
+    if set(data) != {"run"} or project.screenings.filter(origin=origin).exists():
+        return error("This screening is already in the project. Open Screening to review it.", 409)
+    if project.screenings.count() >= 100:
+        return error("This project already has 100 shared screenings.")
+    pending = run.plan["screening"].copy()
+    choices = pending.pop("choices")
+    pending.pop("criteria", None)
+    try:
+        study_review.validate_selection(run.sources, pending, choices, inventory=True)
+        papers = []
+        first = {}
+        for n in pending["eligible"]:
+            uid = run.plan["inventoryReview"]["pmids"][n - 1]
+            source = run.sources[n - 1]
+            if source["key"] != "PMID " + uid or uid in first:
+                raise ValueError
+            papers.append({"pmid": uid, "title": source["title"], "excerpt": source["excerpt"]})
+            first[uid] = choices[str(n)]
+    except (ValueError, TypeError, KeyError, IndexError):
+        return error("The original screening could not be verified.", 409)
+    return project.screenings.create(
+        origin=origin,
+        author=request.user.pk,
+        question=run.question,
+        papers=papers,
+        first={
+            "name": request.user.username,
+            "choices": first,
+            "assisted": bool(run.plan.get("suggestions")),
+        },
+    )
+
+
+@require_http_methods(["GET", "POST", "DELETE"])
+@workspace_transaction
+@transaction.atomic
+def screenings(request, pk, key=None):
+    lab = writable(request, owner_only=request.method == "DELETE")
+    if not lab:
+        raise Http404
+    project = get_object_or_404(projects(request), pk=pk)
+    actor = request.user.pk
+    if request.method == "GET":
+        if key:
+            return detail(get_object_or_404(project.screenings, pk=key), actor)
+        items = project.screenings.only("id", "created", "question", "submitted", "author")
+        return JsonResponse(
+            {"items": [summary(item, actor) for item in items]},
+            headers={"Cache-Control": "no-store"},
+        )
+    if key is None:
+        if request.method != "POST":
+            raise Http404
+        item = share(request, project, body(request))
+        if isinstance(item, JsonResponse):
+            return item
+        event = "Screening shared"
+    else:
+        item = get_object_or_404(project.screenings, pk=key)
+        if request.method == "DELETE":
+            item.delete()
+            record(lab, request.user, "Screening removed", project=str(pk), screening=str(key))
+            return JsonResponse({"ok": True})
+        if actor == item.author:
+            return error("A different project editor must submit the second review.", 403)
+        data = body(request)
+        choices = data.get("choices")
+        allowed = [
+            "Include",
+            "Defer",
+            *[s for s in study_review.EXCLUSIONS if s != "Five-study limit"],
+        ]
+        if (
+            set(data) != {"choices"}
+            or not isinstance(choices, dict)
+            or set(choices) != {p["pmid"] for p in item.papers}
+            or any(value not in allowed for value in choices.values())
+        ):
+            return error("Submit one independent decision for every listed paper.")
+        item.second = {"name": request.user.username, "choices": choices}
+        item.submitted = timezone.now()
+        if not project.screenings.filter(pk=key, submitted__isnull=True).update(
+            second=item.second, submitted=item.submitted
+        ):
+            return error("Another reviewer already submitted. Reopen the results.", 409)
+        event = "Independent screening saved"
+    record(
+        lab, request.user, event, project=str(pk), screening=str(item.pk), records=len(item.papers)
+    )
+    return detail(item, actor)

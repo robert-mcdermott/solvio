@@ -1,3 +1,4 @@
+import { IndependentScreening } from './IndependentScreening'
 import { LiteratureWatches } from './LiteratureWatches'
 import { ProjectArtifacts, type OpenArtifact } from './ProjectArtifacts'
 import { useEffect, useState } from 'react'
@@ -11,6 +12,7 @@ import {
   Folder,
   FolderOpen,
   Library,
+  ClipboardCheck,
   Layers,
   LockKeyhole,
   MessageSquare,
@@ -502,6 +504,7 @@ export function ProjectPage({
     { label: 'Chats', icon: MessageSquare, count: threads.length },
     { label: 'Library', icon: Library, count: project.papers.length },
     { label: 'Notes', icon: NotebookPen },
+    ...(ws.lab && editable ? [{ label: 'Screening', icon: ClipboardCheck }] : []),
     ...(ws.name
       ? [
           { label: 'Artifacts', icon: Layers },
@@ -573,6 +576,8 @@ export function ProjectPage({
               </p>
             )}
           </>
+        ) : tab === 'Screening' && ws.lab && editable ? (
+          <IndependentScreening key={id} project={id} owner={ws.lab.role === 'owner'} />
         ) : tab === 'Watches' ? (
           <LiteratureWatches
             key={id}

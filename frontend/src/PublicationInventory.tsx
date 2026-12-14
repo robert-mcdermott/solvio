@@ -8,6 +8,7 @@ import {
   filterPublications,
   groupLabels,
   auditCsv,
+  reviewGroups,
   publicationUrl,
   pubmedQueryUrl,
   type PublicationSubset,
@@ -219,6 +220,15 @@ export function PublicationInventory({
           )}
         </div>
       )}
+      {review && included > 0 && (
+        <CombineReviews
+          turn={turn.id}
+          decisions={decisions}
+          data={data}
+          busy={busy}
+          submit={review}
+        />
+      )}
       {choosing && review && (
         <div className="inventory-select">
           <label>
@@ -358,5 +368,126 @@ export function PublicationInventory({
         </button>
       )}
     </section>
+  )
+}
+
+function CombineReviews({
+  turn,
+  decisions,
+  data,
+  busy,
+  submit,
+}: {
+  turn: string
+  decisions: Decisions
+  data: Bibliography
+  busy: boolean
+  submit: (selection: ReviewSelection) => void
+}) {
+  const [question, setQuestion] = useState('')
+  const [picked, setPicked] = useState<string[]>([])
+  const [template, setTemplate] = useState<ReviewSelection['template']>('general')
+  const groups = reviewGroups(decisions, template)
+  const papers = [...groups].flatMap(([review, group]) =>
+    group.pmids
+      .filter((uid) => picked.includes(review + '/' + uid))
+      .map((pmid) => ({ review, pmid })),
+  )
+  const count = new Set(papers.map((p) => p.review)).size
+  const titles = new Map(data.rows.map((row) => [row.pmid, row.title]))
+  return (
+    <details className="inventory-select combined-review">
+      <summary>Combine completed reviews</summary>
+      <p>
+        Choose up to 15 included papers from at least two reviews using the same template. Only the
+        latest decision for each PMID counts. Check that the review questions are compatible.
+      </p>
+      <div className="inventory-action">
+        <select
+          aria-label="Combine reviews by template"
+          disabled={busy}
+          value={template}
+          onChange={(e) => {
+            setTemplate(e.target.value === 'general' ? 'general' : 'outcomes')
+            setPicked([])
+          }}
+        >
+          <option value="general">General study review</option>
+          <option value="outcomes">Outcomes &amp; follow-up</option>
+        </select>
+        <button className="link" disabled={busy || !picked.length} onClick={() => setPicked([])}>
+          Clear selection
+        </button>
+      </div>
+      {groups.size < 2 && (
+        <p>
+          Complete another review with this template and at least one included paper with selected
+          passages.
+        </p>
+      )}
+      {[...groups].map(([review, group], index) => (
+        <fieldset key={review} disabled={busy}>
+          <legend>
+            Review {index + 1} · {group.question}
+          </legend>
+          {group.pmids.map((uid) => {
+            const key = review + '/' + uid
+            const selected = picked.includes(key)
+            return (
+              <label key={uid}>
+                <input
+                  type="checkbox"
+                  disabled={!selected && papers.length >= 15}
+                  checked={selected}
+                  onChange={() =>
+                    setPicked(selected ? picked.filter((k) => k !== key) : [...picked, key])
+                  }
+                />
+                <span>
+                  {titles.get(uid)} <small>PMID {uid}</small>
+                </span>
+              </label>
+            )
+          })}
+        </fieldset>
+      ))}
+      <label>
+        Comparison question
+        <textarea
+          rows={2}
+          maxLength={1000}
+          disabled={busy}
+          placeholder="Which outcomes can be compared across these cohorts? Flag overlapping populations."
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+        />
+      </label>
+      <p>
+        The answer model receives your question, saved excerpts and selected passages. The citation
+        reviewer can check up to eight claims. Two model calls may incur charges. No new PubMed
+        lookup.
+      </p>
+      <div className="inventory-action">
+        <strong role="status">
+          {papers.length} of 15 papers · {count} reviews
+        </strong>
+        <button
+          className="primary"
+          disabled={busy || count < 2 || !question.trim()}
+          onClick={() =>
+            submit({
+              turn,
+              question: question.trim(),
+              combined: papers,
+              pmids: [],
+              assist: false,
+              template,
+            })
+          }
+        >
+          Synthesize selected papers
+        </button>
+      </div>
+    </details>
   )
 }

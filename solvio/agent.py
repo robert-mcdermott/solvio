@@ -612,12 +612,20 @@ async def synthesize(turn, history, route):
         await draft_scatter(turn, route)
         return
     turn.stage = "Reviewing sources" if turn.sources else "Preparing an answer"
-    if "inventoryReview" in turn.plan:
+    if "combinedReview" in turn.plan:
+        turn.stage = "Comparing included papers across reviews"
+    elif "inventoryReview" in turn.plan:
         turn.stage = "Synthesizing selected publications"
     elif turn.mode == "investigation" and len(turn.plan.get("steps", [])) > 1:
         turn.stage = "Comparing findings across searches"
     yield turn
     system = SYSTEM + study_review.GUIDANCE if turn.plan.get("studyReview") else SYSTEM
+    if "combinedReview" in turn.plan:
+        system += """
+These are selected saved excerpts from multiple reviews of one inventory.
+Consider all records. Cite a representative subset when the eight-check limit applies.
+Disclose that coverage is selective and dates refer to the original lookups.
+Note possible overlapping cohorts. Do not count publications as independent participants."""
     if turn.plan.get("studyTemplate") == "outcomes":
         system += study_review.OUTCOME_GUIDANCE
     messages, usage = fit_history(

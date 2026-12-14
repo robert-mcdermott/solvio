@@ -194,3 +194,18 @@ async def test_rejected_and_conflict_quotes_are_never_reclassified(monkeypatch):
     )
     assert [r["verdict"] for r in rows] == ["conflict", "unclear", "unclear"]
     assert all("candidateQuote" not in r and "quantityChecks" not in r for r in rows)
+
+
+@pytest.mark.parametrize(
+    ("label", "points", "expected"), [(2, 3, "support"), (1, 3, "unclear"), (2, 5, "unclear")]
+)
+def test_record_label_does_not_mask_quantity_mismatches(label, points, expected):
+    excerpt = "Fatigue decreased by 3 points at week 8."
+    claim = f"- Example {label}: Fatigue decreased by {points} points at week 8 [2]."
+    rows = review.validate_review(
+        review.cited_claims(claim),
+        [{}, {"excerpt": excerpt}],
+        json.dumps([dict(index=0, quote=excerpt, verdict="support")]),
+    )
+    assert rows[0]["verdict"] == expected
+    assert rows[0]["claim"] == claim

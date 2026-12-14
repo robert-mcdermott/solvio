@@ -194,3 +194,32 @@
 .screen-suggestion small {
   display: block;
 }
+
+.combined-review summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.combined-review fieldset {
+  border: 0;
+  margin: 12px 0;
+  padding: 8px 0;
+  min-width: 0;
+}
+.combined-review legend {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.combined-review fieldset label {
+  display: flex;
+  gap: 10px;
+  margin: 7px 0;
+  align-items: baseline;
+  cursor: pointer;
+}
+.combined-review input {
+  accent-color: var(--accent);
+}
+.combined-review p {
+  color: var(--muted);
+  line-height: 1.55;
+}

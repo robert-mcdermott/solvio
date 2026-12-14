@@ -1372,3 +1372,96 @@ def test_synthesis_rejects_ineligible_or_changed_evidence(team, completed_study,
         job.mode = "deep"
     job.save()
     assert editor.get(path).status_code == (404 if field in ("mode", "status") else 409)
+
+
+def test_lab_screening_seals_first_vote_and_keeps_chat_private(team):
+    from solvio import study_review
+    from solvio.models import Conversation
+
+    owner, editor, reader, outsider = team
+    project = post(owner, "projects", title="Review").json()["id"]
+    thread = Conversation.objects.create(
+        owner=User.objects.get(username="owner"), lab=Lab.objects.get(), project_id=project
+    )
+    sources = [
+        {
+            "key": "PMID " + uid,
+            "title": "Paper " + uid,
+            "kind": "PubMed",
+            "excerpt": "Result " + uid,
+        }
+        for uid in "1234"
+    ]
+    run = Turn.objects.create(
+        thread=thread,
+        project_origin=project,
+        question="Which cohorts?",
+        answer="Private answer",
+        mode="investigation",
+        status="complete",
+        sources=sources,
+        plan={
+            "inventoryReview": {"pmids": list("1234")},
+            "suggestions": {"1": {"quote": "AI suggestion"}},
+            "screening": {
+                **study_review.candidates(sources, inventory=True),
+                "choices": {"1": "Include", "2": "Study design", "3": "Defer", "4": "Outcome"},
+                "criteria": "Private note",
+            },
+        },
+    )
+    path = f"projects/{project}/screenings"
+    assert post(editor, path, run=str(run.pk)).status_code == 404
+    shared = post(owner, path, run=str(run.pk))
+    assert shared.status_code == 200
+    assert post(owner, path, run=str(run.pk)).status_code == 409
+    key = shared.json()["id"]
+    url = path + "/" + key
+    for endpoint in [path, url]:
+        for c, status in [(reader, 403), (outsider, 404)]:
+            assert c.get("/api/" + endpoint).status_code == status
+        response = editor.get("/api/" + endpoint)
+        assert response.status_code == 200
+        assert not any(
+            word in response.content
+            for word in [b"Private", b"AI suggestion", b'"choices"', b'"first"', b'"origin"']
+        )
+    assert editor.get(f"/api/conversations/{thread.pk}").status_code == 404
+    choices = {"1": "Include", "2": "Outcome", "3": "Include", "4": "Include"}
+    assert post(owner, url, choices=choices).status_code == 403
+    for bad in [{"1": "Include"}, choices | {"3": "unknown"}, choices | {"5": "Defer"}]:
+        assert post(editor, url, choices=bad).status_code == 400
+    result = post(editor, url, choices=choices)
+    assert result.status_code == 200
+    assert result.json()["first"]["assisted"] and result.json()["second"]["name"] == "editor"
+    assert result.json()["agreement"] == dict(
+        decided=3,
+        agreed=2,
+        deferred=1,
+        bothIn=1,
+        bothOut=1,
+        firstOnly=0,
+        secondOnly=1,
+        differentReasons=1,
+        kappa=0.4,
+    )
+    assert post(editor, url, choices=choices).status_code == 409
+    assert editor.delete("/api/" + url).status_code == 403
+    assert owner.get("/api/" + url).json()["second"]["choices"] == choices
+    assert update(owner, action="remove", username="editor").status_code == 200
+    assert editor.get("/api/" + url).status_code == 404
+    assert owner.delete("/api/" + url).status_code == 200
+    assert owner.get("/api/" + url).status_code == 404
+    run.refresh_from_db()
+    assert run.plan["screening"]["choices"]["3"] == "Defer"
+
+
+def test_agreement_handles_missing_classes_and_disagreement():
+    from solvio.screening_rounds import agreement
+
+    votes = {"1": "Include", "2": "Include"}
+    assert agreement(votes, votes)["kappa"] is None
+    assert agreement(votes, dict.fromkeys(votes, "Defer"))["kappa"] is None
+    assert (
+        agreement({"1": "Include", "2": "Outcome"}, {"2": "Include", "1": "Outcome"})["kappa"] == -1
+    )

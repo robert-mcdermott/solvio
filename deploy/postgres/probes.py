@@ -34,6 +34,7 @@ from solvio.models import (
     OIDCIdentity,
     Paper,
     Project,
+    ScreeningRound,
     Turn,
     WatchRead,
 )
@@ -335,6 +336,7 @@ def upgrade():
     connect("solvio_migrator")
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/reviewer.sql").read_text())
+        cursor.execute(Path("deploy/postgres/screening_rounds.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -570,8 +572,32 @@ def main():
         bind_workspace(people["owner"], lab)
         assert str(Project.objects.get().pk) == project
         assert not Bookmark.objects.exists()
+        item = ScreeningRound.objects.create(
+            project_id=project,
+            origin=project,
+            author=people["owner"],
+            question="Synthetic screening",
+            papers=[],
+            first={},
+        )
+        assert (
+            ScreeningRound.objects.filter(pk=item.pk).update(second={}, submitted=timezone.now())
+            == 0
+        )
+    with transaction.atomic():
+        bind_workspace(people["editor"], lab)
+        assert (
+            ScreeningRound.objects.filter(pk=item.pk).update(second={}, submitted=timezone.now())
+            == 1
+        )
+        assert (
+            ScreeningRound.objects.filter(pk=item.pk).update(second={}, submitted=timezone.now())
+            == 0
+        )
+        denied(lambda: ScreeningRound.objects.update(first={}))
     with transaction.atomic():
         bind_workspace(people["reader"], lab)
+        assert not ScreeningRound.objects.exists()
         assert str(Project.objects.get().pk) == project
         assert LiteratureWatch.objects.update(next_run=None) == 0
         assert WatchRead.objects.get().user_id == people["reader"]
@@ -650,7 +676,7 @@ def main():
         denied(lambda: record_calls(second_lab, route, [probe], claimed.pk))
         denied(lambda: record_calls(lab, route, [probe], uuid4()))
 
-    async def simulated_run(turn, history, route):
+    async def simulated_run(turn, history, route, *, save_batch=None):
         await before_inference("answer")
         Meter(route, "answer").report(152, 36)
         turn.status = "complete"

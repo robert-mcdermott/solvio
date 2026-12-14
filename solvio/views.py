@@ -47,6 +47,7 @@ from .audit import record
 from .branding import public_brand
 from .catalog import reviewer_snapshot, routes
 from .chat_figures import question_attachment
+from .combined_review import CombinedReview, assemble
 from .context_window import Brief, review_context, tokens
 from .db_scope import bind_workspace
 from .inventory_review import Selection as InventorySelection
@@ -54,6 +55,7 @@ from .labs import describe, permits, public_routes, reserve_request
 from .models import Bookmark, Conversation, Turn
 from .ncbi import NCBI
 from .oidc import providers
+from .outbound import AccessChanged
 from .review import can_recheck
 from .search_policy import enabled_services, permitted_search, public_tools, signature
 from .sources import PUBMED, REPORTER
@@ -374,6 +376,7 @@ class Question(BaseModel):
     brief_ref: uuid.UUID | None = Field(default=None, alias="briefRef")
     fresh: bool = Field(default=False, strict=True)
     reviewer: Reviewer | None = None
+    combined_review: CombinedReview | None = Field(default=None, alias="combinedReview")
     inventory_review: InventorySelection | None = Field(default=None, alias="inventoryReview")
     project_papers: ProjectPapers | None = Field(default=None, alias="projectPapers")
     model_config = {"extra": "forbid"}
@@ -462,6 +465,17 @@ def chat(request):
     if not permitted_search(data.mode, data.tools):
         return error("Search unavailable. Choose enabled sources or switch to Fast chat.")
     search = data.mode not in ("chat", "collection")
+    combined = data.combined_review
+    if combined and (
+        not data.thread
+        or not data.study_review
+        or data.screen_studies
+        or data.inventory_review
+        or data.tools
+        or data.project_papers
+        or not data.search_policy
+    ):
+        return error("Combine screened papers from a single inventory in the original chat.")
     batch = data.inventory_review
     if batch and (
         not data.thread
@@ -632,6 +646,19 @@ def chat(request):
                     return error(
                         "Chat context changed. Reopen the chat and review the brief again.", 409
                     )
+            searches = []
+            if combined:
+                if enabled_services(lab).get(PUBMED) != NCBI:
+                    return error("Combining reviews requires direct NCBI PubMed.", 403)
+                try:
+                    records, searches, table = assemble(
+                        thread, data.project, combined, data.study_template
+                    )
+                except (KeyError, TypeError, ValueError, AttributeError, IndexError, AccessChanged):
+                    return error(
+                        "Reopen the inventory. Select the latest included papers with saved passages from at least two reviews using the same template.",
+                        409,
+                    )
             if batch:
                 if enabled_services(lab).get(PUBMED) != NCBI:
                     return error("Inventory review requires direct NCBI PubMed.", 403)
@@ -717,8 +744,17 @@ def chat(request):
                 plan["traceTrial"] = True
             if data.review_search or data.mode == "investigation":
                 plan["checkpoint"] = "requested"
+            if combined:
+                plan.update(
+                    combinedReview=combined.model_dump(mode="json"),
+                    sources=[PUBMED],
+                    checkpoint="approved",
+                    resumeAt="synthesis",
+                    studyTable=table,
+                )
             turn = Turn.objects.create(
                 thread=thread,
+                searches=searches,
                 project_origin=data.project,
                 project_context=context,
                 sources=records,
@@ -735,7 +771,7 @@ def chat(request):
                 plan=plan,
             )
             shared = {}
-            if lab and (context or records):
+            if lab and (context or records) and not combined:
                 shared = dict(
                     project=str(project.pk),
                     role=lab.role,

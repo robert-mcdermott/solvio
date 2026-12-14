@@ -1,3 +1,4 @@
+import { ShareScreening } from './IndependentScreening'
 import { useState } from 'react'
 import { ClipboardCheck, Download } from 'lucide-react'
 import { download, type Source } from './api'
@@ -152,7 +153,12 @@ export function StudyScreen({
   )
 }
 
-export function ScreeningLog({ screen, sources, suggestions }: Records) {
+export function ScreeningLog({
+  screen,
+  sources,
+  suggestions,
+  share,
+}: Records & { share?: { project: string; run: string } }) {
   const { included } = screeningProgress(screen, screen.choices || {})
   const deferred = Object.values(screen.choices || {}).filter((c) => c === 'Defer').length
   return (
@@ -187,6 +193,7 @@ export function ScreeningLog({ screen, sources, suggestions }: Records) {
       >
         <Download size={15} /> Screening log CSV
       </button>
+      {share && <ShareScreening {...share} />}
     </details>
   )
 }

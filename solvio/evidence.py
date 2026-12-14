@@ -11,7 +11,15 @@ from typing import NamedTuple
 
 import httpx
 
-from . import adaptive, funding, inventory_review, project_papers, pubmed_inventory, trial_registry
+from . import (
+    adaptive,
+    combined_review,
+    funding,
+    inventory_review,
+    project_papers,
+    pubmed_inventory,
+    trial_registry,
+)
 from .ncbi import NCBI
 from .outbound import services
 from .providers import generate
@@ -410,6 +418,8 @@ def trial_link(records):
 def matches_review(turn, available):
     plan = turn.plan
     try:
+        if "combinedReview" in plan:
+            return combined_review.matches(turn, available)
         if "inventoryReview" in plan:
             return bool(
                 turn.mode == "investigation"

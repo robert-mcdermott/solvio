@@ -156,6 +156,7 @@ export function Exchange({
   findPapers,
   decisions,
   reviewInventory,
+  screeningProject,
   scatterPilot,
   plotSource,
   turn,
@@ -177,6 +178,7 @@ export function Exchange({
   restoreChart?: () => void
   askAbout?: (point?: import('./chatFigures').Focus) => void
   decisions?: import('./publicationInventoryData').Decisions
+  screeningProject?: string
   reviewInventory?: (request: import('./publicationInventoryData').ReviewSelection) => void
   findPapers?: (award: Award) => void
   scatterPilot?: boolean
@@ -559,6 +561,24 @@ export function Exchange({
             deciding={deciding}
           />
         </section>
+      ) : turn.plan.combinedReview ? (
+        <div className="plan">
+          <strong>Cross-batch synthesis · {turn.plan.combinedReview.papers.length} papers</strong>
+          <p>
+            Uses saved abstract excerpts and previously selected passages. Publication status has
+            not been refreshed.
+          </p>
+          <div className="sample-head">
+            <button className="link" onClick={() => jump(turn.plan.combinedReview!.turn)}>
+              Back to inventory
+            </button>
+            {[...new Set(turn.plan.combinedReview.papers.map((p) => p.review))].map((id, i) => (
+              <button className="link" key={id} onClick={() => jump(id)}>
+                Review {i + 1}
+              </button>
+            ))}
+          </div>
+        </div>
       ) : turn.plan.terms || turn.plan.queries?.length ? (
         <div className="plan">
           <b>{turn.plan.checkpoint === 'approved' ? 'Approved search plan' : 'Search plan'}</b>{' '}
@@ -698,6 +718,11 @@ export function Exchange({
       )}
       {turn.plan.screening?.choices && (
         <ScreeningLog
+          share={
+            screeningProject && turn.plan.inventoryReview && !running
+              ? { project: screeningProject, run: turn.id }
+              : undefined
+          }
           screen={turn.plan.screening}
           sources={turn.sources}
           suggestions={turn.plan.suggestions}
@@ -711,8 +736,8 @@ export function Exchange({
             !!turn.answer.trim() &&
             turn.plan.checkpoint === 'approved'
           }
-          projects={running ? undefined : evidenceProjects}
-          screened={!!turn.plan.screening}
+          projects={running || turn.plan.combinedReview ? undefined : evidenceProjects}
+          screened={!!turn.plan.screening || !!turn.plan.combinedReview}
           table={turn.plan.studyTable}
           sources={turn.sources}
           inspect={inspect}
@@ -799,11 +824,16 @@ export function Exchange({
             <NotebookPen />
           </button>
         )}
-        {!busy && !running && !projectLink && !turn.plan.inventoryReview && !turn.plan.reviewOf && (
-          <button className="icon" title="Edit and ask again" onClick={retry}>
-            <RotateCcw />
-          </button>
-        )}
+        {!busy &&
+          !running &&
+          !projectLink &&
+          !turn.plan.inventoryReview &&
+          !turn.plan.combinedReview &&
+          !turn.plan.reviewOf && (
+            <button className="icon" title="Edit and ask again" onClick={retry}>
+              <RotateCcw />
+            </button>
+          )}
       </div>
     </article>
   )

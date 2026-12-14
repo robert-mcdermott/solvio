@@ -7,10 +7,14 @@ export type ReviewSelection = {
   turn: string
   pmids: string[]
   question: string
+  combined?: { review: string; pmid: string }[]
   assist: boolean
   template: 'general' | 'outcomes'
 }
-export type Decisions = Record<string, { review: string; decision: string; question: string }>
+export type Decisions = Record<
+  string,
+  { review: string; decision: string; question: string; template?: ReviewSelection['template'] }
+>
 
 export function latestDecisions(parent: string, turns: Turn[]): Decisions {
   const decisions: Decisions = {}
@@ -20,11 +24,35 @@ export function latestDecisions(parent: string, turns: Turn[]): Decisions {
     if (batch?.turn !== parent || !choices) continue
     batch.pmids.forEach((pmid, index) => {
       const decision = choices[index + 1]
-      if (decision && t.sources[index]?.key === 'PMID ' + pmid)
-        decisions[pmid] = { review: t.id, decision, question: t.question }
+      if (decision && t.sources[index]?.key === 'PMID ' + pmid) {
+        const row = t.plan.studyTable?.rows.find((r) => r.source === index + 1)
+        const reusable =
+          decision === 'Include' &&
+          t.status === 'complete' &&
+          t.plan.synthesisSaved &&
+          row &&
+          Object.keys(row.quotes).length > 0
+        decisions[pmid] = {
+          review: t.id,
+          decision,
+          question: t.question,
+          ...(reusable ? { template: t.plan.studyTable?.template ?? 'general' } : {}),
+        }
+      }
     })
   }
   return decisions
+}
+
+export function reviewGroups(decisions: Decisions, template: ReviewSelection['template']) {
+  const groups = new Map<string, { question: string; pmids: string[] }>()
+  for (const [uid, item] of Object.entries(decisions)) {
+    if (item.template !== template || item.decision !== 'Include') continue
+    const group = groups.get(item.review) ?? { question: item.question, pmids: [] }
+    group.pmids.push(uid)
+    groups.set(item.review, group)
+  }
+  return groups
 }
 
 export type DecisionFilter = '' | 'Unreviewed' | 'Included' | 'Excluded' | 'Deferred'

@@ -4,6 +4,7 @@ import {
   auditCsv,
   filterPublications,
   latestDecisions,
+  reviewGroups,
   pubmedQueryUrl,
 } from '../src/publicationInventoryData.ts'
 import { searchCoverage } from '../src/publications.ts'
@@ -125,4 +126,32 @@ test('decision filters target selectable papers and leave the full CSV intact', 
   const lines = auditCsv(data, query, 'date', undefined, saved).trim().split('\r\n')
   assert.equal(lines.length, 7)
   assert.ok(lines[1].includes('"Deferred",""'))
+})
+
+test('combining reviews requires current inclusion and saved evidence for the same template', () => {
+  function batch(id, pmid, decision = 'Include', template = 'general', quotes = { 1: 'Quote.' }) {
+    return {
+      id,
+      question: id,
+      status: 'complete',
+      sources: [{ key: 'PMID ' + pmid }],
+      plan: {
+        inventoryReview: { turn: 'inventory', pmids: [pmid] },
+        synthesisSaved: true,
+        screening: { choices: { 1: decision } },
+        studyTable: { template, rows: [{ source: 1, quotes }] },
+      },
+    }
+  }
+  const latest = latestDecisions('inventory', [
+    batch('first', '1'),
+    batch('other', '2'),
+    batch('superseded', '3'),
+    batch('later', '3', 'Defer'),
+    batch('outcomes', '4', 'Include', 'outcomes'),
+    batch('absent', '5', 'Include', 'general', {}),
+    { ...batch('failed', '6'), status: 'failed' },
+  ])
+  assert.deepEqual([...reviewGroups(latest, 'general').keys()], ['first', 'other'])
+  assert.deepEqual([...reviewGroups(latest, 'outcomes').keys()], ['outcomes'])
 })

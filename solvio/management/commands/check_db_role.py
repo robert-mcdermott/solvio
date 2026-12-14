@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 
 POLICIES = {
+    "solvio_screeninground": {"round_read", "round_share", "round_submit", "round_remove"},
     "solvio_watchread": {"receipt_private"},
     "solvio_literaturewatch": {
         "watch_read",
@@ -137,6 +138,15 @@ class Command(BaseCommand):
             """)
             if cursor.fetchone() != (True, service == "worker", service == "web"):
                 raise CommandError("Unexpected watch scheduling privileges. Check watches.sql.")
+            cursor.execute("""
+                SELECT has_table_privilege('solvio_screeninground','INSERT'),
+                       has_table_privilege('solvio_screeninground','DELETE'),
+                       has_column_privilege('solvio_screeninground','second','UPDATE'),
+                       has_column_privilege('solvio_screeninground','submitted','UPDATE'),
+                       has_column_privilege('solvio_screeninground','first','UPDATE')
+            """)
+            if cursor.fetchone() != (service == "web",) * 4 + (False,):
+                raise CommandError("Unexpected screening privileges. Check screening_rounds.sql.")
             for table, policies in POLICIES.items():
                 cursor.execute(
                     """

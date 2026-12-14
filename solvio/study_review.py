@@ -111,6 +111,11 @@ def validate_selection(sources, pending, choices, *, inventory=False):
 
 
 def selection(turn):
+    if "combinedReview" in turn.plan:
+        selected, blocked = eligibility(turn.sources)
+        if blocked or not 2 <= len(selected) <= 15:
+            raise AccessChanged
+        return selected, []
     if not turn.plan.get("screenStudies"):
         return sample(turn.sources, turn.searches)
     try:

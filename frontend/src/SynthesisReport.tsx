@@ -69,11 +69,17 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
       <h1>{data.question}</h1>
       <div className="sr-meta">
         {table.template === 'outcomes' ? 'Outcomes & follow-up' : 'General study review'} ·{' '}
-        {data.screened ? 'Researcher screening' : 'Automatic sample'} · PubMed abstracts
+        {data.searches.some((s) => s.review)
+          ? 'Cross-batch synthesis'
+          : data.screened
+            ? 'Researcher screening'
+            : 'Automatic sample'}{' '}
+        · PubMed abstracts
       </div>
       <div className="sr-totals">
         <div>
-          <strong>{sources.length}</strong>Records retrieved
+          <strong>{sources.length}</strong>
+          {data.searches.some((s) => s.review) ? 'Saved records' : 'Records retrieved'}
         </div>
         <div>
           <strong>{table.rows.length}</strong>Abstracts sampled
@@ -275,9 +281,11 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
       })}
       <h2>Search coverage and selection</h2>
       <p>
-        {data.screened
-          ? 'The researcher selected the included abstracts during screening. Free-text screening notes are omitted.'
-          : 'Solvio sampled up to five eligible abstracts across search topics.'}
+        {data.searches.some((s) => s.review)
+          ? 'The researcher combined saved passages from prior reviews. The queries and dates below refer to the original lookups. Bracketed citations are numbered for this comparison. Publication status has not been refreshed.'
+          : data.screened
+            ? 'The researcher selected the included abstracts during screening. Free-text screening notes are omitted.'
+            : 'Solvio sampled up to five eligible abstracts across search topics.'}
       </p>
       {data.searches.map((search, i) => (
         <section key={i} className="sr-search">
@@ -285,6 +293,7 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
             {search.focus || search.kind} · {search.service || search.kind}
           </h3>
           <p>{search.query}</p>
+          {search.review && <div className="sr-meta">Original review · {search.review}</div>}
           <div className="sr-meta">
             {search.time} ·{' '}
             {search.error ||
