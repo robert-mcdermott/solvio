@@ -1,3 +1,4 @@
+import { distribution, type AnnDataFigure } from './anndataChart'
 import { memo, useMemo, useState } from 'react'
 import { VolcanoPlot } from './VolcanoPlot'
 import { ForestFigure } from './ForestFigure'
@@ -116,6 +117,7 @@ export const ChatFigureView = memo(function ChatFigureView({
       </>
     )
   }
+  if (figure.kind === 'anndata') return <GroupPlot figure={figure} index={index} select={select} />
   return <PairPlot figure={figure} synthetic={synthetic} index={index} select={select} />
 })
 
@@ -202,5 +204,68 @@ function PairPlot({
         </span>
       </div>
     </>
+  )
+}
+
+function GroupPlot({
+  figure,
+  index,
+  select,
+}: Pick<Props, 'index' | 'select'> & { figure: AnnDataFigure }) {
+  const { metric, axis, visits, rows } = figure
+  const stats = distribution(metric)
+  const values = rows.flatMap((row) => (stats ? (row.quartiles ?? []) : [row.used]))
+  const lo = Math.min(0, ...values),
+    hi = Math.max(0, ...values)
+  const at = (v: number) => (100 * (v - lo)) / (hi - lo || 1)
+  const fmt = (v: number) => String(+v.toPrecision(5))
+  return (
+    <div className="group-plot" role="group" aria-label={metric + ' chart'}>
+      <strong>
+        {axis}
+        {visits && ' · ' + visits}
+      </strong>
+      <p>
+        {!values.length
+          ? 'No group has two usable contributors. Counts only.'
+          : stats
+            ? 'Dots show medians. Lines span Q1 to Q3. Select a group to see the values and counts.'
+            : 'Select a group to inspect its count.'}
+      </p>
+      {hi !== lo && (
+        <div className="group-scale" aria-hidden="true">
+          <span>{fmt(lo)}</span>
+          <span>{fmt(hi)}</span>
+        </div>
+      )}
+      <div className="group-scroll">
+        {rows.map(({ label, used, total, quartiles: q }, i) => (
+          <button type="button" key={i} aria-pressed={i === index} onClick={() => select(i)}>
+            <span>
+              {label}
+              {stats && (
+                <small>
+                  {used} of {total} {visits ? 'pairs' : 'donors'}
+                </small>
+              )}
+            </span>
+            <span className="group-track" aria-hidden="true">
+              <i style={{ left: at(0) + '%' }} />
+              {q ? (
+                <>
+                  <b style={{ left: at(q[0]) + '%', width: at(q[2]) - at(q[0]) + '%' }} />
+                  <em style={{ left: at(q[1]) + '%' }} />
+                </>
+              ) : (
+                !stats && <b style={{ left: 0, width: at(used) + '%' }} />
+              )}
+            </span>
+            <strong>
+              {q ? fmt(q[1]) : !stats ? used.toLocaleString() : used ? 'Withheld' : 'No data'}
+            </strong>
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }

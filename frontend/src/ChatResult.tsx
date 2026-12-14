@@ -130,15 +130,20 @@ export function ResultCard({
 
 export function BringToChat({
   build,
+  note = 'The file stays local.',
+  allowSynthetic = false,
   plot,
   source,
 }: {
+  note?: string
+  allowSynthetic?: boolean
   build: () => Snapshot
   plot?: () => ChatFigure
   source?: () => RunSource
 }) {
   const save = useContext(ResultBridge)
   const dock = useContext(ResultDock)
+  const [synthetic, mark] = useState(false)
   const [keep, choose] = useState<boolean>()
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
@@ -148,6 +153,12 @@ export function BringToChat({
   let record: RunSource | undefined
   try {
     summary = build()
+    if (allowSynthetic && synthetic)
+      summary = {
+        ...summary,
+        chart: { ...summary.chart, synthetic: true },
+        text: 'Synthetic example · ' + summary.text,
+      }
     record = source?.()
     const data = plot?.()
     if (data && fitsChat(data)) figure = data
@@ -199,10 +210,21 @@ export function BringToChat({
           : plot
             ? 'Chart too large for chat. Export it before leaving.'
             : 'Review the summary before saving.'}{' '}
-        The file stays local. Saving calls no model.
+        {note} Saving calls no model.
       </small>
       <details>
         <summary>Review summary and settings</summary>
+        {allowSynthetic && (
+          <label className="save-interactive">
+            <input
+              type="checkbox"
+              checked={synthetic}
+              onChange={(e) => mark(e.target.checked)}
+              disabled={busy}
+            />
+            Mark as synthetic example
+          </label>
+        )}
         <p>{summary.text}</p>
         <p>
           Check for sensitive labels and small groups. Only the summary and a selection you choose

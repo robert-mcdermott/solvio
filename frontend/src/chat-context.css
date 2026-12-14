@@ -312,3 +312,101 @@ dialog:has(.result-card) {
     padding: 10px;
   }
 }
+
+.group-plot {
+  --group-label: 32%;
+  --group-value: 19%;
+  font-variant-numeric: tabular-nums;
+}
+.group-plot > p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.group-scroll {
+  max-height: 340px;
+  overflow: auto;
+}
+.group-scale,
+.group-scroll button {
+  display: grid;
+  grid-template-columns: var(--group-label) 1fr var(--group-value);
+  gap: 10px;
+  padding: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.group-scale {
+  grid-template-columns: var(--group-label) 1fr 1fr var(--group-value);
+  color: var(--muted);
+  font-size: 12px;
+  padding-bottom: 2px;
+}
+.group-scale span:first-child {
+  grid-column: 2;
+}
+.group-scale span:last-child,
+.group-scroll strong {
+  text-align: right;
+}
+.group-scroll button {
+  width: 100%;
+  text-align: left;
+  border-radius: 9px;
+  color: inherit;
+}
+.group-scroll button:hover,
+.group-scroll button[aria-pressed='true'] {
+  background: var(--soft);
+}
+.group-scroll button[aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.group-scroll small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.group-track {
+  position: relative;
+  height: 2px;
+  background: var(--line);
+}
+.group-track * {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.group-track i {
+  height: 20px;
+  width: 1px;
+  background: var(--muted);
+}
+.group-track b {
+  height: 6px;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.group-track em {
+  background: var(--strong-accent);
+  border: 2px solid var(--panel);
+  transform: translate(-50%, -50%);
+  height: 14px;
+  width: 14px;
+  border-radius: 50%;
+}
+@media (max-width: 500px) {
+  .group-plot {
+    --group-label: 35%;
+    --group-value: 27%;
+  }
+  .group-scroll button {
+    font-size: 12px;
+  }
+}
+
+.question > button.link {
+  display: block;
+  margin-bottom: 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}

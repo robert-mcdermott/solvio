@@ -58,6 +58,47 @@ model="us.amazon.nova-2-lite-v1:0"
     call_command("migrate", interactive=False, verbosity=0)
     user = User.objects.create_user("mira")
     project = Project.objects.create(owner=user, title="Oncology outcomes")
+    # Aggregates from docs/examples/synthetic_anndata.py --longitudinal.
+    # Seed the saved result only. Building the guide never requires a live runner.
+    from solvio.access import Attachment
+
+    paired = Conversation.objects.create(owner=user, title="Paired fluorescence changes")
+    attachment = Attachment.model_validate(
+        dict(
+            name="analysis.txt",
+            text="Synthetic example · Within-donor change in median fluorescence from week 0 to week 4 (AU). Cohort A: 9 of 10 pairs used, median 6. Cohort B: 7 of 7 pairs used, median −3. Descriptive only.",
+            chart=dict(
+                title="AnnData · Paired change",
+                axis="fluorescence (AU)",
+                synthetic=True,
+                rows=[
+                    dict(label="Cohort A (n=9/10)", value=6),
+                    dict(label="Cohort B (n=7/7)", value=-3),
+                ],
+            ),
+            figure=dict(
+                kind="anndata",
+                metric="Paired change",
+                axis="fluorescence (AU)",
+                visits="Week 4 minus week 0",
+                rows=[
+                    dict(label="Cohort A", used=9, total=10, quartiles=[5, 6, 7]),
+                    dict(label="Cohort B", used=7, total=7, quartiles=[-4, -3, -2.5]),
+                ],
+            ),
+        )
+    )
+    Turn.objects.create(
+        thread=paired,
+        mode="chat",
+        status="complete",
+        stage="Complete",
+        question="AnnData · Paired change",
+        provider="ollama",
+        model="ergo:cloud",
+        plan={"savedAnalysis": True},
+        attachment=attachment.model_dump(mode="json", exclude_none=True),
+    )
     thread = Conversation.objects.create(owner=user, title="Fatigue at week 8")
     records = [
         (

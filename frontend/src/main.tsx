@@ -886,7 +886,8 @@ function App() {
         ? prior.source
         : undefined
     const draftText =
-      !dataset.fromChat && (dataset.tableSkill || dataset.initial.trim().startsWith('/'))
+      !dataset.fromChat &&
+      (isAnnData(dataset.file) || dataset.tableSkill || dataset.initial.trim().startsWith('/'))
         ? ''
         : dataset.initial
     return persistResult(result, result.chart.title, draftText, replayOf)
@@ -1313,25 +1314,45 @@ function App() {
   )
   const home = !thread && !turns.length
   const [resultDock, setResultDock] = useState<HTMLDivElement | null>(null)
-  const separate = dataset?.projectWorkflow || dataset?.projectSkill || dataset?.reopened
+  function closeAnalysis() {
+    if (!dataset) return
+    setText(dataset.initial)
+    setDataset(undefined)
+    focus()
+  }
+  const anndata = dataset && isAnnData(dataset.file)
   const tableView = dataset && (
     <ResultBridge.Provider value={saveResult}>
-      <DatasetChat
-        {...dataset}
-        saveOptions={
-          ws.name && editable ? { ws, current: project?.id, created: updateProject } : undefined
-        }
-        bootstrapPilot={ws.bootstrapPilot}
-        visitPilot={ws.visitPilot}
-        model={target}
-        reasoning={reasoning}
-        exit={() => {
-          setText(dataset.initial)
-          setDataset(undefined)
-          focus()
-        }}
-        attachText={dataset.sample ? undefined : useText}
-      />
+      {anndata ? (
+        <AnnDataDestination.Provider
+          value={
+            ws.name && !ws.guest && !ws.lab && editable
+              ? { ws, current: project?.id, created: updateProject }
+              : undefined
+          }
+        >
+          <AnnDataChat
+            model={target}
+            reasoning={reasoning}
+            file={dataset.file}
+            initial={dataset.initial}
+            exit={closeAnalysis}
+          />
+        </AnnDataDestination.Provider>
+      ) : (
+        <DatasetChat
+          {...dataset}
+          saveOptions={
+            ws.name && editable ? { ws, current: project?.id, created: updateProject } : undefined
+          }
+          bootstrapPilot={ws.bootstrapPilot}
+          visitPilot={ws.visitPilot}
+          model={target}
+          reasoning={reasoning}
+          exit={closeAnalysis}
+          attachText={dataset.sample ? undefined : useText}
+        />
+      )}
     </ResultBridge.Provider>
   )
   const revising =
@@ -1342,7 +1363,7 @@ function App() {
     !busy &&
     !pending &&
     !dataset
-  const workingInChat = (!!dataset && !separate) || !!restoring || !!choosingData || revising
+  const workingInChat = !!dataset || !!restoring || !!choosingData || revising
   const blockTable =
     !!dataset ||
     !!restoring ||
@@ -1583,60 +1604,42 @@ function App() {
             <CircleHelp />
           </button>
         </header>
-        {dataset && isAnnData(dataset.file) ? (
-          <AnnDataDestination.Provider
-            value={
-              ws.name && !ws.guest && !ws.lab && editable
-                ? { ws, current: project?.id, created: updateProject }
-                : undefined
-            }
+        {!workingInChat && home && project ? (
+          <ResultBridge.Provider
+            value={blockTable ? null : (result) => persistResult(result, result.chart.title, text)}
           >
-            <AnnDataChat
-              model={target}
-              reasoning={reasoning}
-              file={dataset.file}
-              initial={dataset.initial}
-              exit={() => {
-                setText(dataset.initial)
-                setDataset(undefined)
-                focus()
+            <ProjectPage
+              showArtifacts={showArtifacts}
+              openArtifact={({ file: source, reopened, projectWorkflow, projectSkill }) => {
+                if (blockTable)
+                  return report(
+                    'Remove the current attachment or finish the active request before opening an analysis.',
+                  )
+                setShowArtifacts(true)
+                setDataset({
+                  file: source,
+                  reopened,
+                  projectWorkflow,
+                  projectSkill,
+                  initial: text,
+                  sample: true,
+                })
+                setText('')
               }}
+              searchRoute={target ? { project: project.id, model: target, reasoning } : undefined}
+              key={project.id + (watchTarget?.key ?? '')}
+              watchTarget={watchTarget?.id}
+              watchSync={watchSync}
+              onWatchChange={() => refreshCounts((n) => n + 1)}
+              id={project.id}
+              ws={ws}
+              composer={composer}
+              open={loadChat}
+              update={updateProject}
+              deleted={() => deleteProject(project.id)}
+              usePapers={chooseContext}
             />
-          </AnnDataDestination.Provider>
-        ) : separate ? (
-          tableView
-        ) : !workingInChat && home && project ? (
-          <ProjectPage
-            showArtifacts={showArtifacts}
-            openArtifact={({ file: source, reopened, projectWorkflow, projectSkill }) => {
-              if (file || busy || pending)
-                return report(
-                  'Remove the current attachment or finish the active request before opening an analysis.',
-                )
-              setShowArtifacts(true)
-              setDataset({
-                file: source,
-                reopened,
-                projectWorkflow,
-                projectSkill,
-                initial: text,
-                sample: true,
-              })
-              setText('')
-            }}
-            searchRoute={target ? { project: project.id, model: target, reasoning } : undefined}
-            key={project.id + (watchTarget?.key ?? '')}
-            watchTarget={watchTarget?.id}
-            watchSync={watchSync}
-            onWatchChange={() => refreshCounts((n) => n + 1)}
-            id={project.id}
-            ws={ws}
-            composer={composer}
-            open={loadChat}
-            update={updateProject}
-            deleted={() => deleteProject(project.id)}
-            usePapers={chooseContext}
-          />
+          </ResultBridge.Provider>
         ) : !workingInChat && home ? (
           <div className="home">
             <div className="welcome">
@@ -1898,9 +1901,10 @@ function App() {
                         )}
                       </section>
                     )}
-                    {dataset?.tableSkill && dataset.initial.trim() && !dataset.fromChat && (
-                      <div className="question">{dataset.initial}</div>
-                    )}
+                    {dataset &&
+                      (anndata || dataset.tableSkill) &&
+                      dataset.initial.trim() &&
+                      !dataset.fromChat && <div className="question">{dataset.initial}</div>}
                     {restore?.question && <div className="question">{restore.question}</div>}
                     <ResultDock.Provider value={resultDock}>{tableView}</ResultDock.Provider>
                     {restore &&
@@ -1911,6 +1915,7 @@ function App() {
                       !pending && (
                         <ChartRecall
                           key={restore.id}
+                          anndataPilot={ws.anndataPilot}
                           source={restoring}
                           close={() => setRestore(undefined)}
                           save={async (result) => {
@@ -1926,6 +1931,7 @@ function App() {
                             const kind = plotKind(restoring)!
                             const tableSkill = (
                               {
+                                anndata: undefined,
                                 volcano: 'differential_expression',
                                 survival: 'kaplan_meier',
                                 forest: 'forest_plot',

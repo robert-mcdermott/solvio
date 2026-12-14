@@ -258,6 +258,47 @@ def test_interactive_chart_context_remains_bounded(client, messages):
     )
 
 
+def test_anndata_chart_limits_context_to_chosen_group(client, messages):
+    a = dict(label="Cohort A", used=7, total=9, quartiles=[-4, 0, 5])
+    b = dict(label="Cohort B", used=1, total=3, quartiles=None)
+    fig = dict(
+        kind="anndata",
+        metric="Paired change",
+        axis="Fluorescence (AU)",
+        visits="Week 4 minus week 0",
+        rows=[a, b],
+    )
+    for invalid in (
+        fig | dict(visits=None),
+        fig | dict(rows=[a, a]),
+        fig | dict(rows=[a | dict(total=5)]),
+        fig | dict(rows=[a | dict(quartiles=[2, 1, 5])]),
+        fig | dict(rows=[a | dict(quartiles=None)]),
+        fig | dict(rows=[a | dict(used=True)]),
+        fig | dict(rows=[b | dict(quartiles=[1, 1, 1])]),
+        fig | dict(rows=[a | dict(ids=["A04"])]),
+        fig | dict(rows=[a | dict(label=str(i)) for i in range(9)]),
+        fig | dict(metric="Donors", visits=None),
+    ):
+        assert post(client, attachment=saved_chart(invalid)).status_code == 400
+    snap = done(client, attachment=saved_chart(fig))
+    assert not messages
+    assert (
+        client.get(f"/api/conversations/{snap.thread_id}").json()["turns"][0]["attachment"][
+            "figure"
+        ]
+        == fig
+    )
+    ref = dict(thread=str(snap.thread_id), analysisRef=str(snap.pk))
+    assert post(client, **ref, analysisFocus=2).status_code == 400
+    done(client, **ref, analysisFocus=0)
+    detail = json.loads(messages[-1][-1]["content"])["attachment"]["selection"]["detail"]
+    assert "7 of 9 paired donors" in detail and "median 0" in detail and "Q1 -4" in detail
+    assert "Week 4 minus week 0" in detail and "Cohort B" not in str(messages)
+    done(client, **ref, analysisFocus=1)
+    assert "estimate withheld" in str(messages[-1]) and "quartiles" not in str(messages)
+
+
 def test_chart_payloads_are_inert_and_validated(client):
     valid = dict(kind="scatter", x="Start", y="End", pairs=[[1, 2], [3, 4]])
     for invalid in [

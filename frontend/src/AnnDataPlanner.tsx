@@ -1,3 +1,5 @@
+import { BringToChat } from './ChatResult'
+import { annotationSummary } from './anndataChart'
 import { useEffect, useRef, useState } from 'react'
 import { ListChecks, Sparkles } from 'lucide-react'
 import { Modal } from './Dialogs'
@@ -383,6 +385,13 @@ export function AnnotationResults({
   return (
     <section className="ad-notice">
       <strong>Annotation completeness</strong>
+      {!!rows.length && (
+        <BringToChat
+          allowSynthetic
+          build={() => annotationSummary(report)}
+          note="Stores up to eight field names and missing counts. The file and inventory stay out of chat."
+        />
+      )}
       <p>
         {gaps.length} of {rows.length} fields have missing values across{' '}
         {report.inventory.observations.toLocaleString()} observations. The same observation can be

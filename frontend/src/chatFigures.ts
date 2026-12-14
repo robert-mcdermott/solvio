@@ -1,3 +1,4 @@
+import { groupDetail, type AnnDataFigure } from './anndataChart.ts'
 import type { Attachment, ChartSummary } from './api'
 import type { ExpressionReport, Filters, Gene } from './expression'
 import { included, type ForestReport, type ForestPlan } from './forest.ts'
@@ -24,7 +25,7 @@ type Survival = {
   initial: number
 }
 type Scatter = { kind: 'scatter'; x: string; y: string; pairs: [number, number][] }
-export type ChatFigure = Volcano | Forest | Survival | Scatter
+export type ChatFigure = Volcano | Forest | Survival | Scatter | AnnDataFigure
 export type Focus = { index: number; label: string; detail: string }
 
 // Project only fields needed for display. No source columns, sample IDs or filenames.
@@ -69,6 +70,14 @@ export function scatterData(report: Correlation): Scatter {
 }
 export function disclosure(fig: ChatFigure) {
   switch (fig.kind) {
+    case 'anndata':
+      return (
+        'All ' +
+        fig.rows.length +
+        ' group labels and counts' +
+        (fig.rows.some((r) => r.quartiles) ? ', medians and quartiles' : '') +
+        '. Small groups may identify individuals.'
+      )
     case 'volcano':
       return (
         'All ' +
@@ -124,6 +133,10 @@ export function selectedValue(
     return { index, label, detail: chart.axis + ' = ' + display(value) }
   }
   switch (fig.kind) {
+    case 'anndata': {
+      const row = fig.rows[index]
+      return { index, label: row.label, detail: groupDetail(fig, row) }
+    }
     case 'volcano': {
       const g = fig.genes[index]
       return {

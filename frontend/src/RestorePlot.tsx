@@ -1,3 +1,4 @@
+import { fileIssue, isAnnData } from './anndata'
 import { useEffect, useState } from 'react'
 import { ResultCard } from './ChatResult'
 import { disclosure } from './chatFigures'
@@ -7,11 +8,13 @@ import type { Snapshot } from './resultSummary'
 
 export function ChartRecall({
   source,
+  anndataPilot,
   close,
   save,
   restart,
 }: {
   source: Snapshot
+  anndataPilot?: boolean
   close: () => void
   save: (result: Snapshot) => Promise<void>
   restart: (file: File) => void
@@ -76,6 +79,34 @@ export function ChartRecall({
             <button className="primary" disabled={pending} onClick={apply}>
               Save chart to chat
             </button>
+          </>
+        ) : kind === 'anndata' ? (
+          <>
+            <p>
+              This chat has a summary only. If you saved the review, open it in project Artifacts to
+              save its chart in a new chat. Otherwise, review the original file again. A new run
+              cannot be verified against this summary.
+            </p>
+            {anndataPilot ? (
+              <label>
+                Choose a public or synthetic AnnData file
+                <input
+                  type="file"
+                  accept=".h5ad"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (!file) return
+                    const issue = isAnnData(file)
+                      ? fileIssue(file, anndataPilot)
+                      : 'Choose an AnnData (.h5ad) file.'
+                    if (issue) fail(issue)
+                    else restart(file)
+                  }}
+                />
+              </label>
+            ) : (
+              <p>Reanalysis requires the local AnnData pilot in a personal workspace.</p>
+            )}
           </>
         ) : source.run ? (
           <>

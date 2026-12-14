@@ -8,6 +8,11 @@ import type { Snapshot } from './resultSummary.ts'
 export function plotKind(source: Snapshot) {
   if (source.figure) return source.figure.kind
   switch (source.chart.title) {
+    case 'AnnData · Paired change':
+    case 'AnnData · Donors':
+    case 'AnnData · Observations':
+    case 'AnnData · Donor medians':
+      return 'anndata'
     case 'Differential expression':
       return 'volcano'
     case 'Reported study estimates':
@@ -22,6 +27,7 @@ export function plotKind(source: Snapshot) {
 }
 
 export const plotNames = {
+  anndata: 'AnnData chart',
   volcano: 'volcano plot',
   forest: 'forest plot',
   survival: 'survival curves',
@@ -52,6 +58,12 @@ export function plotRequest(text: string) {
     /^kaplan[ –-]meier plot$/.test(noun)
   )
     return 'survival'
+  if (
+    /^(?:anndata|donor|donor coverage|donor counts?|donor medians?|paired change|observation counts?) (?:chart|plot|figure)$/.test(
+      noun,
+    )
+  )
+    return 'anndata'
   if (/^forest[ -]?plot$/.test(noun)) return 'forest'
   if (/^scatter[ -]?plot$/.test(noun)) return 'scatter'
   if (/^(?:plot|chart|graph|figure|it)$/.test(noun)) return 'latest'
@@ -83,6 +95,22 @@ export function recallSource(
   const source = { ...target.attachment, chart: target.attachment.chart }
   const actual = plotKind(source)
   if (!actual || (kind !== 'latest' && kind !== actual)) return
+  if (actual === 'anndata' && kind === 'anndata') {
+    const metric =
+      source.figure?.kind === 'anndata'
+        ? source.figure.metric
+        : source.chart.title.slice('AnnData · '.length)
+    const expected = /paired change/i.test(question)
+      ? 'Paired change'
+      : /donor median/i.test(question)
+        ? 'Donor medians'
+        : /observation count/i.test(question)
+          ? 'Observations'
+          : /donor (?:count|coverage)/i.test(question)
+            ? 'Donors'
+            : undefined
+    if (expected && metric !== expected) return
+  }
   return { turn: target, source, kind: actual }
 }
 

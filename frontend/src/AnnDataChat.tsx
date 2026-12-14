@@ -68,11 +68,11 @@ export function AnnDataChat({
       <div className="dataset-bar">
         <button className="link" onClick={exit}>
           <ChevronLeft size={16} />
-          Back to chat
+          Close analysis
         </button>
         <span>
           <MonitorCheck size={16} />
-          Local Podman · Temporary until saved
+          Local Podman · Review before saving
         </span>
       </div>
       <div className="transcript">
@@ -86,7 +86,6 @@ export function AnnDataChat({
               <small>AnnData · {file.size.toLocaleString()} bytes</small>
             </div>
           </div>
-          {!report && initial.trim() && <p>Chat draft held in this tab · {initial}</p>}
           {report ? (
             <Inventory
               report={report}
@@ -114,8 +113,8 @@ export function AnnDataChat({
                   your file or question.
                 </p>
                 <small>
-                  Solvio does not save this file or inventory to chat history. Download the results
-                  before leaving, or save a completed review to a personal project when signed in.
+                  The file and inventory stay out of chat history. After a check, you can save a
+                  summary or chart in this conversation. Review labels and small groups first.
                 </small>
               </div>
               <button className="primary" onClick={inspect} disabled={busy}>

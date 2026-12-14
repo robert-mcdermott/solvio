@@ -176,7 +176,67 @@ class Scatter(Data):
         return f"Point {index + 1}", f"{self.x} = {x}, {self.y} = {y}"
 
 
-Figure = Annotated[Volcano | Forest | Survival | Scatter, Field(discriminator="kind")]
+AggregateCount = Annotated[int, Field(strict=True, ge=0, le=100_000)]
+
+
+class GroupEstimate(Data):
+    label: Label
+    used: AggregateCount
+    total: AggregateCount
+    quartiles: tuple[Number, Number, Number] | None
+
+
+class AnnDataFigure(Data):
+    """Keep only the displayed aggregates, excluding row identifiers and runner metadata."""
+
+    kind: Literal["anndata"]
+    metric: Literal["Donors", "Observations", "Donor medians", "Paired change"]
+    axis: Label
+    visits: Label | None
+    rows: list[GroupEstimate] = Field(min_length=1, max_length=81)
+
+    @model_validator(mode="after")
+    def validate_groups(self):
+        paired = self.metric == "Paired change"
+        distribution = paired or self.metric == "Donor medians"
+        if paired != bool(self.visits) or (paired and len(self.rows) > 8):
+            raise ValueError("Invalid paired visit contrast.")
+        if len({r.label for r in self.rows}) != len(self.rows):
+            raise ValueError("Duplicate group label.")
+        for row in self.rows:
+            if row.used > row.total or (self.metric == "Observations" and row.used != row.total):
+                raise ValueError("Inconsistent counts.")
+            if (distribution and row.used >= 2) != (row.quartiles is not None):
+                raise ValueError("Quartiles require at least two contributing donors.")
+            if row.quartiles:
+                q1, median, q3 = row.quartiles
+                if not q1 <= median <= q3:
+                    raise ValueError("Invalid quartiles.")
+        return self
+
+    def select(self, index):
+        r = self.rows[index]
+        if self.metric == "Observations":
+            detail = f"{r.used} observations"
+        elif self.metric == "Donors":
+            detail = f"{r.used} distinct donor IDs across {r.total} observations"
+        else:
+            unit = "paired donors" if self.visits else "donors"
+            detail = f"{self.metric} · {self.axis}"
+            if self.visits:
+                detail += f" · {self.visits}"
+            detail += f" · {r.used} of {r.total} {unit} used"
+            if r.quartiles:
+                q1, median, q3 = r.quartiles
+                detail += f" · median {median}, Q1 {q1}, Q3 {q3}"
+            else:
+                detail += " · estimate withheld" if r.used else " · no usable donors"
+        return r.label, detail
+
+
+Figure = Annotated[
+    Volcano | Forest | Survival | Scatter | AnnDataFigure, Field(discriminator="kind")
+]
 
 
 FIGURE = TypeAdapter(Figure)

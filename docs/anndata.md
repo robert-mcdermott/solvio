@@ -22,7 +22,16 @@ If 20 participants each contribute 500 cells, the study has 10,000 cell measurem
 3. Check counts, units and missingness. **Download inventory JSON** exports the same verified inventory as the command line. Keep the identifiers of the input and environment for reproducibility.
 4. [Plan from a question](#plan-from-a-question) or review the proposed donor, sample, condition and visit fields manually. Multiple matches and fields with no recorded values stay unmapped. Change any suggestion or leave it unmapped. Select **Confirm mapping** to include your choices in **Download review JSON**. Changing a field requires confirmation again. Confirmation alone makes no further request.
 5. Optionally [check donor coverage](#check-donor-coverage) or [summarize a numeric measurement](#summarize-donor-medians) and download the results.
-6. Use **Back to chat** to restore your draft. Leaving or refreshing discards unsaved results. Signed-in researchers can [save completed reviews](#save-and-compare-reviews) before leaving.
+6. Choose [**Save chart to chat** or **Save summary only**](#discuss-an-anndata-result) to keep a result in the conversation. **Close analysis** restores your draft. Leaving or refreshing discards unsaved results. Signed-in researchers can also [save completed reviews](#save-and-compare-reviews) to a personal project.
+
+## Discuss an AnnData result
+
+Try the [synthetic longitudinal example](#compare-two-visits). After the paired run, select **Paired change** and open **Review summary and settings**. Check the units, visit order, group labels and small counts. Check **Mark as synthetic example** for the tutorial file. Solvio does not infer whether uploaded data are synthetic.
+
+- **Save chart to chat** keeps the summary and all displayed groups for the selected metric. Counts distinguish observations from distinct donor IDs. For donor medians and paired changes, the chart retains the contributing and total counts, medians and quartiles. With fewer than two contributors, estimates stay unavailable. The original file, inventory, draft and individual identifiers are excluded. Group names and small counts can still be sensitive.
+- **Save summary only** keeps up to eight estimates plus context about the calculation. Annotation checks summarize the fields with the most missing observations. To get the full plot later, open a saved project review or approve a new run with the original file. An abbreviated summary cannot verify a recalculation.
+- Select a group and choose **Ask about selection**. Try “Which visits were compared and how many donors contributed?” The model receives the summary and selected values when you send the follow-up. Saving alone makes no model call. Ask “Show the paired change chart again” to return to a saved chart.
+- A saved AnnData review in **Artifacts** can start a new chat in its project without another upload. Saving to chat stores a separate copy under chat retention rules. Keep your [reproducibility bundle](#export-and-verify-a-bundle) and source file for replay.
 
 ## Plan from a question
 

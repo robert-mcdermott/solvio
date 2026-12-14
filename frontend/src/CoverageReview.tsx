@@ -1,3 +1,5 @@
+import { BringToChat } from './ChatResult'
+import { groupFigure, groupSummary } from './anndataChart'
 import { useRef, useState, useEffect } from 'react'
 import { Download, FileChartColumn } from 'lucide-react'
 import { download, request } from './api'
@@ -494,6 +496,17 @@ export function CoverageResults({
     proposal: proposal ?? manualPlan(data),
   }
   const findings = <Findings {...props} />
+  const chart = groupFigure(
+    data,
+    report,
+    showPlot
+      ? metric
+      : data.plan.pair
+        ? 'Paired change'
+        : data.plan.mapping.measurement
+          ? 'Donor medians'
+          : 'Donors',
+  )
   const measures: Metric[] = ['Donors', 'Observations']
   if (data.plan.mapping.measurement) measures.unshift('Donor medians')
   if (data.plan.pair) measures.unshift('Paired change')
@@ -581,6 +594,16 @@ export function CoverageResults({
         {savedMetric === undefined && <SaveAnnData key={metric} snapshot={review} />}
       </div>
       {error && <p role="alert">{error}</p>}
+      <BringToChat
+        allowSynthetic
+        build={() => groupSummary(chart, data, report)}
+        plot={showPlot ? () => chart : undefined}
+        note={
+          savedMetric === undefined
+            ? 'Chat excludes the file, inventory and draft.'
+            : 'Saving starts a new project chat without the original file.'
+        }
+      />
       {findings}
     </section>
   )

@@ -46,6 +46,11 @@ SCENES = {
         "Side-by-side week 8 fatigue scores, missing values and site means from two synthetic tables.",
         "The second table calls the week 8 score “Follow-up score”. West appears only in the second table. An absent site has no estimate.",
     ),
+    "donorchat": (
+        "anndata",
+        "A saved AnnData chart compares changes in synthetic fluorescence measurements and shows the selected cohort’s median and quartiles.",
+        "Nine of ten paired donors in Cohort A had usable measurements. In Cohort B, all seven contributed. Select a cohort to discuss its values in the same chat.",
+    ),
     "resultchat": (
         "research",
         "Interactive volcano plot with controls to save the chart or just the summary in this conversation.",
@@ -365,6 +370,15 @@ def scene(page, name):
         assert editor.locator(".identity-preview output").filter(has_text="Pass").count() == 2
         return editor
     page.locator("button.cite").first.wait_for()
+    if name == "donorchat":
+        button("Paired fluorescence changes").click()
+        button("Cohort B 7 of 7 pairs -3").click()
+        page.get_by_text("median -3, Q1 -4, Q3 -2.5", exact=False).wait_for()
+        button("Ask about selection").click()
+        page.get_by_label("Ask Solvio").fill(
+            "What does the median change in Cohort B tell us? Explain the contribution of the seven paired donors and the limits of this comparison."
+        )
+        return
     if name == "appearance":
         button("Appearance").click()
         button("Dark").click()
@@ -1286,6 +1300,26 @@ def capture(names):
                             animations="disabled",
                             caret="hide",
                         )
+                        if name == "donorchat":
+                            page.route(
+                                "**/api/chat",
+                                lambda route: route.fulfill(
+                                    status=400, json={"error": "Demo capture only"}
+                                ),
+                            )
+                            with page.expect_request("**/api/chat") as sent:
+                                page.get_by_title("Send message").click()
+                            payload = sent.value.post_data_json
+                            assert payload["analysisFocus"] == 1 and payload["analysisRef"]
+                            assert "attachment" not in payload
+                            page.reload()
+                            page.get_by_role("group", name="Paired change chart").wait_for()
+                            draft = page.get_by_label("Ask Solvio")
+                            draft.fill("Show the paired change chart again")
+                            draft.press("Enter")
+                            assert (
+                                not draft.input_value() and not page.get_by_role("dialog").count()
+                            )
                         if name == "resultchat":
                             page.route(
                                 "**/api/chat",
