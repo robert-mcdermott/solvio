@@ -76,7 +76,19 @@ def report(turn, repeats):
     if "screeningReview" in turn.plan:
         data["screeningReview"] = project_fields(
             turn.plan["screeningReview"],
-            ("id", "finalized", "pmids", "resolved", "total", "included", "assisted"),
+            (
+                "id",
+                "finalized",
+                "pmids",
+                "resolved",
+                "total",
+                "included",
+                "assisted",
+                "rounds",
+                "records",
+                "conflicts",
+                "excluded",
+            ),
         )
     for retry in repeats:
         data["assessments"].append(assessment(retry, pairs, excerpts))

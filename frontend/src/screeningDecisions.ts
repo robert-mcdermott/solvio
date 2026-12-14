@@ -1,3 +1,4 @@
+import type { ReviewTable } from './reviewTable'
 import { csvCell } from './csv.ts'
 
 type Vote = { name: string; choices: Record<string, string>; assisted?: boolean }
@@ -52,7 +53,7 @@ export function screeningCsv(
   return rows.map((row) => row.map(csvCell).join(',')).join('\r\n')
 }
 
-export type ScreeningOrigin = {
+type SingleScreening = {
   id: string
   finalized: string
   total: number
@@ -62,8 +63,67 @@ export type ScreeningOrigin = {
   pmids: string[]
 }
 
-export function screeningScope(origin: ScreeningOrigin) {
+export type ScreeningOrigin =
+  | (SingleScreening & { rounds?: never })
+  | (Omit<SingleScreening, 'id' | 'finalized'> & {
+      rounds: SingleScreening[]
+      records: number
+      conflicts: number
+      excluded: number
+    })
+
+export function screeningHistory(origin: ScreeningOrigin) {
+  if (!origin.rounds) return ['Screening ' + origin.id + ' · Finalized ' + origin.finalized]
+  return origin.rounds.map(
+    (r, i) =>
+      'Screening ' +
+      (i + 1) +
+      ' · ' +
+      r.id +
+      ' · Finalized ' +
+      r.finalized +
+      ' · ' +
+      r.included +
+      ' of ' +
+      r.total +
+      ' included · ' +
+      (r.pmids.length ? 'Selected PMIDs ' + r.pmids.join(', ') : 'No selected papers'),
+  )
+}
+
+export function screeningScope(origin: ScreeningOrigin, table?: ReviewTable) {
   const count = origin.pmids.length
+  const coverage = table
+    ? 'Passages selected for ' +
+      table.rows.filter((row) => Object.keys(row.quotes).length).length +
+      ' of ' +
+      count +
+      ' papers.'
+    : ''
+  if (origin.rounds)
+    return [
+      origin.records +
+        ' entries across ' +
+        origin.rounds.length +
+        ' screenings yielded ' +
+        origin.total +
+        ' distinct PMIDs (' +
+        (origin.records - origin.total) +
+        ' repeated entries).',
+      origin.excluded +
+        ' excluded, ' +
+        origin.conflicts +
+        ' held out for conflicting decisions or text.',
+      count + ' of ' + origin.included + ' eligible papers selected.',
+      coverage,
+      origin.resolved
+        ? 'Disputed or deferred entries resolved across screenings: ' + origin.resolved + '.'
+        : '',
+      origin.assisted ? 'AI suggestions were shown in at least one screening.' : '',
+      'Saved excerpts only. No new search or publication status check. Distinct publications can report overlapping cohorts.',
+    ]
+      .filter(Boolean)
+      .join(' ')
   return [
     count +
       ' of ' +
@@ -71,6 +131,7 @@ export function screeningScope(origin: ScreeningOrigin) {
       ' final inclusions selected from ' +
       origin.total +
       ' screened.',
+    coverage,
     origin.included > count
       ? origin.included - count + ' included but outside this synthesis.'
       : '',

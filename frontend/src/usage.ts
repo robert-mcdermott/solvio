@@ -1,5 +1,14 @@
 export type CallUsage = {
-  stage: 'planning' | 'followup' | 'answer' | 'review' | 'terms' | 'analysis' | 'extraction'
+  stage:
+    | 'planning'
+    | 'followup'
+    | 'answer'
+    | 'review'
+    | 'terms'
+    | 'analysis'
+    | 'extraction'
+    | 'extraction2'
+    | 'extraction3'
   input: number | null
   output: number | null
   usd: string | null
@@ -24,6 +33,8 @@ const labels = {
   review: 'Citation review',
   terms: 'Related terms',
   extraction: 'Evidence extraction',
+  extraction2: 'Evidence extraction · batch 2',
+  extraction3: 'Evidence extraction · batch 3',
   analysis: 'Analysis planning',
 }
 

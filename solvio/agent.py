@@ -629,7 +629,10 @@ async def synthesize(turn, history, route):
     system = SYSTEM + study_review.GUIDANCE if turn.plan.get("studyReview") else SYSTEM
     if "screeningReview" in turn.plan:
         system += """
-These saved abstract excerpts were selected from a completed two-reviewer screening.
+These saved abstract excerpts come from completed two-reviewer screening decisions.
+Consider all supplied records. A PMID is one publication, not necessarily one independent cohort.
+When there are more than eight findings, prioritize those most relevant to the question.
+Disclose that the narrative is selective and direct readers to the table for other results.
 No new search or publication status check occurred. Discuss only the selected excerpts.
 A screening decision indicates relevance only. It does not validate study quality."""
     if "combinedReview" in turn.plan:
@@ -712,9 +715,9 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                     verify_approval(turn)
                     if not study_review.checked_records(turn):
                         raise AccessChanged
-                elif "studyTable" in turn.plan or any(
-                    c["stage"] == "extraction" for c in turn.usage
-                ):
+                elif "studyTable" in turn.plan:
+                    raise AccessChanged
+                elif study_review.previous_extraction(turn) and not from_project:
                     raise AccessChanged
             if resume_at == "review":
                 if (
@@ -798,9 +801,17 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                         return
                     # Clearing retrieval before billing prevents automatic replay after a crash.
                     turn.stage = "Extracting study passages"
+                    if from_project and len(turn.sources) > study_review.LIMIT:
+                        number = (
+                            len(study_review.previous_extraction(turn)) // study_review.LIMIT + 1
+                        )
+                        batches = (len(turn.sources) + study_review.LIMIT - 1) // study_review.LIMIT
+                        turn.stage += f" · batch {number} of {batches}"
                     yield turn
                     await study_review.extract(turn, route)
-                    if study_review.checked_records(turn):
+                    if "partialExtraction" in turn.plan:
+                        queue_stage(turn, "extraction", "the next extraction batch")
+                    elif study_review.checked_records(turn):
                         queue_stage(turn, "synthesis", "study comparison")
                     else:
                         turn.status = "complete"

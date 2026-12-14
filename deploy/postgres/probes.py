@@ -1,5 +1,6 @@
 """Integration probes for the private cluster created by verify.py."""
 
+import json
 import os
 from datetime import timedelta
 from pathlib import Path
@@ -42,6 +43,7 @@ from solvio.models import (
 )
 from solvio.outbound import before_inference
 from solvio.runtime import snapshot
+from solvio.study_passages import FIELDS
 
 
 def login(role):
@@ -340,6 +342,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/reviewer.sql").read_text())
         cursor.execute(Path("deploy/postgres/screening_rounds.sql").read_text())
         cursor.execute(Path("deploy/postgres/project_collaboration.sql").read_text())
+        cursor.execute(Path("deploy/postgres/screening_batches.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -1121,6 +1124,73 @@ def main():
     assert not report["searches"] and report["screeningReview"]["pmids"] == ["123"]
     assert editor.get(report_url).status_code == 404
     print("Final screening synthesis used only the private snapshot under restricted worker leases")
+
+    ids = []
+    for start in (1, 6, 11):
+        votes = {str(n): "Include" for n in range(start, start + 5)}
+        with transaction.atomic():
+            bind_workspace(people["owner"], lab)
+            batch = ScreeningRound.objects.create(
+                project_id=destination,
+                origin=uuid4(),
+                author=people["owner"],
+                question="Test coverage",
+                papers=[
+                    {"pmid": uid, "title": f"Test {uid}", "excerpt": f"Sample {uid}."}
+                    for uid in votes
+                ],
+                first={"name": "owner", "choices": votes},
+            )
+        ids.append(
+            request(editor, f"projects/{destination}/screenings/{batch.pk}", choices=votes)["id"]
+        )
+    preview = request(owner, f"projects/{destination}/screenings/preview", ids=ids)
+    queued = request(
+        owner,
+        "chat",
+        mode="investigation",
+        project=destination,
+        studyReview=True,
+        question="Compare cohorts",
+        searchPolicy=workspace(owner)["searchPolicy"],
+        screeningReview={
+            "ids": ids,
+            "pmids": [p["pmid"] for p in preview["papers"]],
+            "version": preview["version"],
+            "modelVersion": routes()["default"].fingerprint,
+        },
+    )
+
+    async def batch_extract(system, messages, **kwargs):
+        stage = kwargs["stage"]
+        await before_inference(stage)
+        Meter(kwargs["route"], stage).report(38, 23)
+        yield json.dumps(
+            {
+                k: dict.fromkeys(FIELDS) | {"outcomes": k + ".1"}
+                for k in json.loads(messages[0]["content"])
+            }
+        )
+
+    connect("solvio_worker")
+    with (
+        patch("solvio.study_review.generate", batch_extract),
+        patch("solvio.agent.generate", answer),
+        patch("solvio.agent.assess", return_value=([], "")),
+    ):
+        for stage in ("extraction", "extraction", "extraction", "synthesis", "review"):
+            job = claim()
+            assert job and str(job.pk) == queued["id"] and job.plan.get("resumeAt") == stage
+            async_to_sync(worker.execute)(job)
+    connect("solvio_web")
+    report = owner.get("/api/runs/" + queued["id"] + "/synthesis").json()
+    assert len(report["table"]["rows"]) == 15 and len(report["table"]["comparison"]["pairs"]) == 105
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        assert set(
+            LabUsage.objects.filter(run_id=queued["id"]).values_list("stage", flat=True)
+        ) == {"extraction", "extraction2", "extraction3"}
+    print("Three screening batches used distinct leases and recorded three extraction charges")
 
     queued = request(owner, "chat", mode="investigation", adaptive=True, question="Example")
     connect("solvio_worker")

@@ -106,6 +106,7 @@ urlpatterns = [
     path("api/projects/<uuid:pk>", projects.project_detail),
     path("api/projects/<uuid:pk>/shared", shared_chats.chats),
     path("api/projects/<uuid:pk>/shared/<uuid:key>", shared_chats.chats),
+    path("api/projects/<uuid:pk>/screenings/preview", screening_rounds.preview),
     path("api/projects/<uuid:pk>/screenings", screening_rounds.screenings),
     path("api/projects/<uuid:pk>/screenings/<uuid:key>", screening_rounds.screenings),
     path("api/projects/<uuid:pk>/artifacts", artifacts.collection),

@@ -1,4 +1,4 @@
-"""One bounded, citation-preserving extraction for an approved PubMed investigation."""
+"""Bounded, citation-preserving extraction for approved PubMed investigations."""
 
 import hashlib
 import json
@@ -196,23 +196,70 @@ def snapshot(selected, skipped, choices, *, template="general", legacy=False, so
     return table
 
 
+EXTRACTIONS = ("extraction", "extraction2", "extraction3")
+
+
+def checkpoint_digest(turn, fields):
+    return screening_synthesis.digest(
+        [turn.plan["screeningReview"]["digest"], turn.plan.get("studyTemplate", "general"), fields]
+    )
+
+
+def previous_extraction(turn):
+    """Verify prior progress and billing before allowing another extraction call."""
+    saved = turn.plan.get("partialExtraction")
+    stages = [c["stage"] for c in turn.usage if c["stage"] in EXTRACTIONS]
+    if saved is None and not stages:
+        return []
+    if not isinstance(saved, dict) or not turn.plan.get("screeningReview", {}).get("rounds"):
+        raise AccessChanged
+    fields = saved.get("fields")
+    if (
+        not isinstance(fields, list)
+        or len(fields) not in (5, 10)
+        or len(fields) >= len(turn.sources)
+        or stages != list(EXTRACTIONS[: len(fields) // LIMIT])
+        or saved.get("digest") != checkpoint_digest(turn, fields)
+    ):
+        raise AccessChanged
+    return fields
+
+
 async def extract(turn, route):
     selected, skipped = selection(turn)
+    prior = previous_extraction(turn)
+    batch = list(selected.values())[len(prior) : len(prior) + LIMIT]
     records = {
         f"R{i}": {f"R{i}.{j}": text for j, text in enumerate(parts, 1)}
-        for i, parts in enumerate(selected.values(), 1)
+        for i, parts in enumerate(batch, 1)
     }
     template = turn.plan.get("studyTemplate", "general")
     try:
         choices = (
-            await select_passages(records, route, turn.reasoning, generate, template=template)
+            await select_passages(
+                records,
+                route,
+                turn.reasoning,
+                generate,
+                template=template,
+                stage=EXTRACTIONS[len(prior) // LIMIT],
+            )
             if records
             else []
         )
     except (ValueError, RecursionError, ProviderError, TimeoutError) as exc:
+        saved = "selected excerpts" if "screeningReview" in turn.plan else "searches"
         raise ProviderError(
-            "Study extraction failed. The searches are saved. No comparison was generated."
+            f"Study extraction failed. The {saved} are saved. No comparison was generated."
         ) from exc
+    choices = prior + choices
+    if len(choices) < len(selected):
+        turn.plan["partialExtraction"] = {
+            "fields": choices,
+            "digest": checkpoint_digest(turn, choices),
+        }
+        return
+    turn.plan.pop("partialExtraction", None)
     turn.plan["studyTable"] = snapshot(
         selected, skipped, choices, template=template, sources=turn.sources
     )

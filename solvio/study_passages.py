@@ -114,7 +114,9 @@ def parse_choices(raw, records, *, template="general", custom=None):
     return extracted
 
 
-async def select_passages(records, route, reasoning, generate, *, template="general", custom=None):
+async def select_passages(
+    records, route, reasoning, generate, *, template="general", custom=None, stage=STAGE
+):
     prompt = {"general": PROMPT, "outcomes": OUTCOME_PROMPT}[template]
     if custom:
         prompt = CUSTOM_PROMPT
@@ -131,7 +133,7 @@ async def select_passages(records, route, reasoning, generate, *, template="gene
                 passages=True,
                 route=route,
                 effort=reasoning,
-                stage=STAGE,
+                stage=stage,
             )
         ) as chunks,
     ):

@@ -1,4 +1,4 @@
-import { screeningScope, type ScreeningOrigin } from './screeningDecisions.ts'
+import { screeningScope, screeningHistory, type ScreeningOrigin } from './screeningDecisions.ts'
 import type { AnalysisRecord } from './chatReplay'
 import type { ChatFigure, Focus } from './chatFigures'
 import { claimMarkdown } from './citations.ts'
@@ -546,12 +546,10 @@ export function exportChat(title: string, turns: Turn[]) {
           ? 'Title and abstract screening · ' + screenLabel(t.plan.bibliography.screen)
           : '',
         t.plan.screeningReview
-          ? 'Project screening ' +
-            t.plan.screeningReview.id +
-            ' · Finalized ' +
-            t.plan.screeningReview.finalized +
-            ' · ' +
-            screeningScope(t.plan.screeningReview)
+          ? [
+              ...screeningHistory(t.plan.screeningReview),
+              screeningScope(t.plan.screeningReview, t.plan.studyTable),
+            ].join('\n\n')
           : '',
         t.plan.savedAnalysis ? 'Saved analysis snapshot · No model call' : '',
         t.plan.replayOf ? 'Revision of saved result ' + t.plan.replayOf : '',

@@ -1,4 +1,4 @@
-import { screeningScope } from './screeningDecisions'
+import { screeningScope, screeningHistory } from './screeningDecisions'
 import { SharedOrigin } from './SharedChats'
 import { linkCitations } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
@@ -573,10 +573,20 @@ export function Exchange({
       ) : turn.plan.screeningReview ? (
         <div className="plan">
           <strong>
-            Project screening · Finalized{' '}
-            {new Date(turn.plan.screeningReview.finalized).toLocaleString()}
+            {turn.plan.screeningReview.rounds
+              ? 'Combined project screenings'
+              : 'Project screening · Finalized ' +
+                new Date(turn.plan.screeningReview.finalized).toLocaleString()}
           </strong>
-          <p>{screeningScope(turn.plan.screeningReview)}</p>
+          <p>{screeningScope(turn.plan.screeningReview, turn.plan.studyTable)}</p>
+          {turn.plan.screeningReview.rounds && (
+            <details>
+              <summary>Screening history</summary>
+              {screeningHistory(turn.plan.screeningReview).map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </details>
+          )}
           <div className="sample-head">
             {turn.plan.screeningReview.pmids.map((id, i) => (
               <button key={id} className="link" onClick={() => inspect(i)}>
@@ -760,7 +770,11 @@ export function Exchange({
             !!turn.answer.trim() &&
             turn.plan.checkpoint === 'approved'
           }
-          projects={running || turn.plan.combinedReview ? undefined : evidenceProjects}
+          projects={
+            running || turn.plan.combinedReview || turn.plan.studyTable.rows.length > 5
+              ? undefined
+              : evidenceProjects
+          }
           screened={
             !!turn.plan.screening || !!turn.plan.combinedReview || !!turn.plan.screeningReview
           }

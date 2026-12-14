@@ -1,4 +1,4 @@
-import { screeningScope, type ScreeningOrigin } from './screeningDecisions'
+import { screeningScope, screeningHistory, type ScreeningOrigin } from './screeningDecisions'
 import { useEffect, useRef, useState } from 'react'
 import { Download } from 'lucide-react'
 import Markdown from 'react-markdown'
@@ -72,7 +72,9 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
       <div className="sr-meta">
         {table.template === 'outcomes' ? 'Outcomes & follow-up' : 'General study review'} ·{' '}
         {data.screeningReview
-          ? 'Independent project screening'
+          ? data.screeningReview.rounds
+            ? 'Combined project screenings'
+            : 'Independent project screening'
           : data.searches.some((s) => s.review)
             ? 'Cross-batch synthesis'
             : data.screened
@@ -288,12 +290,14 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
       <h2>{data.screeningReview ? 'Screening and selection' : 'Search coverage and selection'}</h2>
       {data.screeningReview && (
         <div className="sr-meta">
-          Screening {data.screeningReview.id} · Finalized {data.screeningReview.finalized}
+          {screeningHistory(data.screeningReview).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
         </div>
       )}
       <p>
         {data.screeningReview
-          ? screeningScope(data.screeningReview)
+          ? screeningScope(data.screeningReview, data.table)
           : data.searches.some((s) => s.review)
             ? 'The researcher combined saved passages from prior reviews. The queries and dates below refer to the original lookups. Bracketed citations are numbered for this comparison. Publication status has not been refreshed.'
             : data.screened

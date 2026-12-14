@@ -13,7 +13,7 @@ from .access import body, error, projects, workspace_transaction, writable
 from .audit import record
 from .models import ScreeningResolution
 from .runs import visible_runs
-from .screening_synthesis import disputed, final_choices, version
+from .screening_synthesis import RoundSet, combine, disputed, final_choices, version
 
 
 def agreement(first, second):
@@ -161,6 +161,30 @@ def share(request, project, data):
             "assisted": bool(run.plan.get("suggestions")),
         },
     )
+
+
+@require_http_methods(["POST"])
+@workspace_transaction
+@transaction.atomic
+def preview(request, pk):
+    lab = writable(request)
+    if not lab:
+        raise Http404
+    project = get_object_or_404(projects(request), pk=pk)
+    try:
+        selection = RoundSet.model_validate(body(request))
+        data = combine(project, selection.ids)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return error("Choose two to ten different finalized screenings from this project.", 409)
+    record(
+        lab,
+        request.user,
+        "Screenings compared",
+        project=str(pk),
+        screenings=[str(key) for key in selection.ids],
+        records=data["unique"],
+    )
+    return JsonResponse(data, headers={"Cache-Control": "no-store"})
 
 
 @require_http_methods(["GET", "POST", "PATCH", "DELETE"])

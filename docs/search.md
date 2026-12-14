@@ -81,6 +81,21 @@ This uses the saved excerpts without a new public search. Check the full article
 
 API clients submit a new `investigation` to `POST /api/chat` with `project`, `question`, `studyReview: true`, the current `searchPolicy`, model `route`, `reasoning`, and optional `studyTemplate`. Supply `screeningReview` with the screening’s `id` and `version` from the final detail response, the model’s `modelVersion` fingerprint and 1–5 included `pmids` as strings in screening order. Omit `thread`, tools, files and other context. The server builds the evidence from the project copy and validates the saved selection again at each stage.
 
+### Combine finalized screenings
+
+Use this when reviewers have finished several batches in a lab project, including batches from different PubMed inventories. For example, two searches for fatigue outcomes might cover different years and return some of the same publications.
+
+1. Open **Screening → Combine screenings** as a project editor or lab owner. Choose 2–10 finalized screenings. Compare the questions and confirm that the inclusion criteria are compatible. **Preview coverage** uses no model calls.
+2. Check the counts. Solvio groups entries by exact PMID in order of first appearance. A paper excluded everywhere it appears stays excluded. If any screening includes it and another excludes it, or the saved title or excerpt differs between copies of an included paper, Solvio holds it out. Expand each conflict to compare copies. The preview leaves the original decisions unchanged.
+3. Choose 2–15 eligible papers representing at least two screenings. If more than 15 qualify, the selection starts empty. Pick a template, enter the comparison question, check the model destination and choose **Start private synthesis**.
+4. In the new private chat, open **Screening history** to trace selected PMIDs to each screening. Check how many selected papers supplied passages and inspect the table before using the answer. **Synthesis report** preserves the counts, screening IDs, finalization dates and selected PMIDs.
+
+Solvio extracts passages from up to five papers per call, with a separate usage record for each batch. It can make up to three extraction calls, one synthesis call and one citation review call covering up to eight claim–source pairs. Only papers with selected passages contribute to the synthesis. The model does not receive the original screening questions, votes, reviewer names, rationales or unselected papers.
+
+Coverage refers to the chosen screenings. It cannot establish recall across the original searches. Different PMIDs may describe the same cohort. Check for overlapping participants before interpreting results. Solvio uses saved excerpts without refreshing publication status or searching again.
+
+API clients first send an ordered `ids` array of screening UUIDs to `POST /api/projects/<project>/screenings/preview`. Follow the single-screening request above, replacing `screeningReview.id` with the same `screeningReview.ids` array. Use the preview's `version` and 2–15 distinct `pmids` in preview order. The server recomputes eligibility before accepting the request.
+
 ### Shared project chats
 
 In a lab project, open a chat you started and choose **Share chat with project** in the toolbar. Editors and lab owners can publish. Choose **Share through** to preview the conversation from its first question through that answer. Read the text, notices and expandable sources, confirm permission and choose **Share with project**. The first question supplies the listing title. Readers, editors and the owner with project access can open this read-only version. A newly authorized member can also see it.

@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
 from django.http import JsonResponse
@@ -377,9 +377,9 @@ def recheck(request, pk):
 
 
 class Question(BaseModel):
-    screening_review: screening_synthesis.Selection | None = Field(
-        default=None, alias="screeningReview"
-    )
+    screening_review: (
+        screening_synthesis.Selection | screening_synthesis.CombinedSelection | None
+    ) = Field(default=None, alias="screeningReview")
     shared_ref: shared_chats.SharedRef | None = Field(default=None, alias="sharedRef")
     replay_of: uuid.UUID | None = Field(default=None, alias="replayOf")
     analysis_focus: int | None = Field(
@@ -706,12 +706,13 @@ def chat(request):
                     return error("Only project reviewers can use a screening.", 403)
                 if enabled_services(lab).get(PUBMED) != NCBI:
                     return error("Project screening requires direct NCBI PubMed.", 403)
-                item = get_object_or_404(project.screenings, pk=screening.id)
                 try:
-                    records, provenance = screening_synthesis.assemble(item, screening)
+                    records, provenance = screening_synthesis.assemble(project, screening)
+                except ObjectDoesNotExist:
+                    return error("The selected screening is unavailable.", 404)
                 except (KeyError, TypeError, ValueError, AttributeError):
                     return error(
-                        "Reopen the final screening and choose up to five included papers in order.",
+                        "Reopen the screening selection and choose eligible papers in the displayed order.",
                         409,
                     )
             if combined:
@@ -853,7 +854,10 @@ def chat(request):
                     records=len(records),
                 )
                 if screening:
-                    shared["screening"] = str(screening.id)
+                    if isinstance(screening, screening_synthesis.CombinedSelection):
+                        shared["screenings"] = [str(key) for key in screening.ids]
+                    else:
+                        shared["screening"] = str(screening.id)
                 elif data.shared_ref:
                     shared["version"] = str(data.shared_ref.id)
                 elif context:
