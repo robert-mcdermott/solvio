@@ -1,5 +1,14 @@
 import { createContext, useContext, useState } from 'react'
 import { MessagesSquare, ArrowUpRight } from 'lucide-react'
+import { ChatFigureView } from './ChatFigureView'
+import {
+  disclosure,
+  fitsChat,
+  initialIndex,
+  selectedValue,
+  type ChatFigure,
+  type Focus,
+} from './chatFigures'
 import { Modal } from './Dialogs'
 import type { Snapshot } from './resultSummary'
 import './chat-context.css'
@@ -10,46 +19,93 @@ export function ResultCard({
   result,
   ask,
   preview = false,
+  initial,
 }: {
   result: Snapshot
-  ask?: () => void
+  ask?: (focus?: Focus) => void
   preview?: boolean
+  initial?: number
 }) {
-  const { chart, text } = result
+  const { chart, text, figure } = result
+  const [picked, select] = useState<number | undefined>(initial)
+  const index = picked ?? (figure ? initialIndex(figure) : 0)
+  const point = selectedValue(chart, figure, index)
   const lo = Math.min(0, ...chart.rows.map((r) => r.value)),
     hi = Math.max(0, ...chart.rows.map((r) => r.value))
   const percent = (v: number) => (100 * (v - lo)) / (hi - lo || 1)
   return (
     <section className="result-card" aria-label="Analysis snapshot">
       <div className="result-figure">
-        <small>{chart.synthetic ? 'Synthetic example · ' : ''}Analysis snapshot</small>
+        <small>
+          {chart.synthetic ? 'Synthetic example · ' : ''}
+          {figure ? 'Interactive chart' : 'Analysis snapshot'}
+        </small>
         <h3>{chart.title}</h3>
-        <p>{chart.axis}</p>
-        <div className="result-bars">
-          {chart.rows.map(({ label, value }, i) => (
-            <div key={i}>
-              <span>{label}</span>
-              <div aria-hidden="true">
-                <i
-                  style={{
-                    left: percent(Math.min(value, 0)) + '%',
-                    width: Math.abs(percent(value) - percent(0)) + '%',
-                    background: value < 0 ? '#5784cd' : undefined,
-                  }}
-                />
-                <b style={{ left: percent(0) + '%' }} />
-              </div>
-              <strong title={String(value)}>{+value.toPrecision(5)}</strong>
+        {figure ? (
+          <div className="chat-figure">
+            <ChatFigureView
+              figure={figure}
+              synthetic={chart.synthetic}
+              index={index}
+              select={select}
+            />
+          </div>
+        ) : (
+          <>
+            <p>{chart.axis}</p>
+            <div className="result-bars">
+              {chart.rows.map(({ label, value }, i) => (
+                <div key={i} data-selected={picked === i}>
+                  <span>
+                    {preview ? (
+                      label
+                    ) : (
+                      <button
+                        className="link"
+                        type="button"
+                        aria-pressed={picked === i}
+                        onClick={() => select(i)}
+                      >
+                        {label}
+                      </button>
+                    )}
+                  </span>
+                  <div aria-hidden="true">
+                    <i
+                      style={{
+                        left: percent(Math.min(value, 0)) + '%',
+                        width: Math.abs(percent(value) - percent(0)) + '%',
+                        background: value < 0 ? '#5784cd' : undefined,
+                      }}
+                    />
+                    <b style={{ left: percent(0) + '%' }} />
+                  </div>
+                  <strong title={String(value)}>{+value.toPrecision(5)}</strong>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </>
+        )}
+        {(figure || picked !== undefined) && (
+          <div className="chart-choice">
+            <div aria-live="polite">
+              <strong>{point.label}</strong>
+              <p>{point.detail}</p>
+            </div>
+            {ask && (
+              <button type="button" className="subtle" onClick={() => ask(point)}>
+                Ask about selection <ArrowUpRight size={15} />
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <details open={preview}>
         <summary>Summary and values</summary>
         <p>{text}</p>
       </details>
       {ask && (
-        <button type="button" className="subtle" onClick={ask}>
+        <button type="button" className="subtle" onClick={() => ask()}>
           Ask about this result <ArrowUpRight size={15} />
         </button>
       )}
@@ -57,7 +113,9 @@ export function ResultCard({
   )
 }
 
-export function BringToChat({ build }: { build: () => Snapshot }) {
+export function BringToChat({ build, plot }: { build: () => Snapshot; plot?: () => ChatFigure }) {
+  const [figure, offer] = useState<ChatFigure>()
+  const [interactive, include] = useState(false)
   const save = useContext(ResultBridge)
   const [preview, show] = useState<Snapshot>()
   const [busy, wait] = useState(false)
@@ -71,7 +129,11 @@ export function BringToChat({ build }: { build: () => Snapshot }) {
         onClick={() => {
           try {
             fail('')
-            show(build())
+            const result = build()
+            const data = plot?.()
+            offer(data && fitsChat(data) ? data : undefined)
+            include(false)
+            show(result)
           } catch (e) {
             fail((e as Error).message)
           }
@@ -92,11 +154,30 @@ export function BringToChat({ build }: { build: () => Snapshot }) {
           <p>
             Saving closes this temporary analysis. Export the full results first if you need them.
           </p>
-          <ResultCard result={preview} preview />
+          {figure ? (
+            <label className="save-interactive">
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={interactive}
+                onChange={(e) => include(e.target.checked)}
+              />
+              <span>
+                <strong>Include interactive chart</strong>
+                <small>Also store on this Solvio server · {disclosure(figure)}</small>
+              </span>
+            </label>
+          ) : (
+            plot && <p>Chart exceeds the interactive size limit. The summary can still be saved.</p>
+          )}
+          <ResultCard
+            key={String(interactive)}
+            result={interactive ? { ...preview, figure } : preview}
+            preview
+          />
           <p>
-            Check labels and small groups for sensitive data. Saving exits the analysis. No model is
-            called. Your next Fast chat question can send these labels, values and notes as text. No
-            image or source file is sent.
+            Check for sensitive labels and small groups. Saving calls no model. Fast chat can send
+            the summary and a selection you choose as text. The original file stays out of chat.
           </p>
           {error && <p role="alert">{error}</p>}
           <button
@@ -106,7 +187,7 @@ export function BringToChat({ build }: { build: () => Snapshot }) {
             onClick={async () => {
               wait(true)
               try {
-                await save(preview)
+                await save(interactive ? { ...preview, figure } : preview)
               } catch (e) {
                 fail((e as Error).message)
               } finally {

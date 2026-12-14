@@ -295,7 +295,7 @@ export function analyzeExpression(table: Dataset, plan: Plan) {
   return { plan, genes, skipped, prior, synthetic: isExample(table), sha256: table.sha256 }
 }
 export type ExpressionReport = ReturnType<typeof analyzeExpression>
-export function direction(g: Gene, f: Filters) {
+export function direction(g: Pick<Gene, 'effect' | 'adjusted'>, f: Filters) {
   return g.adjusted <= f.alpha && Math.abs(g.effect) >= f.minimum && g.effect !== 0
     ? g.effect > 0
       ? 'Higher'

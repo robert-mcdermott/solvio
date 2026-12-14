@@ -161,7 +161,7 @@ export function expressionSummary(report: ExpressionReport, filters: Filters, se
         ' lower · ' +
         counts.Other +
         ' other. Display filter only.',
-      'Selected gene first, then leading genes by adjusted p. Raw / adjusted p:',
+      'Originally selected gene first, then leading genes by adjusted p. Raw / adjusted p:',
       ...focus.map((g) => g.name + ' ' + fmt(g.p) + ' / ' + fmt(g.adjusted)),
     ],
     synthetic,

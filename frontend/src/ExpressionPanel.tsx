@@ -1,3 +1,4 @@
+import { volcanoData } from './chatFigures'
 import { BringToChat } from './ChatResult'
 import { expressionSummary } from './resultSummary'
 import { useMemo, useRef, useState } from 'react'
@@ -351,7 +352,10 @@ function Explore({
             Run JSON
           </button>
         )}
-        <BringToChat build={() => expressionSummary(report, filters, selected)} />
+        <BringToChat
+          plot={() => volcanoData(report, filters, selected)}
+          build={() => expressionSummary(report, filters, selected)}
+        />
         <span>{methods[plan.method]}</span>
       </div>
       {error && <p role="alert">{error}</p>}

@@ -37,10 +37,22 @@ Type `@` on its own or after a space at the end of a question. Choose `@file` fo
 **Browser only** means the working analysis is local to this tab. Leaving Data Chat or reloading can discard it. Try `/expression` with synthetic data. After reviewing the groups and running the analysis, select a gene and choose **Bring to chat**.
 
 1. Check the summary chart, labels, methods and **Summary and values**. For expression, check the contrast direction, test count, correction, cutoffs and selected gene. Sensitive information can appear in group names or small counts. Use public or synthetic data only.
-2. Export any interactive results, run records and tables you want to keep. Choose **Save to chat** to leave the analysis and store a snapshot in this conversation. Saving calls no model. The snapshot follows chat retention and access rules. It cannot reopen the working analysis.
-3. The composer selects the snapshot for Fast chat. Ask “How many genes passed each cutoff in combination, and how should I describe the direction of the contrast?” The model receives the summary as text with structured values. It cannot inspect the original plot, recover other genes or recalculate from source rows. Clear the attachment to skip sending it. After reloading, choose **Ask about this result** on the saved chart to use it again.
+2. Leave **Include interactive chart** unchecked for just the summary and up to eight estimates. To explore the figure later, check it and review the additional data Solvio will store. The original file stays out of chat. A scatter plot still contains individual pairs, and survival curves can reveal individual events.
+3. Download any run records, input files and full results needed for replay. **Save to chat** closes the working analysis and stores the reviewed result in the conversation. Saving calls no model. The result follows chat retention and access rules. Sign in for access across devices.
+4. The composer initially selects the summary for Fast chat. Clear the attachment to skip sending it. After reopening the chat, choose **Ask about this result** to use the summary again.
 
-This works in Data Chat for descriptive summaries, group comparisons, correlations, line fits, bootstrap estimates, forest plots, survival and differential expression. The sidebar analysis tool and other pilots have separate export options. The chart shows up to eight estimates. Review the original before citing a finding.
+### Explore a saved chart
+
+Select a result in the transcript and choose **Ask about selection**. Check the label above the composer before sending. Clicking a point only changes the display. A sent follow-up includes the summary and the selected values as text. The model cannot inspect the entire figure or recalculate from the original file. Use the link above a previous question to return to the same selection.
+
+| Figure | Additional data saved on the server | Try in chat |
+| --- | --- | --- |
+| Volcano | All tested gene labels, log₂ fold changes, raw and adjusted p-values and display cutoffs | Search for ESR1 in the synthetic example. Ask “Which group has lower expression for this gene? How does the adjusted p-value compare with the cutoff?” |
+| Kaplan–Meier | Cohort names, follow-up times, risk sets, events, censoring, survival and intervals | Move the slider to month 12 and ask “How many participants remained at risk in each cohort? What limits the comparison?” |
+| Forest | Included study labels, sample sizes, effects and confidence intervals | Select a study and ask “Does this interval include the null value for this effect measure?” |
+| Correlation scatter | Both coordinates of every complete pair and the axis labels | Click a point or move the slider. Ask “What is the change between these two measurements? Can we tell whether this point drives the correlation?” |
+
+Interactive charts are limited to 200 KiB of plotting data and at most 2,000 genes, 1,200 follow-up steps, 100 studies or 3,000 pairs. Larger charts keep the summary option. Summary bars in older chats and other supported Data Chat analyses also offer selection by label. Summaries cover descriptive statistics, group comparisons, line fits, bootstrap estimates and survival comparisons. The separate sidebar analysis tool and other pilots retain their own export options.
 
 ### What the model sees
 

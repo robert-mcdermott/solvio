@@ -138,6 +138,7 @@ const ScatterLab = lazy(() => import('./ScatterLab'))
 
 export function Exchange({
   askAbout,
+  chartLink,
   findPapers,
   scatterPilot,
   plotSource,
@@ -156,7 +157,7 @@ export function Exchange({
   decide,
   deciding,
 }: {
-  askAbout?: () => void
+  askAbout?: (point?: import('./chatFigures').Focus) => void
   findPapers?: (award: Award) => void
   scatterPilot?: boolean
   plotSource?: (source?: import('./xyz').PlotSource) => void
@@ -170,7 +171,8 @@ export function Exchange({
   retry: () => void
   recheck?: RecheckOptions
   original?: Turn
-  jump: (id: string) => void
+  jump: (id: string, index?: number) => void
+  chartLink?: { index: number; revision: number }
   evidenceProjects?: import('./api').Project[]
   saveNote?: () => void
   busy: boolean
@@ -200,6 +202,8 @@ export function Exchange({
     return (
       <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
         <ResultCard
+          key={chartLink?.revision}
+          initial={chartLink?.index}
           result={{ ...turn.attachment, chart: turn.attachment.chart }}
           ask={turn.status === 'complete' && !busy ? askAbout : undefined}
         />
@@ -217,8 +221,13 @@ export function Exchange({
     <article className="exchange" id={turn.id ? `run-${turn.id}` : undefined} tabIndex={-1}>
       <div className="question">
         {turn.plan.analysisRef ? (
-          <button type="button" className="link" onClick={() => jump(turn.plan.analysisRef!)}>
+          <button
+            type="button"
+            className="link"
+            onClick={() => jump(turn.plan.analysisRef!, turn.attachment?.selection?.index)}
+          >
             ↗ {turn.attachment?.chart?.title || 'Saved analysis'}
+            {turn.attachment?.selection ? ' · ' + turn.attachment.selection.label : ''}
           </button>
         ) : (
           turn.attachment && (
@@ -229,6 +238,12 @@ export function Exchange({
           )
         )}
         {turn.question}
+        {turn.attachment?.selection && (
+          <details>
+            <summary>Selected values</summary>
+            <p>{turn.attachment.selection.detail}</p>
+          </details>
+        )}
       </div>
       <div className="byline">
         <Mark size={23} />

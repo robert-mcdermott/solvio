@@ -45,6 +45,7 @@ from .agent import SYSTEM
 from .audit import record
 from .branding import public_brand
 from .catalog import reviewer_snapshot, routes
+from .chat_figures import question_attachment
 from .context_window import Brief, review_context, tokens
 from .db_scope import bind_workspace
 from .labs import describe, permits, public_routes, reserve_request
@@ -362,6 +363,9 @@ def recheck(request, pk):
 
 
 class Question(BaseModel):
+    analysis_focus: int | None = Field(
+        default=None, alias="analysisFocus", ge=0, lt=3000, strict=True
+    )
     analysis_ref: uuid.UUID | None = Field(default=None, alias="analysisRef")
     brief: Brief | None = None
     brief_ref: uuid.UUID | None = Field(default=None, alias="briefRef")
@@ -412,6 +416,10 @@ def chat(request):
         return error("Select an available model and supported reasoning setting.")
     context_actions = sum(map(bool, (data.brief, data.brief_ref, data.fresh)))
     chart = data.attachment and data.attachment.chart
+    if data.attachment and data.attachment.figure and not chart:
+        return error("Save interactive figures with an analysis summary.")
+    if data.analysis_focus is not None and not data.analysis_ref:
+        return error("Select a chart in this conversation first.")
     if data.analysis_ref and (not data.thread or data.attachment):
         return error("Select a saved result from this chat without another attachment.")
     if context_actions or chart or data.analysis_ref:
@@ -551,7 +559,13 @@ def chat(request):
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
                     )
-            attachment = data.attachment.model_dump(exclude_none=True) if data.attachment else None
+            attachment = (
+                data.attachment.model_dump(exclude_unset=True, mode="json")
+                if data.attachment
+                else None
+            )
+            if attachment:
+                attachment = {key: value for key, value in attachment.items() if value is not None}
             if data.analysis_ref:
                 saved = thread.turns.filter(
                     pk=data.analysis_ref,
@@ -561,7 +575,10 @@ def chat(request):
                 ).first()
                 if not saved or not saved.attachment or "chart" not in saved.attachment:
                     return error("Choose a completed result from this chat.", 409)
-                attachment = saved.attachment
+                try:
+                    attachment = question_attachment(saved.attachment, data.analysis_focus)
+                except (ValueError, IndexError):
+                    return error("Choose a valid selection from this chart.", 400)
             memory = {}
             if context_actions:
                 try:

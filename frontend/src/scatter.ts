@@ -27,7 +27,11 @@ function axis(values: number[], divisions: number) {
   }
 }
 
-export function scatterPlot({ points }: Correlation, mm: ColumnWidth, domain = points) {
+export function scatterPlot(
+  { points }: Pick<Correlation, 'points'>,
+  mm: ColumnWidth,
+  domain = points,
+) {
   if (!points.length) throw Error('A scatter plot requires at least one complete pair.')
   const width = (mm * 72) / 25.4
   const height = mm === 85 ? 192 : 222

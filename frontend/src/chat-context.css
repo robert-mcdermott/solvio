@@ -117,17 +117,114 @@ dialog:has(.result-card) {
   text-align: left;
 }
 @media (min-width: 810px) {
-  .dialog-body .result-card {
+  .dialog-body .result-card:not(:has(.chat-figure)) {
     display: grid;
     grid-template-columns: 1fr 1.14fr;
     gap: 24px;
     align-items: start;
   }
-  .dialog-body .result-card details {
+  .dialog-body .result-card:not(:has(.chat-figure)) details {
     border-left: 1px solid var(--line);
     padding-left: 22px;
   }
   .result-figure .result-bars > div > span {
     text-align: left;
   }
+}
+
+.chat-figure svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: white;
+  border-radius: 10px;
+  cursor: crosshair;
+}
+.chat-figure {
+  margin: 14px 0;
+}
+.chat-figure svg [role='button'] {
+  cursor: pointer;
+}
+.chat-studies {
+  max-height: 480px;
+  overflow: auto;
+}
+.chat-studies svg {
+  min-width: 590px;
+}
+.chart-choice,
+.save-interactive {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+  margin: 12px 0;
+}
+.chart-choice {
+  flex-wrap: wrap;
+}
+.chart-choice > div {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.chart-choice p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.save-interactive {
+  align-items: flex-start;
+  justify-content: start;
+  cursor: pointer;
+}
+.save-interactive small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.save-interactive input,
+.chart-controls input {
+  accent-color: var(--accent);
+}
+.chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.chart-controls input[type='range'] {
+  flex: 1 1 160px;
+}
+.chart-controls label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chart-controls input[type='search'],
+.chart-controls select {
+  min-width: 100px;
+  flex: 1 1 110px;
+  max-width: 100%;
+  border-radius: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  color: inherit;
+  background: var(--panel);
+}
+.result-bars button {
+  text-align: left;
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+.result-bars [data-selected='true'] {
+  font-weight: bold;
+}
+.result-card:has(.chat-figure) .subtle {
+  margin-top: 6px;
 }

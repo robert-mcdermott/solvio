@@ -1,3 +1,4 @@
+import { survivalData } from './chatFigures'
 import { BringToChat } from './ChatResult'
 import { survivalSummary } from './resultSummary'
 import { useMemo, useRef, useState } from 'react'
@@ -79,7 +80,12 @@ function Results({ report }: { report: SurvivalReport }) {
       <div className="study-scroll">
         <SurvivalFigure report={report} bands={bands} time={time} inspect={inspect} />
       </div>
-      {time !== undefined && <BringToChat build={() => survivalSummary(report, time)} />}
+      {time !== undefined && (
+        <BringToChat
+          plot={() => survivalData(report, time)}
+          build={() => survivalSummary(report, time)}
+        />
+      )}
       <div className="km-control">
         <label>
           <input

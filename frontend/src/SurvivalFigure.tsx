@@ -39,7 +39,9 @@ function paths(c: Curve, max: number) {
   return { line, marks, band }
 }
 type Props = {
-  report: SurvivalReport
+  report: Pick<SurvivalReport, 'curves' | 'synthetic'> & {
+    plan: Pick<SurvivalReport['plan'], 'endpoint' | 'origin' | 'unit'>
+  }
   bands: boolean
   time?: number
   inspect?: (t: number) => void

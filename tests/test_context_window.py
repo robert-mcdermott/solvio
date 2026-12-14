@@ -196,3 +196,147 @@ def test_snapshot_and_brief_are_text_across_deployments(
     assert payload["reviewedBrief"] == "Verify the denominator"
     assert payload["attachment"]["chart"] == chart
     assert payload["attachment"]["text"] == "Eight simulated observations"
+
+
+def saved_chart(figure):
+    return dict(
+        name="analysis.txt",
+        text="Example summary",
+        chart=dict(
+            title="Example",
+            axis="Estimates",
+            synthetic=True,
+            rows=[dict(label="Estimate", value=2)],
+        ),
+        figure=figure,
+    )
+
+
+def test_interactive_chart_context_remains_bounded(client, messages):
+    figure = dict(
+        kind="volcano",
+        contrast="A",
+        baseline="B",
+        alpha=0.05,
+        minimum=1,
+        correction="BH",
+        initial=0,
+        genes=[
+            dict(name="HiddenGene", effect=3, p=0.001, adjusted=0.002),
+            dict(name="Second", effect=-4, p=0.01, adjusted=0.01),
+        ],
+    )
+    snap = done(client, attachment=saved_chart(figure))
+    assert messages == []
+    t = str(snap.thread_id)
+    ref = str(snap.pk)
+    read = client.get("/api/conversations/" + t).json()["turns"][0]
+    assert read["attachment"]["figure"] == figure
+    assert post(client, thread=t, analysisFocus=0).status_code == 400
+    for index in [-1, True, 2, 1.5]:
+        assert post(client, thread=t, analysisRef=ref, analysisFocus=index).status_code == 400
+    other = done(client)
+    assert (
+        post(client, thread=str(other.thread_id), analysisRef=ref, analysisFocus=0).status_code
+        == 409
+    )
+    done(client, thread=t, analysisRef=ref)
+    assert "Second" not in str(messages[-1])
+    reply = done(client, thread=t, analysisRef=ref, analysisFocus=1)
+    assert "figure" not in reply.attachment
+    selection = reply.attachment["selection"]
+    assert selection["label"] == "Second" and "-4" in selection["detail"]
+    assert json.loads(messages[-1][-1]["content"])["attachment"]["selection"] == selection
+    done(client, thread=t)
+    assert "Second" in str(messages[-1])
+    assert "HiddenGene" not in str(messages)
+    assert "figure" not in str(messages)
+    done(client, thread=t, fresh=True)
+    assert "Second" not in str(messages[-1])
+    assert (
+        client.get("/api/conversations/" + t).json()["turns"][0]["attachment"]["figure"] == figure
+    )
+
+
+def test_chart_payloads_are_inert_and_validated(client):
+    valid = dict(kind="scatter", x="Start", y="End", pairs=[[1, 2], [3, 4]])
+    for invalid in [
+        dict(kind="html", body="<div>"),
+        valid | dict(script="bad"),
+        valid | dict(pairs=[[1, 2], [2, True]]),
+        valid | dict(pairs=[[1, 2]] * 3001),
+        dict(
+            kind="forest",
+            outcome="Risk",
+            comparison="A vs B",
+            measure="HR",
+            level="95",
+            units="",
+            total=1,
+            studies=[dict(study="A", size=None, values=[1, -1, 2])],
+        ),
+    ]:
+        assert post(client, attachment=saved_chart(invalid)).status_code == 400
+    assert (
+        post(client, attachment=dict(name="file.txt", text="Test", figure=valid)).status_code == 400
+    )
+    assert (
+        post(client, attachment=saved_chart(valid) | dict(selection={"label": "spoof"})).status_code
+        == 400
+    )
+
+
+def test_survival_chart_keeps_censoring_and_risk_sets(client, messages):
+    step = dict(time=1, risk=2, events=1, censored=0, survival=0.5, lower=0.1, upper=0.9)
+    curve = dict(
+        name="A",
+        n=2,
+        events=1,
+        median=1,
+        steps=[step, step | dict(time=3, risk=1, events=0, censored=1)],
+    )
+    fig = dict(
+        kind="survival",
+        origin="Enrollment",
+        endpoint="Survival",
+        unit="days",
+        initial=2,
+        curves=[curve],
+    )
+    assert (
+        post(client, attachment=saved_chart(fig | dict(curves=[curve | dict(n=3)]))).status_code
+        == 400
+    )
+    snap = done(client, attachment=saved_chart(fig))
+    for index, risk, event in [(0, 2, 0), (1, 2, 1), (2, 1, 0), (3, 1, 0)]:
+        done(client, thread=str(snap.thread_id), analysisRef=str(snap.pk), analysisFocus=index)
+        detail = json.loads(messages[-1][-1]["content"])["attachment"]["selection"]["detail"]
+        assert f"at risk {risk}, events {event}" in detail
+    assert "steps" not in str(messages)
+
+
+@pytest.mark.parametrize(
+    ("figure", "value"),
+    [
+        (None, "Estimates = 2"),
+        (dict(kind="scatter", x="Start", y="End", pairs=[[4, 7], [9, 5001]]), "End = 7"),
+        (
+            dict(
+                kind="forest",
+                outcome="Risk",
+                comparison="A vs B",
+                measure="HR",
+                level="95",
+                units="",
+                total=1,
+                studies=[dict(study="A", size=None, values=[1, 0.5, 2])],
+            ),
+            "95% CI 0.5 to 2",
+        ),
+    ],
+)
+def test_followup_selections(client, messages, figure, value):
+    snap = done(client, attachment=saved_chart(figure))
+    done(client, thread=str(snap.thread_id), analysisRef=str(snap.pk), analysisFocus=0)
+    assert value in str(messages[-1])
+    assert "5001" not in str(messages[-1])

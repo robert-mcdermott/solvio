@@ -1,3 +1,4 @@
+import { scatterData } from './chatFigures'
 import { BringToChat } from './ChatResult'
 import { tableSummary, isSample } from './resultSummary'
 import { useState } from 'react'
@@ -97,7 +98,10 @@ export function AnalysisResults({
           Edit analysis
         </button>
       </div>
-      <BringToChat build={() => tableSummary(analysis, isSample(table))} />
+      <BringToChat
+        plot={paired ? () => scatterData(paired) : undefined}
+        build={() => tableSummary(analysis, isSample(table))}
+      />
       {!paired && (
         <div className="analysis-counts">
           {observed.toLocaleString()} observed · {missing.toLocaleString()} missing (

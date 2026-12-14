@@ -1,0 +1,206 @@
+import { memo, useMemo, useState } from 'react'
+import { VolcanoPlot } from './VolcanoPlot'
+import { ForestFigure } from './ForestFigure'
+import { SurvivalFigure } from './SurvivalFigure'
+import { nearestPoint, scatterPlot } from './scatter'
+import { followupTimes, type ChatFigure } from './chatFigures'
+import { fit } from './PlotTools'
+
+type Props = {
+  figure: ChatFigure
+  synthetic: boolean
+  index: number
+  select: (index: number) => void
+}
+export const ChatFigureView = memo(function ChatFigureView({
+  figure,
+  synthetic,
+  index,
+  select,
+}: Props) {
+  const [query, search] = useState('')
+  const [bands, showBands] = useState(false)
+  const genes = useMemo(
+    () => (figure.kind === 'volcano' ? figure.genes.map((gene, row) => ({ ...gene, row })) : []),
+    [figure],
+  )
+  if (figure.kind === 'volcano') {
+    const matches = genes.filter((g) =>
+      g.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+    )
+    return (
+      <>
+        <VolcanoPlot
+          report={{ plan: figure, genes, synthetic }}
+          filters={figure}
+          selected={genes[index]}
+          pick={(g) => {
+            search('')
+            select(g.row)
+          }}
+        />
+        <div className="chart-controls">
+          <input
+            type="search"
+            placeholder="Find gene"
+            aria-label="Find gene in chart"
+            value={query}
+            onChange={(e) => {
+              search(e.target.value)
+              const found = genes.find(
+                (g) => g.name.toLowerCase() === e.target.value.trim().toLowerCase(),
+              )
+              if (found) select(found.row)
+            }}
+          />
+          <select
+            aria-label="Select gene"
+            value={matches.some((g) => g.row === index) ? index : -1}
+            onChange={(e) => select(Number(e.target.value))}
+          >
+            <option value={-1} disabled>
+              {matches.length ? 'Choose gene' : 'No matches'}
+            </option>
+            {matches.map((g) => (
+              <option key={g.row} value={g.row}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+          <span>
+            {matches.length} of {genes.length} genes
+          </span>
+        </div>
+      </>
+    )
+  }
+  if (figure.kind === 'forest') {
+    return (
+      <div className="chat-studies">
+        <ForestFigure report={{ data: figure, synthetic }} active={index} select={select} />
+      </div>
+    )
+  }
+  if (figure.kind === 'survival') {
+    const times = followupTimes(figure)
+    const inspect = (target: number) =>
+      select(
+        times.reduce(
+          (best, t, i) => (Math.abs(target - t) < Math.abs(target - times[best]) ? i : best),
+          0,
+        ),
+      )
+    return (
+      <>
+        <SurvivalFigure
+          report={{ curves: figure.curves, plan: figure, synthetic }}
+          bands={bands}
+          time={times[index]}
+          inspect={inspect}
+        />
+        <div className="chart-controls">
+          <input
+            aria-label="Inspect follow-up"
+            type="range"
+            min="0"
+            max={times.length - 1}
+            value={index}
+            aria-valuetext={times[index] + ' ' + figure.unit}
+            onChange={(e) => select(Number(e.target.value))}
+          />
+          <label>
+            <input type="checkbox" checked={bands} onChange={(e) => showBands(e.target.checked)} />{' '}
+            Show 95% intervals
+          </label>
+        </div>
+      </>
+    )
+  }
+  return <PairPlot figure={figure} synthetic={synthetic} index={index} select={select} />
+})
+
+function PairPlot({
+  figure,
+  synthetic,
+  index,
+  select,
+}: Props & { figure: Extract<ChatFigure, { kind: 'scatter' }> }) {
+  const plot = useMemo(
+    () => scatterPlot({ points: figure.pairs.map(([x, y], row) => ({ x, y, row })) }, 175),
+    [figure],
+  )
+  const { width, height, left, right, top, bottom, marks, xTicks, yTicks } = plot
+  const { cx, cy } = marks[index]
+  return (
+    <>
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox={'0 0 ' + width + ' ' + height}
+        role="img"
+        aria-label={'Scatter plot · ' + figure.y + ' vs ' + figure.x}
+        fontFamily="Arial, sans-serif"
+        fontSize="9"
+        fill="#1b3649"
+        onClick={(e) => {
+          const matrix = e.currentTarget.getScreenCTM()
+          if (!matrix) return
+          const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
+          const next = nearestPoint(marks, p.x, p.y, 10)
+          if (next >= 0) select(next)
+        }}
+      >
+        <rect width={width} height={height} fill="white" />
+        <text x={left} y="18" fill="#086e68" fontSize="9" fontWeight="bold" letterSpacing="1">
+          {synthetic ? 'SYNTHETIC EXAMPLE  /  ' : ''}COMPLETE PAIRS · n = {marks.length}
+        </text>
+        {yTicks.map((t) => (
+          <g key={t.y}>
+            <path d={'M' + left + ' ' + t.y + 'H' + right} stroke="#dce6eb" />
+            <text x={left - 5} y={t.y + 3} textAnchor="end">
+              {t.label}
+            </text>
+          </g>
+        ))}
+        {xTicks.map((t) => (
+          <g key={t.x}>
+            <path d={'M' + t.x + ' ' + top + 'V' + bottom} stroke="#dce6eb" />
+            <text x={t.labelX} y={bottom + 11 + t.line * 10} textAnchor="middle">
+              {t.label}
+            </text>
+          </g>
+        ))}
+        <path
+          d={'M' + left + ' ' + top + 'V' + bottom + 'H' + right}
+          fill="none"
+          stroke="#8397a8"
+        />
+        <text x={(left + right) / 2} y={height - 7} textAnchor="middle">
+          {fit(figure.x, right - left, 9)}
+        </text>
+        <text
+          transform={'translate(13 ' + (top + bottom) / 2 + ') rotate(-90)'}
+          textAnchor="middle"
+        >
+          {fit(figure.y, bottom - top, 9)}
+        </text>
+        {marks.map((m, i) => (
+          <circle key={i} {...m} r={marks.length > 500 ? 1.7 : 3} fill="#087971" fillOpacity=".7" />
+        ))}
+        <circle cx={cx} cy={cy} r="5.5" fill="none" stroke="#253c75" strokeWidth="1.6" />
+      </svg>
+      <div className="chart-controls">
+        <input
+          type="range"
+          min="0"
+          max={marks.length - 1}
+          value={index}
+          aria-label="Select complete pair"
+          onChange={(e) => select(Number(e.target.value))}
+        />
+        <span>
+          Pair {index + 1} of {marks.length}
+        </span>
+      </div>
+    </>
+  )
+}

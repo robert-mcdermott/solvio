@@ -93,7 +93,16 @@ export function estimateInput(
       tokenEstimate(
         t.question +
           (t.attachment
-            ? '\nPrevious user-supplied context (excerpt): ' + t.attachment.text.slice(0, 4000)
+            ? '\nPrevious user-supplied context (excerpt): ' +
+              (
+                (t.attachment.selection
+                  ? 'Selected ' +
+                    t.attachment.selection.label +
+                    ' · ' +
+                    t.attachment.selection.detail +
+                    '\n'
+                  : '') + t.attachment.text
+              ).slice(0, 4000)
             : ''),
       ) +
       tokenEstimate(t.answer.slice(0, 5000).replace(/\[\d+\]/g, '')),

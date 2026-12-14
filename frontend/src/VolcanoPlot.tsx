@@ -10,15 +10,24 @@ export const pLabel = (x: number) =>
   x === 0 ? '0*' : x < 0.001 ? x.toExponential(2) : String(+x.toPrecision(4))
 export const effectLabel = (v: number) =>
   v !== 0 && (Math.abs(v) < 0.001 || Math.abs(v) >= 1000) ? v.toExponential(2) : v.toFixed(3)
-export const titleFor = ({ plan }: ExpressionReport) => plan.contrast + ' vs ' + plan.baseline
-type Props = {
-  report: ExpressionReport
+export const titleFor = ({
+  plan,
+}: {
+  plan: Pick<ExpressionReport['plan'], 'contrast' | 'baseline'>
+}) => plan.contrast + ' vs ' + plan.baseline
+type Mark = Pick<Gene, 'row' | 'name' | 'effect' | 'adjusted' | 'p'>
+type Props<G extends Mark> = {
+  report: {
+    plan: Pick<ExpressionReport['plan'], 'contrast' | 'baseline' | 'correction'>
+    synthetic: boolean
+    genes: G[]
+  }
   filters: Filters
-  selected: Gene
-  pick?: (g: Gene) => void
+  selected: G
+  pick?: (g: G) => void
 }
-export function VolcanoPlot({ report, filters, selected, pick }: Props) {
-  const [hover, inspect] = useState<Gene>()
+export function VolcanoPlot<G extends Mark>({ report, filters, selected, pick }: Props<G>) {
+  const [hover, inspect] = useState<G>()
   const { genes, plan } = report
   const geom = useMemo(() => {
     const extreme = genes.reduce((v, g) => Math.max(v, Math.abs(g.effect)), 0)
@@ -53,7 +62,7 @@ export function VolcanoPlot({ report, filters, selected, pick }: Props) {
     if (!matrix) return
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
     let best = 144,
-      target: Gene | undefined
+      target: G | undefined
     for (const { g, u, v } of points) {
       if (Math.abs(p.x - u) > 12 || Math.abs(p.y - v) > 12) continue
       const d = (p.x - u) ** 2 + (p.y - v) ** 2

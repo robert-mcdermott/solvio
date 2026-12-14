@@ -1,0 +1,207 @@
+import type { Attachment, ChartSummary } from './api'
+import type { ExpressionReport, Filters, Gene } from './expression'
+import { included, type ForestReport, type ForestPlan } from './forest.ts'
+import { atTime, type Curve, type SurvivalReport } from './survival.ts'
+import type { Correlation } from './correlation'
+
+type Volcano = Pick<ExpressionReport['plan'], 'contrast' | 'baseline' | 'correction'> &
+  Filters & {
+    kind: 'volcano'
+    initial: number
+    genes: Pick<Gene, 'name' | 'effect' | 'p' | 'adjusted'>[]
+  }
+type Forest = Pick<ForestPlan, 'measure' | 'units' | 'level' | 'outcome' | 'comparison'> & {
+  kind: 'forest'
+  total: number
+  studies: { study: string; size: number | null; values: [number, number, number] }[]
+}
+type Survival = {
+  kind: 'survival'
+  unit: string
+  origin: string
+  endpoint: string
+  curves: Curve[]
+  initial: number
+}
+type Scatter = { kind: 'scatter'; x: string; y: string; pairs: [number, number][] }
+export type ChatFigure = Volcano | Forest | Survival | Scatter
+export type Focus = { index: number; label: string; detail: string }
+
+// Project only fields needed for display. No source columns, sample IDs or filenames.
+export function volcanoData(report: ExpressionReport, filters: Filters, selected: Gene): Volcano {
+  const { contrast, baseline, correction } = report.plan
+  return {
+    kind: 'volcano',
+    contrast,
+    baseline,
+    correction,
+    alpha: filters.alpha,
+    minimum: filters.minimum,
+    initial: report.genes.indexOf(selected),
+    genes: report.genes.map(({ name, effect, p, adjusted }) => ({ name, effect, p, adjusted })),
+  }
+}
+export function forestData(report: ForestReport): Forest {
+  const { comparison, outcome, level, units, measure } = report.plan
+  return {
+    kind: 'forest',
+    comparison,
+    outcome,
+    level,
+    units,
+    measure,
+    total: report.studies.length,
+    studies: included(report).map(({ study, values, size }) => ({ study, values, size })),
+  }
+}
+export function survivalData(report: SurvivalReport, initial: number): Survival {
+  const { unit, origin, endpoint } = report.plan
+  return { kind: 'survival', unit, origin, endpoint, curves: report.curves, initial }
+}
+export function scatterData(report: Correlation): Scatter {
+  const axis = (a: Correlation['report']['column']) => a.name + (a.unit ? ' (' + a.unit + ')' : '')
+  return {
+    kind: 'scatter',
+    x: axis(report.report.column),
+    y: axis(report.report.yColumn),
+    pairs: report.points.map((p) => [p.x, p.y]),
+  }
+}
+export function disclosure(fig: ChatFigure) {
+  switch (fig.kind) {
+    case 'volcano':
+      return (
+        'All ' +
+        fig.genes.length +
+        ' gene labels, fold changes, raw and adjusted p-values and display cutoffs.'
+      )
+    case 'survival':
+      return 'Cohort labels, follow-up times, risk sets, event and censor counts, survival estimates and intervals. Small risk sets may identify individuals.'
+    case 'forest':
+      return (
+        fig.studies.length +
+        ' included study labels, sample sizes, effects and confidence intervals.'
+      )
+    case 'scatter':
+      return (
+        'All ' +
+        fig.pairs.length +
+        ' individual X and Y pairs and axis labels. Pairs may identify individuals even without IDs.'
+      )
+  }
+}
+export function fitsChat(fig: ChatFigure) {
+  if (
+    (fig.kind === 'volcano' && fig.genes.length > 2000) ||
+    (fig.kind === 'scatter' && fig.pairs.length > 3000) ||
+    (fig.kind === 'survival' && fig.curves.reduce((n, c) => n + c.steps.length, 0) > 1200)
+  )
+    return false
+  return new TextEncoder().encode(JSON.stringify(fig)).length <= 200 * 1024
+}
+export function followupTimes(fig: Survival) {
+  return [
+    ...new Set([0, fig.initial, ...fig.curves.flatMap((c) => c.steps.map((s) => s.time))]),
+  ].sort((a, b) => a - b)
+}
+export function initialIndex(fig: ChatFigure) {
+  return fig.kind === 'volcano'
+    ? fig.initial
+    : fig.kind === 'survival'
+      ? followupTimes(fig).indexOf(fig.initial)
+      : 0
+}
+const display = (n: number) => String(+n.toPrecision(6))
+const percent = (p: number) => display(p * 100) + '%'
+
+export function selectedValue(
+  chart: ChartSummary,
+  fig: ChatFigure | undefined,
+  index: number,
+): Focus {
+  if (!fig) {
+    const { label, value } = chart.rows[index]
+    return { index, label, detail: chart.axis + ' = ' + display(value) }
+  }
+  switch (fig.kind) {
+    case 'volcano': {
+      const g = fig.genes[index]
+      return {
+        index,
+        label: g.name,
+        detail:
+          fig.contrast +
+          ' vs ' +
+          fig.baseline +
+          ' · log₂ fold change ' +
+          display(g.effect) +
+          ', raw p ' +
+          display(g.p) +
+          ', ' +
+          fig.correction +
+          ' adjusted p ' +
+          display(g.adjusted),
+      }
+    }
+    case 'forest': {
+      const {
+        study,
+        size,
+        values: [v, lo, hi],
+      } = fig.studies[index]
+      return {
+        index,
+        label: study,
+        detail:
+          fig.measure +
+          ' ' +
+          display(v) +
+          (fig.units ? ' ' + fig.units : '') +
+          ', ' +
+          fig.level +
+          '% CI ' +
+          display(lo) +
+          ' to ' +
+          display(hi) +
+          (size ? ', n=' + size : ''),
+      }
+    }
+    case 'survival': {
+      const time = followupTimes(fig)[index]
+      const detail = fig.curves
+        .map((c) => {
+          const point = atTime(c, time)
+          if (point.survival === null) return c.name + ' beyond follow-up'
+          return (
+            c.name +
+            ' at risk ' +
+            point.risk +
+            ', events ' +
+            point.events +
+            ', censored ' +
+            point.censored +
+            ', survival ' +
+            percent(point.survival) +
+            ' (95% CI ' +
+            (point.lower === null
+              ? 'unavailable'
+              : percent(point.lower) + ' to ' + percent(point.upper!)) +
+            ')'
+          )
+        })
+        .join(' · ')
+      return { index, label: time + ' ' + fig.unit, detail }
+    }
+    case 'scatter': {
+      const [x, y] = fig.pairs[index]
+      return {
+        index,
+        label: 'Point ' + (index + 1),
+        detail: fig.x + ' = ' + x + ', ' + fig.y + ' = ' + y,
+      }
+    }
+  }
+}
+export function modelSummary({ name, text, chart }: Attachment, selection?: Focus): Attachment {
+  return { name, text, chart, selection }
+}

@@ -297,7 +297,11 @@ export function Composer({
       {file && (
         <div className="file">
           <FileText />
-          {file.chart ? 'Ask about · ' + file.chart.title : file.name}
+          {file.chart
+            ? 'Ask about · ' +
+              file.chart.title +
+              (file.selection ? ' · ' + file.selection.label : '')
+            : file.name}
           {file.name.toLowerCase().endsWith('.pdf') && (
             <small>
               {file.text.includes('Remaining text omitted.') ? 'Excerpt only · ' : ''}

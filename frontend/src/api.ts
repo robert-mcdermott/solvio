@@ -1,3 +1,4 @@
+import type { ChatFigure, Focus } from './chatFigures'
 import { claimMarkdown } from './citations.ts'
 import {
   screeningMarkdown,
@@ -49,7 +50,13 @@ export type ChartSummary = {
   synthetic: boolean
   rows: { label: string; value: number }[]
 }
-export type Attachment = { name: string; text: string; chart?: ChartSummary }
+export type Attachment = {
+  name: string
+  text: string
+  chart?: ChartSummary
+  figure?: ChatFigure
+  selection?: Focus
+}
 export type Brief = { version: string; basis: string[]; text: string }
 export type WindowReport = {
   window: number | null

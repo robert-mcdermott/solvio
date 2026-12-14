@@ -1118,6 +1118,16 @@ def capture(names):
                             assert attachment["chart"]["synthetic"]
                             assert "GATA3" in attachment["text"]
                             assert "38 higher · 39 lower" in attachment["text"]
+                            option = page.get_by_role("checkbox", name="Include interactive chart")
+                            assert not option.is_checked()
+                            option.check()
+                            page.get_by_role("searchbox", name="Find gene in chart").fill("ESR1")
+                            page.locator(".chart-choice strong").filter(has_text="ESR1").wait_for()
+                            with page.expect_request("**/api/chat") as sent:
+                                page.get_by_role("button", name="Save to chat").click()
+                            plot = sent.value.post_data_json["attachment"]["figure"]
+                            assert plot["kind"] == "volcano" and len(plot["genes"]) == 600
+                            assert set(plot["genes"][0]) == {"name", "effect", "p", "adjusted"}
                         if name == "reviewer":
                             # Inspect the browser payload without starting a job.
                             page.route(

@@ -291,10 +291,13 @@ export function auditCSV(report: ForestReport) {
 
 // Coordinates stay in original units outside the plotting transform.
 export function forestScale(report: ForestReport) {
-  const log = ratio(report.plan.measure),
+  return studyScale(report.plan.measure, included(report))
+}
+export function studyScale(measure: ForestPlan['measure'], rows: { values: number[] }[]) {
+  const log = ratio(measure),
     ref = log ? 1 : 0
   const transform = (n: number) => (log ? Math.log(n) : n)
-  const values = included(report).flatMap((s) => s.values.map(transform))
+  const values = rows.flatMap((s) => s.values.map(transform))
   if (!values.length) throw Error('Select at least one study.')
   const min = Math.min(0, ...values),
     max = Math.max(0, ...values)

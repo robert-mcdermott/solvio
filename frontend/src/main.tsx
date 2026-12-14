@@ -1,3 +1,4 @@
+import { modelSummary, type Focus } from './chatFigures'
 import { ResultBridge } from './ChatResult'
 import type { Snapshot as ChartSnapshot } from './resultSummary'
 import { ContextPanel } from './ContextPanel'
@@ -203,6 +204,14 @@ function App() {
   const [editing, setEditing] = useState<Thread>()
   const [turns, setTurns] = useState<Turn[]>([])
   const [jump, setJump] = useState('')
+  const [chartLinks, setChartLinks] = useState<Record<string, { index: number; revision: number }>>(
+    {},
+  )
+  function jumpToResult(id: string, index?: number) {
+    if (index !== undefined)
+      setChartLinks((old) => ({ ...old, [id]: { index, revision: (old[id]?.revision ?? 0) + 1 } }))
+    setJump(id)
+  }
   const [progress, setProgress] = useState('')
   const active = turns.find((t) => t.status === 'running')
   const [rechecking, setRechecking] = useState(false)
@@ -579,6 +588,7 @@ function App() {
     setChoosingData(false)
     setDragging(false)
     setJump('')
+    setChartLinks({})
     setShowArtifacts(false)
     setWatchTarget(undefined)
     setContextOpen(false)
@@ -760,15 +770,14 @@ function App() {
       report(e)
     }
   }
-  function askAbout(turn: Turn) {
+  function askAbout(turn: Turn, point?: Focus) {
     if (!turn.attachment?.chart || turn.status !== 'complete') return
-    if (turn.id === resultId && file?.chart) return focus()
-    if (file || selection)
+    if ((file && !(turn.id === resultId && file.chart)) || selection)
       return report('Clear the current file or project selection before asking about this result.')
     if ((turn.project_origin ?? null) !== (project?.id ?? null))
       return report('Open this result in its original project.')
     selectResult(turn.id)
-    setFile(turn.attachment)
+    setFile(modelSummary(turn.attachment, point))
     setMode('chat')
     focus()
   }
@@ -828,7 +837,7 @@ function App() {
     setReading(null)
     setMode('chat')
     setError('')
-    setFile(result)
+    setFile(modelSummary(result))
     selectResult(saved.id)
     setText(dataset.tableSkill || dataset.initial.trim().startsWith('/') ? '' : dataset.initial)
     atEnd.current = true
@@ -928,6 +937,7 @@ function App() {
         question,
         ...context,
         analysisRef: file?.chart ? resultId : undefined,
+        analysisFocus: file?.selection?.index,
         attachment: file?.chart ? undefined : file,
         thread: thread || null,
         route,
@@ -1486,8 +1496,9 @@ function App() {
                   <Exchange
                     key={t.id}
                     turn={t}
-                    askAbout={() => askAbout(t)}
-                    jump={setJump}
+                    askAbout={(point) => askAbout(t, point)}
+                    jump={jumpToResult}
+                    chartLink={chartLinks[t.id]}
                     original={
                       t.plan.reviewOf ? turns.find((x) => x.id === t.plan.reviewOf) : undefined
                     }
