@@ -175,6 +175,9 @@ def test_review_stages_preserve_original_citations_and_sample_across_searches(
     execute(claim())
     repeated = Turn.objects.get(pk=retry.json()["id"])
     assert repeated.status == "complete" and repeated.review == turn.review
+    report = client.get(f"/api/runs/{turn.pk}/synthesis").json()
+    assert len(report["assessments"]) == 2 and report["table"] == turn.plan["studyTable"]
+    assert report["assessments"][1]["claims"][2]["quantityChecks"]
     assert "outside the study table" in repeated.notice
     assert [call["stage"] for call in repeated.usage] == ["review"]
     assert [t.id for t in async_to_sync(worker.previous_turns)(turn)] == [turn.id]

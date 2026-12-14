@@ -179,6 +179,18 @@ The local rules look for a single explicit increase or decrease in a short Engli
 
 These signals do not establish a contradiction, agreement, comparable effect sizes or independent cohorts. Read the full studies and check uncertainty. Solvio rechecks the stored comparisons against the selected passages before synthesis and project import. The synthesis model receives review prompts for possible conflicts, overlap and comparability within its existing call. Older reviews retain their original output.
 
+### Prepare a research synthesis
+
+In a completed **Investigation → Study review**, choose **Synthesis report** above the study fields. Solvio verifies the saved selections against their excerpts and builds a report from the original question, answer and evidence. Opening or downloading it makes no model call or public search.
+
+1. Follow the numbered links under **Findings** to the selected passages. Compare any opposing results and check the populations, measurement scales, analysis counts and visit timing. An em dash under **Opposing pairs** means pair checks were unavailable.
+2. Review **Open questions** and **Citation assessments**. The original assessment and completed rechecks stay separate. Read warnings about failed searches and missing citations. A matched quotation can still support a different interpretation.
+3. Check **Search coverage and selection** for search terms, dates, screening decisions and skipped records. Free-text screening notes, unrelated chat turns and later edits in a project evidence table stay out of the report. Use the project's **Printable brief** for collaborative corrections and adjudication.
+4. Optionally choose **Add researcher assessment** and explain your decision. For example, “Compare the week 8 cohorts separately until the teams confirm when follow-up began.” This note stays in the preview and downloaded file. Closing the preview clears it.
+5. Choose **Download HTML**. Solvio checks access again. If a new review has arrived, inspect the refreshed preview and download again. Open the standalone file in a browser and print it or save as PDF.
+
+The report includes the question, model response, citation assessments, source details and queries. Check these before sharing. A downloaded copy remains available after access to a project ends. The footer identifies the run, review versions and SHA-256 digest of the report data, excluding the optional assessment. This digest helps compare snapshots and does not authenticate the file.
+
 ### Save and review evidence
 
 After extracting studies, sign in as the author and open the **Study review** in the same workspace. Choose **Save to project**, select a project you can edit, then choose **Save and review evidence**. Create a project first if you need one. This step makes no model call.

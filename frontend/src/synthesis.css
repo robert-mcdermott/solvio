@@ -1,0 +1,237 @@
+.sr-paper,
+.sr-paper * {
+  box-sizing: border-box;
+}
+.sr-paper {
+  width: 100%;
+  max-width: 925px;
+  margin: 0 auto;
+  padding: clamp(18px, 4vw, 44px);
+  background: #fff;
+  color: #19323f;
+  font:
+    15px/1.55 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.sr-paper .sr-kicker {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-top: 4px solid #0c7068;
+  padding-top: 13px;
+  color: #0c7068;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+.sr-paper h1 {
+  text-align: left;
+  font:
+    600 clamp(25px, 3.4vw, 36px)/1.16 Georgia,
+    serif;
+  margin: 18px 0 10px;
+  letter-spacing: -0.025em;
+  color: #172e3a;
+}
+.sr-paper h2 {
+  font:
+    600 23px/1.3 Georgia,
+    serif;
+  letter-spacing: -0.015em;
+  margin: 27px 0 10px;
+  color: #172e3a;
+  break-after: avoid;
+}
+.sr-paper h2 small {
+  font:
+    600 12px system-ui,
+    sans-serif;
+  margin-left: 6px;
+  letter-spacing: 0;
+  color: #496174;
+}
+.sr-paper h3 {
+  font:
+    700 15px/1.4 system-ui,
+    sans-serif;
+  margin: 16px 0 5px;
+  color: #173f4c;
+  break-after: avoid;
+}
+.sr-paper p,
+.synthesis-preview .sr-paper p {
+  font: inherit;
+  color: inherit;
+  margin: 7px 0;
+}
+.sr-paper ul,
+.sr-paper ol {
+  padding-left: 21px;
+  margin: 10px 0;
+}
+.sr-paper li {
+  margin: 5px 0;
+}
+.sr-paper a {
+  color: #00655f;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.sr-paper .sr-meta,
+.sr-paper footer {
+  font:
+    13px/1.6 system-ui,
+    sans-serif;
+  color: #506572;
+}
+.sr-paper .sr-totals {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-block: 1px solid #cbdadb;
+  gap: 10px;
+  margin: 20px 0;
+  padding: 14px 0;
+  break-inside: avoid;
+}
+.sr-paper .sr-totals div {
+  font-size: 12px;
+  color: #435f68;
+  font-weight: 550;
+}
+.sr-paper .sr-totals strong {
+  display: block;
+  color: #08685f;
+  font:
+    650 26px/1.25 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.sr-paper .sr-limit,
+.sr-paper .sr-note {
+  border-left: 3px solid #178378;
+  background: #eff7f5;
+  padding: 12px 16px;
+  margin: 18px 0;
+  font-size: 14px;
+  break-inside: avoid;
+}
+.sr-paper .sr-limit p:last-child,
+.sr-paper .sr-note p:last-child {
+  margin-bottom: 0;
+}
+.sr-paper .sr-note {
+  background: #f6f4ec;
+  border-color: #a57730;
+  white-space: pre-wrap;
+}
+.sr-paper .sr-note h2 {
+  margin: 0;
+}
+.sr-paper .sr-alert {
+  color: #984019;
+}
+.sr-paper .sr-pair,
+.sr-paper .sr-claim,
+.sr-paper .sr-search {
+  break-inside: avoid;
+  border-top: 1px solid #d4dfe2;
+  margin: 14px 0;
+  padding: 3px 0;
+}
+.sr-paper .sr-claim {
+  padding-top: 10px;
+}
+.sr-paper .sr-quotes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 12px 0;
+}
+.sr-paper .sr-quotes div,
+.sr-paper blockquote {
+  margin: 0;
+  background: #f3f6f7;
+  border-left: 2px solid #a5b9c1;
+  padding: 10px 14px;
+}
+.sr-paper blockquote {
+  margin: 7px 0;
+}
+.sr-paper table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  margin: 10px 0 20px;
+}
+.sr-paper th,
+.sr-paper td {
+  text-align: left;
+  border-top: 1px solid #d4dfe2;
+  padding: 7px 6px;
+  vertical-align: top;
+}
+.sr-paper .sr-record th {
+  width: 24%;
+  color: #195751;
+}
+.sr-paper tr {
+  break-inside: avoid;
+}
+.sr-paper section {
+  scroll-margin-top: 14px;
+}
+.sr-paper footer {
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 2px solid #0c7068;
+  font-size: 12px;
+}
+@media screen and (max-width: 630px) {
+  .sr-paper .sr-totals {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sr-paper .sr-quotes {
+    grid-template-columns: 1fr;
+  }
+}
+@page {
+  margin: 16mm;
+}
+@media print {
+  body {
+    background: white;
+  }
+  .sr-paper {
+    padding: 0;
+    font-size: 10pt;
+  }
+  .sr-paper h1 {
+    font-size: 21pt;
+  }
+  .sr-paper h2 {
+    font-size: 15pt;
+  }
+  .sr-paper h3 {
+    font-size: 11pt;
+  }
+  .sr-paper table,
+  .sr-paper .sr-limit,
+  .sr-paper .sr-note {
+    font-size: 9.5pt;
+  }
+  .sr-paper .sr-meta,
+  .sr-paper footer {
+    font-size: 8pt;
+    break-after: avoid;
+  }
+  .sr-paper p,
+  .sr-paper li {
+    orphans: 3;
+    widows: 3;
+  }
+}

@@ -1262,3 +1262,113 @@ def test_recheck_requires_same_evidence_policy_at_dispatch(team, saved_review):
     original.save()
     job = run_next()
     assert job.status == "stopped" and not job.usage
+
+
+@pytest.fixture
+def completed_study(team):
+    from solvio import study_review
+    from solvio.study_passages import FIELDS
+
+    owner, editor, *_ = team
+    project = post(owner, "projects", title="Study report").json()["id"]
+    submitted = post(
+        editor,
+        "chat",
+        project=project,
+        mode="investigation",
+        studyReview=True,
+        screenStudies=True,
+        question="Compare changes",
+    ).json()
+    job = Turn.objects.get(pk=submitted["id"])
+    quote = "Mean fatigue fell by 4 points at week 8."
+    job.sources = [
+        dict(kind="PubMed", key="PMID 1", excerpt="Outside the sample."),
+        dict(kind="PubMed", key="PMID 2", excerpt=quote + " Unselected text."),
+        dict(kind="PubMed", key="PMID 3", excerpt="Mean fatigue rose by 3 points at week 8."),
+    ]
+    job.searches = [
+        dict(kind="PubMed", query="fatigue", citations=[1, 2, 3], private="Internal trace")
+    ]
+    job.plan.update(
+        checkpoint="approved",
+        screening={
+            **study_review.candidates(job.sources),
+            "criteria": "Free-form screening notes",
+            "choices": {"1": "Outcome", "2": "Include", "3": "Include"},
+        },
+    )
+    selected, skipped = study_review.selection(job)
+    job.plan["studyTable"] = study_review.snapshot(
+        selected, skipped, [dict.fromkeys(FIELDS) | {"outcomes": 1}] * 2, sources=job.sources
+    )
+    job.status = "complete"
+    job.answer = "Fatigue fell by 4 points at week 8 [2]."
+    job.review = [dict(source=2, claim=job.answer, verdict="support", quote=quote)]
+    job.save()
+    return job, f"/api/runs/{job.pk}/synthesis", project
+
+
+def test_synthesis_private_snapshot_and_project_revocation(team, completed_study):
+    owner, editor, reader, _ = team
+    job, path, project = completed_study
+    assert owner.get(path).status_code == reader.get(path).status_code == 404
+    assert editor.get(path, HTTP_X_SOLVIO_LAB=None).status_code == 404
+    result = editor.get(path)
+    assert result.status_code == 200 and "no-store" in result.headers["Cache-Control"]
+    data = result.json()
+    assert data["screened"] and data["table"]["skipped"] == [
+        {"source": 1, "reason": "Excluded · Outcome"}
+    ]
+    assert data["table"]["comparison"]["pairs"][0]["signal"] == "opposite"
+    assert data["assessments"][0]["claims"] == job.review and data["citationCount"] == 1
+    assert len(data["digest"]) == 64 and data == editor.get(path).json()
+    for value in (
+        "Free-form screening notes",
+        "Internal trace",
+        "Outside the sample.",
+        "Unselected text.",
+        job.route_fingerprint,
+    ):
+        assert value and value not in result.content.decode()
+    repeat = Turn.objects.create(
+        thread=job.thread,
+        project_origin=job.project_origin,
+        mode="deep",
+        question="Recheck citations",
+        status="complete",
+        plan={"reviewOf": str(job.pk)},
+        reviewer=job.reviewer,
+        review=[{**job.review[0], "verdict": "unclear", "quote": ""}],
+    )
+    updated = editor.get(path).json()
+    assert updated["digest"] != data["digest"]
+    assert [r["id"] for r in updated["assessments"]] == [str(job.pk), str(repeat.pk)]
+    assert (
+        editor.patch(
+            f"/api/conversations/{job.thread_id}", {"project": None}, content_type=JSON
+        ).status_code
+        == 200
+    )
+    assert access(owner, project, ["reader"]).status_code == 200
+    assert editor.get(path).status_code == 404
+
+
+@pytest.mark.parametrize("field", ["answer", "review", "selection", "comparison", "status", "mode"])
+def test_synthesis_rejects_ineligible_or_changed_evidence(team, completed_study, field):
+    _, editor, *_ = team
+    job, path, _ = completed_study
+    if field == "answer":
+        job.answer = "A different statement [3]."
+    if field == "review":
+        job.review[0]["quote"] = "Invented quote"
+    if field == "selection":
+        job.plan["studyTable"]["rows"][0]["quotes"]["1"] = "Replacement"
+    if field == "comparison":
+        job.plan["studyTable"]["comparison"]["pairs"][0]["reason"] = "Unsupported"
+    if field == "status":
+        job.status = "failed"
+    if field == "mode":
+        job.mode = "deep"
+    job.save()
+    assert editor.get(path).status_code == (404 if field in ("mode", "status") else 409)

@@ -79,6 +79,7 @@ FEATURES = {
     "reviewed": Feature("Review evidence", "save-and-review-evidence", "Evidence"),
     "branding": Feature("Organization branding", "organization-branding", "Workspace"),
     "screening": Feature("Screen studies", "screen-studies", "Evidence"),
+    "synthesis": Feature("Research synthesis", "prepare-a-research-synthesis", "Evidence"),
     "comparison": Feature("Cross-study checks", "compare-study-results", "Evidence"),
     "outcomes": Feature("Outcomes and follow-up", "compare-outcomes-and-follow-up", "Evidence"),
     "studyreview": Feature("Study review", "study-review", "Evidence"),

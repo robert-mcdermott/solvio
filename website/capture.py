@@ -101,6 +101,11 @@ SCENES = {
         "A researcher selects a paired fatigue study and excludes a survey completion study.",
         "Read the abstracts before committing to a comparison. These fictional cohorts report different outcomes.",
     ),
+    "synthesis": (
+        "search",
+        "Preview of a research synthesis comparing fatigue changes across three fictional oncology cohorts.",
+        "Follow each reference to its selected passages. Compare treatment timing and missing data before presenting the results at a lab meeting.",
+    ),
     "comparison": (
         "search",
         "Two fictional oncology cohorts report opposite changes in mean fatigue at week 8.",
@@ -337,6 +342,13 @@ def scene(page, name):
         screen.locator("summary").first.click()
         screen.get_by_text("Of 120 enrolled", exact=False).wait_for()
         screen.evaluate("el => el.scrollIntoView({block:'center'})")
+    elif name == "synthesis":
+        button("Compare fatigue trajectories").click()
+        button("Synthesis report").click()
+        dialog = page.get_by_role("dialog", name="Research synthesis")
+        dialog.locator(".sr-totals").wait_for()
+        assert dialog.locator(".sr-record").count() == 3
+        assert dialog.locator(".sr-pair").count() == 3
     elif name == "comparison":
         button("Compare fatigue trajectories").click()
         panel = page.locator(".cross-study")
@@ -670,6 +682,49 @@ def scene(page, name):
     )
 
 
+def check_synthesis(page):
+    dialog = page.get_by_role("dialog", name="Research synthesis")
+    preview = dialog.locator(".synthesis-preview")
+    preview.locator('a[href="#paper-2"]').first.click()
+    assert preview.evaluate("el => el.scrollTop") > 0
+    dialog.locator(".synthesis-notes summary").click()
+    dialog.locator("textarea").fill("Separate follow-up visits. <b>Keep this literal</b>")
+    save = dialog.get_by_role("button", name="Download HTML")
+    with page.expect_download() as saved:
+        save.click()
+    content = saved.value.path().read_text()
+    assert "&lt;b&gt;Keep this literal&lt;/b&gt;" in content
+    assert "<script" not in content and "Content-Security-Policy" in content
+    assert "Researcher assessment" in content and "Evidence snapshot" in content
+    assert "Opposite directions" in content and "Mean fatigue rose by 2 points" in content
+    offline = page.context.new_page()
+    offline.set_content(content)
+    assert offline.locator(".sr-record").count() == 3
+    assert offline.locator(".sr-pair").count() == 3
+    offline.emulate_media(media="print")
+    assert offline.pdf(format="A4").startswith(b"%PDF")
+    offline.close()
+    dialog.locator("textarea").fill(
+        "Keep the two week 8 cohorts separate until treatment timing and scoring direction have been verified."
+    )
+    with page.expect_download() as example:
+        save.click()
+    shutil.copyfile(example.value.path(), CACHE / "synthesis-example.html")
+
+    def changed(route):
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(), "digest": "different"})
+
+    page.route("**/synthesis", changed, times=1)
+    save.click()
+    dialog.get_by_role("alert").filter(has_text="The review changed").wait_for()
+    page.route(
+        "**/synthesis", lambda route: route.fulfill(status=404, json={"error": "Access ended"})
+    )
+    save.click()
+    dialog.get_by_role("alert").filter(has_text="Could not verify").wait_for()
+
+
 def check_skills(page):
     """Exercise the two direct paths without model access or external requests."""
     page.locator(".skill-item").filter(has_text="Compare studies").click()
@@ -976,6 +1031,8 @@ def capture(names):
                             page.locator(".record.selected .excerpt").filter(
                                 has_text="at week 8" if name == "citations" else "Satellite clinics"
                             ).wait_for()
+                        if name == "synthesis":
+                            check_synthesis(page)
                         if name == "comparison":
                             page.locator(".cross-study").get_by_role(
                                 "button", name="Open excerpt [2]"

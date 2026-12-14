@@ -564,6 +564,11 @@ export function Exchange({
       {turn.plan.studyTable && (
         <StudyReview
           run={turn.id}
+          reportReady={
+            turn.status === 'complete' &&
+            !!turn.answer.trim() &&
+            turn.plan.checkpoint === 'approved'
+          }
           projects={running ? undefined : evidenceProjects}
           screened={!!turn.plan.screening}
           table={turn.plan.studyTable}

@@ -552,6 +552,7 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         template="outcomes",
         sources=comparison_sources,
     )
+    summary = "In these fictional cohorts, mean fatigue fell by 4 points at week 8 [1]. It rose by 2 points at week 8 during treatment [2]. Check the timing of treatment before interpreting this difference. The third report describes week 24 [3]."
     Turn.objects.create(
         thread=Conversation.objects.create(owner=user, title="Compare fatigue trajectories"),
         question="Do fatigue scores change in opposite directions at the same follow-up visit?",
@@ -569,7 +570,18 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
             checkpoint="approved",
             synthesisSaved=True,
         ),
-        answer="In these fictional cohorts, mean fatigue fell by 4 points at week 8 [1]. It rose by 2 points at week 8 during treatment [2]. Check the timing of treatment before interpreting this difference. The third report describes week 24 [3].",
+        answer=summary,
+        reviewer=reviewer_snapshot(routes()["default"], "default"),
+        review=validate_review(
+            cited_claims(summary),
+            comparison_sources,
+            json.dumps(
+                [
+                    {"index": i, "verdict": "support", "quote": source["excerpt"].split(". ")[-1]}
+                    for i, source in enumerate(comparison_sources)
+                ]
+            ),
+        ),
     )
     screening_plan = dict(
         studyReview=True,

@@ -1004,6 +1004,10 @@ def main():
             )
             assert corrected["rows"][0]["version"] == 2
         if study:
+            report_url = "/api/runs/" + queued["id"] + "/synthesis"
+            report = owner.get(report_url)
+            assert report.status_code == 200 and report.json()["answer"] == result["answer"]
+            assert reader.get(report_url).status_code == 404
             assert result["plan"]["studyTable"]["rows"][0]["quotes"] == {"1": "Sample"}
             assert result["usage"][0]["stage"] == "extraction"
     print("Study review stages released old leases and resumed on the same private run")

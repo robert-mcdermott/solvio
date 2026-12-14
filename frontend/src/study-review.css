@@ -310,3 +310,62 @@
   margin-top: 12px;
   font-size: 13px;
 }
+
+dialog:has(.synthesis-tools) {
+  width: min(920px, 96vw);
+  max-height: 94dvh;
+}
+dialog:has(.synthesis-tools) .dialog-body {
+  display: flex;
+  flex-direction: column;
+  max-height: 92dvh;
+  gap: 12px;
+  padding: 20px;
+}
+dialog:has(.synthesis-tools) .dialog-body header {
+  margin: 0;
+}
+.synthesis-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.synthesis-tools button {
+  flex-shrink: 0;
+}
+.synthesis-preview {
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+}
+.synthesis-notes textarea {
+  display: block;
+  resize: vertical;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  padding: 8px;
+  border-radius: 8px;
+  margin-top: 6px;
+}
+.synthesis-notes label {
+  display: block;
+  font-size: 13px;
+  margin-top: 6px;
+}
+@media (max-width: 560px) {
+  .synthesis-tools {
+    align-items: start;
+    flex-direction: column;
+    gap: 6px;
+  }
+  dialog:has(.synthesis-tools) .dialog-body {
+    padding: 12px;
+    gap: 8px;
+  }
+}

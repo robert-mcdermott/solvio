@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Download, Table2, FolderPlus } from 'lucide-react'
+import { lazy, Suspense, useState } from 'react'
+import { Download, Table2, FolderPlus, FileText } from 'lucide-react'
 import { api, download, type Source, type Paper, type Project } from './api'
 import { StudyTable } from './StudyTable'
 import { Modal } from './Dialogs'
@@ -17,6 +17,8 @@ import {
   type ReviewTable,
 } from './reviewTable'
 import './study-review.css'
+
+const SynthesisReport = lazy(() => import('./SynthesisReport'))
 
 function SaveReview({ run, projects }: { run: string; projects: Project[] }) {
   const [open, show] = useState(false)
@@ -281,6 +283,7 @@ export function StudyReview({
   projects,
   run,
   screened,
+  reportReady,
   table,
   sources,
   inspect,
@@ -288,10 +291,12 @@ export function StudyReview({
   run: string
   projects?: Project[]
   screened: boolean
+  reportReady: boolean
   table: ReviewTable
   sources: Source[]
   inspect: (index: number) => void
 }) {
+  const [report, showReport] = useState(false)
   const outcomes = table.template === 'outcomes'
   const [field, pick] = useState<ReviewField>(outcomes ? 'analyzed' : 'outcomes')
   const covered = table.rows.filter((r) => Object.keys(r.quotes).length > 0).length
@@ -309,8 +314,19 @@ export function StudyReview({
         >
           <Download size={15} /> CSV
         </button>
+        {reportReady && covered > 0 && (
+          <button className="subtle" onClick={() => showReport(true)}>
+            <FileText size={15} />
+            Synthesis report
+          </button>
+        )}
         {projects && !!table.rows.length && <SaveReview run={run} projects={projects} />}
       </div>
+      {report && (
+        <Suspense fallback={<p role="status">Opening report…</p>}>
+          <SynthesisReport run={run} close={() => showReport(false)} />
+        </Suspense>
+      )}
       <p>
         {screened
           ? 'You selected these abstracts during screening.'
