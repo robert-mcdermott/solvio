@@ -26,7 +26,7 @@ Use another method for independent groups, clustered samples, adjusted estimates
 
 ## Start a skill in chat
 
-In a new or existing chat, try “Create a volcano plot comparing basal-like and luminal breast tumor profiles.” Solvio matches clear requests locally in Fast chat and default Research. Choose **Try synthetic data**, **Choose a table** or **Use regular chat**. Opening a skill makes no model call. The analysis opens for review. **Back to chat** restores the draft. Export the full run before leaving the temporary analysis. You can also save a summary in the conversation.
+In a new or existing chat, try “Create a volcano plot comparing basal-like and luminal breast tumor profiles.” Solvio matches clear requests locally in Fast chat and default Research. Choose **Try synthetic data**, **Choose a table** or **Use regular chat**. Opening a skill makes no model call. Review the settings and run the analysis in the conversation. **Close analysis** restores the draft. Export the full run before leaving.
 
 Type `/` at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use `/expression`, `/survival`, `/forest`, `/paired` or `/compare`. The last one opens the project publication picker. You can also open **Skills** for an optional model suggestion.
 
@@ -34,12 +34,14 @@ Type `@` on its own or after a space at the end of a question. Choose `@file` fo
 
 ### Bring a result to chat
 
-**Browser only** means the working analysis is local to this tab. Leaving Data Chat or reloading can discard it. Try `/expression` with synthetic data. After reviewing the groups and running the analysis, select a gene and choose **Bring to chat**.
+Try `/expression` with synthetic data. Review the groups, run the analysis and select a gene in the volcano plot. This is a local preview in the transcript. Closing it, leaving the conversation or reloading can discard unsaved work.
 
-1. Check the summary chart, labels, methods and **Summary and values**. For expression, check the contrast direction, test count, correction, cutoffs and selected gene. Sensitive information can appear in group names or small counts. Use public or synthetic data only.
-2. Leave **Include interactive chart** unchecked for just the summary and up to eight estimates. To explore the figure later, check it and review the additional data Solvio will store. The original file stays out of chat. A scatter plot still contains individual pairs, and survival curves can reveal individual events.
-3. To rerun a supported analysis later, choose **Save settings for replay**. Review the settings and keep the original input file. Download any run records and full results you need. **Save to chat** closes the working analysis and stores the reviewed result in the conversation. Saving calls no model. The result follows chat retention and access rules. Sign in for access across devices.
-4. The composer initially selects the summary for Fast chat. Clear the attachment to skip sending it. After reopening the chat, choose **Ask about this result** to use the summary again.
+1. Open **Review summary and settings**. Check the contrast direction, test count, correction, cutoffs and selected gene. Sensitive information can appear in labels and small counts. Use public or synthetic data only.
+2. For supported analyses, **Save settings for replay** keeps settings and fingerprints with either save choice. This starts on for synthetic examples and off for your own files. Keep your original file and download any full results you need.
+3. Choose **Save chart to chat** to keep the full interactive plot and summary, or **Save summary only** to keep a short summary with up to eight estimates. Read the data disclosure first. Scatter plots contain individual pairs and survival curves can reveal individual events. The original file stays in your browser. Saving stores the result on your Solvio server under chat access and retention rules and calls no model.
+4. Ask a follow-up in the same chat. The composer selects the summary for Fast chat. Clear the attachment to skip sending it. After reopening the conversation, use **Ask about this result** to select it again.
+
+Try “Show the volcano plot again” to return to the saved figure. For an older summary, **Restore volcano plot** can reconstruct the default synthetic example when the recomputed summary, estimates and selected gene agree. With saved settings, use the original file to verify and rebuild a plot. Without them, bring the original table back for a new analysis. Solvio never fills in missing genes from a short list of estimates.
 
 ### Explore a saved chart
 
@@ -56,12 +58,12 @@ Interactive charts are limited to 200 KiB of plotting data and at most 2,000 gen
 
 ### Reproduce and revise an analysis
 
-Try changing the fold-change cutoff in the synthetic breast cancer example. Start with `/expression`, run the analysis, then choose **Bring to chat** and **Save settings for replay**. You can save settings independently of the interactive chart. Both choices start off.
+Try changing the fold-change cutoff in the synthetic breast cancer example. Start with `/expression`, run the analysis, confirm **Save settings for replay** under **Review summary and settings**, then choose **Save chart to chat**.
 
 1. In the saved conversation, choose **Reproduce analysis**. Review **Settings and fingerprints**. Select **Use built-in example** for the synthetic example or choose the unchanged original CSV or TSV. A different row order or line ending changes the input fingerprint.
 2. Choose **Recalculate in browser**. Solvio checks the result fingerprint, summary and any saved chart against the new calculation. If they differ, the original stays in chat and Solvio stops. Check the input, settings and software version.
 3. Choose **Open full analysis**. Change the minimum absolute log₂ fold change from 1 to 2, apply the cutoffs and review how many genes pass. This changes the display threshold while keeping the original statistical tests.
-4. Use **Bring to chat** and check **Save settings for replay** again. The new result links to the previous one in the same chat and project when the input and analysis type match. Open **Compare summaries** to read them side by side.
+4. Check **Save settings for replay** and save the result in chat again. The new result links to the previous one in the same chat and project when the input and analysis type match. Open **Compare summaries** to read them side by side.
 
 Replay supports differential expression, forest plots, survival estimates and comparisons, numeric summaries, counts, group comparisons and correlations. It requires HTTPS or localhost and a result saved with settings. Older results remain readable. Keep your original file and exports for long-term use.
 
@@ -88,7 +90,7 @@ In Fast chat, Solvio can use the last saved result or the result referenced by t
 
 Review the proposed settings, choose the original table or built-in example and click **Verify and preview change**. Solvio reproduces the original before recalculating. Check the revised values in the local preview. Close it to keep editing the request without saving anything.
 
-**Save revision to chat** stores the request, summary, replay settings and fingerprints alongside a link to the previous result. Check **Include interactive chart** to store the new plotting data as well. Each revision has its own choice. Use **Compare summaries** to inspect both results. For changes outside the supported requests, use **Reproduce analysis** and edit the settings in the full analysis.
+**Save revision to chat** stores the request, summary, replay settings and fingerprints alongside a link to the previous result. Review **Include interactive chart** to decide whether to store the new plotting data. It starts on for an interactive original or a synthetic example. Use **Compare summaries** to inspect both results. For changes outside the supported requests, use **Reproduce analysis** and edit the settings in the full analysis.
 
 ### What the model sees
 

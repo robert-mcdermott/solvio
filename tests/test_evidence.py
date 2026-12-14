@@ -22,6 +22,10 @@ def test_identifiers_and_untrusted_text():
     assert check_markers("Supported [1]", 1) == ""
     assert check_markers("Unknown [4]", 2)
     assert check_markers("Unsupported", 2)
+    code = "Use `x[3]` here.\n```r\nexpression(log[2](fc)~log[10](p))\n```"
+    assert check_markers(code, 0) == ""
+    assert check_markers(code + "\nResult [1]", 1) == ""
+    assert check_markers(code + "\nResult [2]", 1)
 
 
 @pytest.mark.parametrize("response", ["no terms", '{"terms":["link://bad"]}', '{"terms":42}'])

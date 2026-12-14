@@ -305,3 +305,137 @@ def test_workflow_roles_and_revocation():
     assert editor.post(path, workflow(key), content_type="application/json").status_code == 404
     assert owner.delete(detail).status_code == 200
     assert "North" not in str(list(lab.events.values_list("detail", flat=True)))
+
+
+def expression_workflow():
+    return dict(
+        schemaVersion="solvio.expression-workflow.v1",
+        synthetic=True,
+        input="a" * 64,
+        output="b" * 64,
+        rows=600,
+        labels={"c1": "Gene"},
+        tested=599,
+        skipped=1,
+        higher=38,
+        lower=39,
+        filters=dict(alpha=0.05, minimum=1),
+        plan=dict(
+            method="moderated",
+            gene=0,
+            effect=-1,
+            p=-1,
+            reference=[1, 2, 3],
+            comparison=[4, 5, 6],
+            baseline="Luminal",
+            contrast="Basal-like",
+            correction="BH",
+        ),
+    )
+
+
+def survival_workflow():
+    return dict(
+        schemaVersion="solvio.survival-workflow.v1",
+        synthetic=True,
+        input="a" * 64,
+        output="b" * 64,
+        rows=12,
+        labels={"c1": "ID", "c2": "Months", "c3": "Status", "c4": "Arm", "c5": "Age"},
+        plan=dict(
+            columns=dict(id=0, time=1, status=2, group=3),
+            event="1",
+            censored="0",
+            unit="months",
+            origin="Enrollment",
+            endpoint="Death",
+            comparison=dict(logRank=True, cox=True, reference="A", covariates=[4]),
+        ),
+        cohorts=[
+            dict(name="A", n=6, events=4, median=11),
+            dict(name="B", n=6, events=2, median=None),
+        ],
+        logRankP=0.12,
+        coxP=0.14,
+        ratios=[dict(hr=0.8, lower=0.4, upper=1.3), dict(hr=1.1, lower=1.0, upper=1.2)],
+    )
+
+
+@pytest.mark.parametrize(
+    "factory,operation", [(expression_workflow, "expression"), (survival_workflow, "survival")]
+)
+def test_skill_workflow_round_trip_and_settings(factory, operation):
+    browser, user = sign_in("owner")
+    path = endpoint(Project.objects.create(owner=user))
+    original = factory()
+
+    def save(snapshot, **target):
+        return browser.post(
+            path,
+            dict(kind="workflow", snapshot=snapshot, **target),
+            content_type="application/json",
+        )
+
+    first = save(original, title="Independent cohorts")
+    assert first.status_code == 201 and first.json()["operation"] == operation
+    key = first.json()["id"]
+    assert browser.get(path + "/" + key).json() == original
+    assert browser.post(path, packet(parent=key)).status_code == 404
+    assert save(original | dict(output="f" * 64), parent=key).status_code == 409
+    assert save(workflow()["snapshot"], parent=key).status_code == 404
+    nxt = original | dict(input="c" * 64, output="d" * 64)
+    plan = nxt["plan"]
+    if operation == "expression":
+        for changes in [
+            dict(baseline="Basal-like", contrast="Luminal"),
+            dict(correction="Bonferroni"),
+            dict(method="welch"),
+        ]:
+            assert save(nxt | dict(plan=plan | changes), parent=key).status_code == 409
+        assert save(nxt | dict(filters=dict(alpha=0.1, minimum=1)), parent=key).status_code == 409
+        nxt["plan"] = plan | dict(reference=[1, 2, 3, 7])
+    else:
+        for changes in [
+            dict(event="0", censored="1"),
+            dict(unit="days"),
+            dict(origin="Diagnosis"),
+            dict(comparison=plan["comparison"] | dict(reference="B")),
+        ]:
+            assert save(nxt | dict(plan=plan | changes), parent=key).status_code == 409
+        nxt["plan"] = plan | dict(columns=plan["columns"] | dict(time=5))
+        nxt["labels"] = nxt["labels"] | {"c6": "Follow-up"}
+        del nxt["labels"]["c2"]
+    assert save(nxt, parent=key).status_code == 201
+    assert not ArtifactRevision.objects.exclude(table=None).exists()
+
+
+def test_skill_workflow_rejects_raw_data_and_invalid_aggregates():
+    browser, user = sign_in("owner")
+    path = endpoint(Project.objects.create(owner=user))
+    ex = expression_workflow()
+    km = survival_workflow()
+    for snapshot in [
+        ex | dict(genes=["EGFR"]),
+        ex | dict(tested=600),
+        ex | dict(lower=598),
+        ex | dict(labels={"c1": "Gene", "c2": "Sample A"}),
+        ex | dict(plan=ex["plan"] | dict(reference=[1, 2, 4])),
+        km | dict(participants=["sample"]),
+        km | dict(coxP=1.1),
+        km | dict(ratios=[]),
+        km | dict(ratios=[dict(hr=2, lower=0.5, upper=1.2), km["ratios"][1]]),
+        km | dict(rows=8),
+        km | dict(cohorts=[km["cohorts"][0], km["cohorts"][1] | dict(events=7)]),
+        km | dict(plan=km["plan"] | dict(comparison=None)),
+        km | dict(plan=km["plan"] | dict(event="0")),
+        km | dict(labels=km["labels"] | {"c7": "Other"}),
+    ]:
+        assert (
+            browser.post(
+                path,
+                dict(kind="workflow", snapshot=snapshot, title="Example"),
+                content_type="application/json",
+            ).status_code
+            == 400
+        )
+    assert not ArtifactRevision.objects.exists()

@@ -126,3 +126,15 @@
 dialog:has(.workflow-estimates) {
   width: min(670px, 96vw);
 }
+
+.skill-save {
+  margin: 0 0 14px;
+}
+.skill-save > [role='status'] {
+  color: var(--strong-accent);
+  font-size: 14px;
+}
+.skill-save .workflow-comparison > summary {
+  cursor: pointer;
+  font-weight: 600;
+}

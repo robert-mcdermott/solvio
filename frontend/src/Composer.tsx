@@ -34,6 +34,7 @@ export function Composer({
   openSkills,
   skill,
   revision,
+  recall,
   shortcuts,
   inspect,
   historyLabel,
@@ -84,6 +85,7 @@ export function Composer({
   anndataPilot?: boolean
   startData: (file?: File) => void
   openSkills: () => void
+  recall?: string
   revision?: {
     title: string
     example: string
@@ -126,6 +128,7 @@ export function Composer({
   function submit() {
     if (busy || parsing || !text.trim()) return
     if (choices.length) return choose(choices[selected][0])
+    if (recall) return send()
     if (!skill && (file || projectSelection) && chatSkill(text, true))
       return report('Remove the attachment or project selection to start a skill.')
     if (!chooseProject && dismissed !== text && /(?:^|\s)@project$/i.test(text))
@@ -282,6 +285,14 @@ export function Composer({
               </button>
             </>
           )}
+        </div>
+      )}
+      {recall && (
+        <div className="plot-hint" role="status">
+          {recall} · No model call{' '}
+          <button type="button" className="link" onClick={regular}>
+            Use regular chat
+          </button>
         </div>
       )}
       {dismissDataset && (
@@ -530,7 +541,8 @@ export function Composer({
             className="send"
             type="submit"
             title={
-              skill
+              recall ??
+              (skill
                 ? 'Start ' + skills[skill].title
                 : choices.length
                   ? 'Choose shortcut'
@@ -538,7 +550,7 @@ export function Composer({
                     ? 'Review public datasets'
                     : revision?.request
                       ? 'Review analysis change'
-                      : 'Send message'
+                      : 'Send message')
             }
             disabled={
               !text.trim() || parsing || !!(revision?.request && 'error' in revision.request)

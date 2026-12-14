@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Modal } from './Dialogs'
 import { useReplayInput, SettingsPreview } from './RunReplay'
 import { InteractiveOption, ResultCard } from './ChatResult'
 import { changes } from './chatReplay'
@@ -21,7 +20,7 @@ export function RevisionDialog({
 }) {
   const { fields, input, error, fail, pending, wait } = useReplayInput(source)
   const [result, show] = useState<Awaited<ReturnType<typeof previewRevision>>>()
-  const [interactive, include] = useState(false)
+  const [interactive, include] = useState(!!source.figure || source.chart.synthetic)
   if (!source.run) return null
   async function apply() {
     if (!input || pending) return
@@ -39,15 +38,16 @@ export function RevisionDialog({
   }
   const settings = result?.snapshot.run.settings ?? proposal.settings
   return (
-    <Modal
-      title={result ? 'Review revised result' : 'Review analysis change'}
-      close={() => {
-        if (!pending) close()
-      }}
-    >
+    <section className="inline-restore exchange">
+      <div className="question">{question}</div>
+      <div className="study-actions">
+        <h3>{result ? 'Review revised result' : 'Review analysis change'}</h3>
+        <button className="subtle" disabled={pending} onClick={close}>
+          Cancel
+        </button>
+      </div>
       <div className="revision-dialog">
         <h3>{source.chart.title}</h3>
-        <p>{question}</p>
         <div className="run-revision">
           <strong>{changes(source.run.settings, settings).join(' · ')}</strong>
           <div>{proposal.note}</div>
@@ -103,6 +103,6 @@ export function RevisionDialog({
               : 'Verify and preview change'}
         </button>
       </div>
-    </Modal>
+    </section>
   )
 }

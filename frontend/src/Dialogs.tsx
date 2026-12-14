@@ -17,7 +17,6 @@ import { references } from './references'
 import { prompts, searchOptions } from './prompts'
 
 export type Panel =
-  | 'analysis'
   | 'skills'
   | 'context'
   | 'compact'

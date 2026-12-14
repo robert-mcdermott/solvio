@@ -1,5 +1,6 @@
+import { workflowTitle, type ProjectRecord, type ReusedSkill } from './skillHistory'
 import { WorkflowReview, WorkflowEstimates } from './WorkflowReview'
-import type { WorkflowItem, WorkflowRecord, SavedWorkflow, ReusedWorkflow } from './workflowHistory'
+import type { WorkflowItem, SavedWorkflow, ReusedWorkflow } from './workflowHistory'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, FolderPlus, Layers, Trash2 } from 'lucide-react'
 import { api, type Workspace, type Project } from './api'
@@ -18,7 +19,11 @@ export type SaveOptions = {
 }
 
 type SaveProps = { options: SaveOptions; close: () => void } & (
-  | { workflow: WorkflowRecord; base?: SavedWorkflow; done: (saved: SavedWorkflow) => void }
+  | {
+      workflow: ProjectRecord
+      base?: SavedWorkflow<ProjectRecord>
+      done: (saved: SavedWorkflow<ProjectRecord>) => void
+    }
   | {
       file: File
       result: Result
@@ -38,7 +43,7 @@ export function SaveAnalysis(props: SaveProps) {
   const [title, setTitle] = useState(
     base?.item.title ??
       ('workflow' in props
-        ? 'Table workflow'
+        ? workflowTitle(props.workflow)
         : ('points' in props.result
             ? props.result.report.yColumn.name
             : props.result.report.column.name) + ' analysis'
@@ -148,13 +153,17 @@ export function SaveAnalysis(props: SaveProps) {
           {'workflow' in props ? (
             <>
               <strong>
-                {props.workflow.rows.toLocaleString()} rows · {props.workflow.plan.steps.length}{' '}
-                steps
+                {props.workflow.rows.toLocaleString()} rows ·{' '}
+                {'steps' in props.workflow.plan
+                  ? props.workflow.plan.steps.length + ' steps'
+                  : workflowTitle(props.workflow)}
               </strong>
               <p>
                 Save the selected headers, units, settings, fingerprints and aggregate results
                 below. Check for sensitive names, small groups and unique values. Keep the original
-                CSV or TSV for replay. No table rows or scatter points are uploaded.
+                CSV or TSV for replay. No table rows or plotted points are uploaded.{' '}
+                {'tested' in props.workflow &&
+                  'Matrix assignments use column positions. Sample names and gene lists stay in the browser.'}
               </p>
               <WorkflowEstimates current={props.workflow} />
             </>
@@ -211,9 +220,17 @@ export type OpenArtifact = (data: {
   file: File
   reopened?: Reopened
   projectWorkflow?: ReusedWorkflow
+  projectSkill?: ReusedSkill
 }) => void
 
 type Item = Artifact | AnnDataItem | WorkflowItem
+function isWorkflow(item: Item): item is WorkflowItem {
+  return (
+    item.operation === 'workflow' ||
+    item.operation === 'survival' ||
+    item.operation === 'expression'
+  )
+}
 function isAnnData(item: Item): item is AnnDataItem {
   return (
     item.operation === 'ad-summary' ||
@@ -232,7 +249,7 @@ export function ProjectArtifacts({
   open: OpenArtifact
 }) {
   const [items, setItems] = useState<Item[]>()
-  const [workflow, setWorkflow] = useState<SavedWorkflow>()
+  const [workflow, setWorkflow] = useState<SavedWorkflow<ProjectRecord>>()
   const [review, setReview] = useState<{ item: AnnDataItem; data: Summary }>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
@@ -260,8 +277,8 @@ export function ProjectArtifacts({
       if (deleting) {
         await api(endpoint, 'DELETE')
         setItems((list) => list?.filter((a) => a.series !== item.series))
-      } else if (item.operation === 'workflow') {
-        const data = await api<WorkflowRecord>(endpoint)
+      } else if (isWorkflow(item)) {
+        const data = await api<ProjectRecord>(endpoint)
         if (live.current) setWorkflow({ project: id, item, snapshot: data })
       } else if (isAnnData(item)) {
         const data = await loadSummary(id, item)
@@ -305,8 +322,14 @@ export function ProjectArtifacts({
             ) : (
               <>
                 v{item.version} ·{' '}
-                {item.operation === 'workflow' ? 'Table workflow' : operations[item.operation]} ·{' '}
-                {item.rows.toLocaleString()} rows · {new Date(item.created).toLocaleDateString()}
+                {isWorkflow(item)
+                  ? {
+                      workflow: 'Table workflow',
+                      expression: 'Differential expression',
+                      survival: 'Kaplan–Meier survival',
+                    }[item.operation]
+                  : operations[item.operation]}{' '}
+                · {item.rows.toLocaleString()} rows · {new Date(item.created).toLocaleDateString()}
               </>
             )}
           </small>
@@ -333,9 +356,9 @@ export function ProjectArtifacts({
         items && (
           <p className="project-hint">
             {reviews.length > 0 && 'Open an AnnData review to see saved results or compare runs. '}
-            {items.some((a) => a.operation === 'workflow') &&
+            {items.some(isWorkflow) &&
               'Open a workflow to compare saved runs or reuse its steps on another table. '}
-            {items.some((a) => a.operation !== 'workflow' && !isAnnData(a)) &&
+            {items.some((a) => !isWorkflow(a) && !isAnnData(a)) &&
               'Open a table version to verify the input and recalculate the results in your browser.'}
           </p>
         )
@@ -367,8 +390,7 @@ export function ProjectArtifacts({
         <WorkflowReview
           saved={workflow}
           items={(items ?? []).filter(
-            (a): a is WorkflowItem =>
-              a.series === workflow.item.series && a.operation === 'workflow',
+            (a): a is WorkflowItem => a.series === workflow.item.series && isWorkflow(a),
           )}
           open={open}
           close={() => setWorkflow(undefined)}
@@ -390,7 +412,7 @@ export function ProjectArtifacts({
           }}
         >
           <div className="stack">
-            {remove.operation === 'workflow' ? (
+            {isWorkflow(remove) ? (
               <p>
                 Delete “{remove.title}” and all {remove.version} saved workflow versions for
                 everyone with access? This cannot be undone.

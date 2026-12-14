@@ -1,3 +1,4 @@
+import type { ReusedSkill } from './skillHistory'
 import type { ReusedWorkflow } from './workflowHistory'
 import { PlanControls, WorkflowPanel } from './WorkflowPanel'
 import {
@@ -76,6 +77,7 @@ type Props = {
   saveOptions?: SaveOptions
   reopened?: Reopened
   projectWorkflow?: ReusedWorkflow
+  projectSkill?: ReusedSkill
   publicSession?: PublicSession
   bootstrapPilot?: boolean
   visitPilot?: boolean
@@ -90,6 +92,7 @@ type Props = {
 
 export function DatasetChat(props: Props) {
   const expression =
+    props.projectSkill?.kind === 'expression' ||
     props.tableSkill === 'differential_expression' ||
     (!props.fromChat &&
       !props.tableSkill &&
@@ -119,7 +122,7 @@ export function DatasetChat(props: Props) {
       <div className="line-length dataset-loading">
         <p role={error ? 'alert' : 'status'}>{error || 'Reading table in this browser…'}</p>
         <button className="link" onClick={props.exit}>
-          Back to chat
+          Close analysis
         </button>
         {error && !expression && props.attachText && (
           <button className="subtle" onClick={() => props.attachText?.(props.initial)}>
@@ -129,9 +132,21 @@ export function DatasetChat(props: Props) {
       </div>
     )
   const restored = props.fromChat?.calculation
+  if (props.projectSkill?.kind === 'survival')
+    return (
+      <Survival
+        table={table}
+        project={props.projectSkill}
+        saveOptions={props.saveOptions}
+        exit={props.exit}
+        back={props.exit}
+      />
+    )
   if (expression)
     return (
       <ExpressionPanel
+        saveOptions={props.publicSession ? undefined : props.saveOptions}
+        project={props.projectSkill}
         replay={restored?.kind === 'expression' ? restored : undefined}
         table={table}
         exit={props.exit}
@@ -321,6 +336,7 @@ function Conversation({
   const columns = useMemo(() => profile(table, missing), [table, missing])
   const problem = draft ? checkPlan(table, draft.plan, columns) : ''
   useEffect(() => {
+    scroll.current?.closest('.analysis-draft')?.scrollIntoView({ block: 'start' })
     scroll.current?.scrollTo(0, 0)
     if (!draft && !revision) input.current?.focus()
   }, [draft?.question, current, skillView])
@@ -338,6 +354,7 @@ function Conversation({
     setDraft(undefined)
     setError('')
     setNotice('')
+    scroll.current?.closest('.analysis-draft')?.scrollIntoView({ block: 'start' })
     scroll.current?.scrollTo(0, 0)
   }
   function review(text: string, plan: Plan, source: string, message = '') {
@@ -415,6 +432,7 @@ function Conversation({
     setCurrent(i)
     setDraft(undefined)
     setPanel(undefined)
+    scroll.current?.closest('.analysis-draft')?.scrollIntoView({ block: 'start' })
     scroll.current?.scrollTo(0, 0)
   }
   const view =
@@ -492,10 +510,18 @@ function Conversation({
       />
     )
   if (skillView === 'differential_expression')
-    return <ExpressionPanel table={table} exit={exit} back={() => showSkillView(undefined)} />
+    return (
+      <ExpressionPanel
+        saveOptions={publicSession ? undefined : saveOptions}
+        table={table}
+        exit={exit}
+        back={() => showSkillView(undefined)}
+      />
+    )
   if (skillView === 'kaplan_meier')
     return (
       <Survival
+        saveOptions={publicSession ? undefined : saveOptions}
         replay={restoredChat?.kind === 'survival' ? restoredChat : undefined}
         table={table}
         back={() => showSkillView(undefined)}
@@ -517,7 +543,7 @@ function Conversation({
       <div className="dataset-bar">
         <button className="link" onClick={exit}>
           <ChevronLeft size={16} />
-          {reopened ? 'Back to project' : 'Back to chat'}
+          {reopened ? 'Back to project' : 'Close analysis'}
         </button>
         <span>
           <MonitorCheck size={16} />{' '}
@@ -952,6 +978,7 @@ function Conversation({
             setQuestion('')
             setError('')
             setNotice('')
+            scroll.current?.closest('.analysis-draft')?.scrollIntoView({ block: 'start' })
             scroll.current?.scrollTo(0, 0)
           }}
         />

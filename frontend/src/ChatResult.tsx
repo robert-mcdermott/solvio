@@ -1,3 +1,4 @@
+import { plotKind, plotNames } from './chartRecall'
 import { RunReplay, SettingsPreview, type OpenRun } from './RunReplay'
 import { makeRecord, type RunSource } from './chatReplay'
 import { createContext, useContext, useState } from 'react'
@@ -11,26 +12,30 @@ import {
   type ChatFigure,
   type Focus,
 } from './chatFigures'
-import { Modal } from './Dialogs'
+import { createPortal } from 'react-dom'
 import type { Snapshot } from './resultSummary'
 import './chat-context.css'
 
+export const ResultDock = createContext<HTMLDivElement | null>(null)
 export const ResultBridge = createContext<((result: Snapshot) => Promise<void>) | null>(null)
 
 export function ResultCard({
   result,
   ask,
   preview = false,
+  restore,
   open,
   initial,
 }: {
   result: Snapshot
   ask?: (focus?: Focus) => void
   preview?: boolean
+  restore?: () => void
   open?: OpenRun
   initial?: number
 }) {
   const { chart, text, figure } = result
+  const kind = plotKind(result)
   const [picked, select] = useState<number | undefined>(initial)
   const index = picked ?? (figure ? initialIndex(figure) : 0)
   const point = selectedValue(chart, figure, index)
@@ -113,6 +118,11 @@ export function ResultCard({
           Ask about this result <ArrowUpRight size={15} />
         </button>
       )}
+      {!figure && kind && restore && (
+        <button type="button" className="subtle" onClick={restore}>
+          Restore {plotNames[kind]}
+        </button>
+      )}
       {result.run && open && <RunReplay snapshot={result} open={open} />}
     </section>
   )
@@ -127,110 +137,101 @@ export function BringToChat({
   plot?: () => ChatFigure
   source?: () => RunSource
 }) {
-  const [record, setRecord] = useState<RunSource>()
-  const [keep, choose] = useState(false)
-  const [figure, offer] = useState<ChatFigure>()
-  const [interactive, include] = useState(false)
   const save = useContext(ResultBridge)
-  const [preview, show] = useState<Snapshot>()
+  const dock = useContext(ResultDock)
+  const [keep, choose] = useState<boolean>()
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
   if (!save) return null
-  return (
-    <>
-      <button
-        type="button"
-        className="subtle"
-        onClick={() => {
-          try {
-            fail('')
-            const result = build()
-            setRecord(source?.())
-            choose(false)
-            const data = plot?.()
-            offer(data && fitsChat(data) ? data : undefined)
-            include(false)
-            show(result)
-          } catch (e) {
-            fail((e as Error).message)
-          }
-        }}
-      >
-        <MessagesSquare size={16} /> Bring to chat
-      </button>
-      {preview ? (
-        <Modal
-          title="Save a result to chat"
-          close={() => {
-            if (!busy) {
-              show(undefined)
-              fail('')
-            }
-          }}
-        >
-          <p>
-            Saving closes this temporary analysis. Export the full results first if you need them.
-          </p>
-          {figure ? (
-            <InteractiveOption {...{ figure, interactive, busy, include }} />
-          ) : (
-            plot && <p>Chart exceeds the interactive size limit. The summary can still be saved.</p>
-          )}
-          {record?.input && (
-            <>
-              <label className="save-interactive">
-                <input
-                  type="checkbox"
-                  checked={keep}
-                  disabled={busy}
-                  onChange={(e) => choose(e.target.checked)}
-                />
-                <span>
-                  <strong>Save settings for replay</strong>
-                  <small>
-                    Store column positions, analysis settings and input and result fingerprints in
-                    this chat. Revisions on the same file link to the original result. Keep the file
-                    for future checks.
-                  </small>
-                </span>
-              </label>
-              {keep && <SettingsPreview settings={record.settings} input={record.input} />}
-            </>
-          )}
-          <ResultCard
-            key={String(interactive)}
-            result={interactive ? { ...preview, figure } : preview}
-            preview
-          />
-          <p>
-            Check for sensitive labels and small groups. Saving calls no model. Fast chat can send
-            the summary and a selection you choose as text. The original file stays out of chat.
-          </p>
-          {error && <p role="alert">{error}</p>}
+  let summary: Snapshot
+  let figure: ChatFigure | undefined
+  let record: RunSource | undefined
+  try {
+    summary = build()
+    record = source?.()
+    const data = plot?.()
+    if (data && fitsChat(data)) figure = data
+  } catch (e) {
+    return <p role="status">{(e as Error).message}</p>
+  }
+  const replay = keep ?? summary.chart.synthetic
+  async function storeResult(withChart: boolean) {
+    if (!save || busy) return
+    wait(true)
+    fail('')
+    try {
+      const run = record?.input && replay ? await makeRecord(record) : undefined
+      await save({ ...summary, figure: withChart ? figure : undefined, run })
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  const actions = (
+    <section className="chart-save" aria-label="Keep result in chat">
+      <div className="chart-save-actions">
+        <strong>
+          <MessagesSquare size={16} /> Continue in chat
+        </strong>
+        {figure && (
           <button
             type="button"
-            disabled={busy}
             className="primary"
-            onClick={async () => {
-              wait(true)
-              try {
-                const run = keep && record ? await makeRecord(record) : undefined
-                await save({ ...preview, figure: interactive ? figure : undefined, run })
-              } catch (e) {
-                fail((e as Error).message)
-              } finally {
-                wait(false)
-              }
-            }}
+            disabled={busy}
+            onClick={() => void storeResult(true)}
           >
-            {busy ? 'Saving…' : 'Save to chat'}
+            Save chart to chat
           </button>
-        </Modal>
-      ) : (
-        error && <p role="alert">{error}</p>
-      )}
-    </>
+        )}
+        <button
+          type="button"
+          className={figure ? 'subtle' : 'primary'}
+          disabled={busy}
+          onClick={() => void storeResult(false)}
+        >
+          Save summary only
+        </button>
+      </div>
+      <small>
+        {figure
+          ? disclosure(figure)
+          : plot
+            ? 'Chart too large for chat. Export it before leaving.'
+            : 'Review the summary before saving.'}{' '}
+        The file stays local. Saving calls no model.
+      </small>
+      <details>
+        <summary>Review summary and settings</summary>
+        <p>{summary.text}</p>
+        <p>
+          Check for sensitive labels and small groups. Only the summary and a selection you choose
+          go to the model when you ask about this result. Export full results before saving.
+        </p>
+        {record?.input && (
+          <>
+            <label className="save-interactive">
+              <input
+                type="checkbox"
+                checked={replay}
+                disabled={busy}
+                onChange={(e) => choose(e.target.checked)}
+              />
+              <span>
+                Save settings for replay
+                <small>
+                  Store column positions, settings and fingerprints. Keep your original file.
+                </small>
+              </span>
+            </label>
+            {replay && <SettingsPreview settings={record.settings} input={record.input} />}
+          </>
+        )}
+      </details>
+      {error && <p role="alert">{error}</p>}
+    </section>
   )
+  return dock ? createPortal(actions, dock) : actions
 }
 
 export function InteractiveOption({

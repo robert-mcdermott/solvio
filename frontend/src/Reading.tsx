@@ -1,3 +1,4 @@
+import { linkCitations } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
 import { ResultCard } from './ChatResult'
 import { CitationReview, type RecheckOptions } from './CitationReview'
@@ -39,7 +40,7 @@ import { Timeline } from './PublicationTimeline'
 import { modes, trialMention } from './prompts'
 
 function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => void }) {
-  const text = turn.answer.replace(/\[(\d{1,8})\](?!\()/g, '[$1](#record-$1)')
+  const text = linkCitations(turn.answer)
   return (
     <div className="markdown">
       <Markdown
@@ -139,6 +140,7 @@ const ScatterLab = lazy(() => import('./ScatterLab'))
 
 export function Exchange({
   askAbout,
+  restoreChart,
   openRun,
   chartLink,
   findPapers,
@@ -160,6 +162,7 @@ export function Exchange({
   deciding,
 }: {
   openRun?: OpenRun
+  restoreChart?: () => void
   askAbout?: (point?: import('./chatFigures').Focus) => void
   findPapers?: (award: Award) => void
   scatterPilot?: boolean
@@ -215,6 +218,7 @@ export function Exchange({
           />
         )}
         <ResultCard
+          restore={turn.status === 'complete' ? restoreChart : undefined}
           open={turn.status === 'complete' && !busy ? openRun : undefined}
           key={chartLink?.revision}
           initial={chartLink?.index}
@@ -665,7 +669,12 @@ export function Exchange({
           inspect={inspect}
         />
       )}
-      {turn.notice && <p className="notice">{turn.notice}</p>}
+      {turn.notice &&
+        !(
+          turn.notice ===
+            'Some citation numbers have no matching record. Check the original sources.' &&
+          !linkCitations(turn.answer).includes('](#record-')
+        ) && <p className="notice">{turn.notice}</p>}
       {running && (
         <div role="status" className="loading">
           {progress || 'Response in progress'}

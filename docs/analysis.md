@@ -1,6 +1,6 @@
 # Explore a CSV or TSV
 
-Open **Analyze data** in the sidebar. Use public, non-sensitive tables only. This preview summarizes a column, compares groups or plots two numeric measurements. It makes no model calls, uploads no table and saves no analysis in chat history. **Change file** and closing the dialog discard the working table. For the same calculations with a question and version history, [drop a table into chat](chat-analysis.md#1-ask-about-a-table). That view also offers optional model planning. Choosing **Attach as text** sends table text and filename with a regular chat question.
+Open **Analyze data** in the sidebar. Use public, non-sensitive tables only. This preview summarizes a column, compares groups or plots two numeric measurements. You work in the transcript without a model call or file upload. Choose [**Save summary only** or, for correlations, **Save chart to chat**](research.md#bring-a-result-to-chat) to keep the result. **Change file** and **Cancel** discard the working table. For the same calculations with a question and version history, [drop a table into chat](chat-analysis.md#1-ask-about-a-table). That view also offers optional model planning. Choosing **Attach as text** sends table text and filename with a regular chat question.
 
 ## Try a reproducible example
 

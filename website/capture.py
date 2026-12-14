@@ -48,7 +48,7 @@ SCENES = {
     ),
     "resultchat": (
         "research",
-        "Preview of synthetic expression estimates and the values available for a follow-up in chat.",
+        "Interactive volcano plot with controls to save the chart or just the summary in this conversation.",
         "Review the contrast, adjusted results and labels before saving. A text model can discuss the estimates without seeing an image.",
     ),
     "skillchat": (
@@ -507,9 +507,10 @@ def scene(page, name):
             page.locator(".de-focus h3").filter(has_text="GATA3").wait_for()
             assert "600 tested" in page.locator(".de-count").inner_text()
             if name == "resultchat":
-                button("Bring to chat").click()
-                page.get_by_role("dialog", name="Save a result to chat").wait_for()
-                assert "38 higher · 39 lower" in page.locator(".result-card").inner_text()
+                button("Save chart to chat").wait_for()
+                assert page.locator(".transcript .analysis-draft .de-focus").count() == 1
+                assert not page.get_by_role("dialog").count()
+                start(".de-focus")
     elif name in {"survival", "cox"}:
         button("Research skills").click()
         page.locator(".skill-item").filter(has_text="Kaplan–Meier survival").click()
@@ -876,6 +877,118 @@ def check_synthesis(page):
     dialog.get_by_role("alert").filter(has_text="Could not verify").wait_for()
 
 
+def check_plot_recall(page, thread, summary, plot, record):
+    """Exercise old summary-only turns and modern figures without running a model."""
+    chart = summary.copy()
+
+    def history(route):
+        response = route.fetch()
+        data = response.json()
+        result = dict(
+            data["turns"][0],
+            id="00000000-0000-0000-0000-000000000001",
+            project_origin=None,
+            mode="chat",
+            sources=[],
+            review=[],
+            searches=[],
+            question="Differential expression",
+            answer="",
+            notice="",
+            plan={"savedAnalysis": True},
+            attachment=chart,
+            status="complete",
+        )
+        data["turns"].append(result)
+        route.fulfill(response=response, json=data)
+
+    page.route("**/api/conversations/" + thread, history)
+    for stored in (False, True):
+        if stored:
+            chart["figure"] = plot
+            chart["run"] = record
+        page.reload()
+        page.get_by_text("Saved in chat · No model call", exact=False).wait_for()
+        draft = page.get_by_label("Ask Solvio")
+        draft.fill("create a differential expression volcano plot")
+        draft.press("Enter")
+        search = page.get_by_role("searchbox", name="Find gene in chart")
+        search.fill("ESR1")
+        page.locator(".chart-choice strong").filter(has_text="ESR1").wait_for()
+        search.fill("")
+        page.get_by_text("600 of 600 genes").wait_for()
+        assert not page.get_by_role("dialog").count()
+        if not stored:
+            page.get_by_text("Rebuilt from the built-in", exact=False).wait_for()
+
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    button("Ask about this result").click()
+    draft.fill("Change the log2 fold-change cutoff to 2")
+    draft.press("Enter")
+    button("Use built-in example").click()
+    button("Verify and preview change").click()
+    button("Save revision to chat").wait_for()
+    assert not page.get_by_role("dialog").count()
+    button("Cancel").click()
+    page.reload()
+    page.get_by_text("Saved in chat · No model call", exact=False).wait_for()
+    button("Analyze data").click()
+    page.get_by_role("button", name="Try sample data").click()
+    page.get_by_role("group", name="Columns").get_by_role("button", name="Baseline fatigue").click()
+    button("Run summary").click()
+    button("Save summary only").wait_for()
+    assert not page.get_by_role("dialog").count()
+    assert page.locator(".transcript .analysis-draft .analysis-counts").count() == 1
+
+
+def check_skill_workflow(page, name):
+    """Save an aggregate, reopen it after a reload and verify the original locally."""
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True)
+
+    expression = name == "expression"
+    title = "Breast tumor contrast" if expression else "Overall survival"
+    button("Save workflow to project").click()
+    page.get_by_label("Workflow name").fill(title)
+    with page.expect_request(
+        lambda req: req.method == "POST" and req.url.endswith("/artifacts")
+    ) as save:
+        button("Save workflow").click()
+    snapshot = save.value.post_data_json["snapshot"]
+    if expression:
+        assert snapshot["higher"] == 38 and snapshot["lower"] == 39
+        assert set(snapshot["labels"]) == {"c1"} and "GATA3" not in json.dumps(snapshot)
+    else:
+        assert snapshot["plan"]["comparison"]["covariates"] == [4]
+        assert "steps" not in json.dumps(snapshot) and "S36" not in json.dumps(snapshot)
+    page.get_by_text("Saved · " + title, exact=False).wait_for()
+    button("Oncology outcomes").click()
+    page.reload()
+    button("Artifacts").click()
+    page.get_by_role("button", name=title + " v1").click()
+    button("Use built-in example").click()
+    button("Review mapped settings").click()
+    run = button("Analyze expression" if expression else "Estimate survival")
+    run.wait_for()
+    assert run.is_disabled()
+    page.get_by_role(
+        "checkbox", name="I checked independent" if expression else "I checked the time origin"
+    ).check()
+    run.click()
+    page.get_by_text("Original result verified").click()
+    page.get_by_role("table", name="Workflow estimates").wait_for()
+    button("Save version").click()
+    button("Save version 2").click()
+    page.get_by_text("Saved · " + title + " · v2", exact=False).wait_for()
+    button("Back to project").click()
+    page.get_by_role("button", name=title + " v2").click()
+    page.get_by_role("combobox", name="Compare with").select_option(index=1)
+    page.get_by_text("Same file fingerprint.", exact=False).wait_for()
+
+
 def check_expression(page):
     """Follow a result to the table and back to a reviewed replay in the same thread."""
 
@@ -908,7 +1021,7 @@ def check_expression(page):
     )
     page.get_by_text("File fingerprint and counts match", exact=False).wait_for()
     assert button("Analyze expression").is_disabled()
-    button("Back to chat").click()
+    button("Close analysis").click()
     draft = page.get_by_label("Ask Solvio")
     assert draft.input_value().startswith("Create a volcano plot")
     button("Use regular chat").click()
@@ -923,8 +1036,9 @@ def check_expression(page):
     page.keyboard.press("Escape")
     draft.fill("Check the denominator @d")
     draft.press("Enter")
-    page.get_by_role("dialog").wait_for()
-    page.keyboard.press("Escape")
+    page.get_by_role("heading", name="Analyze data in chat").wait_for()
+    assert not page.get_by_role("dialog").count()
+    button("Cancel").click()
     assert draft.input_value().strip() == "Check the denominator"
 
     draft.fill("")
@@ -1118,6 +1232,8 @@ def capture(names):
                 browser = playwright.chromium.launch()
                 # Save new project records, submit screening and change defaults after other scenes.
                 order = {
+                    "expression": 8,
+                    "cox": 8,
                     "rerun": 1,
                     "templates": 1,
                     "fields": 2,
@@ -1177,8 +1293,12 @@ def capture(names):
                                     status=400, json={"error": "Demo capture only"}
                                 ),
                             )
+                            page.get_by_text("Review summary and settings").click()
+                            replay = page.get_by_role("checkbox", name="Save settings for replay")
+                            assert replay.is_checked()
+                            replay.uncheck()
                             with page.expect_request("**/api/chat") as sent:
-                                page.get_by_role("button", name="Save to chat").click()
+                                page.get_by_role("button", name="Save summary only").click()
                             payload = sent.value.post_data_json
                             assert payload["mode"] == "chat" and payload["thread"] == thread
                             attachment = payload["attachment"]
@@ -1188,16 +1308,10 @@ def capture(names):
                             assert attachment["chart"]["synthetic"]
                             assert "GATA3" in attachment["text"]
                             assert "38 higher · 39 lower" in attachment["text"]
-                            option = page.get_by_role("checkbox", name="Include interactive chart")
-                            assert not option.is_checked()
-                            option.check()
-                            replay = page.get_by_role("checkbox", name="Save settings for replay")
-                            assert not replay.is_checked()
                             replay.check()
-                            page.get_by_role("searchbox", name="Find gene in chart").fill("ESR1")
-                            page.locator(".chart-choice strong").filter(has_text="ESR1").wait_for()
+                            page.get_by_text("Review summary and settings").click()
                             with page.expect_request("**/api/chat") as sent:
-                                page.get_by_role("button", name="Save to chat").click()
+                                page.get_by_role("button", name="Save chart to chat").click()
                             record = sent.value.post_data_json["attachment"]["run"]
                             assert set(record) == {"input", "output", "settings", "version"}
                             assert record["version"] == "solvio.chat-run.v1"
@@ -1206,6 +1320,7 @@ def capture(names):
                             plot = sent.value.post_data_json["attachment"]["figure"]
                             assert plot["kind"] == "volcano" and len(plot["genes"]) == 600
                             assert set(plot["genes"][0]) == {"name", "effect", "p", "adjusted"}
+                            check_plot_recall(page, thread, attachment, plot, record)
                         if name == "reviewer":
                             # Inspect the browser payload without starting a job.
                             page.route(
@@ -1405,6 +1520,11 @@ def capture(names):
                             check_expression(page)
                         if name == "cox":
                             check_cox(page)
+                        if name in {"expression", "cox"}:
+                            page.goto(origin + "/#" + thread)
+                            page.reload()
+                            scene(page, name)
+                            check_skill_workflow(page, name)
                         if name == "survival":
                             check_survival(page)
                         if name == "forest":

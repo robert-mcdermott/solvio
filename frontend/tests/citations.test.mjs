@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  linkCitations,
   citationCsv,
   claimMarkdown,
   hasReviewableClaims,
@@ -118,4 +119,9 @@ test('only compare changed verdicts on the same claim and source', () => {
   assert.equal(previousVerdict(row, row), '')
   assert.equal(previousVerdict(next, { ...row, claim: 'Different [2]' }), '')
   assert.equal(previousVerdict(next, { ...row, source: 1 }), '')
+})
+
+test('code indexes remain literal in the rendered answer', () => {
+  const code = 'Use `x[3]` here.\n```r\nexpression(log[2](fc)~log[10](p))\n```'
+  assert.equal(linkCitations(code + '\nResult [1]'), code + '\nResult [1](#record-1)')
 })

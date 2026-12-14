@@ -1,8 +1,11 @@
+import { ChartRecall } from './RestorePlot'
+import { recallSource, plotNames, plotKind } from './chartRecall'
+import type { ReusedSkill } from './skillHistory'
 import { RevisionDialog } from './RevisionDialog'
 import { proposeRevision, exampleRevision, revisionSource } from './chatRevisions'
 import type { ReopenedRun } from './chatReplay'
 import { modelSummary, type Focus } from './chatFigures'
-import { ResultBridge } from './ChatResult'
+import { ResultBridge, ResultDock } from './ChatResult'
 import type { Snapshot as ChartSnapshot } from './resultSummary'
 import { ContextPanel } from './ContextPanel'
 import { historyFor, estimateInput, type MemoryChange } from './contextWindow'
@@ -105,7 +108,6 @@ const labels: Record<Panel, string> = {
   library: 'Saved sources',
   search: 'Search chats',
   runs: 'Research activity',
-  analysis: 'Analyze data',
   skills: 'Research skills',
   context: 'Chat context',
   compact: 'Compact chat history',
@@ -194,11 +196,12 @@ function App() {
     restored?: Restored
     reopened?: Reopened
     projectWorkflow?: ReusedWorkflow
+    projectSkill?: ReusedSkill
   }>()
   const [showArtifacts, setShowArtifacts] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
   const [startSkill, setStartSkill] = useState<Skill>()
-  const [choosingData, setChoosingData] = useState(false)
+  const [choosingData, setChoosingData] = useState<boolean | 'manual'>(false)
   const [dragging, setDragging] = useState(false)
   const [memory, changeMemory] = useState<MemoryChange>()
   const [resultId, selectResult] = useState<string>()
@@ -263,7 +266,32 @@ function App() {
   const base = followup && plotSource?.turn === followup.turn ? plotSource : undefined
   const latestPlot = [...turns].reverse().find((t) => t.plan.scatterCode)?.id
   const [skipDataset, setSkipDataset] = useState('')
+  const [restore, setRestore] = useState<{ id: string; question?: string }>()
+  const restoreTurn =
+    restore &&
+    turns.find(
+      (t) =>
+        t.id === restore.id &&
+        t.status === 'complete' &&
+        t.plan.savedAnalysis &&
+        (t.project_origin ?? undefined) === project?.id,
+    )
+  const restoring = restoreTurn?.attachment?.chart
+    ? { ...restoreTurn.attachment, chart: restoreTurn.attachment.chart }
+    : undefined
+  const recall =
+    !busy &&
+    !pending &&
+    !selection &&
+    !memory &&
+    !scatter &&
+    skipDataset !== text &&
+    (!file || (file.chart && resultId)) &&
+    (mode === 'chat' || file?.chart || (mode === 'research' && !reviewSearch && !sources.length))
+      ? recallSource(turns, project?.id, text, resultId)
+      : undefined
   const intent =
+    !recall &&
     !memory &&
     !file &&
     !project &&
@@ -274,9 +302,13 @@ function App() {
       : undefined
   const allowSkill =
     !busy && !pending && !file && !selection && !scatter && !intent && skipDataset !== text
-  const matchedSkill = allowSkill
-    ? chatSkill(text, mode !== 'chat' && (mode !== 'research' || !!sources.length || reviewSearch))
-    : undefined
+  const matchedSkill =
+    allowSkill && !recall
+      ? chatSkill(
+          text,
+          mode !== 'chat' && (mode !== 'research' || !!sources.length || reviewSearch),
+        )
+      : undefined
   const implicit =
     !file &&
     !resultId &&
@@ -372,7 +404,9 @@ function App() {
           clearSelection()
           setMode('chat')
           setDataset((old) =>
-            old?.reopened || old?.fromChat || old?.projectWorkflow ? undefined : old,
+            old?.reopened || old?.fromChat || old?.projectWorkflow || old?.projectSkill
+              ? undefined
+              : old,
           )
           setProjectHome('')
           setError(
@@ -623,6 +657,7 @@ function App() {
     setDragging(false)
     setJump('')
     setChartLinks({})
+    setRestore(undefined)
     setShowArtifacts(false)
     setWatchTarget(undefined)
     setContextOpen(false)
@@ -912,6 +947,7 @@ function App() {
     ])
     setDraft(undefined)
     setDataset(undefined)
+    setChoosingData(false)
     setProjectHome('')
     setThread(saved.thread)
     setReading(null)
@@ -931,6 +967,14 @@ function App() {
       return report(
         'Finish or clear your draft, attachment or project selection before finding linked papers.',
       )
+    if (!link && recall) {
+      setError('')
+      if (recall.source.figure) {
+        setText('')
+        jumpToResult(recall.turn.id)
+      } else setRestore({ id: recall.turn.id, question: text.trim() })
+      return
+    }
     if (!link && proposal && !busy && !pending) {
       if ('error' in proposal) return
       setError('')
@@ -1108,7 +1152,7 @@ function App() {
     tableSkill?: TableSkill,
   ) {
     setDragging(false)
-    if (dataset || busy || pending || file)
+    if (blockTable)
       return report('Finish the current request or remove the active file before opening a table.')
     if (!source) {
       setChoosingData(true)
@@ -1187,6 +1231,11 @@ function App() {
         <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
       <Composer
+        recall={
+          recall
+            ? (recall.source.figure ? 'Show ' : 'Restore ') + plotNames[recall.kind]
+            : undefined
+        }
         revision={
           savedRun && attached?.attachment?.chart
             ? {
@@ -1263,6 +1312,54 @@ function App() {
     </>
   )
   const home = !thread && !turns.length
+  const [resultDock, setResultDock] = useState<HTMLDivElement | null>(null)
+  const separate = dataset?.projectWorkflow || dataset?.projectSkill || dataset?.reopened
+  const tableView = dataset && (
+    <ResultBridge.Provider value={saveResult}>
+      <DatasetChat
+        {...dataset}
+        saveOptions={
+          ws.name && editable ? { ws, current: project?.id, created: updateProject } : undefined
+        }
+        bootstrapPilot={ws.bootstrapPilot}
+        visitPilot={ws.visitPilot}
+        model={target}
+        reasoning={reasoning}
+        exit={() => {
+          setText(dataset.initial)
+          setDataset(undefined)
+          focus()
+        }}
+        attachText={dataset.sample ? undefined : useText}
+      />
+    </ResultBridge.Provider>
+  )
+  const revising =
+    reviewing === revisionKey &&
+    !!proposal &&
+    'settings' in proposal &&
+    !!attached?.attachment?.chart &&
+    !busy &&
+    !pending &&
+    !dataset
+  const workingInChat = (!!dataset && !separate) || !!restoring || !!choosingData || revising
+  const blockTable =
+    !!dataset ||
+    !!restoring ||
+    revising ||
+    choosingData === 'manual' ||
+    busy ||
+    !!pending ||
+    !!file ||
+    !!selection ||
+    !!memory
+  const draftStart = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!workingInChat) return
+    atEnd.current = false
+    draftStart.current?.scrollIntoView({ block: 'start' })
+  }, [dataset, restore, choosingData, workingInChat])
+
   return (
     <div className={'app' + (collapsed ? ' collapsed' : '') + (mobile ? ' mobile-open' : '')}>
       {mobile && (
@@ -1310,7 +1407,13 @@ function App() {
               </small>
             )}
           </button>
-          <button onClick={() => show('analysis')}>
+          <button
+            disabled={blockTable || !!choosingData}
+            onClick={() => {
+              setMobile(false)
+              setChoosingData('manual')
+            }}
+          >
             <ChartNoAxesColumn />
             Analyze data
           </button>
@@ -1405,8 +1508,8 @@ function App() {
         onDragOver={(e) => {
           if (!e.dataTransfer.types.includes('Files')) return
           e.preventDefault()
-          e.dataTransfer.dropEffect = dataset || busy || pending || file ? 'none' : 'copy'
-          setDragging(!dataset && !busy && !pending && !file)
+          e.dataTransfer.dropEffect = blockTable ? 'none' : 'copy'
+          setDragging(!blockTable)
         }}
         onDragLeave={(e) => {
           if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))
@@ -1500,37 +1603,25 @@ function App() {
               }}
             />
           </AnnDataDestination.Provider>
-        ) : dataset ? (
-          <ResultBridge.Provider value={saveResult}>
-            <DatasetChat
-              {...dataset}
-              saveOptions={
-                ws.name && editable
-                  ? { ws, current: project?.id, created: updateProject }
-                  : undefined
-              }
-              bootstrapPilot={ws.bootstrapPilot}
-              visitPilot={ws.visitPilot}
-              model={target}
-              reasoning={reasoning}
-              exit={() => {
-                setText(dataset.initial)
-                setDataset(undefined)
-                focus()
-              }}
-              attachText={dataset.sample ? undefined : useText}
-            />
-          </ResultBridge.Provider>
-        ) : home && project ? (
+        ) : separate ? (
+          tableView
+        ) : !workingInChat && home && project ? (
           <ProjectPage
             showArtifacts={showArtifacts}
-            openArtifact={({ file: source, reopened, projectWorkflow }) => {
+            openArtifact={({ file: source, reopened, projectWorkflow, projectSkill }) => {
               if (file || busy || pending)
                 return report(
                   'Remove the current attachment or finish the active request before opening an analysis.',
                 )
               setShowArtifacts(true)
-              setDataset({ file: source, reopened, projectWorkflow, initial: text, sample: true })
+              setDataset({
+                file: source,
+                reopened,
+                projectWorkflow,
+                projectSkill,
+                initial: text,
+                sample: true,
+              })
               setText('')
             }}
             searchRoute={target ? { project: project.id, model: target, reasoning } : undefined}
@@ -1546,7 +1637,7 @@ function App() {
             deleted={() => deleteProject(project.id)}
             usePapers={chooseContext}
           />
-        ) : home ? (
+        ) : !workingInChat && home ? (
           <div className="home">
             <div className="welcome">
               <Helix accent={appearance.color} night={appearance.night} />
@@ -1591,80 +1682,277 @@ function App() {
               }}
             >
               <div className="line-length">
-                {turns.map((t) => (
-                  <Exchange
-                    key={t.id}
-                    turn={t}
-                    openRun={(source, run) => openReplay(t, source, run)}
-                    askAbout={(point) => askAbout(t, point)}
-                    jump={jumpToResult}
-                    chartLink={chartLinks[t.id]}
-                    original={
-                      t.plan.reviewOf || t.plan.replayOf
-                        ? turns.find((x) => x.id === (t.plan.reviewOf ?? t.plan.replayOf))
-                        : undefined
-                    }
-                    recheck={
+                <div inert={workingInChat}>
+                  {turns.map((t) => (
+                    <Exchange
+                      key={t.id}
+                      turn={t}
+                      restoreChart={
+                        !busy &&
+                        !pending &&
+                        !selection &&
+                        !memory &&
+                        (!file || (file.chart && resultId === t.id)) &&
+                        (t.project_origin ?? undefined) === project?.id
+                          ? () => setRestore({ id: t.id })
+                          : undefined
+                      }
+                      openRun={(source, run) => openReplay(t, source, run)}
+                      askAbout={(point) => askAbout(t, point)}
+                      jump={jumpToResult}
+                      chartLink={chartLinks[t.id]}
+                      original={
+                        t.plan.reviewOf || t.plan.replayOf
+                          ? turns.find((x) => x.id === (t.plan.reviewOf ?? t.plan.replayOf))
+                          : undefined
+                      }
+                      recheck={
+                        !busy &&
+                        !pending &&
+                        t.plan.policy === ws.searchPolicy &&
+                        hasReviewableClaims(t)
+                          ? { models: ws.models, submit: (choice) => void recheck(t, choice) }
+                          : undefined
+                      }
+                      findPapers={
+                        t.status === 'complete' &&
+                        t.tools.includes('NIH RePORTER') &&
+                        ws.tools.some((x) => x.name === 'NIH RePORTER') &&
+                        pubmed === 'NCBI'
+                          ? (a) => {
+                              if (a.coreProject)
+                                void send({
+                                  turn: t.id,
+                                  applicationId: a.applicationId,
+                                  coreProject: a.coreProject,
+                                })
+                            }
+                          : undefined
+                      }
+                      scatterPilot={ws.scatterPilot}
+                      plotSource={t.id === latestPlot ? setPlotSource : undefined}
+                      acknowledge={acknowledge}
+                      visible={!panel && !mobile && !note && !reading}
+                      evidenceProjects={ws.name && editable ? ws.projects : undefined}
+                      saveNote={
+                        editable && project
+                          ? () => setNote({ turn: t, project: project.id })
+                          : undefined
+                      }
+                      progress={progress}
+                      busy={busy || awaiting}
+                      decide={decide}
+                      deciding={!!deciding}
+                      inspect={(index) => setReading({ turn: t.id, index })}
+                      retry={() => {
+                        setInvestigation(investigationType(t.plan))
+                        setStudyTemplate(t.plan.studyTemplate ?? 'general')
+                        if (requestedReview(t)) setReviewSearch(true)
+                        setText(t.question)
+                        changeMemory(undefined)
+                        selectResult(t.plan.analysisRef)
+                        setFile(t.attachment)
+                        setRoute(t.route)
+                        setReasoning(t.reasoning)
+                        setReviewer(t.reviewer ?? undefined)
+                        setSources(withoutWeb(t.tools))
+                        setDraft(undefined)
+                        setMode(t.mode === 'collection' ? 'chat' : t.mode)
+                        if (t.mode === 'collection' || Object.keys(t.project_context || {}).length)
+                          report('Select project context again before asking to include it.')
+                        focus()
+                      }}
+                    />
+                  ))}
+                </div>
+                {workingInChat && (
+                  <div ref={draftStart} className="analysis-draft">
+                    {revising &&
+                      proposal &&
+                      'settings' in proposal &&
+                      attached?.attachment?.chart && (
+                        <RevisionDialog
+                          key={revisionKey}
+                          source={{ ...attached.attachment, chart: attached.attachment.chart }}
+                          proposal={proposal}
+                          question={text.trim()}
+                          close={() => {
+                            reviewChange(undefined)
+                            focus()
+                          }}
+                          save={(result) => persistResult(result, text.trim(), '', attached.id)}
+                        />
+                      )}
+
+                    {choosingData && (
+                      <section>
+                        <div className="study-actions">
+                          <h3>Analyze data in chat</h3>
+                          <button
+                            className="subtle"
+                            onClick={() => {
+                              setChoosingData(false)
+                              focus()
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                        {choosingData === 'manual' ? (
+                          <ResultDock.Provider value={resultDock}>
+                            <ResultBridge.Provider
+                              value={(result) => persistResult(result, result.chart.title, text)}
+                            >
+                              <DataAnalysis />
+                            </ResultBridge.Provider>
+                          </ResultDock.Provider>
+                        ) : (
+                          <div className="data-analysis">
+                            <p>
+                              Drop a public dataset onto the chat, or choose a file. CSV and TSV
+                              analysis starts in this tab. Model planning is optional.
+                              {ws.anndataPilot &&
+                                ' AnnData inspection sends the entire file to the local runner only after approval. No model is used.'}
+                              {(ws.visitPilot || ws.bootstrapPilot) &&
+                                ' Python pilots ask before sending selected numeric values to the local runner.'}
+                            </p>
+                            {!!ws.datasets?.length && (
+                              <PublicTables
+                                items={ws.datasets}
+                                question={text}
+                                intent={intent}
+                                model={target}
+                                reasoning={reasoning}
+                                open={(file, session) => startData(file, true, undefined, session)}
+                              />
+                            )}
+                            <div className="analysis-picker">
+                              <ChartNoAxesColumn size={34} />
+                              <label className="primary">
+                                Choose file
+                                <input
+                                  type="file"
+                                  accept={ws.anndataPilot ? '.csv,.tsv,.h5ad' : '.csv,.tsv'}
+                                  onChange={(e) => {
+                                    const f = e.target.files?.[0]
+                                    if (f) startData(f)
+                                  }}
+                                />
+                              </label>
+                              <small>
+                                CSV or TSV with a header · UTF-8 · Up to 1 MiB and 10,000 rows
+                              </small>
+                              {ws.anndataPilot && (
+                                <small>
+                                  AnnData (.h5ad) · Up to 32 MiB · Local Podman inspection after
+                                  approval
+                                </small>
+                              )}
+                            </div>
+                            <button
+                              className="sample-data"
+                              onClick={() =>
+                                startData(
+                                  new File([sampleTable], 'synthetic-oncology-fatigue.csv'),
+                                  true,
+                                )
+                              }
+                            >
+                              Try sample data<small>Oncology · 16 synthetic participants</small>
+                            </button>
+                            {ws.scatterPilot &&
+                              !project &&
+                              !busy &&
+                              !pending &&
+                              !text.trim() &&
+                              !file && (
+                                <button
+                                  className="sample-data"
+                                  onClick={() => {
+                                    setChoosingData(false)
+                                    setMode('chat')
+                                    setSkipScatter(false)
+                                    setText(
+                                      'Simulate 1,000 fluorescent bead positions in a 3D scatter plot for an imaging calibration demo. Use seed 42, independent standard normal X and Y, and Z = 0.65 X plus Gaussian noise with SD 0.7. Use arbitrary units.',
+                                    )
+                                    focus()
+                                  }}
+                                >
+                                  Try a 3D scatter plot
+                                  <small>Simulated imaging beads · Python pilot</small>
+                                </button>
+                              )}
+                            {ws.visitPilot && (
+                              <button
+                                className="sample-data"
+                                onClick={() =>
+                                  startData(new File([repeatSample], 'repeated-visits.csv'), true)
+                                }
+                              >
+                                Try repeated visits
+                                <small>Python pilot · Start with a scatter plot</small>
+                              </button>
+                            )}
+                            {ws.visitPilot && <VisitHistory open={startData} />}
+                          </div>
+                        )}
+                      </section>
+                    )}
+                    {dataset?.tableSkill && dataset.initial.trim() && !dataset.fromChat && (
+                      <div className="question">{dataset.initial}</div>
+                    )}
+                    {restore?.question && <div className="question">{restore.question}</div>}
+                    <ResultDock.Provider value={resultDock}>{tableView}</ResultDock.Provider>
+                    {restore &&
+                      restoring &&
+                      plotKind(restoring) &&
+                      !dataset &&
                       !busy &&
-                      !pending &&
-                      t.plan.policy === ws.searchPolicy &&
-                      hasReviewableClaims(t)
-                        ? { models: ws.models, submit: (choice) => void recheck(t, choice) }
-                        : undefined
-                    }
-                    findPapers={
-                      t.status === 'complete' &&
-                      t.tools.includes('NIH RePORTER') &&
-                      ws.tools.some((x) => x.name === 'NIH RePORTER') &&
-                      pubmed === 'NCBI'
-                        ? (a) => {
-                            if (a.coreProject)
-                              void send({
-                                turn: t.id,
-                                applicationId: a.applicationId,
-                                coreProject: a.coreProject,
-                              })
-                          }
-                        : undefined
-                    }
-                    scatterPilot={ws.scatterPilot}
-                    plotSource={t.id === latestPlot ? setPlotSource : undefined}
-                    acknowledge={acknowledge}
-                    visible={!panel && !mobile && !note && !reading}
-                    evidenceProjects={ws.name && editable ? ws.projects : undefined}
-                    saveNote={
-                      editable && project
-                        ? () => setNote({ turn: t, project: project.id })
-                        : undefined
-                    }
-                    progress={progress}
-                    busy={busy || awaiting}
-                    decide={decide}
-                    deciding={!!deciding}
-                    inspect={(index) => setReading({ turn: t.id, index })}
-                    retry={() => {
-                      setInvestigation(investigationType(t.plan))
-                      setStudyTemplate(t.plan.studyTemplate ?? 'general')
-                      if (requestedReview(t)) setReviewSearch(true)
-                      setText(t.question)
-                      changeMemory(undefined)
-                      selectResult(t.plan.analysisRef)
-                      setFile(t.attachment)
-                      setRoute(t.route)
-                      setReasoning(t.reasoning)
-                      setReviewer(t.reviewer ?? undefined)
-                      setSources(withoutWeb(t.tools))
-                      setDraft(undefined)
-                      setMode(t.mode === 'collection' ? 'chat' : t.mode)
-                      if (t.mode === 'collection' || Object.keys(t.project_context || {}).length)
-                        report('Select project context again before asking to include it.')
-                      focus()
-                    }}
-                  />
-                ))}
+                      !pending && (
+                        <ChartRecall
+                          key={restore.id}
+                          source={restoring}
+                          close={() => setRestore(undefined)}
+                          save={async (result) => {
+                            await persistResult(
+                              result,
+                              restore.question ?? result.chart.title,
+                              restore.question ? '' : text,
+                              restoring.run ? restore.id : undefined,
+                            )
+                            setRestore(undefined)
+                          }}
+                          restart={(source) => {
+                            const kind = plotKind(restoring)!
+                            const tableSkill = (
+                              {
+                                volcano: 'differential_expression',
+                                survival: 'kaplan_meier',
+                                forest: 'forest_plot',
+                                scatter: undefined,
+                              } as const
+                            )[kind]
+                            setRestore(undefined)
+                            selectResult(undefined)
+                            setFile(null)
+                            setDataset({
+                              file: source,
+                              tableSkill,
+                              sample: false,
+                              initial: restore.question ? '' : text,
+                            })
+                            setText('')
+                          }}
+                        />
+                      )}
+                  </div>
+                )}
               </div>
             </div>
-            {!pending && <div className="dock line-length">{composer}</div>}
+            {(dataset || choosingData === 'manual') && (
+              <div className="dock line-length result-dock" ref={setResultDock} />
+            )}
+            {!pending && !workingInChat && <div className="dock line-length">{composer}</div>}
           </>
         )}
         <footer>
@@ -1677,105 +1965,6 @@ function App() {
           only. Verify findings and exclude sensitive data.
         </footer>
       </main>
-      {reviewing === revisionKey &&
-        proposal &&
-        'settings' in proposal &&
-        attached?.attachment?.chart &&
-        !busy &&
-        !pending &&
-        !dataset && (
-          <RevisionDialog
-            key={revisionKey}
-            source={{ ...attached.attachment, chart: attached.attachment.chart }}
-            proposal={proposal}
-            question={text.trim()}
-            close={() => {
-              reviewChange(undefined)
-              focus()
-            }}
-            save={(result) => persistResult(result, text.trim(), '', attached.id)}
-          />
-        )}
-      {choosingData && (
-        <Modal
-          title={ws.anndataPilot ? 'Analyze data in chat' : 'Analyze a table in chat'}
-          close={() => setChoosingData(false)}
-        >
-          <div className="data-analysis">
-            <p>
-              Drop a public dataset onto the chat, or choose a file. CSV and TSV analysis starts in
-              this tab. Model planning is optional.
-              {ws.anndataPilot &&
-                ' AnnData inspection sends the entire file to the local runner only after approval. No model is used.'}
-              {(ws.visitPilot || ws.bootstrapPilot) &&
-                ' Python pilots ask before sending selected numeric values to the local runner.'}
-            </p>
-            {!!ws.datasets?.length && (
-              <PublicTables
-                items={ws.datasets}
-                question={text}
-                intent={intent}
-                model={target}
-                reasoning={reasoning}
-                open={(file, session) => startData(file, true, undefined, session)}
-              />
-            )}
-            <div className="analysis-picker">
-              <ChartNoAxesColumn size={34} />
-              <label className="primary">
-                Choose file
-                <input
-                  type="file"
-                  accept={ws.anndataPilot ? '.csv,.tsv,.h5ad' : '.csv,.tsv'}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    if (f) startData(f)
-                  }}
-                />
-              </label>
-              <small>CSV or TSV with a header · UTF-8 · Up to 1 MiB and 10,000 rows</small>
-              {ws.anndataPilot && (
-                <small>
-                  AnnData (.h5ad) · Up to 32 MiB · Local Podman inspection after approval
-                </small>
-              )}
-            </div>
-            <button
-              className="sample-data"
-              onClick={() =>
-                startData(new File([sampleTable], 'synthetic-oncology-fatigue.csv'), true)
-              }
-            >
-              Try sample data<small>Oncology · 16 synthetic participants</small>
-            </button>
-            {ws.scatterPilot && !project && !busy && !pending && !text.trim() && !file && (
-              <button
-                className="sample-data"
-                onClick={() => {
-                  close()
-                  setMode('chat')
-                  setSkipScatter(false)
-                  setText(
-                    'Simulate 1,000 fluorescent bead positions in a 3D scatter plot for an imaging calibration demo. Use seed 42, independent standard normal X and Y, and Z = 0.65 X plus Gaussian noise with SD 0.7. Use arbitrary units.',
-                  )
-                  focus()
-                }}
-              >
-                Try a 3D scatter plot<small>Simulated imaging beads · Python pilot</small>
-              </button>
-            )}
-            {ws.visitPilot && (
-              <button
-                className="sample-data"
-                onClick={() => startData(new File([repeatSample], 'repeated-visits.csv'), true)}
-              >
-                Try repeated visits<small>Python pilot · Start with a scatter plot</small>
-              </button>
-            )}
-            {ws.visitPilot && <VisitHistory open={startData} />}
-          </div>
-        </Modal>
-      )}
       {note && (
         <AnswerNote
           id={note.project}
@@ -1846,8 +2035,6 @@ function App() {
               acknowledge={acknowledge}
               onCount={changeCount}
             />
-          ) : panel === 'analysis' ? (
-            <DataAnalysis />
           ) : panel === 'runs' ? (
             <RunCenter ws={ws} open={openRun} />
           ) : panel === 'labs' ? (

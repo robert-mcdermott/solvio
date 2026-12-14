@@ -63,6 +63,7 @@ export function ForestPlot({ table, example, back, exit, restored }: Props) {
     confirm(false)
     select(undefined)
     notify('')
+    scroll.current?.closest('.analysis-draft')?.scrollIntoView({ block: 'start' })
     scroll.current?.scrollTo(0, 0)
   }
   async function restore(file: File) {
@@ -91,7 +92,7 @@ export function ForestPlot({ table, example, back, exit, restored }: Props) {
       <div className="dataset-bar">
         <button className="link" onClick={exit}>
           <ChevronLeft size={16} />
-          Back to chat
+          Close analysis
         </button>
         <span>
           <MonitorCheck size={16} />

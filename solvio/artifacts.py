@@ -252,9 +252,9 @@ def collection(request, pk):
             raise ValueError
         if set(form) == {"parent"} and set(files) == {"report"}:
             parent = get_object_or_404(
-                project.artifacts.exclude(operation__in=[*history.OPERATIONS, "workflow"]).defer(
-                    "table", "report"
-                ),
+                project.artifacts.exclude(
+                    operation__in=[*history.OPERATIONS, *workflow_history.OPERATIONS]
+                ).defer("table", "report"),
                 pk=uuid.UUID(form["parent"]),
             )
             if not latest(project, parent):
@@ -306,9 +306,10 @@ def collection(request, pk):
 
 
 def workflow_snapshot(item):
-    snapshot = workflow_history.Snapshot.model_validate_json(item.report)
+    snapshot = workflow_history.reader.validate_json(item.report)
     if (
         digest(item.report.encode()) != item.report_sha256
+        or snapshot.operation != item.operation
         or snapshot.input != item.sha256
         or snapshot.rows != item.rows
     ):
@@ -325,7 +326,7 @@ def save_workflow(request, lab, project, payload):
             if data.title is not None:
                 raise ValueError
             parent = get_object_or_404(
-                project.artifacts.filter(operation="workflow"), pk=uuid.UUID(data.parent)
+                project.artifacts.filter(operation=snapshot.operation), pk=uuid.UUID(data.parent)
             )
             if not latest(project, parent):
                 return conflict()
@@ -351,7 +352,7 @@ def save_workflow(request, lab, project, payload):
         series=parent.series if parent else key,
         version=parent.version + 1 if parent else 1,
         title=title,
-        operation="workflow",
+        operation=snapshot.operation,
         rows=snapshot.rows,
         sha256=snapshot.input,
         report=raw,
@@ -412,7 +413,7 @@ def detail(request, pk, revision):
         project.artifacts.filter(series=item.series).delete()
         record(lab, request.user, "Analysis deleted", **meta)
         return JsonResponse({"ok": True})
-    if item.operation == "workflow":
+    if item.operation in workflow_history.OPERATIONS:
         try:
             snapshot = workflow_snapshot(item)
         except ValueError:

@@ -228,3 +228,87 @@ dialog:has(.result-card) {
 .result-card:has(.chat-figure) .subtle {
   margin-top: 6px;
 }
+
+.chart-save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.analysis-draft {
+  padding-top: 16px;
+  min-height: 78dvh;
+}
+.analysis-draft .dataset-chat > .transcript {
+  overflow: visible;
+  flex: none;
+}
+.analysis-draft .study-tool,
+.analysis-draft .line-length {
+  width: 100%;
+}
+.analysis-draft .dataset-bar {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  padding: 10px 14px;
+}
+.chart-save {
+  width: 100%;
+  font-size: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  text-align: left;
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.result-dock {
+  max-height: 42dvh;
+  overflow: auto;
+}
+.result-dock:empty {
+  display: none;
+}
+.chart-save .chart-save-actions {
+  margin-top: 0;
+  align-items: center;
+}
+.chart-save .chart-save-actions strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: auto;
+}
+.chart-save small,
+.chart-save summary {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.chart-save summary {
+  display: list-item;
+  cursor: pointer;
+  color: var(--strong-accent);
+}
+.chart-save p {
+  white-space: pre-wrap;
+}
+.inline-restore h3 {
+  margin-right: auto;
+}
+@media (max-width: 600px) {
+  .chart-save .chart-save-actions strong {
+    width: 100%;
+  }
+  .chart-save .chart-save-actions button {
+    font-size: 12px;
+    padding: 7px 9px;
+  }
+  .chart-save {
+    padding: 10px;
+  }
+}

@@ -1,3 +1,11 @@
+import { SkillSave } from './SkillSave'
+import {
+  expressionRecord,
+  verifySkill,
+  type ExpressionRecord,
+  type ReusedSkill,
+} from './skillHistory'
+import type { SaveOptions } from './ProjectArtifacts'
 import type { Recalculated } from './chatReplay'
 import { volcanoData } from './chatFigures'
 import { BringToChat } from './ChatResult'
@@ -32,12 +40,14 @@ const methods = {
   import: 'Import log₂ fold changes and raw p-values',
 }
 function Mapping({
+  locked,
   table,
   plan,
   update,
 }: {
   table: Dataset
   plan: Plan
+  locked?: boolean
   update: (p: Partial<Plan>) => void
 }) {
   function column(key: 'gene' | 'effect' | 'p', title: string) {
@@ -71,7 +81,7 @@ function Mapping({
   }
   return (
     <>
-      <div className="study-grid">
+      <fieldset className="workflow-controls study-grid" disabled={locked}>
         <label className="wide">
           Input and analysis
           <select
@@ -120,7 +130,7 @@ function Mapping({
             {column('p', 'Raw p-value')}
           </>
         )}
-      </div>
+      </fieldset>
       {plan.method === 'import' ? (
         <p>
           Use the full test family before significance filtering. Positive log₂ fold change must
@@ -490,6 +500,8 @@ function Explore({
 }
 
 export function ExpressionPanel({
+  project,
+  saveOptions,
   replay,
   table,
   exit,
@@ -497,11 +509,17 @@ export function ExpressionPanel({
 }: {
   table: Dataset
   exit: () => void
+  project?: Extract<ReusedSkill, { kind: 'expression' }>
+  saveOptions?: SaveOptions
   replay?: Extract<Recalculated, { kind: 'expression' }>
   back?: () => void
 }) {
-  const [plan, setPlan] = useState(() => replay?.report.plan ?? initialExpression(table))
-  const [filters, setFilters] = useState<Filters>(replay?.filters ?? { alpha: 0.05, minimum: 1 })
+  const [plan, setPlan] = useState(
+    () => project?.plan ?? replay?.report.plan ?? initialExpression(table),
+  )
+  const [filters, setFilters] = useState<Filters>(
+    project?.base.snapshot.filters ?? replay?.filters ?? { alpha: 0.05, minimum: 1 },
+  )
   const [checked, confirm] = useState(false)
   const [report, show] = useState<ExpressionReport | undefined>(replay?.report)
   const [error, fail] = useState(''),
@@ -509,23 +527,39 @@ export function ExpressionPanel({
   const scroll = useRef<HTMLDivElement>(null),
     picker = useRef<HTMLInputElement>(null)
   const example = useMemo(() => isExample(table), [table])
+  const [verified, setVerified] = useState<ExpressionRecord>()
+  const [running, setRunning] = useState(false)
   const issue = planProblem(table, plan)
+  const matches =
+    verified &&
+    filters.alpha === verified.filters.alpha &&
+    filters.minimum === verified.filters.minimum
+  const same = project?.base.snapshot.input === table.sha256
   function update(patch: Partial<Plan>) {
     setPlan({ ...plan, ...patch })
     confirm(false)
     fail('')
     notify('')
   }
-  function run() {
+  async function run() {
+    setRunning(true)
     try {
-      show(analyzeExpression(table, plan))
+      const next = analyzeExpression(table, plan)
+      if (project) {
+        const current = await expressionRecord(table, next, filters)
+        await verifySkill(project.base.snapshot, current)
+        setVerified(current)
+      }
+      show(next)
       confirm(false)
       fail('')
       notify('')
+      scroll.current?.closest('.analysis-draft')?.scrollIntoView({ block: 'start' })
       scroll.current?.scrollTo(0, 0)
     } catch (e) {
       fail((e as Error).message)
     }
+    setRunning(false)
   }
   async function reopen(f: File) {
     try {
@@ -543,11 +577,11 @@ export function ExpressionPanel({
       <div className="dataset-bar">
         <button className="link" onClick={exit}>
           <ChevronLeft size={16} />
-          Back to chat
+          {project ? 'Back to project' : 'Close analysis'}
         </button>
         <span>
           <MonitorCheck size={16} />
-          Browser only · Not yet saved to chat
+          Browser analysis · Save results explicitly
         </span>
         {back && (
           <button className="subtle" onClick={back}>
@@ -563,12 +597,18 @@ export function ExpressionPanel({
               <button
                 className="subtle"
                 onClick={() => {
+                  if (project) setFilters(project.base.snapshot.filters)
                   show(undefined)
+                  scroll.current?.closest('.analysis-draft')?.scrollIntoView({ block: 'start' })
                   scroll.current?.scrollTo(0, 0)
                 }}
               >
                 Review settings
               </button>
+            ) : project ? (
+              <small>
+                {project.base.item.title} · v{project.base.item.version}
+              </small>
             ) : (
               <>
                 {example && (
@@ -608,16 +648,44 @@ export function ExpressionPanel({
           </p>
           {notice && <p role="status">{notice}</p>}
           {report ? (
-            <Explore
-              initial={replay?.report === report ? replay.selected : 0}
-              report={report}
-              table={table}
-              filters={filters}
-              setFilters={setFilters}
-            />
+            <>
+              {project && !matches && (
+                <p>
+                  Cutoffs changed. Save a new workflow or restore the saved cutoffs to compare
+                  versions.
+                </p>
+              )}
+              <SkillSave
+                key={filters.alpha + '-' + filters.minimum}
+                options={saveOptions}
+                base={matches ? project?.base : undefined}
+                checked={matches ? verified : undefined}
+                prepare={() => expressionRecord(table, report, filters)}
+              />
+              <Explore
+                initial={replay?.report === report ? replay.selected : 0}
+                report={report}
+                table={table}
+                filters={filters}
+                setFilters={setFilters}
+              />
+            </>
           ) : (
             <>
-              <Mapping table={table} plan={plan} update={update} />
+              {project && (
+                <p>
+                  Saved cutoffs · Adjusted p ≤ {filters.alpha} · |log₂ fold change| ≥{' '}
+                  {filters.minimum}.{' '}
+                  {same
+                    ? 'Original file. Check the saved assignments.'
+                    : plan.method === 'import'
+                      ? 'Confirm the same contrast and raw p-values.'
+                      : 'Assign the samples in this matrix to the saved groups.'}
+                </p>
+              )}
+              <fieldset className="workflow-controls" disabled={running || (!!project && same)}>
+                <Mapping locked={!!project} table={table} plan={plan} update={update} />
+              </fieldset>
               {issue && <p role="status">{issue}</p>}
               <label className="study-confirm">
                 <input
@@ -629,7 +697,7 @@ export function ExpressionPanel({
                   ? 'I checked the contrast direction and included the complete test family with raw p-values.'
                   : 'I checked independent biological replicates, normalization on the log₂ scale, sample assignments and comparison direction.'}
               </label>
-              <button className="primary" disabled={!!issue || !checked} onClick={run}>
+              <button className="primary" disabled={running || !!issue || !checked} onClick={run}>
                 {plan.method === 'import' ? 'Review volcano plot' : 'Analyze expression'}
               </button>
             </>

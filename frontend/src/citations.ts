@@ -105,3 +105,25 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer'>)
       .join('\r\n') + '\r\n'
   )
 }
+
+/** Only link prose citations. Bracketed indexes inside code belong to the program. */
+export function linkCitations(answer: string) {
+  let fence = ''
+  return answer
+    .split('\n')
+    .map((line) => {
+      const token = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1]
+      if (fence) {
+        if (token?.startsWith(fence) && line.trim() === token) fence = ''
+        return line
+      }
+      if (token) {
+        fence = token
+        return line
+      }
+      return line.replace(/`+[^`\n]*`+|\[(\d{1,8})\](?!\()/g, (match, n) =>
+        n ? '[' + n + '](#record-' + n + ')' : match,
+      )
+    })
+    .join('\n')
+}

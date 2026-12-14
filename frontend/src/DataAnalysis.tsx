@@ -72,7 +72,7 @@ export function DataAnalysis() {
         }}
       />
       <div className="analysis-local">
-        <MonitorCheck size={17} aria-hidden="true" /> In this browser only · No model calls
+        <MonitorCheck size={17} aria-hidden="true" /> Local until saved · No model calls
       </div>
       {!table ? (
         <>

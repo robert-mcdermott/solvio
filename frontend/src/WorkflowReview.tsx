@@ -1,3 +1,12 @@
+import { expressionExample } from './expression'
+import { survivalExample, legacySurvivalExample } from './survival'
+import {
+  remapSkill,
+  skillMeasures,
+  workflowTitle,
+  type SkillRecord,
+  type ProjectRecord,
+} from './skillHistory'
 import { useState } from 'react'
 import { api } from './api'
 import { Modal } from './Dialogs'
@@ -8,7 +17,6 @@ import {
   compareMeasures,
   matchHeaders,
   remapWorkflow,
-  type WorkflowRecord,
   type WorkflowItem,
   type SavedWorkflow,
   type Mapping,
@@ -33,11 +41,14 @@ export function WorkflowEstimates({
   previous,
   currentLabel = 'This run',
 }: {
-  current: WorkflowRecord
-  previous?: SavedWorkflow
+  current: ProjectRecord
+  previous?: SavedWorkflow<ProjectRecord>
   currentLabel?: string
 }) {
-  const prior = previous?.snapshot
+  if (current.schemaVersion !== 'solvio.table-workflow.v1')
+    return <SkillEstimates current={current} previous={previous} currentLabel={currentLabel} />
+  const prior =
+    previous?.snapshot.schemaVersion === 'solvio.table-workflow.v1' ? previous.snapshot : undefined
   return (
     <div className="workflow-estimates">
       <p>
@@ -48,7 +59,7 @@ export function WorkflowEstimates({
       </p>
       {prior && (
         <p>
-          Comparing {prior.synthetic ? 'synthetic ' : ''}v{previous.item.version} (
+          Comparing {prior.synthetic ? 'synthetic ' : ''}v{previous!.item.version} (
           {prior.rows.toLocaleString()} rows) with {currentLabel}.{' '}
           {prior.input === current.input
             ? 'Same file fingerprint.'
@@ -114,13 +125,13 @@ export function WorkflowReview({
   open,
   close,
 }: {
-  saved: SavedWorkflow
+  saved: SavedWorkflow<ProjectRecord>
   items: WorkflowItem[]
   open: OpenArtifact
   close: () => void
 }) {
   const { item, project, snapshot } = saved
-  const [previous, setPrevious] = useState<SavedWorkflow>()
+  const [previous, setPrevious] = useState<SavedWorkflow<ProjectRecord>>()
   const [data, setData] = useState<{ file: File; table: Dataset }>()
   const [mapping, setMapping] = useState<Mapping>({})
   const [busy, wait] = useState(false)
@@ -132,7 +143,7 @@ export function WorkflowReview({
     if (!other) return
     wait(true)
     try {
-      const info = await api<WorkflowRecord>('projects/' + project + '/artifacts/' + other.id)
+      const info = await api<ProjectRecord>('projects/' + project + '/artifacts/' + other.id)
       setPrevious({ item: other, project, snapshot: info })
     } catch (e) {
       fail((e as Error).message)
@@ -140,12 +151,20 @@ export function WorkflowReview({
       wait(false)
     }
   }
-  async function choose(file: File) {
+  async function choose(file: File, builtIn = false) {
     wait(true)
     fail('')
     setData(undefined)
     try {
-      const table = await readDataset(file)
+      let table = await readDataset(file, 'tested' in snapshot)
+      if (builtIn && 'cohorts' in snapshot && table.sha256 !== snapshot.input) {
+        const legacy = new File([legacySurvivalExample], 'synthetic-example.csv')
+        const original = await readDataset(legacy)
+        if (original.sha256 === snapshot.input) {
+          file = legacy
+          table = original
+        }
+      }
       if (!table.sha256) throw Error('Use HTTPS or localhost to verify the input.')
       setMapping(matchHeaders(snapshot, table))
       setData({ file, table })
@@ -158,12 +177,16 @@ export function WorkflowReview({
   let issue = ''
   if (data) {
     try {
-      remapWorkflow(snapshot, data.table, mapping)
+      if (snapshot.schemaVersion === 'solvio.table-workflow.v1')
+        remapWorkflow(snapshot, data.table, mapping)
+      else remapSkill({ ...saved, snapshot }, data.table, mapping)
     } catch (e) {
       issue = (e as Error).message
     }
   }
   const same = snapshot.input === data?.table.sha256
+  const example =
+    'tested' in snapshot ? expressionExample : 'cohorts' in snapshot ? survivalExample : sampleTable
   return (
     <Modal title={item.title + ' · v' + item.version} close={close}>
       <div className="data-analysis workflow-review">
@@ -182,7 +205,7 @@ export function WorkflowReview({
           <button
             className="subtle"
             disabled={busy}
-            onClick={() => void choose(new File([sampleTable], 'synthetic-oncology-fatigue.csv'))}
+            onClick={() => void choose(new File([example], 'synthetic-example.csv'), true)}
           >
             Use built-in example
           </button>
@@ -225,6 +248,12 @@ export function WorkflowReview({
                 </select>
               </label>
             ))}
+            {!same && 'tested' in snapshot && snapshot.plan.method !== 'import' && (
+              <p>
+                Assign samples to the two groups again on the next screen. Sample names are never
+                matched across files.
+              </p>
+            )}
             {issue && (
               <p role="alert" className="notice">
                 {issue}
@@ -236,14 +265,20 @@ export function WorkflowReview({
               onClick={() =>
                 open({
                   file: data.file,
-                  projectWorkflow: {
-                    base: saved,
-                    plan: remapWorkflow(snapshot, data.table, mapping),
-                  },
+                  ...(snapshot.schemaVersion === 'solvio.table-workflow.v1'
+                    ? {
+                        projectWorkflow: {
+                          base: { ...saved, snapshot },
+                          plan: remapWorkflow(snapshot, data.table, mapping),
+                        },
+                      }
+                    : { projectSkill: remapSkill({ ...saved, snapshot }, data.table, mapping) }),
                 })
               }
             >
-              Review mapped steps
+              {snapshot.schemaVersion === 'solvio.table-workflow.v1'
+                ? 'Review mapped steps'
+                : 'Review mapped settings'}
             </button>
           </>
         )}
@@ -283,5 +318,81 @@ export function WorkflowReview({
         />
       </div>
     </Modal>
+  )
+}
+
+function SkillEstimates({
+  current,
+  previous,
+  currentLabel,
+}: {
+  current: SkillRecord
+  previous?: SavedWorkflow<ProjectRecord>
+  currentLabel: string
+}) {
+  const prior = previous?.snapshot
+  const before =
+    prior && prior.schemaVersion !== 'solvio.table-workflow.v1' ? skillMeasures(prior) : undefined
+  const after = skillMeasures(current)
+  const display = (value: number | string | undefined) =>
+    typeof value === 'number' ? String(+value.toPrecision(6)) : (value ?? 'Absent')
+  return (
+    <div className="workflow-estimates">
+      <section>
+        <h4>
+          {workflowTitle(current)} {current.synthetic ? ' · Synthetic example' : ''}
+        </h4>
+        {'tested' in current ? (
+          <p>
+            {current.plan.contrast} vs {current.plan.baseline} · {current.plan.method} ·{' '}
+            {current.plan.correction} adjusted p ≤ {current.filters.alpha} · |log₂ fold change| ≥{' '}
+            {current.filters.minimum}
+          </p>
+        ) : (
+          <p>
+            {current.plan.endpoint} from {current.plan.origin} · {current.plan.unit} · Event{' '}
+            {current.plan.event || 'absent'} · Censored {current.plan.censored || 'absent'}
+            {current.plan.comparison?.reference && (
+              <> · Reference {current.plan.comparison.reference}</>
+            )}
+          </p>
+        )}
+        {previous && prior && (
+          <p>
+            {prior.synthetic ? 'Synthetic ' : ''}v{previous.item.version} · {prior.rows} rows.{' '}
+            {prior.input === current.input
+              ? 'Same file fingerprint.'
+              : 'Different inputs. Check the populations, measurement units and definitions before comparing results.'}
+          </p>
+        )}
+        <table aria-label="Workflow estimates">
+          <thead>
+            <tr>
+              <th>Measure</th>
+              {previous && <th>v{previous.item.version}</th>}
+              <th>{currentLabel}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...new Set([...after.keys(), ...(before?.keys() ?? [])])].map((key) => (
+              <tr key={key}>
+                <th scope="row">{key}</th>
+                {before && <td>{display(before.get(key))}</td>}
+                <td>{display(after.get(key))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p>
+          {'tested' in current
+            ? 'Counts summarize each test family independently. They do not measure overlap between gene sets.'
+            : 'Review the full curves and model diagnostics before interpreting these results.'}
+        </p>
+      </section>
+      <details>
+        <summary>Settings and fingerprints</summary>
+        <pre>{JSON.stringify({ current, previous: prior }, null, 2)}</pre>
+      </details>
+    </div>
   )
 }

@@ -33,7 +33,7 @@ For optional model assistance, select the sample question or type your own in Da
 1. Choose **Ask model to plan → Workflow**. Review the question, the selected model and the labels. Clear the ID label to omit that column. **Send for planning** sends the reviewed question and remaining column IDs, labels and inferred types in one request. No rows, filename or previous conversation are included.
 2. Check the steps against the question. A model can choose the wrong measurement or miss part of the request. Select each step to edit its method, columns and units. Add or remove steps if needed. All steps use the same missing-value rule. Verify the unit of observation before approving.
 3. Select **Run 3 steps** for the example. Each row represents one participant. Fourteen of 16 have a week 8 score, while 13 have both scores. The two summaries include one participant who cannot contribute to the correlation. These are descriptive results. Correlation does not estimate within-person change.
-4. Select a step to explore its results and download its exports. **Bring to chat** previews all step summaries and the selected chart. Review group labels and small counts. **Include interactive chart** for a scatter plot stores the complete pairs. **Save settings for replay** stores the reviewed steps, chart selection and input and result fingerprints. Both choices start off.
+4. Select a step to explore its results and download its exports. **Review summary and settings** shows the step summaries. Check group labels and small counts. **Save chart to chat** for a scatter plot stores the complete pairs. Choose **Save summary only** to omit them. **Save settings for replay** stores the reviewed steps, chart selection and input and result fingerprints. It starts on for synthetic examples and off for uploaded tables.
 5. In the saved chat, ask “Why do the steps have different denominators?” or [reproduce the workflow](research.md#reproduce-and-revise-an-analysis) with the original file. When replay settings are available, “Show step 2” offers a local recalculation and a linked revision displaying the second chart. The other summaries stay available.
 
 Leaving the workflow clears unsaved edits. A saved summary can contain up to eight estimates per step and 4,000 characters in total. Keep the original file and download the full results for each step you need. For paired change, line fits and specialized research skills, use their dedicated reviews.
@@ -48,7 +48,16 @@ Suppose a second site sends a table with a different column order and calls the 
 4. Expand **Compare with v1** after running, or choose **Save version** and use **Compare with** when you reopen the workflow. Groups align by label. **Absent** means a label is missing from that run. **Unavailable** means a statistic could not be calculated. Neither means zero. Check denominators and cohort differences before interpreting the results. This comparison does not test for a difference between cohorts.
 5. Only the latest version can be extended. To branch from an earlier version, choose **Save as a separate analysis in this project**. Project permissions, deletion and the shared 50-version limit apply as [described below](#save-to-a-project).
 
-Keep the source files. Workflow saves omit table rows, plotted pairs, unused headers, filenames and chat messages. Reusing the workflow makes no model request. Use **Bring to chat** separately to discuss a run in the transcript.
+Keep the source files. Workflow saves omit table rows, plotted pairs, unused headers, filenames and chat messages. Reusing the workflow makes no model request. Save a chart or summary in the transcript separately to discuss a run.
+
+### Reuse a research skill
+
+After a differential expression or survival analysis, choose **Save workflow to project** to keep the reviewed settings and aggregate results. Check labels and small groups before saving. Project members with access can see these records.
+
+- **Expression** keeps the contrast, method, correction, cutoffs, column positions and counts of tested, skipped, higher and lower genes. Individual sample headers and gene lists stay out of the workflow. Assign sample columns again for a different matrix, even when the column order looks familiar.
+- **Survival** keeps the time, event and group mappings, cohort counts, events and medians. Optional comparisons include test results and Cox hazard ratios with 95% confidence intervals. Verify the time origin, units, event coding and reference group for every cohort.
+
+Open the workflow in **Artifacts**. Select the original table to verify a result or a new table to review its column mapping. Choose **Review mapped settings** and check the design before running. For example, confirm that follow-up is still in months and that an event still represents the same endpoint. Compare the aggregates before saving a new version. Keep the source files for verification. Saving a workflow does not save the interactive plot to chat.
 
 ### Save to a project
 
@@ -65,7 +74,7 @@ Projects hold up to 50 saved versions in total. Use localhost or HTTPS for finge
 
 ### What leaves the tab
 
-- **[Bring to chat](research.md#bring-a-result-to-chat)** opens a local preview. **Save to chat** stores the summary, labels and chart values on the server. **Include interactive chart** additionally stores [the plotted data](research.md#explore-a-saved-chart), which can include individual pairs or follow-up times. **[Save settings for replay](research.md#reproduce-and-revise-an-analysis)** separately stores the analysis settings, column positions and file and result fingerprints. Keep your original file for local recalculation. Review those fields before saving. Asking about a result sends the summary and any explicitly chosen values to your model. Saving ends this temporary session.
+- [**Save summary only**](research.md#bring-a-result-to-chat) stores the summary, labels and selected values on the server. **Save chart to chat** also stores [the plotted data](research.md#explore-a-saved-chart), which can include individual pairs or follow-up times. **[Save settings for replay](research.md#reproduce-and-revise-an-analysis)** separately stores settings, column positions and file and result fingerprints. Review those fields before saving and keep your original file for local recalculation. Asking about a result sends the summary and any explicitly chosen values to your model.
 
 - **[Request a revision in chat](research.md#request-a-revision-in-chat)** to change a supported setting. **Verify and preview change** runs locally. Saving adds the request, revised summary, settings and fingerprints to chat. Saving the interactive plot requires a separate selection.
 

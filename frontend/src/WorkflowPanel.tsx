@@ -5,7 +5,7 @@ import {
   workflowRecord,
   type WorkflowRecord,
   type ReusedWorkflow,
-  type SavedWorkflow,
+  type WorkflowItem,
 } from './workflowHistory'
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ListChecks, Plus, Trash2 } from 'lucide-react'
@@ -149,7 +149,7 @@ export function WorkflowPanel({
   const [results, show] = useState(restored)
   const [error, fail] = useState('')
   const [record, setRecord] = useState<WorkflowRecord>()
-  const [saved, setSaved] = useState<SavedWorkflow>()
+  const [saved, setSaved] = useState<WorkflowItem>()
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState(false)
   const base = projectWorkflow?.base
@@ -355,7 +355,7 @@ export function WorkflowPanel({
               )}
               {saved && (
                 <p role="status">
-                  Saved · {saved.item.title} · v{saved.item.version} · Project artifacts
+                  Saved · {saved.title} · v{saved.version} · Project artifacts
                 </p>
               )}
               {base && record && (
@@ -373,8 +373,8 @@ export function WorkflowPanel({
                   options={saveOptions}
                   workflow={record}
                   base={base}
-                  done={(value: SavedWorkflow) => {
-                    setSaved(value)
+                  done={(value: { item: WorkflowItem }) => {
+                    setSaved(value.item)
                     setSaving(false)
                   }}
                   close={() => setSaving(false)}

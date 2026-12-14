@@ -1,3 +1,6 @@
+import { SkillSave } from './SkillSave'
+import { survivalRecord, verifySkill, type SurvivalRecord, type ReusedSkill } from './skillHistory'
+import type { SaveOptions } from './ProjectArtifacts'
 import type { Recalculated } from './chatReplay'
 import { survivalData } from './chatFigures'
 import { BringToChat } from './ChatResult'
@@ -224,14 +227,18 @@ function Results({ report, initial }: { report: SurvivalReport; initial?: number
 }
 
 type Props = {
+  project?: Extract<ReusedSkill, { kind: 'survival' }>
+  saveOptions?: SaveOptions
   replay?: Extract<Recalculated, { kind: 'survival' }>
   table: Dataset
   back: () => void
   exit: () => void
 }
-export function Survival({ table, back, exit, replay }: Props) {
+export function Survival({ table, back, exit, replay, project, saveOptions }: Props) {
   const example = useMemo(() => isSurvivalExample(table), [table])
-  const [plan, setPlan] = useState(() => replay?.report.plan ?? initialSurvival(table))
+  const [plan, setPlan] = useState(
+    () => project?.plan ?? replay?.report.plan ?? initialSurvival(table),
+  )
   const [confirmed, confirm] = useState(false)
   const [report, setReport] = useState<SurvivalReport | undefined>(replay?.report)
   const [message, notify] = useState('')
@@ -281,11 +288,30 @@ export function Survival({ table, back, exit, replay }: Props) {
       notify(e instanceof SyntaxError ? 'Choose a valid run JSON.' : (e as Error).message)
     }
   }
+  const [verified, setVerified] = useState<SurvivalRecord>()
+  const [running, setRunning] = useState(false)
+  async function run() {
+    setRunning(true)
+    try {
+      const next = survivalReport(table, plan)
+      if (project) {
+        const current = await survivalRecord(table, next)
+        await verifySkill(project.base.snapshot, current)
+        setVerified(current)
+      }
+      changeView(next)
+    } catch (e) {
+      notify((e as Error).message)
+    } finally {
+      setRunning(false)
+    }
+  }
   function changeView(next?: SurvivalReport) {
     setResultsTab(!!next?.inference)
     setReport(next)
     confirm(false)
     notify('')
+    scroll.current?.closest('.analysis-draft')?.scrollIntoView({ block: 'start' })
     scroll.current?.scrollTo(0, 0)
   }
   return (
@@ -293,15 +319,17 @@ export function Survival({ table, back, exit, replay }: Props) {
       <div className="dataset-bar">
         <button className="link" onClick={exit}>
           <ChevronLeft size={16} />
-          Back to chat
+          {project ? 'Back to project' : 'Close analysis'}
         </button>
         <span>
           <MonitorCheck size={16} />
-          Browser only · Not yet saved to chat
+          Browser analysis · Save results explicitly
         </span>
-        <button className="subtle" onClick={back}>
-          Other analyses
-        </button>
+        {!project && (
+          <button className="subtle" onClick={back}>
+            Other analyses
+          </button>
+        )}
       </div>
       <div className="transcript" ref={scroll}>
         <div className="study-tool survival">
@@ -311,6 +339,10 @@ export function Survival({ table, back, exit, replay }: Props) {
               <button className="subtle" onClick={() => changeView()}>
                 Review settings
               </button>
+            ) : project ? (
+              <small>
+                {project.base.item.title} · v{project.base.item.version}
+              </small>
             ) : (
               <>
                 {example && (
@@ -355,6 +387,12 @@ export function Survival({ table, back, exit, replay }: Props) {
           {message && <p role="status">{message}</p>}
           {report ? (
             <>
+              <SkillSave
+                options={saveOptions}
+                base={project?.base}
+                checked={verified}
+                prepare={() => survivalRecord(table, report)}
+              />
               {report.inference && (
                 <div className="study-actions km-tabs">
                   <button
@@ -394,83 +432,85 @@ export function Survival({ table, back, exit, replay }: Props) {
             </>
           ) : (
             <>
-              <h3>Match one row per participant</h3>
-              <div className="study-grid">
-                {kmKeys.map((k) => (
-                  <label key={k}>
-                    {kmFields[k]}
-                    <select
-                      value={plan.columns[k]}
-                      onChange={(e) =>
-                        update({
-                          columns: { ...plan.columns, [k]: Number(e.target.value) },
-                          ...(k === 'status' ? { event: '', censored: '' } : {}),
-                          ...(k === 'time' ? { unit: '' } : {}),
-                        })
-                      }
-                    >
-                      <option value={-1}>
-                        {k === 'group' ? 'All participants' : 'Select column'}
-                      </option>
-                      {table.columns.map((col, i) => (
-                        <option key={i} value={i}>
-                          {col}
+              <fieldset className="workflow-controls" disabled={!!project || running}>
+                <h3>Match one row per participant</h3>
+                <div className="study-grid">
+                  {kmKeys.map((k) => (
+                    <label key={k}>
+                      {kmFields[k]}
+                      <select
+                        value={plan.columns[k]}
+                        onChange={(e) =>
+                          update({
+                            columns: { ...plan.columns, [k]: Number(e.target.value) },
+                            ...(k === 'status' ? { event: '', censored: '' } : {}),
+                            ...(k === 'time' ? { unit: '' } : {}),
+                          })
+                        }
+                      >
+                        <option value={-1}>
+                          {k === 'group' ? 'All participants' : 'Select column'}
                         </option>
+                        {table.columns.map((col, i) => (
+                          <option key={i} value={i}>
+                            {col}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+                <h3>Define follow-up and status codes</h3>
+                <div className="study-grid">
+                  <label className="wide">
+                    Time origin
+                    <input
+                      value={plan.origin}
+                      maxLength={48}
+                      placeholder="Enrollment"
+                      onChange={(e) => update({ origin: e.target.value })}
+                    />
+                  </label>
+                  <label className="wide">
+                    Event of interest
+                    <input
+                      value={plan.endpoint}
+                      maxLength={64}
+                      placeholder="Death from any cause"
+                      onChange={(e) => update({ endpoint: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Time unit
+                    <select value={plan.unit} onChange={(e) => update({ unit: e.target.value })}>
+                      <option value="">Select unit</option>
+                      {units.map((u) => (
+                        <option key={u}>{u}</option>
                       ))}
                     </select>
                   </label>
-                ))}
-              </div>
-              <h3>Define follow-up and status codes</h3>
-              <div className="study-grid">
-                <label className="wide">
-                  Time origin
-                  <input
-                    value={plan.origin}
-                    maxLength={48}
-                    placeholder="Enrollment"
-                    onChange={(e) => update({ origin: e.target.value })}
-                  />
-                </label>
-                <label className="wide">
-                  Event of interest
-                  <input
-                    value={plan.endpoint}
-                    maxLength={64}
-                    placeholder="Death from any cause"
-                    onChange={(e) => update({ endpoint: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Time unit
-                  <select value={plan.unit} onChange={(e) => update({ unit: e.target.value })}>
-                    <option value="">Select unit</option>
-                    {units.map((u) => (
-                      <option key={u}>{u}</option>
-                    ))}
-                  </select>
-                </label>
-                {(['event', 'censored'] as const).map((k) => (
-                  <label key={k}>
-                    {k === 'event' ? 'Event code' : 'Right-censored code'}
-                    <select
-                      disabled={codes.length === 0 || codes.length > 2}
-                      value={plan[k]}
-                      onChange={(e) => update({ [k]: e.target.value })}
-                    >
-                      <option value="">
-                        {codes.length === 1 ? 'None observed' : 'Select code'}
-                      </option>
-                      {codes.length <= 2 && codes.map((v) => <option key={v}>{v}</option>)}
-                    </select>
-                  </label>
-                ))}
-              </div>
-              <p>
-                Use elapsed times from the same starting point. Right censoring means follow-up
-                ended without an observed event. Tied events count before censoring. No incomplete
-                rows are silently dropped.
-              </p>
+                  {(['event', 'censored'] as const).map((k) => (
+                    <label key={k}>
+                      {k === 'event' ? 'Event code' : 'Right-censored code'}
+                      <select
+                        disabled={codes.length === 0 || codes.length > 2}
+                        value={plan[k]}
+                        onChange={(e) => update({ [k]: e.target.value })}
+                      >
+                        <option value="">
+                          {codes.length === 1 ? 'None observed' : 'Select code'}
+                        </option>
+                        {codes.length <= 2 && codes.map((v) => <option key={v}>{v}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+                <p>
+                  Use elapsed times from the same starting point. Right censoring means follow-up
+                  ended without an observed event. Tied events count before censoring. No incomplete
+                  rows are silently dropped.
+                </p>
+              </fieldset>
               {typeof preview === 'string' ? (
                 <p role="status">{preview}</p>
               ) : (
@@ -512,12 +552,14 @@ export function Survival({ table, back, exit, replay }: Props) {
                     Participant IDs are used only to check uniqueness. This workflow does not
                     support delayed entry, competing risks, recurrent events or interval censoring.
                   </p>
-                  <ComparisonOptions
-                    table={table}
-                    plan={plan}
-                    names={preview.map((g) => g.name)}
-                    change={(comparison) => update({ comparison })}
-                  />
+                  <fieldset className="workflow-controls" disabled={!!project || running}>
+                    <ComparisonOptions
+                      table={table}
+                      plan={plan}
+                      names={preview.map((g) => g.name)}
+                      change={(comparison) => update({ comparison })}
+                    />
+                  </fieldset>
                   {comparisonIssue && <p role="status">{comparisonIssue}</p>}
                   <label className="study-confirm">
                     <input
@@ -532,8 +574,8 @@ export function Survival({ table, back, exit, replay }: Props) {
                   </label>
                   <button
                     className="primary"
-                    disabled={!confirmed || !!comparisonIssue}
-                    onClick={() => changeView(survivalReport(table, plan))}
+                    disabled={running || !confirmed || !!comparisonIssue}
+                    onClick={run}
                   >
                     Estimate survival
                   </button>

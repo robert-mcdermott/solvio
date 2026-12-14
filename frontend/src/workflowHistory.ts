@@ -5,8 +5,10 @@ import type { Dataset } from './dataset.ts'
 import { isSample } from './resultSummary.ts'
 import { workflowIssues, type WorkflowPlan, type WorkflowResults } from './tableWorkflow.ts'
 
-export type WorkflowItem = Omit<Artifact, 'operation'> & { operation: 'workflow' }
-export type SavedWorkflow = { project: string; item: WorkflowItem; snapshot: WorkflowRecord }
+export type WorkflowItem = Omit<Artifact, 'operation'> & {
+  operation: 'workflow' | 'survival' | 'expression'
+}
+export type SavedWorkflow<T = WorkflowRecord> = { project: string; item: WorkflowItem; snapshot: T }
 export type ReusedWorkflow = { base: SavedWorkflow; plan: WorkflowPlan }
 export type Mapping = Record<string, string>
 type Category = { label: string | null; n: number; mean: number | null }
@@ -85,7 +87,7 @@ export async function workflowRecord(
   }
 }
 
-export function matchHeaders(saved: WorkflowRecord, table: Dataset): Mapping {
+export function matchHeaders(saved: { labels: Mapping }, table: Dataset): Mapping {
   return Object.fromEntries(
     Object.entries(saved.labels).map(([key, label]) => {
       const i = table.columns.indexOf(label)
@@ -94,11 +96,11 @@ export function matchHeaders(saved: WorkflowRecord, table: Dataset): Mapping {
   )
 }
 
-export function remapWorkflow(
-  saved: WorkflowRecord,
+export function validateMapping(
+  saved: { labels: Mapping; input: string },
   table: Dataset,
   bindings: Mapping,
-): WorkflowPlan {
+) {
   const keys = Object.keys(saved.labels)
   const targets = keys.map((k) => bindings[k])
   if (targets.some((key) => !key || !table.columns[index(key)] || id(index(key)) !== key))
@@ -110,6 +112,14 @@ export function remapWorkflow(
     keys.some((k) => bindings[k] !== k || table.columns[index(k)] !== saved.labels[k])
   )
     throw Error('Use the original column mapping for an identical file.')
+}
+
+export function remapWorkflow(
+  saved: WorkflowRecord,
+  table: Dataset,
+  bindings: Mapping,
+): WorkflowPlan {
+  validateMapping(saved, table, bindings)
   const plan = {
     focus: saved.plan.focus,
     steps: saved.plan.steps.map((p) => ({ ...p, x: bindings[p.x], y: p.y ? bindings[p.y] : null })),
