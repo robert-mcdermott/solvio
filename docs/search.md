@@ -12,9 +12,30 @@ Choose **Literature**, or select **PubMed** alone in Research or Deep research. 
 
 - **Search scope.** Solvio combines one optional institution in the affiliation field and up to three quoted topic phrases in the title/abstract field. All supplied phrases must match. Check the [PubMed field definitions](https://pubmed.ncbi.nlm.nih.gov/help/) and the exact query in chat. Any author’s affiliation can match. Earlier institutional names, missing affiliations and variants affect coverage. This count says nothing about where participants received care.
 - **Dates.** Give a publication year, an inclusive range or the past one to ten years. “Past five years” uses the five most recently completed calendar years. With no date filter, all years are eligible. The query uses publication dates. The chart uses the year in the returned citation, preferring the journal issue year when available. Online and issue years can differ, including at the edges of the selected range.
-- **Coverage.** At up to 1,000 matches, Solvio fixes the PMID list and retrieves the metadata in batches of 50. Missing, unexpected or repeated IDs and failed batches stop the breakdown. Above 1,000 matches Solvio reports the database count alone. Narrow the topic or date range to inspect records. Avoid summing separate queries because they can overlap.
+- **Coverage.** For searches with up to 2,000 matches, Solvio fixes the PMID list and retrieves the metadata in batches of 50. Missing, unexpected or repeated IDs and failed batches stop the breakdown. Above 2,000 matches Solvio reports the database count alone. Narrow the topic or date range to inspect records. Avoid summing separate queries because they can overlap.
 - **Metadata review.** Each distinct PMID counts once, including citations without an abstract. Retracted articles and editorial notices are excluded from the chart. Inspect **Alerts** for linked notices and identifier conflicts. Different PMIDs with the same DOI are flagged and kept separate. Multiple publications may describe one study. Study eligibility and scientific findings still require review.
 - **Inspect and export.** Select a year, check **No abstract** or **Excluded**, or filter by title, journal, PMID or DOI. The CSV always includes all checked records with the query, retrieval time, publication status and alerts, regardless of the display filter. Titles and journal labels may be shortened. Follow the PMID link to inspect the full record.
+
+### Screen titles and abstracts
+
+In **Literature**, select **Screen phrases** before sending your question. Use a public topic or affiliation and leave out attachments. This option requests a PubMed inventory even if your question does not ask for a count. For the melanoma example above, try `immunotherapy, checkpoint blockade` under **Prioritize any of** and `mouse, in vitro` under **Flag for review**. You can leave either field empty. Each accepts up to five distinct comma-separated phrases of 2–60 characters.
+
+Use **Review plan** to check the public query and the separate screening rules. The planner receives the question. Solvio applies the screening fields on your server without adding them to the model prompt or PubMed query. Rules and matches are saved with this chat and included in the audit CSV. The inventory stores citation metadata and matched terms without storing full abstracts.
+
+| Group | How to read it |
+| --- | --- |
+| Priority | At least one priority phrase matched and no flag phrase matched |
+| Flagged by phrase | At least one flag phrase matched and no priority phrase matched |
+| Manual review | The record lacks an abstract or both sets of phrases matched |
+| Unmatched | An abstract was available and neither set of phrases matched |
+
+Click a group to inspect its records. The rules apply after publication status checks and leave the year chart and retained count unchanged. Matching ignores letter case and extra whitespace and checks whole phrases in the title or abstract. Punctuation, synonyms and negations can change the meaning or cause missed matches. Check the linked papers before making eligibility decisions. Use [Study review](#screen-studies) for a separate review with explicit decisions.
+
+### Interrupted inventories
+
+The server saves the initial PMID list and each verified batch privately during retrieval. Chat shows progress counts. If a worker drops out, the queue can resume once after four minutes, within 24 hours of that worker starting. Solvio checks current access, the search policy, any approval, the saved criteria and the ordered records before continuing. A request in flight at interruption may repeat. Search history shows how many saved records were reused and counts only recorded requests.
+
+Stopping a search cancels it. A damaged checkpoint, policy change, exhausted retry or incomplete response prevents a partial chart. Submit a new search after resolving the issue. An inventory above the limit returns only a match count.
 
 ## Clinical trial inventories
 
@@ -361,7 +382,7 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | PubMed via Europe PMC | One query for up to six abstracts and up to one repeat on transient failure |
 | Scheduled PubMed watch | One query and up to ten batches of six PubMed IDs, with one transient retry per check |
 | PubMed via NCBI | One query and, if records match, one request with up to six PubMed IDs. At most one of these requests can repeat on transient failure |
-| PubMed inventory via NCBI | One fielded query and up to 20 batches of 50 PMIDs. One shared transient retry, at most 22 requests within 90 seconds |
+| PubMed inventory via NCBI | One fielded query and up to 40 batches of 50 PMIDs. Up to 43 requests including one transient retry and an interrupted request. Retrieval budget of 120 seconds, carrying forward saved elapsed time on recovery |
 | NIH RePORTER topic | One topic query for up to five project records |
 | NIH RePORTER recipient | Exact recipient name and active status or completed fiscal years. Up to eight requests of 500 records with subprojects excluded |
 | ClinicalTrials.gov topic | One keyword query for up to five trial records and the matching registry count |

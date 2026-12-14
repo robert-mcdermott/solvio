@@ -1,9 +1,11 @@
-from datetime import date
+import asyncio
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import httpx
 import pytest
 from asgiref.sync import async_to_sync
+from django.utils import timezone
 
 from solvio import evidence, ncbi, worker
 from solvio import pubmed_inventory as inventory
@@ -114,7 +116,7 @@ async def test_metadata_audit_does_not_require_abstracts_or_merge_shared_doi():
     assert "Retraction" in three["exclusion"] and "Correction" in four["exclusion"]
 
 
-@pytest.mark.parametrize("count", [0, 1001])
+@pytest.mark.parametrize("count", [0, 2001])
 async def test_empty_or_over_limit_never_fetches_subset(count):
     trace = await fetch(lambda req: found(count))
     assert trace["count"] == count and trace["checked"] == 0 and trace["requests"] == 1
@@ -211,7 +213,7 @@ def test_approved_inventory_in_chat(client, monkeypatch):
         p = request.url.params
         calls.append(p)
         if "term" in p:
-            assert p["term"] == QUERY and p["retmax"] == "1000"
+            assert p["term"] == QUERY and p["retmax"] == "2000"
             return found(51)
         return batch(*(article(i) for i in p["id"].split(",")))
 
@@ -231,7 +233,7 @@ def test_approved_inventory_in_chat(client, monkeypatch):
     turn = Turn.objects.get(pk=job.json()["id"])
     assert turn.status == "awaiting" and not calls
     (query,) = turn.plan["queries"]
-    assert query["query"] == QUERY and query["requestLimit"] == 22
+    assert query["query"] == QUERY and query["requestLimit"] == 43
     assert (
         client.post(
             f"/api/runs/{turn.pk}/decision",
@@ -246,3 +248,234 @@ def test_approved_inventory_in_chat(client, monkeypatch):
     assert "51 unique PMIDs" in turn.answer and not turn.sources
     (trace,) = client.get(f"/api/runs/{turn.pk}/evidence").json()["searches"]
     assert trace["pages"] == 2 and trace["kept"] == len(trace["bibliography"]["rows"]) == 51
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("case", ["ids", "batch", "review", "tampered", "policy", "stop", "retry"])
+def test_worker_resumes_verified_batches_only(client, monkeypatch, settings, case):
+    calls, plans = [], []
+    save = worker.update_job
+
+    async def propose(*args):
+        plans.append(QUESTION)
+        return PROPOSAL
+
+    async def respond(self, request):
+        p = request.url.params
+        if "term" in p:
+            calls.append("search")
+            return found(101)
+        ids = p["id"].split(",")
+        calls.append(ids[0])
+        if case == "retry" and ids[0] == "1" and calls.count("1") == 1:
+            return httpx.Response(502)
+        return batch(*(article(i) for i in ids))
+
+    async def crash_after_commit(turn, **fields):
+        written = await save(turn, **fields)
+        saved = (fields.get("retrieval") or {}).get("pubmedBatch")
+        if saved and len(saved["rows"]) == (0 if case == "ids" else 50):
+            raise asyncio.CancelledError
+        return written
+
+    monkeypatch.setattr(evidence, "proposal", propose)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+    claim, execute = async_to_sync(worker.claim), async_to_sync(worker.execute)
+    job = client.post(
+        "/api/chat",
+        {
+            "question": QUESTION,
+            "mode": "papers",
+            "reviewSearch": case == "review",
+            "publicationScreen": {"priority": "Text", "flag": ""},
+        },
+        content_type="application/json",
+    )
+    pk = job.json()["id"]
+    if case == "review":
+        execute(claim())
+        assert not calls
+        assert (
+            client.post(
+                f"/api/runs/{pk}/decision", {"decision": "approve"}, content_type="application/json"
+            ).status_code
+            == 200
+        )
+
+    first = claim()
+    with monkeypatch.context() as patch:
+        patch.setattr(worker, "update_job", crash_after_commit)
+        with pytest.raises(asyncio.CancelledError):
+            execute(first)
+    turn = Turn.objects.get(pk=pk)
+    saved = turn.retrieval["pubmedBatch"]
+    checked = len(saved["rows"])
+    assert str(checked) + " of 101" in turn.stage
+    assert not turn.searches and not turn.plan["finished"] and len(saved["ids"]) == 101
+    view = client.get(f"/api/conversations/{turn.thread_id}").json()["turns"][0]
+    assert "retrieval" not in view and "pubmedBatch" not in view["plan"]
+    assert client.get(f"/api/runs/{pk}/evidence").status_code == 404
+    if case == "tampered":
+        saved["ids"][-1] = "999"
+        turn.save(update_fields=["retrieval"])
+    if case == "stop":
+        assert (
+            client.post(f"/api/runs/{pk}/stop", {}, content_type="application/json").status_code
+            == 200
+        )
+    Turn.objects.filter(pk=pk).update(started=timezone.now() - timedelta(minutes=5))
+    async_to_sync(worker.expire)()
+    if case == "policy":
+        settings.SEARCH_SERVICES = {}
+    if case == "stop":
+        assert claim() is None
+    else:
+        resumed = claim()
+        assert resumed.pk == first.pk
+        assert not async_to_sync(worker.update_job)(first, stage="late")
+        execute(resumed)
+    turn.refresh_from_db()
+    assert turn.retrieval is None and plans == [QUESTION]
+    if case in ("stop", "policy", "tampered"):
+        assert turn.status in ("failed", "stopped") and calls == ["search", "1"]
+        assert not turn.searches or "bibliography" not in turn.searches[0]
+        return
+    assert turn.status == "complete"
+    assert calls == ["search", "1"] + (["1"] if case == "retry" else []) + ["51", "101"]
+    (trace,) = turn.searches
+    assert trace["time"] == saved["time"] and trace["resumedRecords"] == checked
+    assert trace["requests"] == len(calls)
+    assert trace.get("retries", 0) == (case == "retry")
+    assert trace["pages"] == 3 and trace["kept"] == trace["checked"] == 101
+    assert trace["bibliography"]["groups"] == {"priority": 101}
+    assert [r["pmid"] for r in trace["bibliography"]["rows"]] == saved["ids"]
+
+
+async def test_inventory_past_old_limit():
+    def respond(request):
+        if "term" in request.url.params:
+            return found(2000)
+        ids = request.url.params["id"].split(",")
+        assert len(ids) == 50
+        return batch(*(article(i) for i in ids))
+
+    trace = await fetch(respond)
+    assert trace["kept"] == trace["checked"] == 2000
+    assert trace["pages"] == 40 and trace["requests"] == 41
+    assert trace["bibliography"]["years"]["2024"] == 2000
+
+
+SCREEN = {"priority": "PD-1, checkpoint blockade", "flag": "mouse, in vitro"}
+
+
+@pytest.mark.parametrize(
+    "criteria",
+    [
+        {},
+        {"priority": "a", "flag": ""},
+        {"priority": "term, TERM", "flag": ""},
+        {"priority": "term", "flag": "Term"},
+        {"priority": "", "flag": " "},
+        {"priority": "aa,bb,cc,dd,ee,ff", "flag": ""},
+        {"priority": "a" * 61, "flag": ""},
+        {"priority": "abc", "flag": "aa", "replace": "x"},
+        {"priority": [], "flag": "x"},
+    ],
+)
+def test_invalid_screen(criteria):
+    with pytest.raises(ValueError):
+        inventory.screening_rules(criteria)
+
+
+def test_phrase_boundaries_conflicts_and_missing_abstracts():
+    rules = inventory.screening_rules(SCREEN)
+
+    def apply(title, abstract):
+        return inventory.triage({"title": title, "abstractText": abstract}, rules)
+
+    assert apply("PD-10", "mousepad")["group"] == "unmatched"
+    assert apply("PD-1", "")["group"] == "review"
+    assert apply("pd-1", "in vitro") == {
+        "group": "review",
+        "priority": ["PD-1"],
+        "flag": ["in vitro"],
+    }
+    assert apply("Studies", "CHECKPOINT   blockade.")["group"] == "priority"
+    assert apply("Mouse models", "Results")["group"] == "flag"
+    assert apply("checkpoint", "blockade")["group"] == "unmatched"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_local_screen_approved_and_persisted(client, monkeypatch):
+    calls = []
+    question = QUESTION.replace("How many", "Find")
+
+    async def propose(prompt, latest, previous, route):
+        assert latest == question and not previous
+        assert "in vitro" not in prompt
+        return PROPOSAL
+
+    async def respond(self, request):
+        calls.append(request)
+        assert "mouse" not in str(request.url) and "PD-1" not in str(request.url)
+        if "term" in request.url.params:
+            assert request.url.params["term"] == QUERY
+            return found(6)
+        return batch(
+            article(1, abstract="A study of PD-1. Original text."),
+            article(2, abstract="In vitro results."),
+            article(3, abstract="mouse PD-1"),
+            article(4, abstract=""),
+            article(5),
+            article(6, kind="Retracted Publication", abstract="PD-1"),
+        )
+
+    monkeypatch.setattr(evidence, "proposal", propose)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+
+    def submit(mode, screen):
+        return client.post(
+            "/api/chat",
+            {"mode": mode, "publicationScreen": screen, "question": question, "reviewSearch": True},
+            content_type="application/json",
+        )
+
+    assert submit("research", SCREEN).status_code == 400
+    assert submit("papers", {"priority": "", "flag": ""}).status_code == 400
+    pk = submit("papers", SCREEN).json()["id"]
+    execute, claim = async_to_sync(worker.execute), async_to_sync(worker.claim)
+    execute(claim())
+    turn = Turn.objects.get(pk=pk)
+    assert turn.status == "awaiting" and not calls
+    assert turn.plan["queries"][0]["localScreen"] == SCREEN
+    turn.plan["bibliography"]["screen"]["priority"] = "altered"
+    assert not evidence.matches_review(turn, SERVICES)
+    assert (
+        client.post(
+            f"/api/runs/{pk}/decision", {"decision": "approve"}, content_type="application/json"
+        ).status_code
+        == 200
+    )
+    execute(claim())
+    turn.refresh_from_db()
+    assert turn.status == "complete" and len(calls) == 2
+    assert "Original text." not in str(turn.searches)
+    assert turn.plan["bibliography"]["screen"] == SCREEN
+    (trace,) = turn.searches
+    assert trace["kept"] == 5
+    assert trace["bibliography"]["groups"] == {
+        "priority": 1,
+        "flag": 1,
+        "review": 2,
+        "unmatched": 1,
+    }
+    assert "triage" not in trace["bibliography"]["rows"][-1]
+    assert "1 priority" in turn.answer and "2 for manual review" in turn.answer
+
+
+def test_saved_rules_bound_to_original_search():
+    spec = {**SPEC, "screen": SCREEN}
+    state = inventory.checkpoint(spec, "2026-12-14T10:30:00+00:00", ["1"], [], 0, 1100)
+    inventory.validate_checkpoint(state, spec)
+    with pytest.raises(inventory.Incomplete):
+        inventory.validate_checkpoint(state, SPEC)

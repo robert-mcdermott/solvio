@@ -17,7 +17,7 @@ import {
   Square,
   X,
 } from 'lucide-react'
-import type { Attachment, Mode, Tool, Investigation } from './api'
+import type { Attachment, Mode, Tool, Investigation, PublicationScreen } from './api'
 import { readDocument, fileTypes } from './documents'
 import { labReview, modes, searchOptions, WEB } from './prompts'
 
@@ -61,6 +61,8 @@ export function Composer({
   setInvestigation,
   studyTemplate,
   setStudyTemplate,
+  publicationScreen,
+  setPublicationScreen,
   reviewSearch,
   setReviewSearch,
 }: {
@@ -68,6 +70,8 @@ export function Composer({
   setStudyTemplate: (value: StudyTemplate) => void
   investigation: Investigation
   setInvestigation: (value: Investigation) => void
+  publicationScreen?: PublicationScreen
+  setPublicationScreen: (value?: PublicationScreen) => void
   reviewSearch: boolean
   setReviewSearch: (value: boolean) => void
   privateMode?: string
@@ -473,6 +477,7 @@ export function Composer({
                       type="button"
                       key={m}
                       onClick={() => {
+                        if (m !== mode) setPublicationScreen(undefined)
                         setMode(m)
                         setOpen(false)
                         input.current?.focus()
@@ -524,6 +529,22 @@ export function Composer({
           >
             <Globe size={16} />
             <span>Web {webOn ? 'on' : 'off'}</span>
+          </button>
+        )}
+        {!privateMode && !file && mode === 'papers' && tools.some((t) => t.publicationSearch) && (
+          <button
+            type="button"
+            className="source-button"
+            title="Screen PubMed titles and abstracts by phrase"
+            aria-label="Screen PubMed titles and abstracts by phrase"
+            disabled={busy}
+            aria-pressed={!!publicationScreen}
+            onClick={() =>
+              setPublicationScreen(publicationScreen ? undefined : { priority: '', flag: '' })
+            }
+          >
+            <ListChecks size={16} />
+            <span>Screen phrases</span>
           </button>
         )}
         {!privateMode && mode !== 'chat' && !mandatory && (
@@ -626,6 +647,35 @@ export function Composer({
             Screen studies before extraction
           </label>
         </div>
+      )}
+      {publicationScreen && mode === 'papers' && !busy && !file && !privateMode && (
+        <fieldset className="publication-screen">
+          <legend>Screen titles and abstracts</legend>
+          <label>
+            Prioritize any of
+            <input
+              maxLength={300}
+              placeholder="immunotherapy, checkpoint blockade"
+              value={publicationScreen.priority}
+              onChange={(e) =>
+                setPublicationScreen({ ...publicationScreen, priority: e.target.value })
+              }
+            />
+          </label>
+          <label>
+            Flag for review
+            <input
+              maxLength={300}
+              placeholder="mouse model, in vitro"
+              value={publicationScreen.flag}
+              onChange={(e) => setPublicationScreen({ ...publicationScreen, flag: e.target.value })}
+            />
+          </label>
+          <small>
+            Up to five phrases per field, separated by commas. Solvio checks matches locally for
+            this inventory. No papers are removed.
+          </small>
+        </fieldset>
       )}
       {(reviewSearch || mandatory || conditional) && !busy && !privateMode && mode !== 'chat' && (
         <p className="review-hint">

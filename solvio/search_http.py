@@ -123,8 +123,10 @@ def bibliography_disclosure():
         **route_for(PUBMED, NCBI).disclosure(PUBMED),
         "limit": pubmed_inventory.LIMIT,
         "pageSize": pubmed_inventory.BATCH,
-        "requestLimit": pubmed_inventory.MAX_BATCHES + 2,
-        "timeoutSeconds": 90,
+        # One ID search, one shared transient retry and one possible in-flight
+        # request lost at a worker interruption. Recovery disables further retries.
+        "requestLimit": pubmed_inventory.MAX_BATCHES + 3,
+        "timeoutSeconds": 120,
     }
 
 
@@ -372,7 +374,7 @@ class PublicSearch:
         raw = await self._send(params={"id": self.query}, xml=True)
         return len(ids), [row for row, _ in self._screen(ncbi.articles(raw, ids))]
 
-    async def bibliography(self, spec):
+    async def bibliography(self, spec, *, resume=None, save=None, recovered=False):
         if (
             self.kind != PUBMED
             or self.service != NCBI
@@ -384,14 +386,30 @@ class PublicSearch:
             raise AccessChanged
         self.policy = bibliography_disclosure()
         self.max_steps = 1 + pubmed_inventory.MAX_BATCHES
-        # One ESearch fixes the entire ID set. Later requests only receive those IDs.
-        response = await self._send(params={"term": self.query, "retmax": pubmed_inventory.LIMIT})
-        count, ids = pubmed_inventory.identifiers(response["esearchresult"])
-        if count > pubmed_inventory.LIMIT:
-            return count, {"rows": [], "countOnly": True}
-        rows = []
+        if recovered:
+            self.policy["transientRetries"] = 0
+        rules = pubmed_inventory.screening_rules(spec["screen"]) if "screen" in spec else None
         size = pubmed_inventory.BATCH
-        for start in range(0, count, size):
+        if resume is not None:
+            ids, rows = resume["ids"], list(resume["rows"])
+            count = len(ids)
+            self.checked = len(rows)
+            self.pages = self.checked // size
+            self.steps = 1 + self.pages
+            self.retries = resume["retries"]
+            self.requests = self.steps + self.retries
+        else:
+            # One ESearch fixes the entire ID set. Later requests only receive those IDs.
+            response = await self._send(
+                params={"term": self.query, "retmax": pubmed_inventory.LIMIT}
+            )
+            count, ids = pubmed_inventory.identifiers(response["esearchresult"])
+            if count > pubmed_inventory.LIMIT:
+                return count, {"rows": [], "countOnly": True}
+            rows = []
+            if save and ids:
+                await save(ids, rows, self.retries)
+        for start in range(self.checked, count, size):
             page = ids[start : start + size]
             raw = await self._send(identifier=",".join(page), xml=True)
             try:
@@ -400,9 +418,11 @@ class PublicSearch:
                 raise pubmed_inventory.Incomplete(
                     "The retrieved records did not match the requested PMIDs. Retry or narrow the search."
                 ) from exc
-            rows.extend(pubmed_inventory.citation(row) for row in batch)
+            rows.extend(pubmed_inventory.citation(row, rules) for row in batch)
             self.pages += 1
             self.checked += len(page)
+            if save and self.checked < count:
+                await save(ids, rows, self.retries)
         return count, pubmed_inventory.summarize(rows, spec["years"])
 
     async def registry(self, spec):

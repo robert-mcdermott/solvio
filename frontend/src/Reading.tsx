@@ -32,7 +32,14 @@ import type { Source, Turn, Award } from './api'
 import { providerNames, effortName } from './ResearchOptions'
 import { Mark } from './Art'
 import { callLabel } from './usage'
-import { decisionLabel, recoveryLabel, searchLabel, searchPolicyLabel, requestLabel } from './api'
+import {
+  decisionLabel,
+  recoveryLabel,
+  searchLabel,
+  searchPolicyLabel,
+  requestLabel,
+  screenLabel,
+} from './api'
 import { useVisibleRead, type Receipt } from './Notifications'
 import { Funding } from './FundingTable'
 import { PublicationInventory } from './PublicationInventory'
@@ -483,6 +490,12 @@ export function Exchange({
             <p>
               The model proposed these queries. Check for sensitive details before sending them to
               public services.
+            </p>
+          )}
+          {turn.plan.bibliography?.screen && (
+            <p>
+              Local title and abstract screen · {screenLabel(turn.plan.bibliography.screen)}. These
+              filters stay in Solvio.
             </p>
           )}
           {turn.plan.modelTerms && (

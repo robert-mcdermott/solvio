@@ -21,6 +21,7 @@ from . import (
     bootstrap_pilot,
     datasets,
     project_papers,
+    pubmed_inventory,
     scatter_pilot,
     visit_pilot,
     watch_reads,
@@ -378,6 +379,7 @@ class Question(BaseModel):
     route: str = "default"
     reasoning: str = "default"
     adaptive: bool = Field(default=False, strict=True)
+    publication_screen: dict[str, str] | None = Field(default=None, alias="publicationScreen")
     screen_studies: bool = Field(default=False, alias="screenStudies", strict=True)
     study_template: Literal["general", "outcomes"] = Field(default="general", alias="studyTemplate")
     study_review: bool = Field(default=False, alias="studyReview", strict=True)
@@ -481,6 +483,17 @@ def chat(request):
         )
     if data.study_template != "general" and not data.study_review:
         return error("Choose Study review to select an extraction template.")
+    if data.publication_screen is not None:
+        if data.mode != "papers" or data.attachment or enabled_services().get(PUBMED) != NCBI:
+            return error(
+                "Choose Literature with direct NCBI PubMed and no attachment to screen records."
+            )
+        try:
+            pubmed_inventory.screening_rules(data.publication_screen)
+        except ValueError:
+            return error(
+                "Enter up to five distinct phrases per field, 2–60 characters each, separated by commas."
+            )
     if data.screen_studies and not data.study_review:
         return error("Screening requires Study review.")
     if data.study_review and (
@@ -666,6 +679,8 @@ def chat(request):
                     plan["scatterRevision"] = revision.model_dump(mode="json", exclude_none=True)
                     if revision.change:
                         plan["scatterRevision"]["instruction"] = change.question
+            if data.publication_screen:
+                plan["publicationScreen"] = data.publication_screen
             if data.study_review:
                 plan["studyReview"] = True
                 if data.study_template != "general":

@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Download, ExternalLink } from 'lucide-react'
-import type { Bibliography, Turn } from './api'
+import { screenLabel, type Bibliography, type PublicationGroup, type Turn } from './api'
 import { useEvidenceDownload } from './useEvidenceDownload'
 import { alertLabels } from './publications'
 import {
   filterPublications,
+  groupLabels,
   auditCsv,
   publicationUrl,
   pubmedQueryUrl,
@@ -28,6 +29,7 @@ export function PublicationInventory({
   const [limit, setLimit] = useState(pageSize)
   const { save, exporting, error } = useEvidenceDownload(turn)
   const search = turn.searches[0]
+  const screen = turn.plan.bibliography?.screen
   const rows = filterPublications(data, year, subset, query)
   const years = Object.entries(data.years ?? {})
   const max = Math.max(1, ...years.map(([, n]) => n))
@@ -51,7 +53,11 @@ export function PublicationInventory({
           className="subtle"
           disabled={exporting}
           onClick={() =>
-            save('solvio-pubmed-audit.csv', auditCsv(data, search.query, search.time), 'text/csv')
+            save(
+              'solvio-pubmed-audit.csv',
+              auditCsv(data, search.query, search.time, screen),
+              'text/csv',
+            )
           }
         >
           <Download aria-hidden="true" /> All {data.rows.length.toLocaleString()} records (CSV)
@@ -96,6 +102,32 @@ export function PublicationInventory({
           </button>
         ))}
       </div>
+      {screen && data.groups && (
+        <div className="publication-triage">
+          <strong>Title and abstract screening</strong>
+          <p>{screenLabel(screen)}</p>
+          <small>
+            Missing abstracts and conflicting matches need manual review. Phrase matches only guide
+            reading order.
+          </small>
+          <div className="publication-subsets" role="group" aria-label="Filter by phrase screening">
+            {(Object.keys(groupLabels) as PublicationGroup[]).map((group) => (
+              <button
+                key={group}
+                disabled={!data.groups?.[group]}
+                aria-pressed={subset === group}
+                onClick={() => {
+                  setSubset(subset === group ? 'retained' : group)
+                  setYear('')
+                  setLimit(pageSize)
+                }}
+              >
+                {groupLabels[group]} · {data.groups?.[group] ?? 0}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <input
         aria-label="Search publications"
         type="search"
@@ -108,7 +140,8 @@ export function PublicationInventory({
       />
       <div className="publication-match">
         <small role="status">
-          {rows.length.toLocaleString()} records{year ? ' · ' + year : ''}
+          {rows.length.toLocaleString()} {rows.length === 1 ? 'record' : 'records'}
+          {year ? ' · ' + year : ''}
         </small>
         {(year || query || subset !== 'retained') && (
           <button
@@ -137,6 +170,19 @@ export function PublicationInventory({
               <a href={publicationUrl(r.pmid)} target="_blank" rel="noreferrer">
                 {r.title || 'Untitled record'}
               </a>
+              {r.triage && (
+                <small className="publication-decision">
+                  {groupLabels[r.triage.group]}
+                  {!!r.triage.priority.length &&
+                    (r.triage.group === 'review' ? ' · Prioritize “' : ' · “') +
+                      r.triage.priority.join('”, “') +
+                      '”'}
+                  {!!r.triage.flag.length &&
+                    (r.triage.group === 'review' ? ' · Flag “' : ' · “') +
+                      r.triage.flag.join('”, “') +
+                      '”'}
+                </small>
+              )}
               {r.excluded && <strong>{r.exclusion || 'Excluded by publication status'}</strong>}
               {r.alerts.map((a) => (
                 <span key={a.kind + '-' + (a.pmid ?? '')} className="publication-flag">

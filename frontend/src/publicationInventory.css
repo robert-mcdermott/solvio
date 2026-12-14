@@ -80,3 +80,55 @@
   color: var(--warning);
   font-size: 12px;
 }
+
+.publication-screen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 8px 12px;
+  margin: 8px 0 2px;
+  padding: 10px 12px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13px;
+}
+.publication-screen label {
+  min-width: 0;
+}
+.publication-screen legend {
+  font-weight: 600;
+  padding-inline: 4px;
+}
+.publication-screen input {
+  display: block;
+  width: 100%;
+  padding: 7px 9px;
+  margin-top: 5px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--soft);
+}
+.publication-screen small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+.publication-triage {
+  padding: 14px 16px;
+  margin: 0 0 12px;
+  background: var(--soft);
+  border-radius: 10px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.publication-triage p {
+  margin: 5px 0;
+}
+.publication-triage .publication-subsets {
+  margin: 10px 0 0;
+}
+.publication-decision {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 5px;
+}

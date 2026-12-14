@@ -1,14 +1,16 @@
 """Reproducible PMID inventories, distinct from the ranked abstract discovery sample."""
 
+import json
 import re
 from collections import Counter
-from datetime import date
+from datetime import date, datetime
+from hashlib import sha256
 
 from .publications import PMID, doi, publication_screen
 from .sources import plain, publication_year
 
 BATCH = 50
-MAX_BATCHES = 20
+MAX_BATCHES = 40
 LIMIT = BATCH * MAX_BATCHES
 PROMPT = """Extract public search phrases for a PubMed inventory. Return ONLY JSON:
 {"affiliation":"Example University","topics":["melanoma"]}
@@ -96,8 +98,56 @@ def year_range(question, today=None):
     raise ValueError
 
 
+def screening_rules(screen):
+    """Only researcher-entered phrases. Never add these to the public query."""
+    if not isinstance(screen, dict) or set(screen) != {"priority", "flag"}:
+        raise ValueError
+    seen = set()
+    rules = {}
+    for key in ("priority", "flag"):
+        value = screen[key]
+        if not isinstance(value, str) or len(value) > 300:
+            raise ValueError
+        phrases = value.split(",") if value.strip() else []
+        if len(phrases) > 5:
+            raise ValueError
+        rules[key] = []
+        for phrase in phrases:
+            text = " ".join(phrase.split())
+            if not 2 <= len(text) <= 60 or text.casefold() in seen:
+                raise ValueError
+            seen.add(text.casefold())
+            pattern = re.compile(r"(?<!\w)" + re.escape(text.casefold()) + r"(?!\w)")
+            rules[key].append((text, pattern))
+    if not seen:
+        raise ValueError
+    return rules
+
+
+def triage(row, rules):
+    title = " ".join(row["title"].casefold().split())
+    abstract = " ".join(row["abstractText"].casefold().split())
+    hits = {
+        key: [
+            phrase for phrase, pattern in terms if pattern.search(title) or pattern.search(abstract)
+        ]
+        for key, terms in rules.items()
+    }
+    if not abstract or (hits["priority"] and hits["flag"]):
+        group = "review"
+    elif hits["priority"]:
+        group = "priority"
+    elif hits["flag"]:
+        group = "flag"
+    else:
+        group = "unmatched"
+    return {"group": group, **hits}
+
+
 def validate(spec):
-    if set(spec) != {"affiliation", "topics", "years"}:
+    if "screen" in spec:
+        screening_rules(spec["screen"])
+    if set(spec) - {"screen"} != {"affiliation", "topics", "years"}:
         raise ValueError
     affiliation, topics, years = spec["affiliation"], spec["topics"], spec["years"]
     if (
@@ -193,7 +243,41 @@ def identifiers(found):
     return count, ids
 
 
-def citation(row):
+def checkpoint(spec, time, ids, rows, retries, elapsed_ms):
+    """Bind the original query and ordered ID list to exactly the rows already verified."""
+    data = {
+        "spec": spec,
+        "time": time,
+        "ids": ids,
+        "rows": rows,
+        "retries": retries,
+        "elapsedMs": elapsed_ms,
+    }
+    # PostgreSQL jsonb can reorder object keys. Arrays retain their order.
+    digest = sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+    return {**data, "digest": digest}
+
+
+def validate_checkpoint(saved, spec):
+    ids, rows = saved["ids"], saved["rows"]
+    retries, elapsed = saved["retries"], saved["elapsedMs"]
+    if (
+        saved != checkpoint(spec, saved["time"], ids, rows, retries, elapsed)
+        or not datetime.fromisoformat(saved["time"]).tzinfo
+        or type(retries) is not int
+        or retries not in (0, 1)
+        or type(elapsed) is not int
+        or elapsed < 0
+        or not isinstance(rows, list)
+        or not len(rows) < len(ids) <= LIMIT
+        or len(rows) % BATCH
+        or [r["pmid"] for r in rows] != ids[: len(rows)]
+    ):
+        raise Incomplete("The saved PubMed batch could not be verified. Start a new search.")
+    identifiers({"count": len(ids), "idlist": ids})
+
+
+def citation(row, rules=None):
     alerts, reason = publication_screen(row)
     journal = row["journalInfo"]["journal"]
     return {
@@ -206,6 +290,7 @@ def citation(row):
         "excluded": bool(reason),
         "exclusion": reason,
         "alerts": alerts,
+        **({"triage": triage(row, rules)} if rules and not reason else {}),
     }
 
 
@@ -215,6 +300,7 @@ def summarize(rows, period):
     for row in rows:
         if shared[row["doi"]] > 1:
             row["alerts"].append({"kind": "identifier_conflict"})
+    groups = Counter(r["triage"]["group"] for r in retained if "triage" in r)
     years = Counter(str(r["year"] or "Undated") for r in retained)
     if retained and period and period[1] - period[0] <= 20:
         for year in range(period[0], period[1] + 1):
@@ -222,6 +308,7 @@ def summarize(rows, period):
     return {
         "rows": rows,
         "years": dict(sorted(years.items())),
+        **({"groups": dict(groups)} if groups else {}),
         "withoutAbstract": sum(not r["abstract"] for r in retained),
         "flagged": sum(bool(r["alerts"]) for r in retained),
     }
@@ -244,13 +331,17 @@ def answer(trace):
         lines.append(
             f"Checked {count:,} unique PMIDs. Retained **{kept:,} records** after excluding {count - kept:,} retracted articles or editorial notices. Among retained records, {result['withoutAbstract']:,} lack abstracts and {result['flagged']:,} have metadata alerts."
         )
+        if groups := result.get("groups"):
+            lines.append(
+                f"Title and abstract screening · {groups.get('priority', 0):,} priority · {groups.get('flag', 0):,} flagged by phrase · {groups.get('review', 0):,} for manual review · {groups.get('unmatched', 0):,} unmatched. No records were removed by phrase matching."
+            )
         if result["years"]:
             lines.append(
                 "Retained records by publication year · "
                 + " · ".join(f"{year} ({n:,})" for year, n in result["years"].items())
             )
         lines.append(
-            "Each PMID counts once. Online and issue dates may differ. These are metadata checks, without assessment of study eligibility or findings."
+            "Each PMID counts once. Online and issue dates may differ. Study eligibility and findings still require review."
         )
     if "[Affiliation]" in trace["query"]:
         lines.append(

@@ -47,7 +47,32 @@ test('counts do not imply records were screened beyond the limit', () => {
   const search = { kind: 'PubMed', count: 3, kept: 2, bibliography: inventory }
   assert.equal(searchCoverage([search], 0), '2 retained · 3 PMIDs checked')
   assert.equal(
-    searchCoverage([{ ...search, count: 999, bibliography: { countOnly: true } }], 0),
-    '999 matches · count only',
+    searchCoverage([{ ...search, count: 2001, bibliography: { countOnly: true } }], 0),
+    `${(2001).toLocaleString()} matches · count only`,
   )
+})
+
+test('phrase groups filter independently of metadata alerts and export the full screen', () => {
+  const screen = { priority: 'PD-1', flag: 'mouse' }
+  const data = {
+    rows: [
+      { ...row, triage: { group: 'priority', priority: ['PD-1'], flag: [] } },
+      { ...row, pmid: '2', triage: { group: 'review', priority: ['PD-1'], flag: ['mouse'] } },
+      { ...row, pmid: '3', triage: { group: 'unmatched', priority: [], flag: [] } },
+      { ...row, pmid: '4', excluded: true },
+      { ...row, pmid: '5', triage: { group: 'flag', priority: [], flag: ['mouse'] } },
+    ],
+  }
+  const ids = (subset) => filterPublications(data, '', subset, '').map((r) => r.pmid)
+  assert.deepEqual(ids('priority'), ['1'])
+  assert.deepEqual(ids('review'), ['2'])
+  assert.deepEqual(ids('unmatched'), ['3'])
+  assert.deepEqual(ids('flag'), ['5'])
+  assert.deepEqual(ids('flagged'), [])
+  assert.deepEqual(ids('retained'), ['1', '2', '3', '5'])
+  const lines = auditCsv(data, query, '2026-12-14', screen).trim().split('\r\n')
+  assert.equal(lines.length, 6)
+  assert.ok(lines[2].includes('"PD-1","mouse","Manual review","PD-1","mouse"'))
+  assert.ok(lines[4].includes('Not screened'))
+  assert.ok(!auditCsv(inventory, query, 'date').includes('Priority phrases'))
 })

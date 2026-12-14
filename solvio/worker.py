@@ -382,10 +382,17 @@ async def stream_job(turn, route, holds):
     last_write = 0
     last_stage = None
     saved = len(turn.usage)
+
+    async def save_batch(batch):
+        # Keep partial records in the worker-only retrieval field. The UI gets counts.
+        stage = f"Checking PubMed · {len(batch['rows']):,} of {len(batch['ids']):,} records"
+        if not await update_job(turn, retrieval={"pubmedBatch": batch}, stage=stage):
+            raise AccessChanged
+
     steps = (
         run(turn, history, route, subject=await review_subject(turn))
         if rechecking
-        else run(turn, history, route)
+        else run(turn, history, route, save_batch=save_batch)
     )
     async with aclosing(steps) as steps:
         async for snapshot in steps:

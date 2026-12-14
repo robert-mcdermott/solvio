@@ -89,7 +89,7 @@ async def test_status_screening_precedes_download_and_preserves_trace(kind, euro
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
         trace, records = await evidence.search(client, kind, ["survey"])
-    assert trace["toolVersion"] == (4 if kind == PUBMED else 2)
+    assert trace["toolVersion"] == (5 if kind == PUBMED else 2)
     assert trace["excludedPublications"] == (2 if kind == PUBMED else 1)
     assert trace["requests"] == (1 if kind == PUBMED else 2)
     assert records[0]["publicationAlerts"] == [{"kind": "correction", "pmid": "456"}]

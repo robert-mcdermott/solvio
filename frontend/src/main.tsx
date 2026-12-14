@@ -71,7 +71,7 @@ import { Account, Catalog, Info, Modal } from './Dialogs'
 import type { Panel } from './Dialogs'
 import { ReviewerPicker, ModelPicker, SourcePicker, effortName } from './ResearchOptions'
 import { AnswerNote, ContextBar, CreateProject, ProjectPage } from './Projects'
-import type { Project, Selection } from './api'
+import type { Project, Selection, PublicationScreen } from './api'
 import { NotificationBell, Notifications, type Receipt } from './Notifications'
 import { isAnnData, fileIssue } from './anndata'
 import { AnnDataDestination } from './SaveAnnData'
@@ -230,6 +230,7 @@ function App() {
   const pending = turns.find((t) => t.status === 'awaiting')
   const [studyTemplate, setStudyTemplate] = useState<StudyTemplate>('general')
   const [investigation, setInvestigation] = useState<Investigation>('compare')
+  const [publicationScreen, setPublicationScreen] = useState<PublicationScreen>()
   const [reviewSearch, setReviewSearch] = useState(false)
   const [deciding, setDeciding] = useState('')
   const [error, setError] = useState('')
@@ -681,6 +682,7 @@ function App() {
     setFile(null)
     setText('')
     setInvestigation('compare')
+    setPublicationScreen(undefined)
     setStudyTemplate('general')
     setSkipScatter(false)
     setReviewer(undefined)
@@ -1122,6 +1124,7 @@ function App() {
             : undefined,
         studyReview: studying,
         studyTemplate: studying && studyTemplate === 'outcomes' ? studyTemplate : undefined,
+        publicationScreen: submissionMode === 'papers' && !file ? publicationScreen : undefined,
         screenStudies: submissionMode === 'investigation' && investigation === 'screen',
         traceTrial: submissionMode === 'investigation' && trials && investigation === 'trial',
         adaptive: submissionMode === 'investigation' && investigation === 'adaptive',
@@ -1151,6 +1154,7 @@ function App() {
       selectResult(undefined)
       setReviewer(undefined)
       setSources(withoutWeb(chosenSources))
+      setPublicationScreen(undefined)
       if (selection) setMode('chat')
       setDraft(undefined)
       setProjectHome('')
@@ -1345,6 +1349,8 @@ function App() {
         setInvestigation={setInvestigation}
         studyTemplate={studyTemplate}
         setStudyTemplate={setStudyTemplate}
+        publicationScreen={publicationScreen}
+        setPublicationScreen={setPublicationScreen}
         reviewSearch={reviewSearch}
         setReviewSearch={setReviewSearch}
         stop={stop}
@@ -1837,6 +1843,7 @@ function App() {
                       deciding={!!deciding}
                       inspect={(index) => setReading({ turn: t.id, index })}
                       retry={() => {
+                        setPublicationScreen(t.plan.bibliography?.screen)
                         setInvestigation(investigationType(t.plan))
                         setStudyTemplate(t.plan.studyTemplate ?? 'general')
                         if (requestedReview(t)) setReviewSearch(true)

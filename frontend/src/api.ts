@@ -186,7 +186,10 @@ export type Registry = {
     start: string
   }[]
 }
+export type PublicationScreen = { priority: string; flag: string }
+export type PublicationGroup = 'priority' | 'flag' | 'review' | 'unmatched'
 export type Bibliography = {
+  groups?: Partial<Record<PublicationGroup, number>>
   countOnly?: boolean
   years?: Record<string, number>
   flagged?: number
@@ -199,11 +202,13 @@ export type Bibliography = {
     doi: string
     abstract: boolean
     excluded: boolean
+    triage?: { group: PublicationGroup; priority: string[]; flag: string[] }
     exclusion?: string
     alerts: PublicationAlert[]
   }[]
 }
 export type Search = ToolVersion & {
+  resumedRecords?: number
   bibliography?: Bibliography
   checked?: number
   pages?: number
@@ -275,6 +280,7 @@ export type Turn = {
     scatterRepair?: import('./xyz').Repair
     studyReview?: boolean
     studyTemplate?: StudyTemplate
+    bibliography?: { screen?: PublicationScreen }
     screenStudies?: boolean
     screening?: Screening
     studyTable?: ReviewTable
@@ -479,8 +485,18 @@ export function searchPolicyLabel(p: SearchPolicy) {
   )
 }
 
+export function screenLabel(screen: PublicationScreen) {
+  return [
+    screen.priority && 'Prioritize “' + screen.priority + '”',
+    screen.flag && 'Flag “' + screen.flag + '”',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 export function requestLabel(
-  s: Pick<Search, 'destination' | 'requests' | 'elapsedMs' | 'retries'> & ToolVersion,
+  s: Pick<Search, 'destination' | 'requests' | 'elapsedMs' | 'retries' | 'resumedRecords'> &
+    ToolVersion,
 ) {
   if (!s.destination || s.requests === undefined) return ''
   if (!s.requests) return 'No request sent' + versionLabel(s)
@@ -489,6 +505,11 @@ export function requestLabel(
     (s.requests === 1 ? ' request to ' : ' requests to ') +
     s.destination +
     (s.retries ? ' · Retried once' : '') +
+    (s.resumedRecords !== undefined
+      ? ' · Resumed from ' +
+        (s.resumedRecords ? s.resumedRecords.toLocaleString() + ' saved records' : 'saved PMIDs') +
+        ' · In-flight requests may be unrecorded'
+      : '') +
     (s.elapsedMs !== undefined ? ' · ' + (s.elapsedMs / 1000).toFixed(2) + ' s' : '') +
     versionLabel(s)
   )
@@ -507,6 +528,9 @@ export function exportChat(title: string, turns: Turn[]) {
     .map((t) =>
       [
         '## ' + t.question,
+        t.plan.bibliography?.screen
+          ? 'Title and abstract screening · ' + screenLabel(t.plan.bibliography.screen)
+          : '',
         t.plan.savedAnalysis ? 'Saved analysis snapshot · No model call' : '',
         t.plan.replayOf ? 'Revision of saved result ' + t.plan.replayOf : '',
         t.plan.analysisRef ? 'Follow-up on saved result ' + t.plan.analysisRef : '',

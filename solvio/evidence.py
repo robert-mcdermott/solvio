@@ -215,6 +215,9 @@ async def search(
     portfolio=None,
     registry=None,
     bibliography=None,
+    resume_batch=None,
+    save_batch=None,
+    recovered=False,
 ):
     service = services().get(kind)
     tool = TOOLS[kind]
@@ -260,6 +263,7 @@ async def search(
         trace.update(failure="invalid_input", error="Invalid search terms")
         return trace, []
     started = monotonic()
+    previous_ms = 0
     lookup = PublicSearch(client, kind, service, query, linked=linked, watch=created is not None)
     if lookup.watch:
         trace["limit"] = lookup.limit
@@ -274,11 +278,34 @@ async def search(
         if key:
             policy = INVENTORIES[key].disclosure()
             trace.update(limit=policy["limit"], requestLimit=policy["requestLimit"])
-            async with asyncio.timeout(policy["timeoutSeconds"]):
+            if resume_batch is not None:
+                if key != "bibliography" or not recovered:
+                    raise ValueError
+                pubmed_inventory.validate_checkpoint(resume_batch, bibliography)
+                if resume_batch["elapsedMs"] >= policy["timeoutSeconds"] * 1000:
+                    raise TimeoutError
+                previous_ms = resume_batch["elapsedMs"]
+                trace["time"] = resume_batch["time"]
+                trace["resumedRecords"] = len(resume_batch["rows"])
+
+            async def save(ids, rows, retries):
+                elapsed = previous_ms + round((monotonic() - started) * 1000)
+                await save_batch(
+                    pubmed_inventory.checkpoint(
+                        bibliography, trace["time"], ids, rows, retries, elapsed
+                    )
+                )
+
+            async with asyncio.timeout(policy["timeoutSeconds"] - previous_ms / 1000):
                 if key == "registry":
                     count, summary = await lookup.registry(registry)
                 elif key == "bibliography":
-                    count, summary = await lookup.bibliography(bibliography)
+                    count, summary = await lookup.bibliography(
+                        bibliography,
+                        resume=resume_batch,
+                        save=save if save_batch else None,
+                        recovered=recovered,
+                    )
                 else:
                     trace["sort"] = "application ID"
                     count, summary = await lookup.portfolio(portfolio)
@@ -337,7 +364,7 @@ async def search(
         if lookup.watch or bibliography is not None:
             trace.update(pages=lookup.pages, checked=lookup.checked)
         trace["requests"] = lookup.requests
-        trace["elapsedMs"] = round((monotonic() - started) * 1000)
+        trace["elapsedMs"] = previous_ms + round((monotonic() - started) * 1000)
         if lookup.retries:
             trace["retries"] = lookup.retries
         if lookup.excluded:
@@ -444,7 +471,10 @@ def preview_search(plan, available):
         if plan["sources"] != [kind] or available[kind] != service:
             raise ValueError
         query = inventory_query(key, plan[key], kind, service, plan["terms"])
-        return [{"kind": kind, "service": service, "query": query, **disclosure()}]
+        preview = {"kind": kind, "service": service, "query": query, **disclosure()}
+        if key == "bibliography" and "screen" in plan[key]:
+            preview["localScreen"] = plan[key]["screen"]
+        return [preview]
     if "projectLink" in plan:
         return project_papers.preview(plan, available)
     queries = []
@@ -483,9 +513,10 @@ async def prepare(mode, question, previous, tools, route):
     if mode == "investigation":
         steps = investigation_steps(await proposal(INVESTIGATOR, question, previous, route))
         return {"steps": steps, "sources": [PUBMED]} if steps else {}
-    if (
-        mode == "papers" or (mode in ("research", "deep") and tools == [PUBMED])
-    ) and pubmed_inventory.requested(question):
+    if mode == "inventory" or (
+        (mode == "papers" or (mode in ("research", "deep") and tools == [PUBMED]))
+        and pubmed_inventory.requested(question)
+    ):
         if services().get(PUBMED) != NCBI:
             return {}
         data = await proposal(pubmed_inventory.PROMPT, question, previous, route)
@@ -601,7 +632,7 @@ def combine(results):
     return traces, sources, " ".join(warnings)
 
 
-async def collect(plan, completed, *, fetch=None):
+async def collect(plan, completed, *, fetch=None, save_batch=None):
     """Save in completion order. The caller merges in plan order for stable citations."""
 
     if key := inventory_key(plan):
@@ -609,7 +640,15 @@ async def collect(plan, completed, *, fetch=None):
         kind = INVENTORIES[key].kind
         if kind not in completed:
             async with httpx.AsyncClient(timeout=TOOLS[kind].timeout) as client:
-                trace, records = await search(client, kind, plan["terms"], **{key: plan[key]})
+                trace, records = await search(
+                    client,
+                    kind,
+                    plan["terms"],
+                    **{key: plan[key]},
+                    resume_batch=completed.pop("pubmedBatch", None),
+                    save_batch=save_batch,
+                    recovered=bool(plan.get("recovered")),
+                )
             yield kind, ([trace], records)
         return
     fetch = fetch or retrieve

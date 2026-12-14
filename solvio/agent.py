@@ -328,7 +328,9 @@ async def project_search(turn):
         yield turn
 
 
-async def search(turn, history, route, resume_at, *, fetch=None, followup_model=None):
+async def search(
+    turn, history, route, resume_at, *, fetch=None, followup_model=None, save_batch=None
+):
     checkpoint = turn.plan.get("checkpoint")
     saved = turn.retrieval is not None
     if turn.mode == "investigation" and (
@@ -347,7 +349,10 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
         if checkpoint == "approved":
             verify_approval(turn)
     elif checkpoint in (None, "requested"):
-        if turn.mode != "investigation" and reuse_records(turn, history):
+        publication_screen = turn.plan.get("publicationScreen")
+        if publication_screen and turn.mode != "papers":
+            raise AccessChanged
+        if turn.mode != "investigation" and not publication_screen and reuse_records(turn, history):
             return
         turn.stage = "Planning the search"
         yield turn
@@ -360,16 +365,14 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
         template = turn.plan.get("studyTemplate")
         if tracing and (turn.mode != "investigation" or TRIALS not in services()):
             raise AccessChanged
-        turn.plan = await prepare(
-            "paper_topics" if tracing or adapting else turn.mode,
-            turn.question,
-            previous,
-            turn.tools,
-            route,
-        )
+        mode = "paper_topics" if tracing or adapting else turn.mode
+        if publication_screen:
+            mode = "inventory"
+        turn.plan = await prepare(mode, turn.question, previous, turn.tools, route)
         if not turn.plan:
-            if (turn.mode == "papers" or turn.tools == [PUBMED]) and pubmed_inventory.requested(
-                turn.question
+            if publication_screen or (
+                (turn.mode == "papers" or turn.tools == [PUBMED])
+                and pubmed_inventory.requested(turn.question)
             ):
                 turn.notice = (
                     "Publication inventories require direct NCBI PubMed. This workspace uses a different service."
@@ -386,6 +389,8 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
                 "Could not form a reliable search. Try a shorter question with specific terms."
             )
             return
+        if publication_screen:
+            turn.plan["bibliography"]["screen"] = publication_screen
         if studying:
             turn.plan["studyReview"] = True
             if template:
@@ -423,7 +428,17 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
                 raise AccessChanged
             turn.retrieval[PAPER_FOCUS] = (turn.searches, turn.sources)
     else:
-        if not (resume_at or turn.plan.get("recovered")) or not set(turn.retrieval) <= set(order):
+        if not (resume_at or turn.plan.get("recovered")):
+            raise AccessChanged
+        if "pubmedBatch" in turn.retrieval:
+            if (
+                inventory_key(turn.plan) != "bibliography"
+                or not turn.plan.get("recovered")
+                or set(turn.retrieval) != {"pubmedBatch"}
+                or not isinstance(turn.retrieval["pubmedBatch"], dict)
+            ):
+                raise AccessChanged
+        elif not set(turn.retrieval) <= set(order):
             raise AccessChanged
         finished = [name for name in order if name in turn.retrieval]
         if turn.mode == "investigation" and (
@@ -440,12 +455,14 @@ async def search(turn, history, route, resume_at, *, fetch=None, followup_model=
             if turn.mode == "investigation" and not turn.plan.get("reviewId")
             else "Searching sources"
         )
-        turn.stage = f"{label} · {len(turn.retrieval)} of {len(order)} finished"
+        turn.stage = f"{label} · {len(turn.plan['finished'])} of {len(order)} finished"
 
     # Commit the plan and its usage before dispatching the first lookup.
     progress()
     yield turn
-    async with aclosing(collect(turn.plan, turn.retrieval, fetch=fetch)) as results:
+    async with aclosing(
+        collect(turn.plan, turn.retrieval, fetch=fetch, save_batch=save_batch)
+    ) as results:
         async for kind, result in results:
             turn.retrieval[kind] = result
             progress()
@@ -589,7 +606,7 @@ async def synthesize(turn, history, route):
         raise ProviderError("The model returned no answer. Try again.")
 
 
-async def run(turn, history, route, *, subject=None):
+async def run(turn, history, route, *, subject=None, save_batch=None):
     """Yield progress snapshots without owning storage or an HTTP connection."""
     try:
         async with asyncio.timeout(210):
@@ -674,7 +691,7 @@ async def run(turn, history, route, *, subject=None):
                     retrieval = (
                         project_search(turn)
                         if "projectLink" in turn.plan
-                        else search(turn, history, route, resume_at)
+                        else search(turn, history, route, resume_at, save_batch=save_batch)
                     )
                     async with aclosing(retrieval) as steps:
                         async for step in steps:
