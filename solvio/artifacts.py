@@ -3,21 +3,26 @@
 import csv
 import hashlib
 import io
+import json
 import uuid
 from typing import Annotated, Literal
 
+from django.conf import settings
+from django.core.signing import BadSignature
 from django.db import transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_http_methods
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
-from .access import error, is_guest, limited, projects, scope, valid_text, writable
+from . import anndata_history as history
+from .access import body, error, is_guest, limited, projects, scope, valid_text, writable
 from .audit import record
 from .db_scope import bind_workspace
 from .labs import PROJECT_READ
 from .models import ArtifactRevision
 from .projects import valid_title
+from .visit_pilot import local_access
 
 FIELDS = ("id", "series", "version", "title", "operation", "rows", "created")
 MAX_BYTES = 1024 * 1024
@@ -231,6 +236,10 @@ def collection(request, pk):
         return error("Wait a minute before saving another analysis.", 429)
     if project.artifacts.count() >= MAX_VERSIONS:
         return error("This project holds up to 50 saved analysis versions.", 409)
+    if request.content_type == "application/json":
+        if lab or not settings.ANNDATA_PILOT or not local_access(request):
+            raise Http404
+        return save_anndata(request, project)
     key = uuid.uuid4()
     parent = None
     try:
@@ -239,7 +248,10 @@ def collection(request, pk):
             raise ValueError
         if set(form) == {"parent"} and set(files) == {"report"}:
             parent = get_object_or_404(
-                project.artifacts.defer("table", "report"), pk=uuid.UUID(form["parent"])
+                project.artifacts.exclude(operation__in=history.OPERATIONS).defer(
+                    "table", "report"
+                ),
+                pk=uuid.UUID(form["parent"]),
             )
             if not latest(project, parent):
                 return conflict()
@@ -289,11 +301,39 @@ def collection(request, pk):
     return JsonResponse({k: getattr(item, k) for k in FIELDS}, status=201, headers=HEADERS)
 
 
+def save_anndata(request, project):
+    try:
+        submission = history.Save.model_validate(body(request))
+        if not valid_title(submission.title):
+            raise ValueError
+        raw = submission.verified(request.user.pk)
+    except (ValueError, BadSignature):
+        return error("Check the name and run the analysis again if the results changed or expired.")
+    result = submission.snapshot
+    inventory = result.report.inventory
+    key = uuid.uuid4()
+    item = ArtifactRevision.objects.create(
+        id=key,
+        series=key,
+        project=project,
+        version=1,
+        title=submission.title.strip(),
+        operation="ad-coverage" if result.coverage else "ad-annotations",
+        rows=inventory.observations,
+        sha256=inventory.sha256,
+        report=raw,
+        report_sha256=digest(raw.encode()),
+    )
+    return JsonResponse({k: getattr(item, k) for k in FIELDS}, status=201, headers=HEADERS)
+
+
 @require_http_methods(["GET", "DELETE"])
 @transaction.atomic
 def detail(request, pk, revision):
     lab, project = authorized(request, pk)
     item = get_object_or_404(project.artifacts.defer("table"), pk=revision)
+    if lab and item.operation in history.OPERATIONS:
+        raise Http404
     meta = dict(project=str(pk), artifact=str(revision), version=item.version)
     if request.method == "DELETE":
         if not latest(project, item):
@@ -301,8 +341,15 @@ def detail(request, pk, revision):
         project.artifacts.filter(series=item.series).delete()
         record(lab, request.user, "Analysis deleted", **meta)
         return JsonResponse({"ok": True})
+    if digest(item.report.encode()) != item.report_sha256:
+        return error("The saved analysis failed its integrity check.", 409)
+    if item.operation in history.OPERATIONS:
+        snapshot = json.loads(item.report)
+        if snapshot["report"]["inventory"]["sha256"] != item.sha256:
+            return error("The saved analysis failed its integrity check.", 409)
+        return JsonResponse(snapshot, headers=HEADERS)
     data = table_bytes(project, item)
-    if digest(data) != item.sha256 or digest(item.report.encode()) != item.report_sha256:
+    if digest(data) != item.sha256:
         return error("The saved analysis failed its integrity check.", 409)
     record(lab, request.user, PROJECT_READ, role=lab.role if lab else None, **meta)
     return JsonResponse({"table": data.decode("utf-8"), "report": item.report}, headers=HEADERS)

@@ -10,12 +10,13 @@ import {
   type Mapping,
   type Inspection,
 } from './anndata'
+import { received, manualPlan, type Metric } from './anndataHistory'
+import { SaveAnnData } from './SaveAnnData'
 import { stepNames, workflow, type Proposal } from './anndataPlan'
 import './coverage.css'
 import styles from './coverage.css?inline'
 
 type Props = { report: Inspection; mapping: Mapping; file: File; proposal?: Proposal }
-type Metric = 'Donors' | 'Observations'
 
 export function CoverageReview({ report, mapping, file, proposal }: Props) {
   const [result, setResult] = useState<Coverage>()
@@ -44,7 +45,7 @@ export function CoverageReview({ report, mapping, file, proposal }: Props) {
       }
       const body = await new Blob([JSON.stringify(plan), '\n', input]).arrayBuffer()
       const response = await request('analysis/anndata/coverage', 'POST', body, controller.signal)
-      setResult(verifyCoverage(await response.json(), report, mapping))
+      setResult(received(verifyCoverage(await response.json(), report, mapping), response))
     } catch (e) {
       if (!controller.signal.aborted)
         setError(e instanceof Error ? e.message : 'Coverage checks failed.')
@@ -53,7 +54,7 @@ export function CoverageReview({ report, mapping, file, proposal }: Props) {
       setBusy(false)
     }
   }
-  if (result) return <Results proposal={proposal} data={result} report={report} />
+  if (result) return <CoverageResults proposal={proposal} data={result} report={report} />
   return (
     <section className="ad-notice">
       <strong>
@@ -337,23 +338,26 @@ function Findings({ data, report, metric, proposal }: View) {
   )
 }
 
-function Results({
+export function CoverageResults({
+  savedMetric,
   data,
   report,
   proposal,
 }: {
+  savedMetric?: Metric | null
   data: Coverage
   report: Inspection
   proposal?: Proposal
 }) {
   const showPlot = !proposal || proposal.intent.steps.some((s) => s.endsWith('_plot'))
   const [metric, setMetric] = useState<Metric>(
-    proposal?.intent.steps.includes('observation_plot') ? 'Observations' : 'Donors',
+    savedMetric ??
+      (proposal?.intent.steps.includes('observation_plot') ? 'Observations' : 'Donors'),
   )
   const [error, setError] = useState('')
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
-    ref.current?.scrollIntoView({ block: 'start' })
+    if (savedMetric === undefined) ref.current?.scrollIntoView({ block: 'start' })
   }, [])
   const props = { data, metric, report, proposal }
   const stem = 'solvio-coverage-' + data.plan.sha256.slice(0, 8)
@@ -460,6 +464,17 @@ function Results({
         >
           Coverage JSON
         </button>
+        {savedMetric === undefined && (
+          <SaveAnnData
+            key={metric}
+            snapshot={{
+              report,
+              coverage: data,
+              proposal: proposal ?? manualPlan(data),
+              metric: showPlot ? metric : null,
+            }}
+          />
+        )}
       </div>
       {error && <p role="alert">{error}</p>}
       <Findings {...props} />

@@ -20,6 +20,7 @@ import {
   intentFor,
 } from '../src/anndataPlan.ts'
 import { readWorkflow, saveWorkflow } from '../src/anndataWorkflow.ts'
+import { compareRuns, manualPlan, received, saveRequest } from '../src/anndataHistory.ts'
 import { hash } from '../src/visits.ts'
 
 const fields = {
@@ -324,4 +325,64 @@ test('workflow import refuses mismatched runtimes, unexpected properties and uns
     await assert.rejects(readWorkflow(asFile(bad), inspection), /workflow/)
   for (const raw of ['', 'x'.repeat(16385), '{', 'null', new Uint8Array([255])])
     await assert.rejects(readWorkflow(new Blob([raw]), inspection), /workflow/)
+})
+
+function historyRun() {
+  const report = structuredClone(inspection)
+  const coverage = {
+    counts: { donor: { distinct: 10, missing: 0 }, sample: { distinct: 20 } },
+    conflicting_samples: 0,
+    plan: { mapping: { ...selected } },
+    groups: [
+      {
+        condition: 'A',
+        at_all_visits: 4,
+        visits: [{ visit: '0' }, { visit: '4' }, { visit: '8' }, { visit: null }],
+      },
+    ],
+  }
+  return { report, coverage, metric: 'Observations', proposal: manualPlan(coverage) }
+}
+
+test('project requests require both receipts and strip prompts, model identifiers and usage', () => {
+  const data = historyRun()
+  assert.deepEqual(data.proposal.intent, intentFor('both', true, true, 'donor_plot'))
+  Object.assign(data.proposal, { source: 'test endpoint', question: 'secret', usage: 'private' })
+  const ack = new Response(null, { headers: { 'X-Solvio-Inspection': 'receipt' } })
+  assert.throws(() => saveRequest('Run', data), /signed in/)
+  received(data.report, ack)
+  assert.throws(() => saveRequest('Run', data), /signed in/)
+  received(data.coverage, ack)
+  const request = saveRequest(' Run ', data)
+  assert.equal(request.title, 'Run')
+  assert.equal(request.inspectionReceipt, 'receipt')
+  assert.equal(request.coverageReceipt, 'receipt')
+  assert.equal(request.snapshot.metric, 'Observations')
+  assert.equal(request.snapshot.proposal.source, 'Model proposal')
+  assert.doesNotMatch(JSON.stringify(request.snapshot), /receipt|secret|private|endpoint/)
+  assert.doesNotMatch(JSON.stringify(data), /receipt/)
+})
+
+test('saved comparisons flag new units and keep zeros distinct from omitted checks', () => {
+  const left = historyRun(),
+    right = historyRun()
+  right.report.inventory.fields.visit.units = 'day'
+  right.report.inventory.sha256 = 'e'.repeat(64)
+  const result = compareRuns(left, right)
+  assert.equal(result.sameInput, false)
+  assert.equal(result.sameSteps, true)
+  assert.equal(result.sameMapping, false)
+  assert.deepEqual(
+    result.rows.filter((r) => r.mappingChanged).map((r) => r.right),
+    ['visit (day)'],
+  )
+  assert.equal(result.rows.find((r) => r.label === 'Recorded visits').left, '0, 4, 8')
+  assert.equal(result.rows.find((r) => r.label === 'Donors at every visit').left, 'A · 4')
+  right.coverage = null
+  right.proposal.intent = intentFor('none', false, false, '')
+  const comparison = compareRuns(left, right)
+  assert.equal(comparison.sameSteps, false)
+  const row = comparison.rows.find((r) => r.label === 'Missing donor IDs')
+  assert.equal(row.left, 0)
+  assert.equal(row.right, '—')
 })

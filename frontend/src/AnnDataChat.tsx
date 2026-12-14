@@ -3,6 +3,7 @@ import { Check, ChevronLeft, Download, Layers, MonitorCheck, ShieldCheck } from 
 import { download, request, type ResearchModel } from './api'
 import { hash } from './visits'
 import { mappingIssue, roles, suggestions, verifyInspection, type Inspection } from './anndata'
+import { received } from './anndataHistory'
 import { CoverageReview } from './CoverageReview'
 import { AnnDataPlanner, AnnotationAudit } from './AnnDataPlanner'
 import {
@@ -46,7 +47,7 @@ export function AnnDataChat({
       const data = await file.arrayBuffer()
       const fingerprint = await hash(data)
       const response = await request('analysis/anndata', 'POST', data, controller.signal)
-      setReport(verifyInspection(await response.json(), fingerprint))
+      setReport(received(verifyInspection(await response.json(), fingerprint), response))
     } catch (e) {
       if (!controller.signal.aborted)
         setError(e instanceof Error ? e.message : 'Inspection failed.')
@@ -64,7 +65,7 @@ export function AnnDataChat({
         </button>
         <span>
           <MonitorCheck size={16} />
-          Local Podman · Temporary session
+          Local Podman · Temporary until saved
         </span>
       </div>
       <div className="transcript">
@@ -106,7 +107,7 @@ export function AnnDataChat({
                 </p>
                 <small>
                   Solvio does not save this file or inventory to chat history. Download the results
-                  before leaving.
+                  before leaving, or save a completed review to a personal project when signed in.
                 </small>
               </div>
               <button className="primary" onClick={inspect} disabled={busy}>

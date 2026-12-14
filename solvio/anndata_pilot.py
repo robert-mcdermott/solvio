@@ -8,7 +8,8 @@ from django.conf import settings
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
-from .access import error, limited
+from . import anndata_history as history
+from .access import error, is_guest, limited
 from .anndata_contract import (
     MAX_BYTES,
     PLAN_BYTES,
@@ -44,7 +45,9 @@ def read_approved(request, grouped):
     data = request.read(int(length) + 1)
     if len(data) != int(length):
         return error("Incomplete upload. Select the file again.")
-    return data
+    user = request.user
+    owner = user.pk if user.is_authenticated and not is_guest(user) else None
+    return data, owner
 
 
 @require_POST
@@ -52,6 +55,7 @@ async def inspect(request, grouped=False):
     data = await read_approved(request, grouped)
     if isinstance(data, JsonResponse):
         return data
+    data, owner = data
     if grouped:
         try:
             plan = CoveragePlan.unpack(data)[0]
@@ -91,4 +95,7 @@ async def inspect(request, grouped=False):
             report = Report.model_validate_json(payload).verified(hashlib.sha256(data).hexdigest())
     except (ValueError, InspectionError, httpx.HTTPError):
         return error("Could not verify the inspection. Check the local runner and its image.", 502)
-    return JsonResponse(report, headers={"Cache-Control": "no-store"})
+    headers = {"Cache-Control": "no-store"}
+    if owner:
+        headers[history.RECEIPT] = history.signer(owner).sign(history.fingerprint(report))
+    return JsonResponse(report, headers=headers)

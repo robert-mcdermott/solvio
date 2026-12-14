@@ -226,3 +226,55 @@ dialog:has(.ad-load) {
   background: var(--soft);
   border-radius: 10px;
 }
+
+dialog:has(.ad-history) {
+  width: min(900px, 95vw);
+  max-height: 90dvh;
+}
+dialog:has(.ad-history) header h2 {
+  overflow-wrap: anywhere;
+}
+.ad-history details {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.ad-history select {
+  width: 100%;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 12px;
+  font: inherit;
+  font-weight: 400;
+  background: var(--panel);
+  color: var(--ink);
+}
+.ad-history .ad-changed {
+  color: var(--strong-accent);
+  background: var(--selected);
+  font-weight: 600;
+}
+.ad-history .ad-table {
+  background: var(--panel);
+  font-variant-numeric: tabular-nums;
+  max-height: none;
+}
+
+.ad-history .ad-table td,
+.ad-history .ad-table thead th {
+  white-space: normal;
+  min-width: 155px;
+  overflow-wrap: anywhere;
+}
+.ad-history th small {
+  display: block;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.ad-history .ad-results h2 {
+  margin: 20px 0 6px;
+  font-size: 21px;
+}
+.ad-history .ad-notice strong {
+  flex-wrap: wrap;
+}

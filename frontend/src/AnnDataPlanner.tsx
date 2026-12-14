@@ -4,6 +4,7 @@ import { Modal } from './Dialogs'
 import { download, request, type ResearchModel } from './api'
 import { callLabel, type CallUsage } from './usage'
 import type { Inspection, Mapping } from './anndata'
+import { SaveAnnData } from './SaveAnnData'
 import { LoadWorkflow, SaveWorkflow } from './WorkflowControls'
 import type { WorkflowReview } from './anndataWorkflow'
 import {
@@ -290,6 +291,20 @@ export function AnnotationAudit({
         </button>
       </div>
     )
+  return <AnnotationResults report={report} proposal={proposal} rows={rows} mapping={mapping} />
+}
+
+export function AnnotationResults({
+  report,
+  proposal,
+  rows,
+  mapping,
+}: {
+  report: Inspection
+  proposal: Proposal
+  rows: ReturnType<typeof missingness>
+  mapping: Mapping
+}) {
   const gaps = rows.filter((r) => r.missing)
   return (
     <section className="ad-notice">
@@ -338,6 +353,7 @@ export function AnnotationAudit({
       >
         Download annotation check
       </button>
+      <SaveAnnData snapshot={{ report, coverage: null, proposal, metric: null }} />
       <SaveWorkflow report={report} intent={proposal.intent} mapping={mapping} />
     </section>
   )

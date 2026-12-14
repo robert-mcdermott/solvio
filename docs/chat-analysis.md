@@ -24,6 +24,8 @@ Use public, non-sensitive data only. Choose **Data → Try sample data** or drop
 
 ### Save to a project
 
+For AnnData, [save and compare aggregate reviews](anndata.md#save-and-compare-reviews) in a personal project. The instructions below cover CSV and TSV analyses.
+
 Sign in, run a numeric summary, category count, group comparison or scatter plot and choose **Save to project**. Select a project or create one, name the analysis and review the destination. Use public, non-sensitive data only. Saving uploads **the entire CSV or TSV**, including unused columns, along with the analysis name, settings and results. It omits your original filename, question and chat. Saving makes no model request.
 
 1. Open the project in the sidebar and select **Artifacts**. Select a version. The server verifies the stored table and report hashes. Your browser checks the file fingerprint, recalculates the result and compares it with the saved report. If the numbers differ, inspect the warning. Only recalculated values appear in plots and exports.

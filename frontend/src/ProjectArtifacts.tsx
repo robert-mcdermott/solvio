@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, FolderPlus, Layers, Trash2 } from 'lucide-react'
 import { api, type Workspace, type Project } from './api'
 import { reopen, snapshot, type Artifact, type Saved } from './artifacts'
+import { AnnDataHistory, loadSummary } from './SavedAnnData'
+import type { AnnDataItem, Summary } from './anndataHistory'
 import { operations } from './dataPlans'
 import { Modal } from './Dialogs'
 import type { FigureSettings, Result } from './replay'
@@ -170,6 +172,11 @@ export function SaveAnalysis({
 
 export type OpenArtifact = (data: Awaited<ReturnType<typeof reopen>>) => void
 
+type Item = Artifact | AnnDataItem
+function isAnnData(item: Item): item is AnnDataItem {
+  return item.operation === 'ad-coverage' || item.operation === 'ad-annotations'
+}
+
 export function ProjectArtifacts({
   id,
   canDelete,
@@ -179,14 +186,15 @@ export function ProjectArtifacts({
   canDelete: boolean
   open: OpenArtifact
 }) {
-  const [items, setItems] = useState<Artifact[]>()
+  const [items, setItems] = useState<Item[]>()
+  const [review, setReview] = useState<{ item: AnnDataItem; data: Summary }>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
-  const [remove, setRemove] = useState<Artifact>()
+  const [remove, setRemove] = useState<Item>()
   const live = useRef(false)
   useEffect(() => {
     live.current = true
-    api<{ items: Artifact[] }>(path(id))
+    api<{ items: Item[] }>(path(id))
       .then((data) => {
         if (live.current) setItems(data.items)
       })
@@ -197,7 +205,7 @@ export function ProjectArtifacts({
       live.current = false
     }
   }, [id])
-  async function act(item: Artifact, deleting = false) {
+  async function act(item: Item, deleting = false) {
     if (busy) return
     setError('')
     setBusy(item.id)
@@ -206,6 +214,9 @@ export function ProjectArtifacts({
       if (deleting) {
         await api(endpoint, 'DELETE')
         setItems((list) => list?.filter((a) => a.series !== item.series))
+      } else if (isAnnData(item)) {
+        const data = await loadSummary(id, item)
+        if (live.current) setReview({ item, data })
       } else {
         const data = await api<{ report: string; table: string }>(endpoint)
         const session = await reopen(data, { project: id, item })
@@ -218,20 +229,32 @@ export function ProjectArtifacts({
       setRemove(undefined)
     }
   }
-  const grouped = new Map<string, Artifact[]>()
+  const reviews = items?.filter(isAnnData) ?? []
+  const grouped = new Map<string, Item[]>()
   for (const item of items || []) {
     const group = grouped.get(item.series) ?? []
     group.push(item)
     grouped.set(item.series, group)
   }
-  function entry(item: Artifact) {
+  function entry(item: Item) {
     return (
       <button className="artifact-open" disabled={!!busy} onClick={() => act(item)} key={item.id}>
         <span>
           <strong>{item.title}</strong>
           <small>
-            v{item.version} · {operations[item.operation]} · {item.rows.toLocaleString()} rows ·{' '}
-            {new Date(item.created).toLocaleDateString()}
+            {isAnnData(item) ? (
+              <>
+                AnnData ·{' '}
+                {item.operation === 'ad-coverage' ? 'Donor coverage' : 'Annotation completeness'} ·{' '}
+                {item.rows.toLocaleString()} observations ·{' '}
+                {new Date(item.created).toLocaleString()}
+              </>
+            ) : (
+              <>
+                v{item.version} · {operations[item.operation]} · {item.rows.toLocaleString()} rows ·{' '}
+                {new Date(item.created).toLocaleDateString()}
+              </>
+            )}
           </small>
         </span>
         {busy === item.id ? remove ? 'Deleting…' : 'Opening…' : <ArrowUpRight size={18} />}
@@ -250,15 +273,14 @@ export function ProjectArtifacts({
         <div className="project-empty">
           <Layers size={25} />
           <b>No saved analyses yet</b>
-          <p>
-            Signed-in project editors can save a summary, group comparison or scatter plot from Data
-            Chat.
-          </p>
+          <p>Choose Save to project after running a supported analysis in Data Chat.</p>
         </div>
       ) : (
         items && (
           <p className="project-hint">
-            Open a version to verify the table and recalculate the results in your browser.
+            {reviews.length > 0 && 'Open an AnnData review to see saved results or compare runs. '}
+            {items.length > reviews.length &&
+              'Open a table version to verify the input and recalculate the results in your browser.'}
           </p>
         )
       )}
@@ -285,6 +307,14 @@ export function ProjectArtifacts({
           )}
         </div>
       ))}
+      {review && (
+        <AnnDataHistory
+          {...review}
+          project={id}
+          items={reviews}
+          close={() => setReview(undefined)}
+        />
+      )}
       {remove && (
         <Modal
           title="Delete saved analysis?"
@@ -293,11 +323,18 @@ export function ProjectArtifacts({
           }}
         >
           <div className="stack">
-            <p>
-              Delete “{remove.title}”, its table and all {remove.version} saved{' '}
-              {remove.version === 1 ? 'version' : 'versions'} for everyone with project access? This
-              cannot be undone.
-            </p>
+            {isAnnData(remove) ? (
+              <p>
+                Delete the saved AnnData review “{remove.title}” and its aggregate results? This
+                cannot be undone.
+              </p>
+            ) : (
+              <p>
+                Delete “{remove.title}”, its table and all {remove.version} saved{' '}
+                {remove.version === 1 ? 'version' : 'versions'} for everyone with project access?
+                This cannot be undone.
+              </p>
+            )}
             <button disabled={!!busy} className="danger" onClick={() => act(remove, true)}>
               Delete permanently
             </button>

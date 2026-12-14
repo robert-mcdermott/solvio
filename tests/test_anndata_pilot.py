@@ -6,11 +6,14 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 
 from solvio import anndata_pilot as pilot
 from solvio import inspect_anndata as inspector
+from solvio.models import ArtifactRevision, Lab, Project
 from solvio.pilot_http import listening
 
 URL = "/api/analysis/anndata"
@@ -250,3 +253,134 @@ def test_unverified_coverage_blocked(web, coverage, monkeypatch, problem):
     )
     res = web.post(URL + "/coverage", body, content_type=TYPE)
     assert res.status_code == 502 and b"secret" not in res.content
+
+
+@pytest.fixture
+def reviewed(db, web, report, coverage, monkeypatch):
+    owner = User.objects.create_user("reviewer")
+    project = Project.objects.create(owner=owner, title="Pilot")
+    web.force_login(owner)
+    report["inventory"].update(
+        observations=2,
+        fields={
+            "person": {"missing": 0, "distinct": 1, "units": None},
+            "week": {"missing": 0, "distinct": 2, "units": "week"},
+        },
+    )
+    report["candidates"].update(sample=[], visit=["week"])
+
+    def reply(request):
+        return httpx.Response(200, json=coverage if request.url.path == "/coverage" else report)
+
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", lambda **kwargs: httpx.MockTransport(reply))
+    first = web.post(URL, DATA, content_type=TYPE)
+    second = web.post(URL + "/coverage", submission(coverage["plan"]), content_type=TYPE)
+    return f"/api/projects/{project.pk}/artifacts", {
+        "title": "Visit review",
+        "inspectionReceipt": first["X-Solvio-Inspection"],
+        "coverageReceipt": second["X-Solvio-Inspection"],
+        "snapshot": {
+            "report": first.json(),
+            "coverage": second.json(),
+            "metric": "Donors",
+            "proposal": {
+                "intent": {
+                    "groupBy": "visit",
+                    "steps": ["missingness", "coverage", "complete_visits", "donor_plot"],
+                },
+                "source": "Browser rules",
+                "edited": False,
+            },
+        },
+    }
+
+
+@pytest.mark.parametrize("annotations", [True, False])
+def test_project_snapshots_have_no_input_or_receipts(reviewed, web, settings, annotations):
+    path, payload = reviewed
+    if annotations:
+        payload.pop("coverageReceipt")
+        snap = payload["snapshot"]
+        snap.update(coverage=None, metric=None)
+        snap["proposal"]["intent"] = {"groupBy": "none", "steps": ["missingness"]}
+    response = web.post(path, payload, content_type="application/json")
+    assert response.status_code == 201
+    saved = response.json()
+    assert saved["operation"] == ("ad-annotations" if annotations else "ad-coverage")
+    assert saved["rows"] == 2
+    item = ArtifactRevision.objects.get()
+    assert item.table is None and json.loads(item.report) == payload["snapshot"]
+    assert web.get(path).json()["items"] == [saved]
+    url = path + "/" + saved["id"]
+    assert (
+        web.post(
+            path, {"parent": saved["id"], "report": SimpleUploadedFile("file.json", b"{}")}
+        ).status_code
+        == 404
+    )
+    settings.ANNDATA_PILOT = False
+    assert web.post(path, payload, content_type="application/json").status_code == 404
+    assert web.get(url).json() == payload["snapshot"]
+    assert web.get(url)["Cache-Control"] == "no-store"
+    ArtifactRevision.objects.update(report="{}")
+    assert web.get(url).status_code == 409
+    assert web.delete(url).status_code == 200
+    assert web.get(url).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "case", ["counts", "plan", "approval", "file", "receipt", "prompt", "metric", "empty", "expiry"]
+)
+def test_project_rejects_invalid_saves(reviewed, web, case, monkeypatch):
+    path, payload = reviewed
+    snap = payload["snapshot"]
+    if case == "counts":
+        snap["coverage"]["groups"][0]["at_all_visits"] = 0
+    elif case == "plan":
+        snap["proposal"]["intent"]["groupBy"] = "both"
+    elif case == "approval":
+        snap["proposal"]["approved"] = True
+    elif case == "file":
+        snap["report"]["inventory"]["sha256"] = "0" * 64
+    elif case == "receipt":
+        payload["coverageReceipt"] = payload["inspectionReceipt"]
+    elif case == "prompt":
+        snap["proposal"]["source"] = "private question"
+    elif case == "metric":
+        snap["metric"] = None
+    elif case == "empty":
+        payload["title"] = " "
+    elif case == "expiry":
+        import time
+
+        now = time.time()
+        monkeypatch.setattr(time, "time", lambda: now + 86402)
+    assert web.post(path, payload, content_type="application/json").status_code == 400
+    assert not ArtifactRevision.objects.exists()
+
+
+def test_project_snapshots_are_private_and_account_bound(reviewed, web):
+    path, payload = reviewed
+
+    def save(url, **headers):
+        return web.post(url, payload, content_type="application/json", **headers)
+
+    assert save(path, REMOTE_ADDR="192.0.2.1").status_code == 404
+    owner = User.objects.get(username="reviewer")
+    lab = Lab.objects.create(owner=owner, name="Lab")
+    shared = Project.objects.create(owner=owner, lab=lab, title="Shared")
+    assert (
+        save(f"/api/projects/{shared.pk}/artifacts", HTTP_X_SOLVIO_LAB=str(lab.pk)).status_code
+        == 404
+    )
+    key = save(path).json()["id"]
+    for name in ("guest-test", "other"):
+        user = User.objects.create_user(name)
+        web.force_login(user)
+        other = Project.objects.create(owner=user, title="Other")
+        assert save(f"/api/projects/{other.pk}/artifacts").status_code == (
+            404 if name == "guest-test" else 400
+        )
+        assert web.get(path + "/" + key).status_code == 404
+        assert web.delete(path + "/" + key).status_code == 404
+    assert ArtifactRevision.objects.count() == 1

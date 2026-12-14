@@ -589,6 +589,7 @@ export function ProjectPage({
           />
         ) : tab === 'Artifacts' ? (
           <ProjectArtifacts
+            key={id}
             id={id}
             canDelete={!ws.lab || ws.lab.role === 'owner'}
             open={openArtifact}

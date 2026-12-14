@@ -60,6 +60,7 @@ import { AnswerNote, ContextBar, CreateProject, ProjectPage } from './Projects'
 import type { Project, Selection } from './api'
 import { NotificationBell, Notifications, type Receipt } from './Notifications'
 import { isAnnData, fileIssue } from './anndata'
+import { AnnDataDestination } from './SaveAnnData'
 import { AnnDataChat } from './AnnDataChat'
 import { DatasetChat } from './DatasetChat'
 import { VisitHistory } from './VisitHistory'
@@ -1193,17 +1194,25 @@ function App() {
           </button>
         </header>
         {dataset && isAnnData(dataset.file) ? (
-          <AnnDataChat
-            model={target}
-            reasoning={reasoning}
-            file={dataset.file}
-            initial={dataset.initial}
-            exit={() => {
-              setText(dataset.initial)
-              setDataset(undefined)
-              focus()
-            }}
-          />
+          <AnnDataDestination.Provider
+            value={
+              ws.name && !ws.guest && !ws.lab && editable
+                ? { ws, current: project?.id, created: updateProject }
+                : undefined
+            }
+          >
+            <AnnDataChat
+              model={target}
+              reasoning={reasoning}
+              file={dataset.file}
+              initial={dataset.initial}
+              exit={() => {
+                setText(dataset.initial)
+                setDataset(undefined)
+                focus()
+              }}
+            />
+          </AnnDataDestination.Provider>
         ) : dataset ? (
           <DatasetChat
             {...dataset}

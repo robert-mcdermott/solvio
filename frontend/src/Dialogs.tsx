@@ -433,6 +433,14 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         {ws.visitPilot &&
           'The repeated visits runner saves numbered pairs locally until the job ends. Run settings and results are available for 24 hours under Data → Recent runs.'}
       </p>
+      {ws.anndataPilot && (
+        <p>
+          AnnData inspection and coverage each send the entire file to the local Podman runner after
+          approval. Model planning shares only the question you review. Save to project keeps the
+          inventory, group labels, aggregate counts, settings and fingerprints in a private project.
+          The project excludes the original AnnData file and chat.
+        </p>
+      )}
       {!!ws.datasets?.length && (
         <p>
           Suggest dataset and analysis shares your reviewed question and the listed catalog titles,

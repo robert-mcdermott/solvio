@@ -9,7 +9,7 @@ Before comparing cohorts, check whether observations can be linked to donors, sa
 3. Check counts, units and missingness. **Download inventory JSON** exports the same verified inventory as the command line. Keep the identifiers of the input and environment for reproducibility.
 4. [Plan from a question](#plan-from-a-question) or review the proposed donor, sample, condition and visit fields manually. Multiple matches and fields with no recorded values stay unmapped. Change any suggestion or leave it unmapped. Select **Confirm mapping** to include your choices in **Download review JSON**. Changing a field requires confirmation again. Confirmation alone makes no further request.
 5. Optionally [check donor coverage](#check-donor-coverage) and download the results.
-6. Use **Back to chat** to restore your draft. Leaving or refreshing discards the temporary review.
+6. Use **Back to chat** to restore your draft. Leaving or refreshing discards unsaved results. Signed-in researchers can [save completed reviews](#save-and-compare-reviews) before leaving.
 
 ## Plan from a question
 
@@ -34,7 +34,19 @@ To repeat a quality review on another public or synthetic file, start with a [pl
 
 For example, a second study may use `participant_id` for donors and record visits in days instead of weeks. Confirm that the identifier refers to the same experimental unit and check the visit schedule before remapping. Solvio does not convert units or pool studies.
 
-Workflow JSON (up to 16 KiB) contains the versioned steps, grouping, mapped field names and units, and fingerprints of the runner image, script and dependency lock. It excludes observations, file identifiers, questions, results and approvals. Check field names before sharing. The pilot stores no workflow in your account.
+Workflow JSON (up to 16 KiB) contains the versioned steps, grouping, mapped field names and units, and fingerprints of the runner image, script and dependency lock. It excludes observations, file identifiers, questions, results and approvals. Check field names before sharing. Downloading a workflow does not save it to your account.
+
+## Save and compare reviews
+
+Sign in to a personal workspace before inspecting a public or synthetic dataset. After an annotation check or coverage run, choose **Save to project**. Choose or create a private project, name the review and confirm the save. Save within 24 hours of inspection. If verification expires, inspect the file and rerun the checks.
+
+Solvio keeps the inventory, field names, units, aggregate counts, group labels, mappings, analysis settings and file and runner fingerprints. Keep sensitive details out of names and labels. The original file, filename, individual donor and sample IDs, research question and chat stay out of the saved review. Guests and lab workspaces cannot save AnnData reviews.
+
+1. Open the project and select **Artifacts**. Choose a review to reopen the saved results without another upload, model call or Podman run. Coverage reviews support printable reports and JSON downloads. If a figure was requested, switch metrics and export SVG. **Save workflow** downloads the reviewed settings for use on another inspection.
+2. With two or more reviews, choose **Compare with**. Check whether the inputs, runner images, steps and field units match. A dash indicates an unused check or mapping. Zero is a measured count. The comparison keeps each study’s groups and visit schedule separate. Matching names alone cannot establish comparable cohorts.
+3. Each save creates an independent snapshot and counts toward the project limit of 50 saved analysis versions. Use the trash button beside a review and confirm to delete it. Removing a project also removes its reviews. Downloads remain on your device.
+
+The server verifies the stored report when you open it. To repeat the computation, inspect the original file, check its SHA-256, [load the workflow](#reuse-a-workflow) and approve the run.
 
 ## Check donor coverage
 
