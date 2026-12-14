@@ -75,7 +75,7 @@ def eligibility(sources):
     return eligible, reasons
 
 
-def candidates(sources):
+def candidates(sources, *, inventory=False):
     eligible, reasons = eligibility(sources)
     # A record number is meaningful only within the exact set the author saw.
     digest = hashlib.sha256(json.dumps(sources, sort_keys=True).encode()).hexdigest()
@@ -84,17 +84,24 @@ def candidates(sources):
         "blocked": {str(n): reason for n, reason in reasons.items()},
         "digest": digest,
         "limit": LIMIT,
-        "exclusions": EXCLUSIONS,
+        # The saved non-inclusion options also constrain the PostgreSQL approval function.
+        "exclusions": [
+            "Defer" if inventory and reason == "Five-study limit" else reason
+            for reason in EXCLUSIONS
+        ],
     }
 
 
-def validate_selection(sources, pending, choices):
+def validate_selection(sources, pending, choices, *, inventory=False):
     if (
-        pending != candidates(sources)
+        pending != candidates(sources, inventory=inventory)
         or not pending["eligible"]
         or not isinstance(choices, dict)
         or set(choices) != {str(n) for n in pending["eligible"]}
-        or any(reason != "Include" and reason not in EXCLUSIONS for reason in choices.values())
+        or any(
+            reason != "Include" and reason not in pending["exclusions"]
+            for reason in choices.values()
+        )
     ):
         raise ValueError
     count = list(choices.values()).count("Include")
@@ -110,7 +117,9 @@ def selection(turn):
         pending = turn.plan["screening"].copy()
         choices = pending.pop("choices")
         pending.pop("criteria")
-        if not validate_selection(turn.sources, pending, choices):
+        if not validate_selection(
+            turn.sources, pending, choices, inventory="inventoryReview" in turn.plan
+        ):
             raise AccessChanged
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise AccessChanged from exc
@@ -119,6 +128,8 @@ def selection(turn):
     for n, parts in eligible.items():
         if choices[str(n)] == "Include":
             selected[n] = parts
+        elif choices[str(n)] == "Defer":
+            reasons[n] = "Deferred for later review"
         else:
             reasons[n] = "Excluded · " + choices[str(n)]
     return selected, [{"source": n, "reason": reasons[n]} for n in sorted(reasons)]

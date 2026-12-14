@@ -263,6 +263,12 @@ export function reviewCsv(table: ReviewTable, sources: Source[]) {
   return lines.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
 }
 
+export type Suggestions = Record<string, { label: string; quote?: string }>
+
+export function suggestionLabel(label: string) {
+  return label === 'Include' || label === 'Unclear' ? label : 'Exclude · ' + label
+}
+
 export type Screening = {
   eligible: number[]
   blocked: Record<string, string>
@@ -278,38 +284,74 @@ export function screeningProgress(screen: Screening, choices: Record<string, str
   return { included, remaining, ready: remaining === 0 && included <= screen.limit }
 }
 
+export function decisionStatus(choice: string) {
+  return choice === 'Include' ? 'Included' : choice === 'Defer' ? 'Deferred' : 'Excluded'
+}
+export function decisionLabelForPaper(choice: string) {
+  return decisionStatus(choice) === 'Excluded' ? 'Excluded · ' + choice : decisionStatus(choice)
+}
+
 function decisions(screen: Screening) {
   return [...screen.eligible, ...Object.keys(screen.blocked).map(Number)]
     .sort((a, b) => a - b)
     .map((n) => {
       const reason = screen.blocked[n] || screen.choices?.[n]
-      const status = screen.blocked[n]
-        ? 'Ineligible'
-        : reason === 'Include'
-          ? 'Included'
-          : 'Excluded'
-      return { n, status, reason: reason === 'Include' ? '' : reason || '' }
+      const status = screen.blocked[n] ? 'Ineligible' : decisionStatus(reason || '')
+      return {
+        n,
+        status,
+        reason: status === 'Excluded' || status === 'Ineligible' ? reason || '' : '',
+      }
     })
 }
 
-export function screeningCsv(screen: Screening, sources: Source[]) {
+export function screeningCsv(screen: Screening, sources: Source[], suggestions?: Suggestions) {
   const lines = [
-    ['Record', 'Source key', 'Title', 'URL', 'Decision', 'Reason', 'Criteria'],
+    [
+      'Record',
+      'Source key',
+      'Title',
+      'URL',
+      'Decision',
+      'Reason',
+      'Criteria',
+      ...(suggestions ? ['AI suggestion', 'Supporting passage'] : []),
+    ],
     ...decisions(screen).map(({ n, status, reason }) => {
       const s = sources[n - 1]
-      return [n, s.key, s.title, s.url, status, reason, screen.criteria || '']
+      return [
+        n,
+        s.key,
+        s.title,
+        s.url,
+        status,
+        reason,
+        screen.criteria || '',
+        ...(suggestions
+          ? [
+              suggestions[n] ? suggestionLabel(suggestions[n].label) : '',
+              suggestions[n]?.quote ?? '',
+            ]
+          : []),
+      ]
     }),
   ]
   return lines.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
 }
 
-export function screeningMarkdown(screen?: Screening) {
+export function screeningMarkdown(screen?: Screening, suggestions?: Suggestions) {
   if (!screen?.choices) return ''
   return [
     '### Study screening',
     screen.criteria && 'Criteria — ' + screen.criteria,
     ...decisions(screen).map(
-      ({ n, status, reason }) => '- [' + n + '] ' + status + (reason ? ' · ' + reason : ''),
+      ({ n, status, reason }) =>
+        '- [' +
+        n +
+        '] ' +
+        status +
+        (reason ? ' · ' + reason : '') +
+        (suggestions?.[n] ? ' · AI suggested ' + suggestionLabel(suggestions[n].label) : ''),
     ),
   ]
     .filter(Boolean)

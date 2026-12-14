@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import httpx
 import pytest
 
@@ -57,3 +59,14 @@ async def test_bedrock(settings, monkeypatch):
     monkeypatch.setattr(providers, "open_bedrock", lambda *args: stream)
     assert [part async for part in providers.generate("sys", [])] == ["ok"]
     assert stream.closed
+
+
+def test_passage_budget_accounts_for_reasoning_and_small_contexts():
+    route = SimpleNamespace(levels=["low", "high"], context_window=32000)
+    assert providers.output_limit(route, True, "default") == 2048
+    assert providers.output_limit(route, True, "default", passages=True) == 8192
+    assert providers.output_limit(route, False, "off", passages=True) == 8192
+    route.context_window = 6000
+    assert providers.output_limit(route, True, "low", passages=True) == 3000
+    route.levels = []
+    assert providers.output_limit(route, True, "default", passages=True) == 2048

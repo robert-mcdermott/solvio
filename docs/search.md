@@ -29,7 +29,21 @@ Use **Review plan** to check the public query and the separate screening rules. 
 | Manual review | The record lacks an abstract or both sets of phrases matched |
 | Unmatched | An abstract was available and neither set of phrases matched |
 
-Click a group to inspect its records. The rules apply after publication status checks and leave the year chart and retained count unchanged. Matching ignores letter case and extra whitespace and checks whole phrases in the title or abstract. Punctuation, synonyms and negations can change the meaning or cause missed matches. Check the linked papers before making eligibility decisions. Use [Study review](#screen-studies) for a separate review with explicit decisions.
+Click a group to inspect its records. The rules apply after publication status checks and leave the year chart and retained count unchanged. Matching ignores letter case and extra whitespace and checks whole phrases in the title or abstract. Punctuation, synonyms and negations can change the meaning or cause missed matches. Check the linked papers before making eligibility decisions. Continue with **Review abstracts** in the same inventory or start a separate [Study review](#screen-studies).
+
+### Review selected publications
+
+Open a completed direct NCBI inventory in its original chat and project. Select **Review abstracts** and choose up to ten retained papers across filters. Only records with an abstract and no publication alerts are selectable. A count-only result has no records to review.
+
+1. Write a **Review question** that includes the eligibility criteria you want the model to use. For example, “Which studies report observed treatment outcomes in adults with melanoma? Exclude consensus documents. Compare the study designs and populations.” Choose **General study review** or **Outcomes & follow-up**.
+2. Optionally check **Suggest decisions with AI**. Select **Review selection in chat**, inspect the PMIDs and select **Approve and search**. Solvio fetches those IDs again from NCBI. An incomplete or mismatched set stops this review. Newly flagged or unusable excerpts cannot enter synthesis.
+3. With suggestions enabled, one model call uses the question and eligible abstract excerpts. Solvio checks that each suggested inclusion or exclusion points to a passage from the same paper and displays that passage. The model may return **Unclear**. Invalid responses leave the whole batch for manual screening. A matching passage does not guarantee that the suggestion is correct.
+4. Expand each title and check the paper. Excerpts are limited to 3,500 characters. Use **Include** for up to five studies, **Defer for later** to revisit a paper, or choose a reason for exclusion. Solvio leaves each decision blank until you choose. The separate **Screening criteria** notes stay out of model prompts. Submit within the displayed review window. Leaving the chat discards unsaved edits.
+5. Choose **Save decisions and synthesize**. Solvio saves your decisions first. Only included abstracts advance to extraction. The comparison and citation checks use included records with selected passages and keep the original record numbers. With no inclusions you can save and stop without another model call. A review of selected abstracts cannot establish comprehensive coverage or replace full-text assessment.
+
+Return to the inventory to see the latest submitted decision per PMID. Use **Unreviewed** to find selectable papers without a decision or **Deferred** to return to papers set aside. Select **Open review** to check its question and [study screening log](#screen-studies). A new review can use different criteria. Earlier decisions remain in their own chat turns. The inventory CSV includes the latest decisions, questions and review IDs. Each screening log CSV separates researcher decisions from AI suggestions and their supporting passages. Deferred and unreviewed papers do not count as exclusions.
+
+API clients send an investigation request in the original thread with `studyReview` and `screenStudies` enabled. Set `inventoryReview` to an object containing `turn` (inventory turn UUID), `pmids` (one to ten distinct PMID strings) and `assist` (boolean). Approve the listed IDs with the current `reviewId`. Use the new `reviewId` for [screening decisions](#screen-studies). In this workflow the non-inclusion choices also allow `Defer`.
 
 ### Interrupted inventories
 
@@ -286,7 +300,7 @@ In **Investigation → Study review**, turn on **Screen studies before extractio
 
 1. Open each title to inspect its saved abstract. Optionally record your criteria, such as “Adults receiving cancer care with paired fatigue scores at baseline and week 8.”
 2. Choose **Include** for up to five abstracts. Give a reason for each exclusion. For example, a paper reporting only survey completion could be excluded for **Outcome**. Use **Five-study limit** to distinguish additional relevant papers from those outside your criteria. Solvio marks publication alerts and unusable abstracts ineligible automatically.
-3. Choose **Extract selected studies**. Only the included abstracts go to extraction, with the original citation numbers preserved for comparison. If none qualify, **Save exclusions and stop** records the decisions without another model call. **Discard decisions and stop** keeps the papers alone. Unsubmitted edits are lost if you leave the chat.
+3. Choose **Save decisions and synthesize**. Only the included abstracts go to extraction, with the original citation numbers preserved for comparison. If none qualify, **Save exclusions and stop** records the decisions without another model call. **Discard decisions and stop** keeps the papers alone. Unsubmitted edits are lost if you leave the chat.
 4. Expand **Study screening** to inspect the decisions or download **Screening log CSV**. Criteria and decisions are saved in the chat and included in the Markdown export. The model does not receive your criteria or exclusion reasons. A separate Research follow-up referencing a record can reuse the full search results.
 
 API clients add `"screenStudies": true` to the study review request. After initial approval, wait for a new `awaiting` state with `plan.screening`. Submit `decision` set to `select`, the current `reviewId`, a `criteria` string of up to 500 characters (empty is allowed), and a `choices` object mapping each eligible record number to `Include` or a reason from `plan.screening.exclusions`. Omit blocked records. For example, if only records 1 and 3 are eligible, use `"choices": {"1": "Include", "3": "Outcome"}`. Selecting studies resumes the saved investigation without repeating the searches.
@@ -383,6 +397,7 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | Scheduled PubMed watch | One query and up to ten batches of six PubMed IDs, with one transient retry per check |
 | PubMed via NCBI | One query and, if records match, one request with up to six PubMed IDs. At most one of these requests can repeat on transient failure |
 | PubMed inventory via NCBI | One fielded query and up to 40 batches of 50 PMIDs. Up to 43 requests including one transient retry and an interrupted request. Retrieval budget of 120 seconds, carrying forward saved elapsed time on recovery |
+| Selected PubMed abstracts | One or two NCBI requests of up to five selected PMIDs each, with at most one transient retry per request |
 | NIH RePORTER topic | One topic query for up to five project records |
 | NIH RePORTER recipient | Exact recipient name and active status or completed fiscal years. Up to eight requests of 500 records with subprojects excluded |
 | ClinicalTrials.gov topic | One keyword query for up to five trial records and the matching registry count |

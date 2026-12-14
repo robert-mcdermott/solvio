@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { auditCsv, filterPublications, pubmedQueryUrl } from '../src/publicationInventoryData.ts'
+import {
+  auditCsv,
+  filterPublications,
+  latestDecisions,
+  pubmedQueryUrl,
+} from '../src/publicationInventoryData.ts'
 import { searchCoverage } from '../src/publications.ts'
 
 const row = {
@@ -75,4 +80,49 @@ test('phrase groups filter independently of metadata alerts and export the full 
   assert.ok(lines[2].includes('"PD-1","mouse","Manual review","PD-1","mouse"'))
   assert.ok(lines[4].includes('Not screened'))
   assert.ok(!auditCsv(inventory, query, 'date').includes('Priority phrases'))
+})
+
+test('inventory decisions follow saved reviews of the same PMIDs in this inventory only', () => {
+  const review = (id, turn, pmids, choices) => ({
+    id,
+    question: '=review',
+    plan: { inventoryReview: { turn, pmids }, screening: { choices } },
+    sources: pmids.map((pmid) => ({ key: 'PMID ' + pmid })),
+  })
+  const turns = [
+    review('first', 'i', ['2', '1'], { 1: 'Include', 2: 'Include' }),
+    review('second', 'i', ['1'], { 1: 'Study design' }),
+    review('other', 'j', ['1'], { 1: 'Include' }),
+    review('draft', 'i', ['1'], undefined),
+    { ...review('wrong', 'i', ['1'], { 1: 'Include' }), sources: [{ key: 'PMID 2' }] },
+  ]
+  const saved = latestDecisions('i', turns)
+  assert.deepEqual(saved, {
+    1: { review: 'second', decision: 'Study design', question: '=review' },
+    2: { review: 'first', decision: 'Include', question: '=review' },
+  })
+  const lines = auditCsv(inventory, query, 'date', undefined, saved).trim().split('\r\n')
+  assert.ok(lines[0].includes('Latest decision'))
+  assert.ok(lines[1].includes(`"Excluded","Study design","'=review","second"`))
+  assert.ok(lines[2].includes(`"Included","","'=review","first"`))
+  assert.doesNotMatch(lines[3], /review/)
+  assert.doesNotMatch(auditCsv(inventory, query, 'date', undefined, {}), /Latest decision/)
+})
+
+test('decision filters target selectable papers and leave the full CSV intact', () => {
+  const data = { rows: [...inventory.rows, ...['4', '5', '6'].map((pmid) => ({ ...row, pmid }))] }
+  const saved = {
+    1: { decision: 'Defer' },
+    4: { decision: 'Include' },
+    5: { decision: 'Population' },
+  }
+  const ids = (status) =>
+    filterPublications(data, '', 'retained', '', saved, status).map((r) => r.pmid)
+  assert.deepEqual(ids('Unreviewed'), ['6'])
+  assert.deepEqual(ids('Deferred'), ['1'])
+  assert.deepEqual(ids('Included'), ['4'])
+  assert.deepEqual(ids('Excluded'), ['5'])
+  const lines = auditCsv(data, query, 'date', undefined, saved).trim().split('\r\n')
+  assert.equal(lines.length, 7)
+  assert.ok(lines[1].includes('"Deferred",""'))
 })

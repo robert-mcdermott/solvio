@@ -59,24 +59,29 @@ def reasoning_fields(route: Route, effort: str):
     return {"thinking": {"type": "adaptive"}, "output_config": {"effort": effort}}
 
 
-def output_limit(route, planning, effort):
+def output_limit(route, planning, effort, *, passages=False):
     # Some models charge hidden reasoning against the same generation budget.
-    if planning:
+    if passages and (planning or effort in ("off", "none")):
+        # Multi-record extraction can exhaust the search planner's budget before
+        # a reasoning model emits even the first structured field.
+        limit = 8192 if route.levels else (2048 if planning else 4096)
+    elif planning:
         limit = 2048 if route.levels else 512
     else:
         limit = 16384 if route.levels and effort not in ("off", "none") else 4096
     return min(limit, route.context_window // 2) if route.context_window else limit
 
 
-def request_data(system, messages, planning, route=None, effort="default"):
+def request_data(system, messages, planning, route=None, effort="default", limit=None):
     route = route or routes()["default"]
+    limit = limit or output_limit(route, planning, effort)
     provider = route.provider
     headers = {}
     body = {"model": route.model, "stream": True, "messages": messages}
     body.update(reasoning_fields(route, effort))
     if provider == "anthropic":
         headers.update({"x-api-key": route.api_key, "anthropic-version": "2023-06-01"})
-        body.update(system=system, max_tokens=output_limit(route, planning, effort))
+        body.update(system=system, max_tokens=limit)
         return "/messages", headers, body
     body["messages"] = [{"role": "system", "content": system}, *messages]
     if route.api_key:
@@ -84,7 +89,7 @@ def request_data(system, messages, planning, route=None, effort="default"):
     if provider == "ollama":
         if planning and "off" in route.levels and effort == "default":
             body["think"] = False
-        body["options"] = {"num_predict": output_limit(route, planning, effort)}
+        body["options"] = {"num_predict": limit}
         return "/api/chat", headers, body
     if route.stream_usage:
         body["stream_options"] = {"include_usage": True}
@@ -155,7 +160,7 @@ async def read_stream(response, provider, meter=None):
     raise ProviderError("The model stream ended unexpectedly.")
 
 
-def open_bedrock(system, messages, planning, route, effort):
+def open_bedrock(system, messages, planning, route, effort, limit=None):
     import boto3
     from botocore.config import Config
 
@@ -172,7 +177,7 @@ def open_bedrock(system, messages, planning, route, effort):
     extra = reasoning_fields(route, effort)
     options = {"additionalModelRequestFields": extra} if extra else {}
     if "reasoningConfig" not in extra or effort != "high":
-        options["inferenceConfig"] = {"maxTokens": output_limit(route, planning, effort)}
+        options["inferenceConfig"] = {"maxTokens": limit or output_limit(route, planning, effort)}
     return client.converse_stream(
         modelId=route.model,
         system=[{"text": system}],
@@ -181,10 +186,10 @@ def open_bedrock(system, messages, planning, route, effort):
     )["stream"]
 
 
-async def bedrock(system, messages, planning, route, effort, stage):
+async def bedrock(system, messages, planning, route, effort, stage, limit):
     await before_request()
     meter = Meter(route, stage)
-    stream = await asyncio.to_thread(open_bedrock, system, messages, planning, route, effort)
+    stream = await asyncio.to_thread(open_bedrock, system, messages, planning, route, effort, limit)
     try:
         events = iter(stream)
         stop = None
@@ -207,30 +212,32 @@ async def generate(
     messages: list[dict],
     *,
     planning=False,
+    passages=False,
     route: Route | None = None,
     effort="default",
     stage="answer",
 ) -> AsyncIterator[str]:
     route = route or routes()["default"]
-    if (
-        route.context_window
-        and cost(system, messages) + output_limit(route, planning, effort) > route.context_window
-    ):
-        raise ProviderError(
-            "Estimated input and reply exceed the configured context window. Shorten the request, reduce evidence or use a larger window."
-        )
+    limit = output_limit(route, planning, effort, passages=passages)
+    if route.context_window:
+        available = route.context_window - cost(system, messages)
+        if available < output_limit(route, planning, effort):
+            raise ProviderError(
+                "Estimated input and reply exceed the configured context window. Shorten the request, reduce evidence or use a larger window."
+            )
+        limit = min(limit, available)
     await before_inference(stage)
     if route.provider == "bedrock":
         from botocore.exceptions import BotoCoreError, ClientError
 
         try:
-            async for chunk in bedrock(system, messages, planning, route, effort, stage):
+            async for chunk in bedrock(system, messages, planning, route, effort, stage, limit):
                 yield chunk
         except (BotoCoreError, ClientError) as exc:
             raise ProviderError("Check Bedrock access, model ID and region.") from exc
         return
 
-    path, headers, body = request_data(system, messages, planning, route, effort)
+    path, headers, body = request_data(system, messages, planning, route, effort, limit)
     try:
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(90, connect=8),

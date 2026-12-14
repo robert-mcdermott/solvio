@@ -31,7 +31,7 @@ import {
 import type { Source, Turn, Award } from './api'
 import { providerNames, effortName } from './ResearchOptions'
 import { Mark } from './Art'
-import { callLabel } from './usage'
+import { turnCallLabel } from './usage'
 import {
   decisionLabel,
   recoveryLabel,
@@ -154,6 +154,8 @@ export function Exchange({
   openRun,
   chartLink,
   findPapers,
+  decisions,
+  reviewInventory,
   scatterPilot,
   plotSource,
   turn,
@@ -174,6 +176,8 @@ export function Exchange({
   openRun?: OpenRun
   restoreChart?: () => void
   askAbout?: (point?: import('./chatFigures').Focus) => void
+  decisions?: import('./publicationInventoryData').Decisions
+  reviewInventory?: (request: import('./publicationInventoryData').ReviewSelection) => void
   findPapers?: (award: Award) => void
   scatterPilot?: boolean
   plotSource?: (source?: import('./xyz').PlotSource) => void
@@ -363,6 +367,7 @@ export function Exchange({
         <StudyScreen
           key={turn.plan.reviewId}
           screen={turn.plan.screening}
+          suggestions={turn.plan.suggestions}
           sources={turn.sources}
           expires={turn.plan.expires}
           decide={decide}
@@ -371,21 +376,31 @@ export function Exchange({
       ) : turn.status === 'awaiting' ? (
         <section className="search-review" aria-label="Review search plan">
           <h3>
-            {projectLink
-              ? projectLink.pmids
-                ? 'Review linked PubMed IDs'
-                : 'Find project publications'
-              : proposal
-                ? 'Review follow-up search'
-                : registration
-                  ? 'Review registry lookup'
-                  : turn.plan.traceTrial || turn.plan.adaptive
-                    ? 'Review PubMed search'
-                    : turn.mode === 'investigation'
-                      ? 'Review investigation'
-                      : 'Review search plan'}
+            {turn.plan.inventoryReview
+              ? 'Review selected abstracts'
+              : projectLink
+                ? projectLink.pmids
+                  ? 'Review linked PubMed IDs'
+                  : 'Find project publications'
+                : proposal
+                  ? 'Review follow-up search'
+                  : registration
+                    ? 'Review registry lookup'
+                    : turn.plan.traceTrial || turn.plan.adaptive
+                      ? 'Review PubMed search'
+                      : turn.mode === 'investigation'
+                        ? 'Review investigation'
+                        : 'Review search plan'}
           </h3>
-          {projectLink ? (
+          {turn.plan.inventoryReview ? (
+            <p>
+              Retrieve only the {turn.plan.inventoryReview.pmids.length} selected PubMed IDs below.{' '}
+              {turn.plan.inventoryReview.assist
+                ? 'The selected model will receive the review question and eligible abstract excerpts to suggest decisions.'
+                : 'You will screen the abstracts manually before any model call.'}{' '}
+              You decide which papers advance to extraction, synthesis and citation review.
+            </p>
+          ) : projectLink ? (
             <>
               <p>
                 Application {projectLink.applicationId} · Core project{' '}
@@ -555,6 +570,11 @@ export function Exchange({
               {projectLink.coreProject}. Links can span awards and fiscal years.
             </p>
           )}
+          {turn.plan.inventoryReview && (
+            <button className="link" onClick={() => jump(turn.plan.inventoryReview!.turn)}>
+              Back to publication inventory
+            </button>
+          )}
           {turn.plan.terms?.join(' · ')}
           {turn.mode === 'investigation' ? (
             <ol className="investigation-steps" aria-label="Investigation progress">
@@ -668,7 +688,7 @@ export function Exchange({
             {turn.usage.length === 1 ? 'call' : 'calls'}
           </summary>
           {turn.usage.map((call) => (
-            <p key={call.stage}>{callLabel(call)}</p>
+            <p key={call.stage}>{turnCallLabel(call, !!turn.plan.inventoryReview)}</p>
           ))}
           <p>
             Token counts come from the provider. Estimates use configured USD rates. Interrupted
@@ -677,7 +697,11 @@ export function Exchange({
         </details>
       )}
       {turn.plan.screening?.choices && (
-        <ScreeningLog screen={turn.plan.screening} sources={turn.sources} />
+        <ScreeningLog
+          screen={turn.plan.screening}
+          sources={turn.sources}
+          suggestions={turn.plan.suggestions}
+        />
       )}
       {turn.plan.studyTable && (
         <StudyReview
@@ -726,7 +750,15 @@ export function Exchange({
         </>
       )}
       {bibliography && !running && !turn.plan.reviewOf && (
-        <PublicationInventory key={turn.id} turn={turn} bibliography={bibliography} />
+        <PublicationInventory
+          key={turn.id}
+          turn={turn}
+          bibliography={bibliography}
+          review={reviewInventory}
+          decisions={decisions}
+          jump={jump}
+          busy={busy}
+        />
       )}
       {registry && !running && !turn.plan.reviewOf && registry.rows.length > 0 && (
         <TrialInventory key={turn.id} turn={turn} registry={registry} />
@@ -767,7 +799,7 @@ export function Exchange({
             <NotebookPen />
           </button>
         )}
-        {!busy && !running && !projectLink && !turn.plan.reviewOf && (
+        {!busy && !running && !projectLink && !turn.plan.inventoryReview && !turn.plan.reviewOf && (
           <button className="icon" title="Edit and ask again" onClick={retry}>
             <RotateCcw />
           </button>

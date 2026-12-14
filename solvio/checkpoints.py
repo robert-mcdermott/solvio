@@ -181,7 +181,10 @@ def decision(request, pk):
             return error(conflict, 409)
         try:
             count = study_review.validate_selection(
-                turn.sources, turn.plan["screening"], data["choices"]
+                turn.sources,
+                turn.plan["screening"],
+                data["choices"],
+                inventory="inventoryReview" in turn.plan,
             )
         except ValueError:
             return error("Decide on every eligible study and include at most five.")

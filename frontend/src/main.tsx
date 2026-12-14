@@ -71,6 +71,7 @@ import { Account, Catalog, Info, Modal } from './Dialogs'
 import type { Panel } from './Dialogs'
 import { ReviewerPicker, ModelPicker, SourcePicker, effortName } from './ResearchOptions'
 import { AnswerNote, ContextBar, CreateProject, ProjectPage } from './Projects'
+import { latestDecisions, type ReviewSelection } from './publicationInventoryData'
 import type { Project, Selection, PublicationScreen } from './api'
 import { NotificationBell, Notifications, type Receipt } from './Notifications'
 import { isAnnData, fileIssue } from './anndata'
@@ -979,10 +980,14 @@ function App() {
     history.replaceState(null, '', '#' + saved.thread)
     focus()
   }
-  async function send(link?: { turn: string; applicationId: number; coreProject: string }) {
+  async function send(
+    link?: { turn: string; applicationId: number; coreProject: string } | ReviewSelection,
+  ) {
+    const batch = link && 'pmids' in link ? link : undefined
+    const award = link && 'applicationId' in link ? link : undefined
     if (link && (text || file || selection || memory))
       return report(
-        'Finish or clear your draft, attachment or project selection before finding linked papers.',
+        'Finish or clear your draft, attachment or project selection before reviewing papers.',
       )
     setResultList(undefined)
     if (!link && recall) {
@@ -1011,7 +1016,7 @@ function App() {
       reviewChange(revisionKey)
       return
     }
-    const submissionMode = link ? 'research' : requestMode
+    const submissionMode = batch ? 'investigation' : award ? 'research' : requestMode
     const selectedReviewer = !link && reviewMode ? reviewer : undefined
     if (
       selectedReviewer &&
@@ -1025,7 +1030,7 @@ function App() {
     ) {
       return report('Select an available citation reviewer before sending.')
     }
-    const requestedTools = link ? ['NIH RePORTER', 'PubMed'] : tools
+    const requestedTools = batch ? [] : award ? ['NIH RePORTER', 'PubMed'] : tools
     if (intent && !pending && !busy) return startData()
     if (!ws.model) return report('Workspace unavailable. Refresh and try again.')
     if (ws.lab && !ws.models.length)
@@ -1045,11 +1050,13 @@ function App() {
       submissionMode === 'investigation' &&
       (investigation === 'study' || investigation === 'screen')
     if (studying && file) return report('Remove the attachment to review published abstracts.')
-    const question = link
-      ? 'What do the publications linked to core project ' +
-        link.coreProject +
-        ' report? Summarize findings and limitations with citations.'
-      : text.trim()
+    const question = batch
+      ? batch.question
+      : award
+        ? 'What do the publications linked to core project ' +
+          award.coreProject +
+          ' report? Summarize findings and limitations with citations.'
+        : text.trim()
     if (!question || busy || pending) return
     if (followup && !base)
       return report(
@@ -1111,7 +1118,10 @@ function App() {
         },
         tools: requestedTools,
         mode: submissionMode,
-        projectPapers: link ? { turn: link.turn, applicationId: link.applicationId } : undefined,
+        projectPapers: award ? { turn: award.turn, applicationId: award.applicationId } : undefined,
+        inventoryReview: batch
+          ? { turn: batch.turn, pmids: batch.pmids, assist: batch.assist }
+          : undefined,
         scatter,
         scatterRevision:
           followup && base
@@ -1122,12 +1132,18 @@ function App() {
                 change: followup.change?.id,
               }
             : undefined,
-        studyReview: studying,
-        studyTemplate: studying && studyTemplate === 'outcomes' ? studyTemplate : undefined,
+        studyReview: !!batch || studying,
+        studyTemplate: batch
+          ? batch.template
+          : studying && studyTemplate === 'outcomes'
+            ? studyTemplate
+            : undefined,
         publicationScreen: submissionMode === 'papers' && !file ? publicationScreen : undefined,
-        screenStudies: submissionMode === 'investigation' && investigation === 'screen',
-        traceTrial: submissionMode === 'investigation' && trials && investigation === 'trial',
-        adaptive: submissionMode === 'investigation' && investigation === 'adaptive',
+        screenStudies:
+          !!batch || (submissionMode === 'investigation' && investigation === 'screen'),
+        traceTrial:
+          !batch && submissionMode === 'investigation' && trials && investigation === 'trial',
+        adaptive: !batch && submissionMode === 'investigation' && investigation === 'adaptive',
         reviewSearch:
           submissionMode === 'investigation' ||
           (reviewSearch && submissionMode !== 'chat' && submissionMode !== 'collection'),
@@ -1811,6 +1827,16 @@ function App() {
                         hasReviewableClaims(t)
                           ? { models: ws.models, submit: (choice) => void recheck(t, choice) }
                           : undefined
+                      }
+                      reviewInventory={
+                        pubmed === 'NCBI' &&
+                        t.status === 'complete' &&
+                        (t.project_origin ?? null) === (project?.id ?? null)
+                          ? send
+                          : undefined
+                      }
+                      decisions={
+                        t.searches[0]?.bibliography ? latestDecisions(t.id, turns) : undefined
                       }
                       findPapers={
                         t.status === 'complete' &&

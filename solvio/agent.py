@@ -8,7 +8,14 @@ from datetime import timedelta
 
 from deploy.analysis.scatter import validate as validate_scatter
 
-from . import adaptive, pubmed_inventory, scatter_repair, study_review, trial_registry
+from . import (
+    adaptive,
+    inventory_review,
+    pubmed_inventory,
+    scatter_repair,
+    study_review,
+    trial_registry,
+)
 from .budget import BudgetDenied
 from .context_window import fit_history
 from .evidence import (
@@ -249,7 +256,12 @@ def verify_approval(turn):
 
 
 def pause_for_review(turn):
-    if turn.plan.get("traceTrial") or turn.plan.get("adaptive") or "projectLink" in turn.plan:
+    if (
+        turn.plan.get("traceTrial")
+        or turn.plan.get("adaptive")
+        or "projectLink" in turn.plan
+        or "inventoryReview" in turn.plan
+    ):
         # The same run may be approved twice. A stale tab cannot approve a later step.
         turn.plan["reviewId"] = uuid.uuid4().hex
     turn.plan.update(
@@ -348,6 +360,12 @@ async def search(
             raise AccessChanged
         if checkpoint == "approved":
             verify_approval(turn)
+    elif "inventoryReview" in turn.plan:
+        if checkpoint != "requested" or turn.mode != "investigation":
+            raise AccessChanged
+        pause_for_review(turn)
+        yield turn
+        return
     elif checkpoint in (None, "requested"):
         publication_screen = turn.plan.get("publicationScreen")
         if publication_screen and turn.mode != "papers":
@@ -478,6 +496,16 @@ async def search(
     turn.searches, turn.sources, turn.notice = combine(turn.retrieval[kind] for kind in order)
     # The next yield must persist this boundary before any answer model call.
     turn.retrieval = None
+    if "inventoryReview" in turn.plan:
+        expected = ["PMID " + uid for uid in turn.plan["inventoryReview"]["pmids"]]
+        if [r["key"] for r in turn.sources] != expected:
+            turn.status = "failed"
+            turn.notice = (
+                turn.notice
+                + " Some selected abstracts are missing, changed or no longer eligible. Start a new selection. No screening or synthesis ran."
+            ).strip()
+            yield turn
+            return
     if turn.plan.get("adaptive") and turn.sources and "decision" not in turn.plan:
         if any(call["stage"] == "followup" for call in turn.usage):
             raise AccessChanged
@@ -584,7 +612,9 @@ async def synthesize(turn, history, route):
         await draft_scatter(turn, route)
         return
     turn.stage = "Reviewing sources" if turn.sources else "Preparing an answer"
-    if turn.mode == "investigation" and len(turn.plan.get("steps", [])) > 1:
+    if "inventoryReview" in turn.plan:
+        turn.stage = "Synthesizing selected publications"
+    elif turn.mode == "investigation" and len(turn.plan.get("steps", [])) > 1:
         turn.stage = "Comparing findings across searches"
     yield turn
     system = SYSTEM + study_review.GUIDANCE if turn.plan.get("studyReview") else SYSTEM
@@ -711,8 +741,19 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                     return
                 if studying and resume_at != "synthesis":
                     if turn.plan.get("screenStudies") and not screened:
-                        candidates = study_review.candidates(turn.sources)
+                        candidates = study_review.candidates(
+                            turn.sources, inventory="inventoryReview" in turn.plan
+                        )
                         if candidates["eligible"]:
+                            if turn.plan.get("inventoryReview", {}).get("assist"):
+                                if any(call["stage"] == "planning" for call in turn.usage):
+                                    raise AccessChanged
+                                # Close the replayable retrieval phase before this billable call.
+                                turn.stage = "Checking selected abstracts against your question"
+                                yield turn
+                                turn.plan["suggestions"] = await inventory_review.suggest(
+                                    turn, route
+                                )
                             turn.plan.update(
                                 screening=candidates,
                                 checkpoint="ready",

@@ -1,7 +1,33 @@
-import type { Bibliography, PublicationGroup, PublicationScreen } from './api'
+import type { Bibliography, PublicationGroup, PublicationScreen, Turn } from './api'
+import { decisionStatus } from './reviewTable.ts'
 import { csvCell } from './csv.ts'
 import { alertLabels } from './publications.ts'
 
+export type ReviewSelection = {
+  turn: string
+  pmids: string[]
+  question: string
+  assist: boolean
+  template: 'general' | 'outcomes'
+}
+export type Decisions = Record<string, { review: string; decision: string; question: string }>
+
+export function latestDecisions(parent: string, turns: Turn[]): Decisions {
+  const decisions: Decisions = {}
+  for (const t of turns) {
+    const batch = t.plan.inventoryReview
+    const choices = t.plan.screening?.choices
+    if (batch?.turn !== parent || !choices) continue
+    batch.pmids.forEach((pmid, index) => {
+      const decision = choices[index + 1]
+      if (decision && t.sources[index]?.key === 'PMID ' + pmid)
+        decisions[pmid] = { review: t.id, decision, question: t.question }
+    })
+  }
+  return decisions
+}
+
+export type DecisionFilter = '' | 'Unreviewed' | 'Included' | 'Excluded' | 'Deferred'
 export const groupLabels: Record<PublicationGroup, string> = {
   priority: 'Priority',
   flag: 'Flagged by phrase',
@@ -18,10 +44,17 @@ export function filterPublications(
   year: string,
   subset: PublicationSubset,
   query: string,
+  decisions: Decisions = {},
+  filter: DecisionFilter = '',
 ) {
   const term = query.trim().toLowerCase()
   return data.rows.filter((r) => {
     if (r.excluded !== (subset === 'excluded')) return false
+    if (filter) {
+      if (!r.abstract || r.alerts.length || r.excluded) return false
+      const saved = decisions[r.pmid]
+      if ((saved ? decisionStatus(saved.decision) : 'Unreviewed') !== filter) return false
+    }
     if (year && String(r.year ?? 'Undated') !== year) return false
     if (subset in groupLabels && r.triage?.group !== subset) return false
     if (subset === 'missing' && r.abstract) return false
@@ -35,6 +68,7 @@ export function auditCsv(
   query: string,
   time: string,
   screen?: PublicationScreen,
+  decisions?: Decisions,
 ) {
   const header = [
     'PMID',
@@ -48,31 +82,48 @@ export function auditCsv(
     ...(screen
       ? ['Priority phrases', 'Flag phrases', 'Screening group', 'Priority matches', 'Flag matches']
       : []),
+    ...(decisions && Object.keys(decisions).length
+      ? ['Latest decision', 'Exclusion reason', 'Review question', 'Review ID']
+      : []),
     'Source',
     'Query',
     'Retrieved UTC',
   ]
-  const rows = data.rows.map((r) => [
-    r.pmid,
-    r.year,
-    r.title,
-    r.journal,
-    r.doi,
-    r.abstract ? 'Yes' : 'No',
-    r.excluded ? r.exclusion || 'Excluded by publication status' : 'Retained',
-    r.alerts.map((a) => alertLabels[a.kind] + (a.pmid ? ' (PMID ' + a.pmid + ')' : '')).join(' | '),
-    ...(screen
-      ? [
-          screen.priority,
-          screen.flag,
-          r.triage ? groupLabels[r.triage.group] : 'Not screened',
-          r.triage?.priority.join(' | ') || '',
-          r.triage?.flag.join(' | ') || '',
-        ]
-      : []),
-    publicationUrl(r.pmid),
-    query,
-    time,
-  ])
+  const reviewed = decisions && Object.keys(decisions).length
+  const rows = data.rows.map((r) => {
+    const saved = decisions?.[r.pmid]
+    return [
+      r.pmid,
+      r.year,
+      r.title,
+      r.journal,
+      r.doi,
+      r.abstract ? 'Yes' : 'No',
+      r.excluded ? r.exclusion || 'Excluded by publication status' : 'Retained',
+      r.alerts
+        .map((a) => alertLabels[a.kind] + (a.pmid ? ' (PMID ' + a.pmid + ')' : ''))
+        .join(' | '),
+      ...(screen
+        ? [
+            screen.priority,
+            screen.flag,
+            r.triage ? groupLabels[r.triage.group] : 'Not screened',
+            r.triage?.priority.join(' | ') || '',
+            r.triage?.flag.join(' | ') || '',
+          ]
+        : []),
+      ...(reviewed
+        ? [
+            saved ? decisionStatus(saved.decision) : '',
+            saved && decisionStatus(saved.decision) === 'Excluded' ? saved.decision : '',
+            saved?.question || '',
+            saved?.review || '',
+          ]
+        : []),
+      publicationUrl(r.pmid),
+      query,
+      time,
+    ]
+  })
   return [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
 }

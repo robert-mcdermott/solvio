@@ -181,3 +181,21 @@ test('cross-study results retain original record numbers, quotes and safe spread
   assert.ok(csv.includes('"1","' + b.quotes[1] + '","up"'))
   assert.equal(csv.trim().split('\r\n').length, 2)
 })
+
+test('screening exports keep AI passages separate from the actual reviewer decisions', () => {
+  const screen = { eligible: [1, 2], blocked: {}, choices: { 1: 'Include', 2: 'Study design' } }
+  const proposals = { 1: { label: 'Population', quote: '=formula' }, 2: { label: 'Unclear' } }
+  const csv = screeningCsv(screen, sources, proposals)
+  assert.ok(csv.includes(`"Included","","","Exclude · Population","'=formula"`))
+  assert.ok(csv.includes('"Excluded","Study design","","Unclear",""'))
+  assert.match(screeningMarkdown(screen, proposals), /Included · AI suggested Exclude · Population/)
+  assert.doesNotMatch(screeningCsv(screen, sources), /AI suggestion/)
+  assert.doesNotMatch(screeningMarkdown(screen, {}), /AI suggested/)
+})
+
+test('deferred papers are never reported as scientific exclusions', () => {
+  const screen = { eligible: [1, 2], blocked: {}, choices: { 1: 'Defer', 2: 'Include' } }
+  assert.match(screeningCsv(screen, sources), /"Deferred","",""/)
+  assert.match(screeningMarkdown(screen), /\[1\] Deferred\n/)
+  assert.doesNotMatch(screeningMarkdown(screen), /Excluded/)
+})

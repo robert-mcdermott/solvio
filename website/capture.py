@@ -446,7 +446,7 @@ def scene(page, name):
     elif name == "screening":
         page.get_by_title("Screen fatigue studies", exact=True).click()
         screen = page.get_by_role("region", name="Screen studies")
-        submit = screen.get_by_role("button", name="Extract selected studies")
+        submit = screen.get_by_role("button", name="Save decisions and synthesize")
         assert submit.is_disabled()
         screen.get_by_role("textbox").fill(
             "Adults receiving cancer care with paired fatigue scores at baseline and week 8."
@@ -1659,7 +1659,7 @@ def capture(names):
                             ).is_checked()
                         if name == "screening":
                             # The disposable server has no worker. Only save the decision.
-                            page.get_by_role("button", name="Extract selected studies").click()
+                            page.get_by_role("button", name="Save decisions and synthesize").click()
                             page.get_by_text("Study screening ·", exact=False).click()
                             with page.expect_download() as download:
                                 page.get_by_role("button", name="Screening log CSV").click()

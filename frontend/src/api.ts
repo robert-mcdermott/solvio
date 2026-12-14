@@ -11,7 +11,7 @@ import {
 import type { PublicTable } from './publicTables'
 import { revisionLabel } from './followup.ts'
 import { alertText, exclusionText, type PublicationAlert } from './publications.ts'
-import { callLabel, type CallUsage } from './usage.ts'
+import { turnCallLabel, type CallUsage } from './usage.ts'
 
 export type Investigation = 'compare' | 'trial' | 'adaptive' | 'study' | 'screen'
 export type EvidenceDecision =
@@ -283,6 +283,8 @@ export type Turn = {
     bibliography?: { screen?: PublicationScreen }
     screenStudies?: boolean
     screening?: Screening
+    inventoryReview?: { turn: string; pmids: string[]; assist: boolean }
+    suggestions?: import('./reviewTable').Suggestions
     studyTable?: ReviewTable
     projectLink?: { turn: string; applicationId: number; coreProject: string; pmids?: string[] }
     traceTrial?: boolean
@@ -572,11 +574,11 @@ export function exportChat(title: string, turns: Turn[]) {
         t.plan.scatterCode
           ? '### Original Python draft\n\n```python\n' + t.plan.scatterCode + '\n```'
           : '',
-        screeningMarkdown(t.plan.screening),
+        screeningMarkdown(t.plan.screening, t.plan.suggestions),
         studyMarkdown(t.plan.studyTable),
         recoveryLabel(t.plan),
         t.usage?.length ? '### Model usage (estimated USD)' : '',
-        ...(t.usage || []).map((call) => '- ' + callLabel(call)),
+        ...(t.usage || []).map((call) => '- ' + turnCallLabel(call, !!t.plan.inventoryReview)),
         t.review.length ? '### Model-assisted citation review' : '',
         ...t.review.map(claimMarkdown),
         decisionLabel(t.plan?.decision),

@@ -34,7 +34,7 @@
   border-color: var(--accent);
   background: var(--selected);
 }
-.pubmed-inventory input {
+.pubmed-inventory input[type='search'] {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -131,4 +131,66 @@
   display: block;
   overflow-wrap: anywhere;
   margin-top: 5px;
+}
+
+.inventory-select,
+.screen-suggestion {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--soft);
+  margin: 10px 0;
+  font-size: 14px;
+}
+.inventory-select textarea,
+.inventory-action select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  max-width: 100%;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+}
+.inventory-select textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  resize: vertical;
+}
+.inventory-action,
+.inventory-picked {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+  justify-content: space-between;
+}
+.inventory-picked {
+  justify-content: flex-start;
+}
+.inventory-picked button {
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--selected);
+  color: var(--strong-accent);
+}
+.inventory-check {
+  float: left;
+  margin: 4px 10px 2px 0;
+  height: 18px;
+  width: 18px;
+  accent-color: var(--accent);
+}
+.pubmed-inventory li:has(.inventory-check:checked) {
+  background: var(--selected);
+}
+.screen-suggestion blockquote {
+  border-left: 3px solid var(--accent);
+  margin: 6px 0 0;
+  padding-left: 10px;
+  line-height: 1.55;
+}
+.screen-suggestion small {
+  display: block;
 }

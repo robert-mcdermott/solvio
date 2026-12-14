@@ -49,6 +49,7 @@ from .catalog import reviewer_snapshot, routes
 from .chat_figures import question_attachment
 from .context_window import Brief, review_context, tokens
 from .db_scope import bind_workspace
+from .inventory_review import Selection as InventorySelection
 from .labs import describe, permits, public_routes, reserve_request
 from .models import Bookmark, Conversation, Turn
 from .ncbi import NCBI
@@ -373,6 +374,7 @@ class Question(BaseModel):
     brief_ref: uuid.UUID | None = Field(default=None, alias="briefRef")
     fresh: bool = Field(default=False, strict=True)
     reviewer: Reviewer | None = None
+    inventory_review: InventorySelection | None = Field(default=None, alias="inventoryReview")
     project_papers: ProjectPapers | None = Field(default=None, alias="projectPapers")
     model_config = {"extra": "forbid"}
     question: str = Field(min_length=1, max_length=6000)
@@ -460,6 +462,14 @@ def chat(request):
     if not permitted_search(data.mode, data.tools):
         return error("Search unavailable. Choose enabled sources or switch to Fast chat.")
     search = data.mode not in ("chat", "collection")
+    batch = data.inventory_review
+    if batch and (
+        not data.thread
+        or not data.screen_studies
+        or not data.study_review
+        or data.mode != "investigation"
+    ):
+        return error("Select publications in the original chat and use study screening.")
     papers = data.project_papers
     if papers and (
         not data.thread
@@ -622,6 +632,14 @@ def chat(request):
                     return error(
                         "Chat context changed. Reopen the chat and review the brief again.", 409
                     )
+            if batch:
+                if enabled_services(lab).get(PUBMED) != NCBI:
+                    return error("Inventory review requires direct NCBI PubMed.", 403)
+                parent = thread.turns.filter(pk=batch.turn, project_origin=data.project).first()
+                if not batch.from_inventory(parent):
+                    return error(
+                        "Choose retained records with abstracts and no alerts from this chat.", 409
+                    )
             if papers:
                 if enabled_services(lab).get(PUBMED) != NCBI:
                     return error("Linked abstracts require direct NCBI PubMed.", 403)
@@ -679,6 +697,12 @@ def chat(request):
                     plan["scatterRevision"] = revision.model_dump(mode="json", exclude_none=True)
                     if revision.change:
                         plan["scatterRevision"]["instruction"] = change.question
+            if batch:
+                plan.update(
+                    inventoryReview=batch.model_dump(mode="json"),
+                    steps=batch.steps(),
+                    sources=[PUBMED],
+                )
             if data.publication_screen:
                 plan["publicationScreen"] = data.publication_screen
             if data.study_review:

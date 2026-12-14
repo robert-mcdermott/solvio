@@ -2,13 +2,34 @@ import { useState } from 'react'
 import { ClipboardCheck, Download } from 'lucide-react'
 import { download, type Source } from './api'
 import type { ReviewChoice } from './followup'
-import { screeningCsv, screeningProgress, type Screening } from './reviewTable'
+import {
+  decisionLabelForPaper,
+  screeningCsv,
+  screeningProgress,
+  suggestionLabel,
+  type Suggestions,
+  type Screening,
+} from './reviewTable'
 
-type Records = { screen: Screening; sources: Source[] }
+type Records = { screen: Screening; sources: Source[]; suggestions?: Suggestions }
+
+function Suggestion({ value }: { value: Suggestions[string] }) {
+  return (
+    <div className="screen-suggestion">
+      <strong>AI suggestion · {suggestionLabel(value.label)}</strong>
+      {value.quote ? (
+        <blockquote>{value.quote}</blockquote>
+      ) : (
+        <small>Check the abstract for missing context.</small>
+      )}
+    </div>
+  )
+}
 
 export function StudyScreen({
   screen,
   sources,
+  suggestions,
   expires,
   decide,
   deciding,
@@ -20,6 +41,8 @@ export function StudyScreen({
   const [criteria, setCriteria] = useState('')
   const [choices, setChoices] = useState<Record<string, string>>({})
   const { included, remaining, ready } = screeningProgress(screen, choices)
+  const canDefer = screen.exclusions.includes('Defer')
+  const deferred = Object.values(choices).includes('Defer')
   return (
     <section className="search-review screening" aria-label="Screen studies">
       <div className="sample-head">
@@ -31,10 +54,18 @@ export function StudyScreen({
       </div>
       <p>
         Check the abstracts and choose a reason for each exclusion. Only included abstracts advance
-        to extraction. Criteria and decisions stay in this chat.
+        to extraction. {canDefer && 'Defer a paper to revisit it later without excluding it. '}Your
+        screening notes and decisions are saved when you submit.
       </p>
+      {suggestions && (
+        <p className="screen-disclosure">
+          {Object.keys(suggestions).length
+            ? 'AI suggestions use the review question and retrieved excerpts. Check each highlighted passage and decide independently.'
+            : 'AI suggestions were unavailable or could not be verified. Review the abstracts manually.'}
+        </p>
+      )}
       <label>
-        Screening criteria <small>(optional)</small>
+        Screening criteria <small>(optional notes, kept out of model prompts)</small>
         <textarea
           maxLength={500}
           rows={2}
@@ -48,18 +79,21 @@ export function StudyScreen({
         const n = i + 1
         return (
           <div key={n} className="screen-row">
-            <details>
-              <summary>
-                <b>[{n}]</b> {s.title}
-              </summary>
-              <small>{[s.authors, s.detail].filter(Boolean).join(' · ')}</small>
-              <p>{s.excerpt || 'No abstract available.'}</p>
-              {s.url && (
-                <a target="_blank" rel="noreferrer" href={s.url}>
-                  Open publication
-                </a>
-              )}
-            </details>
+            <div>
+              <details>
+                <summary>
+                  <b>[{n}]</b> {s.title}
+                </summary>
+                <small>{[s.authors, s.detail].filter(Boolean).join(' · ')}</small>
+                <p>{s.excerpt || 'No abstract available.'}</p>
+                {s.url && (
+                  <a target="_blank" rel="noreferrer" href={s.url}>
+                    Open publication
+                  </a>
+                )}
+              </details>
+              {suggestions?.[n] && <Suggestion value={suggestions[n]} />}
+            </div>
             {screen.blocked[n] ? (
               <small>Ineligible · {screen.blocked[n]}</small>
             ) : (
@@ -76,12 +110,15 @@ export function StudyScreen({
                 >
                   Include
                 </option>
+                {canDefer && <option value="Defer">Defer for later</option>}
                 <optgroup label="Exclude because of">
-                  {screen.exclusions.map((reason) => (
-                    <option key={reason} value={reason}>
-                      Exclude · {reason}
-                    </option>
-                  ))}
+                  {screen.exclusions
+                    .filter((reason) => reason !== 'Defer')
+                    .map((reason) => (
+                      <option key={reason} value={reason}>
+                        Exclude · {reason}
+                      </option>
+                    ))}
                 </optgroup>
               </select>
             )}
@@ -104,38 +141,49 @@ export function StudyScreen({
           disabled={!ready || deciding}
           onClick={() => decide({ decision: 'select', choices, criteria })}
         >
-          {ready && !included ? 'Save exclusions and stop' : 'Extract selected studies'}
+          {ready && !included
+            ? deferred
+              ? 'Save decisions and stop'
+              : 'Save exclusions and stop'
+            : 'Save decisions and synthesize'}
         </button>
       </div>
     </section>
   )
 }
 
-export function ScreeningLog({ screen, sources }: Records) {
+export function ScreeningLog({ screen, sources, suggestions }: Records) {
   const { included } = screeningProgress(screen, screen.choices || {})
+  const deferred = Object.values(screen.choices || {}).filter((c) => c === 'Defer').length
   return (
     <details className="review-sample">
       <summary>
-        Study screening · {included} included · {screen.eligible.length - included} excluded ·{' '}
+        Study screening · {included} included · {screen.eligible.length - included - deferred}{' '}
+        excluded · {deferred ? deferred + ' deferred · ' : ''}
         {Object.keys(screen.blocked).length} ineligible
       </summary>
+      {suggestions && !Object.keys(suggestions).length && (
+        <p>AI suggestions were unavailable. Decisions were recorded manually.</p>
+      )}
       {screen.criteria && <p className="screen-criteria">{screen.criteria}</p>}
       {sources.map((s, i) => (
         <div className="sample-row" key={i}>
           <span>
             <b>[{i + 1}]</b> {s.title}
+            {suggestions?.[i + 1] && (
+              <small> · AI suggested {suggestionLabel(suggestions[i + 1].label)}</small>
+            )}
           </span>
           <span>
-            {screen.blocked[i + 1] ||
-              (screen.choices?.[i + 1] === 'Include'
-                ? 'Included'
-                : 'Excluded · ' + screen.choices?.[i + 1])}
+            {screen.blocked[i + 1] || decisionLabelForPaper(screen.choices?.[i + 1] || '')}
           </span>
         </div>
       ))}
       <button
         className="subtle"
-        onClick={() => download('solvio-screening.csv', screeningCsv(screen, sources), 'text/csv')}
+        onClick={() =>
+          download('solvio-screening.csv', screeningCsv(screen, sources, suggestions), 'text/csv')
+        }
       >
         <Download size={15} /> Screening log CSV
       </button>

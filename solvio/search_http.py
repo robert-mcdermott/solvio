@@ -353,7 +353,7 @@ class PublicSearch:
             raise ValueError("No article could be loaded")
         return count, [r for r in results if isinstance(r, dict)]
 
-    async def _linked(self):
+    async def _linked(self, strict=False):
         if self.kind == REPORTER:
             if not re.fullmatch(reporter.CORE, self.query):
                 raise AccessChanged
@@ -372,7 +372,7 @@ class PublicSearch:
         if not 1 <= len(ids) <= self.limit or not all(PMID.fullmatch(uid) for uid in ids):
             raise AccessChanged
         raw = await self._send(params={"id": self.query}, xml=True)
-        return len(ids), [row for row, _ in self._screen(ncbi.articles(raw, ids))]
+        return len(ids), [row for row, _ in self._screen(ncbi.articles(raw, ids, strict=strict))]
 
     async def bibliography(self, spec, *, resume=None, save=None, recovered=False):
         if (
@@ -453,9 +453,9 @@ class PublicSearch:
             rows.extend(page)
         return total, funding.summarize(spec, rows)
 
-    async def run(self):
+    async def run(self, *, strict_ids=False):
         if self.linked:
-            return await self._linked()
+            return await self._linked(strict_ids)
         kind, q, limit = self.kind, self.query, self.limit
         if self.service == NCBI:
             return await self._ncbi()

@@ -53,5 +53,13 @@ export function tokenCounts(row: Pick<CallUsage, 'input' | 'output'>) {
 }
 
 export function callLabel(call: CallUsage) {
-  return [labels[call.stage], tokenCounts(call), estimatedCost(call.usd)].join(' · ')
+  return turnCallLabel(call, false)
+}
+
+export function turnCallLabel(call: CallUsage, inventory: boolean) {
+  return [
+    inventory && call.stage === 'planning' ? 'Abstract screening' : labels[call.stage],
+    tokenCounts(call),
+    estimatedCost(call.usd),
+  ].join(' · ')
 }

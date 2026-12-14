@@ -201,6 +201,7 @@ async def assess(turn, route):
                     route=route,
                     stage="review",
                     effort=effort,
+                    **({"passages": True} if table else {}),
                 ):
                     raw += chunk
                     if len(raw) > 12000:

@@ -11,7 +11,7 @@ from typing import NamedTuple
 
 import httpx
 
-from . import adaptive, funding, project_papers, pubmed_inventory, trial_registry
+from . import adaptive, funding, inventory_review, project_papers, pubmed_inventory, trial_registry
 from .ncbi import NCBI
 from .outbound import services
 from .providers import generate
@@ -211,6 +211,7 @@ async def search(
     terms,
     *,
     linked=False,
+    strict_ids=False,
     created=None,
     portfolio=None,
     registry=None,
@@ -313,7 +314,7 @@ async def search(
             trace.update(count=count, kept=sum(not row.get("excluded") for row in summary["rows"]))
             return trace, []
         async with asyncio.timeout(lookup.policy["timeoutSeconds"]):
-            count, records = await lookup.run()
+            count, records = await (lookup.run(strict_ids=True) if strict_ids else lookup.run())
         if kind == PUBMED:
             records = [publication(row) for row in records]
         elif kind == TRIALS:
@@ -409,6 +410,15 @@ def trial_link(records):
 def matches_review(turn, available):
     plan = turn.plan
     try:
+        if "inventoryReview" in plan:
+            return bool(
+                turn.mode == "investigation"
+                and not turn.attachment
+                and not turn.tools
+                and plan.get("policy")
+                and plan.get("reviewId")
+                and inventory_review.preview(plan, available) == plan.get("queries")
+            )
         if "projectLink" in plan:
             return project_papers.matches(turn, available)
         if plan.get("traceTrial") or plan.get("adaptive"):
@@ -466,6 +476,8 @@ def lookups(plan):
 
 
 def preview_search(plan, available):
+    if "inventoryReview" in plan:
+        return inventory_review.preview(plan, available)
     if key := inventory_key(plan):
         kind, service, _, disclosure = INVENTORIES[key]
         if plan["sources"] != [kind] or available[kind] != service:
@@ -494,9 +506,9 @@ def preview_search(plan, available):
     return queries
 
 
-async def retrieve_link(kind, terms):
+async def retrieve_link(kind, terms, *, strict_ids=False):
     async with httpx.AsyncClient(timeout=TOOLS[kind].timeout) as client:
-        return await search(client, kind, terms, linked=True)
+        return await search(client, kind, terms, linked=True, strict_ids=strict_ids)
 
 
 async def retrieve(kind, terms):
@@ -656,7 +668,11 @@ async def collect(plan, completed, *, fetch=None, save_batch=None):
         for name, kind, terms in lookups(plan):
             if name in completed:
                 continue
-            attempts, records = await fetch(kind, terms)
+            if "inventoryReview" in plan:
+                trace, records = await retrieve_link(kind, terms, strict_ids=True)
+                attempts = [trace]
+            else:
+                attempts, records = await fetch(kind, terms)
             if kind == TRIALS and plan.get("traceTrial"):
                 # A registry text search can also return studies that mention the ID.
                 records = [r for r in records if r["key"] == terms[0]]

@@ -128,6 +128,7 @@ async def select_passages(records, route, reasoning, generate, *, template="gene
                 prompt,
                 messages,
                 planning=True,
+                passages=True,
                 route=route,
                 effort=reasoning,
                 stage=STAGE,

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Download, ExternalLink } from 'lucide-react'
 import { screenLabel, type Bibliography, type PublicationGroup, type Turn } from './api'
+import { decisionLabelForPaper } from './reviewTable'
 import { useEvidenceDownload } from './useEvidenceDownload'
 import { alertLabels } from './publications'
 import {
@@ -10,6 +11,9 @@ import {
   publicationUrl,
   pubmedQueryUrl,
   type PublicationSubset,
+  type ReviewSelection,
+  type Decisions,
+  type DecisionFilter,
 } from './publicationInventoryData'
 import './timeline.css'
 import './publicationInventory.css'
@@ -19,18 +23,35 @@ const pageSize = 15
 export function PublicationInventory({
   turn,
   bibliography: data,
+  review,
+  decisions = {},
+  jump,
+  busy,
 }: {
+  review?: (request: ReviewSelection) => void
+  decisions?: Decisions
+  jump: (id: string) => void
+  busy: boolean
   turn: Turn
   bibliography: Bibliography
 }) {
+  const [choosing, setChoosing] = useState(false)
+  const [pmids, select] = useState<string[]>([])
+  const [question, setQuestion] = useState('')
+  const [assist, setAssist] = useState(false)
+  const [template, setTemplate] = useState<ReviewSelection['template']>('general')
   const [year, setYear] = useState('')
   const [subset, setSubset] = useState<PublicationSubset>('retained')
   const [query, setQuery] = useState('')
+  const [decision, setDecision] = useState<DecisionFilter>('')
   const [limit, setLimit] = useState(pageSize)
   const { save, exporting, error } = useEvidenceDownload(turn)
   const search = turn.searches[0]
   const screen = turn.plan.bibliography?.screen
-  const rows = filterPublications(data, year, subset, query)
+  const rows = filterPublications(data, year, subset, query, decisions, decision)
+  const count = Object.keys(decisions).length
+  const included = Object.values(decisions).filter((d) => d.decision === 'Include').length
+  const deferred = Object.values(decisions).filter((d) => d.decision === 'Defer').length
   const years = Object.entries(data.years ?? {})
   const max = Math.max(1, ...years.map(([, n]) => n))
   const options: [PublicationSubset, string, number][] = [
@@ -55,7 +76,7 @@ export function PublicationInventory({
           onClick={() =>
             save(
               'solvio-pubmed-audit.csv',
-              auditCsv(data, search.query, search.time, screen),
+              auditCsv(data, search.query, search.time, screen, decisions),
               'text/csv',
             )
           }
@@ -94,6 +115,7 @@ export function PublicationInventory({
             aria-pressed={subset === id}
             onClick={() => {
               setSubset(id)
+              if (id !== 'retained') setDecision('')
               setYear('')
               setLimit(pageSize)
             }}
@@ -143,12 +165,13 @@ export function PublicationInventory({
           {rows.length.toLocaleString()} {rows.length === 1 ? 'record' : 'records'}
           {year ? ' · ' + year : ''}
         </small>
-        {(year || query || subset !== 'retained') && (
+        {(year || query || decision || subset !== 'retained') && (
           <button
             className="link"
             onClick={() => {
               setYear('')
               setQuery('')
+              setDecision('')
               setLimit(pageSize)
               setSubset('retained')
             }}
@@ -158,10 +181,132 @@ export function PublicationInventory({
         )}
         {source}
       </div>
+      {(review || !!count) && (
+        <div className="inventory-action">
+          {review && (
+            <button
+              className="subtle"
+              disabled={busy}
+              aria-expanded={choosing}
+              onClick={() => setChoosing(!choosing)}
+            >
+              {choosing ? 'Close selection' : 'Review abstracts'}
+            </button>
+          )}
+          {!!count && (
+            <>
+              <select
+                aria-label="Filter by latest screening decision"
+                value={decision}
+                onChange={(e) => {
+                  setDecision(e.target.value as DecisionFilter)
+                  if (e.target.value && ['excluded', 'flagged', 'missing'].includes(subset))
+                    setSubset('retained')
+                  setLimit(pageSize)
+                }}
+              >
+                <option value="">All decisions</option>
+                <option>Unreviewed</option>
+                <option>Deferred</option>
+                <option>Included</option>
+                <option value="Excluded">Excluded by reviewer</option>
+              </select>
+              <small>
+                Latest decisions · {included} included · {count - included - deferred} excluded
+                {deferred ? ' · ' + deferred + ' deferred' : ''}
+              </small>
+            </>
+          )}
+        </div>
+      )}
+      {choosing && review && (
+        <div className="inventory-select">
+          <label>
+            Review question
+            <textarea
+              rows={2}
+              maxLength={1000}
+              disabled={busy}
+              placeholder="Which studies report treatment outcomes in adults with melanoma?"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+            />
+          </label>
+          <div className="inventory-action">
+            <label>
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={assist}
+                onChange={(e) => setAssist(e.target.checked)}
+              />{' '}
+              Suggest decisions with AI
+            </label>
+            <select
+              aria-label="Extraction template"
+              disabled={busy}
+              value={template}
+              onChange={(e) => setTemplate(e.target.value === 'outcomes' ? 'outcomes' : 'general')}
+            >
+              <option value="general">General study review</option>
+              <option value="outcomes">Outcomes &amp; follow-up</option>
+            </select>
+          </div>
+          <small>
+            Choose up to 10 abstracts without publication alerts across filters. You can include up
+            to five in the synthesis and defer others for later review.
+          </small>
+          {!!pmids.length && (
+            <div className="inventory-picked">
+              {pmids.map((id) => (
+                <button
+                  key={id}
+                  disabled={busy}
+                  aria-label={'Remove PMID ' + id}
+                  onClick={() => select(pmids.filter((p) => p !== id))}
+                >
+                  {id} ×
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="inventory-action">
+            <strong>{pmids.length} of 10 selected</strong>
+            {!!pmids.length && (
+              <button className="link" disabled={busy} onClick={() => select([])}>
+                Clear selection
+              </button>
+            )}
+            <button
+              className="primary"
+              disabled={busy || !pmids.length || !question.trim()}
+              onClick={() =>
+                review({ turn: turn.id, pmids, assist, template, question: question.trim() })
+              }
+            >
+              Review selection in chat
+            </button>
+          </div>
+        </div>
+      )}
       {rows.length > 0 && (
         <ul>
           {rows.slice(0, limit).map((r) => (
             <li key={r.pmid}>
+              {choosing && review && !r.excluded && r.abstract && !r.alerts.length && (
+                <input
+                  className="inventory-check"
+                  type="checkbox"
+                  aria-label={'Select PMID ' + r.pmid}
+                  disabled={busy || (pmids.length >= 10 && !pmids.includes(r.pmid))}
+                  checked={pmids.includes(r.pmid)}
+                  onChange={(e) =>
+                    select(
+                      e.target.checked ? [...pmids, r.pmid] : pmids.filter((id) => id !== r.pmid),
+                    )
+                  }
+                />
+              )}
               <small>
                 {[r.year ?? 'Undated', r.journal, 'PMID ' + r.pmid, r.abstract ? '' : 'No abstract']
                   .filter(Boolean)
@@ -170,6 +315,15 @@ export function PublicationInventory({
               <a href={publicationUrl(r.pmid)} target="_blank" rel="noreferrer">
                 {r.title || 'Untitled record'}
               </a>
+              {decisions[r.pmid] && (
+                <button
+                  className="link"
+                  title={decisions[r.pmid].question}
+                  onClick={() => jump(decisions[r.pmid].review)}
+                >
+                  {decisionLabelForPaper(decisions[r.pmid].decision)} · Open review
+                </button>
+              )}
               {r.triage && (
                 <small className="publication-decision">
                   {groupLabels[r.triage.group]}
