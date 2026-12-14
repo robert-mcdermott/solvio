@@ -9,6 +9,7 @@ import {
   eventCSV,
   initialSurvival,
   isSurvivalExample,
+  legacySurvivalExample,
   kmFields,
   kmKeys,
   readSurvival,
@@ -20,6 +21,8 @@ import {
   type SurvivalPlan,
   type SurvivalReport,
 } from './survival'
+import { ComparisonOptions, InferenceResults } from './SurvivalComparison'
+import { checkComparison } from './survivalInference'
 import { endTime, SurvivalFigure } from './SurvivalFigure'
 import './forest.css'
 import './survival.css'
@@ -219,8 +222,26 @@ export function Survival({ table, back, exit }: Props) {
       return (e as Error).message
     }
   }, [table, plan])
+  const [resultsTab, setResultsTab] = useState(false)
+  let comparisonIssue = ''
+  if (plan.comparison && typeof preview !== 'string') {
+    try {
+      checkComparison(
+        table,
+        plan,
+        preview.map((g) => g.name),
+        plan.comparison,
+      )
+    } catch (e) {
+      comparisonIssue = (e as Error).message
+    }
+  }
   function update(patch: Partial<SurvivalPlan>) {
-    setPlan({ ...plan, ...patch })
+    setPlan({
+      ...plan,
+      ...patch,
+      ...(patch.columns && !patch.comparison ? { comparison: undefined } : {}),
+    })
     confirm(false)
     notify('')
   }
@@ -236,6 +257,7 @@ export function Survival({ table, back, exit }: Props) {
     }
   }
   function changeView(next?: SurvivalReport) {
+    setResultsTab(!!next?.inference)
     setReport(next)
     confirm(false)
     notify('')
@@ -269,7 +291,13 @@ export function Survival({ table, back, exit }: Props) {
                 {example && (
                   <button
                     className="link"
-                    onClick={() => download('synthetic-survival.csv', survivalExample, 'text/csv')}
+                    onClick={() =>
+                      download(
+                        'synthetic-survival.csv',
+                        table.columns.length === 4 ? legacySurvivalExample : survivalExample,
+                        'text/csv',
+                      )
+                    }
                   >
                     Example CSV
                   </button>
@@ -301,7 +329,27 @@ export function Survival({ table, back, exit }: Props) {
           </p>
           {message && <p role="status">{message}</p>}
           {report ? (
-            <Results report={report} />
+            <>
+              {report.inference && (
+                <div className="study-actions km-tabs">
+                  <button
+                    className={resultsTab ? 'subtle' : 'primary'}
+                    aria-pressed={!resultsTab}
+                    onClick={() => setResultsTab(false)}
+                  >
+                    Survival curves
+                  </button>
+                  <button
+                    className={resultsTab ? 'primary' : 'subtle'}
+                    aria-pressed={resultsTab}
+                    onClick={() => setResultsTab(true)}
+                  >
+                    Comparisons
+                  </button>
+                </div>
+              )}
+              {resultsTab ? <InferenceResults report={report} /> : <Results report={report} />}
+            </>
           ) : (
             <>
               <h3>Match one row per participant</h3>
@@ -422,6 +470,13 @@ export function Survival({ table, back, exit }: Props) {
                     Participant IDs are used only to check uniqueness. This workflow does not
                     support delayed entry, competing risks, recurrent events or interval censoring.
                   </p>
+                  <ComparisonOptions
+                    table={table}
+                    plan={plan}
+                    names={preview.map((g) => g.name)}
+                    change={(comparison) => update({ comparison })}
+                  />
+                  {comparisonIssue && <p role="status">{comparisonIssue}</p>}
                   <label className="study-confirm">
                     <input
                       type="checkbox"
@@ -431,10 +486,11 @@ export function Survival({ table, back, exit }: Props) {
                     I checked the time origin, units, status codes and cohort counts. Independent
                     participants and non-informative right censoring are reasonable assumptions
                     within each cohort.
+                    {plan.comparison && ' I reviewed the selected comparison and its assumptions.'}
                   </label>
                   <button
                     className="primary"
-                    disabled={!confirmed}
+                    disabled={!confirmed || !!comparisonIssue}
                     onClick={() => changeView(survivalReport(table, plan))}
                   >
                     Estimate survival

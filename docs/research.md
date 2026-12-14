@@ -12,7 +12,7 @@ Open **Skills** beside **Data** in the chat composer. You can choose a workflow 
 
 **[Forest plot](#compare-reported-estimates)** compares reported effect estimates and confidence intervals from a structured table. Select a study to inspect its source and export a vector figure.
 
-**[Kaplan–Meier survival](#estimate-survival-over-time)** plots time to an event for one to four cohorts. Check numbers at risk and inspect survival at a chosen follow-up time.
+**[Kaplan–Meier survival](#estimate-survival-over-time)** plots time to an event for one to four cohorts. Check numbers at risk, inspect survival at a chosen follow-up time or [compare cohorts](#compare-survival-across-cohorts).
 
 **Check paired outcomes** helps answer “What was the mean change in fatigue for the same people between baseline and week 8?” Choose **Try 16 synthetic oncology participants** or supply a public CSV or TSV. Use one row per participant with an ID and two measurements in the same unit.
 
@@ -35,7 +35,23 @@ How many participants were still under observation at 12 months, and what was es
 
 At each distinct event time, Solvio multiplies the previous estimate by the fraction of the risk set without an event. Censoring reduces the risk set for subsequent times. Ties use exact numeric equality. Risk counts are taken before the time and survival after it, following the [R survival summary convention](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/summary.survfit.html). Each curve stops at its last observation. The [Greenwood variance and log–log transformation](https://support.sas.com/documentation/cdl/en/statug/67523/HTML/default/statug_lifetest_details02.htm) give pointwise 95% limits. The transformation is undefined at 0% and 100%, so those limits are blank.
 
-Use this descriptive preview for independent participants with a single event endpoint, common entry at elapsed time zero and non-informative right censoring within cohorts. Solvio cannot verify these assumptions. Small late risk sets warrant caution. Do not use this workflow for delayed entry, competing risks, interval censoring, recurrent events or estimating a treatment effect. It does not perform a log-rank test or fit a Cox model.
+Use this preview for independent participants with a single event endpoint, common entry at elapsed time zero and non-informative right censoring within cohorts. Solvio cannot verify these assumptions. Small late risk sets warrant caution. Do not use this workflow for delayed entry, competing risks, interval censoring, recurrent events or estimating a treatment effect. The optional comparisons below use the same reviewed rows.
+
+## Compare survival across cohorts
+
+Do the two synthetic oncology cohorts differ in overall survival? How does the estimated association change after adjusting for baseline age? Open **Skills → Kaplan–Meier survival → Try 36 synthetic participants**. From the curve view, select **Review settings**. For your own public table, a Data Chat prompt such as “Compare these cohorts with a log-rank test and fit a Cox proportional hazards model adjusting for age” opens the same review. You choose the tests, reference and predictors explicitly.
+
+1. Check the event coding and cohort counts. Under **Compare survival**, select **Global log-rank test** and **Cox proportional hazards**. Choose **Cohort A** as the reference. Leave the age field unchecked for a cohort-only model. Confirm the review and choose **Estimate survival**.
+2. Inspect **Comparisons**. The [global log-rank test](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/survdiff.html) compares two to four unadjusted curves. The example gives χ²(1) = 2.082 and p = 0.1491. Cohort A had 12 events versus 8.825 expected under the null. The test uses the full risk set before each event time, including tied censorings, with a finite-population correction for tied events. Crossing curves or sparse expected counts warrant particular care.
+3. Choose **Review settings**, check **Age (years)** and confirm the revised model. The [Cox regression](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/coxph.html) uses Efron ties. For B versus A at the same age the hazard ratio is 0.525 with a 95% Wald interval of 0.214 to 1.291. This interval includes 1. The age coefficient describes a one-year increase. The log-rank result stays the same because it uses no predictors. Switch to **Survival curves** to see the original unadjusted curves.
+4. Inspect the model likelihood-ratio test, two-sided coefficient tests and the **Proportional hazards check**. Per-coefficient and global [score tests](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/cox.zph.html) check linear changes in log hazard ratios with elapsed time. The example global p-value is 0.8141. A large p-value cannot confirm the assumption or rule out nonlinear changes. Solvio flags p < 0.05 for review. P-values have no multiplicity adjustment.
+5. Download **Hazard ratios SVG**, **Comparisons CSV** or **Run JSON**. The CSV includes the method, estimates, test statistics and any failure messages. JSON replay checks the same file and settings, allowing up to 10⁻⁹ relative numerical drift in fitted results. It includes selected predictor names and observed times. It omits participant IDs and individual predictor values. Keep the original CSV or TSV for replay.
+
+### Model limits
+
+Prespecify the endpoint, time origin and predictors. Use independent participants with non-informative right censoring conditional on the model predictors. Check plausibility of proportional hazards and linear log hazards for continuous predictors. Use only baseline numeric measurements or binary indicators. Each non-reference cohort contributes one coefficient. The browser preview allows up to six coefficients. To model just numeric predictors, select **All participants** for cohort and leave the log-rank option off. Missing values in selected predictors block the run. A singular, separated or nonconverging model may yield no usable estimate. Review sparse groups and few events with a statistician even when a model converges.
+
+The example illustrates associations only. This preview does not support time-varying covariates, stratified baseline hazards, clustered observations, delayed entry, competing events, treatment recommendations or individual prognosis. Independent biostatistical review is still pending.
 
 ## Compare reported estimates
 

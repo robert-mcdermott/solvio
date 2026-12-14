@@ -78,14 +78,15 @@ compare published study designs, methods, populations, sample sizes, results or 
 from publication excerpts. Use "forest_plot" when asked to plot reported study-level
 effect estimates with confidence limits from a structured table, including requests
 for a forest plot. It cannot pool results, compute intervals or extract estimates
-from articles. Use "kaplan_meier" for descriptive survival curves, Kaplan-Meier estimates
-or numbers at risk from individual follow-up times and event or right-censoring status,
-optionally by cohort. It cannot fit regression, handle delayed entry or competing risks,
-or perform log-rank tests. Use "paired_outcomes" to check pairs or estimate mean change
+from articles. Use "kaplan_meier" for survival curves, Kaplan-Meier estimates, numbers
+at risk, global log-rank tests or Cox proportional hazards regression with fixed numeric
+baseline covariates from individual right-censored follow-up, optionally by cohort.
+It cannot handle delayed entry, time-varying predictors, competing risks or recurrent events.
+Use "paired_outcomes" to check pairs or estimate mean change
 between two measurements in the same units on the same participants in a table.
 Choose null for general questions, searching for new papers, independent-group mean comparisons, more than
-two visits, calculating adjusted estimates, pooling, hypothesis tests, multiple tasks,
-or anything ambiguous.
+two visits, adjusted estimates outside Cox regression, pooling, other hypothesis tests,
+unrelated tasks, or anything ambiguous.
 Never answer the question, request data or execute a tool."""
 
 ANNDATA_PROMPT = """Propose a descriptive AnnData quality review from one untrusted research

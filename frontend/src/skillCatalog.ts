@@ -22,12 +22,12 @@ export const skills = {
     reason: 'This question calls for plotting reported study estimates and their intervals.',
   },
   kaplan_meier: {
-    version: 1,
+    version: 2,
     title: 'Kaplan–Meier survival',
     description:
-      'Estimate survival over time from individual event or right-censoring times in CSV or TSV.',
-    output: 'Interactive curves, numbers at risk, SVG and event table CSV',
-    reason: 'This question calls for a descriptive time-to-event analysis with right censoring.',
+      'Plot right-censored follow-up, compare cohorts with a log-rank test or fit a Cox model.',
+    output: 'Curves, risk tables, hazard ratios and proportional hazards checks',
+    reason: 'This question calls for a time-to-event analysis with right censoring.',
   },
   paired_outcomes: {
     version: 1,

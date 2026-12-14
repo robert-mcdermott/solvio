@@ -164,7 +164,7 @@ This preview stores the first table and all version reports in SQLite or Postgre
 
 The [forest plot skill](research.md#compare-reported-estimates) displays reported estimates and confidence intervals from a reviewed CSV or TSV.
 
-The [Kaplan–Meier skill](research.md#estimate-survival-over-time) takes individual follow-up times and right-censoring codes. Verify the time origin and status before plotting. Use the event table to inspect ties and numbers at risk.
+The [Kaplan–Meier skill](research.md#estimate-survival-over-time) takes individual follow-up times and right-censoring codes. Verify the time origin and status before plotting. Use the event table to inspect ties and numbers at risk. Select [a global log-rank test or Cox regression](research.md#compare-survival-across-cohorts) under **Compare survival** to review cohort contrasts, numeric baseline predictors and proportional hazards checks.
 
 Prioritize linked multi-panel cohort plots and independent review of survival methods. Require independent fixtures and biostatistical review for each new method. Offer editable captions, accessible data tables, publication exports, a methods section and a reproducibility bundle. Require explicit inclusion of source data. Label unavailable inputs and avoid promising exact numerical identity across different environments.
 

@@ -1,9 +1,10 @@
 import { parseTable, type Dataset } from './dataset.ts'
 import { isMissing, measurement } from './descriptive.ts'
+import { comparisons, type Comparison } from './survivalInference.ts'
 import { csvCell } from './csv.ts'
 
 // A negative time here denotes censoring in the fictional fixture only.
-export const survivalExample =
+export const legacySurvivalExample =
   'Participant,Months,Death,Cohort\n' +
   [
     [2, 3, 5, -5, 6, 8, 9, -10, 11, 12, 14, -15, 17, 18, -19, 21, -22, -24],
@@ -16,9 +17,20 @@ export const survivalExample =
     )
     .join('\n') +
   '\n'
-const example = parseTable(survivalExample, ',')
+// Keep the four-column fixture recognizable for previously exported v1 runs.
+const ages = [
+  68, 54, 72, 61, 57, 49, 75, 64, 59, 70, 51, 63, 67, 56, 48, 65, 55, 60, 74, 62, 53, 68, 49, 58,
+  69, 55, 59, 71, 51, 63, 66, 54, 57, 64, 61, 50,
+]
+export const survivalExample =
+  legacySurvivalExample
+    .trimEnd()
+    .split('\n')
+    .map((line, i) => line + ',' + (i === 0 ? 'Age (years)' : ages[i - 1]))
+    .join('\n') + '\n'
+const examples = [survivalExample, legacySurvivalExample].map((csv) => parseTable(csv, ','))
 export const wantsSurvival = (s: string) =>
-  /\b(kaplan[\s–—-]*meier|km[ -](?:curve|plot|estimate)s?|survival[ -](?:curve|plot|analysis|estimate)s?|numbers? at risk)\b/i.test(
+  /\b(kaplan[\s–—-]*meier|km[ -](?:curve|plot|estimate)s?|survival[ -](?:curve|plot|analysis|estimate)s?|numbers? at risk|log[ -]?rank|cox(?:['’]s)?[ -](?:models?|regression|ph|proportional[ -]hazards?))\b/i.test(
     s,
   )
 
@@ -37,6 +49,7 @@ export type SurvivalPlan = {
   unit: string
   origin: string
   endpoint: string
+  comparison?: Comparison
 }
 const aliases = {
   id: ['id', 'participant', 'participantid', 'patientid', 'subjectid', 'subject'],
@@ -45,10 +58,11 @@ const aliases = {
   group: ['cohort', 'group', 'arm', 'stratum'],
 }
 export function isSurvivalExample(t: Dataset) {
-  return (
-    t.rows.length === example.rows.length &&
-    JSON.stringify(t.columns) === JSON.stringify(example.columns) &&
-    JSON.stringify(t.rows) === JSON.stringify(example.rows)
+  return examples.some(
+    (example) =>
+      t.rows.length === example.rows.length &&
+      JSON.stringify(t.columns) === JSON.stringify(example.columns) &&
+      JSON.stringify(t.rows) === JSON.stringify(example.rows),
   )
 }
 export function initialSurvival(t: Dataset): SurvivalPlan {
@@ -250,11 +264,12 @@ export function riskTicks(max: number) {
 export function survivalReport(table: Dataset, plan: SurvivalPlan) {
   const curves = checkSurvival(table, plan).map(kaplanMeier)
   return {
-    schema: 'solvio.kaplan-meier.v1',
+    schema: plan.comparison ? 'solvio.survival.v2' : 'solvio.kaplan-meier.v1',
     sha256: table.sha256,
     synthetic: isSurvivalExample(table),
     plan,
     curves,
+    inference: plan.comparison ? comparisons(table, plan, curves, plan.comparison) : undefined,
   }
 }
 export type SurvivalReport = ReturnType<typeof survivalReport>
@@ -310,7 +325,32 @@ export function readSurvival(table: Dataset, text: string) {
   const columns = Object.fromEntries(
     kmKeys.map((k) => [k, p.columns[k]]),
   ) as SurvivalPlan['columns']
-  const result = survivalReport(table, { columns, event, censored, unit, origin, endpoint })
+  const plan: SurvivalPlan = { columns, event, censored, unit, origin, endpoint }
+  if (p.comparison) {
+    const { logRank, cox, reference, covariates } = p.comparison
+    plan.comparison = { logRank, cox, reference, covariates }
+  }
+  const result = survivalReport(table, plan)
+  if (result.inference && raw.inference) {
+    // Recompute the fit. Permit floating-point drift only for derived test and
+    // model quantities. Counts, times, settings and degrees of freedom stay exact.
+    const normalize = (expected: unknown, saved: unknown) => {
+      if (!expected || typeof expected !== 'object' || !saved || typeof saved !== 'object') return
+      const fields = saved as Record<string, unknown>
+      for (const [key, value] of Object.entries(expected)) {
+        const other = fields[key]
+        if (
+          typeof value === 'number' &&
+          typeof other === 'number' &&
+          key !== 'df' &&
+          Math.abs(value - other) <= 1e-9 * Math.abs(value)
+        ) {
+          fields[key] = value
+        } else normalize(value, other)
+      }
+    }
+    normalize(result.inference, raw.inference)
+  }
   // Math.exp and Math.log1p can round differently across JS engines. Normalize
   // only recalculated probabilities within tolerance, never counts or times.
   result.curves.forEach((curve, i) =>

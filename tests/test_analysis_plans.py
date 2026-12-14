@@ -329,6 +329,8 @@ def test_skill_suggestion_uses_only_reviewed_question(client, monkeypatch, choic
     async def fake(system, messages, **options):
         assert "untrusted" in system and options["planning"]
         assert choice is None or choice in system
+        if choice == "kaplan_meier":
+            assert "global log-rank" in system and "Cox proportional hazards" in system
         messages_sent.extend(messages)
         yield json.dumps({"skill": choice})
 

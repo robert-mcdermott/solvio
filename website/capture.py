@@ -31,6 +31,11 @@ SCENES = {
         "Week 8 fatigue plotted against baseline fatigue in a synthetic oncology cohort.",
         "Thirteen of the 16 participants have both measurements. Select a dot to find its source row.",
     ),
+    "cox": (
+        "research",
+        "Global log-rank test, observed and expected events and age-adjusted Cox hazard ratios for two fictional oncology cohorts.",
+        "Compare the unadjusted test with the fitted hazard ratios. The cohort interval spans 1. Check the proportional hazards diagnostics before interpreting the model.",
+    ),
     "survival": (
         "research",
         "Kaplan–Meier survival curves for two synthetic oncology cohorts with censor marks, pointwise confidence intervals and numbers at risk.",
@@ -418,18 +423,26 @@ def scene(page, name):
             sample.get_by_role("button", name="CSV").click()
         assert "Of 120 enrolled, 96 provided paired scores." in download.value.path().read_text()
         sample.evaluate("el => el.scrollIntoView({block:'center'})")
-    elif name == "survival":
+    elif name in {"survival", "cox"}:
         button("Research skills").click()
         page.locator(".skill-item").filter(has_text="Kaplan–Meier survival").click()
         button("Try 36 synthetic participants").click()
         page.get_by_role("table", name="Cohort preview").wait_for()
         assert button("Estimate survival").is_disabled()
+        if name == "cox":
+            page.get_by_role("checkbox", name="Global log-rank test").check()
+            page.get_by_role("checkbox", name="Cox proportional hazards").check()
+            page.get_by_role("checkbox", name="Age (years)").check()
         page.get_by_role("checkbox", name="I checked the time origin").check()
         button("Estimate survival").click()
-        page.get_by_role("checkbox", name="Show 95% intervals").check()
-        page.get_by_role("textbox", name="Follow-up time").fill("12")
-        page.get_by_text("52.4%", exact=True).wait_for()
-        page.get_by_text("76.3%", exact=True).wait_for()
+        if name == "cox":
+            page.get_by_role("table", name="Cox coefficients").wait_for()
+            page.get_by_text("Global score χ²(2) = 0.411", exact=False).wait_for()
+        else:
+            page.get_by_role("checkbox", name="Show 95% intervals").check()
+            page.get_by_role("textbox", name="Follow-up time").fill("12")
+            page.get_by_text("52.4%", exact=True).wait_for()
+            page.get_by_text("76.3%", exact=True).wait_for()
     elif name == "forest":
         button("Research skills").click()
         page.locator(".skill-item").filter(has_text="Forest plot").click()
@@ -761,6 +774,34 @@ def check_synthesis(page):
     )
     save.click()
     dialog.get_by_role("alert").filter(has_text="Could not verify").wait_for()
+
+
+def check_cox(page):
+    """Check the fitted model, export, curve navigation and review on replay."""
+    results = page.locator(".km-inference")
+    assert "0.1491" in results.inner_text()
+    with page.expect_download() as figure:
+        results.get_by_role("button", name="Hazard ratios SVG").click()
+    svg = figure.value.path().read_text()
+    assert "SYNTHETIC EXAMPLE" in svg and "0.525 [0.214, 1.291]" in svg
+    with page.expect_download() as events:
+        results.get_by_role("button", name="Comparisons CSV").click()
+    csv = events.value.path().read_text()
+    assert "Age (years)" in csv and "Log-rank" in csv and "PH score" in csv
+    with page.expect_download() as run:
+        results.get_by_role("button", name="Run JSON").click()
+    data = run.value.path().read_bytes()
+    assert json.loads(data)["plan"]["comparison"]["covariates"] == [4]
+    page.get_by_role("button", name="Survival curves").click()
+    page.get_by_role("table", name="Follow-up summary").wait_for()
+    page.get_by_role("button", name="Review settings").click()
+    page.get_by_role("checkbox", name="Age (years)").uncheck()
+    page.locator(".survival input[type=file]").set_input_files(
+        {"name": "model.json", "mimeType": "application/json", "buffer": data}
+    )
+    page.get_by_text("Recalculation matches", exact=False).wait_for()
+    assert page.get_by_role("checkbox", name="Age (years)").is_checked()
+    assert page.get_by_role("button", name="Estimate survival").is_disabled()
 
 
 def check_survival(page):
@@ -1162,6 +1203,8 @@ def capture(names):
                                 "Enrollment count at baseline." in html
                                 and "Analysis count for paired change." in html
                             )
+                        if name == "cox":
+                            check_cox(page)
                         if name == "survival":
                             check_survival(page)
                         if name == "forest":
