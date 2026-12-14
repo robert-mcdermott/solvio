@@ -5,11 +5,23 @@ Before comparing cohorts, check whether observations can be linked to donors, sa
 ## Inspect in Data Chat
 
 1. After [enabling the runner](#enable-data-chat), open a personal workspace. Drop a single public or synthetic `.h5ad` file onto chat or use **Data → Choose file**. The attachment button works too.
-2. Review the destination and choose **Approve & inspect in Podman**. This sends the entire file to the loopback web service and its private runner. The browser keeps your filename and draft out of the upload. The pilot does not call a model, interpret the draft, or save a run to the database. The web server can temporarily buffer uploads on disk.
+2. Review the destination and choose **Approve & inspect in Podman**. This sends the entire file to the loopback web service and its private runner. The browser keeps your filename and draft out of the upload. Inspection uses no model and saves no run to the database. The web server can temporarily buffer uploads on disk.
 3. Check counts, units and missingness. **Download inventory JSON** exports the same verified inventory as the command line. Keep the identifiers of the input and environment for reproducibility.
-4. Review the proposed donor, sample, condition and visit fields. Multiple matches and fields with no recorded values stay unmapped. Change any suggestion or leave it unmapped. Select **Confirm mapping** to include your choices in **Download review JSON**. Changing a field requires confirmation again. Confirmation alone makes no further request.
+4. [Plan from a question](#plan-from-a-question) or review the proposed donor, sample, condition and visit fields manually. Multiple matches and fields with no recorded values stay unmapped. Change any suggestion or leave it unmapped. Select **Confirm mapping** to include your choices in **Download review JSON**. Changing a field requires confirmation again. Confirmation alone makes no further request.
 5. Optionally [check donor coverage](#check-donor-coverage) and download the results.
 6. Use **Back to chat** to restore your draft. Leaving or refreshing discards the temporary review.
+
+## Plan from a question
+
+Try “How many donors have data at every visit in each cohort? Plot the donor counts.” Type it in chat before attaching the file or use **Plan an analysis** after inspection. The browser proposes steps for recognized drafts using local rules. Use **Plan in browser** to try another question.
+
+For optional model assistance, select **Ask model to plan**. Check the model and the exact question (up to 2,000 characters). Remove any sensitive details you typed before choosing **Send question only**. Solvio sends one planning request without adding the file, field names, counts or chat history. The model can propose only the supported checks and figures. It cannot start a run.
+
+Review the grouping, figure and checks. **Check every visit** requires at least two recorded visit levels. **Check sample IDs** looks for a sample associated with multiple donors. Resolve any missing mappings, confirm them and [approve the coverage run](#check-donor-coverage) separately. One offline Podman run computes the grouped counts. The browser prepares the figure and report. Coverage JSON retains the full aggregate result, including all-visit counts even when you omit that display step, and records the versioned plan, its source and whether you edited it. It omits the question.
+
+For “Which annotation fields have missing values?” choose **Run annotation check in browser**. This ranks fields by missing observations using the existing inventory. It requires no second upload. Download the results before editing the question, plan or mapping, since edits clear temporary results.
+
+These checks cover the entire file. They cannot select a subset of observations, list individual donors, evaluate expression or execute generated code.
 
 ## Check donor coverage
 

@@ -97,3 +97,65 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.ad-planner {
+  margin: 22px 0;
+  padding: 17px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.ad-planner h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 15px;
+}
+.ad-planner textarea {
+  display: block;
+  width: 100%;
+  min-height: 65px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 6px;
+  resize: vertical;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.ad-planner label {
+  font-size: 14px;
+}
+.ad-planner .ad-actions {
+  margin: 12px 0;
+}
+.ad-proposal {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+}
+.ad-proposal ol {
+  line-height: 1.65;
+  padding-left: 21px;
+  font-size: 14px;
+}
+.ad-proposal li::marker {
+  color: var(--strong-accent);
+  font-weight: 600;
+}
+.ad-proposal .ad-mapping {
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+}
+.ad-proposal input {
+  accent-color: var(--accent);
+}
+.model-disclosure blockquote {
+  margin: 15px 0;
+  padding: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--soft);
+  border-radius: 10px;
+}

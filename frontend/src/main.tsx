@@ -1194,6 +1194,8 @@ function App() {
         </header>
         {dataset && isAnnData(dataset.file) ? (
           <AnnDataChat
+            model={target}
+            reasoning={reasoning}
             file={dataset.file}
             initial={dataset.initial}
             exit={() => {

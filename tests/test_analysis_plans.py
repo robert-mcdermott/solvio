@@ -389,3 +389,103 @@ def test_skill_revocation_withholds_suggestion_and_audits_tool_only(client, monk
     event = LabEvent.objects.get(action="Analysis plan requested")
     assert event.detail["tool"] == "suggest_skill" and event.detail["version"] == 1
     assert data["question"] not in str(event.detail)
+
+
+ANN_DATA = {
+    **{k: v for k, v in DATA.items() if k != "columns"},
+    "target": "anndata",
+    "question": "Count donors at every visit in each cohort and plot the results.",
+}
+ANN_PLAN = {
+    "groupBy": "both",
+    "steps": ["missingness", "coverage", "complete_visits", "donor_plot"],
+}
+
+
+@pytest.fixture
+def ann_client(settings, monkeypatch):
+    settings.GUESTS = True
+    settings.ANNDATA_PILOT = True
+    monkeypatch.setattr(analysis_plans.anndata_pilot, "listening", lambda endpoint: True)
+    return Client(HTTP_HOST="localhost")
+
+
+@pytest.mark.parametrize(
+    "proposal",
+    [
+        ANN_PLAN,
+        {"groupBy": "none", "steps": ["missingness"]},
+        {"groupBy": "none", "steps": []},
+        {
+            "groupBy": "condition",
+            "steps": ["missingness", "coverage", "sample_ids", "observation_plot"],
+        },
+    ],
+)
+def test_anndata_review_only_sends_question(ann_client, monkeypatch, proposal):
+    sent = []
+
+    async def fake(system, messages, **options):
+        assert system == analysis_plans.ANNDATA_PROMPT
+        assert options["planning"] and options["effort"] == "off" and options["stage"] == "analysis"
+        sent.extend(messages)
+        yield json.dumps(proposal)
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+    response = ann_client.post(URL, ANN_DATA, content_type=JSON)
+    assert response.status_code == 200
+    assert response.json() == {
+        "plan": proposal,
+        "usage": [],
+        "toolId": "plan_anndata",
+        "toolVersion": 1,
+    }
+    assert response.headers["Cache-Control"] == "no-store"
+    assert sent == [{"role": "user", "content": json.dumps({"question": ANN_DATA["question"]})}]
+    assert not Conversation.objects.exists() and not Turn.objects.exists()
+
+
+def test_anndata_no_file_or_scope_escape(ann_client, settings, monkeypatch):
+    monkeypatch.setattr(
+        analysis_plans, "generate", lambda *a, **kw: pytest.fail("unapproved model call")
+    )
+    for extra in (
+        {"rows": [1]},
+        {"mapping": {}},
+        {"model": "other"},
+        {"columns": DATA["columns"]},
+        {"inventory": {}},
+        {"filename": "patient.h5ad"},
+        {"image": "x"},
+        {"question": " "},
+    ):
+        assert ann_client.post(URL, ANN_DATA | extra, content_type=JSON).status_code in (400, 409)
+    for headers in ({"HTTP_X_SOLVIO_LAB": "1"}, {"REMOTE_ADDR": "192.0.2.1"}):
+        assert ann_client.post(URL, ANN_DATA, content_type=JSON, **headers).status_code == 404
+    settings.ANNDATA_PILOT = False
+    assert ann_client.post(URL, ANN_DATA, content_type=JSON).status_code == 404
+    settings.ANNDATA_PILOT = True
+    settings.PRODUCTION = True
+    assert ann_client.post(URL, ANN_DATA, content_type=JSON).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '{"groupBy":"both","groupBy":"none","steps":[]}',
+        json.dumps(ANN_PLAN | {"steps": ["coverage"]}),
+        json.dumps(ANN_PLAN | {"steps": ["missingness", "coverage", "sample_ids", "sample_ids"]}),
+        json.dumps(ANN_PLAN | {"steps": ["missingness", "coverage", "donor_plot", "sample_ids"]}),
+        json.dumps(ANN_PLAN | {"steps": ["missingness", "coverage", "execute"]}),
+        json.dumps(ANN_PLAN | {"groupBy": "condition"}),
+        json.dumps(ANN_PLAN | {"groupBy": "none"}),
+        json.dumps(ANN_PLAN | {"code": "unreviewed"}),
+    ],
+)
+def test_anndata_malformed_steps_fail_closed(ann_client, monkeypatch, raw):
+    async def fake(*args, **kwargs):
+        yield raw
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+    response = ann_client.post(URL, ANN_DATA, content_type=JSON)
+    assert response.status_code == 502 and "plan" not in response.json()

@@ -1,18 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronLeft, Download, Layers, MonitorCheck, ShieldCheck } from 'lucide-react'
-import { download, request } from './api'
+import { download, request, type ResearchModel } from './api'
 import { hash } from './visits'
 import { mappingIssue, roles, suggestions, verifyInspection, type Inspection } from './anndata'
 import { CoverageReview } from './CoverageReview'
+import { AnnDataPlanner, AnnotationAudit } from './AnnDataPlanner'
+import {
+  localIntent,
+  planIssue,
+  planRoles,
+  scopeMapping,
+  workflow,
+  type Proposal,
+} from './anndataPlan'
 import './anndata.css'
 
 export function AnnDataChat({
   file,
   initial,
+  model,
+  reasoning,
   exit,
 }: {
   file: File
   initial: string
+  model?: ResearchModel
+  reasoning: string
   exit: () => void
 }) {
   const [report, setReport] = useState<Inspection>()
@@ -63,9 +76,15 @@ export function AnnDataChat({
               <small>AnnData · {file.size.toLocaleString()} bytes</small>
             </div>
           </div>
-          {initial.trim() && <p>Chat draft held in this tab · {initial}</p>}
+          {!report && initial.trim() && <p>Chat draft held in this tab · {initial}</p>}
           {report ? (
-            <Inventory report={report} file={file} />
+            <Inventory
+              report={report}
+              file={file}
+              initial={initial}
+              model={model}
+              reasoning={reasoning}
+            />
           ) : (
             <>
               <h2>Inspect this AnnData file?</h2>
@@ -101,18 +120,46 @@ export function AnnDataChat({
   )
 }
 
-function Inventory({ report, file }: { report: Inspection; file: File }) {
+function Inventory({
+  report,
+  file,
+  initial,
+  model,
+  reasoning,
+}: {
+  report: Inspection
+  file: File
+  initial: string
+  model?: ResearchModel
+  reasoning: string
+}) {
   const { observations, variables, fields, layers, X, sha256 } = report.inventory
   const names = Object.keys(fields)
-  const [mapping, setMapping] = useState(() => suggestions(report))
+  const [selection, setMapping] = useState(() => suggestions(report))
+  const [question, edit] = useState(initial)
+  const [proposal, setProposal] = useState<Proposal | undefined>(() => {
+    const intent = initial.length <= 2000 && localIntent(initial)
+    return intent ? { intent, source: 'Browser rules' } : undefined
+  })
+  const mapping = proposal ? scopeMapping(selection, proposal.intent) : selection
+  const annotationOnly = proposal?.intent.groupBy === 'none'
   const [confirmed, setConfirmed] = useState(false)
-  const issue = mappingIssue(report, mapping)
+  const issue = proposal
+    ? planIssue(report, mapping, proposal.intent)
+    : mappingIssue(report, mapping)
   const donor = fields[mapping.donor]
   const exportData = () =>
     download(
       confirmed ? 'solvio-anndata-review.json' : 'solvio-anndata-inventory.json',
       JSON.stringify(
-        confirmed ? { schema: 'solvio.anndata.review.v1', report, mapping } : report,
+        confirmed
+          ? {
+              schema: 'solvio.anndata.review.v1',
+              report,
+              mapping,
+              workflow: proposal ? workflow(proposal) : undefined,
+            }
+          : report,
         null,
         2,
       ),
@@ -146,6 +193,21 @@ function Inventory({ report, file }: { report: Inspection; file: File }) {
           </span>
         ))}
       </div>
+      <AnnDataPlanner
+        model={model}
+        reasoning={reasoning}
+        question={question}
+        edit={edit}
+        proposal={proposal}
+        initialUnsupported={!!initial.trim() && !proposal}
+        change={(p) => {
+          setConfirmed(false)
+          setProposal(p)
+        }}
+      />
+      {annotationOnly && proposal && (
+        <AnnotationAudit key={JSON.stringify(proposal)} report={report} proposal={proposal} />
+      )}
       {names.length ? (
         <>
           <h3>Observation coverage</h3>
@@ -187,47 +249,51 @@ function Inventory({ report, file }: { report: Inspection; file: File }) {
             The Repeated column counts observations beyond the first for each recorded value.
             Missing values are excluded.
           </small>
-          <h3>Review field mappings</h3>
-          <p>
-            Suggestions use column names. Check them against the study design. Leave uncertain roles
-            unmapped.
-          </p>
-          <div className="ad-mapping">
-            {roles.map((role) => (
-              <label key={role}>
-                {role[0].toUpperCase() + role.slice(1)}
-                <select
-                  value={mapping[role]}
-                  onChange={(e) => {
-                    setMapping({ ...mapping, [role]: e.target.value })
-                    setConfirmed(false)
-                  }}
-                >
-                  <option value="">Unmapped</option>
-                  {names.map((name) => (
-                    <option key={name} disabled={!fields[name].distinct} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-                {report.candidates[role].length > 1 && (
-                  <small>Multiple matches · {report.candidates[role].join(', ')}</small>
+          {!annotationOnly && (
+            <>
+              <h3>Review field mappings</h3>
+              <p>
+                Suggestions use column names. Check them against the study design. Leave uncertain
+                roles unmapped.
+              </p>
+              <div className="ad-mapping">
+                {(proposal ? planRoles(proposal.intent) : roles).map((role) => (
+                  <label key={role}>
+                    {role[0].toUpperCase() + role.slice(1)}
+                    <select
+                      value={mapping[role]}
+                      onChange={(e) => {
+                        setMapping({ ...selection, [role]: e.target.value })
+                        setConfirmed(false)
+                      }}
+                    >
+                      <option value="">Unmapped</option>
+                      {names.map((name) => (
+                        <option key={name} disabled={!fields[name].distinct} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                    {report.candidates[role].length > 1 && (
+                      <small>Multiple matches · {report.candidates[role].join(', ')}</small>
+                    )}
+                  </label>
+                ))}
+              </div>
+              <p>
+                {donor ? (
+                  <>
+                    {donor.distinct.toLocaleString()} distinct donor IDs across{' '}
+                    {(observations - donor.missing).toLocaleString()} annotated observations.{' '}
+                  </>
+                ) : (
+                  'No donor field selected. '
                 )}
-              </label>
-            ))}
-          </div>
-          <p>
-            {donor ? (
-              <>
-                {donor.distinct.toLocaleString()} distinct donor IDs across{' '}
-                {(observations - donor.missing).toLocaleString()} annotated observations.{' '}
-              </>
-            ) : (
-              'No donor field selected. '
-            )}
-            Observation counts alone cannot establish independent samples or paired visits.
-          </p>
-          {issue && <p role="status">{issue}</p>}
+                Observation counts alone cannot establish independent samples or paired visits.
+              </p>
+              {issue && <p role="status">{issue}</p>}
+            </>
+          )}
         </>
       ) : (
         <p>
@@ -236,7 +302,7 @@ function Inventory({ report, file }: { report: Inspection; file: File }) {
         </p>
       )}
       <div className="ad-actions">
-        {!!names.length && (
+        {!!names.length && !annotationOnly && (
           <button
             className="primary"
             disabled={!!issue || confirmed}
@@ -251,7 +317,9 @@ function Inventory({ report, file }: { report: Inspection; file: File }) {
           {confirmed ? 'Download review JSON' : 'Download inventory JSON'}
         </button>
       </div>
-      {confirmed && <CoverageReview file={file} report={report} mapping={mapping} />}
+      {confirmed && (
+        <CoverageReview proposal={proposal} file={file} report={report} mapping={mapping} />
+      )}
       <details>
         <summary>Verified input and environment</summary>
         <p>Input SHA-256 · {sha256}</p>

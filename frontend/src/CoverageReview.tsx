@@ -10,13 +10,14 @@ import {
   type Mapping,
   type Inspection,
 } from './anndata'
+import { stepNames, workflow, type Proposal } from './anndataPlan'
 import './coverage.css'
 import styles from './coverage.css?inline'
 
-type Props = { report: Inspection; mapping: Mapping; file: File }
+type Props = { report: Inspection; mapping: Mapping; file: File; proposal?: Proposal }
 type Metric = 'Donors' | 'Observations'
 
-export function CoverageReview({ report, mapping, file }: Props) {
+export function CoverageReview({ report, mapping, file, proposal }: Props) {
   const [result, setResult] = useState<Coverage>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -52,7 +53,7 @@ export function CoverageReview({ report, mapping, file }: Props) {
       setBusy(false)
     }
   }
-  if (result) return <Results data={result} report={report} />
+  if (result) return <Results proposal={proposal} data={result} report={report} />
   return (
     <section className="ad-notice">
       <strong>
@@ -83,7 +84,7 @@ export function CoverageReview({ report, mapping, file }: Props) {
   )
 }
 
-type View = { data: Coverage; report: Inspection; metric: Metric }
+type View = { data: Coverage; report: Inspection; metric: Metric; proposal?: Proposal }
 function groupName(name: string | null, field: string) {
   return name ?? (field ? '[Missing]' : 'All')
 }
@@ -194,7 +195,9 @@ function numberOf(n: number, singular: string, plural = singular + 's') {
   return n.toLocaleString() + ' ' + (n === 1 ? singular : plural)
 }
 
-function Findings({ data, report, metric }: View) {
+function Findings({ data, report, metric, proposal }: View) {
+  const showVisits = !proposal || proposal.intent.steps.includes('complete_visits')
+  const showPlot = !proposal || proposal.intent.steps.some((s) => s.endsWith('_plot'))
   const { mapping } = data.plan
   const { counts, groups } = data
   const empty = groups.flatMap((g) =>
@@ -221,9 +224,11 @@ function Findings({ data, report, metric }: View) {
           </>
         )}
       </p>
-      <div className="ad-figure">
-        <Figure data={data} report={report} metric={metric} />
-      </div>
+      {showPlot && (
+        <div className="ad-figure">
+          <Figure data={data} report={report} metric={metric} />
+        </div>
+      )}
       <h4>Coverage by condition</h4>
       <div className="ad-grid">
         <table>
@@ -232,7 +237,7 @@ function Findings({ data, report, metric }: View) {
               <th>Condition</th>
               <th>Observations</th>
               <th>Donors</th>
-              <th>At every visit</th>
+              {showVisits && <th>At every visit</th>}
             </tr>
           </thead>
           <tbody>
@@ -241,17 +246,19 @@ function Findings({ data, report, metric }: View) {
                 <th>{groupName(g.condition, mapping.condition)}</th>
                 <td>{g.counts.observations}</td>
                 <td>{g.counts.donor.distinct}</td>
-                <td>{g.at_all_visits ?? '—'}</td>
+                {showVisits && <td>{g.at_all_visits ?? '—'}</td>}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p>
-        For each condition, “At every visit” counts donors present at all visit levels recorded in
-        the file. Missing visits are excluded. A dash means fewer than two visit levels were
-        available. Check the study schedule before interpreting gaps.
-      </p>
+      {showVisits && (
+        <p>
+          For each condition, “At every visit” counts donors present at all visit levels recorded in
+          the file. Missing visits are excluded. A dash means fewer than two visit levels were
+          available. Check the study schedule before interpreting gaps.
+        </p>
+      )}
       <ul>
         {!!empty.length && (
           <li>
@@ -330,14 +337,25 @@ function Findings({ data, report, metric }: View) {
   )
 }
 
-function Results({ data, report }: { data: Coverage; report: Inspection }) {
-  const [metric, setMetric] = useState<Metric>('Donors')
+function Results({
+  data,
+  report,
+  proposal,
+}: {
+  data: Coverage
+  report: Inspection
+  proposal?: Proposal
+}) {
+  const showPlot = !proposal || proposal.intent.steps.some((s) => s.endsWith('_plot'))
+  const [metric, setMetric] = useState<Metric>(
+    proposal?.intent.steps.includes('observation_plot') ? 'Observations' : 'Donors',
+  )
   const [error, setError] = useState('')
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
     ref.current?.scrollIntoView({ block: 'start' })
   }, [])
-  const props = { data, metric, report }
+  const props = { data, metric, report, proposal }
   const stem = 'solvio-coverage-' + data.plan.sha256.slice(0, 8)
   function svg() {
     const figure = ref.current?.querySelector('svg[role="img"]')
@@ -356,6 +374,14 @@ function Results({ data, report }: { data: Coverage; report: Inspection }) {
           <h1>Solvio · Donor coverage</h1>
           <Findings {...props} />
           <h2>Methods and provenance</h2>
+          {proposal && (
+            <p>
+              Analysis plan v1 · {proposal.source}
+              {proposal.edited ? ' · Edited' : ''}
+              <br />
+              {proposal.intent.steps.map((step) => stepNames[step]).join(' → ')}
+            </p>
+          )}
           <p>
             AnnData observation annotations only. Blank, masked and nonfinite values and missing
             categorical codes are excluded from distinct counts. Unmapped dimensions are pooled.
@@ -389,20 +415,24 @@ function Results({ data, report }: { data: Coverage; report: Inspection }) {
     <section ref={ref} className="ad-results">
       <h2>Donor coverage</h2>
       <div className="ad-actions">
-        {(['Donors', 'Observations'] as const).map((m) => (
-          <button
-            key={m}
-            className={m === metric ? 'primary' : 'subtle'}
-            aria-pressed={m === metric}
-            onClick={() => setMetric(m)}
-          >
-            {m}
-          </button>
-        ))}
-        <button className="subtle" onClick={svg}>
-          <Download size={16} />
-          Figure SVG
-        </button>
+        {showPlot && (
+          <>
+            {(['Donors', 'Observations'] as const).map((m) => (
+              <button
+                key={m}
+                className={m === metric ? 'primary' : 'subtle'}
+                aria-pressed={m === metric}
+                onClick={() => setMetric(m)}
+              >
+                {m}
+              </button>
+            ))}
+            <button className="subtle" onClick={svg}>
+              <Download size={16} />
+              Figure SVG
+            </button>
+          </>
+        )}
         <button className="subtle" onClick={printable}>
           Printable report
         </button>
@@ -411,7 +441,16 @@ function Results({ data, report }: { data: Coverage; report: Inspection }) {
           onClick={() =>
             download(
               stem + '.json',
-              JSON.stringify({ report, coverage: data }, null, 2),
+              JSON.stringify(
+                {
+                  report,
+                  coverage: data,
+                  workflow: proposal ? workflow(proposal) : undefined,
+                  displayedFigure: showPlot ? metric : null,
+                },
+                null,
+                2,
+              ),
               'application/json',
             )
           }

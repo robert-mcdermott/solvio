@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .ncbi import NCBI
 from .reporter import CORE
@@ -103,6 +103,35 @@ class SkillProposal(Contract):
     skill: Literal["compare_studies", "paired_outcomes"] | None
 
 
+class AnnDataProposal(Contract):
+    groupBy: Literal["none", "condition", "visit", "both"]
+    steps: list[
+        Literal[
+            "missingness",
+            "coverage",
+            "complete_visits",
+            "sample_ids",
+            "donor_plot",
+            "observation_plot",
+        ]
+    ] = Field(max_length=5)
+
+    @model_validator(mode="after")
+    def validate_sequence(self):
+        if self.groupBy == "none":
+            if self.steps not in ([], ["missingness"]):
+                raise ValueError
+            return self
+        if (
+            len(set(self.steps)) != len(self.steps)
+            or self.steps[:2] != ["missingness", "coverage"]
+            or ("complete_visits" in self.steps and self.groupBy == "condition")
+            or any(step.endswith("_plot") for step in self.steps[:-1])
+        ):
+            raise ValueError
+        return self
+
+
 class PlanningInput(QuestionInput):
     columns: list[Column] = Field(min_length=1, max_length=100)
 
@@ -158,6 +187,13 @@ class Planner:
 
 
 PLANNERS = {
+    "anndata": Planner(
+        "plan_anndata",
+        "Plan AnnData annotation and donor checks",
+        AnnDataProposal,
+        inputs=QuestionInput,
+        transfer="Reviewed question only",
+    ),
     "skill": Planner(
         "suggest_skill",
         "Suggest a research skill",

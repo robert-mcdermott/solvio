@@ -9,6 +9,16 @@ import {
   mappingIssue,
   verifyInspection,
 } from '../src/anndata.ts'
+import {
+  localIntent,
+  exampleQuestion,
+  validateIntent,
+  scopeMapping,
+  planIssue,
+  missingness,
+  workflow,
+  intentFor,
+} from '../src/anndataPlan.ts'
 import { hash } from '../src/visits.ts'
 
 const fields = {
@@ -92,4 +102,116 @@ test('match coverage to image, input, mapping, counts and missing annotations', 
   assert.throws(() => verifyCoverage(coverage, review, { ...mapping, visit: '' }))
   inventory.fields.week.missing = 0
   assert.throws(() => verifyCoverage(coverage, review, mapping))
+})
+
+test('local questions select bounded steps without implicitly enabling sample access', () => {
+  const both = localIntent(exampleQuestion)
+  assert.deepEqual(both, {
+    groupBy: 'both',
+    steps: ['missingness', 'coverage', 'complete_visits', 'donor_plot'],
+  })
+  assert.deepEqual(localIntent('Plot observations by cohort'), {
+    groupBy: 'condition',
+    steps: ['missingness', 'coverage', 'observation_plot'],
+  })
+  assert.deepEqual(localIntent('Check sample IDs by time point'), {
+    groupBy: 'visit',
+    steps: ['missingness', 'coverage', 'sample_ids'],
+  })
+  assert.deepEqual(localIntent('Which fields have missing values?'), {
+    groupBy: 'none',
+    steps: ['missingness'],
+  })
+  for (const q of [
+    'Compare differential expression by cohort',
+    'Run Python to count donors by visit',
+    'Which donors attended every visit?',
+    'Count donors at week 4 only',
+    'Summarize this',
+    'plot a violin chart',
+    '',
+  ])
+    assert.equal(localIntent(q), null)
+})
+
+test('reject unsupported steps, invalid dependencies, repeated actions and extra fields', () => {
+  const valid = localIntent(exampleQuestion)
+  for (const invalid of [
+    null,
+    {},
+    [],
+    { ...valid, code: 'run' },
+    { ...valid, groupBy: 'condition' },
+    { ...valid, groupBy: 'none' },
+    ...[
+      [],
+      ['missingness', 'coverage', 'exec'],
+      ['coverage'],
+      ['missingness', 'coverage', 'sample_ids', 'sample_ids'],
+      ['missingness', 'coverage', 'donor_plot', 'sample_ids'],
+      ['missingness', 'coverage', 'observation_plot', 'donor_plot'],
+    ].map((steps) => ({ ...valid, steps })),
+  ]) {
+    assert.throws(() => validateIntent(invalid))
+  }
+  for (const axis of ['none', 'condition', 'visit', 'both']) {
+    for (const figure of ['none', 'observation_plot', 'donor_plot']) {
+      const plan = intentFor(axis, true, true, figure)
+      assert.deepEqual(validateIntent(plan), plan)
+    }
+  }
+})
+
+test('grouping choices restrict fields and require an explicit decision on missing roles', () => {
+  const data = {
+    inventory: {
+      fields: { d: { distinct: 3 }, v: { distinct: 2 }, c: { distinct: 2 }, s: { distinct: 8 } },
+    },
+  }
+  const selection = { donor: 'd', sample: 's', condition: 'c', visit: 'v' }
+  const intent = localIntent('Count donors at every visit')
+  assert.deepEqual(scopeMapping(selection, intent), {
+    donor: 'd',
+    sample: '',
+    condition: '',
+    visit: 'v',
+  })
+  assert.equal(planIssue(data, selection, intent), undefined)
+  assert.match(planIssue(data, { ...selection, visit: '' }, intent), /visit/)
+  assert.match(planIssue(data, { ...selection, visit: 'd' }, intent), /different/)
+  data.inventory.fields.v.distinct = 1
+  assert.match(planIssue(data, selection, intent), /two recorded/)
+  assert.equal(planIssue(data, selection, intentFor('visit', false, false, 'none')), undefined)
+  assert.match(
+    planIssue(data, { ...selection, sample: '' }, intentFor('visit', false, true, 'none')),
+    /sample/,
+  )
+})
+
+test('annotation audit uses existing counts and export excludes the draft and model request', () => {
+  const rows = missingness({
+    inventory: {
+      observations: 5,
+      fields: { score: { missing: 1 }, visit: { missing: 3 }, subject: { missing: 0 } },
+    },
+  })
+  assert.deepEqual(
+    rows.map((row) => [row.field, row.recorded]),
+    [
+      ['visit', 2],
+      ['score', 4],
+      ['subject', 5],
+    ],
+  )
+  const intent = localIntent(exampleQuestion)
+  assert.deepEqual(
+    workflow({
+      intent,
+      source: 'Browser rules',
+      edited: true,
+      question: 'private draft',
+      usage: 'hidden',
+    }),
+    { version: 1, source: 'Browser rules', edited: true, ...intent },
+  )
 })
