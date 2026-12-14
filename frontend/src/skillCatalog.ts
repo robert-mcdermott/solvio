@@ -80,6 +80,7 @@ export function chatMenu(
   return [
     ...(skillsEnabled ? Object.entries(commands).map(([cmd, id]) => [cmd, skills[id].title]) : []),
     ['/context', 'What the model can see'],
+    ['/compact', 'Review a shorter history'],
   ].filter(([cmd]) => cmd.startsWith(text.trim().toLowerCase()))
 }
 

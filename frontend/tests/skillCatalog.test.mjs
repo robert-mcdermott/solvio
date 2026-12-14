@@ -68,12 +68,12 @@ test('ordinary chat offers a single clear local analysis or an explicit shortcut
 test('shortcuts are scoped to available actions and standalone triggers', () => {
   const menu = (s, project = false, file = false, enabled = true) =>
     chatMenu(s, project, file, enabled).map((x) => x[0])
-  assert.deepEqual(menu('/'), [...Object.keys(commands), '/context'])
+  assert.deepEqual(menu('/'), [...Object.keys(commands), '/context', '/compact'])
   assert.deepEqual(menu('/su'), ['/survival'])
   assert.deepEqual(menu('Read @'), ['@file', '@data'])
   assert.deepEqual(menu('Read @p', true), ['@project'])
   assert.deepEqual(menu('@', true, true), ['@project'])
-  assert.deepEqual(menu('/', false, true, false), ['/context'])
+  assert.deepEqual(menu('/', false, true, false), ['/context', '/compact'])
   for (const s of ['foo@', 'email@data', 'ng/ml', '/usr/lib', '/paired samples', 'Read @data now'])
     assert.deepEqual(menu(s), [])
 })

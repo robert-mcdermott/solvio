@@ -57,6 +57,7 @@ class Route:
     levels: tuple[str, ...]
     rates: tuple[Decimal, Decimal] | None
     stream_usage: bool
+    context_window: int | None = None
 
     @property
     def cloud(self):
@@ -91,6 +92,8 @@ class Route:
             "levels": self.levels,
             "cloud": self.cloud,
             "version": self.fingerprint,
+            "contextWindow": self.context_window,
+            "defaultReserve": 16384 if self.levels else 4096,
         }
 
     def accepts(self, level):
@@ -122,7 +125,12 @@ def make_route(
     input_usd_per_million=None,
     output_usd_per_million=None,
     stream_usage=None,
+    context_window=None,
 ):
+    if context_window is not None and (
+        type(context_window) is not int or not 4096 <= context_window <= 10_000_000
+    ):
+        raise ImproperlyConfigured("Use a context window of 4,096 to 10,000,000 tokens.")
     if (
         not re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", id)
         or provider not in ENDPOINTS
@@ -173,6 +181,7 @@ def make_route(
         tuple(levels),
         rates_for(input_usd_per_million, output_usd_per_million),
         stream_usage,
+        context_window,
     )
 
 
@@ -209,6 +218,7 @@ def routes():
         input_usd_per_million=settings.INPUT_USD_PER_MILLION,
         output_usd_per_million=settings.OUTPUT_USD_PER_MILLION,
         stream_usage=settings.STREAM_USAGE,
+        context_window=settings.CONTEXT_WINDOW,
     )
     if settings.CLOUD_ONLY and not primary.cloud:
         raise ImproperlyConfigured("The default model must be remote with SOLVIO_CLOUD_ONLY=1.")

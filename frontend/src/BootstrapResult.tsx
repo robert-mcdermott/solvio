@@ -1,3 +1,5 @@
+import { BringToChat } from './ChatResult'
+import { snapshot, isSample } from './resultSummary'
 import { PairedFigure, pairedFormat } from './PairedFigure'
 import { ReplayComparison } from './ReplayBootstrap'
 import { exportBootstrap } from './bootstrapReplay'
@@ -244,6 +246,22 @@ export function BootstrapFigure({
         </p>
       )}
       {verified.saved && <ReplayComparison saved={verified.saved} run={run} />}
+      <BringToChat
+        build={() =>
+          snapshot(
+            tools[s.operation],
+            s.unit || 'Estimate',
+            [{ label: 'Estimate', value: o.estimate }],
+            [
+              label,
+              '2,000 bootstrap resamples · 95% percentile interval ' +
+                (interval ? interval.map(estimateLabel).join(' to ') : 'collapsed'),
+              o.included + ' complete · ' + o.excluded + ' excluded · seed ' + s.seed,
+            ],
+            isSample(table),
+          )
+        }
+      />
       <div className="boot-stat">
         <div>
           <small>{tools[s.operation]}</small>

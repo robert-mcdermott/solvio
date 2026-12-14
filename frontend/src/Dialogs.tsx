@@ -20,6 +20,7 @@ export type Panel =
   | 'analysis'
   | 'skills'
   | 'context'
+  | 'compact'
   | 'runs'
   | 'notifications'
   | 'labs'

@@ -445,7 +445,7 @@ function Conversation({
           <MonitorCheck size={16} />{' '}
           {revision?.saved && !draft
             ? 'Saved · v' + revision.saved.item.version
-            : 'Temporary session'}
+            : 'Not yet saved to chat'}
         </span>
         {fields.filter((f) => f.kind === 'number').length >= 2 && (
           <button className="subtle" disabled={!!draft} onClick={() => beginFit(question.trim())}>

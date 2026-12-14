@@ -170,6 +170,21 @@ def projects(request):
     return Project.objects.filter(owner=request.user, lab=None)
 
 
+class ChartRow(BaseModel):
+    model_config = {"extra": "forbid"}
+    label: str = Field(min_length=1, max_length=140)
+    value: float = Field(ge=-1e100, le=1e100, strict=True, allow_inf_nan=False)
+
+
+class ChartSummary(BaseModel):
+    model_config = {"extra": "forbid"}
+    title: str = Field(min_length=1, max_length=120)
+    axis: str = Field(min_length=1, max_length=180)
+    rows: list[ChartRow] = Field(min_length=1, max_length=8)
+    synthetic: bool = Field(strict=True)
+
+
 class Attachment(BaseModel):
+    chart: ChartSummary | None = None
     name: str = Field(min_length=1, max_length=160, pattern=r"(?i)^.+\.(txt|md|csv|tsv|pdf)$")
     text: str = Field(min_length=1, max_length=40000)

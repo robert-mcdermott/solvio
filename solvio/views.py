@@ -41,9 +41,11 @@ from .access import (
     scope,
     workspace_transaction,
 )
+from .agent import SYSTEM
 from .audit import record
 from .branding import public_brand
 from .catalog import reviewer_snapshot, routes
+from .context_window import Brief, review_context, tokens
 from .db_scope import bind_workspace
 from .labs import describe, permits, public_routes, reserve_request
 from .models import Bookmark, Conversation, Turn
@@ -89,6 +91,7 @@ def workspace(request):
         {
             **identity(request.user, lab),
             "branding": public_brand(),
+            "systemEstimate": tokens(SYSTEM),
             "staff": request.user.is_staff,
             "canBrand": request.user.is_staff and request.user.is_superuser,
             "anndataPilot": anndata_pilot.available(request),
@@ -219,21 +222,19 @@ def conversation_detail(request, pk):
             fields.append("project")
         thread.save(update_fields=fields)
         return JsonResponse({"title": thread.title, "project_id": thread.project_id})
-    return JsonResponse(
-        {
-            "turns": list(
-                thread.turns.values(
-                    *[
-                        f.attname
-                        for f in Turn._meta.fields
-                        if f.name not in ("route_fingerprint", "retrieval", "unread_since")
-                    ],
-                    unread=Turn.UNREAD,
-                )
-            )
-        },
-        headers={"Cache-Control": "no-store"},
+    turns = list(
+        thread.turns.values(
+            *[f.attname for f in Turn._meta.fields if f.name not in ("retrieval", "unread_since")],
+            unread=Turn.UNREAD,
+        )
     )
+    catalog = routes()
+    for item in turns:
+        route = catalog.get(item["route"])
+        version = item.pop("route_fingerprint")
+        if route and route.fingerprint == version:
+            item["contextVersion"] = version
+    return JsonResponse({"turns": turns}, headers={"Cache-Control": "no-store"})
 
 
 @require_POST
@@ -361,6 +362,10 @@ def recheck(request, pk):
 
 
 class Question(BaseModel):
+    analysis_ref: uuid.UUID | None = Field(default=None, alias="analysisRef")
+    brief: Brief | None = None
+    brief_ref: uuid.UUID | None = Field(default=None, alias="briefRef")
+    fresh: bool = Field(default=False, strict=True)
     reviewer: Reviewer | None = None
     project_papers: ProjectPapers | None = Field(default=None, alias="projectPapers")
     model_config = {"extra": "forbid"}
@@ -405,6 +410,26 @@ def chat(request):
     target = routes().get(data.route)
     if not target or not target.accepts(data.reasoning):
         return error("Select an available model and supported reasoning setting.")
+    context_actions = sum(map(bool, (data.brief, data.brief_ref, data.fresh)))
+    chart = data.attachment and data.attachment.chart
+    if data.analysis_ref and (not data.thread or data.attachment):
+        return error("Select a saved result from this chat without another attachment.")
+    if context_actions or chart or data.analysis_ref:
+        if (
+            context_actions > 1
+            or (context_actions and not data.thread)
+            or data.mode != "chat"
+            or data.scatter
+            or data.context
+            or data.tools
+        ):
+            return error(
+                "Use Fast chat without a project selection or public search for this context."
+            )
+        if chart and context_actions:
+            return error("Save the analysis separately from changing chat context.")
+        if chart and len(data.attachment.text) > 4000:
+            return error("Limit analysis summaries to 4,000 characters.")
     reviewer = target if data.mode in ("deep", "investigation") else None
     if selection := data.reviewer:
         if reviewer is None:
@@ -526,6 +551,25 @@ def chat(request):
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
                     )
+            attachment = data.attachment.model_dump(exclude_none=True) if data.attachment else None
+            if data.analysis_ref:
+                saved = thread.turns.filter(
+                    pk=data.analysis_ref,
+                    project_origin=data.project,
+                    status="complete",
+                    plan__savedAnalysis=True,
+                ).first()
+                if not saved or not saved.attachment or "chart" not in saved.attachment:
+                    return error("Choose a completed result from this chat.", 409)
+                attachment = saved.attachment
+            memory = {}
+            if context_actions:
+                try:
+                    memory = review_context(thread, target, data)
+                except ValueError:
+                    return error(
+                        "Chat context changed. Reopen the chat and review the brief again.", 409
+                    )
             if papers:
                 if enabled_services(lab).get(PUBMED) != NCBI:
                     return error("Linked abstracts require direct NCBI PubMed.", 403)
@@ -553,12 +597,10 @@ def chat(request):
                 except ValueError as exc:
                     return error(str(exc))
                 if revision.change:
-                    change = previous.filter(
-                        pk=revision.change, created__gt=parent.created, plan={}
-                    ).first()
-                    if not change or revision.action != "edit":
+                    change = previous.filter(pk=revision.change, created__gt=parent.created).first()
+                    if not change or set(change.plan) - {"window"} or revision.action != "edit":
                         return error("Restate the plot change in this chat.", 409)
-            if failure := reserve_request(lab, target, reviewer=reviewer):
+            if not chart and (failure := reserve_request(lab, target, reviewer=reviewer)):
                 return failure
             if data.thread:
                 thread.save(update_fields=["updated"])
@@ -570,7 +612,11 @@ def chat(request):
                     project=project,
                     title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
-            plan = {"policy": signature(lab)} if search else {}
+            plan = {"policy": signature(lab)} if search else memory
+            if chart:
+                plan["savedAnalysis"] = True
+            if data.analysis_ref:
+                plan["analysisRef"] = str(data.analysis_ref)
             if papers:
                 plan.update(projectLink=link, sources=[REPORTER], checkpoint="requested")
             if data.scatter:
@@ -597,7 +643,7 @@ def chat(request):
                 project_context=context,
                 sources=records,
                 question=data.question.strip(),
-                attachment=data.attachment.model_dump() if data.attachment else None,
+                attachment=attachment,
                 mode=data.mode,
                 provider=target.provider,
                 model=target.model,
@@ -623,7 +669,7 @@ def chat(request):
             record(
                 lab,
                 request.user,
-                "Run queued",
+                "Analysis snapshot queued" if chart else "Run queued",
                 route=target.id,
                 reasoning=data.reasoning,
                 run=str(turn.pk),

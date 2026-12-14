@@ -270,6 +270,18 @@ def active_jobs(jobs):
 @sync_to_async
 def previous_turns(turn):
     with job_scope(turn):
+        if turn.plan.get("brief") or turn.plan.get("fresh"):
+            return []
+        if ref := turn.plan.get("briefRef"):
+            saved = Turn.objects.get(
+                pk=ref,
+                thread_id=turn.thread_id,
+                status="complete",
+                project_origin=turn.project_origin,
+                route_fingerprint=turn.route_fingerprint,
+                mode="chat",
+            )
+            turn._brief_text = saved.plan["brief"]["text"]
         return list(
             Turn.objects.filter(
                 thread_id=turn.thread_id,
@@ -278,6 +290,7 @@ def previous_turns(turn):
                 route_fingerprint=turn.route_fingerprint,
             )
             .exclude(plan__has_key="reviewOf")
+            .exclude(plan__has_key="savedAnalysis")
             .order_by("-created")[:5]
         )
 
@@ -329,6 +342,11 @@ async def execute(turn):
         await update_job(turn, status="stopped", notice="Workspace access changed.")
         return
 
+    if turn.plan.get("savedAnalysis"):
+        # A chart is a user attachment, not a generated answer. No provider or tool runs.
+        await update_job(turn, status="complete", stage="Saved in chat")
+        return
+
     async def recheck():
         try:
             return await job_services(turn, route, expected) == access
@@ -352,12 +370,15 @@ async def stream_job(turn, route, holds):
     if not rechecking and turn.mode != "collection" and not turn.project_context:
         for item in await previous_turns(turn):
             if (
-                item.project_origin != turn.project_origin
+                (turn.mode != "chat" and item.plan.get("analysisRef"))
+                or item.project_origin != turn.project_origin
                 or item.project_context
                 or item.mode == "collection"
             ):
                 break
             history.append(item)
+            if item.plan.get("brief") or item.plan.get("fresh"):
+                break
     last_write = 0
     last_stage = None
     saved = len(turn.usage)

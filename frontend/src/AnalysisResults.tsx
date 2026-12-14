@@ -1,3 +1,5 @@
+import { BringToChat } from './ChatResult'
+import { tableSummary, isSample } from './resultSummary'
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Download, Settings2 } from 'lucide-react'
 import { download } from './api'
@@ -95,6 +97,7 @@ export function AnalysisResults({
           Edit analysis
         </button>
       </div>
+      <BringToChat build={() => tableSummary(analysis, isSample(table))} />
       {!paired && (
         <div className="analysis-counts">
           {observed.toLocaleString()} observed · {missing.toLocaleString()} missing (

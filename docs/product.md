@@ -1,4 +1,6 @@
-# Solvio · Product design and release plan
+| v0.8 long research chats preview | [Estimated input, reply reserves, reviewed compaction and original turn links](research.md#what-the-model-sees) | Compare estimates against provider-specific counts and evaluate briefs for preserved reference groups, units, denominators, exclusions and conflicting evidence |
+| v0.8 analysis in chat preview | [Review, save and discuss selected chart values](research.md#bring-a-result-to-chat) with text models | Add replayable figures, approved links to run records and remaining analysis types. Test revisions and permissions after reopening a chat |
+| v0.8 figure review | Evaluate opt-in image inputs for external figures where source values are unavailable | Check vision support per deployment, preview exactly what leaves the browser and require approval. Preserve text-only paths and evaluate chart-reading errors against known source data across approved production providers |
 
 Solvio will remain open source under the [Apache License 2.0](../LICENSE) and self-hosted. Every capability must be deployable without a Solvio account service or hosted control plane. Institutions choose their own identity provider, models, storage and compute. Keep the default installation small. Download specialized analysis environments only when enabled. Track separate terms for third-party software, model weights and data.
 

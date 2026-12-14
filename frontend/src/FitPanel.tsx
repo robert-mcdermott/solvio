@@ -1,3 +1,5 @@
+import { BringToChat } from './ChatResult'
+import { snapshot, isSample } from './resultSummary'
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { Modal } from './Dialogs'
 import type { Runtime } from './browserBootstrap'
@@ -233,6 +235,21 @@ export function FitView({
       <h3>
         {name} · {yl} vs {xl}
       </h3>
+      <BringToChat
+        build={() =>
+          snapshot(
+            name,
+            'Fitted slope',
+            [{ label: 'Slope', value: slope }],
+            [
+              yl + ' vs ' + xl,
+              points.length + ' pairs · ' + (table.rows.length - points.length) + ' excluded',
+              'Intercept ' + intercept + ' · RMSE ' + rmse,
+            ],
+            isSample(table),
+          )
+        }
+      />
       <dl className="summary-stats">
         {[
           ['Pairs', points.length],

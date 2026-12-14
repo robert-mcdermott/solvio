@@ -1,3 +1,5 @@
+import { BringToChat } from './ChatResult'
+import { expressionSummary } from './resultSummary'
 import { useMemo, useRef, useState } from 'react'
 import { ChevronLeft, Download, MonitorCheck, Search } from 'lucide-react'
 import type { Dataset } from './dataset'
@@ -349,6 +351,7 @@ function Explore({
             Run JSON
           </button>
         )}
+        <BringToChat build={() => expressionSummary(report, filters, selected)} />
         <span>{methods[plan.method]}</span>
       </div>
       {error && <p role="alert">{error}</p>}
@@ -525,7 +528,7 @@ export function ExpressionPanel({
         </button>
         <span>
           <MonitorCheck size={16} />
-          Browser only · Temporary session
+          Browser only · Not yet saved to chat
         </span>
         {back && (
           <button className="subtle" onClick={back}>

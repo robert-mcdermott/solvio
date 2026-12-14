@@ -35,7 +35,8 @@ export function Composer({
   skill,
   shortcuts,
   inspect,
-  completed,
+  historyLabel,
+  warning,
   projectSelection,
   chooseProject,
   regular,
@@ -84,8 +85,9 @@ export function Composer({
   openSkills: () => void
   skill?: Skill
   shortcuts: boolean
-  inspect: () => void
-  completed: number
+  inspect: (compact?: boolean) => void
+  historyLabel?: string
+  warning?: boolean
   projectSelection: boolean
   chooseProject?: () => void
   regular: () => void
@@ -107,12 +109,12 @@ export function Composer({
   function choose(cmd: string) {
     input.current?.focus()
     if (cmd.startsWith('@')) setText(text.slice(0, text.lastIndexOf('@')))
-    else if (cmd === '/context') setText('')
+    else if (cmd === '/context' || cmd === '/compact') setText('')
     else return setText(cmd + ' ')
     if (cmd === '@project') chooseProject?.()
     if (cmd === '@data') startData()
     if (cmd === '@file') picker.current?.click()
-    if (cmd === '/context') inspect()
+    if (cmd === '/context' || cmd === '/compact') inspect(cmd === '/compact')
   }
   function submit() {
     if (busy || parsing || !text.trim()) return
@@ -205,9 +207,14 @@ export function Composer({
         submit()
       }}
     >
-      {completed > 5 && !busy && !skill && !choices.length && !projectSelection && (
-        <button type="button" className="link history-limit" onClick={inspect}>
-          Limited history · How chat context works
+      {historyLabel && !busy && !skill && !choices.length && !projectSelection && (
+        <button
+          type="button"
+          className="link history-limit"
+          data-warning={warning}
+          onClick={() => inspect(false)}
+        >
+          {historyLabel}
         </button>
       )}
       {choices.length > 0 && (
@@ -290,7 +297,7 @@ export function Composer({
       {file && (
         <div className="file">
           <FileText />
-          {file.name}
+          {file.chart ? 'Ask about · ' + file.chart.title : file.name}
           {file.name.toLowerCase().endsWith('.pdf') && (
             <small>
               {file.text.includes('Remaining text omitted.') ? 'Excerpt only · ' : ''}
@@ -355,7 +362,7 @@ export function Composer({
               ? 'Attach a public document, table or AnnData file'
               : 'Attach a public PDF, text, Markdown, CSV or TSV'
           }
-          disabled={parsing}
+          disabled={parsing || !!file?.chart}
           onClick={() => picker.current?.click()}
         >
           <Plus size={20} />
@@ -584,38 +591,5 @@ export function Composer({
         </p>
       )}
     </form>
-  )
-}
-
-export function ContextDetails({
-  completed,
-  projectSelection,
-}: {
-  completed: number
-  projectSelection: boolean
-}) {
-  return (
-    <>
-      <p>
-        Solvio keeps the transcript separate from the messages sent to the model. This chat has{' '}
-        {completed} completed {completed === 1 ? 'turn' : 'turns'} excluding citation rechecks.
-      </p>
-      <h3>What goes into a reply</h3>
-      <p>
-        {projectSelection
-          ? 'You selected project material for this question. Prior conversation is omitted and public searches are off.'
-          : 'Ordinary replies can use up to five recent completed turns with the same model configuration. Project selections, study reviews and web settings can reduce this further.'}
-      </p>
-      <p>
-        Earlier answers are limited to 5,000 characters each and earlier attachments to 4,000 each.
-        Solvio does not automatically summarize older messages. Restate critical decisions or select
-        saved project notes for your question.
-      </p>
-      <p>
-        Instructions, your question, selected material, retrieved evidence and response space all
-        count toward the model’s context window. Model usage reports tokens after a call when
-        available.
-      </p>
-    </>
   )
 }

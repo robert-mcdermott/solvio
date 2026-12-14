@@ -2,6 +2,30 @@
 
 The toolbar selects the provider and model for the next answer. A researcher can choose a reasoning level when the server advertises one. The worker checks that the route, endpoint, model and setting still match the queued request. Secrets stay in the server environment. Only completed turns from the same route and endpoint are reused. Changing the model starts a separate context inside the chat.
 
+## Context windows
+
+Set `SOLVIO_CONTEXT_WINDOW` for the default route or `context_window` in each additional `[[models]]` entry. Use the token capacity of the deployed endpoint, between 4,096 and 10,000,000. Restart the web service and worker together. Leaving it unset shows an unknown limit. This setting controls Solvio's budget and cannot increase a deployment's capacity.
+
+Solvio estimates one token per three UTF-8 bytes plus message overhead. It reserves 4,096 tokens for an ordinary reply or 16,384 with reasoning enabled or left at the default on a reasoning route. Planning reserves 512 or 2,048 tokens. Each reserve is capped at half the configured window. These estimates do not guarantee a provider token count or generation length. Evidence and system instructions also consume space. The worker removes oldest whole dialogue pairs first. If required input plus the reserve still exceeds the estimate, the call stops before inference. Try a smaller request or another approved deployment. See [reviewed compaction](research.md#what-the-model-sees).
+
+## Production model routes
+
+Ollama is optional. Configure the deployment your organization approves. Solvio sends reviewed analysis summaries and chat briefs as text through the selected adapter. A chart in the transcript requires no image upload or vision capability.
+
+For an [Azure OpenAI v1 deployment in Microsoft Foundry](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle) supporting streaming Chat Completions and bearer authentication, use the OpenAI protocol and supply the deployment name. For example, add this to the model catalog and set the secret on the server.
+
+```toml
+[[models]]
+id = "foundry"
+provider = "openai"
+base_url = "https://YOUR-RESOURCE-NAME.openai.azure.com/openai/v1"
+model = "YOUR-DEPLOYMENT-NAME"
+api_key_env = "AZURE_OPENAI_API_KEY"
+levels = []
+```
+
+Verify access, streaming and limits with synthetic data on your deployment before enabling it for a lab. This adapter uses a configured secret. Solvio does not renew Azure identity tokens. For native OpenAI, Anthropic and AWS Bedrock routes see the [model examples](../models.example.toml).
+
 ## Choose a citation reviewer
 
 In **Deep research** or **Investigation**, choose **Citation reviewer** above the question. **Answer model** is the default. If your workspace offers another route, select it for a second assessment of this answer. Set **Reviewer reasoning** independently when the reviewer supports it. **Off** disables extra reasoning, and **Default** uses the provider setting. Solvio initially selects **Off** when allowed and **Default** otherwise.

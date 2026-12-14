@@ -1,3 +1,5 @@
+import { BringToChat } from './ChatResult'
+import { survivalSummary } from './resultSummary'
 import { useMemo, useRef, useState } from 'react'
 import { ChevronLeft, Download, MonitorCheck } from 'lucide-react'
 import { measurement } from './descriptive'
@@ -77,6 +79,7 @@ function Results({ report }: { report: SurvivalReport }) {
       <div className="study-scroll">
         <SurvivalFigure report={report} bands={bands} time={time} inspect={inspect} />
       </div>
+      {time !== undefined && <BringToChat build={() => survivalSummary(report, time)} />}
       <div className="km-control">
         <label>
           <input
@@ -272,7 +275,7 @@ export function Survival({ table, back, exit }: Props) {
         </button>
         <span>
           <MonitorCheck size={16} />
-          Browser only · Temporary session
+          Browser only · Not yet saved to chat
         </span>
         <button className="subtle" onClick={back}>
           Other analyses
@@ -348,7 +351,14 @@ export function Survival({ table, back, exit }: Props) {
                   </button>
                 </div>
               )}
-              {resultsTab ? <InferenceResults report={report} /> : <Results report={report} />}
+              {resultsTab ? (
+                <>
+                  <BringToChat build={() => survivalSummary(report)} />
+                  <InferenceResults report={report} />
+                </>
+              ) : (
+                <Results report={report} />
+              )}
             </>
           ) : (
             <>

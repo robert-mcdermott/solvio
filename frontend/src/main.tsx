@@ -1,3 +1,7 @@
+import { ResultBridge } from './ChatResult'
+import type { Snapshot as ChartSnapshot } from './resultSummary'
+import { ContextPanel } from './ContextPanel'
+import { historyFor, estimateInput, type MemoryChange } from './contextWindow'
 import { chatSkill, type Skill, type TableSkill } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
 import { ResearchSkills, skillExample } from './ResearchSkills'
@@ -70,7 +74,7 @@ import { sampleTable } from './dataset'
 import { readDocument } from './documents'
 import { DataAnalysis } from './DataAnalysis'
 import { RunCenter } from './RunCenter'
-import { Composer, ContextDetails } from './Composer'
+import { Composer } from './Composer'
 import { hasReviewableClaims } from './citations'
 import { Exchange, Records } from './Reading'
 import '@fontsource-variable/dm-sans'
@@ -99,6 +103,7 @@ const labels: Record<Panel, string> = {
   analysis: 'Analyze data',
   skills: 'Research skills',
   context: 'Chat context',
+  compact: 'Compact chat history',
   notifications: 'Notifications',
   edit: 'Manage chat',
   delete: 'Delete chat?',
@@ -188,6 +193,8 @@ function App() {
   const [startSkill, setStartSkill] = useState<Skill>()
   const [choosingData, setChoosingData] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [memory, changeMemory] = useState<MemoryChange>()
+  const [resultId, selectResult] = useState<string>()
   const [file, setFile] = useState<Attachment | null>(null)
   const [thread, setThread] = useState('')
   const [projectHome, setProjectHome] = useState('')
@@ -215,9 +222,19 @@ function App() {
   const current = ws.threads.find((t) => t.id === thread)
   const project = ws.projects.find((p) => p.id === (thread ? current?.project_id : projectHome))
   const selection = project && draft?.project === project.id ? draft : undefined
+  const info = historyFor(turns, project?.id, target)
+  const estimate = estimateInput(ws.systemEstimate ?? 1600, text, file, info, memory)
+  const limit = target?.contextWindow
+  const reserve = Math.min(
+    limit ? Math.floor(limit / 2) : Infinity,
+    ['none', 'off'].includes(reasoning) ? 4096 : (target?.defaultReserve ?? 4096),
+  )
+  const need = estimate.base + estimate.prior + reserve
+  const warning = !!limit && need > limit
   const [skipScatter, setSkipScatter] = useState(false)
   const [plotSource, setPlotSource] = useState<PlotSource>()
   const pilot =
+    !memory &&
     !!ws.scatterPilot &&
     !ws.lab &&
     !project &&
@@ -230,6 +247,7 @@ function App() {
   const latestPlot = [...turns].reverse().find((t) => t.plan.scatterCode)?.id
   const [skipDataset, setSkipDataset] = useState('')
   const intent =
+    !memory &&
     !file &&
     !project &&
     !scatter &&
@@ -242,13 +260,16 @@ function App() {
   const matchedSkill = allowSkill
     ? chatSkill(text, mode !== 'chat' && (mode !== 'research' || !!sources.length || reviewSearch))
     : undefined
-  const requestMode = scatter
-    ? 'chat'
-    : selection
-      ? selection.papers.length
-        ? 'collection'
-        : 'chat'
-      : mode
+  const requestMode =
+    file?.chart || memory
+      ? 'chat'
+      : scatter
+        ? 'chat'
+        : selection
+          ? selection.papers.length
+            ? 'collection'
+            : 'chat'
+          : mode
   const reviewMode = requestMode === 'deep' || requestMode === 'investigation'
   useEffect(() => {
     if (!reviewMode) setReviewer(undefined)
@@ -311,7 +332,7 @@ function App() {
             (thread &&
               latest.threads.find((t) => t.id === thread)?.project_id !== current?.project_id))
         ) {
-          setDraft(undefined)
+          clearSelection()
           setMode('chat')
           setDataset((old) => (old?.reopened ? undefined : old))
           setProjectHome('')
@@ -543,7 +564,16 @@ function App() {
     }
   }
 
+  function clearSelection() {
+    setDraft(undefined)
+    changeMemory(undefined)
+    selectResult(undefined)
+    setFile((f) => (f?.chart ? null : f))
+  }
+
   function navigate(id: string, projectId = '') {
+    changeMemory(undefined)
+    selectResult(undefined)
     setDataset(undefined)
     setSkipDataset('')
     setChoosingData(false)
@@ -614,7 +644,7 @@ function App() {
     }
     if (
       (kind === 'watch' || id !== thread) &&
-      (text.trim() || file || draft) &&
+      (text.trim() || file || draft || memory) &&
       !window.confirm(
         kind === 'watch'
           ? 'Open this watch? Your unsent message and attachments will be cleared.'
@@ -709,7 +739,7 @@ function App() {
           ? w.threads.map((t) => (t.id === editing.id ? { ...t, title, project_id: projectId } : t))
           : w.threads.filter((t) => t.id !== editing.id),
       }))
-      if (thread === editing.id && editing.project_id !== projectId) setDraft(undefined)
+      if (thread === editing.id && editing.project_id !== projectId) clearSelection()
       if (thread === editing.id && !title) newChat()
       close()
     } catch (e) {
@@ -730,8 +760,83 @@ function App() {
       report(e)
     }
   }
+  function askAbout(turn: Turn) {
+    if (!turn.attachment?.chart || turn.status !== 'complete') return
+    if (turn.id === resultId && file?.chart) return focus()
+    if (file || selection)
+      return report('Clear the current file or project selection before asking about this result.')
+    if ((turn.project_origin ?? null) !== (project?.id ?? null))
+      return report('Open this result in its original project.')
+    selectResult(turn.id)
+    setFile(turn.attachment)
+    setMode('chat')
+    focus()
+  }
+  async function saveResult(result: ChartSnapshot) {
+    if (!target || busy || pending || !dataset)
+      throw Error('Choose a model and finish active requests before saving.')
+    if (!ws.name && !ws.guests) throw Error('Sign in before saving a result.')
+    const serial = generation.current
+    const question = result.chart.title
+    const saved = await api<Accepted>('chat', 'POST', {
+      question,
+      attachment: result,
+      mode: 'chat',
+      route,
+      reasoning,
+      thread: thread || null,
+      project: project?.id || null,
+    })
+    if (serial !== generation.current) return
+    const item = {
+      id: saved.thread,
+      title: saved.title,
+      updated: saved.created,
+      running: true,
+      project_id: project?.id || null,
+    }
+    setWs((w) => ({
+      ...w,
+      guest: !w.name,
+      threads: [item, ...w.threads.filter((t) => t.id !== item.id)],
+    }))
+    setTurns((old) => [
+      ...old,
+      {
+        ...saved,
+        question,
+        mode: 'chat',
+        attachment: result,
+        route,
+        reasoning,
+        contextVersion: target.version,
+        project_origin: project?.id,
+        tools: [],
+        plan: { savedAnalysis: true },
+        status: 'running',
+        answer: '',
+        notice: '',
+        sources: [],
+        searches: [],
+        review: [],
+      },
+    ])
+    setDraft(undefined)
+    setDataset(undefined)
+    setProjectHome('')
+    setThread(saved.thread)
+    setReading(null)
+    setMode('chat')
+    setError('')
+    setFile(result)
+    selectResult(saved.id)
+    setText(dataset.tableSkill || dataset.initial.trim().startsWith('/') ? '' : dataset.initial)
+    atEnd.current = true
+    history.replaceState(null, '', '#' + saved.thread)
+    focus()
+  }
   async function send(link?: { turn: string; applicationId: number; coreProject: string }) {
-    if (link && (text || file || selection))
+    if (link && (text || file || selection || memory))
       return report(
         'Finish or clear your draft, attachment or project selection before finding linked papers.',
       )
@@ -779,8 +884,18 @@ function App() {
       return report(
         'Wait for the previous 3D plot to load, or finish editing it before revising in chat.',
       )
+    const fast = submissionMode === 'chat' && !scatter && !selection
+    const context = fast ? (memory ?? (info.active ? { briefRef: info.active.id } : {})) : {}
+    if (file?.chart && !turns.some((t) => t.id === resultId && t.status === 'complete'))
+      return report('Wait for the result to finish saving before asking a question.')
+    if (fast && limit && estimate.base + reserve > limit)
+      return report(
+        'Estimated input and reply exceed the configured context window. Shorten the question, remove an attachment or change the model.',
+      )
     const serial = ++generation.current
     const blank: Turn = {
+      contextVersion: target.version,
+      project_origin: project?.id,
       id: '',
       created: '',
       provider: target.provider,
@@ -811,7 +926,9 @@ function App() {
     try {
       const accepted = await api<Accepted>('chat', 'POST', {
         question,
-        attachment: file,
+        ...context,
+        analysisRef: file?.chart ? resultId : undefined,
+        attachment: file?.chart ? undefined : file,
         thread: thread || null,
         route,
         reasoning,
@@ -860,6 +977,8 @@ function App() {
         threads: [target, ...w.threads.filter((t) => t.id !== target.id)],
       }))
       if (serial !== generation.current) return
+      changeMemory(undefined)
+      selectResult(undefined)
       setReviewer(undefined)
       setSources(withoutWeb(chosenSources))
       if (selection) setMode('chat')
@@ -878,6 +997,7 @@ function App() {
   }
 
   function chooseContext(value?: Selection) {
+    changeMemory(undefined)
     setMode('chat')
     setDraft(value)
     focus()
@@ -928,10 +1048,32 @@ function App() {
       report(e)
     }
   }
-  const completed = turns.filter((t) => t.status === 'complete' && !t.plan.reviewOf).length
+  const contextLabel = memory
+    ? 'fresh' in memory
+      ? 'Starting fresh'
+      : 'Reviewed brief ready'
+    : info.active && requestMode === 'chat'
+      ? 'Brief active'
+      : info.total > 5
+        ? 'Limited history'
+        : 'Context'
+  const historyLabel =
+    !selection && (info.total || memory || file || limit)
+      ? contextLabel +
+        (requestMode === 'chat' && limit
+          ? ' · ~' +
+            need.toLocaleString() +
+            ' / ' +
+            limit.toLocaleString() +
+            ' tokens incl. reply' +
+            (warning ? ' · Review limit' : '')
+          : requestMode === 'chat'
+            ? ' · ~' + (estimate.base + estimate.prior).toLocaleString() + ' input tokens'
+            : '')
+      : undefined
   const composer = (
     <>
-      {project && (
+      {project && !file?.chart && !memory && (
         <ContextBar
           key={project.id}
           project={project}
@@ -950,9 +1092,10 @@ function App() {
         openSkills={() => show('skills')}
         skill={matchedSkill}
         shortcuts={allowSkill}
-        chooseProject={project ? () => setContextOpen(true) : undefined}
-        completed={completed}
-        inspect={() => show('context')}
+        chooseProject={project && !file?.chart && !memory ? () => setContextOpen(true) : undefined}
+        historyLabel={historyLabel}
+        warning={warning && requestMode === 'chat'}
+        inspect={(compact) => show(compact ? 'compact' : 'context')}
         projectSelection={!!selection}
         regular={() => setSkipDataset(text)}
         chooseStudies={() => {
@@ -976,15 +1119,17 @@ function App() {
         }
         dismissScatter={scatter ? () => setSkipScatter(true) : undefined}
         privateMode={
-          matchedSkill
-            ? 'Skill review'
-            : intent
-              ? 'Public data'
-              : scatter
-                ? '3D Python pilot'
-                : selection
-                  ? 'No public search'
-                  : undefined
+          file?.chart || memory
+            ? 'Fast chat'
+            : matchedSkill
+              ? 'Skill review'
+              : intent
+                ? 'Public data'
+                : scatter
+                  ? '3D Python pilot'
+                  : selection
+                    ? 'No public search'
+                    : undefined
         }
         setText={(next) => {
           setText(next)
@@ -1247,22 +1392,26 @@ function App() {
             />
           </AnnDataDestination.Provider>
         ) : dataset ? (
-          <DatasetChat
-            {...dataset}
-            saveOptions={
-              ws.name && editable ? { ws, current: project?.id, created: updateProject } : undefined
-            }
-            bootstrapPilot={ws.bootstrapPilot}
-            visitPilot={ws.visitPilot}
-            model={target}
-            reasoning={reasoning}
-            exit={() => {
-              setText(dataset.initial)
-              setDataset(undefined)
-              focus()
-            }}
-            attachText={dataset.sample ? undefined : useText}
-          />
+          <ResultBridge.Provider value={saveResult}>
+            <DatasetChat
+              {...dataset}
+              saveOptions={
+                ws.name && editable
+                  ? { ws, current: project?.id, created: updateProject }
+                  : undefined
+              }
+              bootstrapPilot={ws.bootstrapPilot}
+              visitPilot={ws.visitPilot}
+              model={target}
+              reasoning={reasoning}
+              exit={() => {
+                setText(dataset.initial)
+                setDataset(undefined)
+                focus()
+              }}
+              attachText={dataset.sample ? undefined : useText}
+            />
+          </ResultBridge.Provider>
         ) : home && project ? (
           <ProjectPage
             showArtifacts={showArtifacts}
@@ -1337,6 +1486,7 @@ function App() {
                   <Exchange
                     key={t.id}
                     turn={t}
+                    askAbout={() => askAbout(t)}
                     jump={setJump}
                     original={
                       t.plan.reviewOf ? turns.find((x) => x.id === t.plan.reviewOf) : undefined
@@ -1384,6 +1534,8 @@ function App() {
                       setStudyTemplate(t.plan.studyTemplate ?? 'general')
                       if (requestedReview(t)) setReviewSearch(true)
                       setText(t.question)
+                      changeMemory(undefined)
+                      selectResult(t.plan.analysisRef)
                       setFile(t.attachment)
                       setRoute(t.route)
                       setReasoning(t.reasoning)
@@ -1513,8 +1665,27 @@ function App() {
       )}
       {panel && (
         <Modal title={labels[panel]} close={close}>
-          {panel === 'context' ? (
-            <ContextDetails completed={completed} projectSelection={!!selection} />
+          {panel === 'context' || panel === 'compact' ? (
+            <ContextPanel
+              key={info.basis.map((t) => t.id).join(',')}
+              model={target}
+              history={info}
+              change={memory}
+              compact={panel === 'compact'}
+              estimate={estimate}
+              reserve={reserve}
+              available={!selection && !busy && !pending && !!target}
+              open={(id) => {
+                close()
+                setJump(id)
+              }}
+              apply={(change) => {
+                changeMemory(change)
+                setMode('chat')
+                close()
+                focus()
+              }}
+            />
           ) : panel === 'skills' ? (
             <ResearchSkills
               start={startSkill}
@@ -1558,7 +1729,7 @@ function App() {
                   setThread('')
                   setTurns([])
                   setReading(null)
-                  setDraft(undefined)
+                  clearSelection()
                   history.replaceState(null, '', location.pathname + labQuery)
                 }
               }}
@@ -1580,6 +1751,7 @@ function App() {
               current={target || ws.models[0]}
               reasoning={target?.levels.includes(reasoning) ? reasoning : 'default'}
               apply={(id, level) => {
+                if (id !== route) changeMemory(undefined)
                 setRoute(id)
                 setReasoning(level)
                 close()

@@ -11,6 +11,7 @@ import httpx
 from django.conf import settings
 
 from .catalog import Route, routes
+from .context_window import cost
 from .meter import Meter
 from .outbound import before_inference, before_request
 
@@ -61,10 +62,10 @@ def reasoning_fields(route: Route, effort: str):
 def output_limit(route, planning, effort):
     # Some models charge hidden reasoning against the same generation budget.
     if planning:
-        return 2048 if route.levels else 512
-    if route.levels and effort not in ("off", "none"):
-        return 16384
-    return 4096
+        limit = 2048 if route.levels else 512
+    else:
+        limit = 16384 if route.levels and effort not in ("off", "none") else 4096
+    return min(limit, route.context_window // 2) if route.context_window else limit
 
 
 def request_data(system, messages, planning, route=None, effort="default"):
@@ -211,6 +212,13 @@ async def generate(
     stage="answer",
 ) -> AsyncIterator[str]:
     route = route or routes()["default"]
+    if (
+        route.context_window
+        and cost(system, messages) + output_limit(route, planning, effort) > route.context_window
+    ):
+        raise ProviderError(
+            "Estimated input and reply exceed the configured context window. Shorten the request, reduce evidence or use a larger window."
+        )
     await before_inference(stage)
     if route.provider == "bedrock":
         from botocore.exceptions import BotoCoreError, ClientError

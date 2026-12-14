@@ -103,6 +103,12 @@ test('Follow-ups anchor edits and short reruns to the most recent plot in the sa
     action: 'edit',
     change: missed,
   })
+  const measured = { ...missed, plan: { window: { kept: 1 } } }
+  assert.equal(follow('run it', [plot, measured]).change, measured)
+  assert.equal(
+    follow('run it', [plot, { ...measured, plan: { fresh: true, window: { kept: 0 } } }]),
+    undefined,
+  )
   const latest = { ...plot, id: 'latest' }
   assert.deepEqual(follow('run it', [plot, missed, retry, latest]), {
     turn: 'latest',

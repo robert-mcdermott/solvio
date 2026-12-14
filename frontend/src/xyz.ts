@@ -76,7 +76,7 @@ export function plotFollowup(text: string, turns: PlotTurn[], route: string) {
     if (turn.plan.scatter && turn.plan.scatterCode) {
       return { turn: turn.id, action: change ? 'edit' : action, change }
     }
-    if (Object.keys(turn.plan).length || turn.question.length > 300) return
+    if (Object.keys(turn.plan).some((key) => key !== 'window') || turn.question.length > 300) return
     const prior = revisionIntent(turn.question)
     if (!prior) return
     if (action === 'rerun' && prior === 'edit' && !change) change = turn

@@ -36,6 +36,11 @@ SCENES = {
         "Volcano plot of 600 synthetic genes with adjusted p-values and individual GATA3 measurements in two groups of six breast tumor profiles.",
         "Select a gene to inspect individual measurements. The model compares synthetic basal-like and luminal profiles. All 600 tests enter the adjustment.",
     ),
+    "resultchat": (
+        "research",
+        "Preview of synthetic expression estimates and the values available for a follow-up in chat.",
+        "Review the contrast, adjusted results and labels before saving. A text model can discuss the estimates without seeing an image.",
+    ),
     "skillchat": (
         "research",
         "A question in the main chat opens a differential expression suggestion with options to use synthetic data or choose a table.",
@@ -433,18 +438,22 @@ def scene(page, name):
             sample.get_by_role("button", name="CSV").click()
         assert "Of 120 enrolled, 96 provided paired scores." in download.value.path().read_text()
         sample.evaluate("el => el.scrollIntoView({block:'center'})")
-    elif name in {"skillchat", "expression"}:
+    elif name in {"skillchat", "expression", "resultchat"}:
         page.get_by_label("Ask Solvio").fill(
             "Create a volcano plot comparing basal-like and luminal breast tumor profiles."
         )
         page.get_by_role("group", name="Suggested skill").wait_for()
-        if name == "expression":
+        if name != "skillchat":
             button("Try synthetic data").click()
             assert button("Analyze expression").is_disabled()
             page.get_by_role("checkbox", name="I checked independent").check()
             button("Analyze expression").click()
             page.locator(".de-focus h3").filter(has_text="GATA3").wait_for()
             assert "600 tested" in page.locator(".de-count").inner_text()
+            if name == "resultchat":
+                button("Bring to chat").click()
+                page.get_by_role("dialog", name="Save a result to chat").wait_for()
+                assert "38 higher · 39 lower" in page.locator(".result-card").inner_text()
     elif name in {"survival", "cox"}:
         button("Research skills").click()
         page.locator(".skill-item").filter(has_text="Kaplan–Meier survival").click()
@@ -1091,6 +1100,24 @@ def capture(names):
                             animations="disabled",
                             caret="hide",
                         )
+                        if name == "resultchat":
+                            page.route(
+                                "**/api/chat",
+                                lambda route: route.fulfill(
+                                    status=400, json={"error": "Demo capture only"}
+                                ),
+                            )
+                            with page.expect_request("**/api/chat") as sent:
+                                page.get_by_role("button", name="Save to chat").click()
+                            payload = sent.value.post_data_json
+                            assert payload["mode"] == "chat" and payload["thread"] == thread
+                            attachment = payload["attachment"]
+                            assert set(attachment) == {"name", "chart", "text"}
+                            assert attachment["name"] == "analysis.txt"
+                            assert len(attachment["chart"]["rows"]) == 5
+                            assert attachment["chart"]["synthetic"]
+                            assert "GATA3" in attachment["text"]
+                            assert "38 higher · 39 lower" in attachment["text"]
                         if name == "reviewer":
                             # Inspect the browser payload without starting a job.
                             page.route(

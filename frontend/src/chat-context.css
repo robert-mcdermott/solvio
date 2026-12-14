@@ -1,0 +1,133 @@
+.result-card {
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--body-text);
+  margin: 12px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.result-figure > small {
+  color: var(--strong-accent);
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.result-card h3 {
+  font-size: 20px;
+  margin: 5px 0;
+}
+.result-card p {
+  font-size: 14px;
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+.result-bars {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0;
+}
+.result-bars > div {
+  display: grid;
+  grid-template-columns: minmax(65px, 26%) 1fr minmax(58px, 17%);
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.result-bars strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.result-bars > div > div {
+  position: relative;
+  background: var(--soft);
+  height: 12px;
+  border-radius: 3px;
+}
+.result-bars i,
+.result-bars b {
+  position: absolute;
+  display: block;
+  top: 0;
+  bottom: 0;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.result-bars b {
+  width: 1px;
+  top: -2px;
+  bottom: -2px;
+  background: var(--muted);
+}
+.result-card summary,
+.context-panel summary {
+  color: var(--strong-accent);
+  cursor: pointer;
+  font-size: 14px;
+}
+.result-card .subtle {
+  margin-top: 16px;
+}
+.context-panel {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.context-panel textarea {
+  width: 100%;
+  resize: vertical;
+  line-height: 1.5;
+  background: var(--soft);
+  color: inherit;
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 10px;
+}
+.context-panel details {
+  margin: 12px 0;
+}
+.context-panel details button {
+  display: block;
+  text-align: left;
+  margin-top: 10px;
+}
+.context-panel progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.context-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.composer .history-limit[data-warning='true'] {
+  color: light-dark(#a0401e, #ffbc89);
+}
+
+dialog:has(.result-card) {
+  width: min(940px, 94vw);
+  max-height: 92dvh;
+}
+.dialog-body .result-card p {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 8px 0;
+  text-align: left;
+}
+@media (min-width: 810px) {
+  .dialog-body .result-card {
+    display: grid;
+    grid-template-columns: 1fr 1.14fr;
+    gap: 24px;
+    align-items: start;
+  }
+  .dialog-body .result-card details {
+    border-left: 1px solid var(--line);
+    padding-left: 22px;
+  }
+  .result-figure .result-bars > div > span {
+    text-align: left;
+  }
+}

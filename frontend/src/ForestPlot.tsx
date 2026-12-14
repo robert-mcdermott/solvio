@@ -1,3 +1,5 @@
+import { BringToChat } from './ChatResult'
+import { forestSummary } from './resultSummary'
 import { useRef, useState } from 'react'
 import { ChevronLeft, Download, MonitorCheck } from 'lucide-react'
 import { download } from './api'
@@ -244,7 +246,7 @@ export function ForestPlot({ table, example, back, exit }: Props) {
         </button>
         <span>
           <MonitorCheck size={16} />
-          Browser only · Temporary session
+          Browser only · Not yet saved to chat
         </span>
         <button className="subtle" onClick={back}>
           Other analyses
@@ -393,6 +395,7 @@ export function ForestPlot({ table, example, back, exit }: Props) {
                 {current.source && ' · ' + current.source}
               </div>
               <div className="study-actions">
+                <BringToChat build={() => forestSummary(report)} />
                 <button className="primary" onClick={() => void svg(report)}>
                   <Download size={16} />
                   Export SVG

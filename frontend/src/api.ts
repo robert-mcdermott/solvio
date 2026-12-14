@@ -43,7 +43,21 @@ export function investigationType(plan: Turn['plan']): Investigation {
 }
 
 export type Mode = 'research' | 'deep' | 'investigation' | 'papers' | 'trials' | 'chat'
-export type Attachment = { name: string; text: string }
+export type ChartSummary = {
+  title: string
+  axis: string
+  synthetic: boolean
+  rows: { label: string; value: number }[]
+}
+export type Attachment = { name: string; text: string; chart?: ChartSummary }
+export type Brief = { version: string; basis: string[]; text: string }
+export type WindowReport = {
+  window: number | null
+  estimate: number
+  reserve: number
+  kept: number
+  dropped: number
+}
 export type Award = {
   coreProject?: string
   applicationId: number
@@ -81,6 +95,8 @@ export type Reviewer = {
   model: string
 }
 export type ResearchModel = {
+  defaultReserve?: number
+  contextWindow?: number | null
   version: string
   id: string
   model: string
@@ -161,6 +177,8 @@ export type Thread = {
   project_id: string | null
 }
 export type Turn = {
+  project_origin?: string | null
+  contextVersion?: string
   reviewer?: Reviewer | null
   unread?: boolean
   id: string
@@ -171,6 +189,12 @@ export type Turn = {
   reasoning: string
   tools: string[]
   plan: {
+    savedAnalysis?: boolean
+    analysisRef?: string
+    brief?: Brief
+    briefRef?: string
+    fresh?: boolean
+    window?: WindowReport
     reviewOf?: string
     policy?: string
     scatter?: boolean
@@ -232,6 +256,7 @@ export type Lab = {
   revision: number
 }
 export type Workspace = {
+  systemEstimate?: number
   branding?: import('./Appearance').Branding
   staff?: boolean
   canBrand?: boolean
@@ -409,6 +434,12 @@ export function exportChat(title: string, turns: Turn[]) {
     .map((t) =>
       [
         '## ' + t.question,
+        t.plan.savedAnalysis ? 'Saved analysis snapshot · No model call' : '',
+        t.plan.analysisRef ? 'Follow-up on saved result ' + t.plan.analysisRef : '',
+        t.plan.brief
+          ? 'Reviewed brief · ' + t.plan.brief.basis.length + ' turns (contents omitted)'
+          : '',
+        t.plan.fresh ? 'Earlier context cleared' : '',
         t.plan.reviewOf
           ? 'Saved evidence from answer ' +
             (turns.findIndex((x) => x.id === t.plan.reviewOf) + 1) +

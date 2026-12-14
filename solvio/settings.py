@@ -97,6 +97,12 @@ AWS_REGION = os.getenv("AWS_REGION", os.getenv("AWS_DEFAULT_REGION", "us-west-2"
 INPUT_USD_PER_MILLION = os.getenv("SOLVIO_INPUT_USD_PER_MILLION")
 OUTPUT_USD_PER_MILLION = os.getenv("SOLVIO_OUTPUT_USD_PER_MILLION")
 rates_for(INPUT_USD_PER_MILLION, OUTPUT_USD_PER_MILLION)
+CONTEXT_WINDOW = None
+if "SOLVIO_CONTEXT_WINDOW" in os.environ:
+    try:
+        CONTEXT_WINDOW = int(os.environ["SOLVIO_CONTEXT_WINDOW"])
+    except ValueError as exc:
+        raise ImproperlyConfigured("Set SOLVIO_CONTEXT_WINDOW to a token count.") from exc
 STREAM_USAGE = None
 if "SOLVIO_STREAM_USAGE" in os.environ:
     if PROVIDER != "openai":

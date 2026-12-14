@@ -1,3 +1,4 @@
+import { ResultCard } from './ChatResult'
 import { CitationReview, type RecheckOptions } from './CitationReview'
 import { reviewFields } from './reviewTable'
 import { StudyScreen, ScreeningLog } from './StudyScreen'
@@ -136,6 +137,7 @@ function InvestigationStages({ turn }: { turn: Turn }) {
 const ScatterLab = lazy(() => import('./ScatterLab'))
 
 export function Exchange({
+  askAbout,
   findPapers,
   scatterPilot,
   plotSource,
@@ -154,6 +156,7 @@ export function Exchange({
   decide,
   deciding,
 }: {
+  askAbout?: () => void
   findPapers?: (award: Award) => void
   scatterPilot?: boolean
   plotSource?: (source?: import('./xyz').PlotSource) => void
@@ -193,14 +196,37 @@ export function Exchange({
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
   }
+  if (turn.plan.savedAnalysis && turn.attachment?.chart) {
+    return (
+      <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
+        <ResultCard
+          result={{ ...turn.attachment, chart: turn.attachment.chart }}
+          ask={turn.status === 'complete' && !busy ? askAbout : undefined}
+        />
+        <small>
+          {running
+            ? 'Saving…'
+            : turn.status === 'complete'
+              ? 'Saved in chat · No model call'
+              : turn.notice || 'Save interrupted'}
+        </small>
+      </article>
+    )
+  }
   return (
     <article className="exchange" id={turn.id ? `run-${turn.id}` : undefined} tabIndex={-1}>
       <div className="question">
-        {turn.attachment && (
-          <div className="file">
-            <FileText />
-            {turn.attachment.name}
-          </div>
+        {turn.plan.analysisRef ? (
+          <button type="button" className="link" onClick={() => jump(turn.plan.analysisRef!)}>
+            ↗ {turn.attachment?.chart?.title || 'Saved analysis'}
+          </button>
+        ) : (
+          turn.attachment && (
+            <div className="file">
+              <FileText />
+              {turn.attachment.name}
+            </div>
+          )
         )}
         {turn.question}
       </div>
@@ -217,6 +243,40 @@ export function Exchange({
           {turn.reasoning !== 'default' && ' · Reasoning ' + effortName(turn.reasoning)}
         </span>
       </div>
+      {turn.plan.brief && (
+        <details className="trace context-used">
+          <summary>
+            Reviewed brief · {turn.plan.brief.basis.length}{' '}
+            {turn.plan.brief.basis.length === 1 ? 'turn' : 'turns'}
+          </summary>
+          <p style={{ whiteSpace: 'pre-wrap' }}>{turn.plan.brief.text}</p>
+          {[...turn.plan.brief.basis].reverse().map((id, i) => (
+            <button className="link" key={id} onClick={() => jump(id)}>
+              View T{i + 1}{' '}
+            </button>
+          ))}
+        </details>
+      )}
+      {turn.plan.briefRef && (
+        <button className="link" onClick={() => jump(turn.plan.briefRef!)}>
+          View brief used
+        </button>
+      )}
+      {turn.plan.fresh && <small>Earlier context cleared</small>}
+      {turn.plan.window && (
+        <details className="trace">
+          <summary>
+            Chat context · {turn.plan.window.kept} prior{' '}
+            {turn.plan.window.kept === 1 ? 'turn' : 'turns'}
+            {turn.plan.window.dropped ? ' · ' + turn.plan.window.dropped + ' removed to fit' : ''}
+          </summary>
+          <p>
+            Estimated input {turn.plan.window.estimate.toLocaleString()} tokens ·{' '}
+            {turn.plan.window.reserve.toLocaleString()} reserved for reply ·{' '}
+            {turn.plan.window.window?.toLocaleString() || 'Unknown'} context limit
+          </p>
+        </details>
+      )}
       {original && (
         <p className="reviewer-detail">
           Saved evidence ·{' '}

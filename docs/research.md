@@ -26,17 +26,27 @@ Use another method for independent groups, clustered samples, adjusted estimates
 
 ## Start a skill in chat
 
-In a new or existing chat, try “Create a volcano plot comparing basal-like and luminal breast tumor profiles.” Solvio matches clear requests locally in Fast chat and default Research. Choose **Try synthetic data**, **Choose a table** or **Use regular chat**. Opening a skill makes no model call. The analysis opens for review. **Back to chat** restores the draft. Export any results you want to keep before leaving the temporary analysis. The chat transcript does not store these runs.
+In a new or existing chat, try “Create a volcano plot comparing basal-like and luminal breast tumor profiles.” Solvio matches clear requests locally in Fast chat and default Research. Choose **Try synthetic data**, **Choose a table** or **Use regular chat**. Opening a skill makes no model call. The analysis opens for review. **Back to chat** restores the draft. Export the full run before leaving the temporary analysis. You can also save a summary in the conversation.
 
 Type `/` at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use `/expression`, `/survival`, `/forest`, `/paired` or `/compare`. The last one opens the project publication picker. You can also open **Skills** for an optional model suggestion.
 
 Type `@` on its own or after a space at the end of a question. Choose `@file` for a document, `@data` to open Data Chat or, in a project, `@project` to choose notes, instructions and up to five library records. The picker removes the shortcut and keeps your question. Review the selection before sending. Project material applies to one question and disables public search.
 
+### Bring a result to chat
+
+**Browser only** means the working analysis is local to this tab. Leaving Data Chat or reloading can discard it. Try `/expression` with synthetic data. After reviewing the groups and running the analysis, select a gene and choose **Bring to chat**.
+
+1. Check the summary chart, labels, methods and **Summary and values**. For expression, check the contrast direction, test count, correction, cutoffs and selected gene. Sensitive information can appear in group names or small counts. Use public or synthetic data only.
+2. Export any interactive results, run records and tables you want to keep. Choose **Save to chat** to leave the analysis and store a snapshot in this conversation. Saving calls no model. The snapshot follows chat retention and access rules. It cannot reopen the working analysis.
+3. The composer selects the snapshot for Fast chat. Ask “How many genes passed each cutoff in combination, and how should I describe the direction of the contrast?” The model receives the summary as text with structured values. It cannot inspect the original plot, recover other genes or recalculate from source rows. Clear the attachment to skip sending it. After reloading, choose **Ask about this result** on the saved chart to use it again.
+
+This works in Data Chat for descriptive summaries, group comparisons, correlations, line fits, bootstrap estimates, forest plots, survival and differential expression. The sidebar analysis tool and other pilots have separate export options. The chart shows up to eight estimates. Review the original before citing a finding.
+
 ### What the model sees
 
 Use `/context` for the history rules. A context window limits how much information a model can process in one call, including instructions, your question, evidence and room for the answer. **Model usage** reports token counts after the call when available. It cannot tell you how much room the next request will have.
 
-For ordinary answers Solvio considers up to five recent completed turns with the same model configuration, excluding citation rechecks. Prior answers are clipped to 5,000 characters each and prior attachment text to 4,000 each. Earlier citation numbers are removed. Changing the model, turning web search off or selecting project material can further limit history. Selecting project context starts a separate question without prior dialogue. Study review synthesis uses the checked records for that review.
+For ordinary answers Solvio considers up to five recent completed turns with the same model configuration, excluding citation rechecks and saved charts. After you ask about a chart, its summary can appear as prior attachment text in later Fast chat turns. Prior answers are clipped to 5,000 characters each and prior attachment text to 4,000 each. Earlier citation numbers are removed. Changing the model, turning web search off or selecting project material can further limit history. Selecting project context starts a separate question without prior dialogue. Study review synthesis uses the checked records for that review.
 
 The transcript can be longer than the model’s input. Solvio does not automatically compact older messages into a summary. For a long study, save decisions such as the reference group, endpoint definition, sample exclusions and unresolved discrepancies in project notes. Include the relevant notes again when asking the next question. Verify claims against the original records.
 
