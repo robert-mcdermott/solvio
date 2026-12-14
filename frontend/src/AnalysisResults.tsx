@@ -38,6 +38,7 @@ export function AnalysisResults({
   table,
   analysis,
   back,
+  backLabel = 'Edit analysis',
   verification,
   savedFigure,
   controls,
@@ -48,6 +49,7 @@ export function AnalysisResults({
   savedFigure?: FigureSettings
   table: Dataset
   analysis: Result
+  backLabel?: string
   back: () => void
 }) {
   const [localFigure, setLocalFigure] = useState(savedFigure ?? defaultFigure)
@@ -97,7 +99,7 @@ export function AnalysisResults({
         </h3>
         <button className="link" onClick={back}>
           <Settings2 size={15} aria-hidden="true" />
-          Edit analysis
+          {backLabel}
         </button>
       </div>
       <BringToChat

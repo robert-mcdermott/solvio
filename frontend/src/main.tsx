@@ -9,6 +9,7 @@ import { historyFor, estimateInput, type MemoryChange } from './contextWindow'
 import { chatSkill, type Skill, type TableSkill } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
 import { ResearchSkills, skillExample } from './ResearchSkills'
+import type { ReusedWorkflow } from './workflowHistory'
 import type { Reopened } from './artifacts'
 import { PublicTables } from './DatasetImport'
 import { datasetIntent, type PublicSession } from './publicTables'
@@ -192,6 +193,7 @@ function App() {
     publicSession?: PublicSession
     restored?: Restored
     reopened?: Reopened
+    projectWorkflow?: ReusedWorkflow
   }>()
   const [showArtifacts, setShowArtifacts] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
@@ -369,7 +371,9 @@ function App() {
         ) {
           clearSelection()
           setMode('chat')
-          setDataset((old) => (old?.reopened || old?.fromChat ? undefined : old))
+          setDataset((old) =>
+            old?.reopened || old?.fromChat || old?.projectWorkflow ? undefined : old,
+          )
           setProjectHome('')
           setError(
             'This project changed in another tab. Review the chat and select any context again.',
@@ -1520,13 +1524,13 @@ function App() {
         ) : home && project ? (
           <ProjectPage
             showArtifacts={showArtifacts}
-            openArtifact={({ file: source, reopened }) => {
+            openArtifact={({ file: source, reopened, projectWorkflow }) => {
               if (file || busy || pending)
                 return report(
                   'Remove the current attachment or finish the active request before opening an analysis.',
                 )
               setShowArtifacts(true)
-              setDataset({ file: source, reopened, initial: text, sample: true })
+              setDataset({ file: source, reopened, projectWorkflow, initial: text, sample: true })
               setText('')
             }}
             searchRoute={target ? { project: project.id, model: target, reasoning } : undefined}

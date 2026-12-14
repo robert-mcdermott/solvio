@@ -53,6 +53,7 @@ class Feature(NamedTuple):
 
 FEATURES = {
     "expression": Feature("Differential expression", "explore-differential-expression", "Plots"),
+    "rerun": Feature("Compare workflow runs", "reuse-a-workflow-across-tables", "Workspace"),
     "workflow": Feature("Multi-step analysis", "plan-a-table-workflow", "Workspace"),
     "resultchat": Feature("Analysis follow-ups", "bring-a-result-to-chat", "Workspace"),
     "skillchat": Feature("Start a skill in chat", "start-a-skill-in-chat", "Workspace"),

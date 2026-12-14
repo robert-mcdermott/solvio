@@ -59,3 +59,70 @@
 .workflow-share .subtle {
   background: var(--panel);
 }
+
+.workflow-controls {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+}
+.workflow-review label {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0;
+}
+.workflow-review .workflow-field {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+}
+.workflow-review h3 {
+  margin: 20px 0 8px;
+}
+.workflow-review p,
+.workflow-estimates {
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.workflow-comparison,
+.workflow-estimates section {
+  background: var(--soft);
+  padding: 12px 16px;
+  border-radius: 12px;
+  margin: 10px 0;
+}
+.workflow-estimates table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  table-layout: fixed;
+  margin: 8px 0;
+}
+.workflow-estimates th,
+.workflow-estimates td {
+  text-align: right;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.workflow-estimates th:first-child {
+  text-align: left;
+  width: 48%;
+}
+.workflow-estimates tbody th {
+  font-weight: 400;
+}
+.workflow-estimates h4 {
+  margin: 0 0 4px;
+  color: var(--strong-accent);
+}
+.workflow-estimates pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+.workflow-estimates summary {
+  cursor: pointer;
+  color: var(--strong-accent);
+}
+dialog:has(.workflow-estimates) {
+  width: min(670px, 96vw);
+}

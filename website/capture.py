@@ -41,6 +41,11 @@ SCENES = {
         "Three reviewed analyses show week 8 fatigue, a site comparison and a scatter plot of 13 complete pairs.",
         "Fourteen participants have a week 8 score. Only 13 also have a baseline score. Check the denominator on each step before comparing results.",
     ),
+    "rerun": (
+        "chat-analysis",
+        "Side-by-side week 8 fatigue scores, missing values and site means from two synthetic tables.",
+        "The second table calls the week 8 score “Follow-up score”. West appears only in the second table. An absent site has no estimate.",
+    ),
     "resultchat": (
         "research",
         "Preview of synthetic expression estimates and the values available for a follow-up in chat.",
@@ -292,6 +297,52 @@ def stamp():
         digest.update(name.encode())
         digest.update((ROOT / name).read_bytes())
     return digest.hexdigest()
+
+
+def compare_workflow_runs(page, button, start):
+    title = "Eight-week fatigue"
+    button("Save workflow to project").click()
+    page.get_by_label("Workflow name").fill(title)
+    with page.expect_request(
+        lambda req: req.method == "POST" and req.url.endswith("/artifacts")
+    ) as save:
+        button("Save workflow").click()
+    payload = save.value.post_data_json
+    assert payload["kind"] == "workflow"
+    assert set(payload["snapshot"]["labels"]) == {"c2", "c3", "c4"}
+    page.get_by_text("Saved · " + title, exact=False).wait_for()
+    button("Oncology outcomes").click()
+    page.reload()
+    button("Artifacts").click()
+    page.get_by_role("button", name=title + " v1").click()
+    page.get_by_label("Original or new table").set_input_files(
+        {
+            "name": "synthetic-followup.csv",
+            "mimeType": "text/csv",
+            "buffer": (
+                b"Site,Follow-up score,Baseline fatigue,Unused\n"
+                b"North,30,48,X\nWest,21,32,Y\nNorth,19,25,Z\nWest,NA,55,Z\nWest,37,48,W\n"
+            ),
+        }
+    )
+    review = button("Review mapped steps")
+    review.wait_for()
+    assert review.is_disabled()
+    page.get_by_role("combobox", name="Week 8 fatigue").select_option(label="Follow-up score")
+    review.click()
+    page.get_by_text("4 of 5 complete pairs").wait_for()
+    page.get_by_role("checkbox", name="I reviewed all steps").check()
+    button("Run 3 steps").click()
+    button("Save version").click()
+    button("Save version 2").click()
+    page.get_by_text("Saved · " + title + " · v2", exact=False).wait_for()
+    button("Back to project").click()
+    page.get_by_role("button", name=title + " v2").click()
+    page.get_by_role("combobox", name="Compare with").select_option(index=1)
+    page.get_by_text("Different files", exact=False).wait_for()
+    assert page.get_by_role("cell", name="Absent").count() == 4
+    page.get_by_role("cell", name="24.5", exact=True).wait_for()
+    start(".workflow-review .workflow-estimates")
 
 
 def scene(page, name):
@@ -675,7 +726,7 @@ def scene(page, name):
         field.wait_for()
         if name == "sample":
             page.get_by_text("What would you like to explore?").wait_for()
-        elif name == "workflow":
+        elif name in {"workflow", "rerun"}:
             button("Build workflow").click()
             run = button("Run 3 steps")
             assert run.is_disabled()
@@ -687,6 +738,8 @@ def scene(page, name):
             run.click()
             page.locator(".scatter-surface").wait_for()
             page.get_by_text("All 3 summaries", exact=False).wait_for()
+            if name == "rerun":
+                compare_workflow_runs(page, button, start)
         elif name == "paired":
             button("Review paired change").click()
             button("Review browser run").click()
@@ -1065,6 +1118,7 @@ def capture(names):
                 browser = playwright.chromium.launch()
                 # Save new project records, submit screening and change defaults after other scenes.
                 order = {
+                    "rerun": 1,
                     "templates": 1,
                     "fields": 2,
                     "reviewed": 3,

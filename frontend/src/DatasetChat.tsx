@@ -1,3 +1,4 @@
+import type { ReusedWorkflow } from './workflowHistory'
 import { PlanControls, WorkflowPanel } from './WorkflowPanel'
 import {
   exampleQuestion,
@@ -74,6 +75,7 @@ type Props = {
   sample?: boolean
   saveOptions?: SaveOptions
   reopened?: Reopened
+  projectWorkflow?: ReusedWorkflow
   publicSession?: PublicSession
   bootstrapPilot?: boolean
   visitPilot?: boolean
@@ -200,6 +202,7 @@ function recover({ data, artifact }: Restored): Version[] {
 
 function Conversation({
   fromChat,
+  projectWorkflow,
   tableSkill,
   sample,
   file,
@@ -247,9 +250,15 @@ function Conversation({
         }
       : undefined)
   const [workflow, setWorkflow] = useState<WorkflowDraft | undefined>(() =>
-    restoredChat?.kind === 'workflow'
-      ? { question: '', source: 'Reproduced from chat', plan: restoredChat.plan }
-      : undefined,
+    projectWorkflow
+      ? {
+          source: projectWorkflow.base.item.title + ' · v' + projectWorkflow.base.item.version,
+          question: '',
+          plan: projectWorkflow.plan,
+        }
+      : restoredChat?.kind === 'workflow'
+        ? { question: '', source: 'Reproduced from chat', plan: restoredChat.plan }
+        : undefined,
   )
   const proposal = publicSession?.suggestion
   const [question, setQuestion] = useState(
@@ -469,6 +478,8 @@ function Conversation({
     return (
       <WorkflowPanel
         draft={workflow}
+        projectWorkflow={projectWorkflow}
+        saveOptions={publicSession ? undefined : saveOptions}
         table={table}
         fields={fields}
         restored={
@@ -477,7 +488,7 @@ function Conversation({
             : undefined
         }
         exit={exit}
-        back={() => setWorkflow(undefined)}
+        back={projectWorkflow ? exit : () => setWorkflow(undefined)}
       />
     )
   if (skillView === 'differential_expression')
@@ -736,7 +747,7 @@ function Conversation({
                   result={result}
                   figure={revision.figure}
                   close={() => setSaving(false)}
-                  done={(saved) => {
+                  done={(saved: Saved) => {
                     setVersions((all) => all.map((v, i) => (i === current ? { ...v, saved } : v)))
                     setSaving(false)
                   }}

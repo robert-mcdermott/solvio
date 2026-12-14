@@ -1,3 +1,12 @@
+import { SaveAnalysis, type SaveOptions } from './ProjectArtifacts'
+import { WorkflowEstimates } from './WorkflowReview'
+import {
+  verifyRepeat,
+  workflowRecord,
+  type WorkflowRecord,
+  type ReusedWorkflow,
+  type SavedWorkflow,
+} from './workflowHistory'
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ListChecks, Plus, Trash2 } from 'lucide-react'
 import { coverage, index, operations, paired, type Field, type Plan } from './dataPlans'
@@ -117,6 +126,8 @@ export function PlanControls({
 }
 
 export function WorkflowPanel({
+  saveOptions,
+  projectWorkflow,
   table,
   fields,
   draft,
@@ -126,6 +137,8 @@ export function WorkflowPanel({
 }: {
   table: Dataset
   fields: Field[]
+  saveOptions?: SaveOptions
+  projectWorkflow?: ReusedWorkflow
   draft: WorkflowDraft
   restored?: WorkflowResults
   exit: () => void
@@ -135,6 +148,11 @@ export function WorkflowPanel({
   const [focus, select] = useState(draft.plan.focus)
   const [results, show] = useState(restored)
   const [error, fail] = useState('')
+  const [record, setRecord] = useState<WorkflowRecord>()
+  const [saved, setSaved] = useState<SavedWorkflow>()
+  const [saving, setSaving] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const base = projectWorkflow?.base
   const [checked, confirm] = useState(false)
   const plan = { steps, focus }
   const active = steps[focus]
@@ -147,6 +165,8 @@ export function WorkflowPanel({
   }, [table, steps])
   const invalid = checks.some((c) => c.error)
   function edit(next: Plan[], at = focus) {
+    setRecord(undefined)
+    setSaved(undefined)
     setSteps(next)
     select(at)
     confirm(false)
@@ -160,13 +180,35 @@ export function WorkflowPanel({
       ),
     )
   }
-  function run() {
-    if (!checked || invalid) return
+  async function run() {
+    if (!checked || invalid || busy) return
+    setBusy(true)
     try {
-      show(runWorkflow(table, plan))
+      const next = runWorkflow(table, plan)
+      if (base) {
+        const current = await workflowRecord(table, plan, next)
+        await verifyRepeat(base.snapshot, current)
+        setRecord(current)
+      }
+      show(next)
       fail('')
     } catch (e) {
       fail((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function prepareSave() {
+    if (!results || busy) return
+    fail('')
+    setBusy(true)
+    try {
+      setRecord(await workflowRecord(table, plan, results))
+      setSaving(true)
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      setBusy(false)
     }
   }
   return (
@@ -174,15 +216,17 @@ export function WorkflowPanel({
       <div className="dataset-bar">
         <button className="link" onClick={back}>
           <ChevronLeft size={16} />
-          Back to table
+          {base ? 'Back to project' : 'Back to table'}
         </button>
         <span>
           <ListChecks size={16} />
           Browser workflow · {table.rows.length.toLocaleString()} rows · Save changes before leaving
         </span>
-        <button className="link" onClick={exit}>
-          Back to chat
-        </button>
+        {!base && (
+          <button className="link" onClick={exit}>
+            Back to chat
+          </button>
+        )}
       </div>
       <div className="transcript">
         <div className="line-length dataset-body workflow-body">
@@ -214,7 +258,7 @@ export function WorkflowPanel({
                 <h3>
                   Step {focus + 1} of {steps.length}
                 </h3>
-                {steps.length > 2 && (
+                {!base && steps.length > 2 && (
                   <button
                     className="link"
                     onClick={() =>
@@ -229,7 +273,15 @@ export function WorkflowPanel({
                   </button>
                 )}
               </div>
-              <PlanControls fields={fields} plan={active} change={change} workflow />
+              {base && (
+                <p>
+                  Using saved methods and units. Verify each mapping against the new data before
+                  running.
+                </p>
+              )}
+              <fieldset className="workflow-controls" disabled={!!base || busy}>
+                <PlanControls fields={fields} plan={active} change={change} workflow />
+              </fieldset>
               {checks[focus].error && (
                 <p className="notice" role="alert">
                   {checks[focus].error}
@@ -253,15 +305,17 @@ export function WorkflowPanel({
                 </p>
               )}
               <div className="analysis-actions">
-                <button
-                  className="subtle"
-                  disabled={steps.length >= 4}
-                  onClick={() => edit([...steps, blankStep(active.missing)], steps.length)}
-                >
-                  <Plus size={16} />
-                  Add step
-                </button>
-                <button className="primary" disabled={!checked || invalid} onClick={run}>
+                {!base && (
+                  <button
+                    className="subtle"
+                    disabled={steps.length >= 4}
+                    onClick={() => edit([...steps, blankStep(active.missing)], steps.length)}
+                  >
+                    <Plus size={16} />
+                    Add step
+                  </button>
+                )}
+                <button className="primary" disabled={!checked || invalid || busy} onClick={run}>
                   Run {steps.length} steps
                 </button>
               </div>
@@ -277,6 +331,11 @@ export function WorkflowPanel({
                     Select a step to inspect its chart. Review what will be saved before leaving.
                   </small>
                 </div>
+                {saveOptions && !saved && (
+                  <button className="subtle" disabled={busy} onClick={prepareSave}>
+                    {base ? 'Save version' : 'Save workflow to project'}
+                  </button>
+                )}
                 <BringToChat
                   build={() => workflowSummary(table, results, focus)}
                   plot={
@@ -289,12 +348,45 @@ export function WorkflowPanel({
                   })}
                 />
               </div>
+              {error && (
+                <p role="alert" className="notice">
+                  {error}
+                </p>
+              )}
+              {saved && (
+                <p role="status">
+                  Saved · {saved.item.title} · v{saved.item.version} · Project artifacts
+                </p>
+              )}
+              {base && record && (
+                <details className="workflow-comparison">
+                  <summary>
+                    {base.snapshot.input === record.input
+                      ? 'Original result verified'
+                      : 'Compare with v' + base.item.version}
+                  </summary>
+                  <WorkflowEstimates current={record} previous={base} />
+                </details>
+              )}
+              {saving && record && saveOptions && (
+                <SaveAnalysis
+                  options={saveOptions}
+                  workflow={record}
+                  base={base}
+                  done={(value: SavedWorkflow) => {
+                    setSaved(value)
+                    setSaving(false)
+                  }}
+                  close={() => setSaving(false)}
+                />
+              )}
               <section className="inline-analysis data-analysis">
                 <ResultBridge.Provider value={null}>
                   <AnalysisResults
                     key={focus}
                     table={table}
                     analysis={results[focus]}
+                    backLabel={base ? 'Review workflow' : undefined}
                     back={() => edit(steps)}
                   />
                 </ResultBridge.Provider>

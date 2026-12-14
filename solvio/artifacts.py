@@ -16,6 +16,7 @@ from django.views.decorators.http import require_http_methods
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from . import anndata_history as history
+from . import workflow_history
 from .access import body, error, is_guest, limited, projects, scope, valid_text, writable
 from .audit import record
 from .db_scope import bind_workspace
@@ -237,9 +238,12 @@ def collection(request, pk):
     if project.artifacts.count() >= MAX_VERSIONS:
         return error("This project holds up to 50 saved analysis versions.", 409)
     if request.content_type == "application/json":
+        payload = body(request)
+        if payload.get("kind") == "workflow":
+            return save_workflow(request, lab, project, payload)
         if lab or not settings.ANNDATA_PILOT or not local_access(request):
             raise Http404
-        return save_anndata(request, project)
+        return save_anndata(request, project, payload)
     key = uuid.uuid4()
     parent = None
     try:
@@ -248,7 +252,7 @@ def collection(request, pk):
             raise ValueError
         if set(form) == {"parent"} and set(files) == {"report"}:
             parent = get_object_or_404(
-                project.artifacts.exclude(operation__in=history.OPERATIONS).defer(
+                project.artifacts.exclude(operation__in=[*history.OPERATIONS, "workflow"]).defer(
                     "table", "report"
                 ),
                 pk=uuid.UUID(form["parent"]),
@@ -301,9 +305,72 @@ def collection(request, pk):
     return JsonResponse({k: getattr(item, k) for k in FIELDS}, status=201, headers=HEADERS)
 
 
-def save_anndata(request, project):
+def workflow_snapshot(item):
+    snapshot = workflow_history.Snapshot.model_validate_json(item.report)
+    if (
+        digest(item.report.encode()) != item.report_sha256
+        or snapshot.input != item.sha256
+        or snapshot.rows != item.rows
+    ):
+        raise ValueError
+    return snapshot
+
+
+def save_workflow(request, lab, project, payload):
+    parent = None
     try:
-        submission = history.Save.model_validate(body(request))
+        data = workflow_history.Save.model_validate(payload)
+        snapshot = data.snapshot
+        if data.parent is not None:
+            if data.title is not None:
+                raise ValueError
+            parent = get_object_or_404(
+                project.artifacts.filter(operation="workflow"), pk=uuid.UUID(data.parent)
+            )
+            if not latest(project, parent):
+                return conflict()
+            if not snapshot.compatible(workflow_snapshot(parent)):
+                return error(
+                    "The workflow settings or column mapping changed. Save a separate workflow.",
+                    409,
+                )
+            title = parent.title
+        elif valid_title(data.title):
+            title = data.title.strip()
+        else:
+            raise ValueError
+    except ValueError:
+        return error(
+            "Check the workflow name, selected columns, group labels and aggregate results."
+        )
+    raw = snapshot.model_dump_json()
+    key = uuid.uuid4()
+    item = ArtifactRevision.objects.create(
+        id=key,
+        project=project,
+        series=parent.series if parent else key,
+        version=parent.version + 1 if parent else 1,
+        title=title,
+        operation="workflow",
+        rows=snapshot.rows,
+        sha256=snapshot.input,
+        report=raw,
+        report_sha256=digest(raw.encode()),
+    )
+    record(
+        lab,
+        request.user,
+        "Analysis saved",
+        project=str(project.pk),
+        artifact=str(key),
+        version=item.version,
+    )
+    return JsonResponse({k: getattr(item, k) for k in FIELDS}, status=201, headers=HEADERS)
+
+
+def save_anndata(request, project, payload):
+    try:
+        submission = history.Save.model_validate(payload)
         if not valid_title(submission.title):
             raise ValueError
         raw = submission.verified(request.user.pk)
@@ -345,6 +412,13 @@ def detail(request, pk, revision):
         project.artifacts.filter(series=item.series).delete()
         record(lab, request.user, "Analysis deleted", **meta)
         return JsonResponse({"ok": True})
+    if item.operation == "workflow":
+        try:
+            snapshot = workflow_snapshot(item)
+        except ValueError:
+            return error("The saved workflow failed its integrity check.", 409)
+        record(lab, request.user, PROJECT_READ, role=lab.role if lab else None, **meta)
+        return JsonResponse(snapshot.model_dump(), headers=HEADERS)
     if digest(item.report.encode()) != item.report_sha256:
         return error("The saved analysis failed its integrity check.", 409)
     if item.operation in history.OPERATIONS:

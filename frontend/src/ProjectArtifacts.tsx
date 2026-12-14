@@ -1,7 +1,9 @@
+import { WorkflowReview, WorkflowEstimates } from './WorkflowReview'
+import type { WorkflowItem, WorkflowRecord, SavedWorkflow, ReusedWorkflow } from './workflowHistory'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, FolderPlus, Layers, Trash2 } from 'lucide-react'
 import { api, type Workspace, type Project } from './api'
-import { reopen, snapshot, type Artifact, type Saved } from './artifacts'
+import { reopen, snapshot, type Artifact, type Saved, type Reopened } from './artifacts'
 import { AnnDataHistory, loadSummary } from './SavedAnnData'
 import type { AnnDataItem, Summary } from './anndataHistory'
 import { operations } from './dataPlans'
@@ -15,38 +17,42 @@ export type SaveOptions = {
   created: (project: Project) => void
 }
 
-export function SaveAnalysis({
-  options,
-  base,
-  file,
-  result,
-  figure,
-  done,
-  close,
-}: {
-  options: SaveOptions
-  base?: Saved
-  file: File
-  result: Result
-  figure: FigureSettings
-  done: (saved: Saved) => void
-  close: () => void
-}) {
+type SaveProps = { options: SaveOptions; close: () => void } & (
+  | { workflow: WorkflowRecord; base?: SavedWorkflow; done: (saved: SavedWorkflow) => void }
+  | {
+      file: File
+      result: Result
+      figure: FigureSettings
+      base?: Saved
+      done: (saved: Saved) => void
+    }
+)
+
+export function SaveAnalysis(props: SaveProps) {
+  const { options, base, close } = props
+  const workflow = 'workflow' in props ? props.workflow : undefined
   const { ws, current, created } = options
   const [project, setProject] = useState(base?.project || current || ws.projects[0]?.id || '')
   const [newTitle, setNewTitle] = useState('')
   const [separate, setSeparate] = useState(false)
   const [title, setTitle] = useState(
     base?.item.title ??
-      (
-        ('points' in result ? result.report.yColumn.name : result.report.column.name) + ' analysis'
+      ('workflow' in props
+        ? 'Table workflow'
+        : ('points' in props.result
+            ? props.result.report.yColumn.name
+            : props.result.report.column.name) + ' analysis'
       ).slice(0, 100),
   )
   const [error, setError] = useState('')
   const [working, setWorking] = useState(false)
   const parent = !separate && base?.item
   const destination = ws.projects.find((p) => p.id === project)
-  const label = parent ? 'Save version ' + (parent.version + 1) : 'Save analysis'
+  const label = parent
+    ? 'Save version ' + (parent.version + 1)
+    : workflow
+      ? 'Save workflow'
+      : 'Save analysis'
   return (
     <Modal
       title="Save to project"
@@ -63,7 +69,11 @@ export function SaveAnalysis({
           setError('')
           try {
             let id = project
-            const data = snapshot(file, result, figure, parent ? { parent: parent.id } : { title })
+            const choice = parent ? { parent: parent.id } : { title: title.trim() }
+            const data =
+              'workflow' in props
+                ? { kind: 'workflow', snapshot: props.workflow, ...choice }
+                : snapshot(props.file, props.result, props.figure, choice)
             if (!id) {
               const target = await api<Project>('projects', 'POST', {
                 title: newTitle.trim(),
@@ -72,8 +82,13 @@ export function SaveAnalysis({
               setProject(target.id)
               id = target.id
             }
-            const item = await api<Artifact>(path(id), 'POST', data)
-            done({ project: id, item })
+            if ('workflow' in props) {
+              const item = await api<WorkflowItem>(path(id), 'POST', data)
+              props.done({ project: id, item, snapshot: props.workflow })
+            } else {
+              const item = await api<Artifact>(path(id), 'POST', data)
+              props.done({ project: id, item })
+            }
           } catch (e) {
             setError((e as Error).message)
             setWorking(false)
@@ -120,7 +135,7 @@ export function SaveAnalysis({
           </label>
         )}
         <label>
-          Analysis name
+          {workflow ? 'Workflow name' : 'Analysis name'}
           <input
             required
             disabled={working || !!parent}
@@ -130,22 +145,42 @@ export function SaveAnalysis({
           />
         </label>
         <div className="save-disclosure">
-          <strong>
-            {result.report.input.rows.toLocaleString()} rows · {result.report.input.columns} columns
-          </strong>
-          <p>
-            {parent
-              ? 'Reuse the full table on the server and save the new settings and results. Earlier versions stay available.'
-              : 'Upload the entire table, including unused columns, plus the settings and results to the Solvio server.'}
-          </p>
+          {'workflow' in props ? (
+            <>
+              <strong>
+                {props.workflow.rows.toLocaleString()} rows · {props.workflow.plan.steps.length}{' '}
+                steps
+              </strong>
+              <p>
+                Save the selected headers, units, settings, fingerprints and aggregate results
+                below. Check for sensitive names, small groups and unique values. Keep the original
+                CSV or TSV for replay. No table rows or scatter points are uploaded.
+              </p>
+              <WorkflowEstimates current={props.workflow} />
+            </>
+          ) : (
+            <>
+              <strong>
+                {props.result.report.input.rows.toLocaleString()} rows ·{' '}
+                {props.result.report.input.columns} columns
+              </strong>
+              <p>
+                {parent
+                  ? 'Reuse the full table on the server and save the new settings and results. Earlier versions stay available.'
+                  : 'Upload the entire table, including unused columns, plus the settings and results to the Solvio server.'}
+              </p>
+            </>
+          )}
           <p>
             {!ws.lab
               ? 'Private to your account.'
               : !project
                 ? 'This new project will be visible to everyone in ' + ws.lab.name + '.'
                 : destination?.restricted
-                  ? 'Everyone with access to this restricted project can read the table.'
-                  : 'Everyone with project access in ' + ws.lab.name + ' can read the table.'}{' '}
+                  ? 'Everyone with access to this restricted project can read this analysis.'
+                  : 'Everyone with project access in ' +
+                    ws.lab.name +
+                    ' can read this analysis.'}{' '}
             Only save public, non-sensitive data.
           </p>
           <p>The filename and chat stay out of the save. Nothing goes to a model.</p>
@@ -172,9 +207,13 @@ export function SaveAnalysis({
   )
 }
 
-export type OpenArtifact = (data: Awaited<ReturnType<typeof reopen>>) => void
+export type OpenArtifact = (data: {
+  file: File
+  reopened?: Reopened
+  projectWorkflow?: ReusedWorkflow
+}) => void
 
-type Item = Artifact | AnnDataItem
+type Item = Artifact | AnnDataItem | WorkflowItem
 function isAnnData(item: Item): item is AnnDataItem {
   return (
     item.operation === 'ad-summary' ||
@@ -193,6 +232,7 @@ export function ProjectArtifacts({
   open: OpenArtifact
 }) {
   const [items, setItems] = useState<Item[]>()
+  const [workflow, setWorkflow] = useState<SavedWorkflow>()
   const [review, setReview] = useState<{ item: AnnDataItem; data: Summary }>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
@@ -220,6 +260,9 @@ export function ProjectArtifacts({
       if (deleting) {
         await api(endpoint, 'DELETE')
         setItems((list) => list?.filter((a) => a.series !== item.series))
+      } else if (item.operation === 'workflow') {
+        const data = await api<WorkflowRecord>(endpoint)
+        if (live.current) setWorkflow({ project: id, item, snapshot: data })
       } else if (isAnnData(item)) {
         const data = await loadSummary(id, item)
         if (live.current) setReview({ item, data })
@@ -261,8 +304,9 @@ export function ProjectArtifacts({
               </>
             ) : (
               <>
-                v{item.version} · {operations[item.operation]} · {item.rows.toLocaleString()} rows ·{' '}
-                {new Date(item.created).toLocaleDateString()}
+                v{item.version} ·{' '}
+                {item.operation === 'workflow' ? 'Table workflow' : operations[item.operation]} ·{' '}
+                {item.rows.toLocaleString()} rows · {new Date(item.created).toLocaleDateString()}
               </>
             )}
           </small>
@@ -289,7 +333,9 @@ export function ProjectArtifacts({
         items && (
           <p className="project-hint">
             {reviews.length > 0 && 'Open an AnnData review to see saved results or compare runs. '}
-            {items.length > reviews.length &&
+            {items.some((a) => a.operation === 'workflow') &&
+              'Open a workflow to compare saved runs or reuse its steps on another table. '}
+            {items.some((a) => a.operation !== 'workflow' && !isAnnData(a)) &&
               'Open a table version to verify the input and recalculate the results in your browser.'}
           </p>
         )
@@ -317,6 +363,17 @@ export function ProjectArtifacts({
           )}
         </div>
       ))}
+      {workflow && (
+        <WorkflowReview
+          saved={workflow}
+          items={(items ?? []).filter(
+            (a): a is WorkflowItem =>
+              a.series === workflow.item.series && a.operation === 'workflow',
+          )}
+          open={open}
+          close={() => setWorkflow(undefined)}
+        />
+      )}
       {review && (
         <AnnDataHistory
           {...review}
@@ -333,7 +390,12 @@ export function ProjectArtifacts({
           }}
         >
           <div className="stack">
-            {isAnnData(remove) ? (
+            {remove.operation === 'workflow' ? (
+              <p>
+                Delete “{remove.title}” and all {remove.version} saved workflow versions for
+                everyone with access? This cannot be undone.
+              </p>
+            ) : isAnnData(remove) ? (
               <p>
                 Delete the saved AnnData review “{remove.title}” and its aggregate results? This
                 cannot be undone.

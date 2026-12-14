@@ -38,9 +38,21 @@ For optional model assistance, select the sample question or type your own in Da
 
 Leaving the workflow clears unsaved edits. A saved summary can contain up to eight estimates per step and 4,000 characters in total. Keep the original file and download the full results for each step you need. For paired change, line fits and specialized research skills, use their dedicated reviews.
 
+### Reuse a workflow across tables
+
+Suppose a second site sends a table with a different column order and calls the week 8 measurement “Follow-up score”. Check that the visit, instrument, scale and unit of observation agree before comparing the two runs.
+
+1. Sign in and run a [table workflow](#plan-a-table-workflow). Choose **Save workflow to project**, select or create a project and name the workflow. Review the selected headers, units, settings, fingerprints, counts, category labels and estimates. Even an aggregate can reveal an individual in a small group. Only save public, non-sensitive information.
+2. Open **Projects → your project → Artifacts** and select the workflow. You can inspect the estimates without a file. They came from a browser calculation. To verify them, select the original CSV or TSV under **Original or new table**, or **Use built-in example** for the sample. Solvio locks the original mapping and checks the recalculated results against the saved version.
+3. To reuse the plan, choose the second table instead. Solvio matches exact header names even if columns moved. Map **Week 8 fatigue** to **Follow-up score** only after confirming what the new field measures. Each saved field needs a distinct column. Choose **Review mapped steps**, check the observed counts and approve the run. The methods, units and missing-value rule stay fixed across versions.
+4. Expand **Compare with v1** after running, or choose **Save version** and use **Compare with** when you reopen the workflow. Groups align by label. **Absent** means a label is missing from that run. **Unavailable** means a statistic could not be calculated. Neither means zero. Check denominators and cohort differences before interpreting the results. This comparison does not test for a difference between cohorts.
+5. Only the latest version can be extended. To branch from an earlier version, choose **Save as a separate analysis in this project**. Project permissions, deletion and the shared 50-version limit apply as [described below](#save-to-a-project).
+
+Keep the source files. Workflow saves omit table rows, plotted pairs, unused headers, filenames and chat messages. Reusing the workflow makes no model request. Use **Bring to chat** separately to discuss a run in the transcript.
+
 ### Save to a project
 
-For AnnData, [save and compare aggregate reviews](anndata.md#save-and-compare-reviews) in a personal project. The instructions below cover CSV and TSV analyses.
+For AnnData, [save and compare aggregate reviews](anndata.md#save-and-compare-reviews) in a personal project. The instructions below cover individual CSV and TSV analyses. For multi-step plans, see [Reuse a workflow across tables](#reuse-a-workflow-across-tables).
 
 Sign in, run a numeric summary, category count, group comparison or scatter plot and choose **Save to project**. Select a project or create one, name the analysis and review the destination. Use public, non-sensitive data only. Saving uploads **the entire CSV or TSV**, including unused columns, along with the analysis name, settings and results. It omits your original filename, question and chat. Saving makes no model request.
 
@@ -57,7 +69,7 @@ Projects hold up to 50 saved versions in total. Use localhost or HTTPS for finge
 
 - **[Request a revision in chat](research.md#request-a-revision-in-chat)** to change a supported setting. **Verify and preview change** runs locally. Saving adds the request, revised summary, settings and fingerprints to chat. Saving the interactive plot requires a separate selection.
 
-- **Save to project** stores the full table and analysis on your Solvio server until deletion. Chat retention settings do not expire project saves.
+- **Save workflow to project** stores the plan, selected headers, fingerprints and aggregate results on your Solvio server. **Save to project** for an individual table analysis stores the full table and analysis. Both stay until deletion, independent of chat retention settings.
 
 - When enabled, [public dataset imports](public-datasets.md) request a specific file through the web service. Only the registered file request goes to the source. The optional [catalog planner](public-datasets.md#ask-for-a-table-in-chat) sends the question, listed dataset IDs, titles and column descriptions to the selected model for one suggestion. Fetching the table requires a separate action. [Public analysis replay](public-datasets.md#replay-a-public-analysis) uses the saved CSV in the browser.
 - Dropping a file, using the default question button, reviewing, calculating and exploring results send no table or question to a model or the Solvio server.
