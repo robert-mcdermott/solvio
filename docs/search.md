@@ -110,6 +110,22 @@ Coverage refers to the chosen screenings. It cannot establish recall across the 
 
 API clients first send an ordered `ids` array of screening UUIDs to `POST /api/projects/<project>/screenings/preview`. Follow the single-screening request above, replacing `screeningReview.id` with the same `screeningReview.ids` array. Use the preview's `version` and 2–15 distinct `pmids` in preview order. The server recomputes eligibility before accepting the request.
 
+### Trace screening flow
+
+In a lab project, open a finalized screening and expand **Synthesize final inclusions**, or preview **Combine screenings**. Expand **Screening flow**. The diagram updates as you select papers, without sending a model request. It remains available even if no papers qualify. Choose **Download SVG** for a scalable figure or **Download counts CSV** for the numbers behind it.
+
+Read the diagram from top to bottom. Each branch on the right leaves the next stage.
+
+- **Screened entries** count each paper once per finalized screening. Resolved decisions are part of that total. The breakdown separates deferrals, inclusion disagreements and differences in exclusion reasons. A deferral by either reviewer takes precedence.
+- **Distinct PMIDs** count each publication once. For example, 16 screened entries with six repeats yield ten distinct PMIDs. Separate papers may describe the same participants.
+- **Excluded** counts a PMID once when every screening that considered it excluded it. Different final reasons for the same paper count once under **Different reasons across screenings**. Choosing **Duplicate cohort** as a reason is distinct from removing repeated PMIDs.
+- **Held out** counts papers with at least one inclusion and conflicting decisions, different titles or excerpts, or both. Four exclusions and two holds would leave four eligible papers in the example.
+- **Eligible, unselected** shows papers left outside this run. In the resulting chat, the diagram also shows how many selected publications supplied at least one passage when extraction is available. A missing passage says nothing about the study’s findings.
+
+The diagram starts with the finalized screenings you chose. It cannot account for other search results, full-text retrieval or all potentially relevant studies. The counts CSV contains totals and nested categories. Compare categories within a measure rather than summing all rows.
+
+The private chat preserves the aggregate counts at submission. The HTML synthesis report embeds the figure and the Markdown chat export lists its counts. Older syntheses show saved totals without reconstructing missing reasons. The diagram and counts CSV omit individual IDs, votes, reviewer names and notes. Use **Download decisions CSV** in the project for a separate record of each paper’s decisions.
+
 ### Explore study populations
 
 Open **Synthesize final inclusions** or the combined screening preview. When papers have direct matches, the **Study population explorer** shows each flagged pair once. Choose **Selected for synthesis** to focus on the current selection, or filter by a shared trial mention or matching record text. Each group uses a direct match. If paper 2 mentions trials A and B, papers about A and B stay in separate groups unless they also match directly.

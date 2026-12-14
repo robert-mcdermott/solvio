@@ -1123,6 +1123,7 @@ def main():
     report_url = "/api/runs/" + queued["id"] + "/synthesis"
     report = owner.get(report_url).json()
     assert not report["searches"] and report["screeningReview"]["pmids"] == ["123"]
+    assert report["screeningReview"]["flow"] == final["flow"]
     assert editor.get(report_url).status_code == 404
     print("Final screening synthesis used only the private snapshot under restricted worker leases")
 
@@ -1202,6 +1203,7 @@ def main():
             async_to_sync(worker.execute)(job)
     connect("solvio_web")
     report = owner.get("/api/runs/" + queued["id"] + "/synthesis").json()
+    assert report["screeningReview"]["flow"] == preview["flow"]
     assert report["screeningReview"]["cohortReviews"][0]["decision"] == "uncertain"
     assert "Private project assessment" not in json.dumps(report)
     assert len(report["table"]["rows"]) == 15 and len(report["table"]["comparison"]["pairs"]) == 105

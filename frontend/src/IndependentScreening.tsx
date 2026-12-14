@@ -1,3 +1,4 @@
+import type { Breakdown } from './screeningCounts'
 import { useEffect, useState } from 'react'
 import { ClipboardCheck } from 'lucide-react'
 import { screeningCsv, type Votes } from './screeningDecisions'
@@ -17,6 +18,7 @@ type Round = {
 }
 type Results = Votes &
   Partial<CohortData> & {
+    flow?: Breakdown
     agreement: {
       agreed: number
       decided: number
@@ -179,6 +181,7 @@ function Review({
       {'agreement' in item && item.final && item.version && (
         <ScreeningSynthesis
           id={item.id}
+          counts={{ total: item.papers.length, resolved: item.disputed.length, flow: item.flow }}
           path={path}
           snapshot={{
             version: item.version,

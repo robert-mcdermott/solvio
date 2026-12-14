@@ -85,6 +85,7 @@ def report(turn, repeats):
                 "included",
                 "assisted",
                 "rounds",
+                "flow",
                 "cohortReviews",
                 "cohortEvidence",
                 "records",

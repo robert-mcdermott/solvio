@@ -1810,6 +1810,11 @@ def test_final_screening_reuses_only_selected_excerpts(team, final_screening, mo
     assert report["screened"] and not report["searches"]
     assert [r["key"] for r in report["sources"]] == ["PMID 1", "PMID 3"]
     origin = report["screeningReview"]
+    assert origin["flow"] == {
+        "resolutions": {"deferred": 1},
+        "exclusions": {"Outcome": 1},
+        "holds": {},
+    }
     assert origin["resolved"] == 1 and origin["assisted"]
     assert origin["total"] == 4 and origin["included"] == 3
     assert origin["pmids"] == ["1", "3"] and "Private" not in json.dumps(report)

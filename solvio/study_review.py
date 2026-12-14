@@ -7,6 +7,7 @@ from . import screening_synthesis
 from .method_checks import outcome_checks
 from .outbound import AccessChanged
 from .providers import ProviderError, generate
+from .screening_flow import EXCLUSIONS
 from .sources import PUBMED
 from .study_comparison import comparison
 from .study_passages import fields_for, possible_count, select_passages, split_passages
@@ -46,20 +47,6 @@ Flag differing scales or windows before comparing studies. Do not infer a change
 survey completion rate. Only claim prespecification if the excerpt explicitly supports it.
 When methodQuestions are supplied, use them as prompts to recheck the excerpt. They
 are not evidence of bias, errors or missing information. Never cite the questions."""
-
-
-EXCLUSIONS = [
-    "Population",
-    "Intervention or exposure",
-    "Comparator",
-    "Outcome",
-    "Study design",
-    "Follow-up period",
-    "Duplicate cohort",
-    "Insufficient detail",
-    "Five-study limit",
-    "Other",
-]
 
 
 def eligibility(sources):

@@ -1,3 +1,4 @@
+import { ScreeningFlow } from './ScreeningFlow'
 import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory } from './screeningDecisions'
 import { SharedOrigin } from './SharedChats'
@@ -582,6 +583,11 @@ export function Exchange({
                 new Date(turn.plan.screeningReview.finalized).toLocaleString()}
           </strong>
           <p>{screeningScope(turn.plan.screeningReview, turn.plan.studyTable)}</p>
+          <ScreeningFlow
+            input={turn.plan.screeningReview}
+            selected={turn.plan.screeningReview.pmids.length}
+            table={turn.plan.studyTable}
+          />
           {!!turn.plan.screeningReview.cohortReviews?.length && (
             <details>
               <summary>

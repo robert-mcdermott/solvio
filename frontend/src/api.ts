@@ -1,3 +1,4 @@
+import { flowLines, screeningFlow } from './screeningCounts.ts'
 import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory, type ScreeningOrigin } from './screeningDecisions.ts'
 import type { AnalysisRecord } from './chatReplay'
@@ -553,6 +554,13 @@ export function exportChat(title: string, turns: Turn[]) {
                 (line) => 'Project assessment · ' + line,
               ),
               screeningScope(t.plan.screeningReview, t.plan.studyTable),
+              ...flowLines(
+                screeningFlow(
+                  t.plan.screeningReview,
+                  t.plan.screeningReview.pmids.length,
+                  t.plan.studyTable,
+                ),
+              ).map((line) => '- ' + line),
             ].join('\n\n')
           : '',
         t.plan.savedAnalysis ? 'Saved analysis snapshot · No model call' : '',

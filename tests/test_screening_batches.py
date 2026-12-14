@@ -84,6 +84,11 @@ def pool(settings):
 def test_preview_separates_repetition_conflict_and_exclusion(pool):
     client, project, path, preview, payload = pool
     assert preview["excludedPmids"] == ["5"] and preview["overlaps"] == []
+    assert preview["flow"] == {
+        "exclusions": {"Outcome": 1},
+        "holds": {"decision": 1, "text": 1},
+        "resolutions": {},
+    }
     assert preview["records"] == 17 and preview["unique"] == 13 and preview["excluded"] == 1
     assert [(c["pmid"], c["decisions"], c["texts"]) for c in preview["conflicts"]] == [
         ("3", True, False),
@@ -123,6 +128,37 @@ def test_preview_separates_repetition_conflict_and_exclusion(pool):
     assert post(client, path, {"ids": ids}).status_code == 403
     assert post(client, "/api/chat", payload).status_code == 403
     assert not Turn.objects.exists()
+
+
+def test_flow_assigns_one_outcome_per_pmid_even_with_multiple_differences(pool):
+    client, project, path, *_ = pool
+    a = screening(project, "123", exclude="12")
+    b = screening(project, "123", exclude="123", changed="123")
+    b.first["choices"]["1"] = b.second["choices"]["1"] = "Population"
+    b.save()
+    for ids in ([a, b], [b, a]):
+        preview = post(client, path, {"ids": [str(r.pk) for r in ids]}).json()
+        assert not preview["papers"]
+        assert preview["flow"] == {
+            "exclusions": {"Different reasons across screenings": 1, "Outcome": 1},
+            "holds": {"both": 1},
+            "resolutions": {},
+        }
+        assert preview["excluded"] == 2 and len(preview["conflicts"]) == 1
+
+
+def test_flow_counts_resolutions_as_entries_and_omits_unrecognized_labels():
+    from types import SimpleNamespace
+
+    from solvio.screening_flow import summary
+
+    item = SimpleNamespace(
+        first={"choices": dict(enumerate(["Defer", "Defer", "Include", "Comparator", "Include"]))},
+        second={"choices": dict(enumerate(["Defer", "Outcome", "Outcome", "Outcome", "Include"]))},
+    )
+    flow = summary([item], [{"Private note"}])
+    assert flow["resolutions"] == {"deferred": 2, "inclusion": 1, "reason": 1}
+    assert flow["exclusions"] == {"Unspecified": 1}
 
 
 @pytest.fixture
@@ -191,6 +227,7 @@ def test_reconciled_synthesis_has_global_citations_and_coverage(pool, extraction
     report = client.get(f"/api/runs/{turn.pk}/synthesis").json()
     summary = report["screeningReview"]
     assert summary["records"] == 17 and summary["total"] == 13 and summary["included"] == 10
+    assert summary["flow"] == pool[3]["flow"]
     assert summary["conflicts"] == 2 and summary["excluded"] == 1
     assert [row["pmids"] for row in summary["rounds"]] == [
         ["1", "2"],
@@ -199,6 +236,9 @@ def test_reconciled_synthesis_has_global_citations_and_coverage(pool, extraction
     ]
     assert not report["searches"] and len(report["sources"]) == 9
     assert "Private" not in json.dumps(report) and "voter" not in json.dumps(report)
+    turn.plan["screeningReview"]["flow"]["holds"]["text"] = 0
+    turn.save()
+    assert client.get(f"/api/runs/{turn.pk}/synthesis").status_code == 409
 
 
 @pytest.mark.parametrize("change", ["checkpoint", "source", "usage", "role"])

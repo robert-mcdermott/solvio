@@ -1,3 +1,5 @@
+import { ScreeningFlow } from './ScreeningFlow'
+import type { Breakdown, ScreeningCounts } from './screeningCounts'
 import { CohortReview } from './CohortReview'
 import type { CohortData, ReviewState } from './cohortReviews'
 import { ScreeningCheck } from './ReferenceCheck'
@@ -9,8 +11,16 @@ import { providerNames } from './ResearchOptions'
 type Paper = { pmid: string; title: string; excerpt: string; rounds?: number[] }
 type Listed = { id: string; question: string; created: string }
 type Pool = CohortData & {
+  flow?: Breakdown
   excludedPmids: string[]
-  rounds: { id: string; question: string; finalized: string; total: number; included: number }[]
+  rounds: {
+    id: string
+    question: string
+    finalized: string
+    total: number
+    included: number
+    resolved: number
+  }[]
   records: number
   unique: number
   excluded: number
@@ -23,6 +33,19 @@ type Pool = CohortData & {
   }[]
 }
 
+function pooledCounts(pool: Pool): ScreeningCounts {
+  return {
+    total: pool.unique,
+    records: pool.records,
+    rounds: pool.rounds,
+    resolved: pool.rounds.reduce((n, r) => n + r.resolved, 0),
+    excluded: pool.excluded,
+    conflicts: pool.conflicts.length,
+    included: pool.papers.length,
+    flow: pool.flow,
+  }
+}
+
 export type SynthesisOptions = {
   route?: SearchRoute
   policy?: string
@@ -31,6 +54,7 @@ export type SynthesisOptions = {
 
 export function ScreeningSynthesis({
   included,
+  counts,
   pool,
   snapshot,
   path,
@@ -39,6 +63,7 @@ export function ScreeningSynthesis({
   options,
 }: {
   included: Paper[]
+  counts: Omit<ScreeningCounts, 'included'>
   pool?: Pool
   snapshot: CohortData
   path: string
@@ -59,7 +84,16 @@ export function ScreeningSynthesis({
   const selection = included.filter((p) => selected.includes(p.pmid))
   const represented = new Set(selection.flatMap((p) => p.rounds ?? [])).size
   const ready = ids ? selected.length >= 2 && represented >= 2 : !!selected.length
-  if (!included.length) return <p>No papers are eligible for synthesis.</p>
+  const diagram = (
+    <ScreeningFlow input={{ ...counts, included: included.length }} selected={selection.length} />
+  )
+  if (!included.length)
+    return (
+      <>
+        {diagram}
+        <p>No papers are eligible for synthesis.</p>
+      </>
+    )
   async function submit() {
     if (!route || !policy) return
     const { project, model, reasoning } = route
@@ -97,6 +131,7 @@ export function ScreeningSynthesis({
         new private investigation in this project. Expand each title to check the saved excerpt.
         Publication status will not be refreshed.
       </p>
+      {diagram}
       {pool && <ScreeningCheck pool={pool} selected={selected} />}
       <CohortReview
         path={path}
@@ -348,6 +383,7 @@ export function CombineScreenings({
           )}
           {pool.papers.length < 2 ? (
             <>
+              <ScreeningFlow input={pooledCounts(pool)} selected={0} />
               <ScreeningCheck pool={pool} selected={[]} />
               <p>
                 At least two eligible papers are needed. Change the screenings or open a single
@@ -356,6 +392,7 @@ export function CombineScreenings({
             </>
           ) : (
             <ScreeningSynthesis
+              counts={pooledCounts(pool)}
               included={pool.papers}
               snapshot={pool}
               path={path}

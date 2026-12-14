@@ -474,3 +474,29 @@ dialog:has(.synthesis-tools) .dialog-body header {
 .cohort-review [role='alert'] {
   color: var(--warning);
 }
+
+.screening-flow {
+  min-width: 0;
+  max-width: 100%;
+  margin: 12px 0;
+}
+.screening-flow summary {
+  color: var(--strong-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.flow-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.flow-diagram {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.flow-diagram svg {
+  min-width: 565px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}

@@ -1,3 +1,4 @@
+import { ScreeningFlow } from './ScreeningFlow'
 import { PopulationExplorer } from './PopulationExplorer'
 import { studyPopulation } from './population'
 import populationStyles from './population.css?inline'
@@ -321,6 +322,12 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
       <h2>{data.screeningReview ? 'Screening and selection' : 'Search coverage and selection'}</h2>
       {data.screeningReview && (
         <div className="sr-meta">
+          <ScreeningFlow
+            input={data.screeningReview}
+            selected={data.screeningReview.pmids.length}
+            table={data.table}
+            report
+          />
           {screeningHistory(data.screeningReview).map((line) => (
             <p key={line}>{line}</p>
           ))}

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import cohort_reviews
+from . import cohort_reviews, screening_flow
 from .cohort_reviews import digest
 from .publications import PMID
 from .sources import PUBMED
@@ -55,6 +55,7 @@ def single(item, choices):
     papers = [paper for paper in item.papers if choices[paper["pmid"]] == "Include"]
     return {
         "papers": papers,
+        "flow": screening_flow.summary([item], ({c} for c in choices.values() if c != "Include")),
         **cohort_reviews.preview(item.project, papers, version(item, choices)),
     }
 
@@ -90,13 +91,13 @@ def combine(project, ids):
             if not PMID.fullmatch(uid) or uid in seen or uid not in choices:
                 raise ValueError
             seen.add(uid)
-            groups.setdefault(uid, []).append((index, paper, choices[uid] == "Include"))
+            groups.setdefault(uid, []).append((index, paper, choices[uid]))
 
-    papers, conflicts, excluded = [], [], []
+    papers, conflicts, excluded = [], [], {}
     for uid, occurrences in groups.items():
-        decisions = {included for _, _, included in occurrences}
-        if True not in decisions:
-            excluded.append(uid)
+        decisions = {choice for _, _, choice in occurrences}
+        if "Include" not in decisions:
+            excluded[uid] = decisions
             continue
         texts = {(paper["title"], paper["excerpt"]) for _, paper, _ in occurrences}
         if len(decisions) > 1 or len(texts) > 1:
@@ -108,11 +109,11 @@ def combine(project, ids):
                     "copies": [
                         {
                             "round": n,
-                            "included": included,
+                            "included": choice == "Include",
                             "title": p["title"],
                             "excerpt": p["excerpt"],
                         }
-                        for n, p, included in occurrences
+                        for n, p, choice in occurrences
                     ],
                 }
             )
@@ -126,7 +127,8 @@ def combine(project, ids):
         "records": sum(r["total"] for r in rounds),
         "unique": len(groups),
         "excluded": len(excluded),
-        "excludedPmids": excluded,
+        "excludedPmids": list(excluded),
+        "flow": screening_flow.summary(items.values(), excluded.values(), conflicts),
     }
 
 
@@ -164,6 +166,7 @@ def freeze(pool, selection, provenance):
             for review in reviews
             for pmid, number in review["passages"].items()
         }
+    provenance["flow"] = pool["flow"]
     provenance["pmids"] = selection.pmids
     return sources, {**provenance, "digest": digest([provenance, sources])}
 
