@@ -1,14 +1,13 @@
 """Reconcile final project inclusions and freeze selected excerpts for a private investigation."""
 
-import hashlib
-import json
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import cohort_reviews
+from .cohort_reviews import digest
 from .publications import PMID
 from .sources import PUBMED
-from .study_comparison import overlap_preview
 
 MAX_ROUNDS = 10
 MAX_PAPERS = 15
@@ -33,10 +32,6 @@ class Selection(BaseModel):
     model_version: str = Field(alias="modelVersion", pattern=r"^[a-f0-9]{64}$")
 
 
-def digest(data):
-    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
-
-
 def disputed(item):
     left, right = item.first["choices"], item.second["choices"]
     return [uid for uid, vote in left.items() if vote == "Defer" or vote != right[uid]]
@@ -54,6 +49,14 @@ def final_choices(item):
 
 def version(item, choices):
     return digest([str(item.pk), item.papers, choices])
+
+
+def single(item, choices):
+    papers = [paper for paper in item.papers if choices[paper["pmid"]] == "Include"]
+    return {
+        "papers": papers,
+        **cohort_reviews.preview(item.project, papers, version(item, choices)),
+    }
 
 
 def round_info(item, choices):
@@ -116,7 +119,7 @@ def combine(project, ids):
             continue
         papers.append({**occurrences[0][1], "rounds": [n for n, _, _ in occurrences]})
     return {
-        "version": digest(versions),
+        **cohort_reviews.preview(project, papers, digest(versions)),
         "rounds": rounds,
         "papers": papers,
         "conflicts": conflicts,
@@ -124,11 +127,11 @@ def combine(project, ids):
         "unique": len(groups),
         "excluded": len(excluded),
         "excludedPmids": excluded,
-        "overlaps": overlap_preview(papers),
     }
 
 
-def freeze(papers, selection, provenance):
+def freeze(pool, selection, provenance):
+    papers = pool["papers"]
     selected = set(selection.pmids)
     sources = []
     for paper in papers:
@@ -153,6 +156,14 @@ def freeze(papers, selection, provenance):
         )
     if len(selected) != len(selection.pmids) or [s["pmid"] for s in sources] != selection.pmids:
         raise ValueError
+    if reviews := cohort_reviews.selected(pool["cohortReviews"], selected):
+        provenance["cohortReviews"] = reviews
+        # Share passage text once even when the same paper belongs to several pairs.
+        provenance["cohortEvidence"] = {
+            f"PMID {pmid} §{number}": pool["cohortPassages"][pmid][number - 1]
+            for review in reviews
+            for pmid, number in review["passages"].items()
+        }
     provenance["pmids"] = selection.pmids
     return sources, {**provenance, "digest": digest([provenance, sources])}
 
@@ -175,7 +186,7 @@ def assemble(project, selection):
         if sum(bool(r["pmids"]) for r in rounds) < 2:
             raise ValueError
         return freeze(
-            pool["papers"],
+            pool,
             selection,
             {
                 "rounds": rounds,
@@ -190,10 +201,12 @@ def assemble(project, selection):
         )
     item = project.screenings.select_related("resolution").get(pk=selection.id)
     choices = final_choices(item)
-    if not choices or selection.version != version(item, choices):
+    if not choices:
         raise ValueError
-    papers = [paper for paper in item.papers if choices[paper["pmid"]] == "Include"]
-    return freeze(papers, selection, round_info(item, choices))
+    pool = single(item, choices)
+    if selection.version != pool["version"]:
+        raise ValueError
+    return freeze(pool, selection, round_info(item, choices))
 
 
 def verified(turn):

@@ -343,6 +343,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/screening_rounds.sql").read_text())
         cursor.execute(Path("deploy/postgres/project_collaboration.sql").read_text())
         cursor.execute(Path("deploy/postgres/screening_batches.sql").read_text())
+        cursor.execute(Path("deploy/postgres/cohort_assessments.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -1136,7 +1137,12 @@ def main():
                 author=people["owner"],
                 question="Test coverage",
                 papers=[
-                    {"pmid": uid, "title": f"Test {uid}", "excerpt": f"Sample {uid}."}
+                    {
+                        "pmid": uid,
+                        "title": f"Test {uid}",
+                        "excerpt": f"Sample {uid}."
+                        + (" NCT12345678." if uid in ("1", "11") else ""),
+                    }
                     for uid in votes
                 ],
                 first={"name": "owner", "choices": votes},
@@ -1145,6 +1151,18 @@ def main():
             request(editor, f"projects/{destination}/screenings/{batch.pk}", choices=votes)["id"]
         )
     preview = request(owner, f"projects/{destination}/screenings/preview", ids=ids)
+    revision = request(
+        editor,
+        f"projects/{destination}/screenings/cohorts",
+        ids=ids,
+        version=preview["version"],
+        passages={"1": 1, "11": 1},
+        decision="uncertain",
+        rationale="Private project assessment",
+    )
+    assert revision["version"] != preview["version"]
+    preview = request(owner, f"projects/{destination}/screenings/preview", ids=ids)
+    assert revision["cohortReviews"] == preview["cohortReviews"]
     queued = request(
         owner,
         "chat",
@@ -1184,6 +1202,8 @@ def main():
             async_to_sync(worker.execute)(job)
     connect("solvio_web")
     report = owner.get("/api/runs/" + queued["id"] + "/synthesis").json()
+    assert report["screeningReview"]["cohortReviews"][0]["decision"] == "uncertain"
+    assert "Private project assessment" not in json.dumps(report)
     assert len(report["table"]["rows"]) == 15 and len(report["table"]["comparison"]["pairs"]) == 105
     with transaction.atomic():
         bind_workspace(people["owner"], lab)

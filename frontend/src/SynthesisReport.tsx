@@ -1,3 +1,4 @@
+import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory, type ScreeningOrigin } from './screeningDecisions'
 import { useEffect, useRef, useState } from 'react'
 import { Download } from 'lucide-react'
@@ -165,6 +166,23 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
         <section className="sr-note">
           <h2>Researcher assessment</h2>
           <p>{note.trim()}</p>
+        </section>
+      )}
+      {!!data.screeningReview?.cohortReviews?.length && (
+        <section>
+          <h2>Participant overlap assessments</h2>
+          <p>
+            Project reviewer judgments at the start of this run. Passage numbers refer to the saved
+            excerpts. These judgments do not establish independence.
+          </p>
+          {assessmentLines(data.screeningReview.cohortReviews).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+          {Object.entries(data.screeningReview.cohortEvidence ?? {}).map(([key, text]) => (
+            <p key={key}>
+              <strong>{key}</strong> · {text}
+            </p>
+          ))}
         </section>
       )}
       {pairs.length > 0 && (

@@ -110,6 +110,20 @@ Coverage refers to the chosen screenings. It cannot establish recall across the 
 
 API clients first send an ordered `ids` array of screening UUIDs to `POST /api/projects/<project>/screenings/preview`. Follow the single-screening request above, replacing `screeningReview.id` with the same `screeningReview.ids` array. Use the preview's `version` and 2–15 distinct `pmids` in preview order. The server recomputes eligibility before accepting the request.
 
+### Assess participant overlap
+
+In **Screening**, open a finalized screening and expand **Synthesize final inclusions**, or preview a combination of screenings. When two eligible papers share a [potential overlap signal](#compare-study-results), a lab owner or editor with access to this project can review the pair.
+
+1. Choose a pair under **Possible participant overlap**. Check each paper’s full report for recruitment sites, dates, eligibility criteria and analysis populations. Reports of different endpoints or follow-up visits can involve the same participants.
+2. Choose **Assess overlap**. Select one supporting passage in each saved excerpt. Record **Shared participants**, **Independent groups** or **Uncertain**. Use uncertain if the reports leave this unresolved. A registration number alone cannot establish participant overlap.
+3. Explain the judgment in 1–500 characters. Include references to full-text tables or sections where useful. Use **Save assessment**. This step makes no model calls. Other project reviewers can see the decision, name, rationale, passage numbers and date. **Revise assessment** adds a revision. The panel shows up to five recent revisions per pair.
+4. Check the unassessed and uncertain counts for your selection. Either can remain when starting a synthesis. A decision only applies to the two specified PMIDs with the same titles and excerpts in this project. It does not change screening decisions, link other pairs or merge publications. Reopen the preview if a colleague saved changes.
+5. Start the private synthesis. The chat and HTML report preserve the latest decisions and supporting passages for pairs selected together. The synthesis model receives the assessment label and record numbers only when both papers contribute passages, alongside the usual evidence and comparison prompts. Reviewer names and rationales stay in the project. The automatic signal remains visible even when the reviewer judges the groups independent.
+
+The project retains assessment revisions after screening removal. Deleting the project removes the project assessments. Earlier private syntheses keep their saved judgments under chat retention rules. Later revisions affect new runs only.
+
+API clients send `POST /api/projects/<project>/screenings/cohorts` with `ids` (1–10 screening UUIDs in preview order), the current `version`, `decision` (`shared`, `independent` or `uncertain`), `rationale` and `passages` mapping exactly two flagged PMIDs to one-based passage numbers from `cohortPassages`. Use the returned `version` for subsequent saves or synthesis. A stale version returns HTTP 409.
+
 ### Shared project chats
 
 In a lab project, open a chat you started and choose **Share chat with project** in the toolbar. Editors and lab owners can publish. Choose **Share through** to preview the conversation from its first question through that answer. Read the text, notices and expandable sources, confirm permission and choose **Share with project**. The first question supplies the listing title. Readers, editors and the owner with project access can open this read-only version. A newly authorized member can also see it.

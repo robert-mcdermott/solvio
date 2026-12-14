@@ -1,3 +1,4 @@
+import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory } from './screeningDecisions'
 import { SharedOrigin } from './SharedChats'
 import { linkCitations } from './citations'
@@ -581,6 +582,26 @@ export function Exchange({
                 new Date(turn.plan.screeningReview.finalized).toLocaleString()}
           </strong>
           <p>{screeningScope(turn.plan.screeningReview, turn.plan.studyTable)}</p>
+          {!!turn.plan.screeningReview.cohortReviews?.length && (
+            <details>
+              <summary>
+                Participant overlap · {turn.plan.screeningReview.cohortReviews.length} assessed{' '}
+                {turn.plan.screeningReview.cohortReviews.length === 1 ? 'pair' : 'pairs'}
+              </summary>
+              <p>
+                Project reviewer judgments at the start of this run. Passage numbers refer to the
+                saved excerpts.
+              </p>
+              {assessmentLines(turn.plan.screeningReview.cohortReviews).map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+              {Object.entries(turn.plan.screeningReview.cohortEvidence ?? {}).map(([key, text]) => (
+                <p key={key}>
+                  <strong>{key}</strong> · {text}
+                </p>
+              ))}
+            </details>
+          )}
           {turn.plan.screeningReview.rounds && (
             <details>
               <summary>Screening history</summary>

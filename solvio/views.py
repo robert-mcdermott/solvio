@@ -712,7 +712,7 @@ def chat(request):
                     return error("The selected screening is unavailable.", 404)
                 except (KeyError, TypeError, ValueError, AttributeError):
                     return error(
-                        "Reopen the screening selection and choose eligible papers in the displayed order.",
+                        "Reopen the screening to check the latest assessments and select eligible papers in order.",
                         409,
                     )
             if combined:

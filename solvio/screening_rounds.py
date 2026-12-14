@@ -2,19 +2,18 @@
 
 from uuid import UUID
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
-from . import study_review
+from . import cohort_reviews, study_review
 from .access import body, error, projects, workspace_transaction, writable
 from .audit import record
 from .models import ScreeningResolution
 from .runs import visible_runs
-from .screening_synthesis import RoundSet, combine, disputed, final_choices, version
-from .study_comparison import overlap_preview
+from .screening_synthesis import RoundSet, combine, disputed, final_choices, single
 
 
 def agreement(first, second):
@@ -112,10 +111,9 @@ def detail(item, actor):
             }
         if choices := final_choices(item):
             result["final"] = choices
-            result["version"] = version(item, choices)
-            result["overlaps"] = overlap_preview(
-                [paper for paper in item.papers if choices[paper["pmid"]] == "Include"]
-            )
+            snapshot = single(item, choices)
+            snapshot.pop("papers")
+            result.update(snapshot)
     return JsonResponse(result, headers={"Cache-Control": "no-store"})
 
 
@@ -189,6 +187,54 @@ def preview(request, pk):
         records=data["unique"],
     )
     return JsonResponse(data, headers={"Cache-Control": "no-store"})
+
+
+def assessment_pool(project, ids):
+    if len(ids) > 1:
+        return combine(project, ids)
+    item = get_object_or_404(project.screenings.select_related("resolution"), pk=ids[0])
+    choices = final_choices(item)
+    if not choices:
+        raise ValueError
+    return single(item, choices)
+
+
+@require_http_methods(["POST"])
+@workspace_transaction
+@transaction.atomic
+def assess_cohort(request, pk):
+    lab = writable(request)
+    if not lab:
+        raise Http404
+    project = get_object_or_404(projects(request), pk=pk)
+    try:
+        data = cohort_reviews.Assessment.model_validate(body(request))
+        snapshot = assessment_pool(project, data.ids)
+        if data.version != snapshot["version"]:
+            return error("Review data changed. Reopen the screening before saving.", 409)
+        with transaction.atomic():
+            saved = cohort_reviews.save(
+                project, snapshot["papers"], snapshot, data, request.user.username
+            )
+    except IntegrityError:
+        return error("Another reviewer saved this pair. Reopen the screening.", 409)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return error(
+            "Choose a flagged pair, one passage from each paper and a rationale of 1–500 characters."
+        )
+    record(
+        lab,
+        request.user,
+        "Cohort assessed",
+        project=str(pk),
+        assessment=str(saved.pk),
+        revision=saved.revision,
+    )
+    updated = assessment_pool(project, data.ids)
+    return JsonResponse(
+        {"version": updated["version"], "cohortReviews": updated["cohortReviews"]},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @require_http_methods(["GET", "POST", "PATCH", "DELETE"])

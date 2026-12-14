@@ -131,6 +131,35 @@ class ScreeningResolution(models.Model):
     decisions = models.JSONField()
 
 
+class CohortAssessment(models.Model):
+    """Append-only project review of two exact publication snapshots."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, related_name="cohort_reviews", on_delete=models.CASCADE)
+    left = models.CharField(max_length=64)
+    right = models.CharField(max_length=64)
+    revision = models.PositiveIntegerField()
+    reviewer = models.CharField(max_length=150)
+    created = models.DateTimeField(auto_now_add=True)
+    decision = models.CharField(max_length=12)
+    passages = models.JSONField()
+    rationale = models.CharField(max_length=500)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "left", "right", "revision"], name="unique_cohort_revision"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(left__lt=models.F("right")), name="cohort_pair_order"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(decision__in=["shared", "independent", "uncertain"]),
+                name="cohort_decision",
+            ),
+        ]
+
+
 class LiteratureWatch(models.Model):
     """Shared project subscription. The worker never needs to read project notes or papers."""
 

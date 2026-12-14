@@ -237,3 +237,148 @@ def test_overlap_preview_does_not_merge_papers_or_include_held_records(pool):
     turn = Turn.objects.get()
     assert {s["pmid"] for s in turn.sources} == set(payload["screeningReview"]["pmids"])
     assert "excludedPmids" not in turn.plan["screeningReview"]
+
+
+@pytest.fixture
+def overlap(pool):
+    client, project, path, _, payload = pool
+    ids = payload["screeningReview"]["ids"]
+    for item in project.screenings.all():
+        for paper in item.papers:
+            if paper["pmid"] in {"1", "2", "3", "4", "5", "9", "13"}:
+                paper["excerpt"] += " Mention of NCT12345678."
+        item.save()
+    preview = post(client, path, {"ids": ids}).json()
+    payload["screeningReview"]["version"] = preview["version"]
+    data = {
+        "ids": ids,
+        "version": preview["version"],
+        "decision": "uncertain",
+        "passages": {"1": 2, "9": 1},
+        "rationale": "Private rationale about follow-up",
+    }
+    return path.removesuffix("preview") + "cohorts", data
+
+
+def test_assessment_requires_current_eligible_flagged_pair_and_real_passages(pool, overlap):
+    client, project, path, _, payload = pool
+    endpoint, data = overlap
+    assert post(client, endpoint, data | {"version": "0" * 64}).status_code == 409
+    for change in [
+        {"passages": p}
+        for p in [
+            {"1": 1},
+            {"1": 1, "2": 2, "9": 1},
+            {"1": 0, "9": 1},
+            {"1": 1, "9": 3},
+            {"1": True, "9": 1},
+            {"1": "1", "9": 2},
+            {"1": 2, "3": 1},
+            {"1": 1, "5": 1},
+            {"1": 1, "6": 1},
+            {"1": 1, "12345": 1},
+        ]
+    ] + [
+        {"rationale": "  "},
+        {"rationale": "x" * 501},
+        {"decision": "yes"},
+        {"reviewer": "other"},
+        {"ids": []},
+        {"ids": data["ids"] * 2},
+    ]:
+        assert post(client, endpoint, data | change).status_code == 400
+    assert not project.cohort_reviews.exists()
+    saved = post(client, endpoint, data)
+    assert saved.status_code == 200 and saved["Cache-Control"] == "no-store"
+    assert saved.json()["cohortReviews"][0]["reviewer"] == "reviewer"
+    assert post(client, endpoint, data).status_code == 409
+    assert post(client, "/api/chat", payload).status_code == 409
+    assert not Turn.objects.exists()
+    assert project.cohort_reviews.count() == 1
+    assert "Private" not in str(list(project.lab.events.values_list("detail", flat=True)))
+    Membership.objects.update(role="reader")
+    assert post(client, endpoint, data | {"version": saved.json()["version"]}).status_code == 403
+
+
+def test_assessment_reused_only_for_same_project_and_exact_papers(pool, overlap):
+    client, project, path, _, payload = pool
+    endpoint, data = overlap
+    first = data["ids"][0]
+    detail = path.removesuffix("preview") + first
+    original = client.get(detail).json()
+    assert "cohortReviews" in original
+    request = data | {"ids": [first], "version": original["version"], "passages": {"1": 1, "2": 2}}
+    assert post(client, endpoint, request).status_code == 200
+    assert client.get(detail).json()["cohortReviews"][0]["passages"] == request["passages"]
+    preview = post(client, path, {"ids": data["ids"][::-1]}).json()
+    assert preview["cohortReviews"][0]["decision"] == "uncertain"
+    other = Project.objects.create(owner=project.owner, lab=project.lab, title="Other")
+    source = project.screenings.get(pk=first)
+    copy = screening(other, "12")
+    copy.papers = source.papers[:2]
+    copy.save()
+    assert (
+        client.get(f"/api/projects/{other.pk}/screenings/{copy.pk}").json()["cohortReviews"] == []
+    )
+    assert post(client, endpoint, request | {"ids": [str(copy.pk)]}).status_code == 404
+    source.papers[0]["title"] = "Another edition"
+    source.save()
+    assert client.get(detail).json()["cohortReviews"] == []
+
+
+def test_synthesis_freezes_only_selected_assessments_and_hides_reviewer_text(
+    pool, overlap, extraction, monkeypatch
+):
+    client, project, path, _, payload = pool
+    endpoint, data = overlap
+    saved = post(client, endpoint, data).json()
+    saved = post(
+        client, endpoint, data | {"version": saved["version"], "passages": {"1": 1, "13": 1}}
+    ).json()
+    saved = post(
+        client, endpoint, data | {"version": saved["version"], "decision": "shared"}
+    ).json()
+    payload["screeningReview"]["version"] = saved["version"]
+    turn = begin(pool)
+    origin = turn.plan["screeningReview"]
+    (review,) = origin["cohortReviews"]
+    assert review["revision"] == 2 and review["decision"] == "shared"
+    assert origin["cohortEvidence"] == {
+        "PMID 1 §2": "Mention of NCT12345678.",
+        "PMID 9 §1": "Group 9 reported fatigue at week eight.",
+    }
+    assert "Private" not in str(origin) and "reviewer" not in str(origin)
+    newer = post(
+        client, endpoint, data | {"version": saved["version"], "decision": "independent"}
+    ).json()
+    assert len(newer["cohortReviews"]) == 4
+    assert (
+        post(client, path, {"ids": data["ids"]}).json()["cohortReviews"] == newer["cohortReviews"]
+    )
+    turn = step(turn.pk)
+    assert turn.plan["studyTable"]["comparison"]["pairs"][0]["signal"] == "overlap"
+
+    async def answer(system, messages, **kwargs):
+        assert "Private" not in str(messages)
+        checks = json.loads(messages[0]["content"])["crossStudyChecks"]
+        assert [
+            (x["records"], x["reviewerAssessment"]) for x in checks if "reviewerAssessment" in x
+        ] == [([1, 6], "shared")]
+        yield "Group 9 reported fatigue at week eight [6]."
+
+    async def assess(turn, route):
+        return [], "Test"
+
+    monkeypatch.setattr(agent, "generate", answer)
+    monkeypatch.setattr(agent, "assess", assess)
+    turn = step(turn.pk)
+    turn = step(turn.pk)
+    assert turn.status == "complete"
+    report = client.get(f"/api/runs/{turn.pk}/synthesis").json()["screeningReview"]
+    assert (
+        report["cohortReviews"] == [review] and report["cohortEvidence"] == origin["cohortEvidence"]
+    )
+    assert "Private" not in str(report)
+    turn.plan["screeningReview"]["cohortReviews"][0]["decision"] = "independent"
+    turn.save()
+    assert client.get(f"/api/runs/{turn.pk}/synthesis").status_code != 200

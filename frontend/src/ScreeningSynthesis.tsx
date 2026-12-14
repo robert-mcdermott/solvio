@@ -1,3 +1,5 @@
+import { CohortReview } from './CohortReview'
+import type { CohortData, ReviewState } from './cohortReviews'
 import { ScreeningCheck } from './ReferenceCheck'
 import { useState } from 'react'
 import { api, type Accepted } from './api'
@@ -6,11 +8,8 @@ import { providerNames } from './ResearchOptions'
 
 type Paper = { pmid: string; title: string; excerpt: string; rounds?: number[] }
 type Listed = { id: string; question: string; created: string }
-export type Overlap = { signal: string; pmids: string[] }
-type Pool = {
-  overlaps: Overlap[]
+type Pool = CohortData & {
   excludedPmids: string[]
-  version: string
   rounds: { id: string; question: string; finalized: string; total: number; included: number }[]
   records: number
   unique: number
@@ -33,19 +32,22 @@ export type SynthesisOptions = {
 export function ScreeningSynthesis({
   included,
   pool,
-  overlaps,
+  snapshot,
+  path,
   id,
   ids,
-  version,
   options,
 }: {
   included: Paper[]
   pool?: Pool
-  overlaps: Overlap[]
-  version: string
+  snapshot: CohortData
+  path: string
   options: SynthesisOptions
 } & ({ id: string; ids?: never } | { ids: string[]; id?: never })) {
   const { route, policy, start } = options
+  const [editing, edit] = useState(false)
+  const [saved, update] = useState<ReviewState>()
+  const data = { ...snapshot, ...saved }
   const limit = ids ? 15 : 5
   const [selected, select] = useState<string[]>(() =>
     included.length <= limit ? included.map((p) => p.pmid) : [],
@@ -76,7 +78,7 @@ export function ScreeningSynthesis({
         screeningReview: {
           id,
           ids,
-          version,
+          version: data.version,
           modelVersion: model.version,
           pmids: selection.map((p) => p.pmid),
         },
@@ -96,35 +98,18 @@ export function ScreeningSynthesis({
         Publication status will not be refreshed.
       </p>
       {pool && <ScreeningCheck pool={pool} selected={selected} />}
-      {!!overlaps.length && (
-        <div className="notice">
-          <strong>Possible participant overlap</strong>
-          <p>
-            Check recruitment sites, dates and participant groups in the full reports. A shared
-            mention can refer to another study. Solvio keeps each PMID separate.
-          </p>
-          <div className="reference-rows">
-            {overlaps.map(({ signal, pmids }) => (
-              <details key={signal + pmids.join(',')}>
-                <summary>
-                  {signal} · {pmids.filter((id) => selected.includes(id)).length} of {pmids.length}{' '}
-                  selected
-                </summary>
-                {included
-                  .filter((p) => pmids.includes(p.pmid))
-                  .map((p) => (
-                    <div key={p.pmid}>
-                      <b>
-                        PMID {p.pmid} · {p.title}
-                      </b>
-                      <p>{p.excerpt}</p>
-                    </div>
-                  ))}
-              </details>
-            ))}
-          </div>
-        </div>
-      )}
+      <CohortReview
+        path={path}
+        ids={ids ?? [id]}
+        data={data}
+        included={included}
+        selected={selected}
+        editing={editing}
+        edit={edit}
+        update={update}
+        busy={busy}
+        setBusy={setBusy}
+      />
       {included.map((p) => (
         <div key={p.pmid} className="screen-paper">
           <input
@@ -192,7 +177,10 @@ export function ScreeningSynthesis({
             )}{' '}
             Votes, names and rationales stay out of model requests.
           </p>
-          <p>The new chat keeps the selected excerpts even if the screening is removed.</p>
+          <p>
+            The new chat keeps the selected excerpts and any saved pair judgments even if a
+            screening is removed.
+          </p>
           {error && (
             <p className="notice" role="alert">
               {error}
@@ -200,7 +188,7 @@ export function ScreeningSynthesis({
           )}
           <button
             className="primary"
-            disabled={busy || !question.trim() || !ready}
+            disabled={busy || editing || !question.trim() || !ready}
             onClick={submit}
           >
             {busy ? 'Starting…' : 'Start private synthesis'}
@@ -369,10 +357,10 @@ export function CombineScreenings({
           ) : (
             <ScreeningSynthesis
               included={pool.papers}
-              overlaps={pool.overlaps}
+              snapshot={pool}
+              path={path}
               pool={pool}
               ids={pool.rounds.map((r) => r.id)}
-              version={pool.version}
               options={options}
             />
           )}

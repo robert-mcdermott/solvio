@@ -1,3 +1,4 @@
+import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory, type ScreeningOrigin } from './screeningDecisions.ts'
 import type { AnalysisRecord } from './chatReplay'
 import type { ChatFigure, Focus } from './chatFigures'
@@ -548,6 +549,9 @@ export function exportChat(title: string, turns: Turn[]) {
         t.plan.screeningReview
           ? [
               ...screeningHistory(t.plan.screeningReview),
+              ...assessmentLines(t.plan.screeningReview.cohortReviews).map(
+                (line) => 'Project assessment · ' + line,
+              ),
               screeningScope(t.plan.screeningReview, t.plan.studyTable),
             ].join('\n\n')
           : '',

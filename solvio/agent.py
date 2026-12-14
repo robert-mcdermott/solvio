@@ -10,6 +10,7 @@ from deploy.analysis.scatter import validate as validate_scatter
 
 from . import (
     adaptive,
+    cohort_reviews,
     inventory_review,
     pubmed_inventory,
     scatter_repair,
@@ -179,6 +180,10 @@ def dialogue(turn, history):
             and {pair["left"], pair["right"]} <= used
         ]
         if checks:
+            labels = cohort_reviews.model_labels(turn)
+            for check in checks:
+                if decision := labels.get(tuple(check["records"])):
+                    check["reviewerAssessment"] = decision
             payload["crossStudyChecks"] = checks
         for search in payload["searches"]:
             search["citations"] = [n for n in search["citations"] if n in used]
@@ -634,7 +639,11 @@ Consider all supplied records. A PMID is one publication, not necessarily one in
 When there are more than eight findings, prioritize those most relevant to the question.
 Disclose that the narrative is selective and direct readers to the table for other results.
 No new search or publication status check occurred. Discuss only the selected excerpts.
-A screening decision indicates relevance only. It does not validate study quality."""
+A screening decision indicates relevance only. It does not validate study quality.
+A reviewerAssessment is a project reviewer's judgment about participant overlap for that pair.
+Describe it separately from published findings. Do not count shared or uncertain pairs as
+independent evidence. An independent label is provisional. Never sum participants, infer
+overlap across pairs or attribute the reviewer's judgment to the papers."""
     if "combinedReview" in turn.plan:
         system += """
 These are selected saved excerpts from multiple reviews of one inventory.

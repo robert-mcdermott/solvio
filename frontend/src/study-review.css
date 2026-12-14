@@ -436,3 +436,41 @@ dialog:has(.synthesis-tools) .dialog-body header {
   margin-top: 4px;
   accent-color: var(--accent);
 }
+
+.cohort-review {
+  padding: 14px;
+  margin: 12px 0;
+  background: var(--surface, var(--soft));
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.cohort-review > label {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0;
+}
+.cohort-review select {
+  width: 100%;
+  min-width: 0;
+  padding: 9px;
+  background: var(--soft);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+.cohort-review > details {
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.cohort-review .screen-paper {
+  display: flex;
+  gap: 8px;
+  cursor: pointer;
+}
+.cohort-review .screen-paper input {
+  flex: none;
+}
+.cohort-review [role='alert'] {
+  color: var(--warning);
+}

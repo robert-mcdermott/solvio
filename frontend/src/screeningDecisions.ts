@@ -1,3 +1,4 @@
+import type { CohortLabel } from './cohortReviews.ts'
 import type { ReviewTable } from './reviewTable'
 import { csvCell } from './csv.ts'
 
@@ -54,6 +55,8 @@ export function screeningCsv(
 }
 
 type SingleScreening = {
+  cohortReviews?: CohortLabel[]
+  cohortEvidence?: Record<string, string>
   id: string
   finalized: string
   total: number

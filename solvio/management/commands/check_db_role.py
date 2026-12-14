@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 
 POLICIES = {
+    "solvio_cohortassessment": {"cohort_read", "cohort_add", "cohort_remove"},
     "solvio_screeningresolution": {"resolution_read", "resolution_add", "resolution_remove"},
     "solvio_sharedchat": {"shared_read", "shared_add", "shared_remove"},
     "solvio_screeninground": {"round_read", "round_share", "round_submit", "round_remove"},
@@ -164,6 +165,13 @@ class Command(BaseCommand):
                 raise CommandError(
                     "Unexpected collaboration privileges. Check project_collaboration.sql."
                 )
+            cursor.execute("""
+                SELECT has_table_privilege('solvio_cohortassessment','INSERT'),
+                       has_table_privilege('solvio_cohortassessment','DELETE'),
+                       has_any_column_privilege('solvio_cohortassessment','UPDATE')
+            """)
+            if cursor.fetchone() != (service == "web", service == "web", False):
+                raise CommandError("Unexpected cohort privileges. Check cohort_assessments.sql.")
             for table, policies in POLICIES.items():
                 cursor.execute(
                     """

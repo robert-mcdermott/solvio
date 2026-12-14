@@ -2,12 +2,8 @@ import { useEffect, useState } from 'react'
 import { ClipboardCheck } from 'lucide-react'
 import { screeningCsv, type Votes } from './screeningDecisions'
 import { api, download } from './api'
-import {
-  ScreeningSynthesis,
-  CombineScreenings,
-  type SynthesisOptions,
-  type Overlap,
-} from './ScreeningSynthesis'
+import { ScreeningSynthesis, CombineScreenings, type SynthesisOptions } from './ScreeningSynthesis'
+import type { CohortData } from './cohortReviews'
 import { decisionLabelForPaper } from './reviewTable'
 import { publicationUrl } from './publicationInventoryData'
 
@@ -19,21 +15,20 @@ type Round = {
   pending: number
   mine: boolean
 }
-type Results = Votes & {
-  version?: string
-  overlaps?: Overlap[]
-  agreement: {
-    agreed: number
-    decided: number
-    bothIn: number
-    bothOut: number
-    firstOnly: number
-    secondOnly: number
-    deferred: number
-    differentReasons: number
-    kappa: number | null
+type Results = Votes &
+  Partial<CohortData> & {
+    agreement: {
+      agreed: number
+      decided: number
+      bothIn: number
+      bothOut: number
+      firstOnly: number
+      secondOnly: number
+      deferred: number
+      differentReasons: number
+      kappa: number | null
+    }
   }
-}
 type Detail = Round & {
   options: string[]
   papers: { pmid: string; title: string; excerpt: string }[]
@@ -114,12 +109,14 @@ function Agreement({ result }: { result: Results }) {
 }
 
 function Review({
+  path,
   options,
   item,
   owner,
   request,
   busy,
 }: {
+  path: string
   options: SynthesisOptions
   item: Detail
   owner: boolean
@@ -182,8 +179,13 @@ function Review({
       {'agreement' in item && item.final && item.version && (
         <ScreeningSynthesis
           id={item.id}
-          version={item.version}
-          overlaps={item.overlaps ?? []}
+          path={path}
+          snapshot={{
+            version: item.version,
+            overlaps: item.overlaps ?? [],
+            cohortReviews: item.cohortReviews ?? [],
+            cohortPassages: item.cohortPassages ?? {},
+          }}
           included={item.papers.filter((p) => item.final?.[p.pmid] === 'Include')}
           options={options}
         />
@@ -400,6 +402,7 @@ export function IndependentScreening({
       )}
       {detail ? (
         <Review
+          path={path}
           options={options}
           key={detail.id}
           item={detail}
