@@ -42,7 +42,20 @@ def verify():
 verify()
 source = Path("visits.py").read_text()
 digest = hashlib.sha256(source.encode()).hexdigest()
-if sys.argv[1:] == ["scatter"]:
+if sys.argv[1:] == ["inspect-probe"]:
+    result = {
+        "script": hashlib.sha256(Path("h5ad.py").read_bytes()).hexdigest(),
+        "lock": hashlib.sha256(Path("uv.lock").read_bytes()).hexdigest(),
+        "python": platform.python_version(),
+        "h5py": version("h5py"),
+        "numpy": version("numpy"),
+    }
+elif sys.argv[1:] == ["inspect"]:
+    os.environ["HDF5_PLUGIN_PRELOAD"] = "::"
+    from h5ad import inspect_file
+
+    result = inspect_file(sys.stdin.buffer)
+elif sys.argv[1:] == ["scatter"]:
     # Only reached in the isolated container, after the runtime checks above.
     import numpy as np
     from scatter import validate

@@ -89,6 +89,7 @@ async def command(args, data=b"", timeout=10, limit=192000, *, env=None):
 
 class Runner:
     mode = "visits"
+    probe_action = "probe"
 
     def __init__(self, connection, image, *, docker_socket=None):
         if not re.fullmatch("[0-9a-f]{64}", image):
@@ -114,7 +115,7 @@ class Runner:
     async def container(self, data=None):
         await self.check()
         name = f"solvio-{self.mode}-" + uuid.uuid4().hex
-        action = ["probe"] if data is None else [] if self.mode == "visits" else [self.mode]
+        action = [self.probe_action] if data is None else [] if self.mode == "visits" else [self.mode]
         if self.docker:
             return await self.docker.run(command, DOCKER_LIMITS, name, action, data or b"")
         args = [*self.engine, "run", *LIMITS, "--name", name, self.image, *action]

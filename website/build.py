@@ -27,6 +27,7 @@ GROUPS = {
         "scatter-pilot": "Synthetic 3D plots",
         "bootstrap-pilot": "Bootstrap in containers",
         "visit-pilot": "Repeated visits",
+        "anndata": "Inspect AnnData",
     },
     "System guide": {
         "system": "Install Solvio",

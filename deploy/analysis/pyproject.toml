@@ -3,8 +3,13 @@ name = "solvio-analysis"
 version = "0.7.0a1"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "numpy>=2,<3", "pandas>=2.2,<3", "scipy>=1.14,<2",
-    "statsmodels>=0.14,<0.15", "matplotlib>=3.9,<4", "pyarrow>=19,<25",
+    "numpy>=2,<3",
+    "pandas>=2.2,<3",
+    "scipy>=1.14,<2",
+    "statsmodels>=0.14,<0.15",
+    "matplotlib>=3.9,<4",
+    "pyarrow>=19,<25",
+    "h5py>=3.14,<4",
 ]
 
 [tool.uv]
