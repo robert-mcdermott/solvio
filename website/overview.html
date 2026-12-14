@@ -1,0 +1,116 @@
+{% set tour = ['evidence','review','figure'] %}
+{% set notes = {
+  'expression': 'Compare two groups of normalized log₂ profiles. Select a gene to see individual measurements, fold change and adjusted p-value.',
+  'survival': 'Inspect censoring, confidence intervals and the number at risk at any follow-up time. Compare cohorts with a log-rank test or Cox regression.',
+  'forest': 'Plot reported estimates and confidence intervals side by side. Select a study to check its source and see which records were excluded.',
+  'paired': 'Follow each participant from baseline to week 8. Estimate the mean change with a bootstrap interval and account for incomplete pairs.',
+  'donorchat': 'Check donor coverage and paired changes across visits in a public .h5ad file. Inspection requires the optional Podman runner.',
+  'fit': 'Inspect the fitted line alongside its residuals. Select an observation to see where the prediction differs from the measured value.',
+  'comparison': 'Find studies reporting changes in opposite directions. Check population, timing and measurement differences before interpreting a disagreement.',
+  'synthesis': 'Prepare a printable report with references, open questions and a record of citation checks. Follow a finding back to the passages behind it.',
+  'reviewed': 'Save passages to an evidence table. Two reviewers can make independent selections and record how they resolved a disagreement.',
+  'workflow': 'Combine up to four summaries, counts, comparisons or scatter plots. Review each step and check which rows contributed.',
+  'python': 'Inspect the Python and seed before approving a browser bootstrap. Download the notebook and numeric input separately for Jupyter.',
+  'rerun': 'Map columns in a second table and compare runs side by side. Check missing values, group labels and sample sizes before drawing conclusions.',
+  'library': 'Collect papers, notes and instructions in a project. Choose the records to include with each question.',
+  'models': 'Choose from configured Ollama, OpenAI-compatible, Anthropic and AWS Bedrock models. Set reasoning effort where supported.',
+  'branding': 'Set the organization name, logo and colors. Researchers can choose light, dark or system appearance.'
+} %}
+
+<section class="hero">
+<div class="wrap">
+<canvas id="helix" width="1700" height="1260" aria-hidden="true"></canvas>
+<div class="intro">
+<div class="eyebrow"><i></i> Open source · Self-hosted · Research preview</div>
+<h1>An AI assistant for <em>biomedical research</em></h1>
+<p>Ask Solvio to search PubMed, compare studies and run statistical analyses in chat. Trace a claim to its source or ask about a gene in an interactive volcano plot.</p>
+<div class="actions"><a class="primary" href="#analysis">Explore analyses <span>↓</span></a><a href="system.html">Install Solvio <span>→</span></a></div>
+</div>
+<div class="spotlight">
+{% with name='genechat', feature=features.genechat, spotlight=true %}{% include "figure.html" %}{% endwith %}
+</div>
+</div>
+</section>
+<nav class="topics wrap" aria-label="On this page">
+<a href="#analysis">Plots and statistics</a><a href="#evidence">Evidence review</a><a href="#example">Guided example</a><a href="#workflows">Data workflows</a><a href="#labs">Lab workspaces</a>
+<a href="gallery.html">All {{features|length}} screenshots →</a>
+</nav>
+
+{% macro collection(category, limit, label) %}
+{% set collection = namespace(names=[]) %}
+{% for name, feature in features.items() if feature.category==category and name not in tour and name!='genechat' %}
+{% set collection.names=collection.names+[name] %}
+{% endfor %}
+{% with names=collection.names[:limit] %}{% include "tiles.html" %}{% endwith %}
+{% if collection.names|length > limit %}
+<details class="more">
+<summary><span>More {{label}} ({{collection.names|length - limit}})</span><span>Fewer {{label}}</span></summary>
+{% with names=collection.names[limit:] %}{% include "tiles.html" %}{% endwith %}
+</details>
+{% endif %}
+{% endmacro %}
+
+<section class="highlights" id="analysis">
+<div class="wrap">
+<div class="eyebrow">Plots and statistics</div>
+<div class="section-head">
+<h2>Explore the data behind a result</h2>
+<p>Drop a public CSV or TSV into chat and describe your question. Choose a <a href="research.html#choose-a-research-skill">research skill</a>, check the inputs, run the analysis and export a vector figure. Save an interactive chart in chat to revisit it with <a href="research.html#find-a-saved-result">@result</a>.</p>
+</div>
+<p class="sample-note">All examples use synthetic data and fictional studies. Select any screenshot to enlarge it.</p>
+{{collection('Plots',6,'plot examples')}}
+</div>
+</section>
+
+<section class="highlights evidence-band" id="evidence">
+<div class="wrap">
+<div class="eyebrow">Evidence review</div>
+<div class="section-head">
+<h2>Do the studies support the same conclusion?</h2>
+<p>Search PubMed, <a href="search.html#trace-a-trial">trace a trial to ClinicalTrials.gov</a> and <a href="search.html#research-funding">look up NIH funding</a>. Screen abstracts, compare quoted passages and check whether an answer uses the right outcome, time point and denominator. <a href="search.html#monitor-pubmed">Watch PubMed</a> for new papers.</p>
+</div>
+{{collection('Evidence',3,'evidence examples')}}
+</div>
+</section>
+
+<section class="walk wrap" id="example">
+<div class="eyebrow">Guided example · Oncology</div>
+<h2>How do baseline and week 8 fatigue scores compare?</h2>
+<p class="lead">In this synthetic cohort, 14 of 16 participants reported a week 8 score. Only 13 had both measurements. Check the study protocol and see which pairs contribute to the correlation.</p>
+<div class="tour">
+<div class="steps">
+{% for name in tour %}
+<button aria-controls="shot-{{name}}" aria-pressed="{{'true' if loop.first else 'false'}}"><span>0{{loop.index}}</span>{{['Check a source','Review the data','Explore the figure'][loop.index0]}}</button>
+{% endfor %}
+<a href="research.html">Follow the tutorial →</a>
+</div>
+<div class="gallery">{% for name in tour %}{% include "figure.html" %}{% endfor %}</div>
+</div>
+</section>
+
+<section class="highlights workflow-band" id="workflows">
+<div class="wrap">
+<div class="eyebrow">Data workflows</div>
+<div class="section-head">
+<h2>Repeat an analysis on a second cohort</h2>
+<p>Ask for a plan in <a href="chat-analysis.html#plan-a-table-workflow">Data Chat</a> or choose the steps yourself. Reuse a workflow with another table, check the column mapping and compare the results. For supported analyses, save settings and use the original file to <a href="research.html#reproduce-and-revise-an-analysis">verify a rerun</a>.</p>
+</div>
+{{collection('Data Chat',3,'analysis examples')}}
+</div>
+</section>
+
+<section class="highlights" id="labs">
+<div class="wrap">
+<div class="eyebrow">Lab workspaces</div>
+<div class="section-head">
+<h2>Share a project with your lab</h2>
+<p>Host Solvio on your own infrastructure. Keep project records, review notes and saved analyses together. Administrators manage lab access and choose which models to offer. External models and search services can receive submitted content. <a href="search.html#general-web-search">General web search</a> starts off.</p>
+</div>
+{{collection('Workspace',4,'workspace examples')}}
+</div>
+</section>
+
+<section class="paths"><div class="wrap">
+<div><div class="eyebrow">For researchers</div><h2>Try a synthetic cohort</h2><p>Run the paired fatigue example in your browser on a local installation. The calculation requires no model or account.</p><a href="research.html#measure-within-person-change">Follow the researcher guide →</a></div>
+<div><div class="eyebrow">For administrators</div><h2>Set up a workspace</h2><p>Start with SQLite and local accounts. Configure PostgreSQL, optional OpenID Connect sign-in and analysis runners as needed.</p><a href="system.html">Read the system guide →</a></div>
+</div></section>

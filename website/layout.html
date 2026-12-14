@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{title}} · Solvio</title>
-<meta name="description" content="Solvio is an open-source, self-hosted research workspace for exploring biomedical literature, checking sources and analyzing tables.">
+<meta name="description" content="{% if page=='index' %}Solvio is an open-source, self-hosted AI assistant for biomedical research. Review studies, analyze gene expression and survival, and explore interactive plots in chat.{% elif page=='gallery' %}Explore Solvio screenshots of statistical analyses, interactive plots, evidence reviews and lab projects using synthetic examples.{% else %}Solvio {{group|lower}} · {{title}}. Learn how to use and configure a self-hosted workspace for life sciences and medical research.{% endif %}">
 <link rel="icon" href="assets/mark.svg">
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/site.js" defer></script>
@@ -25,45 +25,12 @@
 </div></header>
 <main id="main">
 {% if page=='index' %}
-<section class="hero">
-<div class="wrap">
-<canvas id="helix" width="1700" height="1260" aria-hidden="true"></canvas>
-<div class="intro">
-<div class="eyebrow"><i></i> Open-source biomedical research</div>
-<h1>From question<br>to <em>evidence.</em></h1>
-<p>Compare published studies with trial records, trace claims to source passages and analyze research tables in a workspace you host.</p>
-<div class="actions"><a class="primary" href="system.html">Install Solvio <span>→</span></a><a href="research.html">Try the tutorial <span>↗</span></a></div>
-</div>
-</div>
-</section>
-<section class="wrap highlights">
-<div class="section-head"><h2>Explore the cohort</h2><a href="gallery.html">View all {{features|length}} screenshots →</a></div>
-{% with names=['paired','fit','groups'] %}{% include "tiles.html" %}{% endwith %}
-</section>
-{% set tour=['evidence','review','figure'] %}
-<section class="walk wrap" id="example">
-<div class="eyebrow">Inside Solvio</div>
-<h2>How do baseline and week 8 fatigue scores compare?</h2>
-<p class="lead">Check the protocol, pair each participant’s scores and account for missing assessments in a synthetic oncology cohort.</p>
-<div class="tour">
-<div class="steps">
-{% for name in tour %}
-<button aria-controls="shot-{{name}}" aria-pressed="{{'true' if loop.first else 'false'}}"><span>0{{loop.index}}</span>{{['Check a source','Review the data','Explore the figure'][loop.index0]}}</button>
-{% endfor %}
-<a href="research.html">Follow the tutorial →</a>
-</div>
-<div class="gallery">{% for name in tour %}{% include "figure.html" %}{% endfor %}</div>
-</div>
-</section>
-<section class="paths"><div class="wrap">
-<div><div class="eyebrow">For researchers</div><h2>Start with a question.</h2><p>Plan a search, inspect excerpts and keep the records behind your conclusions. Try the sample data in your browser.</p><a href="research.html">Researcher guide →</a></div>
-<div><div class="eyebrow">For administrators</div><h2>Run your own workspace.</h2><p>Start with SQLite and local accounts. Configure model providers, optional single sign-on, lab access and PostgreSQL.</p><a href="system.html">System guide →</a></div>
-</div></section>
+{% include "overview.html" %}
 {% elif page=='gallery' %}
 <section class="wrap showcase">
 <div class="eyebrow">Inside Solvio</div>
 <h1>Screenshot gallery</h1>
-<p class="lead">Explore the workspace with synthetic data. Enlarge any screenshot or follow its title to the guide.</p>
+<p class="lead">Explore {{features|length}} desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
 <div class="filters" role="group" aria-label="Filter screenshots" hidden>
 <button data-filter="" aria-pressed="true">All {{features|length}}</button>
 {% for category in features.values()|map(attribute='category')|unique %}
@@ -93,6 +60,6 @@
 </main>
 <footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="{{repo}}/blob/main/LICENSE">Apache 2.0 ↗</a><a href="{{repo}}">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
-<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
 </html>

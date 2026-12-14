@@ -52,24 +52,34 @@ class Feature(NamedTuple):
 
 
 FEATURES = {
-    "expression": Feature("Differential expression", "explore-differential-expression", "Plots"),
-    "rerun": Feature("Compare workflow runs", "reuse-a-workflow-across-tables", "Workspace"),
-    "workflow": Feature("Multi-step analysis", "plan-a-table-workflow", "Workspace"),
-    "donorchat": Feature("Paired changes in chat", "discuss-an-anndata-result", "Plots"),
-    "results": Feature("Find a saved result", "find-a-saved-result", "Workspace"),
-    "resultchat": Feature("Analysis follow-ups", "bring-a-result-to-chat", "Workspace"),
-    "skillchat": Feature("Start a skill in chat", "start-a-skill-in-chat", "Workspace"),
-    "cox": Feature("Survival comparisons", "compare-survival-across-cohorts", "Plots"),
+    "expression": Feature(
+        "Differential expression volcano plot", "explore-differential-expression", "Plots"
+    ),
     "survival": Feature("Kaplan–Meier curves", "estimate-survival-over-time", "Plots"),
-    "forest": Feature("Study estimates", "compare-reported-estimates", "Plots"),
+    "forest": Feature("Forest plot of study estimates", "compare-reported-estimates", "Plots"),
     "paired": Feature("Paired fatigue scores", "measure-within-person-change", "Plots"),
-    "groups": Feature("Group comparisons", "compare-groups", "Plots"),
-    "fit": Feature("Line fits and residuals", "fit-a-line-in-the-browser", "Plots"),
-    "bootstrap": Feature("Bootstrap intervals", "browser-bootstrap", "Plots"),
+    "donorchat": Feature("AnnData donor comparisons", "discuss-an-anndata-result", "Plots"),
+    "fit": Feature("Linear regression and residuals", "fit-a-line-in-the-browser", "Plots"),
     "figure": Feature("Scatter and correlation", "inspect-the-plot", "Plots"),
+    "groups": Feature("Group comparisons", "compare-groups", "Plots"),
     "distribution": Feature("Score distributions", "try-a-reproducible-example", "Plots"),
-    "prompts": Feature("Research questions", "plan-the-next-review", "Evidence"),
+    "bootstrap": Feature("Bootstrap intervals", "browser-bootstrap", "Plots"),
+    "cox": Feature("Log-rank test and Cox regression", "compare-survival-across-cohorts", "Plots"),
     "proof": Feature("Publication figure", "publication-figures", "Plots"),
+    "genechat": Feature("Ask about a gene in chat", "explore-a-saved-chart", "Plots"),
+    "comparison": Feature("Cross-study checks", "compare-study-results", "Evidence"),
+    "synthesis": Feature("Research synthesis", "prepare-a-research-synthesis", "Evidence"),
+    "reviewed": Feature("Review evidence", "save-and-review-evidence", "Evidence"),
+    "workflow": Feature("Multi-step analysis", "plan-a-table-workflow", "Data Chat"),
+    "python": Feature("Review Python", "python-drafts", "Data Chat"),
+    "rerun": Feature("Compare workflow runs", "reuse-a-workflow-across-tables", "Data Chat"),
+    "library": Feature("Project library", "keep-a-project-record", "Workspace"),
+    "models": Feature("Models and reasoning", "configure-multiple-providers", "Workspace"),
+    "branding": Feature("Organization branding", "organization-branding", "Workspace"),
+    "results": Feature("Find a saved result", "find-a-saved-result", "Data Chat"),
+    "resultchat": Feature("Analysis follow-ups", "bring-a-result-to-chat", "Data Chat"),
+    "skillchat": Feature("Start a skill in chat", "start-a-skill-in-chat", "Data Chat"),
+    "prompts": Feature("Research questions", "plan-the-next-review", "Evidence"),
     "timeline": Feature("Publication timeline", "publication-timeline", "Evidence"),
     "papers": Feature("Compare papers", "compare-publications", "Evidence"),
     "evidence": Feature("Inspect a citation", "read-the-evidence", "Evidence"),
@@ -82,25 +92,18 @@ FEATURES = {
     "review": Feature("Review an analysis", "check-the-inputs", "Data Chat"),
     "sample": Feature("Ask about a table", "1-ask-about-a-table", "Data Chat"),
     "table": Feature("Inspect input rows", "prepare-a-table", "Data Chat"),
-    "python": Feature("Review Python", "python-drafts", "Data Chat"),
     "history": Feature("Analysis history", "keep-a-record", "Data Chat"),
-    "saved": Feature("Saved analysis versions", "save-to-a-project", "Workspace"),
+    "saved": Feature("Saved analysis versions", "save-to-a-project", "Data Chat"),
     "appearance": Feature("Dark mode", "workspace-appearance", "Workspace"),
     "adjudication": Feature("Independent review", "resolve-reviewer-disagreements", "Evidence"),
-    "reviewed": Feature("Review evidence", "save-and-review-evidence", "Evidence"),
-    "branding": Feature("Organization branding", "organization-branding", "Workspace"),
     "screening": Feature("Screen studies", "screen-studies", "Evidence"),
-    "synthesis": Feature("Research synthesis", "prepare-a-research-synthesis", "Evidence"),
-    "comparison": Feature("Cross-study checks", "compare-study-results", "Evidence"),
     "outcomes": Feature("Outcomes and follow-up", "compare-outcomes-and-follow-up", "Evidence"),
     "studyreview": Feature("Study review", "study-review", "Evidence"),
-    "skills": Feature("Research skills", "choose-a-research-skill", "Workspace"),
+    "skills": Feature("Research skills", "choose-a-research-skill", "Data Chat"),
     "studies": Feature("Evidence table", "build-an-evidence-table", "Evidence"),
     "fields": Feature("Custom evidence fields", "custom-evidence-fields", "Evidence"),
     "templates": Feature("Evidence templates", "reuse-evidence-templates", "Evidence"),
-    "library": Feature("Project library", "keep-a-project-record", "Workspace"),
     "reviewer": Feature("Choose a citation reviewer", "choose-a-citation-reviewer", "Evidence"),
-    "models": Feature("Models and reasoning", "configure-multiple-providers", "Workspace"),
 }
 EXTRA_SHOTS = {
     "chat-analysis": {"paired": "paired-measurements"},
@@ -264,7 +267,11 @@ def generate(folder):
     search = []
     if FEATURES.keys() != SCENES.keys():
         raise ValueError(f"Gallery and captures disagree on {FEATURES.keys() ^ SCENES.keys()}")
-    pages = {"index": "Biomedical research workspace", "gallery": "Screenshot gallery", **PAGES}
+    pages = {
+        "index": "AI assistant for biomedical research",
+        "gallery": "Screenshot gallery",
+        **PAGES,
+    }
     for page, title in pages.items():
         body, toc = article(page, search) if page in PAGES else ("", [])
         group = next((g for g, items in GROUPS.items() if page in items), None)

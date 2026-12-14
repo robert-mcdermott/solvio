@@ -1,6 +1,8 @@
 # Solvio
 
-Solvio is an open-source, self-hosted workspace for biomedical research. Compare trial registrations with published findings, trace claims to source passages and run reviewed analyses on research tables.
+Solvio is an open-source, self-hosted AI assistant for biomedical research. Search PubMed and trial records, compare study findings and run statistical analyses in chat. Explore interactive plots, ask about selected values and share reviewed evidence in lab projects.
+
+[Product overview](https://robert-mcdermott.github.io/solvio/) · [Screenshot gallery](https://robert-mcdermott.github.io/solvio/gallery.html) · [Researcher guide](https://robert-mcdermott.github.io/solvio/research.html) · [Installation](https://robert-mcdermott.github.io/solvio/system.html)
 
 ![Solvio showing paired fatigue scores at baseline and week 8, individual changes and a bootstrap interval in a synthetic oncology cohort](docs/images/solvio.png)
 

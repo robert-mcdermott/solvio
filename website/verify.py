@@ -50,6 +50,34 @@ def verify(folder):
                 page.get_by_role("button", name="Menu").click()
                 expect(page.get_by_role("navigation", name="Main")).to_be_visible()
                 page.keyboard.press("Escape")
+                # Keep every desktop capture discoverable from the overview, including
+                # scenes behind disclosures and the controls in the guided example.
+                shots = page.locator("main figure")
+                expect(shots).to_have_count(len(SCENES))
+                assert set(shots.evaluate_all("items => items.map(el => el.id)")) == {
+                    "shot-" + name for name in SCENES
+                }
+                page.locator(".spotlight .expand").click()
+                expect(page.locator(".viewer img")).to_have_attribute(
+                    "src", base + "assets/genechat-desktop.png"
+                )
+                page.keyboard.press("Escape")
+                for section in ("analysis", "evidence", "workflows", "labs"):
+                    group = page.locator("#" + section)
+                    extra = group.locator("details.more")
+                    if extra.count():
+                        extra.locator("summary").click()
+                        expect(extra.locator("figure").first).to_be_visible()
+                    examples = group.locator("figure")
+                    expect(group.locator("figcaption a")).to_have_count(examples.count())
+                    examples.first.locator(".expand").click()
+                    page.keyboard.press("ArrowLeft")
+                    expect(page.locator(".viewer img")).to_have_attribute(
+                        "src", base + examples.last.locator("img").get_attribute("src")
+                    )
+                    page.keyboard.press("Escape")
+                    if extra.count():
+                        extra.locator("summary").click()
                 for label, scene in [
                     ("Review the data", "review"),
                     ("Explore the figure", "figure"),

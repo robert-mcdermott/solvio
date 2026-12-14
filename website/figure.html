@@ -1,10 +1,10 @@
 <figure id="shot-{{name}}" {% if feature %}data-category="{{feature.category}}"{% endif %}>
 <a class="expand" aria-label="Enlarge screenshot. {{scenes[name][1]}}" href="assets/{{name}}-desktop.png">
-<img loading="lazy" alt="{{scenes[name][1]}}" width="1340" height="990" src="assets/{{name}}-desktop.png">
+<img {% if spotlight %}fetchpriority="high"{% else %}loading="lazy"{% endif %} alt="{{scenes[name][1]}}" width="1340" height="990" src="assets/{{name}}-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
 {% if feature %}<a href="{{scenes[name][0]}}.html#{{feature.anchor}}">{{feature.title}} <span aria-hidden="true">→</span></a>{% endif %}
-{% if not feature or page!='index' %}{{scenes[name][2]}}{% endif %}
+{% if spotlight %}Synthetic breast tumor profiles{% elif feature and page=='index' and name in notes %}{{notes[name]}}{% else %}{{scenes[name][2]}}{% endif %}
 </figcaption>
 </figure>

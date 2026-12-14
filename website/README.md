@@ -20,7 +20,9 @@ Open [the local site](http://127.0.0.1:8431/solvio/). Use an HTTP server so the 
 
 ## Refresh screenshots
 
-Each named scene uses one desktop capture at 1340 × 990. The [gallery](http://127.0.0.1:8431/solvio/gallery.html), homepage and guides reuse those images at every width. Filter by Plots, Evidence, Data Chat or Workspace. Open a screenshot to browse the visible set with the arrow keys. Choose Actual size to inspect labels and values.
+Each named scene uses one desktop capture at 1340 × 990. The [overview](http://127.0.0.1:8431/solvio/) features a saved volcano plot, a guided example and expandable screenshot collections. Each capture appears once on the overview. Order the entries in `FEATURES` to choose which examples lead each section, and keep the overview text in `overview.html`. The browser check verifies full coverage, expansion and zoom navigation.
+
+The [gallery](http://127.0.0.1:8431/solvio/gallery.html), homepage and guides reuse those images at every width. Filter by Plots, Evidence, Data Chat or Workspace. Open a screenshot to browse the visible set with the arrow keys. Choose Actual size to inspect labels and values.
 
 ```sh
 uv run --locked --group website website/capture.py evidence

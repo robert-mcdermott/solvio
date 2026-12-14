@@ -56,6 +56,12 @@ const next = one('#next')
 const position = one('#position')
 function showImage(links, index) {
   const original = links[index].querySelector('img')
+  one('#image-title').textContent =
+    links[index]
+      .closest('figure')
+      .querySelector('figcaption a')
+      ?.textContent.replace('→', '')
+      .trim() || ''
   const img = new Image()
   img.src = original.currentSrc || original.src
   img.alt = original.alt
@@ -81,7 +87,7 @@ zoom.onkeydown = (event) => {
 for (const link of document.querySelectorAll('.expand')) {
   link.onclick = (event) => {
     event.preventDefault()
-    const section = link.closest('.tiles, article, .tour')
+    const section = link.closest('.highlights, .spotlight, .showcase, article, .tour')
     const links = Array.from(section.querySelectorAll('figure:not([hidden]) .expand'))
     showImage(links, links.indexOf(link))
     zoom.showModal()

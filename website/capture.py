@@ -34,7 +34,7 @@ SCENES = {
     "expression": (
         "research",
         "Volcano plot of 600 synthetic genes with adjusted p-values and individual GATA3 measurements in two groups of six breast tumor profiles.",
-        "Select a gene to inspect individual measurements. The model compares synthetic basal-like and luminal profiles. All 600 tests enter the adjustment.",
+        "Select a gene to inspect individual measurements. The analysis compares synthetic basal-like and luminal profiles. All 600 tests enter the adjustment.",
     ),
     "workflow": (
         "chat-analysis",
@@ -55,6 +55,11 @@ SCENES = {
         "research",
         "Interactive volcano plot with controls to save the chart or just the summary in this conversation.",
         "Review the contrast, adjusted results and labels before saving. A text model can discuss the estimates without seeing an image.",
+    ),
+    "genechat": (
+        "research",
+        "A saved volcano plot in chat highlights ESR1 in 600 synthetic gene expression results, with the selected gene attached to a follow-up question.",
+        "Select a point and choose Ask about selection. The model receives a summary and the selected values as text when you send the question.",
     ),
     "results": (
         "research",
@@ -513,7 +518,7 @@ def scene(page, name):
             sample.get_by_role("button", name="CSV").click()
         assert "Of 120 enrolled, 96 provided paired scores." in download.value.path().read_text()
         sample.evaluate("el => el.scrollIntoView({block:'center'})")
-    elif name in {"skillchat", "expression", "resultchat", "results"}:
+    elif name in {"skillchat", "expression", "resultchat", "results", "genechat"}:
         page.get_by_label("Ask Solvio").fill(
             "Create a volcano plot comparing basal-like and luminal breast tumor profiles."
         )
@@ -525,7 +530,7 @@ def scene(page, name):
             button("Analyze expression").click()
             page.locator(".de-focus h3").filter(has_text="GATA3").wait_for()
             assert "600 tested" in page.locator(".de-count").inner_text()
-            if name == "results":
+            if name in {"results", "genechat"}:
                 page.route(
                     "**/api/chat",
                     lambda route: route.fulfill(status=400, json={"error": "Demo capture only"}),
@@ -536,7 +541,18 @@ def scene(page, name):
                 saved_plot_history(page, result["thread"], result["attachment"])
                 page.reload()
                 page.get_by_text("Saved in chat · No model call", exact=False).wait_for()
-                find_saved_gene(page)
+                results, _ = find_saved_gene(page)
+                if name == "genechat":
+                    results.get_by_role("button", name="Ask about selection").click()
+                    page.locator(".composer .file").filter(has_text="ESR1").wait_for()
+                    page.get_by_label("Ask Solvio").fill(
+                        "How large is the difference in ESR1 expression between these groups? How does the adjusted p-value compare with the cutoff?"
+                    )
+                    start(".result-figure")
+                    plot = page.locator(".chat-figure svg").first.bounding_box()
+                    assert (
+                        plot["y"] + plot["height"] <= page.locator(".composer").bounding_box()["y"]
+                    )
                 return
             if name == "resultchat":
                 button("Save chart to chat").wait_for()
@@ -563,6 +579,13 @@ def scene(page, name):
             page.get_by_role("textbox", name="Follow-up time").fill("12")
             page.get_by_text("52.4%", exact=True).wait_for()
             page.get_by_text("76.3%", exact=True).wait_for()
+            # Editing the time scrolls to the controls. Keep the complete plot in the capture.
+            curves = page.get_by_role("img", name="Kaplan–Meier curves for")
+            curves.evaluate("el => el.scrollIntoView({block:'center'})")
+            assert curves.evaluate("""el => {
+                const box = el.getBoundingClientRect()
+                return box.top >= 0 && box.bottom <= innerHeight
+            }""")
     elif name == "forest":
         button("Research skills").click()
         page.locator(".skill-item").filter(has_text="Forest plot").click()
@@ -1313,7 +1336,7 @@ def capture(names):
                     "screening": 4,
                     "watches": 5,
                     "sitecontext": 6,
-                    "branding": 7,
+                    "branding": 9,
                 }
                 for name in sorted(names, key=lambda item: order.get(item, 0)):
                     images = {}
