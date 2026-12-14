@@ -319,7 +319,15 @@ def test_fit_plan(client, monkeypatch, patch):
 
 
 @pytest.mark.parametrize(
-    "choice", ["compare_studies", "paired_outcomes", "forest_plot", "kaplan_meier", None]
+    "choice",
+    [
+        "compare_studies",
+        "paired_outcomes",
+        "forest_plot",
+        "kaplan_meier",
+        "differential_expression",
+        None,
+    ],
 )
 def test_skill_suggestion_uses_only_reviewed_question(client, monkeypatch, choice):
     data = {**DATA, "target": "skill", "question": "Compare published outcomes"}
@@ -329,6 +337,8 @@ def test_skill_suggestion_uses_only_reviewed_question(client, monkeypatch, choic
     async def fake(system, messages, **options):
         assert "untrusted" in system and options["planning"]
         assert choice is None or choice in system
+        if choice == "differential_expression":
+            assert "volcano plot" in system and "raw counts" in system
         if choice == "kaplan_meier":
             assert "global log-rank" in system and "Cox proportional hazards" in system
         messages_sent.extend(messages)

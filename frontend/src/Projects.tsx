@@ -201,15 +201,18 @@ export function ContextBar({
   selection,
   apply,
   open,
+  show,
+  setShow,
   busy,
 }: {
   project: Project
   selection?: Selection
   apply: (s?: Selection) => void
   open?: () => void
+  show: boolean
+  setShow: (value: boolean) => void
   busy: boolean
 }) {
-  const [show, setShow] = useState(false)
   const count = selection?.papers.length || 0
   const label = [
     count ? count + ' record' + (count === 1 ? '' : 's') : '',

@@ -1,3 +1,4 @@
+import { chatSkill, chatMenu, skills, type Skill, type TableSkill } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
@@ -31,6 +32,15 @@ export function Composer({
   startData,
   anndataPilot,
   openSkills,
+  skill,
+  shortcuts,
+  inspect,
+  completed,
+  projectSelection,
+  chooseProject,
+  regular,
+  chooseStudies,
+  trySkill,
   busy,
   send,
   stop,
@@ -72,6 +82,15 @@ export function Composer({
   anndataPilot?: boolean
   startData: (file?: File) => void
   openSkills: () => void
+  skill?: Skill
+  shortcuts: boolean
+  inspect: () => void
+  completed: number
+  projectSelection: boolean
+  chooseProject?: () => void
+  regular: () => void
+  chooseStudies: () => void
+  trySkill: (skill: TableSkill) => void
   file: Attachment | null
   setFile: (a: Attachment | null) => void
   busy: boolean
@@ -79,6 +98,33 @@ export function Composer({
   stop: () => void
   report: (s: string) => void
 }) {
+  const skillFile = useRef<HTMLInputElement>(null)
+  const [item, highlight] = useState(0)
+  const [dismissed, dismiss] = useState<string>()
+  const choices =
+    busy || dismissed === text ? [] : chatMenu(text, !!chooseProject, !!file, shortcuts && !skill)
+  const selected = item < choices.length ? item : 0
+  function choose(cmd: string) {
+    input.current?.focus()
+    if (cmd.startsWith('@')) setText(text.slice(0, text.lastIndexOf('@')))
+    else if (cmd === '/context') setText('')
+    else return setText(cmd + ' ')
+    if (cmd === '@project') chooseProject?.()
+    if (cmd === '@data') startData()
+    if (cmd === '@file') picker.current?.click()
+    if (cmd === '/context') inspect()
+  }
+  function submit() {
+    if (busy || parsing || !text.trim()) return
+    if (choices.length) return choose(choices[selected][0])
+    if (!skill && (file || projectSelection) && chatSkill(text, true))
+      return report('Remove the attachment or project selection to start a skill.')
+    if (!chooseProject && dismissed !== text && /(?:^|\s)@project$/i.test(text))
+      return report('Open a project chat to select project context.')
+    if (skill === 'compare_studies') return chooseStudies()
+    if (skill) return skillFile.current?.click()
+    send()
+  }
   const picker = useRef<HTMLInputElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const [parsing, setParsing] = useState(false)
@@ -156,9 +202,74 @@ export function Composer({
       className="composer"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!busy && !parsing && text.trim()) send()
+        submit()
       }}
     >
+      {completed > 5 && !busy && !skill && !choices.length && !projectSelection && (
+        <button type="button" className="link history-limit" onClick={inspect}>
+          Limited history · How chat context works
+        </button>
+      )}
+      {choices.length > 0 && (
+        <div className="chat-skill chat-commands" role="group" aria-label="Chat shortcuts">
+          {choices.map(([cmd, label], i) => (
+            <button
+              className="link"
+              key={cmd}
+              type="button"
+              aria-label={cmd + ' ' + label}
+              aria-current={selected === i}
+              onClick={() => choose(cmd)}
+            >
+              <strong>{cmd}</strong> {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {skill && !choices.length && (
+        <div className="chat-skill" role="group" aria-label="Suggested skill">
+          <strong>
+            <ListChecks size={16} />
+            {skills[skill].title}
+          </strong>
+          <button type="button" className="link" onClick={regular}>
+            Use regular chat
+          </button>
+          <small>
+            {skill === 'compare_studies'
+              ? 'Choose project publications to review.'
+              : 'Choose or drop a public or synthetic CSV or TSV. Review in this browser before running.'}{' '}
+            No model call.
+          </small>
+          <button type="button" className="subtle" disabled={parsing} onClick={submit}>
+            {skill === 'compare_studies' ? 'Choose publications' : 'Choose a table'}
+          </button>
+          {skill !== 'compare_studies' && (
+            <>
+              <input
+                ref={skillFile}
+                type="file"
+                aria-label="Choose a skill table"
+                hidden
+                accept=".csv,.tsv"
+                onChange={(e) => {
+                  const data = e.target.files?.[0]
+                  if (data) startData(data)
+                  e.target.value = ''
+                }}
+              />
+              <button
+                type="button"
+                className="link"
+                disabled={parsing}
+                onClick={() => trySkill(skill)}
+              >
+                Try synthetic data
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {dismissDataset && (
         <div className="plot-hint">
           Review approved tables first · No automatic download{' '}
@@ -197,12 +308,31 @@ export function Composer({
         rows={2}
         maxLength={6000}
         aria-label="Ask Solvio"
-        placeholder="Ask a biomedical question or describe your research…"
-        onChange={(e) => setText(e.target.value)}
+        placeholder="Ask a research question, / for actions, @ for context…"
+        onChange={(e) => {
+          highlight(0)
+          dismiss(undefined)
+          setText(e.target.value)
+        }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+          if (e.nativeEvent.isComposing) return
+          if (choices.length && !e.shiftKey) {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              dismiss(text)
+              return
+            }
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              highlight(
+                (selected + (e.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length,
+              )
+              return
+            }
+          }
+          if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault()
-            if (!busy && !parsing && text.trim()) send()
+            submit()
           }
         }}
       />
@@ -353,7 +483,15 @@ export function Composer({
             key="send"
             className="send"
             type="submit"
-            title={dismissDataset ? 'Review public datasets' : 'Send message'}
+            title={
+              skill
+                ? 'Start ' + skills[skill].title
+                : choices.length
+                  ? 'Choose shortcut'
+                  : dismissDataset
+                    ? 'Review public datasets'
+                    : 'Send message'
+            }
             disabled={!text.trim() || parsing}
           >
             <ArrowUp size={22} strokeWidth={2.3} />
@@ -446,5 +584,38 @@ export function Composer({
         </p>
       )}
     </form>
+  )
+}
+
+export function ContextDetails({
+  completed,
+  projectSelection,
+}: {
+  completed: number
+  projectSelection: boolean
+}) {
+  return (
+    <>
+      <p>
+        Solvio keeps the transcript separate from the messages sent to the model. This chat has{' '}
+        {completed} completed {completed === 1 ? 'turn' : 'turns'} excluding citation rechecks.
+      </p>
+      <h3>What goes into a reply</h3>
+      <p>
+        {projectSelection
+          ? 'You selected project material for this question. Prior conversation is omitted and public searches are off.'
+          : 'Ordinary replies can use up to five recent completed turns with the same model configuration. Project selections, study reviews and web settings can reduce this further.'}
+      </p>
+      <p>
+        Earlier answers are limited to 5,000 characters each and earlier attachments to 4,000 each.
+        Solvio does not automatically summarize older messages. Restate critical decisions or select
+        saved project notes for your question.
+      </p>
+      <p>
+        Instructions, your question, selected material, retrieved evidence and response space all
+        count toward the model’s context window. Model usage reports tokens after a call when
+        available.
+      </p>
+    </>
   )
 }

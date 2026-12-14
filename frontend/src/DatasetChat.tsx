@@ -1,3 +1,5 @@
+import { ExpressionPanel } from './ExpressionPanel'
+import { wantsExpression } from './expression'
 import type { TableSkill } from './skillCatalog'
 import { Survival } from './SurvivalPanel'
 import { wantsSurvival } from './survival'
@@ -76,11 +78,19 @@ type Props = {
 }
 
 export function DatasetChat(props: Props) {
+  const expression =
+    props.tableSkill === 'differential_expression' ||
+    (!props.tableSkill &&
+      !props.sample &&
+      !props.reopened &&
+      !props.restored &&
+      !props.publicSession &&
+      wantsExpression(props.initial))
   const [table, setTable] = useState<Dataset>()
   const [error, setError] = useState('')
   useEffect(() => {
     let live = true
-    readDataset(props.file)
+    readDataset(props.file, expression)
       .then((data) => {
         if (live) setTable(data)
       })
@@ -90,7 +100,7 @@ export function DatasetChat(props: Props) {
     return () => {
       live = false
     }
-  }, [props.file])
+  }, [props.file, expression])
   if (!table)
     return (
       <div className="line-length dataset-loading">
@@ -98,13 +108,14 @@ export function DatasetChat(props: Props) {
         <button className="link" onClick={props.exit}>
           Back to chat
         </button>
-        {error && props.attachText && (
+        {error && !expression && props.attachText && (
           <button className="subtle" onClick={() => props.attachText?.(props.initial)}>
             Attach as text to send with a question
           </button>
         )}
       </div>
     )
+  if (expression) return <ExpressionPanel table={table} exit={props.exit} />
   return <Conversation {...props} table={table} />
 }
 
@@ -187,12 +198,14 @@ function Conversation({
 }: Props & { table: Dataset }) {
   const pairedSkill = tableSkill === 'paired_outcomes'
   const forestExample = useMemo(() => isStudyExample(table), [table])
-  const [skillView, showSkillView] = useState<'forest_plot' | 'kaplan_meier' | undefined>(() => {
-    if (tableSkill === 'forest_plot' || tableSkill === 'kaplan_meier') return tableSkill
-    if (sample || tableSkill || restored || reopened || publicSession) return
-    if (wantsForest(initial)) return 'forest_plot'
-    if (wantsSurvival(initial)) return 'kaplan_meier'
-  })
+  const [skillView, showSkillView] = useState<Exclude<TableSkill, 'paired_outcomes'> | undefined>(
+    () => {
+      if (tableSkill === 'forest_plot' || tableSkill === 'kaplan_meier') return tableSkill
+      if (sample || tableSkill || restored || reopened || publicSession) return
+      if (wantsForest(initial)) return 'forest_plot'
+      if (wantsSurvival(initial)) return 'kaplan_meier'
+    },
+  )
   const example =
     sample &&
     !reopened &&
@@ -299,6 +312,7 @@ function Conversation({
   function propose() {
     const text = question.trim()
     if (!text) return
+    if (wantsExpression(text)) return showSkillView('differential_expression')
     if (wantsSurvival(text)) return showSkillView('kaplan_meier')
     if (wantsForest(text)) return showSkillView('forest_plot')
     if (/\bbootstrap(?:ping)?\b/i.test(text)) {
@@ -407,6 +421,8 @@ function Conversation({
   const pair = plan && paired(plan.operation)
   const questionShown = draft?.question ?? revision?.question
   const intro = !draft && !revision && !bootstrap
+  if (skillView === 'differential_expression')
+    return <ExpressionPanel table={table} exit={exit} back={() => showSkillView(undefined)} />
   if (skillView === 'kaplan_meier')
     return <Survival table={table} back={() => showSkillView(undefined)} exit={exit} />
   if (skillView === 'forest_plot')
@@ -470,6 +486,11 @@ function Conversation({
           {intro && (
             <>
               <h2>What would you like to explore?</h2>
+              {!example && fields.length >= 3 && (
+                <button className="subtle" onClick={() => showSkillView('differential_expression')}>
+                  Differential expression
+                </button>
+              )}{' '}
               {!example && fields.length >= 3 && (
                 <button className="subtle" onClick={() => showSkillView('kaplan_meier')}>
                   Kaplan–Meier survival

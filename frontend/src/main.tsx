@@ -1,6 +1,6 @@
-import type { TableSkill } from './skillCatalog'
+import { chatSkill, type Skill, type TableSkill } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
-import { ResearchSkills } from './ResearchSkills'
+import { ResearchSkills, skillExample } from './ResearchSkills'
 import type { Reopened } from './artifacts'
 import { PublicTables } from './DatasetImport'
 import { datasetIntent, type PublicSession } from './publicTables'
@@ -70,7 +70,7 @@ import { sampleTable } from './dataset'
 import { readDocument } from './documents'
 import { DataAnalysis } from './DataAnalysis'
 import { RunCenter } from './RunCenter'
-import { Composer } from './Composer'
+import { Composer, ContextDetails } from './Composer'
 import { hasReviewableClaims } from './citations'
 import { Exchange, Records } from './Reading'
 import '@fontsource-variable/dm-sans'
@@ -98,6 +98,7 @@ const labels: Record<Panel, string> = {
   runs: 'Research activity',
   analysis: 'Analyze data',
   skills: 'Research skills',
+  context: 'Chat context',
   notifications: 'Notifications',
   edit: 'Manage chat',
   delete: 'Delete chat?',
@@ -183,6 +184,8 @@ function App() {
     reopened?: Reopened
   }>()
   const [showArtifacts, setShowArtifacts] = useState(false)
+  const [contextOpen, setContextOpen] = useState(false)
+  const [startSkill, setStartSkill] = useState<Skill>()
   const [choosingData, setChoosingData] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [file, setFile] = useState<Attachment | null>(null)
@@ -234,6 +237,11 @@ function App() {
     (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length))
       ? datasetIntent(text, ws.datasets ?? [])
       : undefined
+  const allowSkill =
+    !busy && !pending && !file && !selection && !scatter && !intent && skipDataset !== text
+  const matchedSkill = allowSkill
+    ? chatSkill(text, mode !== 'chat' && (mode !== 'research' || !!sources.length || reviewSearch))
+    : undefined
   const requestMode = scatter
     ? 'chat'
     : selection
@@ -253,6 +261,7 @@ function App() {
     opening.current++
     setSigninFailed(false)
     setPanel(null)
+    setStartSkill(undefined)
   }
   const show = (p: Panel) => {
     setMobile(false)
@@ -542,6 +551,7 @@ function App() {
     setJump('')
     setShowArtifacts(false)
     setWatchTarget(undefined)
+    setContextOpen(false)
     setProjectHome(projectId)
     setDraft(undefined)
     generation.current++
@@ -896,7 +906,12 @@ function App() {
       return report('Choose a CSV or TSV file to analyze. Use the plus button for documents.')
     setChoosingData(false)
     setError('')
-    setDataset({ file: source, initial: text, sample, restored, publicSession, tableSkill })
+    const routed =
+      tableSkill ??
+      (!sample && !restored && !publicSession && matchedSkill !== 'compare_studies'
+        ? matchedSkill
+        : undefined)
+    setDataset({ file: source, initial: text, sample, restored, publicSession, tableSkill: routed })
     setText('')
   }
   async function useText(question: string) {
@@ -913,6 +928,7 @@ function App() {
       report(e)
     }
   }
+  const completed = turns.filter((t) => t.status === 'complete' && !t.plan.reviewOf).length
   const composer = (
     <>
       {project && (
@@ -920,6 +936,8 @@ function App() {
           key={project.id}
           project={project}
           selection={selection}
+          show={contextOpen}
+          setShow={setContextOpen}
           apply={chooseContext}
           open={thread ? () => openProject(project.id) : undefined}
           busy={busy}
@@ -930,6 +948,18 @@ function App() {
       )}
       <Composer
         openSkills={() => show('skills')}
+        skill={matchedSkill}
+        shortcuts={allowSkill}
+        chooseProject={project ? () => setContextOpen(true) : undefined}
+        completed={completed}
+        inspect={() => show('context')}
+        projectSelection={!!selection}
+        regular={() => setSkipDataset(text)}
+        chooseStudies={() => {
+          setStartSkill('compare_studies')
+          show('skills')
+        }}
+        trySkill={(skill) => startData(skillExample(skill), true, undefined, undefined, skill)}
         anndataPilot={ws.anndataPilot}
         startData={startData}
         dismissDataset={intent ? () => setSkipDataset(text) : undefined}
@@ -946,13 +976,15 @@ function App() {
         }
         dismissScatter={scatter ? () => setSkipScatter(true) : undefined}
         privateMode={
-          intent
-            ? 'Public data'
-            : scatter
-              ? '3D Python pilot'
-              : selection
-                ? 'No public search'
-                : undefined
+          matchedSkill
+            ? 'Skill review'
+            : intent
+              ? 'Public data'
+              : scatter
+                ? '3D Python pilot'
+                : selection
+                  ? 'No public search'
+                  : undefined
         }
         setText={(next) => {
           setText(next)
@@ -1481,8 +1513,11 @@ function App() {
       )}
       {panel && (
         <Modal title={labels[panel]} close={close}>
-          {panel === 'skills' ? (
+          {panel === 'context' ? (
+            <ContextDetails completed={completed} projectSelection={!!selection} />
+          ) : panel === 'skills' ? (
             <ResearchSkills
+              start={startSkill}
               model={target}
               reasoning={reasoning}
               initial={text}

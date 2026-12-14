@@ -31,6 +31,16 @@ SCENES = {
         "Week 8 fatigue plotted against baseline fatigue in a synthetic oncology cohort.",
         "Thirteen of the 16 participants have both measurements. Select a dot to find its source row.",
     ),
+    "expression": (
+        "research",
+        "Volcano plot of 600 synthetic genes with adjusted p-values and individual GATA3 measurements in two groups of six breast tumor profiles.",
+        "Select a gene to inspect individual measurements. The model compares synthetic basal-like and luminal profiles. All 600 tests enter the adjustment.",
+    ),
+    "skillchat": (
+        "research",
+        "A question in the main chat opens a differential expression suggestion with options to use synthetic data or choose a table.",
+        "Describe an analysis in chat or type / for shortcuts. Review the input and assumptions before running a calculation.",
+    ),
     "cox": (
         "research",
         "Global log-rank test, observed and expected events and age-adjusted Cox hazard ratios for two fictional oncology cohorts.",
@@ -138,7 +148,7 @@ SCENES = {
     ),
     "skills": (
         "research",
-        "The skill picker offers study comparison, forest plots, survival curves and paired outcomes with an optional question for the selected model.",
+        "The skill picker offers study comparison, forest plots, differential expression, survival curves and paired outcomes with an optional question for the selected model.",
         "Choose a skill directly or review the question before asking for a suggestion. The next step always waits for your input.",
     ),
     "studies": (
@@ -423,6 +433,18 @@ def scene(page, name):
             sample.get_by_role("button", name="CSV").click()
         assert "Of 120 enrolled, 96 provided paired scores." in download.value.path().read_text()
         sample.evaluate("el => el.scrollIntoView({block:'center'})")
+    elif name in {"skillchat", "expression"}:
+        page.get_by_label("Ask Solvio").fill(
+            "Create a volcano plot comparing basal-like and luminal breast tumor profiles."
+        )
+        page.get_by_role("group", name="Suggested skill").wait_for()
+        if name == "expression":
+            button("Try synthetic data").click()
+            assert button("Analyze expression").is_disabled()
+            page.get_by_role("checkbox", name="I checked independent").check()
+            button("Analyze expression").click()
+            page.locator(".de-focus h3").filter(has_text="GATA3").wait_for()
+            assert "600 tested" in page.locator(".de-count").inner_text()
     elif name in {"survival", "cox"}:
         button("Research skills").click()
         page.locator(".skill-item").filter(has_text="Kaplan–Meier survival").click()
@@ -774,6 +796,67 @@ def check_synthesis(page):
     )
     save.click()
     dialog.get_by_role("alert").filter(has_text="Could not verify").wait_for()
+
+
+def check_expression(page):
+    """Follow a result to the table and back to a reviewed replay in the same thread."""
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True)
+
+    page.get_by_role("searchbox", name="Search genes").fill("krt5")
+    button("KRT5").click()
+    assert page.locator(".de-focus h3").inner_text() == "KRT5"
+    assert "3.839" in page.locator(".de-focus").inner_text()
+    page.get_by_label("Filter direction").select_option("Higher")
+    page.get_by_role("spinbutton", name="|log₂ FC|").fill("4")
+    button("Apply cutoffs").click()
+    assert "0 higher" in page.locator(".de-count").inner_text()
+    assert "2.44e" in page.locator(".de-focus").inner_text()
+    with page.expect_download() as figure:
+        button("Volcano SVG").click()
+    svg = figure.value.path().read_text()
+    assert "SYNTHETIC EXAMPLE" in svg and "KRT5" in svg
+    with page.expect_download() as csv:
+        button("All results CSV").click()
+    assert len(csv.value.path().read_text().splitlines()) == 601
+    with page.expect_download() as run:
+        button("Run JSON").click()
+    data = run.value.path().read_bytes()
+    assert json.loads(data)["counts"]["Other"] == 600
+    button("Review settings").click()
+    page.locator(".expression input[type=file]").set_input_files(
+        {"name": "run.json", "mimeType": "application/json", "buffer": data}
+    )
+    page.get_by_text("File fingerprint and counts match", exact=False).wait_for()
+    assert button("Analyze expression").is_disabled()
+    button("Back to chat").click()
+    draft = page.get_by_label("Ask Solvio")
+    assert draft.input_value().startswith("Create a volcano plot")
+    button("Use regular chat").click()
+    button("Send message").wait_for()
+    draft.fill("/")
+    draft.press("ArrowDown")
+    draft.press("Enter")
+    button("Start Kaplan–Meier survival").wait_for()
+    draft.fill("/context")
+    draft.press("Enter")
+    page.get_by_role("dialog", name="Chat context").wait_for()
+    page.keyboard.press("Escape")
+    draft.fill("Check the denominator @d")
+    draft.press("Enter")
+    page.get_by_role("dialog").wait_for()
+    page.keyboard.press("Escape")
+    assert draft.input_value().strip() == "Check the denominator"
+
+    draft.fill("")
+    button("Oncology outcomes").click()
+    button("Add project context").wait_for()
+    draft.fill("Review the endpoints @p")
+    draft.press("Enter")
+    page.get_by_role("dialog", name="Project context").wait_for()
+    page.keyboard.press("Escape")
+    assert draft.input_value().strip() == "Review the endpoints"
 
 
 def check_cox(page):
@@ -1203,6 +1286,8 @@ def capture(names):
                                 "Enrollment count at baseline." in html
                                 and "Analysis count for paired change." in html
                             )
+                        if name == "expression":
+                            check_expression(page)
                         if name == "cox":
                             check_cox(page)
                         if name == "survival":

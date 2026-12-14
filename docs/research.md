@@ -8,6 +8,8 @@ The example records are fictional. The calculations run in your browser without 
 
 Open **Skills** beside **Data** in the chat composer. You can choose a workflow directly. If you want help choosing, review the question and select **Suggest a skill**. Solvio sends just that question (up to 2,000 characters) in one call to the displayed model. Files, project records and chat history stay out of the request. Editing this question leaves your chat draft unchanged. The model can suggest a skill or report no clear match. You decide whether to proceed.
 
+**[Differential expression](#explore-differential-expression)** compares two groups of normalized log₂ expression profiles or explores a full results table. Inspect the volcano plot and check individual genes.
+
 **Compare studies** helps answer “Which denominator did each publication use for follow-up?” Choose a project, select up to five publications and open the [evidence table](#build-an-evidence-table). Review the endpoint and time window before comparing counts. Model extraction has its own approval. Exporting from the skill adds its name and version to the CSV.
 
 **[Forest plot](#compare-reported-estimates)** compares reported effect estimates and confidence intervals from a structured table. Select a study to inspect its source and export a vector figure.
@@ -21,6 +23,44 @@ Open **Skills** beside **Data** in the chat composer. You can choose a workflow 
 3. Inspect the [paired change plot](#measure-within-person-change). Download **Run JSON** to keep the skill version, ID column index (starting at zero), checked row count and calculation details. ID values stay out of the analysis input. A replay checks the calculation. Repeat the skill to check IDs on a new file.
 
 Use another method for independent groups, clustered samples, adjusted estimates or more than two visits. The skill estimates a mean difference and interval. It does not perform a hypothesis test.
+
+## Start a skill in chat
+
+In a new or existing chat, try “Create a volcano plot comparing basal-like and luminal breast tumor profiles.” Solvio matches clear requests locally in Fast chat and default Research. Choose **Try synthetic data**, **Choose a table** or **Use regular chat**. Opening a skill makes no model call. The analysis opens for review. **Back to chat** restores the draft. Export any results you want to keep before leaving the temporary analysis. The chat transcript does not store these runs.
+
+Type `/` at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use `/expression`, `/survival`, `/forest`, `/paired` or `/compare`. The last one opens the project publication picker. You can also open **Skills** for an optional model suggestion.
+
+Type `@` on its own or after a space at the end of a question. Choose `@file` for a document, `@data` to open Data Chat or, in a project, `@project` to choose notes, instructions and up to five library records. The picker removes the shortcut and keeps your question. Review the selection before sending. Project material applies to one question and disables public search.
+
+### What the model sees
+
+Use `/context` for the history rules. A context window limits how much information a model can process in one call, including instructions, your question, evidence and room for the answer. **Model usage** reports token counts after the call when available. It cannot tell you how much room the next request will have.
+
+For ordinary answers Solvio considers up to five recent completed turns with the same model configuration, excluding citation rechecks. Prior answers are clipped to 5,000 characters each and prior attachment text to 4,000 each. Earlier citation numbers are removed. Changing the model, turning web search off or selecting project material can further limit history. Selecting project context starts a separate question without prior dialogue. Study review synthesis uses the checked records for that review.
+
+The transcript can be longer than the model’s input. Solvio does not automatically compact older messages into a summary. For a long study, save decisions such as the reference group, endpoint definition, sample exclusions and unresolved discrepancies in project notes. Include the relevant notes again when asking the next question. Verify claims against the original records.
+
+## Explore differential expression
+
+Type `/expression` in chat, then choose **Try synthetic data**. The fictional example compares six basal-like profiles with six luminal profiles across 600 genes. All measurements are simulated. Familiar symbols are labels for the exercise.
+
+1. Review the sample assignments, normalization and direction. The effect is mean log₂ expression in the comparison group minus the reference mean. Positive values mean higher expression in the comparison group. Confirm the assumptions and choose **Analyze expression**.
+2. In the volcano plot, the horizontal axis shows log₂ fold change. Higher points have smaller adjusted p-values. With Benjamini–Hochberg adjustment, adjusted p ≤ 0.05 and absolute log₂ fold change ≥ 1, the example has 38 higher, 39 lower and 523 other genes. These are screening results. The test concerns zero change, even if you set a larger display cutoff.
+3. Click a point or search for **KRT5** and select its row. Inspect the individual samples and group means behind its +3.839 log₂ fold change. Compare **GATA3** at −3.322. Changing the search, direction, sort order or cutoffs leaves all 600 tests and adjusted p-values unchanged.
+4. Save **Volcano SVG** and **All results CSV**. The CSV includes every tested gene and exclusion, even with an active filter. Both can contain gene or group names. **Run JSON** stores settings, counts and the SHA-256 fingerprint, without sample values. Keep **Example CSV** or your original file. On HTTPS or localhost, open that file and use **Reopen JSON** to recompute and compare the fingerprint and counts. Check settings again. A match cannot authenticate the settings or verify every individual estimate.
+
+### Choose the right input
+
+Open the skill first to use a public or synthetic UTF-8 CSV or TSV up to 16 MiB, 50,000 rows, 100 columns and one million data cells. Use one unique, nonempty feature ID per row. All calculations stay in this browser. For an already open Data Chat table, ask for a volcano plot.
+
+- **Normalized log₂ matrix** — Assign at least three independent biological sample columns to each group. Leave annotation columns excluded. Missing measurements (blank, NA, N/A or NULL) and genes with no within-group variation are reported separately. The skill rejects all-nonnegative integer matrices. Confirm the input scale yourself. Raw counts, individual cells, paired observations, batch effects and covariate adjustment require a different model.
+- **Complete results table** — Map the feature ID, log₂ fold change and raw p-value from one contrast. Name the reference and comparison in the original direction. Include every tested gene before significance filtering. Missing raw p-values are excluded. Never supply adjusted values as raw p-values or only the top hits. The original analysis may have used different filtering or weighting, so compare its test family with the one shown here. Individual measurements are unavailable for imports.
+
+### Check the statistical assumptions
+
+The default two-sided moderated t test pools residual variance across the two groups within a gene and estimates a common empirical Bayes prior across at least ten testable genes. It uses log-variance moments and caps degrees of freedom at the total residual degrees of freedom. With no excess log-variance dispersion it uses the mean variance across genes. This preview uses a simple unweighted two-group design with no mean–variance trend or robust outlier adjustment. See [variance moderation](https://pmc.ncbi.nlm.nih.gov/articles/PMC5373812/) and [limma](https://bioconductor.org/packages/release/bioc/html/limma.html). Choose the two-sided Welch test for separate group variances without moderation.
+
+Solvio [adjusts raw p-values](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/p.adjust.html) over all eligible genes in the supplied contrast. Benjamini–Hochberg targets false discovery rate under independence or suitable positive dependence. Bonferroni targets family-wise error. Neither accounts for additional contrasts or repeated analyses. A displayed zero may reflect rounding in an import or numerical underflow. The vertical scale caps −log₁₀ values at 300. Review the design, exclusions and assumptions with a statistician before using findings in a report.
 
 ## Estimate survival over time
 

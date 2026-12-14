@@ -82,10 +82,15 @@ from articles. Use "kaplan_meier" for survival curves, Kaplan-Meier estimates, n
 at risk, global log-rank tests or Cox proportional hazards regression with fixed numeric
 baseline covariates from individual right-censored follow-up, optionally by cohort.
 It cannot handle delayed entry, time-varying predictors, competing risks or recurrent events.
+Use "differential_expression" for two independent groups of biological samples with
+normalized log2 expression or for a volcano plot or multiple-testing adjustment of
+a complete gene table with log2 fold changes and raw p-values. It cannot normalize
+raw counts, handle paired or single-cell designs, or fit adjusted designs.
 Use "paired_outcomes" to check pairs or estimate mean change
 between two measurements in the same units on the same participants in a table.
-Choose null for general questions, searching for new papers, independent-group mean comparisons, more than
-two visits, adjusted estimates outside Cox regression, pooling, other hypothesis tests,
+Choose null for general questions, searching for new papers, independent-group mean comparisons
+outside differential expression, more than two visits, fitting adjusted estimates outside Cox
+regression, pooling, other hypothesis tests,
 unrelated tasks, or anything ambiguous.
 Never answer the question, request data or execute a tool."""
 

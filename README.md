@@ -30,7 +30,9 @@ Workers [share capacity across workspaces](docs/architecture.md#workspace-schedu
 
 ### Choose a research skill
 
-Open **Skills** in the chat composer. **Compare studies** opens a project library for passage-by-passage review. **[Forest plot](docs/research.md#compare-reported-estimates)** displays study estimates and confidence intervals from a reviewed table. **[Kaplan–Meier survival](docs/research.md#estimate-survival-over-time)** plots right-censored follow-up with numbers at risk and offers [log-rank tests and Cox regression](docs/research.md#compare-survival-across-cohorts). **Check paired outcomes** checks participant IDs, then prepares a browser analysis for approval. Choose directly or ask the selected model to [suggest a skill](docs/research.md#choose-a-research-skill) using only a question you review.
+Type `/` in [main chat](docs/research.md#start-a-skill-in-chat) or open **Skills**. Try `/expression` with synthetic breast tumor profiles to [explore gene expression](docs/research.md#explore-differential-expression) in a volcano plot with multiple-testing correction and sample-level detail. Type `@` for files and project context or `/context` to check the chat history limits.
+
+**Compare studies** opens a project library for passage-by-passage review. **[Forest plot](docs/research.md#compare-reported-estimates)** displays study estimates and confidence intervals from a reviewed table. **[Kaplan–Meier survival](docs/research.md#estimate-survival-over-time)** plots right-censored follow-up with numbers at risk and offers [log-rank tests and Cox regression](docs/research.md#compare-survival-across-cohorts). **Check paired outcomes** checks participant IDs, then prepares a browser analysis for approval. Choose directly or ask the selected model to [suggest a skill](docs/research.md#choose-a-research-skill) using only a question you review.
 
 ### Try an evidence review
 

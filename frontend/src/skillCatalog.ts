@@ -21,6 +21,15 @@ export const skills = {
     output: 'Interactive figure, SVG, row review and replay JSON',
     reason: 'This question calls for plotting reported study estimates and their intervals.',
   },
+  differential_expression: {
+    version: 1,
+    title: 'Differential expression',
+    description:
+      'Compare two groups of normalized log₂ expression samples or explore a complete gene results table.',
+    output: 'Volcano plot, adjusted p-values, gene profiles and exports',
+    reason:
+      'This question calls for comparing expression between groups or reviewing gene-level results.',
+  },
   kaplan_meier: {
     version: 2,
     title: 'Kaplan–Meier survival',
@@ -40,6 +49,78 @@ export const skills = {
 } as const
 export type Skill = keyof typeof skills
 export type TableSkill = Exclude<Skill, 'compare_studies'>
+export const commands = {
+  '/expression': 'differential_expression',
+  '/survival': 'kaplan_meier',
+  '/forest': 'forest_plot',
+  '/paired': 'paired_outcomes',
+  '/compare': 'compare_studies',
+} as const satisfies Record<string, Skill>
+// Only a leading slash or a separate trailing @ token opens a picker.
+export function chatMenu(
+  text: string,
+  project: boolean,
+  attached: boolean,
+  skillsEnabled: boolean,
+) {
+  const token = text.match(/(?:^|\s)(@[a-z]*)$/i)?.[1]
+  if (token) {
+    const items = [
+      ...(!attached
+        ? [
+            ['@file', 'Attach a document'],
+            ['@data', 'Open Data Chat'],
+          ]
+        : []),
+      ...(project ? [['@project', 'Choose project records, notes or instructions']] : []),
+    ]
+    return items.filter(([cmd]) => cmd.startsWith(token.toLowerCase()))
+  }
+  if (!/^\/[a-z]*$/i.test(text.trim())) return []
+  return [
+    ...(skillsEnabled ? Object.entries(commands).map(([cmd, id]) => [cmd, skills[id].title]) : []),
+    ['/context', 'What the model can see'],
+  ].filter(([cmd]) => cmd.startsWith(text.trim().toLowerCase()))
+}
+
+export function chatSkill(text: string, explicitOnly = false): Skill | undefined {
+  const q = text.trim().toLowerCase()
+  const command = q.split(/\s+/)[0]
+  if (Object.hasOwn(commands, command)) return commands[command as keyof typeof commands]
+  if (
+    explicitOnly ||
+    !q ||
+    /\b(explain|define|teach|how (do|can|should) i|what (is|are|does|do|can)|when (is|should)|how (does|is)|describe|interpret|why|find papers|literature|search|pubmed|papers about|review articles|do not|don't|without)\b/.test(
+      q,
+    )
+  )
+    return
+  if (
+    !/\b(run|draw|make|create|compare|check|plot|generate|analy[sz]e|fit|estimate|calculate|perform|show|test|build|visuali[sz]e|which genes are differentially expressed|my (data|table|csv))\b/.test(
+      q,
+    )
+  )
+    return
+  const matches: Skill[] = []
+  if (
+    /\b(volcano[ -]?plots?|differential (?:gene )?expression|differentially expressed(?: genes)?)\b/.test(
+      q,
+    )
+  )
+    matches.push('differential_expression')
+  if (
+    /\b(kaplan[\s–—-]*meier|km curves?|survival (?:analysis|curves?)|log[ -]?rank|cox (?:regression|model|proportional hazards))\b/.test(
+      q,
+    )
+  )
+    matches.push('kaplan_meier')
+  if (/\bforest[ -]?plots?\b/.test(q)) matches.push('forest_plot')
+  if (/\b(paired (outcomes?|changes?|measurements?)|within[- ]person change)\b/.test(q))
+    matches.push('paired_outcomes')
+  if (/\bcompare\b.*\b(?:my|saved|project|library)\b.*\b(papers|publications|studies)\b/.test(q))
+    matches.push('compare_studies')
+  return matches.length === 1 ? matches[0] : undefined
+}
 export function suggestion(response: {
   toolId: string
   toolVersion: number

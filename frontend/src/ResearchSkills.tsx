@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ChartNoAxesGantt,
   ChartLine,
+  ChartScatter,
   ChevronRight,
   Table2,
   ChartNoAxesCombined,
@@ -16,6 +17,7 @@ import { PaperList } from './ProjectLibrary'
 import { useProject } from './Projects'
 import { StudyTable } from './StudyTable'
 import { skills, publication, suggestion, type Skill, type TableSkill } from './skillCatalog'
+import { expressionExample } from './expression'
 import { survivalExample } from './survival'
 import { exampleStudies } from './forest'
 import { sampleTable } from './dataset'
@@ -25,6 +27,7 @@ type Props = {
   model?: ResearchModel
   reasoning: string
   initial: string
+  start?: Skill
   projects: Project[]
   current?: string
   editable: boolean
@@ -72,6 +75,11 @@ function Publications({
 }
 
 const examples = {
+  differential_expression: {
+    csv: expressionExample,
+    name: 'synthetic-breast-expression.csv',
+    label: 'Try synthetic breast tumor profiles',
+  },
   kaplan_meier: {
     csv: survivalExample,
     name: 'synthetic-survival.csv',
@@ -88,7 +96,12 @@ const examples = {
     label: 'Try 16 synthetic oncology participants',
   },
 }
+export function skillExample(skill: TableSkill) {
+  const { csv, name } = examples[skill]
+  return new File([csv], name, { type: 'text/csv' })
+}
 const icons = {
+  differential_expression: ChartScatter,
   kaplan_meier: ChartLine,
   forest_plot: ChartNoAxesGantt,
   compare_studies: Table2,
@@ -105,6 +118,7 @@ export function ResearchSkills({
   model,
   reasoning,
   initial,
+  start,
   projects,
   current,
   editable,
@@ -112,7 +126,7 @@ export function ResearchSkills({
   createProject,
 }: Props) {
   const [question, write] = useState(initial)
-  const [chosen, pick] = useState<Skill>()
+  const [chosen, pick] = useState<Skill | undefined>(start)
   const [project, select] = useState(current ?? '')
   const [suggested, recommend] = useState<Skill | null>()
   const [usage, setUsage] = useState('')
@@ -202,7 +216,13 @@ export function ResearchSkills({
             </>
           ) : (
             <>
-              {chosen === 'kaplan_meier' ? (
+              {chosen === 'differential_expression' ? (
+                <p>
+                  Use one row per gene with normalized log₂ values for independent biological
+                  samples, or a complete results table with log₂ fold changes and raw p-values. Raw
+                  counts, single cells and paired designs require separate modeling.
+                </p>
+              ) : chosen === 'kaplan_meier' ? (
                 <p>
                   Use one row per participant with a unique ID, elapsed follow-up and a status code.
                   Optionally compare up to four cohorts. Confirm a common time origin, endpoint and
@@ -223,7 +243,8 @@ export function ResearchSkills({
                 </p>
               )}
               <p>
-                Choose a public or synthetic CSV or TSV up to 1 MiB. The file stays in this browser.
+                Choose a public or synthetic CSV or TSV up to{' '}
+                {chosen === 'differential_expression' ? 16 : 1} MiB. The file stays in this browser.
                 This step makes no model calls.
               </p>
               <label className="skill-file">
@@ -239,10 +260,7 @@ export function ResearchSkills({
               </label>
               <button
                 className="subtle"
-                onClick={() => {
-                  const { csv, name } = examples[chosen]
-                  openTable(new File([csv], name), true, chosen)
-                }}
+                onClick={() => openTable(skillExample(chosen), true, chosen)}
               >
                 {examples[chosen].label}
               </button>

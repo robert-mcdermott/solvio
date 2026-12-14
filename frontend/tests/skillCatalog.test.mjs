@@ -1,11 +1,25 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { suggestion, checkParticipants, publication } from '../src/skillCatalog.ts'
+import {
+  chatMenu,
+  chatSkill,
+  commands,
+  suggestion,
+  checkParticipants,
+  publication,
+} from '../src/skillCatalog.ts'
 import { parseTable, sampleTable } from '../src/dataset.ts'
 
 test('only registered suggestions are accepted and abstentions survive', () => {
   const plan = { toolId: 'suggest_skill', toolVersion: 1 }
-  for (const skill of [null, 'compare_studies', 'paired_outcomes', 'forest_plot', 'kaplan_meier'])
+  for (const skill of [
+    null,
+    'compare_studies',
+    'paired_outcomes',
+    'forest_plot',
+    'kaplan_meier',
+    'differential_expression',
+  ])
     assert.equal(suggestion({ ...plan, plan: { skill } }), skill)
   for (const skill of ['constructor', 'unexpected', {}, ''])
     assert.throws(() => suggestion({ ...plan, plan: { skill } }))
@@ -25,4 +39,41 @@ test('pairing checks all participant IDs, including rows missing an outcome', ()
     table.rows[3][0] = marker
     assert.match(checkParticipants(table, 'c1', plan), /Missing participant ID in data row 4/)
   }
+})
+
+test('ordinary chat offers a single clear local analysis or an explicit shortcut', () => {
+  for (const [cmd, id] of Object.entries(commands))
+    assert.equal(chatSkill(cmd + ' check this', true), id)
+  for (const [question, skill] of [
+    ['Create a volcano plot', 'differential_expression'],
+    ['Which genes are differentially expressed between my groups?', 'differential_expression'],
+    ['Fit a Cox model', 'kaplan_meier'],
+    ['Draw a forest plot', 'forest_plot'],
+    ['Compare my saved publications', 'compare_studies'],
+    ['Check paired outcomes', 'paired_outcomes'],
+  ]) {
+    assert.equal(chatSkill(question), skill)
+    assert.equal(chatSkill(question, true), undefined)
+  }
+  for (const q of [
+    'Explain how to make a volcano plot',
+    'What does a volcano plot show?',
+    'Find papers about survival analysis',
+    'Create a forest plot and a volcano plot',
+    '/forestx',
+    'constructor',
+  ])
+    assert.equal(chatSkill(q), undefined)
+})
+test('shortcuts are scoped to available actions and standalone triggers', () => {
+  const menu = (s, project = false, file = false, enabled = true) =>
+    chatMenu(s, project, file, enabled).map((x) => x[0])
+  assert.deepEqual(menu('/'), [...Object.keys(commands), '/context'])
+  assert.deepEqual(menu('/su'), ['/survival'])
+  assert.deepEqual(menu('Read @'), ['@file', '@data'])
+  assert.deepEqual(menu('Read @p', true), ['@project'])
+  assert.deepEqual(menu('@', true, true), ['@project'])
+  assert.deepEqual(menu('/', false, true, false), ['/context'])
+  for (const s of ['foo@', 'email@data', 'ng/ml', '/usr/lib', '/paired samples', 'Read @data now'])
+    assert.deepEqual(menu(s), [])
 })

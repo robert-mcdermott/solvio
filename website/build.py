@@ -52,6 +52,8 @@ class Feature(NamedTuple):
 
 
 FEATURES = {
+    "expression": Feature("Differential expression", "explore-differential-expression", "Plots"),
+    "skillchat": Feature("Start a skill in chat", "start-a-skill-in-chat", "Workspace"),
     "cox": Feature("Survival comparisons", "compare-survival-across-cohorts", "Plots"),
     "survival": Feature("Kaplan–Meier curves", "estimate-survival-over-time", "Plots"),
     "forest": Feature("Study estimates", "compare-reported-estimates", "Plots"),

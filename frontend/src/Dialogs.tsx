@@ -19,6 +19,7 @@ import { prompts, searchOptions } from './prompts'
 export type Panel =
   | 'analysis'
   | 'skills'
+  | 'context'
   | 'runs'
   | 'notifications'
   | 'labs'
@@ -368,6 +369,11 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         <p>
           Include the population, comparison and outcome when relevant. Select a prompt to edit it
           before sending. Use Shift + Enter for a new line.
+        </p>
+        <p>
+          Type / to start a skill or /context to see how much chat history can accompany a question.
+          Type @ to choose a file, open Data Chat or add context from the current project. Use the
+          arrow keys and Enter to select an action.
         </p>
         <h3>Choose your evidence</h3>
         <p>

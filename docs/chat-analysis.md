@@ -162,6 +162,8 @@ This preview stores the first table and all version reports in SQLite or Postgre
 
 [Portable notebook export](#reproduce-in-jupyter) covers reviewed bootstrap runs. Extend it to additional methods as they gain independent numerical checks. Include stable links to saved project revisions once those are available.
 
+Type `/expression` or ask for a volcano plot in the [main composer](research.md#start-a-skill-in-chat). [Differential expression](research.md#explore-differential-expression) accepts normalized log₂ matrices for two independent groups or complete results tables with raw p-values. Open the skill before choosing larger files to use its 16 MiB limit. Adjustment runs once across all tested genes. Table filters never redefine the family.
+
 The [forest plot skill](research.md#compare-reported-estimates) displays reported estimates and confidence intervals from a reviewed CSV or TSV.
 
 The [Kaplan–Meier skill](research.md#estimate-survival-over-time) takes individual follow-up times and right-censoring codes. Verify the time origin and status before plotting. Use the event table to inspect ties and numbers at risk. Select [a global log-rank test or Cox regression](research.md#compare-survival-across-cohorts) under **Compare survival** to review cohort contrasts, numeric baseline predictors and proportional hazards checks.

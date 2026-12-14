@@ -9,10 +9,10 @@ export type Dataset = {
   rows: string[][]
 }
 
-export function parseTable(input: string, delimiter: Dataset['delimiter']) {
+export function parseTable(input: string, delimiter: Dataset['delimiter'], expression = false) {
   const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
-  if (text.length > byteLimit || !text.trim() || text.includes('\0'))
-    throw Error('Choose a nonempty UTF-8 table up to 1 MiB.')
+  if (text.length > byteLimit * (expression ? 16 : 1) || !text.trim() || text.includes('\0'))
+    throw Error('Choose a nonempty UTF-8 table up to ' + (expression ? 16 : 1) + ' MiB.')
   const rows: string[][] = []
   let row: string[] = []
   let field = ''
@@ -72,7 +72,10 @@ export function parseTable(input: string, delimiter: Dataset['delimiter']) {
             rows[0].length +
             '.',
         )
-      if (rows.length > 10000 || rows.length * row.length > 100000)
+      if (expression) {
+        if (rows.length > 50000 || rows.length * row.length > 1000000)
+          throw Error('Use at most 50,000 genes and 1,000,000 data cells.')
+      } else if (rows.length > 10000 || rows.length * row.length > 100000)
         throw Error('Use at most 10,000 data rows and 100,000 data cells.')
     }
     rows.push(row)
@@ -83,9 +86,9 @@ export function parseTable(input: string, delimiter: Dataset['delimiter']) {
   return { columns: rows.shift()!, rows }
 }
 
-export async function readDataset(file: File): Promise<Dataset> {
-  if (!/\.(csv|tsv)$/i.test(file.name) || file.size > byteLimit)
-    throw Error('Choose a CSV or TSV file up to 1 MiB.')
+export async function readDataset(file: File, expression = false): Promise<Dataset> {
+  if (!/\.(csv|tsv)$/i.test(file.name) || file.size > byteLimit * (expression ? 16 : 1))
+    throw Error('Choose a CSV or TSV file up to ' + (expression ? 16 : 1) + ' MiB.')
   const bytes = await file.arrayBuffer()
   let text: string
   try {
@@ -94,7 +97,7 @@ export async function readDataset(file: File): Promise<Dataset> {
     throw Error('Save the file as UTF-8 and try again.')
   }
   const delimiter = /\.tsv$/i.test(file.name) ? '\t' : ','
-  const table = parseTable(text, delimiter)
+  const table = parseTable(text, delimiter, expression)
   const hash = await globalThis.crypto?.subtle?.digest('SHA-256', bytes)
   const sha256 = hash
     ? Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')
