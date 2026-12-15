@@ -193,6 +193,47 @@ class WorkflowProposal(Contract):
         return self
 
 
+CheckSignal = Literal[
+    "incomplete_pairs", "undefined_correlation", "missing_measure", "group_totals"
+]
+
+
+class CheckOption(Contract):
+    basis: int = Field(ge=1, le=3)
+    signal: CheckSignal
+    observed: int = Field(ge=0, le=10000)
+    measure: str = Field(min_length=1, max_length=120)
+    group: str | None = Field(min_length=1, max_length=120)
+
+    @model_validator(mode="after")
+    def check_labels(self):
+        grouped = self.signal in ("missing_measure", "group_totals")
+        if grouped != (self.group is not None) or not self.measure.strip():
+            raise ValueError
+        if self.group is not None and (not self.group.strip() or self.group == self.measure):
+            raise ValueError
+        return self
+
+
+class NextCheckInput(QuestionInput):
+    total: int = Field(ge=1, le=10000)
+    missing: Literal["common", "blank"]
+    options: list[CheckOption] = Field(min_length=1, max_length=8)
+
+    @model_validator(mode="after")
+    def check_counts(self):
+        for item in self.options:
+            if item.observed > self.total or (
+                item.observed == self.total and item.signal != "undefined_correlation"
+            ):
+                raise ValueError
+        return self
+
+
+class NextCheckProposal(Contract):
+    choice: int = Field(ge=0, le=8)
+
+
 class FitProposal(Arguments):
     operation: Literal["ols", "theil_sen"]
     y: str
@@ -254,6 +295,13 @@ PLANNERS = {
         DatasetProposal,
         inputs=DatasetInput,
         transfer="Question, approved dataset IDs, titles and column descriptions",
+    ),
+    "next_check": Planner(
+        "plan_next_check",
+        "Choose a diagnostic follow-up for a table",
+        NextCheckProposal,
+        inputs=NextCheckInput,
+        transfer="Reviewed question, missing rule, step numbers, diagnostic flags, aggregate counts and selected column labels",
     ),
     "workflow": Planner("plan_workflow", "Plan a descriptive table workflow", WorkflowProposal),
     "browser": Planner("plan_browser", "Propose a browser calculation", Proposal),

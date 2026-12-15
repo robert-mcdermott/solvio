@@ -24,7 +24,7 @@ Use public, non-sensitive data only. Choose **Data → Try sample data** or drop
 
 ### Plan a table workflow
 
-Use **Data → Try sample data → Build workflow** to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, **Build workflow** starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons or scatter plots. Each step reads the same original table independently. A step cannot filter the input for another step or use its output.
+Use **Data → Try sample data → Build workflow** to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, **Build workflow** starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons or scatter plots. Each step reads the same original table independently. A [follow-up check](#review-next-checks) can use earlier results to choose the next calculation. Each calculation still starts with the full table.
 
 For optional model assistance, select the sample question or type your own in Data Chat.
 
@@ -37,6 +37,21 @@ For optional model assistance, select the sample question or type your own in Da
 5. In the saved chat, ask “Why do the steps have different denominators?” or [reproduce the workflow](research.md#reproduce-and-revise-an-analysis) with the original file. When replay settings are available, “Show step 2” offers a local recalculation and a linked revision displaying the second chart. The other summaries stay available.
 
 Leaving the workflow clears unsaved edits. A saved summary can contain up to eight estimates per step and 4,000 characters in total. Keep the original file and download the full results for each step you need. For paired change, line fits and specialized research skills, use their dedicated reviews.
+
+### Review next checks
+
+After a numeric summary, group comparison or scatter plot, open **Review next checks** when it appears. Solvio uses the completed results to identify checks for differences in sample size or an unavailable correlation. If no supported check remains, the control disappears. A workflow can contain up to four steps including the original analysis.
+
+Try either path on the synthetic oncology table with **Treat NA as missing**.
+
+- **Check follow-up by site.** Ask “Summarize Week 8 fatigue. Treat NA as missing.” Run the summary and review the proposed comparison by Site. Select **Run step 2 in browser**. North has 8 of 8 measurements and South has 6 of 8. A third step can count the original rows by site, including those missing a score. The counts describe coverage. They cannot establish why measurements are missing.
+- **Check a correlation denominator.** Run the three-step [sample workflow](#plan-a-table-workflow). Choose **Summarize Baseline fatigue** as step 4. Fifteen participants have baseline scores, including two outside the 13 complete pairs. Selecting step 3 again lets you save the scatter plot alongside all four summaries. A constant axis or too few pairs can also prompt a check. Select an available summary for the chart if the correlation is undefined.
+
+Choose a check directly or select **Ask model to choose**. Edit the question, clear any checks you want to omit and inspect **Preview model input**. For example, ask “Which check shows how many baseline scores were available outside the complete pairs?” **Send for suggestion** allows one model request. The model can select one listed check or suggest stopping. Review the proposal before choosing **Run step … in browser**. Each approval adds one calculation using the original rows and missing-value rule. Earlier steps stay intact.
+
+The browser offers up to eight distinct checks. Automatic grouping looks for repeated text labels with 2–12 categories and skips common identifier headers. Inspect the columns yourself. Numeric group codes may need a manual plan. Project workflows reopened for comparison keep their fixed methods.
+
+Review the summary before saving. Chat includes the triggering step, observed counts, choice of browser or model suggestion and the result. **Save settings for replay** lets you verify the calculations again with the original table without another model request. Editing the plan manually clears the diagnostic history. Project workflow versions keep the calculations and aggregate estimates only.
 
 ### Reuse a workflow across tables
 
@@ -82,6 +97,7 @@ Projects hold up to 50 saved versions in total. Use localhost or HTTPS for finge
 
 - When enabled, [public dataset imports](public-datasets.md) request a specific file through the web service. Only the registered file request goes to the source. The optional [catalog planner](public-datasets.md#ask-for-a-table-in-chat) sends the question, listed dataset IDs, titles and column descriptions to the selected model for one suggestion. Fetching the table requires a separate action. [Public analysis replay](public-datasets.md#replay-a-public-analysis) uses the saved CSV in the browser.
 - Dropping a file, using the default question button, reviewing, calculating and exploring results send no table or question to a model or the Solvio server.
+- **Ask model to choose** sends the reviewed question, total rows, missing-value rule and selected checks with their step numbers, observed counts, diagnostic flags and column labels. Even these counts can reveal sensitive information. The request excludes category values, individual measurements, file details, previous questions and chat history.
 - **Ask model to plan** shows a separate review with the provider, model, reasoning choice, question and each column's ID, editable label and inferred type. Clear a label to omit the column. Check the question too, since a suggested question can include original column names. **Send for planning** sends the reviewed question and remaining column metadata. Rows, example values, filename, chat history and project context are excluded. Never paste sensitive data into the request.
 - The model can propose one operation, column IDs and a missing-value rule. For Python drafts it can also request a histogram. For a line fit it can select a scale for each axis. Both the server and browser check the response. Review the result before running it. A rejected proposal or provider failure leaves local analysis available. Lab policy, usage accounting and [daily limits](search.md#lab-limits) apply. A cancellation cannot recall information already sent to a provider.
 - **This browser** downloads a fixed Python runtime from the Solvio site after approval. No table values, labels, settings, hashes or results are uploaded by the calculation. An optional model planning request has its own disclosure.

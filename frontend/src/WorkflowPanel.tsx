@@ -1,3 +1,6 @@
+import { NextCheck } from './NextCheck'
+import type { ResearchModel } from './api'
+import { checkNotes, type Diagnostic } from './adaptiveAnalysis'
 import { SaveAnalysis, type SaveOptions } from './ProjectArtifacts'
 import { WorkflowEstimates } from './WorkflowReview'
 import {
@@ -131,7 +134,8 @@ export function WorkflowPanel({
   table,
   fields,
   draft,
-  restored,
+  model,
+  reasoning,
   exit,
   back,
 }: {
@@ -140,13 +144,15 @@ export function WorkflowPanel({
   saveOptions?: SaveOptions
   projectWorkflow?: ReusedWorkflow
   draft: WorkflowDraft
-  restored?: WorkflowResults
+  model?: ResearchModel
+  reasoning: string
   exit: () => void
   back: () => void
 }) {
   const [steps, setSteps] = useState(draft.plan.steps)
   const [focus, select] = useState(draft.plan.focus)
-  const [results, show] = useState(restored)
+  const [results, show] = useState<WorkflowResults | undefined>(draft.completed?.results)
+  const [trace, setTrace] = useState<Diagnostic[]>(draft.completed?.checks ?? [])
   const [error, fail] = useState('')
   const [record, setRecord] = useState<WorkflowRecord>()
   const [saved, setSaved] = useState<WorkflowItem>()
@@ -172,6 +178,7 @@ export function WorkflowPanel({
     confirm(false)
     fail('')
     show(undefined)
+    setTrace([])
   }
   function change(patch: Partial<Plan>) {
     edit(
@@ -322,6 +329,31 @@ export function WorkflowPanel({
             </section>
           ) : (
             <>
+              {checkNotes(results, trace).map((note) => (
+                <p className="check-note" key={note}>
+                  {note}
+                </p>
+              ))}
+              {!base && !busy && !saving && (
+                <NextCheck
+                  key={steps.length + '-' + model?.version + '-' + reasoning}
+                  table={table}
+                  steps={steps}
+                  results={results}
+                  checks={trace}
+                  model={model}
+                  reasoning={reasoning}
+                  accept={(next) => {
+                    setRecord(undefined)
+                    setSaved(undefined)
+                    setSteps(next.plan.steps)
+                    select(next.plan.focus)
+                    show(next.results)
+                    setTrace(next.checks)
+                    fail('')
+                  }}
+                />
+              )}
               <div className="workflow-share">
                 <div>
                   <strong>
@@ -337,14 +369,18 @@ export function WorkflowPanel({
                   </button>
                 )}
                 <BringToChat
-                  build={() => workflowSummary(table, results, focus)}
+                  build={() => workflowSummary(table, results, focus, trace)}
                   plot={
                     'points' in results[focus] ? () => workflowFigure(results, focus)! : undefined
                   }
                   source={() => ({
                     input: table.sha256,
                     report: results.map((r) => r.report),
-                    settings: { kind: 'workflow', plan },
+                    settings: {
+                      kind: 'workflow',
+                      plan,
+                      ...(trace.length ? { checks: trace } : {}),
+                    },
                   })}
                 />
               </div>

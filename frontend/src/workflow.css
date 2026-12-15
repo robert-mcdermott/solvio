@@ -138,3 +138,73 @@ dialog:has(.workflow-estimates) {
   cursor: pointer;
   font-weight: 600;
 }
+
+.next-check,
+.check-note {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.next-check > summary {
+  color: var(--strong-accent);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  cursor: pointer;
+  gap: 8px;
+  font-weight: 600;
+}
+.next-check > summary span {
+  margin-left: auto;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.next-check fieldset,
+.next-check section,
+.next-check label {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.next-check fieldset {
+  padding: 14px 0 0;
+  border: none;
+  margin: 0;
+}
+.next-check section,
+.check-note {
+  padding: 12px;
+  background: var(--soft);
+}
+.next-check p {
+  margin: 0;
+}
+.next-check button {
+  justify-self: start;
+}
+.next-check select,
+.next-check textarea {
+  min-width: 0;
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: inherit;
+  padding: 9px;
+}
+.next-check pre {
+  white-space: pre-wrap;
+}
+.next-check label.check-choice {
+  display: flex;
+  align-items: center;
+}
+.next-check input[type='checkbox'] {
+  width: auto;
+  accent-color: var(--accent);
+}

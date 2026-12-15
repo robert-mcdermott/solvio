@@ -4,7 +4,7 @@ import { recallSource, plotNames, plotKind, savedResults } from './chartRecall'
 import type { ReusedSkill } from './skillHistory'
 import { RevisionDialog } from './RevisionDialog'
 import { proposeRevision, exampleRevision, revisionSource } from './chatRevisions'
-import type { ReopenedRun } from './chatReplay'
+import { changes, type ReopenedRun } from './chatReplay'
 import { modelSummary, type Focus } from './chatFigures'
 import { ResultBridge, ResultDock } from './ChatResult'
 import type { Snapshot as ChartSnapshot } from './resultSummary'
@@ -914,7 +914,14 @@ function App() {
     const prior = dataset.fromChat
     const replayOf =
       prior &&
-      result.run?.settings.kind === prior.calculation.kind &&
+      (result.run?.settings.kind === prior.calculation.kind ||
+        (prior.calculation.kind === 'table' &&
+          result.run?.settings.kind === 'workflow' &&
+          result.run.settings.checks?.length === result.run.settings.plan.steps.length - 1 &&
+          !changes(
+            { kind: 'table', plan: prior.calculation.plan },
+            { kind: 'table', plan: result.run.settings.plan.steps[0] },
+          ).length)) &&
       result.run.input === prior.table.sha256
         ? prior.source
         : undefined

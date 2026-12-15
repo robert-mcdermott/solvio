@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .tool_registry import CheckSignal
+
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Column = Annotated[int, Field(ge=0, le=99)]
 OptionalColumn = Annotated[int, Field(ge=-1, le=99)]
@@ -127,9 +129,49 @@ class WorkflowPlan(Settings):
         return self
 
 
+class Diagnostic(Settings):
+    basis: int = Field(ge=1, le=3)
+    signal: CheckSignal
+    source: Literal["browser", "model"]
+
+
 class Workflow(Settings):
     kind: Literal["workflow"]
     plan: WorkflowPlan
+    # Adaptively chosen steps always form a suffix after at least one original step.
+    checks: list[Diagnostic] = Field(default_factory=list, max_length=3)
+
+    @model_validator(mode="after")
+    def check_diagnostics(self):
+        steps = self.plan.steps
+        for i, check in enumerate(self.checks, len(steps) - len(self.checks)):
+            if check.basis > i:
+                raise ValueError
+            basis, step = steps[check.basis - 1], steps[i]
+            if check.signal == "missing_measure":
+                valid = (
+                    basis.operation == "summary"
+                    and step.operation == "groups"
+                    and step.x == basis.x
+                )
+            elif check.signal == "group_totals":
+                valid = (
+                    basis.operation == "groups" and step.operation == "counts" and step.x == basis.y
+                )
+            else:
+                valid = (
+                    basis.operation == "scatter"
+                    and step.operation == "summary"
+                    and step.x in (basis.x, basis.y)
+                )
+            if not valid:
+                raise ValueError
+        return self
+
+    def extends_table(self, original):
+        return len(self.checks) == len(self.plan.steps) - 1 and self.plan.steps[
+            0
+        ].model_dump() == original.get("plan")
 
 
 class AnalysisRecord(Settings):

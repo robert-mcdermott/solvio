@@ -1,3 +1,4 @@
+import type { Diagnostic } from './adaptiveAnalysis.ts'
 import { runWorkflow, workflowSummary, workflowFigure, type WorkflowPlan } from './tableWorkflow.ts'
 import { readDataset, type Dataset } from './dataset.ts'
 import { calculate, checkPlan, type Plan as TablePlan } from './dataPlans.ts'
@@ -26,7 +27,7 @@ import {
 } from './chatFigures.ts'
 
 export type Settings =
-  | { kind: 'workflow'; plan: WorkflowPlan }
+  | { kind: 'workflow'; plan: WorkflowPlan; checks?: Diagnostic[] }
   | { kind: 'table'; plan: TablePlan }
   | { kind: 'expression'; plan: ExpressionPlan; filters: Filters; selected: number }
   | { kind: 'forest'; plan: ForestPlan; omitted: number[] }
@@ -109,7 +110,8 @@ export function recalculate(table: Dataset, settings: Settings, interactive: boo
         plan,
         results,
         report: results.map((r) => r.report),
-        snapshot: workflowSummary(table, results, plan.focus),
+        checks: settings.checks,
+        snapshot: workflowSummary(table, results, plan.focus, settings.checks),
         figure: interactive ? workflowFigure(results, plan.focus) : undefined,
       }
     }
@@ -162,6 +164,13 @@ export async function reproduce(table: Dataset, saved: Snapshot): Promise<Recalc
 }
 
 export function changes(before: Settings, after: Settings) {
+  if (before.kind === 'table' && after.kind === 'workflow' && after.checks?.length)
+    return [
+      'Added ' +
+        after.checks.length +
+        ' diagnostic ' +
+        (after.checks.length === 1 ? 'check' : 'checks'),
+    ]
   if (before.kind !== after.kind) return ['Analysis type']
   if (before.kind === 'workflow' && after.kind === 'workflow') {
     const { steps, focus } = before.plan

@@ -556,3 +556,89 @@ def test_workflow_rejects_entire_invalid_proposal(client, monkeypatch, bad):
     response = send(client, target="workflow", columns=columns)
     assert response.status_code == 502
     assert "plan" not in response.json()
+
+
+def check_request():
+    return {
+        **{k: v for k, v in DATA.items() if k != "columns"},
+        "modelVersion": analysis_plans.routes()["default"].fingerprint,
+        "target": "next_check",
+        "question": "Check the missing follow-up measurements",
+        "total": 16,
+        "missing": "common",
+        "options": [
+            dict(basis=1, signal="missing_measure", measure="Fatigue", group="Site", observed=14)
+        ],
+    }
+
+
+@pytest.mark.parametrize("choice", [0, 1])
+def test_choose_or_stop_from_reviewed_diagnostics(client, monkeypatch, choice):
+    body = check_request()
+
+    async def model(system, messages, **kwargs):
+        assert "ONE-BASED" in system
+        assert len(messages) == 1
+        assert json.loads(messages[0]["content"]) == {
+            key: body[key] for key in ("question", "total", "missing", "options")
+        }
+        assert kwargs["stage"] == "analysis"
+        yield json.dumps({"choice": choice})
+
+    monkeypatch.setattr(analysis_plans, "generate", model)
+    result = client.post(URL, body, content_type=JSON)
+    assert result.status_code == 200
+    assert result.json()["plan"] == {"choice": choice}
+    assert result.json()["toolId"] == "plan_next_check"
+    assert not Turn.objects.exists()
+
+
+def test_reject_unreviewed_data_and_changed_destination(client, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("Unexpected model request")
+
+    monkeypatch.setattr(analysis_plans, "generate", unexpected)
+    body = check_request()
+    option = body["options"][0]
+    for patch in [
+        {"rows": [[0, 1]]},
+        {"options": []},
+        {"options": [option] * 9},
+        {"columns": DATA["columns"]},
+        {"total": 10001},
+        {"total": 13},
+        {"total": 14},
+        *[
+            {"options": [option | change]}
+            for change in [
+                {"signal": "custom"},
+                {"signal": "incomplete_pairs"},
+                {"group": None},
+                {"basis": 0},
+                {"observed": False},
+                {"observed": -1},
+                {"measure": " "},
+                {"labels": ["private"]},
+            ]
+        ],
+    ]:
+        assert client.post(URL, body | patch, content_type=JSON).status_code == 400
+    assert client.post(URL, body | {"modelVersion": "a" * 64}, content_type=JSON).status_code == 409
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "{}",
+        '{"choice":2}',
+        '{"choice":true}',
+        '{"choice":1,"choice":0}',
+        '{"choice":1,"code":"action"}',
+    ],
+)
+def test_invalid_check_selection_never_becomes_a_step(client, monkeypatch, raw):
+    async def model(*args, **kwargs):
+        yield raw
+
+    monkeypatch.setattr(analysis_plans, "generate", model)
+    assert client.post(URL, check_request(), content_type=JSON).status_code == 502

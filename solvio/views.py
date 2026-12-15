@@ -700,7 +700,14 @@ def chat(request):
                 if (
                     not prior
                     or prior["input"] != run_record.input
-                    or prior["settings"]["kind"] != run_record.settings.kind
+                    or (
+                        prior["settings"]["kind"] != run_record.settings.kind
+                        and not (
+                            prior["settings"]["kind"] == "table"
+                            and run_record.settings.kind == "workflow"
+                            and run_record.settings.extends_table(prior["settings"])
+                        )
+                    )
                 ):
                     return error(
                         "Use the original chat, input and analysis type for revisions.", 409

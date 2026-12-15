@@ -252,7 +252,10 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
                   className="primary"
                   onClick={() => {
                     const issue = open(input.file, { table: input.table, calculation: verified })
-                    if (issue) fail(issue)
+                    if (issue) return fail(issue)
+                    clear()
+                    setVerified(undefined)
+                    show(false)
                   }}
                 >
                   Open full analysis

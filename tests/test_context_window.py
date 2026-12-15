@@ -510,3 +510,32 @@ def test_workflow_replay_is_scoped_to_summary(client, messages):
     payload = json.loads(messages[-1][-1]["content"])["attachment"]
     assert "Example summary" in payload["text"]
     assert "run" not in payload and "steps" not in payload
+
+
+def test_adaptive_check_extends_only_the_saved_calculation(client, messages):
+    record = recorded_table()
+    prior = done(client, attachment=record)
+    ref = dict(thread=str(prior.thread_id), replayOf=str(prior.pk))
+    original = record["run"]["settings"]["plan"]
+    summary = original | dict(operation="summary", y=None, yUnit="")
+    check = dict(basis=1, source="model", signal="incomplete_pairs")
+    config = dict(kind="workflow", plan=dict(steps=[original, summary], focus=1), checks=[check])
+    record["run"]["settings"] = config
+    for invalid in [
+        dict(basis=2),
+        dict(signal="group_totals"),
+        dict(source="custom"),
+        dict(code="run"),
+    ]:
+        config["checks"] = [check | invalid]
+        assert post(client, attachment=record, **ref).status_code == 400
+    config["checks"] = []
+    assert post(client, attachment=record, **ref).status_code == 409
+    config["checks"] = [check]
+    config["plan"]["steps"][0] = original | dict(y="c3")
+    assert post(client, attachment=record, **ref).status_code == 409
+    config["plan"]["steps"][0] = original
+    revision = done(client, attachment=record, **ref)
+    assert revision.plan["replayOf"] == str(prior.pk)
+    assert revision.attachment["run"]["settings"] == config
+    assert not messages

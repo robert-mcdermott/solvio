@@ -1,3 +1,4 @@
+import { checkNotes, type Diagnostic } from './adaptiveAnalysis.ts'
 import { calculate, checkPlan, modelPlan, paired, type Field, type Plan } from './dataPlans.ts'
 import { profile } from './descriptive.ts'
 import type { Dataset } from './dataset.ts'
@@ -5,7 +6,12 @@ import { tableSummary, isSample, type Snapshot } from './resultSummary.ts'
 import { scatterData } from './chatFigures.ts'
 
 export type WorkflowPlan = { steps: Plan[]; focus: number }
-export type WorkflowDraft = { question: string; source: string; plan: WorkflowPlan }
+export type WorkflowDraft = {
+  question: string
+  source: string
+  plan: WorkflowPlan
+  completed?: { results: WorkflowResults; checks: Diagnostic[] }
+}
 export const exampleQuestion =
   'Summarize Week 8 fatigue, compare Week 8 fatigue by Site, and plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.'
 
@@ -104,14 +110,30 @@ export function runWorkflow(table: Dataset, plan: WorkflowPlan) {
   })
 }
 export type WorkflowResults = ReturnType<typeof runWorkflow>
-export function workflowSummary(table: Dataset, results: WorkflowResults, focus: number): Snapshot {
+export function workflowSummary(
+  table: Dataset,
+  results: WorkflowResults,
+  focus: number,
+  checks: Diagnostic[] = [],
+): Snapshot {
   const sample = isSample(table)
-  const summaries = results.map((r) => tableSummary(r, sample))
-  const selected = summaries[focus]
+  const selected = tableSummary(results[focus], sample)
+  const summaries = results.map((r, i) => {
+    if (i === focus) return selected.text
+    const report = r.report
+    if ('pearson' in report && report.reason)
+      return [
+        report.column.name + ' vs ' + report.yColumn.name,
+        report.observed + ' complete pairs · ' + report.missing + ' excluded',
+        report.reason,
+      ].join('\n')
+    return tableSummary(r, sample).text
+  })
   const text = [
     'Descriptive workflow · ' + table.rows.length + ' rows · Chart from step ' + (focus + 1),
     'Steps use the original table independently. Denominators can differ.',
-    ...summaries.map((s, i) => 'Step ' + (i + 1) + ' · ' + s.text),
+    ...summaries.map((s, i) => 'Step ' + (i + 1) + ' · ' + s),
+    ...checkNotes(results, checks),
   ].join('\n\n')
   if (text.length > 4000)
     throw Error('Combined summary exceeds 4,000 characters. Shorten labels or remove a step.')

@@ -1,3 +1,4 @@
+import { NextCheck } from './NextCheck'
 import type { ReusedSkill } from './skillHistory'
 import type { ReusedWorkflow } from './workflowHistory'
 import { PlanControls, WorkflowPanel } from './WorkflowPanel'
@@ -272,7 +273,12 @@ function Conversation({
           plan: projectWorkflow.plan,
         }
       : restoredChat?.kind === 'workflow'
-        ? { question: '', source: 'Reproduced from chat', plan: restoredChat.plan }
+        ? {
+            question: '',
+            source: 'Reproduced from chat',
+            plan: restoredChat.plan,
+            completed: { results: restoredChat.results, checks: restoredChat.checks ?? [] },
+          }
         : undefined,
   )
   const proposal = publicSession?.suggestion
@@ -500,11 +506,8 @@ function Conversation({
         saveOptions={publicSession ? undefined : saveOptions}
         table={table}
         fields={fields}
-        restored={
-          restoredChat?.kind === 'workflow' && workflow.plan === restoredChat.plan
-            ? restoredChat.results
-            : undefined
-        }
+        model={model}
+        reasoning={reasoning}
         exit={exit}
         back={projectWorkflow ? exit : () => setWorkflow(undefined)}
       />
@@ -777,6 +780,24 @@ function Conversation({
                     setVersions((all) => all.map((v, i) => (i === current ? { ...v, saved } : v)))
                     setSaving(false)
                   }}
+                />
+              )}
+              {result && !revision.visits && !revision.fit && !saving && (
+                <NextCheck
+                  key={current + '-' + model?.version + '-' + reasoning}
+                  table={table}
+                  steps={[revision.plan]}
+                  results={[result]}
+                  model={model}
+                  reasoning={reasoning}
+                  accept={(next) =>
+                    setWorkflow({
+                      question: revision.question,
+                      source: 'From session v' + (current + 1),
+                      plan: next.plan,
+                      completed: { results: next.results, checks: next.checks },
+                    })
+                  }
                 />
               )}
               {canCompareVisits && (
