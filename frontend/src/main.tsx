@@ -1,4 +1,5 @@
 import { NfCoreInventory } from './NfCoreInventory'
+import type { ExpressionSelection } from './nfcore'
 import { cohortFile } from './cohort'
 import { ChartRecall } from './RestorePlot'
 import { ResultsButton, ResultList } from './ResultList'
@@ -961,7 +962,11 @@ function App() {
     }
   }
   async function persistResult(
-    result: ChartSnapshot | RecoveredRef | { pipeline: PipelineRequest },
+    result:
+      | ChartSnapshot
+      | RecoveredRef
+      | { pipeline: PipelineRequest }
+      | { expressionResult: ExpressionSelection },
     question: string,
     draftText: string,
     replayOf?: string,
@@ -971,25 +976,29 @@ function App() {
     if (!ws.name && !ws.guests) throw Error('Sign in before saving a result.')
     const serial = generation.current
     const ref = 'artifact' in result ? result : undefined
-    const attachment = 'chart' in result ? result : undefined
+    const expressionResult = 'expressionResult' in result ? result.expressionResult : undefined
     const pipeline = 'pipeline' in result ? result.pipeline : undefined
-    const saved = await api<Accepted & { pipelineReview?: PipelineReview; question?: string }>(
-      'chat',
-      'POST',
-      {
-        question,
-        pipeline,
-        recoveredRef: ref,
-        attachment,
-        replayOf,
-        mode: 'chat',
-        route,
-        reasoning,
-        thread: thread || null,
-        project: project?.id || null,
-      },
-    )
+    const saved = await api<
+      Accepted & { pipelineReview?: PipelineReview; question?: string; attachment?: ChartSnapshot }
+    >('chat', 'POST', {
+      question,
+      pipeline,
+      expressionResult,
+      recoveredRef: ref,
+      attachment: 'chart' in result ? result : undefined,
+      replayOf,
+      mode: 'chat',
+      route,
+      reasoning,
+      thread: thread || null,
+      project: project?.id || null,
+    })
     if (serial !== generation.current) return
+    const attachment = 'chart' in result ? result : saved.attachment
+    if (expressionResult) {
+      setInventoryQuery(undefined)
+      setJump(saved.id)
+    }
     const item = {
       id: saved.thread,
       title: saved.title,
@@ -1036,8 +1045,8 @@ function App() {
     setReading(null)
     setMode('chat')
     setError('')
-    if (!('pipeline' in result)) {
-      setFile('artifact' in result ? recoveredDraft(result) : modelSummary(result))
+    if (attachment || ref) {
+      setFile(ref ? recoveredDraft(ref) : modelSummary(attachment!))
       selectResult(saved.id)
     }
     reviewChange(undefined)
@@ -2084,6 +2093,22 @@ function App() {
                     {browsing && (
                       <NfCoreInventory
                         initial={inventoryQuery}
+                        save={
+                          !busy && !pending && (!file || hasResult) && !memory && !selection
+                            ? async (expressionResult) => {
+                                setRecordingPlan(true)
+                                try {
+                                  await persistResult(
+                                    { expressionResult },
+                                    '/nfcore differentialabundance',
+                                    text,
+                                  )
+                                } finally {
+                                  setRecordingPlan(false)
+                                }
+                              }
+                            : undefined
+                        }
                         close={() => {
                           setInventoryQuery(undefined)
                           atEnd.current = true

@@ -1,3 +1,16 @@
+export type ExpressionSelection = { digest: string; comparison: 'forward' | 'reverse' }
+export type ExpressionExample = {
+  digest: string
+  features: number
+  thresholds: { minAbsLogFC: number; maxBH: number }
+  comparisons: {
+    id: ExpressionSelection['comparison']
+    reference: string
+    target: string
+    counts: { higher: number; lower: number; other: number }
+  }[]
+}
+
 export type Pipeline = {
   name: string
   version: string
@@ -9,6 +22,7 @@ export type Pipeline = {
   summary: string
   moduleCheck?: string
   workflowCheck?: string
+  example?: ExpressionExample
 }
 export type Inventory = {
   recorded: string

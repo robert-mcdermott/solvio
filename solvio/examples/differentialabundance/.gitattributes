@@ -1,0 +1,2 @@
+*.tsv text eol=lf
+verified.json text eol=lf

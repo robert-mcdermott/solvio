@@ -21,6 +21,8 @@ from . import (
     bootstrap_pilot,
     claim_audit,
     datasets,
+    expression_results,
+    nfcore,
     pipeline_review,
     project_papers,
     pubmed_inventory,
@@ -384,6 +386,9 @@ def recheck(request, pk):
 
 
 class Question(BaseModel):
+    expression_result: expression_results.Selection | None = Field(
+        default=None, alias="expressionResult"
+    )
     pipeline: pipeline_review.Preview | pipeline_review.Decision | pipeline_review.Launch | None = (
         None
     )
@@ -449,6 +454,12 @@ def chat(request):
     target = routes().get(data.route)
     if not target or not target.accepts(data.reasoning):
         return error("Select an available model and supported reasoning setting.")
+    if data.expression_result and (
+        data.mode != "chat"
+        or data.model_fields_set
+        - {"expression_result", "question", "mode", "project", "thread", "route", "reasoning"}
+    ):
+        return error("Save one pipeline comparison without other context.")
     if data.pipeline and (
         data.mode != "chat"
         or data.model_fields_set
@@ -735,6 +746,14 @@ def chat(request):
             )
             if attachment:
                 attachment = {key: value for key, value in attachment.items() if value is not None}
+            if data.expression_result:
+                try:
+                    attachment = nfcore.expression_snapshot(data.expression_result)
+                except (OSError, ValueError):
+                    return error(
+                        "Cannot verify this comparison. Reopen /nfcore and check the installed example.",
+                        409,
+                    )
             if data.replay_of:
                 parent = thread.turns.filter(
                     pk=data.replay_of,
@@ -887,15 +906,15 @@ def chat(request):
                 question = recovered.TITLE
             if pipeline:
                 question = pipeline_review.QUESTIONS[pipeline["action"]]
-            saving = bool(chart or data.recovered_ref or pipeline)
+            if data.expression_result:
+                question = attachment["chart"]["title"]
+            saving = bool(chart or data.recovered_ref or pipeline or data.expression_result)
             if not saving and (failure := reserve_request(lab, target, reviewer=reviewer)):
                 return failure
             if data.thread:
                 thread.save(update_fields=["updated"])
             else:
-                title = " ".join(
-                    (question if data.recovered_ref or pipeline else data.question).split()
-                )
+                title = " ".join((question if saving else data.question).split())
                 thread = Conversation.objects.create(
                     owner=request.user,
                     lab=lab,
@@ -1035,6 +1054,7 @@ def chat(request):
             "reasoning": turn.reasoning,
             "reviewer": turn.reviewer,
             **({"pipelineReview": pipeline, "question": question} if pipeline else {}),
+            **({"attachment": attachment, "question": question} if data.expression_result else {}),
         },
         status=202,
     )

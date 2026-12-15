@@ -273,3 +273,33 @@
 .nf-comparison code {
   font-size: 12px;
 }
+
+.nf-example {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+.nf-example strong {
+  color: var(--ink);
+}
+.nf-example > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.nf-example select {
+  min-height: 38px;
+  font: inherit;
+  background: var(--panel);
+  border: 1px solid var(--outline);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 0 10px;
+}
+.nf-example p {
+  margin: 3px 0;
+  color: var(--muted);
+  font-size: 13px;
+}

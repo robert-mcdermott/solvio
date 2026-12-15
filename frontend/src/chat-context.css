@@ -143,6 +143,18 @@ dialog:has(.result-card) {
 .chat-figure {
   margin: 14px 0;
 }
+.pipeline-record + .chat-figure svg {
+  max-height: clamp(390px, 46vh, 540px);
+}
+.pipeline-record[open] {
+  padding: 12px 14px;
+  background: var(--soft);
+  border-radius: 12px;
+  font-size: 13px;
+}
+.pipeline-record code {
+  font-size: 12px;
+}
 .chat-figure svg [role='button'] {
   cursor: pointer;
 }

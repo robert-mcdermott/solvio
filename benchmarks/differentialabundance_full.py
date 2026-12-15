@@ -544,8 +544,11 @@ def main():
     inputs, expected = prepare(folder, args.download)
     run(folder, args.java_home, args.connection, args.download)
     report = check_run(folder, inputs, expected, args.connection)
-    (folder / "verified.json").write_text(json.dumps(report, indent=2) + "\n")
+    record = (json.dumps(report, indent=2) + "\n").encode()
+    (folder / "verified.json").write_bytes(record)
     print(f"Checked {sum(report['stages'].values())} tasks. See {folder / 'verified.json'}")
+    print("Optional development setting for /nfcore differentialabundance")
+    print(f"SOLVIO_EXPRESSION_EXAMPLE={folder.name}@{hashlib.sha256(record).hexdigest()}")
 
 
 if __name__ == "__main__":

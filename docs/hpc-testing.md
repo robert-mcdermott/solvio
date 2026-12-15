@@ -5,6 +5,7 @@
 | Where it runs | Status | What you can do |
 | --- | --- | --- |
 | [nf-core inventory](#browse-nf-core-pipelines) | Read-only | Find released pipelines by research task, compare versions and save a shortlist without a runner or model. |
+| [Verified differential expression result](#open-a-verified-result-in-chat) | Available | Save a completed synthetic comparison, explore its volcano plot and download its run record. |
 | [Synthetic differential expression workflow](#run-the-complete-expression-example) | Developer test | Follow a fixed log₂ matrix through validation, limma, plots and reporting in Podman. |
 | [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
 | [Local Podman runner](bootstrap-pilot.md#try-the-sample) | Optional single-user pilot | Run a reviewed calculation in the background. With the Seaborn image, [retry a failed histogram](bootstrap-pilot.md#resume-a-histogram) using the saved estimate. |
@@ -43,6 +44,17 @@ uv run manage.py refresh_nfcore --file pipelines.json
 ```
 
 Each refresh replaces the whole catalog for this deployment. A partial file produces a partial inventory. Solvio retains the latest published numeric tag per active pipeline by publication date, excluding archived repositories, development tags, drafts and prereleases. Releases require a revision hash. New revisions lose any prior input review. The command validates the snapshot before replacing `.solvio/nfcore.json`. Make that file available to every web instance. Reopen the inventory to see changes. Refreshing the catalog does not install code, alter approved plans or change runner images.
+
+## Open a verified result in chat
+
+Type `/nfcore differentialabundance` in a new or existing chat. The bundled example comes from a completed [Podman run](#run-the-complete-expression-example) of version 2.0.0. You can explore it without installing Nextflow or uploading a file.
+
+1. Under **Explore a completed run**, choose **Basal vs Luminal** or **Luminal vs Basal**. The second group is the reference. With Basal first, 38 genes have higher expression and 39 lower expression at BH ≤ 0.05 and |log₂ fold change| ≥ 1.
+2. Choose **Add volcano plot to chat**. Solvio checks the catalog revision, verification record and complete table checksum. It saves all 600 plotted estimates and the run record in this conversation without starting a job or calling a model.
+3. Search the plot for **KRT5**. Its synthetic log₂ fold change is about +3.84 for Basal vs Luminal and −3.84 in the reverse comparison. Choose **Ask about selection** and try “Which group is the reference, and what does the sign mean?” Sending the question includes the summary and selected estimate. The plotting array and run record stay out of model context.
+4. Expand **Verified run** to inspect the comparison, analysis settings, adaptations, revision and checksums. Download **Run record JSON** for provenance or **Volcano SVG** for the current selection.
+
+The example uses simulated measurements. The verification applies to this specific run and its tables. A catalog update that replaces the reviewed revision removes the option to add new copies. Saved plots remain available in their original chats. For other results, use [manual table import](research.md#open-a-limma-table-in-chat).
 
 ## Check the differential expression module
 
@@ -112,6 +124,12 @@ Treat the run as incomplete until it writes `verified.json`. The verifier checks
 | `plots/differential/generic_matrix/` | Check group labels against the corresponding forward or reverse comparison. |
 | `report/generic_matrix/` | Open the Quarto HTML report. The ZIP contains source material and inputs for the report. |
 | `pipeline_info/` | Review task status, software versions and timing. |
+
+### Use a fresh synthetic run in development
+
+To test the handoff from a new benchmark, review its outputs, then copy the printed `SOLVIO_EXPRESSION_EXAMPLE` setting into the development checkout’s `.env` and restart Solvio. The setting identifies a run directory under `output/differentialabundance/` and the SHA-256 of its verification record. Only use a trusted, completed synthetic run. Its verification record will be available to every user of this development instance.
+
+The inputs, configuration, comparison statistics and full table digests must match the bundled example. A missing or mismatched pin disables the example or blocks saving. Remove the setting and restart to restore the bundled run. Production ignores this development setting.
 
 ## Review a Nextflow plan in chat
 

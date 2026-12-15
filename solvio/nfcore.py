@@ -13,6 +13,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_GET
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from . import expression_results
 from .access import allowed, error, scope, workspace_transaction
 from .nfcore_tasks import TASKS
 
@@ -120,7 +121,7 @@ def install(snapshot):
 
 
 # Input labels are curated against a specific release. Never infer inputs from topic tags.
-DIFFERENTIAL = ("differentialabundance", "2.0.0", "30ed7741fc392127156c2fb10cfa3d69d216b54b")
+DIFFERENTIAL = expression_results.RELEASE
 INPUTS = {
     DIFFERENTIAL: ["Abundance matrix"],
     ("rnaseq", "3.28.0", "f24c6c0e9469d04975d87c3a8bf9020800978782"): ["FASTQ", "BAM"],
@@ -143,7 +144,29 @@ def catalog(snapshot):
                 "Synthetic log₂ matrix, 600 genes and 12 samples. Solvio corrected the "
                 "volcano labels and matched Shiny results to comparison IDs."
             )
+            try:
+                row["example"] = expression_results.preview()
+            except (OSError, ValueError):
+                # A missing local example must not disable discovery.
+                pass
     return data
+
+
+def current_snapshot():
+    path = settings.LOCAL / "nfcore.json"
+    with (path if path.exists() else BUNDLED).open("rb") as handle:
+        raw = handle.read(MAX_SNAPSHOT + 1)
+    if len(raw) > MAX_SNAPSHOT:
+        raise ValueError("Catalog exceeds size limit")
+    return Snapshot.model_validate_json(raw)
+
+
+def expression_snapshot(selection):
+    if not any(
+        (p.name, p.version, p.revision) == DIFFERENTIAL for p in current_snapshot().pipelines
+    ):
+        raise ValueError("Release no longer in inventory")
+    return expression_results.resolve(selection)
 
 
 @require_GET
@@ -152,13 +175,8 @@ def inventory(request):
     if not settings.GUESTS and not allowed(request.user):
         return error("Sign in to browse pipelines.", 401)
     scope(request)
-    path = settings.LOCAL / "nfcore.json"
     try:
-        with (path if path.exists() else BUNDLED).open("rb") as handle:
-            raw = handle.read(MAX_SNAPSHOT + 1)
-        if len(raw) > MAX_SNAPSHOT:
-            raise ValueError
-        snapshot = Snapshot.model_validate_json(raw)
+        snapshot = current_snapshot()
     except (OSError, ValueError):
         return error(
             "The pipeline catalog is unavailable. Ask an administrator to refresh it.", 503

@@ -46,6 +46,11 @@ SCENES = {
         "A local shortlist compares two nf-core releases by research task, reviewed inputs, release date and source revision.",
         "Use /nfcore to compare candidate workflows in chat. The shortlist contains public metadata. No pipeline runs.",
     ),
+    "nfcoreplot": (
+        "hpc-testing",
+        "The saved differentialabundance comparison shows a synthetic volcano plot and a link to its verification record.",
+        "This example compares Luminal with Basal. Positive log₂ fold changes indicate higher expression in Luminal. Open Verified run to inspect the revision and download the record.",
+    ),
     "workflow": (
         "chat-analysis",
         "Three reviewed analyses show week 8 fatigue, a site comparison and a scatter plot of 13 complete pairs.",
@@ -309,7 +314,9 @@ def sources():
         for name in files
         if name
         and (
-            name.startswith(("frontend/", "solvio/templates/"))
+            name.startswith(
+                ("frontend/", "solvio/templates/", "solvio/examples/differentialabundance/")
+            )
             or name.endswith(".py")
             or name in ("LICENSE", "deploy/analysis/uv.lock", "solvio/nfcore.json")
         )
@@ -442,6 +449,43 @@ def scene(page, name):
         assert editor.locator(".identity-preview output").filter(has_text="Pass").count() == 2
         return editor
     page.locator("button.cite").first.wait_for()
+    if name == "nfcoreplot":
+        draft = page.get_by_label("Ask Solvio")
+        draft.fill("/nfcore differentialabundance")
+        draft.press("Enter")
+        page.get_by_label("Comparison direction").select_option(label="Luminal vs Basal")
+        page.locator(".nf-example").filter(has_text="39 higher and 38 lower").wait_for()
+        # This disposable server has no worker. Check the request and use the
+        # completed turn seeded from the same verified tables for the capture.
+        page.route(
+            "**/api/chat",
+            lambda route: route.fulfill(status=409, json={"error": "Demo capture only"}),
+            times=1,
+        )
+        with page.expect_request("**/api/chat") as sent:
+            button("Add volcano plot to chat").click()
+        payload = sent.value.post_data_json
+        assert "attachment" not in payload and payload["thread"]
+        assert payload["expressionResult"]["comparison"] == "reverse"
+        page.get_by_text("Demo capture only").wait_for()
+        button("Back to chat").click()
+        button("Synthetic expression results").click()
+        page.reload()
+        page.locator(".pipeline-record summary").click()
+        with page.expect_download() as record:
+            button("Run record JSON").click()
+        assert (
+            hashlib.sha256(record.value.path().read_bytes()).hexdigest()
+            == payload["expressionResult"]["digest"]
+        )
+        page.get_by_label("Find gene in chart").fill("KRT5")
+        with page.expect_download() as plot:
+            button("Volcano SVG").click()
+        svg = plot.value.path().read_text()
+        assert "KRT5" in svg and "Luminal vs Basal" in svg and "SYNTHETIC" in svg
+        page.locator(".pipeline-record summary").click()
+        start(".result-figure")
+        return
     if name == "nfcore":
         draft = page.get_by_label("Ask Solvio")
         draft.fill("/nfcore differential expression")

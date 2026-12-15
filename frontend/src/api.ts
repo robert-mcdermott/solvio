@@ -135,6 +135,7 @@ export type PipelineReview =
     }
 export type RecoveredRef = { artifact: string; manifest: string }
 export type Attachment = {
+  pipelineResult?: import('./nfcore').ExpressionSelection & { record: string }
   recovered?: RecoveredRef // Composer only. Follow-ups send the saved turn ID.
   name: string
   text: string
@@ -675,6 +676,12 @@ export function exportChat(title: string, turns: Turn[]) {
               : 'Saved analysis snapshot · No model call'
             : '',
         t.plan.replayOf ? 'Revision of saved result ' + t.plan.replayOf : '',
+        t.attachment?.pipelineResult
+          ? 'Synthetic nf-core/differentialabundance · ' +
+            t.attachment.pipelineResult.comparison +
+            ' · Verification record SHA-256 ' +
+            t.attachment.pipelineResult.digest
+          : '',
         t.plan.analysisRef ? 'Follow-up on saved result ' + t.plan.analysisRef : '',
         t.plan.brief
           ? 'Reviewed brief · ' + t.plan.brief.basis.length + ' turns (contents omitted)'

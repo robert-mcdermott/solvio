@@ -43,6 +43,8 @@ model="us.amazon.nova-2-lite-v1:0"
     from django.test import Client
     from django.utils import timezone
 
+    from solvio import expression_results
+    from solvio.access import Attachment
     from solvio.catalog import reviewer_snapshot, routes
     from solvio.evidence import preview_search
     from solvio.models import Conversation, Lab, LiteratureWatch, Membership, Paper, Project, Turn
@@ -58,10 +60,23 @@ model="us.amazon.nova-2-lite-v1:0"
     call_command("migrate", interactive=False, verbosity=0)
     user = User.objects.create_user("mira")
     project = Project.objects.create(owner=user, title="Oncology outcomes")
-    # Aggregates from docs/examples/synthetic_anndata.py --longitudinal.
-    # Seed the saved result only. Building the guide never requires a live runner.
-    from solvio.access import Attachment
+    # Seed the saved results only. Building the guide never requires a live runner.
+    comparison = expression_results.resolve(
+        expression_results.Selection(digest=expression_results.DIGEST, comparison="reverse")
+    )
+    Turn.objects.create(
+        thread=Conversation.objects.create(owner=user, title="Synthetic expression results"),
+        mode="chat",
+        status="complete",
+        stage="Saved in chat",
+        question=comparison["chart"]["title"],
+        provider="ollama",
+        model="ergo:cloud",
+        plan={"savedAnalysis": True},
+        attachment=comparison,
+    )
 
+    # Aggregates from docs/examples/synthetic_anndata.py --longitudinal.
     paired = Conversation.objects.create(owner=user, title="Paired fluorescence changes")
     attachment = Attachment.model_validate(
         dict(

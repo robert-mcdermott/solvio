@@ -1,0 +1,192 @@
+{
+  "pipeline": "nf-core/differentialabundance",
+  "version": "2.0.0",
+  "revision": "30ed7741fc392127156c2fb10cfa3d69d216b54b",
+  "profile": "generic_matrix,podman",
+  "sourceSHA256": "cd58bc41e620775e8bfc4b993d83474619985a4af268afd000e89edd836388d1",
+  "workflowSHA256": "c94c2483bbcc05b1854cd4845b3eab2589a34527ddd09b0fe5859cd7f061087c",
+  "adaptations": [
+    "Order Shiny tables by contrast ID",
+    "Use contrast metadata for volcano labels"
+  ],
+  "configSHA256": "99cb930f91f91cb96244695aeb82e9adfa57fbb5f02b375df4a914e2086dd999",
+  "images": {
+    "VALIDATOR": "community.wave.seqera.io/library/r-shinyngs@sha256:73c082936f3eae7f4b0083eba21d8a53d79ab922edd4d14ab5ed172204ca2a85",
+    "PLOT_EXPLORATORY": "community.wave.seqera.io/library/r-shinyngs@sha256:73c082936f3eae7f4b0083eba21d8a53d79ab922edd4d14ab5ed172204ca2a85",
+    "PLOT_DIFFERENTIAL": "community.wave.seqera.io/library/r-shinyngs@sha256:73c082936f3eae7f4b0083eba21d8a53d79ab922edd4d14ab5ed172204ca2a85",
+    "SHINYNGS_APP": "community.wave.seqera.io/library/r-shinyngs@sha256:73c082936f3eae7f4b0083eba21d8a53d79ab922edd4d14ab5ed172204ca2a85",
+    "QUARTONOTEBOOK": "community.wave.seqera.io/library/differentialabundance-report@sha256:796a346f0f7eeb779422957a568d9e39c4943700c90749b71c2232d6c77711c6",
+    "CUSTOM_MATRIXFILTER": "community.wave.seqera.io/library/r-base@sha256:ae24f6fae2b7676d657e809b2d415d2030516b0a7366bdf99564cbd125eee3e3",
+    "CUSTOM_FILTERDIFFERENTIALTABLE": "community.wave.seqera.io/library/pandas_python@sha256:83760bb20b6e622e6a44874e20929bd7c441da057564da5a1b093f4c1f2b4402",
+    "MAKE_REPORT_BUNDLE": "community.wave.seqera.io/library/p7zip@sha256:b6307567044cd39c85d0c565b4ae44bd04c896c6d95503be34629d79ee766470",
+    "CSVTK_JOIN": "community.wave.seqera.io/library/csvtk@sha256:b13e22e5eceebf0cf6406c88305210e8e64242f93d09d6a71bbc8a5f13645b69",
+    "LIMMA_DIFFERENTIAL": "community.wave.seqera.io/library/bioconductor-edger_bioconductor-limma@sha256:808b7caaf6113abb485a489a934a57c5ddfbd48353c089a9ace18524ffc84baf"
+  },
+  "nextflow": "26.10.8",
+  "nfSchema": "2.5.1",
+  "nfSchemaSHA256": "f3833d0c29a51dc5e3759e00a6af87fcb1e989c94d1c1e7995d06e3f7090c461",
+  "synthetic": true,
+  "features": 600,
+  "samples": 12,
+  "thresholds": {
+    "minAbsLogFC": 1,
+    "maxBH": 0.05
+  },
+  "inputs": {
+    "samples.csv": "3910ced34e82e6cb1fd5ebe6ba77672fdbe416feedac81f534a477e90841ec09",
+    "matrix.tsv": "2f027a8ed642c71d5e9e239191a58d3809f3e2269c5f40a99657a95d5bd33caf",
+    "contrasts.csv": "bb0e5721e7ed6368ee55e291704638834f8fb1bf8775301c9c7d3ae8689da463",
+    "params.json": "598c04521aa9f19bdc3d08ccb35531d1b4d8599738501e496d7e9c529c75d63c"
+  },
+  "stages": {
+    "VALIDATOR": 1,
+    "CUSTOM_MATRIXFILTER": 1,
+    "PLOT_EXPLORATORY": 1,
+    "LIMMA_DIFFERENTIAL": 2,
+    "CUSTOM_FILTERDIFFERENTIALTABLE": 2,
+    "CSVTK_JOIN": 2,
+    "PLOT_DIFFERENTIAL": 2,
+    "SHINYNGS_APP": 1,
+    "QUARTONOTEBOOK": 1,
+    "MAKE_REPORT_BUNDLE": 1
+  },
+  "comparisons": {
+    "forward": {
+      "counts": {
+        "higher": 38,
+        "lower": 39,
+        "other": 523
+      },
+      "maxAbsoluteLogFCError": 1.021405182655144e-14,
+      "maxRelativePError": 6.424837714493182e-14,
+      "maxRelativeBHError": 6.224576735165961e-14,
+      "reference": "Luminal",
+      "target": "Basal",
+      "table": "tables/differential/generic_matrix/forward_study.limma.results.tsv"
+    },
+    "reverse": {
+      "counts": {
+        "higher": 39,
+        "lower": 38,
+        "other": 523
+      },
+      "maxAbsoluteLogFCError": 1.021405182655144e-14,
+      "maxRelativePError": 6.424837714493182e-14,
+      "maxRelativeBHError": 6.224576735165961e-14,
+      "reference": "Basal",
+      "target": "Luminal",
+      "table": "tables/differential/generic_matrix/reverse_study.limma.results.tsv"
+    }
+  },
+  "reportCounts": {
+    "Adjusted": {
+      "Luminal versus Basal in condition": {
+        "higher": 39,
+        "lower": 38
+      },
+      "Basal versus Luminal in condition": {
+        "higher": 38,
+        "lower": 39
+      }
+    },
+    "Unadjusted": {
+      "Luminal versus Basal in condition": {
+        "higher": 42,
+        "lower": 40
+      },
+      "Basal versus Luminal in condition": {
+        "higher": 40,
+        "lower": 42
+      }
+    }
+  },
+  "shiny": {
+    "reverse": {
+      "counts": {
+        "higher": 39,
+        "lower": 38,
+        "other": 523
+      },
+      "maxAbsoluteLogFCError": 1.021405182655144e-14,
+      "maxRelativePError": 6.424837714493182e-14,
+      "maxRelativeBHError": 6.224576735165961e-14
+    },
+    "forward": {
+      "counts": {
+        "higher": 38,
+        "lower": 39,
+        "other": 523
+      },
+      "maxAbsoluteLogFCError": 1.021405182655144e-14,
+      "maxRelativePError": 6.424837714493182e-14,
+      "maxRelativeBHError": 6.224576735165961e-14
+    }
+  },
+  "plots": {
+    "plots/differential/generic_matrix/forward_study/png/volcano.png": [
+      800,
+      600
+    ],
+    "plots/differential/generic_matrix/reverse_study/png/volcano.png": [
+      800,
+      600
+    ],
+    "plots/exploratory/generic_matrix/condition/png/pca2d.png": [
+      800,
+      600
+    ],
+    "plots/exploratory/generic_matrix/condition/png/pca3d.png": [
+      800,
+      600
+    ],
+    "plots/exploratory/generic_matrix/condition/png/boxplot.png": [
+      800,
+      600
+    ],
+    "plots/exploratory/generic_matrix/condition/png/density.png": [
+      800,
+      600
+    ],
+    "plots/exploratory/generic_matrix/condition/png/sample_dendrogram.png": [
+      800,
+      600
+    ],
+    "plots/exploratory/generic_matrix/condition/png/mad_correlation.png": [
+      800,
+      600
+    ]
+  },
+  "outputs": {
+    "other/limma/generic_matrix/forward_study.MArrayLM.limma.rds": "38dcc822c40a344be5d229e22108d2e6299313e71556739898a8684677a0e5cd",
+    "other/limma/generic_matrix/forward_study.R_sessionInfo.log": "d43e3143a627dff59e02da06935e78762e4a2720ee5bfaffd760ba44f3c14fca",
+    "other/limma/generic_matrix/reverse_study.MArrayLM.limma.rds": "ba48842441fce4255564d944c134463d212a3d008e4caeb85b24a6f40640eb4c",
+    "other/limma/generic_matrix/reverse_study.R_sessionInfo.log": "d43e3143a627dff59e02da06935e78762e4a2720ee5bfaffd760ba44f3c14fca",
+    "pipeline_info/collated_versions.yml": "89fc57e62c9b0c5401a808220d82869405a55f473d59b8b5e0baa295313139b1",
+    "pipeline_info/execution_report_2026-12-15_10-27-30.html": "a13ffed36e12837d7f88bbd08a02b7079977305e3d5ecb02bf7c5296884cdbcc",
+    "pipeline_info/execution_timeline_2026-12-15_10-27-30.html": "f06bd5cbf403d8554804f9f9200753aabec40f104fc90027bd06bbb25380d5c0",
+    "pipeline_info/execution_trace_2026-12-15_10-27-30.txt": "4f67f1e6785d19989d7c96e026742c402eb495484d34f7f477ba0786a70077fb",
+    "pipeline_info/nf_core_differentialabundance_software_versions.yml": "89fc57e62c9b0c5401a808220d82869405a55f473d59b8b5e0baa295313139b1",
+    "pipeline_info/params_2026-12-15_10-27-35.json": "bdbcfba0c140da67d54bb97cc5a1ddcf040e1212693772aadbf81e4343b108e3",
+    "pipeline_info/pipeline_dag_2026-12-15_10-27-30.html": "1301d7e816dd191af664bc63eb0fcec572125fda000238eeab45d8a6fedb5adb",
+    "plots/differential/generic_matrix/forward_study/png/volcano.png": "ce99234d104c2820ace040544ffbd8de9dc5e2217fbb244625379f25331a3e4f",
+    "plots/differential/generic_matrix/reverse_study/png/volcano.png": "ddc59f80b4c6fca813c2d2e3539373a5ac0dc971129446738922bdd508fc3ef6",
+    "plots/exploratory/generic_matrix/condition/png/boxplot.png": "48f49fdc39a191a2902d69824aa14676bb690faed0aedbc99997a8cab5277217",
+    "plots/exploratory/generic_matrix/condition/png/density.png": "7665c4e9115d4f5e9bb9f60c09b51be1c0e2eba5caa1f028fd4c22484075c325",
+    "plots/exploratory/generic_matrix/condition/png/mad_correlation.png": "7c543039a282084e20ed9bf87d3a6173c7a6244f285ba0ee8c4d631252f4fcad",
+    "plots/exploratory/generic_matrix/condition/png/pca2d.png": "320a82e4d1fc82456a8478ce0bd795076081977ec641cca31a3d258a902da889",
+    "plots/exploratory/generic_matrix/condition/png/pca3d.png": "50b084dc0bd0423821ff36429f58abe90577b371c6b2f1b437432e9a9d08c97a",
+    "plots/exploratory/generic_matrix/condition/png/sample_dendrogram.png": "630281e5da2bf31680bc5d2e7c83e6098d0fd5236ee34b32f40716a74167f645",
+    "plots/qc/generic_matrix/forward_study.limma.mean_difference.png": "5bfc4d8368917ed7332135abff6cbacd27c0f69e6d926cf2bb6333b011e51a7e",
+    "plots/qc/generic_matrix/reverse_study.limma.mean_difference.png": "5a1048fc7277b9ff6f8fc0a242f2b1060ff6ddb916e2a5b1c6c4312e06c1867d",
+    "report/generic_matrix/study.zip": "a6c8618d913ccf7b9fe4b671269a67608d5f5f38cdfebf93d86f8eff2464b998",
+    "report/generic_matrix/study_differentialabundance_report.html": "d4d9b05a46fd794cefc9c996d9c7b625e3d53a21e9432adf394184d4211c54ab",
+    "shinyngs_app/generic_matrix/study/app.R": "5089330975e31b5e5f76cac1d233b83b95bd52efd51cef76b529afd759027a42",
+    "shinyngs_app/generic_matrix/study/data.rds": "0567d124d56a2ec29cc73727ffff126508953faf4c7b85b2c1c37f5d07b96d77",
+    "tables/differential/generic_matrix/forward_study.limma.results.tsv": "1be77a107eacc44871f386e018fd4f74122ffbfe0c6de4f4f444185ffb095108",
+    "tables/differential/generic_matrix/forward_study.limma.results_filtered.tsv": "e48f692c6379f778ced490a3cc8cae2d7400a6e0326fdc1c4173c1839116af92",
+    "tables/differential/generic_matrix/forward_study_limma.annotated.tsv": "9d6689c51588731ba2e89842656e80db91b55e861a57f71ace882c141bf6bd80",
+    "tables/differential/generic_matrix/reverse_study.limma.results.tsv": "a60e02a0bd622958497c929679e7bf858b4ffeb477edb0c9ad04425c1b049faf",
+    "tables/differential/generic_matrix/reverse_study.limma.results_filtered.tsv": "ec1053c9c8762dfae8c0f20a4906405ffad1f574995ed2813044a2cddbb53c28",
+    "tables/differential/generic_matrix/reverse_study_limma.annotated.tsv": "baea3c5478903c9e68ff0d884da71fdada91386629ab185d8dbb03d877a541ec"
+  }
+}

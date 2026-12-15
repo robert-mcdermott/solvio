@@ -4,6 +4,8 @@ import { makeRecord, type RunSource } from './chatReplay'
 import { createContext, useContext, useState } from 'react'
 import { MessagesSquare, ArrowUpRight } from 'lucide-react'
 import { ChatFigureView } from './ChatFigureView'
+import { download } from './api'
+import { VolcanoPlot } from './VolcanoPlot'
 import {
   disclosure,
   fitsChat,
@@ -18,6 +20,78 @@ import './chat-context.css'
 
 export const ResultDock = createContext<HTMLDivElement | null>(null)
 export const ResultBridge = createContext<((result: Snapshot) => Promise<void>) | null>(null)
+
+function PipelineRecord({
+  proof,
+  figure,
+  index,
+}: {
+  proof: NonNullable<Snapshot['pipelineResult']>
+  figure: Extract<ChatFigure, { kind: 'volcano' }>
+  index: number
+}) {
+  const [error, fail] = useState('')
+  const run = JSON.parse(proof.record)
+  const item = run.comparisons[proof.comparison]
+  const { higher, lower } = item.counts
+  async function svg() {
+    try {
+      const { renderToStaticMarkup } = await import('react-dom/server')
+      const genes = figure.genes.map((g, row) => ({ ...g, row }))
+      download(
+        proof.comparison + '-volcano.svg',
+        renderToStaticMarkup(
+          <VolcanoPlot
+            report={{ plan: figure, genes, synthetic: true }}
+            filters={figure}
+            selected={genes[index]}
+          />,
+        ),
+        'image/svg+xml',
+      )
+    } catch {
+      fail('Could not export the volcano plot.')
+    }
+  }
+  return (
+    <details className="pipeline-record">
+      <summary>
+        Verified run · {run.pipeline} {run.version} · {higher} higher, {lower} lower
+      </summary>
+      <p>
+        limma · {run.samples} synthetic samples · {run.features} genes · Nextflow {run.nextflow}
+      </p>
+      <p>
+        Positive log₂ fold change means higher in {item.target} relative to {item.reference}. BH ≤{' '}
+        {figure.alpha} and |log₂ FC| ≥ {figure.minimum}.
+      </p>
+      <p>Adaptations · {run.adaptations.join(' · ')}</p>
+      <p>
+        Revision <code>{run.revision}</code>
+      </p>
+      <p>
+        Table <code>{item.table}</code>
+      </p>
+      <p>
+        Table SHA-256 <code>{run.outputs[item.table]}</code>
+      </p>
+      <p>
+        Record SHA-256 <code>{proof.digest}</code>
+      </p>
+      <button
+        type="button"
+        className="subtle"
+        onClick={() => download('verified.json', proof.record, 'application/json')}
+      >
+        Run record JSON
+      </button>{' '}
+      <button type="button" className="subtle" onClick={svg}>
+        Volcano SVG
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </details>
+  )
+}
 
 export function ResultCard({
   result,
@@ -50,6 +124,9 @@ export function ResultCard({
           {figure ? 'Interactive chart' : 'Analysis snapshot'}
         </small>
         <h3>{chart.title}</h3>
+        {result.pipelineResult && figure?.kind === 'volcano' && (
+          <PipelineRecord proof={result.pipelineResult} figure={figure} index={index} />
+        )}
         {figure ? (
           <div className="chat-figure">
             <ChatFigureView

@@ -10,7 +10,14 @@ import {
   X,
 } from 'lucide-react'
 import { request, download } from './api'
-import { searchInventory, shortlist, type Inventory, type Pipeline } from './nfcore'
+import {
+  searchInventory,
+  shortlist,
+  type Inventory,
+  type Pipeline,
+  type ExpressionExample,
+  type ExpressionSelection,
+} from './nfcore'
 import './nfcore.css'
 
 const date = (value: string) =>
@@ -29,7 +36,70 @@ function ReleaseLink({ row }: { row: Pipeline }) {
     </a>
   )
 }
-function Catalog({ catalog, initial }: { catalog: Inventory; initial: string }) {
+type SaveExample = (selection: ExpressionSelection) => Promise<void>
+
+function Example({ example, save }: { example: ExpressionExample; save?: SaveExample }) {
+  const [index, choose] = useState(0)
+  const [saving, wait] = useState(false)
+  const [error, fail] = useState('')
+  const item = example.comparisons[index]
+  async function add() {
+    if (!save || saving) return
+    wait(true)
+    fail('')
+    try {
+      await save({ digest: example.digest, comparison: item.id })
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <section className="nf-example" aria-label="Verified synthetic result">
+      <strong>Explore a completed run · Synthetic data</strong>
+      <div>
+        <select
+          aria-label="Comparison direction"
+          value={index}
+          disabled={saving}
+          onChange={(e) => choose(Number(e.target.value))}
+        >
+          {example.comparisons.map((c, i) => (
+            <option key={c.id} value={i}>
+              {c.target} vs {c.reference}
+            </option>
+          ))}
+        </select>
+        <button className="primary" disabled={!save || saving} onClick={add}>
+          {saving ? 'Saving…' : 'Add volcano plot to chat'}
+        </button>
+      </div>
+      <p aria-live="polite">
+        {item.counts.higher} higher and {item.counts.lower} lower in {item.target} ·{' '}
+        {example.features} genes · BH ≤ {example.thresholds.maxBH} · |log₂ FC| ≥{' '}
+        {example.thresholds.minAbsLogFC}
+      </p>
+      <p>Save the interactive plot and run record in this chat. No new job or model call.</p>
+      {!save && !saving && <p>Finish the active request or clear other context before saving.</p>}
+      {error && (
+        <p role="alert" className="notice">
+          {error}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function Catalog({
+  catalog,
+  initial,
+  save,
+}: {
+  catalog: Inventory
+  initial: string
+  save?: SaveExample
+}) {
   const [query, setQuery] = useState(initial)
   const [input, setInput] = useState('')
   const [sort, setSort] = useState<'recent' | 'name'>('recent')
@@ -284,6 +354,7 @@ function Catalog({ catalog, initial }: { catalog: Inventory; initial: string }) 
                 {p.topics.length > 4 && <p>Other topics · {p.topics.slice(4).join(', ')}</p>}
                 <ReleaseLink row={p} />
               </details>
+              {p.example && <Example example={p.example} save={save} />}
             </article>
           )
         })}
@@ -296,7 +367,15 @@ function Catalog({ catalog, initial }: { catalog: Inventory; initial: string }) 
   )
 }
 
-export function NfCoreInventory({ initial, close }: { initial: string; close: () => void }) {
+export function NfCoreInventory({
+  initial,
+  close,
+  save,
+}: {
+  initial: string
+  close: () => void
+  save?: SaveExample
+}) {
   const [catalog, setCatalog] = useState<Inventory>()
   const [error, setError] = useState('')
   useEffect(() => {
@@ -329,7 +408,7 @@ export function NfCoreInventory({ initial, close }: { initial: string; close: ()
         </button>
       </div>
       {catalog ? (
-        <Catalog initial={initial} catalog={catalog} />
+        <Catalog initial={initial} catalog={catalog} save={save} />
       ) : error ? (
         <p role="alert" className="notice">
           {error}

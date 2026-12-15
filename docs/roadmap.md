@@ -6,7 +6,7 @@ Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
 | **In progress** | [Recover interrupted workflows](#development-since-alpha3), [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and compare trial assessments with independent judgments. |
-| **Next** | Let a researcher open a verified differentialabundance result in chat with its comparison direction, thresholds and run record already attached. Measure missed errors and false alarms on held-out studies. |
+| **Next** | Add project-scoped workflow results with permission checks for opening, downloading and asking about a saved comparison. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -24,6 +24,8 @@ The [single-user launch pilot](hpc-testing.md#launch-the-synthetic-workflow-from
 The [read-only nf-core inventory](hpc-testing.md#browse-nf-core-pipelines) opens with `/nfcore`. Search the local snapshot, compare up to three releases and export a shortlist. The bundled snapshot contains 109 releases and four revision-specific input reviews. No nf-core pipelines are enabled.
 
 The [limma module check](hpc-testing.md#check-the-differential-expression-module) and [complete Podman example](hpc-testing.md#run-the-complete-expression-example) for differentialabundance 2.0.0 matched Solvio across 600 synthetic genes and 12 samples in both comparison directions. The developer benchmark corrects volcano labels and matches Shiny tables by comparison ID. You can [import the full limma table in chat](research.md#open-a-limma-table-in-chat) and save the interactive plot. This test covers only the synthetic log₂ matrix profile.
+
+Use [`/nfcore differentialabundance`](hpc-testing.md#open-a-verified-result-in-chat) to add either verified synthetic comparison directly to a chat. The plot preserves all 600 estimates, the direction, thresholds and downloadable run record. Selecting a gene lets you ask a focused follow-up.
 
 ## Released in alpha.3
 

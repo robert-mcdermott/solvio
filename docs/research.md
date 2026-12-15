@@ -134,6 +134,8 @@ Open the skill first to use a public or synthetic UTF-8 CSV or TSV up to 16 MiB,
 
 ### Open a limma table in chat
 
+To explore the bundled synthetic run, [add the verified comparison directly to chat](hpc-testing.md#open-a-verified-result-in-chat). Solvio fills in the direction and thresholds and keeps the run record. The steps below cover manual imports, which carry no verification badge.
+
 For the [synthetic pipeline example](hpc-testing.md#run-the-complete-expression-example), type `/expression`, select **Choose a table** and open `forward_study.limma.results.tsv`. Solvio recognizes `feature_id`, `logFC` and the raw `P.Value`. It recalculates BH over all tested rows. Use the complete table, leaving `adj.P.Val` for comparison. The filtered export omits 523 tests and would change the adjustment.
 
 Enter **Luminal** as the reference and **Basal** as the comparison. Confirm the direction and test family, then choose **Review volcano plot**. Expect 600 tested genes, 38 higher and 39 lower. In the reverse table, swap the group names and check that the counts also swap. Choose **Save chart to chat** to keep the plot available for follow-up questions. Importing a table does not run the pipeline.
