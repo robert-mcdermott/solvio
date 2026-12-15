@@ -249,13 +249,13 @@ In a [local development checkout](system.md#run-locally), sign in and start a ne
 
 1. Ask “Run the Week 8 fatigue workflow on synthetic data” or type `/pipeline` and select the workflow review. Check the status on the card. **Runner available** means the private runner matched the plan when requested. **Review only** explains any missing setup. A status check reserves no resources. The only input is the bundled synthetic fatigue table. The review accepts no uploads or custom code.
 2. Check which scores are missing and how the workflow calculates the estimate. Open **Software, inputs and expected files** to see versions, the resampling seed and checksums. Choose **Download plan JSON** to keep the specification.
-3. Choose **Approve plan** or **Decline** within 30 minutes while the preview is the latest turn. The decision stays in your private transcript. Use **View original plan** to revisit the exact proposal. Request a fresh preview after another turn, a project change or an expired review.
+3. Choose **Approve plan** or **Decline** before the review expires (30 minutes by default) while the preview is the latest turn. The decision stays in your private transcript. Use **View original plan** to revisit the exact proposal. Request a fresh preview after another turn, a project change or an expired review.
 
 **Approval records your review only.** It gives no permission to launch a job. The optional launch pilot requires a second confirmation. The review does not send the plan to a model or include it in a shared chat copy.
 
 ## Launch the synthetic workflow from chat
 
-**Development only, after alpha.3.** This pilot accepts one fixed Week 8 example per runner startup. It requires a local checkout, a named account, a loopback-only web server and a private operating system account. Leave the setting unset on shared systems. Lab workspaces, projects, guest sessions and production deployments cannot launch it.
+**Development only, after alpha.3.** This pilot runs the fixed Week 8 example once per runner startup by default. [Repeat runs](#configure-repeat-runs) are optional. It requires a local checkout, a named account, a loopback-only web server and a private operating system account. Leave the setting unset on shared systems. Lab workspaces, projects, guest sessions and production deployments cannot launch it.
 
 1. Run the [disposable cluster test](#run-a-disposable-test-cluster) once with `--download` to prepare the archives and Podman layers. Repeat without `--download` to check the offline cache. Keep the same local figure image ID.
 2. Set `SOLVIO_NEXTFLOW_PILOT_USER_ID` to the numeric ID of your existing Solvio account in the web and worker environments. To look it up, substitute your username for `reviewer` in `uv run manage.py shell -c "from django.contrib.auth.models import User; print(User.objects.get(username='reviewer').pk)"`. Restart those processes. Leave model and cluster credentials out of the runner environment.
@@ -265,12 +265,25 @@ In a [local development checkout](system.md#run-locally), sign in and start a ne
    env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.runner --connection podman-machine --image FIGURE_IMAGE_ID
    ```
 
-4. Wait for the runner to finish startup. In **Personal workspace**, open a chat outside a project. Use `/pipeline` and **Approve plan**. Check **Image IDs and limits** against the runner’s Slurm image. Choose **Run synthetic workflow** while the approval is the latest turn and within 30 minutes of the preview. If you only see a recorded decision, check the account, workspace and runner and request a fresh preview.
+4. Wait for the runner to finish startup. In **Personal workspace**, open a chat outside a project. Ask “Run a Nextflow demo with sample data” or use `/pipeline`. Check the attempt number and choose **Approve plan**. Check **Image IDs and limits** against the runner’s Slurm image. Choose **Run synthetic workflow** while the approval is the latest turn and the review is still valid. If you only see a recorded decision, check the account, workspace and runner and request a fresh preview.
 5. Follow progress in chat. You can reload the page while the worker is running. **Stop workflow** requests cancellation and discards the result. On success, check the estimate and histogram. **Save PNG** downloads the figure and **Run JSON** downloads the plan digest, runner details, Nextflow session, four Slurm job IDs, summary and figure checksum. **Draft follow-up** puts the summary and an editable question in the composer. Only sending the draft requests a model response.
 
 The worker sends two fingerprints over a private Unix socket. The runner receives no uploaded data, chat messages, commands or user-selected paths. It verifies the fixed plan and uses the exact reviewed image IDs. The Slurm container has one CPU, 512 MiB of memory, a private network and a 120-second lifetime. The runner then checks the estimate and PNG bytes against a separate offline reference calculation. The scheduler job IDs include the planned plotting failure and its successful retry.
 
-**After a launch**, stop the runner with Ctrl+C. Each startup allows a single launch, including failed or stopped attempts. A new process has a new identity and needs a fresh review. A browser reload can reconnect to the worker. Worker or runner failure does not trigger automatic resubmission. The transcript holds the verified result in the private chat. The [project import](#review-a-recovered-figure-in-a-project) requires the separate host restart test.
+**When finished**, stop the runner with Ctrl+C. A browser reload can reconnect to the worker. Worker or runner failure does not trigger automatic resubmission. The transcript holds the verified result in the private chat. The [project import](#review-a-recovered-figure-in-a-project) requires the separate host restart test.
+
+### Configure repeat runs
+
+To try three personal runs without restarting the runner, use the setup above with two changes.
+
+1. As a local superuser, open **Administration → Pipeline execution policy → Local Nextflow runners** at `/admin/solvio/pipelineexecutionpolicy/1/change/`. Set **Personal attempts per runner startup** to **3** and save. Optionally shorten the **Personal review window** from 30 minutes to 1–30 minutes. The clock starts when the plan is created.
+2. Append `--max-runs 3` to the runner command. The smaller of the two limits applies. Each defaults to one and can go up to 100. The runner accepts one job at a time. Once it accepts a launch, even a cancelled or failed attempt counts. Viewing or declining a plan spends no attempts.
+
+After the first verified result, choose **Review another run** or type “Run it again” as the next message. Check **Attempt 2 of 3**, approve the new plan and confirm the launch. Each attempt has a fresh identity. Only one of two competing launches for the same attempt can succeed. Restarting the runner resets its count and invalidates earlier offers. This limit applies per process startup, not per day or per chat.
+
+Set the personal limit to **0** to pause new personal launches. **Pause new project launches** separately blocks new differential abundance jobs while keeping readiness checks and recovery available. Saving the policy takes effect without a web restart and invalidates outstanding launch permissions, including queued requests that have yet to pass the worker check. Running jobs can finish. Request a fresh personal plan or repeat the project readiness check after a change.
+
+The policy applies to local development only. It cannot start a service, designate an account or lab, override a lab approval or increase the runner’s resource limits. Django records edits in the admin history.
 
 ## What happens when a plot fails?
 

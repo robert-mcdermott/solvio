@@ -1,6 +1,7 @@
 import uuid
 
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
@@ -530,3 +531,44 @@ class Branding(models.Model):
 
     def __str__(self):
         return self.organization or "Solvio"
+
+
+class PipelineExecutionPolicy(models.Model):
+    """Deployment limits inside the operator's local execution boundary."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    personal_limit = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MaxValueValidator(100)],
+        verbose_name="Personal attempts per runner startup",
+        help_text="Set 0 to pause new launches, or 1–100 to allow that many attempts. The runner’s --max-runs ceiling still applies.",
+    )
+    personal_minutes = models.PositiveSmallIntegerField(
+        default=30,
+        validators=[MinValueValidator(1), MaxValueValidator(30)],
+        verbose_name="Personal review window (minutes)",
+        help_text="Allow 1–30 minutes from plan creation to launch. Each attempt requires a new review and separate confirmation.",
+    )
+    project_paused = models.BooleanField(
+        default=False,
+        verbose_name="Pause new project launches",
+        help_text="Keep reviews, readiness checks and recovery available. Existing jobs can finish.",
+    )
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "Pipeline execution policy"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(id=1, personal_limit__lte=100, personal_minutes__range=(1, 30)),
+                name="valid_pipeline_execution_policy",
+            ),
+        ]
+
+    @classmethod
+    def current(cls):
+        # A missing configuration must never grant permission to execute.
+        return cls.objects.filter(pk=1).first()
+
+    def __str__(self):
+        return "Local Nextflow runners"

@@ -186,8 +186,9 @@ export function RunnerReadiness({
       <Findings result={result} />
       {result.status === 'passed' && !review.launchUntil && (
         <p>
-          These checks passed in read-only mode. Launch requires both an enabled account and a
-          launch-capable runner.
+          {review.launchPaused
+            ? 'Checks passed. Project launches are paused by the administrator. Check again once launches resume.'
+            : 'These checks passed in read-only mode. Launch requires both an enabled account and a launch-capable runner.'}
         </p>
       )}
       {check && !expired && result.status === 'passed' && review.launchUntil && (

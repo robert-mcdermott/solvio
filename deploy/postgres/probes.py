@@ -350,6 +350,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/screening_conflicts.sql").read_text())
         cursor.execute(Path("deploy/postgres/multi_step.sql").read_text())
         cursor.execute(Path("deploy/postgres/trial_assessments.sql").read_text())
+        cursor.execute(Path("deploy/postgres/execution_policy.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (

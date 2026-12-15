@@ -751,9 +751,9 @@ def chat(request):
                         data.pipeline, thread if data.thread else None, project, lab
                     )
                     if isinstance(data.pipeline, pipeline_proposals.Propose):
-                        pipeline["launchEnabled"] = pipeline_proposals.enabled(
-                            lab.pk, request.user.pk
-                        )
+                        eligible = pipeline_proposals.enabled(lab.pk, request.user.pk)
+                        paused = eligible and not pipeline_proposals.launch_policy()
+                        pipeline.update(launchEnabled=eligible and not paused, launchPaused=paused)
                 except (ValueError, KeyError, OSError, TypeError):
                     if isinstance(data.pipeline, pipeline_proposals.Reconnect):
                         return error(
@@ -761,7 +761,7 @@ def chat(request):
                             409,
                         )
                     return error(
-                        "The proposal expired or the chat, project or approved configuration changed. Reopen /nfcore and request a fresh proposal.",
+                        "The proposal expired or the chat, project, execution policy or approved configuration changed. Reopen /nfcore and request a fresh proposal.",
                         409,
                     )
             elif data.pipeline:
@@ -772,16 +772,17 @@ def chat(request):
                     )
                 try:
                     pipeline = pipeline_review.prepare(
-                        data.pipeline, thread if data.thread else None, project, lab, runner
+                        data.pipeline,
+                        thread if data.thread else None,
+                        project,
+                        lab,
+                        runner,
+                        enabled=personal_pilot,
                     )
-                    if isinstance(data.pipeline, pipeline_review.Preview):
-                        pipeline["availability"] = pipeline_review.availability(
-                            pipeline["digest"], runner, personal_pilot, bool(lab or project)
-                        )
                 except (ValueError, OSError, KeyError, ImportError):
                     if data.pipeline.action == "launch":
                         return error(
-                            "Runner unavailable, already used or review changed. Check the pilot and request a new /pipeline plan.",
+                            "Runner, attempt or policy changed. Request a fresh workflow plan.",
                             409,
                         )
                     return error(

@@ -11,7 +11,14 @@ from django.utils import timezone
 from benchmarks import differentialabundance_full
 from solvio import expression_results, nfcore, pipeline_review, worker
 from solvio.labs import policy_for
-from solvio.models import Lab, Membership, Project, ProjectRestriction, Turn
+from solvio.models import (
+    Lab,
+    Membership,
+    PipelineExecutionPolicy,
+    Project,
+    ProjectRestriction,
+    Turn,
+)
 from solvio.pipeline_contract import fingerprint
 from solvio.pipeline_proposals import RESOURCE_CONFIG
 
@@ -531,6 +538,9 @@ def test_follow_original_run_only(executable, study, monkeypatch, client, failur
         assert launch(item, action="reconnect").status_code == 409
         return
     if failure == "shutdown":
+        deployment = PipelineExecutionPolicy.current()
+        deployment.project_paused = True
+        deployment.save()
         async_to_sync(worker.shutdown_job)(item)
         item.refresh_from_db()
     if failure == "crash":
@@ -579,3 +589,21 @@ def test_chat_request_uses_approved_pin_without_leaking_prompt(client, study, se
     change("revoke", 2)
     assert send(client, project, proposal, question=prompt).status_code == 409
     assert not Turn.objects.filter(plan__pipelineReview__action="execute").exists()
+
+
+@pytest.mark.parametrize("queued", [True, False])
+def test_project_pause_invalidates_unspent_authorizations(executable, queued):
+    checked, launch, submitted = executable
+    if queued:
+        response = launch(checked)
+    policy = PipelineExecutionPolicy.current()
+    policy.project_paused = True
+    policy.save()
+    if queued:
+        finish(response, "stopped")
+    else:
+        assert launch(checked).status_code == 409
+        policy.project_paused = False
+        policy.save()
+        assert launch(checked).status_code == 409
+    assert not submitted

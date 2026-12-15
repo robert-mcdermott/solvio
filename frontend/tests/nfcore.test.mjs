@@ -4,6 +4,7 @@ import {
   searchInventory,
   shortlist,
   pipelineExampleIntent,
+  repeatWorkflowRequest,
   workflowFollowup,
 } from '../src/nfcore.ts'
 import { chatMenu } from '../src/skillCatalog.ts'
@@ -155,4 +156,14 @@ test('text follow-ups only point to the current decision controls', () => {
     undefined,
   )
   assert.equal(workflowFollowup('Run it'), undefined)
+})
+
+test('repeating a verified personal sample starts at review only', () => {
+  const completed = { action: 'launch', result: { session: 'verified' } }
+  assert.equal(repeatWorkflowRequest('Run it again', completed), true)
+  assert.equal(repeatWorkflowRequest('Please repeat the run.', completed), true)
+  assert.equal(repeatWorkflowRequest('Run it again with my own data', completed), false)
+  assert.equal(repeatWorkflowRequest('Run it again', { action: 'launch' }), false)
+  assert.equal(repeatWorkflowRequest('Run it again', { action: 'approve' }), false)
+  assert.equal(repeatWorkflowRequest('Run it again', { action: 'execute', result: {} }), false)
 })

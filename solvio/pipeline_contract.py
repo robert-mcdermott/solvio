@@ -106,6 +106,8 @@ def manifest():
 
 class Profile(Contract):
     instance: RunKey
+    attempt: int = Field(default=1, ge=1, le=100)
+    capacity: int = Field(default=1, ge=1, le=100)
     digest: Hex
     architecture: Literal["aarch64", "x86_64"]
     image: Hex
@@ -114,7 +116,7 @@ class Profile(Contract):
     limits: list[str]
 
     def verify(self, digest):
-        if self.digest != digest or self.limits != SLURM_LIMITS:
+        if self.digest != digest or self.limits != SLURM_LIMITS or self.attempt > self.capacity:
             raise ValueError("Plan or limits changed")
         return fingerprint(self.model_dump())
 

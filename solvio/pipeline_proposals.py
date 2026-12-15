@@ -14,6 +14,7 @@ from django.utils import timezone
 from pydantic import BaseModel, ConfigDict
 
 from . import expression_results, nfcore
+from .models import PipelineExecutionPolicy
 from .pipeline_contract import fingerprint
 from .pipeline_readiness import PROFILE
 from .pipeline_review import WINDOW
@@ -66,6 +67,11 @@ def enabled(lab_id, user_id):
     )
 
 
+def launch_policy():
+    policy = PipelineExecutionPolicy.current()
+    return policy.updated.isoformat() if policy and not policy.project_paused else None
+
+
 def launch_window(result, spec):
     if (
         result.get("status") != "passed"
@@ -82,11 +88,18 @@ def launch_window(result, spec):
 def authorization(previous, spec):
     if previous["action"] != "readiness" or not previous.get("launchUntil"):
         raise ValueError
+    revision = launch_policy()
+    if not revision or previous.get("policyUpdated") != revision:
+        raise ValueError
     result = previous["readiness"]
     until = launch_window(result, spec)
     if previous["launchUntil"] != until.isoformat() or until <= timezone.now():
         raise ValueError
-    return {"instance": result["instance"], "deadline": int(until.timestamp())}
+    return {
+        "instance": result["instance"],
+        "deadline": int(until.timestamp()),
+        "policyUpdated": revision,
+    }
 
 
 class Decision(BaseModel):

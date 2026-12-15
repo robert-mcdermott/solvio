@@ -3,7 +3,7 @@ from django.conf import settings
 from django.contrib import admin
 
 from .branding import BrandingForm
-from .models import Branding, EntraIdentity, OIDCIdentity, Turn
+from .models import Branding, EntraIdentity, OIDCIdentity, PipelineExecutionPolicy, Turn
 from .oidc_config import valid_subject
 
 admin.site.site_header = "Solvio administration"
@@ -153,6 +153,43 @@ class BrandingAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PipelineExecutionPolicy)
+class ExecutionPolicyAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "personal_limit", "personal_minutes", "project_paused", "updated")
+    readonly_fields = ("updated",)
+    fieldsets = (
+        (
+            "Personal workspace · Week 8 fatigue",
+            {
+                "description": "Only the designated local account can run this synthetic workflow. Saving a change invalidates pending launch approvals. These controls cannot enable a runner or change its images, network or resource limits.",
+                "fields": ("personal_limit", "personal_minutes"),
+            },
+        ),
+        (
+            "Lab projects · Differential abundance",
+            {
+                "description": "The designated lab, operator settings and exact lab approval must all permit the run.",
+                "fields": ("project_paused", "updated"),
+            },
+        ),
+    )
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser and not settings.PRODUCTION
+
+    def has_view_permission(self, request, obj=None):
+        return self.has_module_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self.has_module_permission(request)
 
     def has_add_permission(self, request):
         return False

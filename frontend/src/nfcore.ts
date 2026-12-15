@@ -124,6 +124,16 @@ export function pipelineExampleIntent(text: string) {
   if (!remaining) return 'sample'
 }
 
+export function repeatWorkflowRequest(text: string, review?: PipelineReview) {
+  return (
+    review?.action === 'launch' &&
+    !!review.result &&
+    /^(?:please )?(?:run (?:it|that|the sample|the workflow) again|rerun (?:it|that|the sample|the workflow)|repeat (?:it|that|the run))[.!?]*$/i.test(
+      text.trim(),
+    )
+  )
+}
+
 // Text can navigate to an existing decision, never make it. A chat turn
 // between review and confirmation would invalidate the pending plan.
 export function workflowFollowup(text: string, review?: PipelineReview) {

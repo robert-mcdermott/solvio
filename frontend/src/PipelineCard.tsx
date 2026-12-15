@@ -22,8 +22,13 @@ const nextStep = {
     'This sample runs in Personal workspace outside a project. You can review the plan here.',
   disabled:
     'Launch is disabled for this account. Ask the operator to enable the personal Nextflow runner. You can still save a review.',
-  offline:
-    'The one-time runner is offline or already used. Ask the operator to start a fresh runner, then request the sample again.',
+  offline: 'The personal runner is offline. Ask the operator to start it before trying again.',
+  busy: 'The runner is working on another job. Request a fresh plan when it finishes.',
+  exhausted:
+    'The runner has used all attempts for this startup. Ask the operator to start a new session.',
+  paused: 'An administrator has paused personal launches. You can still review the plan.',
+  limited:
+    'This runner has reached the administrator’s attempt limit. You can still review the plan.',
   changed:
     'The runner does not match this plan. Ask the operator to check the installed workflow and restart the runner.',
 }
@@ -134,7 +139,15 @@ export function PipelineCard({
     return <ProjectProposalCard review={review} id={turn.id} expired={expired} decide={decide} />
   if (review.action === 'launch') {
     if (!review.result) return <p role="alert">No verified result available.</p>
-    return <PipelineOutput review={review} result={review.result} jump={jump} draft={draft} />
+    return (
+      <PipelineOutput
+        review={review}
+        result={review.result}
+        jump={jump}
+        draft={draft}
+        repeat={decide && draft ? () => decide({ action: 'preview' }) : undefined}
+      />
+    )
   }
   if (review.action !== 'preview') {
     const approved = review.action === 'approve'
@@ -162,8 +175,10 @@ export function PipelineCard({
         </div>
         {approved && !runner && (
           <p>
-            This approval saved the plan only. To run the sample, use <code>/pipeline</code> in
-            Personal workspace outside a project with the one-time runner enabled for your account.
+            This approval saved the plan only.{' '}
+            {review.availability
+              ? nextStep[review.availability]
+              : 'To run this sample, use Personal workspace outside a project with the runner enabled for your account.'}
           </p>
         )}
         {review.action === 'approve' &&
@@ -175,7 +190,12 @@ export function PipelineCard({
           ) : (
             <section className="pipeline-card" aria-label="Confirm local launch">
               <header>
-                <GitBranch size={17} /> Local pilot · Podman <span>One run</span>
+                <GitBranch size={17} /> Local pilot · Podman{' '}
+                <span>
+                  {runner.attempt && review.limit
+                    ? 'Attempt ' + runner.attempt + ' of ' + review.limit
+                    : 'One run'}
+                </span>
               </header>
               <h3>Run the synthetic workflow?</h3>
               <p>
@@ -245,7 +265,16 @@ export function PipelineCard({
         </span>
       </header>
       <h3>{spec.title}</h3>
-      {availability && decide && !expired && <p>{nextStep[availability]}</p>}
+      {availability && decide && !expired && (
+        <p>
+          {review.attempt && review.limit && (
+            <strong>
+              Attempt {review.attempt} of {review.limit} ·{' '}
+            </strong>
+          )}
+          {nextStep[availability]}
+        </p>
+      )}
       <p>
         Estimate the mean fatigue score and its {method.interval} interval using{' '}
         {method.resamples.toLocaleString()} resamples.
@@ -340,11 +369,13 @@ export function PipelineCard({
 function PipelineOutput({
   review,
   result,
+  repeat,
   jump,
   draft,
 }: {
   review: Extract<PipelineReview, { action: 'launch' }>
   result: PipelineResult
+  repeat?: () => void
   jump: (id: string) => void
   draft?: (question: string) => void
 }) {
@@ -357,6 +388,23 @@ function PipelineOutput({
       </header>
       <h3>Week 8 fatigue</h3>
       <Week8Figure png={png} summary={result} />
+      {review.runner.attempt && review.limit && (
+        <div className="pipeline-input">
+          <strong>
+            Attempt {review.runner.attempt} of {review.limit}
+          </strong>
+          {review.runner.attempt >= review.limit ? (
+            <span>Last attempt under the reviewed limit</span>
+          ) : (
+            repeat && (
+              <button className="subtle" onClick={repeat}>
+                <GitBranch size={16} />
+                Review another run
+              </button>
+            )
+          )}
+        </div>
+      )}
       <details>
         <summary>Run details and checksums</summary>
         <p>
@@ -403,6 +451,7 @@ function PipelineOutput({
                     synthetic: true,
                     plan: review.digest,
                     runner: review.runner,
+                    attemptLimit: review.limit,
                     profile: review.profile,
                     result: metrics,
                   },

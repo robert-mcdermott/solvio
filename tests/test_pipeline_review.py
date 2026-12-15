@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import io
 import json
@@ -6,7 +7,7 @@ from datetime import timedelta
 
 import httpx
 import pytest
-from asgiref.sync import async_to_sync
+from asgiref.sync import async_to_sync, sync_to_async
 from django.contrib.auth.models import User
 from django.test import Client
 from django.utils import timezone
@@ -15,7 +16,14 @@ from PIL import Image
 from deploy.nextflow import check, runner, spec
 from solvio import pipeline_review, worker
 from solvio.labs import policy_for
-from solvio.models import Lab, Membership, Project, ProjectRestriction, Turn
+from solvio.models import (
+    Lab,
+    Membership,
+    PipelineExecutionPolicy,
+    Project,
+    ProjectRestriction,
+    Turn,
+)
 from solvio.pipeline_contract import Profile, fingerprint, manifest
 from solvio.podman_limits import SLURM_LIMITS
 
@@ -247,11 +255,15 @@ def test_reject_changed_launch(client, pilot, settings, monkeypatch, change):
     assert not Turn.objects.filter(plan__pipelineReview__action="launch").exists()
 
 
-@pytest.mark.parametrize("change", ["disabled", "expired", "stopped"])
+@pytest.mark.parametrize("change", ["disabled", "expired", "stopped", "paused"])
 def test_worker_rechecks_before_contacting_runner(client, pilot, settings, monkeypatch, change):
     action, where = approved(client, pilot)
     turn = Turn.objects.get(pk=post(client, action, **where).json()["id"])
-    if change == "disabled":
+    if change == "paused":
+        policy = PipelineExecutionPolicy.current()
+        policy.personal_limit = 0
+        policy.save()
+    elif change == "disabled":
         settings.NEXTFLOW_PILOT_USER_ID = ""
     elif change == "expired":
         now = timezone.now() + timedelta(minutes=31)
@@ -351,3 +363,130 @@ def test_chat_request_previews_only_and_rechecks_availability(
         )
         assert approval.question == pipeline_review.QUESTIONS["approve"]
         assert "runner" not in approval.plan["pipelineReview"]
+
+
+def test_admin_controls_local_policy(client, settings):
+    from django.contrib.admin.models import LogEntry
+
+    url = "/admin/solvio/pipelineexecutionpolicy/"
+    form = {"personal_limit": "3", "personal_minutes": "5", "project_paused": "on", "_save": "Save"}
+    client.force_login(User.objects.create_user("staff", is_staff=True))
+    assert client.post(url + "1/change/", form).status_code == 403
+    admin = User.objects.create_superuser("operator")
+    client.force_login(admin)
+    assert client.get(url + "add/").status_code == 403
+    assert client.get(url + "1/delete/").status_code == 403
+    for invalid in (
+        {"personal_limit": 101},
+        {"personal_limit": -1},
+        {"personal_minutes": 0},
+        {"personal_minutes": 31},
+    ):
+        assert client.post(url + "1/change/", form | invalid).status_code == 200
+    assert PipelineExecutionPolicy.current().personal_limit == 1
+    assert client.post(url + "1/change/", form).status_code == 302
+    policy = PipelineExecutionPolicy.current()
+    assert policy.personal_limit == 3 and policy.personal_minutes == 5 and policy.project_paused
+    assert LogEntry.objects.filter(user=admin, object_id="1").count() == 1
+    settings.PRODUCTION = True
+    assert client.get(url + "1/change/").status_code == 403
+
+
+@pytest.mark.parametrize("change", ["attempt", "policy", "expired"])
+def test_preview_binds_attempt_policy_and_window(client, pilot, monkeypatch, change):
+    policy = PipelineExecutionPolicy.current()
+    policy.personal_limit = 3
+    policy.personal_minutes = 2
+    policy.save()
+    pilot.capacity = 2
+    item = complete(post(client, {"action": "preview"}))
+    plan = item.plan["pipelineReview"]
+    assert (plan["attempt"], plan["limit"]) == (1, 2)
+    if change == "attempt":
+        pilot.attempt = 2
+        pilot.instance = "2" * 32
+    elif change == "policy":
+        policy.personal_limit = 2
+        policy.save()
+    else:
+        later = timezone.now() + timedelta(minutes=3)
+        monkeypatch.setattr(timezone, "now", lambda: later)
+    assert post(client, decide(item), thread=str(item.thread_id)).status_code == 409
+
+
+def test_personal_policy_limits_and_pause(client, pilot):
+    pilot.capacity = 4
+    pilot.attempt = 2
+    policy = PipelineExecutionPolicy.current()
+    for status in ("limited", "paused"):
+        item = complete(post(client, {"action": "preview"}))
+        assert item.plan["pipelineReview"]["availability"] == status
+        approval = complete(post(client, decide(item), thread=str(item.thread_id)))
+        assert "runner" not in approval.plan["pipelineReview"]
+        policy.personal_limit = 0
+        policy.save()
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_serial_runner_rejects_competing_and_replayed_tickets(pilot, monkeypatch, interrupt):
+    async def exercise():
+        started, release = asyncio.Event(), asyncio.Event()
+        attempts = []
+
+        async def simulate(profile, engine):
+            attempts.append(profile.attempt)
+            started.set()
+            await release.wait()
+            yield b"done"
+
+        monkeypatch.setattr(runner, "run", simulate)
+        app = runner.service(pilot, None, max_runs=2)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://runner"
+        ) as api:
+            first = (await api.get("/")).json()
+            ticket = {"profile": fingerprint(first), "digest": pilot.digest}
+            task = asyncio.create_task(api.post("/", json=ticket))
+            await asyncio.wait_for(started.wait(), 2)
+            assert (await api.get("/")).status_code == 423
+            assert (await api.post("/", json=ticket)).status_code == 409
+            if interrupt:
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+                release.set()
+            else:
+                release.set()
+                assert (await task).status_code == 200
+            second = (await api.get("/")).json()
+            assert second["instance"] != first["instance"]
+            assert second["attempt"] == second["capacity"] == 2
+            assert (await api.post("/", json=ticket)).status_code == 409
+            assert (
+                await api.post("/", json=ticket | {"profile": fingerprint(second)})
+            ).status_code == 200
+            assert (await api.get("/")).status_code == 409
+            assert attempts == [1, 2]
+
+    async_to_sync(exercise)()
+
+
+@pytest.mark.parametrize("change", ["pause", "access"])
+def test_recheck_personal_access_after_dispatch(client, pilot, settings, monkeypatch, change):
+    action, where = approved(client, pilot)
+    turn = Turn.objects.get(pk=post(client, action, **where).json()["id"])
+    policy = PipelineExecutionPolicy.current()
+
+    async def dispatch(review, update):
+        if change == "pause":
+            policy.personal_limit = 0
+            await sync_to_async(policy.save)()
+        else:
+            settings.NEXTFLOW_PILOT_USER_ID = ""
+        return fixture_output(pilot)
+
+    monkeypatch.setattr(pipeline_review, "dispatch", dispatch)
+    async_to_sync(worker.execute)(turn)
+    turn.refresh_from_db()
+    assert turn.status == ("complete" if change == "pause" else "stopped")
+    assert ("result" in turn.plan["pipelineReview"]) == (change == "pause")

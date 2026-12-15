@@ -91,7 +91,19 @@ export type PipelineDecision = {
   proposal: string
   digest: string
 }
+type PipelineAvailability =
+  | 'personal-only'
+  | 'disabled'
+  | 'offline'
+  | 'changed'
+  | 'ready'
+  | 'busy'
+  | 'exhausted'
+  | 'paused'
+  | 'limited'
 type PipelineRunner = {
+  attempt?: number
+  capacity?: number
   image: string
   workflow: string
   reference: string
@@ -144,17 +156,18 @@ export type Readiness = {
     }
 )
 export type PipelineChoice =
+  | { action: 'preview' }
   | PipelineDecision
   | PipelineLaunch
   | CheckRunner
   | ExecuteProject
   | { action: 'reconnect'; after: string; digest: string }
-export type PipelineRequest =
-  { action: 'preview' } | PipelineChoice | { action: 'propose'; fingerprint: string }
+export type PipelineRequest = PipelineChoice | { action: 'propose'; fingerprint: string }
 export type ProjectProposal = {
   action: 'propose'
   requested?: boolean
   launchEnabled?: boolean
+  launchPaused?: boolean
   digest: string
   spec: {
     labRevision: number
@@ -192,6 +205,7 @@ export type PipelineReview =
       proposal: string
       readiness?: Readiness
       launchUntil?: string
+      launchPaused?: boolean
     })
   | (ExecuteProject & {
       proposal: string
@@ -206,12 +220,25 @@ export type PipelineReview =
       reconnected?: boolean
     })
   | ProjectProposal
-  | (PipelineDecision & { runner?: PipelineRunner; profile?: string; expires?: string })
-  | (PipelineLaunch & { runner: PipelineRunner; proposal: string; result?: PipelineResult })
+  | (PipelineDecision & {
+      availability?: PipelineAvailability
+      limit?: number
+      runner?: PipelineRunner
+      profile?: string
+      expires?: string
+    })
+  | (PipelineLaunch & {
+      limit?: number
+      runner: PipelineRunner
+      proposal: string
+      result?: PipelineResult
+    })
   | {
       action: 'preview'
       requested?: boolean
-      availability?: 'personal-only' | 'disabled' | 'offline' | 'changed' | 'ready'
+      availability?: PipelineAvailability
+      attempt?: number
+      limit?: number
       digest: string
       expires: string
       spec: {

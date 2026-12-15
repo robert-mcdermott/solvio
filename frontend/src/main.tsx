@@ -1,6 +1,7 @@
 import { NfCoreInventory } from './NfCoreInventory'
 import {
   pipelineExampleIntent,
+  repeatWorkflowRequest,
   workflowFollowup,
   type Inventory,
   type ExpressionSelection,
@@ -355,7 +356,16 @@ function App() {
     pipelineChat && !file && turns.at(-1)?.status === 'complete'
       ? workflowFollowup(text, lastReview)
       : undefined
-  const pipelineIntent = pipelineChat && !nextStep ? pipelineExampleIntent(text) : undefined
+  const pipelineIntent =
+    pipelineChat && !nextStep
+      ? !file &&
+        !project &&
+        !ws.lab &&
+        turns.at(-1)?.status === 'complete' &&
+        repeatWorkflowRequest(text, lastReview)
+        ? 'week8'
+        : pipelineExampleIntent(text)
+      : undefined
   const personalSample = pipelineIntent === 'week8' || (pipelineIntent === 'sample' && !ws.lab)
   const pipelineHint = nextStep
     ? 'Show the current workflow controls'

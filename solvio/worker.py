@@ -29,7 +29,7 @@ from .budget import admit, settle
 from .catalog import reviewer_route, routes
 from .labs import permits, permits_reviewer
 from .meter import collect_calls
-from .models import Conversation, Project, QueueDispatch, Turn
+from .models import Conversation, PipelineExecutionPolicy, Project, QueueDispatch, Turn
 from .outbound import AccessChanged, run_access
 from .search_policy import SearchAccess, permitted_search, search_access, signature
 
@@ -193,7 +193,7 @@ class SearchChanged(Exception):
 
 
 @sync_to_async
-def job_services(turn, route, expected):
+def job_services(turn, route, expected, *, verified_personal_result=False):
     """None denies the job. An empty catalog still permits private chat."""
     with job_scope(turn):
         thread = (
@@ -246,6 +246,12 @@ def job_services(turn, route, expected):
             or thread.project_id
             or not settings.NEXTFLOW_PILOT_USER_ID
             or str(thread.owner_id) != settings.NEXTFLOW_PILOT_USER_ID
+            or (
+                not verified_personal_result
+                and not pipeline_review.allowed_attempt(
+                    turn.plan["pipelineReview"], PipelineExecutionPolicy.current()
+                )
+            )
         ):
             return None
         if "recoveredRef" in turn.plan:
@@ -477,7 +483,11 @@ async def execute(turn):
             else "Workspace access changed."
         )
         if turn.plan.get("pipelineReview", {}).get("action") in pipeline_proposals.QUESTIONS:
-            notice = "The proposal expired or project access or lab approval changed. Reopen /nfcore to review."
+            notice = "The proposal expired or project access, execution policy or lab approval changed. Reopen /nfcore to review."
+        elif turn.plan.get("pipelineReview", {}).get("action") == "launch":
+            notice = (
+                "Access or execution policy changed before launch. Request a fresh workflow plan."
+            )
         await update_job(turn, status="stopped", notice=notice)
         return
 
@@ -524,10 +534,15 @@ async def execute(turn):
             return
         spec = turn._proposal_spec
         if result.get("instance") and pipeline_proposals.enabled(spec["lab"], turn._pipeline_owner):
-            review = {
-                **review,
-                "launchUntil": pipeline_proposals.launch_window(result, spec).isoformat(),
-            }
+            revision = await sync_to_async(pipeline_proposals.launch_policy)()
+            if revision:
+                review = {
+                    **review,
+                    "policyUpdated": revision,
+                    "launchUntil": pipeline_proposals.launch_window(result, spec).isoformat(),
+                }
+            else:
+                review = {**review, "launchPaused": True}
         await update_job(
             turn,
             status="complete",
@@ -546,7 +561,9 @@ async def execute(turn):
                 notice="Could not verify the workflow. Check the local runner before reviewing a new plan. No automatic retry.",
             )
             return
-        if await job_services(turn, route, expected) is None:
+        # A pause blocks new jobs. Recheck ownership and access on return
+        # without discarding a verified result from an already accepted attempt.
+        if await job_services(turn, route, expected, verified_personal_result=True) is None:
             await update_job(turn, status="stopped", notice="Workspace access changed.")
             return
         await update_job(

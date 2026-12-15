@@ -45,7 +45,9 @@ export function ProjectProposalCard({
         <p>
           {review.launchEnabled
             ? 'Confirm the proposal and check runner readiness. You will authorize the launch separately.'
-            : 'Launch is disabled for this account or lab. You can review the plan and check the runner without starting a job.'}
+            : review.launchPaused
+              ? 'Project launches are paused by the administrator. You can still review the plan and check the runner.'
+              : 'Launch is disabled for this account or lab. You can review the plan and check the runner without starting a job.'}
         </p>
       )}
       <p>

@@ -100,6 +100,15 @@ class Command(BaseCommand):
             if cursor.fetchone() != (service == "web", service == "web", False):
                 raise CommandError("Unexpected branding privileges. Check branding.sql.")
             cursor.execute("""
+                SELECT has_table_privilege('solvio_pipelineexecutionpolicy','SELECT'),
+                       has_any_column_privilege('solvio_pipelineexecutionpolicy','UPDATE'),
+                       has_table_privilege('solvio_pipelineexecutionpolicy','INSERT,DELETE,TRUNCATE')
+            """)
+            if cursor.fetchone() != (True, service == "web", False):
+                raise CommandError(
+                    "Unexpected pipeline policy privileges. Check execution_policy.sql."
+                )
+            cursor.execute("""
                 SELECT has_table_privilege('solvio_evidencetemplate','INSERT'),
                        has_table_privilege('solvio_evidencetemplate','DELETE'),
                        has_any_column_privilege('solvio_evidencetemplate','UPDATE')

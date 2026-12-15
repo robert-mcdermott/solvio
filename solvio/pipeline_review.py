@@ -12,6 +12,7 @@ from django.utils import timezone
 from pydantic import BaseModel, ConfigDict, Field
 
 from .access import is_guest
+from .models import PipelineExecutionPolicy
 from .pipeline_contract import ENDPOINT, Profile, Result, Ticket, fingerprint, manifest
 from .visit_contract import Hex
 from .visit_pilot import local_access
@@ -71,20 +72,30 @@ def offer():
             transport=httpx.HTTPTransport(uds=str(ENDPOINT)), timeout=2, trust_env=False
         ) as client:
             response = client.get("http://runner/")
+            if response.status_code == 423:
+                return "busy"
+            if response.status_code == 409:
+                return "exhausted"
             response.raise_for_status()
             return Profile.model_validate_json(response.content)
     except (httpx.HTTPError, ValueError):
         return None
 
 
-def availability(digest, runner, enabled, in_project):
+def availability(digest, runner, enabled, in_project, policy):
     """An advisory snapshot for the review card, never a launch credential."""
     if in_project:
         return "personal-only"
     if not enabled:
         return "disabled"
+    if not policy or not policy.personal_limit:
+        return "paused"
     if runner is None:
         return "offline"
+    if isinstance(runner, str):
+        return runner
+    if runner.attempt > policy.personal_limit:
+        return "limited"
     try:
         runner.verify(digest)
     except ValueError:
@@ -92,22 +103,47 @@ def availability(digest, runner, enabled, in_project):
     return "ready"
 
 
-def prepare(action, thread, project, lab, runner=None):
+def allowed_attempt(review, policy):
+    """Compare the saved offer with the current admin policy before dispatch."""
+    return bool(
+        policy
+        and policy.personal_limit
+        and review.get("policyUpdated") == policy.updated.isoformat()
+        and 1 <= review.get("runner", {}).get("attempt", 0) <= policy.personal_limit
+    )
+
+
+def prepare(action, thread, project, lab, runner=None, *, enabled=False):
     """Called under the workspace and conversation locks. Only the latest plan is actionable."""
     scope = {
         "labRevision": lab.revision if lab else None,
         "projectRevision": project.revision if project else None,
     }
     now = timezone.now()
+    policy = PipelineExecutionPolicy.current() if enabled else None
     if isinstance(action, Preview):
         spec = manifest()
-        return {
+        digest = fingerprint(spec)
+        status = availability(digest, runner, enabled, bool(lab or project), policy)
+        preview = {
             "action": "preview",
             "spec": spec,
-            "digest": fingerprint(spec),
+            "digest": digest,
             "scope": scope,
-            "expires": (now + WINDOW).isoformat(),
+            "availability": status,
+            "expires": (
+                now + (timedelta(minutes=policy.personal_minutes) if policy else WINDOW)
+            ).isoformat(),
         }
+        if policy:
+            preview["policyUpdated"] = policy.updated.isoformat()
+        if status == "ready":
+            preview.update(
+                attempt=runner.attempt,
+                limit=min(runner.capacity, policy.personal_limit),
+                offer=runner.verify(digest),
+            )
+        return preview
     latest = thread.turns.order_by("-created", "-id").first() if thread else None
     prior = latest.plan.get("pipelineReview", {}) if latest else {}
     if isinstance(action, Launch):
@@ -118,7 +154,8 @@ def prepare(action, thread, project, lab, runner=None):
             or lab
             or project
             or latest.project_origin
-            or not runner
+            or not isinstance(runner, Profile)
+            or not allowed_attempt(prior, policy)
             or prior.get("action") != "approve"
             or prior.get("digest") != action.digest
             or prior.get("runner") != runner.model_dump()
@@ -131,6 +168,8 @@ def prepare(action, thread, project, lab, runner=None):
             **action.model_dump(mode="json"),
             "expires": prior["expires"],
             "runner": prior["runner"],
+            "limit": prior["limit"],
+            "policyUpdated": prior["policyUpdated"],
             "proposal": prior["proposal"],
         }
     if (
@@ -148,12 +187,23 @@ def prepare(action, thread, project, lab, runner=None):
     if action.action == "approve" and fingerprint(manifest()) != action.digest:
         raise ValueError
     saved = action.model_dump(mode="json")
-    if runner and not lab and not project and action.action == "approve":
-        saved.update(
-            runner=runner.model_dump(),
-            profile=runner.verify(action.digest),
-            expires=prior["expires"],
-        )
+    if action.action == "approve" and enabled:
+        status = availability(action.digest, runner, enabled, bool(lab or project), policy)
+        if status == "ready":
+            if (
+                prior.get("offer") != runner.verify(action.digest)
+                or prior.get("policyUpdated") != policy.updated.isoformat()
+            ):
+                raise ValueError
+            saved.update(
+                runner=runner.model_dump(),
+                profile=prior["offer"],
+                limit=min(policy.personal_limit, runner.capacity),
+                policyUpdated=prior["policyUpdated"],
+                expires=prior["expires"],
+            )
+        else:
+            saved["availability"] = status
     return saved
 
 
