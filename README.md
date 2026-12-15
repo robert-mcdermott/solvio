@@ -2,7 +2,7 @@
 
 Solvio is an open-source, self-hosted AI assistant for biomedical research. Search PubMed and trial records, compare study findings and run statistical analyses in chat. Explore interactive plots, ask about selected values and share reviewed evidence in lab projects.
 
-[Product overview](https://robert-mcdermott.github.io/solvio/) · [Screenshot gallery](https://robert-mcdermott.github.io/solvio/gallery.html) · [Researcher guide](https://robert-mcdermott.github.io/solvio/research.html) · [Installation](https://robert-mcdermott.github.io/solvio/system.html)
+[Product overview](https://robert-mcdermott.github.io/solvio/) · [Screenshot gallery](https://robert-mcdermott.github.io/solvio/gallery.html) · [Researcher guide](https://robert-mcdermott.github.io/solvio/research.html) · [Installation](https://robert-mcdermott.github.io/solvio/system.html) · [Roadmap](docs/roadmap.md) · [Releases](https://github.com/robert-mcdermott/solvio/releases)
 
 ![Solvio showing paired fatigue scores at baseline and week 8, individual changes and a bootstrap interval in a synthetic oncology cohort](docs/images/solvio.png)
 
@@ -10,7 +10,7 @@ Solvio is an open-source, self-hosted AI assistant for biomedical research. Sear
 
 **Local research preview.** Use public, non-sensitive material only. The default `ergo:cloud` model uses [Ollama cloud inference](https://docs.ollama.com/cloud) through a local service. Questions, recent chat history, excerpts and attachments can leave your machine. Generated terms go to the selected public databases. Do not enter PHI, confidential or unpublished work. Verify findings independently. Solvio has no clinical validation or institutional approval.
 
-Solvio is available under the [Apache License 2.0](LICENSE). You choose where to host it, which model endpoints to enable and which public sources to query. External models, datasets and optional tools have their own terms. See the [product roadmap](docs/product.md).
+Solvio is available under the [Apache License 2.0](LICENSE). You choose where to host it, which model endpoints to enable and which public sources to query. External models, datasets and optional tools have their own terms. See [what changed since the last prerelease](docs/roadmap.md#done-on-main-since-alpha1).
 
 Start with [installation and configuration](docs/system.md) or [your first analysis](docs/research.md). The [website guide](website/README.md) covers building the searchable documentation, refreshing desktop screenshots and publishing to GitHub Pages.
 
@@ -140,7 +140,7 @@ Under **Members**, the lab owner can add a registered researcher by exact userna
 
 **Access changes.** Removing a member blocks new access and stops their pending lab runs. Previous exports and data already sent to providers cannot be recalled. Removing a member keeps their workspace history in the database. Re-adding that account restores access to surviving unrestricted history. Restricted projects need a new grant. Removing project access stops affected runs and hides private chats that used that project, including moved chats. This protection persists after project deletion. Previously saved bookmarks are independent copies.
 
-This is a public-data preview. The optional [PostgreSQL profile](docs/postgres.md) adds database row policies for projects, papers, bookmarks, chats, runs and lab activity. Workers receive short-lived access to claimed jobs. Authentication, membership and grant administration still rely on application checks. Live identity provider validation, broader database isolation, expanded auditing and backup restore drills remain on the [roadmap](docs/product.md).
+This is a public-data preview. The optional [PostgreSQL profile](docs/postgres.md) adds database row policies for projects, papers, bookmarks, chats, runs and lab activity. Workers receive short-lived access to claimed jobs. Authentication, membership and grant administration still rely on application checks. Live identity provider validation, broader database isolation, expanded auditing and backup restore drills remain on the [roadmap](docs/roadmap.md#remaining-work).
 
 ### Accounts and data
 
