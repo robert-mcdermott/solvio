@@ -13,7 +13,7 @@ export function CohortChart({
   select: (index: number) => void
 }) {
   const { groups: g, total } = f
-  const { rows, complete, none, trailing, afterGap } = visitCounts(f)
+  const { rows, complete, none, trailing, afterGap, measurements } = visitCounts(f)
   const [filter, setFilter] = useState<number>()
   const patterns = f.patterns.filter((p) => filter === undefined || p.mask[filter] === '0')
   const scale = Math.max(1, ...f.balance.map((r) => Math.abs(smd(r) ?? 0)))
@@ -28,12 +28,19 @@ export function CohortChart({
       {!!rows.length && (
         <section>
           <h4>Visit coverage</h4>
+          <p>
+            <strong>
+              {measurements.recorded.toLocaleString()} of {measurements.total.toLocaleString()}
+            </strong>{' '}
+            measurements recorded across {rows.length} {rows.length === 1 ? 'visit' : 'visits'}.
+            Each participant counts once below.
+          </p>
           <div className="coverage-totals">
             {[
-              [complete, 'All scores recorded'],
+              [complete, 'All measurements recorded'],
               [trailing, 'Missing only at end'],
               [afterGap, 'Recorded after a gap'],
-              [none, 'No scores recorded'],
+              [none, 'None recorded'],
             ].map(([n, label]) => (
               <div key={label}>
                 <b>{n}</b>
@@ -65,7 +72,7 @@ export function CohortChart({
           <details className="coverage-patterns">
             <summary>Measurement patterns · {f.patterns.length}</summary>
             <label>
-              Filter by missing score at{' '}
+              Filter by missing measurement at{' '}
               <select
                 value={filter ?? ''}
                 onChange={(e) =>
@@ -112,8 +119,8 @@ export function CohortChart({
             </small>
           </details>
           <small>
-            Each participant counts once. A gap followed by any later score counts as recorded after
-            a gap. Missing scores alone cannot establish dropout.
+            A measurement after any missing visit counts as recorded after a gap. Missing
+            measurements alone cannot establish dropout.
           </small>
         </section>
       )}

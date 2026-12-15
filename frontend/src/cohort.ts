@@ -194,17 +194,22 @@ export function cohortReview(t: Dataset, p: CohortPlan): CohortFigure {
 export function visitCounts(f: CohortFigure) {
   const count = (test: (mask: string) => boolean) =>
     f.patterns.reduce((n, p) => n + (test(p.mask) ? p.count : 0), 0)
+  const rows = f.visits.map((label, i) => ({
+    label,
+    observed: count((m) => m[i] === '1'),
+    missing: count((m) => m[i] === '0'),
+    resumed: count((m) => i > 0 && m[i - 1] === '0' && m[i] === '1'),
+  }))
   return {
     complete: count((m) => !m.includes('0')),
     none: count((m) => !m.includes('1')),
     trailing: count((m) => /^1+0+$/.test(m)),
     afterGap: count((m) => m.includes('01')),
-    rows: f.visits.map((label, i) => ({
-      label,
-      observed: count((m) => m[i] === '1'),
-      missing: count((m) => m[i] === '0'),
-      resumed: count((m) => i > 0 && m[i - 1] === '0' && m[i] === '1'),
-    })),
+    rows,
+    measurements: {
+      recorded: rows.reduce((sum, row) => sum + row.observed, 0),
+      total: f.total * rows.length,
+    },
   }
 }
 export const fmt = (v: number | null) => (v === null ? '—' : String(+v.toPrecision(5)))

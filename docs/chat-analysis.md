@@ -77,7 +77,7 @@ Select **Save chart to chat** to keep the box plot. The chart stores the column 
 | At least one recorded score after a missing score | 3 |
 | No scores recorded | 1 |
 
-Each participant appears in one row of this breakdown. Open **Measurement patterns** and filter by a missing week 8 score. Four of 16 participants lack that score. Two of the four have a week 12 score. The filter changes the pattern display only. The percentages, Table 1 and CSV retain the full cohort as their starting population.
+Each participant appears in one row of this breakdown. Nine of 16 participants have complete follow-up. Across all 16 participants and three visits, 38 of 48 measurements were recorded. Open **Measurement patterns** and filter by a missing week 8 score. Four of 16 participants lack that score. Two of the four have a week 12 score. The filter changes the pattern display only. The percentages, Table 1 and CSV retain the full cohort as their starting population.
 
 Select **Baseline fatigue**. The group with a week 12 score has 12 participants, of whom 11 have a baseline score. All four participants without a week 12 score have a baseline score. The difference in group means is descriptive. A missing measurement alone cannot explain the reason or establish withdrawal.
 
@@ -97,6 +97,24 @@ Continuous variables use the observed mean and sample standard deviation. Catego
 Solvio uses the [standardized difference formulas described by Austin](https://pmc.ncbi.nlm.nih.gov/articles/PMC3472075/). For each numeric row, divide the second mean minus the first by the square root of the average of the two sample variances. For each category level, use the two proportions and their respective `p(1 − p)` variances. Each level has its own comparison. A zero denominator, empty group for a variable or undefined sample variance leaves the standardized difference unavailable. These are unadjusted comparisons of individual characteristics. Small samples can yield unstable differences.
 
 **Download summary CSV** includes baseline and visit rows plus patterns in visit order. In a pattern, `R` means recorded and `M` means missing. The standardized difference appears on the second group row. The file excludes participant IDs and raw rows.
+
+#### Check cohort results against R
+
+From the repository root, run `Rscript --vanilla benchmarks/cohort.R` with R and the Node runtime used for frontend tests. This optional check runs offline. The [R script](../benchmarks/cohort.R) selects scheduled measurements from two public teaching datasets and prepares one row per subject. The [Node adapter](../frontend/bench/cohort.mjs) uses the same table reader, cohort calculation, replay and CSV export as the browser. R separately calculates reference values and checks the exported rows and chart totals. A mismatch exits with an error.
+
+| Reference case | Subjects | Recorded / selected measurements | Distinct patterns |
+| --- | ---: | ---: | ---: |
+| [ChickWeight](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/ChickWeight.html) at eight follow-ups | 50 | 383 / 400 | 6 |
+| Modified ChickWeight with deliberate gaps and artificial groups | 50 | 372 / 400 | 9 |
+| [Indometh](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/Indometh.html) at eight sampling times | 6 | 48 / 48 | 1 |
+
+Checks cover visit counts, return after a gap, pattern frequencies, observed denominators, means, sample standard deviations, category percentages and signed standardized differences. The modified case also tests zero variance, single observations and unavailable estimates. The tolerance is an absolute difference of 10⁻¹⁰ per number. A separate check rejects duplicated IDs. These are numerical regression checks. Study design and the reasons for missing data still require researcher judgment.
+
+To reproduce the first case in chat, run `Rscript --vanilla benchmarks/cohort.R --example > chick-weight.csv` from the repository root. Drop the CSV into chat and select **Table 1 & visit coverage**.
+
+1. Choose **ID** for the identifier and **Blanks, NA, N/A and NULL** for missing values.
+2. Map **BaselineWeight** to numeric and **Diet** to categorical. Set **Day2**, **Day4**, **Day8**, **Day12**, **Day14**, **Day16**, **Day20** and **Day21** to visit measurements in that order.
+3. Choose **Recorded vs missing** with **Day21** as the follow-up measurement. Select **Run cohort review**. Each row represents a chick. The 45 with a day 21 weight averaged 41.067 g at birth and the other five averaged 41 g. The standardized difference is approximately −0.05644.
 
 ### Reuse a workflow across tables
 

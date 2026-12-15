@@ -50,6 +50,17 @@ test('visit patterns partition participants, track returns and follow the specif
   assert.equal(visitCounts(reverse).rows[1].label, 'Week 8')
   assert.equal(visitCounts(reverse).rows[2].resumed, 3)
 })
+test('measurement coverage and complete participants use different denominators', () => {
+  const { measurements, complete } = visitCounts(result)
+  assert.deepEqual(measurements, { recorded: 38, total: 48 })
+  assert.equal(complete, 9)
+  assert.equal(result.total, 16)
+  const one = cohortReview(sample, { ...plan, visits: [6] })
+  assert.deepEqual(visitCounts(one).measurements, { recorded: 12, total: 16 })
+  const baseline = cohortReview(sample, { ...plan, visits: [] })
+  assert.deepEqual(visitCounts(baseline).measurements, { recorded: 0, total: 0 })
+})
+
 test('visit-only review keeps zero, all-missing visits and valid blank-only measurements', async () => {
   const table = await read('id,w1,w2,w3\n001,0,,1\n002,,NA,\n003,1,NULL,0')
   const p = { ...plan, by: null, numeric: [], categories: [], visits: [1, 2, 3] }

@@ -171,6 +171,7 @@ The [roadmap](roadmap.md) tracks releases and priorities. These tables describe 
 | [Review study estimates and reported intervals](research.md#compare-reported-estimates) with source labels, explicit exclusions, SVG, CSV and checked replay | Validate with independent evidence tables and biostatistical review before considering automated extraction or pooling |
 | [Inspect matched measurements and individual changes](research.md#measure-within-person-change) in the synthetic oncology cohort | Verify complete pairs by site, flag incomplete records, check the change direction and reproduce the estimate in the reviewed Python environment |
 | [Reviewed table workflows](chat-analysis.md#plan-a-table-workflow) with [adaptive checks](chat-analysis.md#review-next-checks) and [baseline comparisons by follow-up status](chat-analysis.md#compare-baseline-values-by-follow-up-status) | Verify group sizes, missing scores, saved chart selection and replay against the original table |
+| [Cohort review](chat-analysis.md#compare-baseline-characteristics-and-visit-coverage) with multiple baseline characteristics and visit coverage | [Reproduce the R reference checks](chat-analysis.md#check-cohort-results-against-r) for mixed baseline variables, unavailable estimates and missing visits |
 
 ### Optional execution environments
 
