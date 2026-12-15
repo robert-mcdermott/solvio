@@ -215,3 +215,29 @@
 .pipeline-decision details code {
   overflow-wrap: anywhere;
 }
+
+.measurement fieldset {
+  border: 0;
+  padding: 0;
+  margin: 1rem 0;
+  min-width: 0;
+}
+.measurement label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  font-weight: 600;
+}
+.measurement :is(input, select) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
+.measurement canvas {
+  width: 100%;
+  height: auto;
+}
+.measurement {
+  overflow-wrap: anywhere;
+}

@@ -584,7 +584,73 @@ def linked_figure():
         cursor.execute(Path("deploy/postgres/expression_results.sql").read_text())
         cursor.execute(Path("deploy/postgres/pipeline_execution.sql").read_text())
         cursor.execute(Path("deploy/postgres/pipeline_recovery.sql").read_text())
+        cursor.execute(Path("deploy/postgres/measurement_inputs.sql").read_text())
     connect("solvio_web")
+    from solvio import project_measurements as measurements
+
+    with override_settings(
+        MEASUREMENT_USER_ID=str(actor.pk),
+        MEASUREMENT_LAB_ID="",
+        ALLOWED_HOSTS=["localhost", "testserver"],
+    ):
+        local = Client(HTTP_HOST="localhost", REMOTE_ADDR="127.0.0.1")
+        local.cookies = browser.cookies
+        keys = [
+            request(
+                local,
+                path,
+                kind="measurement",
+                title="Scores",
+                data={"values": [1, i], "column": "Score", "unit": "points"},
+            )["id"]
+            for i in (2, 3)
+        ]
+        offer = measurements.Offer(
+            instance="a" * 32, reference="b" * 64, image="c" * 64, digest=measurements.method()
+        )
+        with patch.object(measurements, "offer", return_value=offer):
+            preview = request(
+                local,
+                "chat",
+                question="/workflow",
+                mode="chat",
+                project=project,
+                pipeline={"action": "measure", "artifact": keys[1]},
+            )
+            complete_job(preview)
+            run = request(
+                local,
+                "chat",
+                question="Approve",
+                mode="chat",
+                project=project,
+                thread=preview["thread"],
+                pipeline={
+                    "action": "runMean",
+                    "after": preview["id"],
+                    "digest": preview["pipelineReview"]["digest"],
+                },
+            )
+        connect("solvio_worker")
+        job = async_to_sync(worker.claim)()
+        assert str(job.pk) == run["id"]
+        with worker.job_scope(job):
+            assert str(ArtifactRevision.objects.values_list("id", flat=True).get()) == keys[1]
+            denied(lambda: list(ArtifactRevision.objects.values("table")))
+
+        async def estimate(review, data, update):
+            assert data.values == [1, 3]
+            return {"tasks": 2, "estimate": 2}
+
+        with patch.object(measurements, "dispatch", estimate):
+            async_to_sync(worker.execute)(job)
+        with worker.job_scope(job):
+            assert not ArtifactRevision.objects.exists()
+        connect("solvio_web")
+        observed = request(local, "conversations/" + preview["thread"], method="get")["turns"][-1]
+        assert observed["status"] == "complete", observed["notice"]
+        assert observed["plan"]["pipelineReview"]["result"]["estimate"] == 2
+        print("Project measurements exposed only the approved column for one leased run")
     saved = request(browser, "chat", **payload)
     complete_job(saved)
     follow = request(

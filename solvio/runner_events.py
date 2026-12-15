@@ -1,4 +1,4 @@
-"""Bounded operational metadata for the two local Nextflow pilots."""
+"""Bounded operational metadata for the local Nextflow pilots."""
 
 from time import monotonic
 
@@ -77,7 +77,11 @@ def blocked(runner, reason):
 def requested(turn):
     review = turn.plan["pipelineReview"]
     action = review["action"]
-    if action in ("launch", "execute"):
+    if action == "measure" and review["availability"] != "ready":
+        record(Runner.MEASUREMENT, Outcome.REVIEW, review["availability"])
+    elif action == "runMean":
+        record(Runner.MEASUREMENT, Outcome.QUEUED, turn=turn)
+    elif action in ("launch", "execute"):
         record(
             Runner.PERSONAL if action == "launch" else Runner.PROJECT,
             Outcome.RECONNECT if review.get("reconnect") else Outcome.QUEUED,
@@ -107,7 +111,8 @@ def permission_reason(personal, review):
     policy = PipelineExecutionPolicy.current()
     if not policy or (not policy.personal_limit if personal else policy.project_paused):
         return "paused"
-    if review.get("policyUpdated") and review["policyUpdated"] != policy.updated.isoformat():
+    updated = review.get("policyUpdated") or review.get("policy")
+    if updated and updated != policy.updated.isoformat():
         return "policy"
     return "access"
 
@@ -133,10 +138,16 @@ def finished(turn, status, plan=None, reason=""):
                 else "disabled",
             )
         return
-    if action not in ("launch", "execute"):
+    if action not in ("launch", "execute", "runMean"):
         return
     personal = action == "launch"
-    runner = Runner.PERSONAL if personal else Runner.PROJECT
+    runner = (
+        Runner.PERSONAL
+        if personal
+        else Runner.MEASUREMENT
+        if action == "runMean"
+        else Runner.PROJECT
+    )
     if status != "complete":
         if reason in ("interrupted", "shutdown"):
             outcome = Outcome.INTERRUPTED
@@ -158,7 +169,11 @@ def finished(turn, status, plan=None, reason=""):
         Outcome.RECOVERED if recovered else Outcome.VERIFIED,
         turn=turn,
         elapsed_ms=elapsed,
-        tasks=len(result["jobs"]) if personal else review["tasks"],
+        tasks=len(result["jobs"])
+        if personal
+        else result["tasks"]
+        if action == "runMean"
+        else review["tasks"],
         cpu_ms=usage.get("cpu_ms"),
         peak_mib=usage.get("peak_mib"),
     )

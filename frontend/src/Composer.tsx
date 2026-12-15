@@ -30,6 +30,7 @@ export function Composer({
   file,
   setFile,
   startData,
+  measurement,
   previewPipeline,
   browsePipelines,
   anndataPilot,
@@ -92,6 +93,7 @@ export function Composer({
   setMode: (m: Mode) => void
   anndataPilot?: boolean
   browsePipelines?: (query: string) => void
+  measurement?: () => void
   previewPipeline?: () => void
   startData: (file?: File) => void
   openSkills: () => void
@@ -136,10 +138,12 @@ export function Composer({
           !!chooseResult && !parsing,
           !!previewPipeline && !parsing,
           !!browsePipelines && !parsing,
+          !!measurement && !parsing,
         )
   const selected = item < choices.length ? item : 0
   function choose(cmd: string) {
     input.current?.focus()
+    if (cmd === '/workflow') return measurement?.()
     if (cmd === '/nfcore') return browsePipelines?.('')
     if (cmd === '/pipeline') return previewPipeline?.()
     if (cmd.startsWith('@')) setText(text.slice(0, text.lastIndexOf('@')))
@@ -154,6 +158,12 @@ export function Composer({
   function submit() {
     if (busy || parsing || !text.trim()) return
     if (choices.length) return choose(choices[selected][0])
+    if (/^\/workflow\b/i.test(text.trim())) {
+      if (measurement && text.trim().toLowerCase() === '/workflow') return measurement()
+      return report(
+        'Use /workflow by itself in an editable local project chat with no attachments.',
+      )
+    }
     if (/^\/nf-?core\b/i.test(text.trim())) {
       if (!browsePipelines) return report('Finish the current request before browsing pipelines.')
       return browsePipelines(

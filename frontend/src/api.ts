@@ -155,7 +155,56 @@ export type Readiness = {
       host: { architecture: string; cpus: number; freeMiB: number; totalMiB: number } | null
     }
 )
+export type MeasurementSpec = {
+  title: string
+  column: string
+  unit: string
+  artifact: string
+  version: number
+  input: string
+  method: string
+  included: number
+  excluded: number
+}
+export type MeasurementResult = Omit<PipelineResult, 'jobs' | 'interval95'> & {
+  interval95: [number, number] | null
+  tasks: number
+}
+export type MeasurementReview = ({ action: 'measure' } | { action: 'runMean' }) & {
+  spec: MeasurementSpec
+  digest: string
+  expires: string
+  availability: PipelineAvailability
+  runner?: { image: string; attempt: number; capacity: number } | null
+  result?: MeasurementResult
+}
+export function measurementSummary(spec: MeasurementSpec, result: MeasurementResult) {
+  const format = (value: number) => String(Number(value.toPrecision(6)))
+  const interval = result.interval95
+    ? '95% percentile bootstrap interval ' + result.interval95.join(' to ')
+    : 'Interval unavailable because the bootstrap limits coincide'
+  return (
+    spec.title +
+    ' v' +
+    spec.version +
+    ' · ' +
+    spec.column +
+    '. ' +
+    result.included +
+    ' observed, ' +
+    result.excluded +
+    ' missing. Mean ' +
+    format(result.estimate) +
+    ' ' +
+    spec.unit +
+    '. ' +
+    interval +
+    ' (2,000 resamples, seed 42). Assumes independent rows.'
+  )
+}
 export type PipelineChoice =
+  | { action: 'measure'; artifact: string }
+  | { action: 'runMean'; after: string; digest: string }
   | { action: 'preview' }
   | PipelineDecision
   | PipelineLaunch
@@ -200,6 +249,7 @@ export type ProjectProposal = {
   }
 }
 export type PipelineReview =
+  | MeasurementReview
   | (CheckRunner & {
       confirmation: string
       proposal: string
@@ -581,6 +631,8 @@ export type Workspace = {
   bootstrapPilot?: boolean
   scatterPilot?: boolean
   pipelineReview?: boolean
+  measurement?: boolean
+  measurementEnabled?: boolean
   anndataPilot?: boolean
   visitPilot?: boolean
   models: ResearchModel[]
@@ -786,31 +838,40 @@ export function exportChat(title: string, turns: Turn[]) {
             ].join('\n\n')
           : '',
         t.plan.pipelineReview
-          ? t.plan.pipelineReview.action === 'launch'
-            ? 'Synthetic Nextflow run · ' +
+          ? t.plan.pipelineReview.action === 'runMean'
+            ? 'Project measurement · ' +
               t.status +
-              ' · SHA-256 ' +
+              ' · ' +
               t.plan.pipelineReview.digest +
               (t.plan.pipelineReview.result
-                ? '\n\n' + pipelineSummary(t.plan.pipelineReview.result)
+                ? '\n\n' +
+                  measurementSummary(t.plan.pipelineReview.spec, t.plan.pipelineReview.result)
                 : '')
-            : t.plan.pipelineReview.action === 'execute'
-              ? 'Synthetic differentialabundance run · ' +
+            : t.plan.pipelineReview.action === 'launch'
+              ? 'Synthetic Nextflow run · ' +
                 t.status +
-                ' · Proposal SHA-256 ' +
+                ' · SHA-256 ' +
                 t.plan.pipelineReview.digest +
-                (t.plan.pipelineReview.recordDigest
-                  ? ' · Run record SHA-256 ' + t.plan.pipelineReview.recordDigest
+                (t.plan.pipelineReview.result
+                  ? '\n\n' + pipelineSummary(t.plan.pipelineReview.result)
                   : '')
-              : t.plan.pipelineReview.action === 'readiness'
-                ? 'Runner readiness · ' +
-                  (t.plan.pipelineReview.readiness?.status ?? t.status) +
-                  ' · No job submitted · Proposal SHA-256 ' +
-                  t.plan.pipelineReview.digest
-                : 'Workflow plan · ' +
-                  t.plan.pipelineReview.action +
-                  ' · Review only · No job submitted · SHA-256 ' +
-                  t.plan.pipelineReview.digest
+              : t.plan.pipelineReview.action === 'execute'
+                ? 'Synthetic differentialabundance run · ' +
+                  t.status +
+                  ' · Proposal SHA-256 ' +
+                  t.plan.pipelineReview.digest +
+                  (t.plan.pipelineReview.recordDigest
+                    ? ' · Run record SHA-256 ' + t.plan.pipelineReview.recordDigest
+                    : '')
+                : t.plan.pipelineReview.action === 'readiness'
+                  ? 'Runner readiness · ' +
+                    (t.plan.pipelineReview.readiness?.status ?? t.status) +
+                    ' · No job submitted · Proposal SHA-256 ' +
+                    t.plan.pipelineReview.digest
+                  : 'Workflow plan · ' +
+                    t.plan.pipelineReview.action +
+                    ' · Review only · No job submitted · SHA-256 ' +
+                    t.plan.pipelineReview.digest
           : t.plan.savedAnalysis
             ? t.plan.recoveredRef
               ? 'Project figure linked · No model call'

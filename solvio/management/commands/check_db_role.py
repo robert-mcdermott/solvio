@@ -219,8 +219,8 @@ class Command(BaseCommand):
                         has_table_privilege(c.oid, 'TRUNCATE'),
                         array_agg(p.polname),
                         bool_and(p.polroles = ARRAY[CASE
-                            WHEN p.polname IN ('conversation_internal','turn_internal','watch_internal','project_pipeline_check') THEN c.relowner
-                            WHEN p.polname IN ('artifact_job','expression_job','conversation_job','turn_job_read','turn_job_write','usage_job','usage_reviewer','usage_followup','usage_multi_step','usage_study_review','usage_screening_batches','budget_job','watch_due','watch_run') THEN 'solvio_worker'::regrole::oid
+                            WHEN p.polname IN ('conversation_internal','turn_internal','watch_internal','project_pipeline_check','project_measurement_check') THEN c.relowner
+                            WHEN p.polname IN ('artifact_job','measurement_job','expression_job','conversation_job','turn_job_read','turn_job_write','usage_job','usage_reviewer','usage_followup','usage_multi_step','usage_study_review','usage_screening_batches','budget_job','watch_due','watch_run') THEN 'solvio_worker'::regrole::oid
                             ELSE 'solvio_web'::regrole::oid END])
                     FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
                     WHERE c.relnamespace = 'public'::regnamespace AND c.relname = %s
@@ -249,7 +249,20 @@ class Command(BaseCommand):
                     """)
                     if cursor.fetchone() != (True, True, False, False):
                         raise CommandError("Unexpected project pipeline privileges.")
-                optional = {"artifact_job", "expression_job"}
+                if table == "solvio_project" and row and "project_measurement_check" in row[3]:
+                    policies = policies | {"project_measurement_check"}
+                    cursor.execute("""
+                        SELECT p.prosecdef AND p.proowner=c.relowner,
+                               has_function_privilege('solvio_worker',p.oid,'EXECUTE'),
+                               has_function_privilege('solvio_web',p.oid,'EXECUTE'),
+                               has_any_column_privilege('solvio_worker',c.oid,'SELECT')
+                          FROM pg_proc p, pg_class c
+                         WHERE p.oid=to_regprocedure('public.solvio_measurement_revision()')
+                           AND c.oid='public.solvio_project'::regclass
+                    """)
+                    if cursor.fetchone() != (True, True, False, False):
+                        raise CommandError("Unexpected measurement workflow privileges.")
+                optional = {"artifact_job", "expression_job", "measurement_job"}
                 if table == "solvio_artifactrevision" and row and optional.intersection(row[3]):
                     policies = policies | optional.intersection(row[3])
                     readable = True

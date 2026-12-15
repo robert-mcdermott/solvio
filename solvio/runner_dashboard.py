@@ -8,7 +8,7 @@ from django.core.paginator import Paginator
 from django.db.models import Count, Max, Q, Sum
 from django.utils import timezone
 
-from . import pipeline_readiness, pipeline_review
+from . import pipeline_readiness, pipeline_review, project_measurements
 from .models import PipelineExecutionPolicy, RunnerEvent
 from .pipeline_contract import Profile, fingerprint, manifest
 from .runner_events import REASONS, Outcome, Runner
@@ -52,6 +52,39 @@ def personal_status():
     return {"busy": "Busy", "exhausted": "Exhausted"}.get(offer, "Offline"), None
 
 
+def measurement_status(policy):
+    offer = project_measurements.offer()
+    if isinstance(offer, str):
+        state = offer.capitalize()
+    else:
+        try:
+            offer.verify(project_measurements.method())
+            state = "Idle"
+        except (ValueError, ImportError, OSError, KeyError):
+            state = "Changed"
+    if not policy or policy.project_paused:
+        detail = "Project launches paused."
+    elif not settings.MEASUREMENT_USER_ID:
+        detail = "Review only. No measurement account configured."
+    elif not project_measurements.database_ready():
+        detail = "Review only. Apply measurement_inputs.sql."
+    elif state == "Idle":
+        workspace = "One lab" if settings.MEASUREMENT_LAB_ID else "Personal projects"
+        detail = f"{workspace} · Next attempt {offer.attempt} of {offer.capacity} · 30 min review"
+    else:
+        detail = {
+            "Busy": "An approved measurement is running.",
+            "Exhausted": "Runner attempt limit reached.",
+            "Changed": "Check workflow version.",
+        }.get(state, "Check the private measurement runner.")
+    return {
+        "name": Runner.MEASUREMENT.label,
+        "state": state,
+        "limits": "Nextflow · 1 CPU · 512 MiB · 120 s",
+        "detail": detail,
+    }
+
+
 def runners():
     policy = PipelineExecutionPolicy.current()
     state, offer = personal_status()
@@ -68,7 +101,7 @@ def runners():
     if not policy:
         for card in (personal, project):
             card["detail"] = "Policy unavailable. Launches are paused."
-        return personal, project
+        return personal, project, measurement_status(policy)
 
     if not policy.personal_limit:
         personal["detail"] = "Personal launches paused by administrator."
@@ -99,7 +132,7 @@ def runners():
             "Checks only": "The runner allows readiness checks only.",
             "Busy": "An inspection, reservation or workflow is active.",
         }.get(project["state"], "Requires lab approval and a fresh readiness check.")
-    return personal, project
+    return personal, project, measurement_status(policy)
 
 
 def seconds(ms):

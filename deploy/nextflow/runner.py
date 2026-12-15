@@ -93,6 +93,10 @@ async def run(profile, runner):
 
 
 def service(profile, runner, *, max_runs=1):
+    return serial_service(profile, max_runs, Ticket, lambda accepted, ticket: run(accepted, runner))
+
+
+def serial_service(profile, max_runs, ticket_type, stream):
     """One process, one active job, one distinct profile per accepted attempt."""
     if type(max_runs) is not int or not 1 <= max_runs <= 100:
         raise ValueError("Choose a maximum of 1–100 attempts")
@@ -121,7 +125,7 @@ def service(profile, runner, *, max_runs=1):
         return current
 
     @app.post("/")
-    async def launch(ticket: Ticket):
+    async def launch(ticket: ticket_type):
         nonlocal active, current
         if (
             active
@@ -141,7 +145,7 @@ def service(profile, runner, *, max_runs=1):
             if accepted.attempt < max_runs
             else None
         )
-        return JobStream(run(accepted, runner), media_type="application/x-ndjson")
+        return JobStream(stream(accepted, ticket), media_type="application/x-ndjson")
 
     return app
 

@@ -1,3 +1,4 @@
+import { MeasurementCard } from './Measurement'
 import { useEffect, useState, useMemo } from 'react'
 import { ArrowRight, ChartColumn, Check, Download, GitBranch, Sigma, Table2, X } from 'lucide-react'
 import { Week8Figure } from './RecoveredResult'
@@ -112,11 +113,13 @@ export function PipelineCard({
   if (turn.status === 'running')
     return (
       <p role="status">
-        {review.action === 'launch'
-          ? progress || 'Queuing synthetic workflow…'
-          : review.action === 'readiness'
-            ? progress || 'Checking runner readiness…'
-            : 'Saving workflow review…'}
+        {review.action === 'runMean'
+          ? progress || 'Checking the project measurement…'
+          : review.action === 'launch'
+            ? progress || 'Queuing synthetic workflow…'
+            : review.action === 'readiness'
+              ? progress || 'Checking runner readiness…'
+              : 'Saving workflow review…'}
       </p>
     )
   if (turn.status !== 'complete')
@@ -124,6 +127,16 @@ export function PipelineCard({
       <p role="alert" className="notice">
         {turn.notice || 'Could not save the review.'}
       </p>
+    )
+  if (review.action === 'measure' || review.action === 'runMean')
+    return (
+      <MeasurementCard
+        review={review}
+        id={turn.id}
+        decide={decide}
+        draft={draft}
+        expired={expired}
+      />
     )
   if (review.action === 'readiness' || review.action === 'confirm')
     return (

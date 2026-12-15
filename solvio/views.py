@@ -26,6 +26,7 @@ from . import (
     pipeline_execution,
     pipeline_proposals,
     pipeline_review,
+    project_measurements,
     project_papers,
     pubmed_inventory,
     recovered,
@@ -63,7 +64,7 @@ from .context_window import Brief, review_context, tokens
 from .db_scope import bind_workspace
 from .inventory_review import Selection as InventorySelection
 from .labs import describe, permits, public_routes, reserve_request
-from .models import Bookmark, Conversation, Turn
+from .models import ArtifactRevision, Bookmark, Conversation, Turn
 from .ncbi import NCBI
 from .oidc import providers
 from .outbound import AccessChanged
@@ -110,6 +111,9 @@ def workspace(request):
             "branding": public_brand(),
             "systemEstimate": tokens(SYSTEM),
             "staff": request.user.is_staff,
+            "measurement": project_measurements.local(request)
+            and (not lab or lab.role in ("owner", "editor")),
+            "measurementEnabled": project_measurements.enabled(request.user.pk, lab),
             "canManageRunners": request.user.is_staff
             and request.user.is_superuser
             and not settings.PRODUCTION,
@@ -399,6 +403,8 @@ class Question(BaseModel):
         pipeline_review.Preview
         | pipeline_review.Decision
         | pipeline_review.Launch
+        | project_measurements.Preview
+        | project_measurements.Run
         | pipeline_proposals.Propose
         | pipeline_proposals.Decision
         | pipeline_proposals.Readiness
@@ -674,6 +680,16 @@ def chat(request):
         and pipeline_review.pilot(request)
     )
     runner = pipeline_review.offer() if personal_pilot else None
+    measurement = isinstance(data.pipeline, project_measurements.Preview | project_measurements.Run)
+    if measurement:
+        if not data.project or not project_measurements.local(request):
+            return error("Choose a local project for this workflow.", 403)
+        runner = "disabled"
+        if (
+            str(request.user.pk) == settings.MEASUREMENT_USER_ID
+            and request.headers.get("X-Solvio-Lab", "") == settings.MEASUREMENT_LAB_ID
+        ):
+            runner = project_measurements.offer()
     try:
         with transaction.atomic():
             lab = scope(request, lock=True)
@@ -734,7 +750,38 @@ def chat(request):
                         "The project for this chat changed. Reload before continuing.", 409
                     )
             pipeline = None
-            if isinstance(
+            if measurement:
+                if not project or (lab and lab.role not in ("owner", "editor")):
+                    return error("Project editing access is required.", 403)
+                try:
+                    pipeline = project_measurements.prepare(
+                        data.pipeline,
+                        thread if data.thread else None,
+                        project,
+                        lab,
+                        runner
+                        if project_measurements.enabled(request.user.pk, lab)
+                        else "disabled",
+                    )
+                except (
+                    KeyError,
+                    TypeError,
+                    ValueError,
+                    OSError,
+                    ArtifactRevision.DoesNotExist,
+                ) as exc:
+                    if data.pipeline.action == "runMean":
+                        runner_events.blocked(
+                            "measurement",
+                            exc.reason
+                            if isinstance(exc, runner_events.LaunchDenied)
+                            else "changed",
+                        )
+                    return error(
+                        "The workflow, input, approval or runner changed. Use /workflow to review a fresh run.",
+                        409,
+                    )
+            elif isinstance(
                 data.pipeline,
                 (
                     pipeline_proposals.Propose,
@@ -990,9 +1037,11 @@ def chat(request):
                 if pipeline["action"] in ("preview", "propose") and not question.startswith("/"):
                     pipeline["requested"] = True
                 else:
-                    question = (pipeline_review.QUESTIONS | pipeline_proposals.QUESTIONS)[
-                        data.pipeline.action
-                    ]
+                    question = (
+                        pipeline_review.QUESTIONS
+                        | pipeline_proposals.QUESTIONS
+                        | project_measurements.QUESTIONS
+                    )[data.pipeline.action]
             if data.expression_result:
                 question = attachment["chart"]["title"]
             saving = bool(chart or data.recovered_ref or pipeline or data.expression_result)
@@ -1166,12 +1215,13 @@ def stop(request, pk):
     action = turn.plan.get("pipelineReview", {}).get("action")
     notice = {
         "launch": "Workflow stopped. No result saved.",
+        "runMean": "Measurement workflow stopped. No result saved.",
         "execute": "Stop requested. No result saved. Check the runner before starting another run.",
     }.get(action, "Generation stopped.")
     stopped = Turn.objects.filter(pk=turn.pk, status="running").update(
         status="stopped", notice=notice
     )
-    if stopped and action in ("launch", "execute"):
+    if stopped and action in ("launch", "execute", "runMean"):
         runner_events.finished(turn, "stopped", reason="cancelled")
     if stopped and action == "execute" and "observed" in turn.plan["pipelineReview"]:
         transaction.on_commit(lambda: pipeline_execution.cancel(turn.plan["pipelineReview"]))

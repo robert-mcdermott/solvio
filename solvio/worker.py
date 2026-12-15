@@ -12,6 +12,7 @@ import httpx
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import DatabaseError, close_old_connections, connection, transaction
+from django.db.models import Exists
 from django.utils import timezone
 
 from . import (
@@ -19,6 +20,7 @@ from . import (
     pipeline_proposals,
     pipeline_readiness,
     pipeline_review,
+    project_measurements,
     recovered,
     runner_events,
     watches,
@@ -30,7 +32,14 @@ from .budget import admit, settle
 from .catalog import reviewer_route, routes
 from .labs import permits, permits_reviewer
 from .meter import collect_calls
-from .models import Conversation, PipelineExecutionPolicy, Project, QueueDispatch, Turn
+from .models import (
+    ArtifactRevision,
+    Conversation,
+    PipelineExecutionPolicy,
+    Project,
+    QueueDispatch,
+    Turn,
+)
 from .outbound import AccessChanged, run_access
 from .search_policy import SearchAccess, permitted_search, search_access, signature
 
@@ -194,7 +203,7 @@ class SearchChanged(Exception):
 
 
 @sync_to_async
-def job_services(turn, route, expected, *, verified_personal_result=False):
+def job_services(turn, route, expected, *, verified_result=False):
     """None denies the job. An empty catalog still permits private chat."""
     with job_scope(turn):
         thread = (
@@ -225,7 +234,12 @@ def job_services(turn, route, expected, *, verified_personal_result=False):
             and visible_threads(thread.owner, lab).filter(pk=thread.pk).exists()
         ):
             return None
-        if turn.plan.get("pipelineReview", {}).get("action") in pipeline_proposals.QUESTIONS:
+        if turn.plan.get("pipelineReview", {}).get("action") in project_measurements.QUESTIONS:
+            if (lab and role not in ("owner", "editor")) or not project_measurements.current(
+                turn, thread, lab, verified_result
+            ):
+                return None
+        elif turn.plan.get("pipelineReview", {}).get("action") in pipeline_proposals.QUESTIONS:
             if (
                 not lab
                 or not thread.project_id
@@ -248,7 +262,7 @@ def job_services(turn, route, expected, *, verified_personal_result=False):
             or not settings.NEXTFLOW_PILOT_USER_ID
             or str(thread.owner_id) != settings.NEXTFLOW_PILOT_USER_ID
             or (
-                not verified_personal_result
+                not verified_result
                 and not pipeline_review.allowed_attempt(
                     turn.plan["pipelineReview"], PipelineExecutionPolicy.current()
                 )
@@ -313,7 +327,26 @@ def update_job(turn, *, pending=None, holds=None, runner_reason="", **fields):
                 "stopped",
             ):
                 with transaction.atomic():
-                    written = active.update(**fields)
+                    review = turn.plan["pipelineReview"]
+                    if review["action"] == "runMean" and fields["status"] == "complete":
+                        # Make deletion of the selected input effective up to publication.
+                        spec = review["spec"]
+                        saved = ArtifactRevision.objects.filter(
+                            pk=spec["artifact"],
+                            project_id=turn.project_origin,
+                            operation=project_measurements.OPERATION,
+                            sha256=spec["input"],
+                        )
+                        written = active.filter(Exists(saved)).update(**fields)
+                        if not written:
+                            fields = {
+                                "status": "stopped",
+                                "notice": "Measurement input is no longer available.",
+                            }
+                            runner_reason = "stopped"
+                            written = active.update(**fields)
+                    else:
+                        written = active.update(**fields)
                     if written:
                         runner_events.finished(
                             turn, fields["status"], fields.get("plan"), runner_reason
@@ -499,13 +532,15 @@ async def execute(turn):
         )
         if turn.plan.get("pipelineReview", {}).get("action") in pipeline_proposals.QUESTIONS:
             notice = "The proposal expired or project access, execution policy or lab approval changed. Reopen /nfcore to review."
+        elif turn.plan.get("pipelineReview", {}).get("action") == "runMean":
+            notice = "Input, access or approval changed. Use /workflow for a new review."
         elif turn.plan.get("pipelineReview", {}).get("action") == "launch":
             notice = (
                 "Access or execution policy changed before launch. Request a fresh workflow plan."
             )
         review = turn.plan.get("pipelineReview", {})
         reason = "access"
-        if review.get("action") in ("launch", "execute") and not review.get("observed"):
+        if review.get("action") in ("launch", "execute", "runMean") and not review.get("observed"):
             reason = await sync_to_async(runner_events.permission_reason)(
                 review["action"] == "launch", review
             )
@@ -513,7 +548,7 @@ async def execute(turn):
         return
 
     review = turn.plan.get("pipelineReview", {})
-    if review.get("action") in ("launch", "execute"):
+    if review.get("action") in ("launch", "execute", "runMean"):
         turn._runner_started = monotonic()
     if review.get("action") == "execute":
 
@@ -574,11 +609,17 @@ async def execute(turn):
             plan={**turn.plan, "pipelineReview": {**review, "readiness": result}},
         )
         return
-    if review.get("action") == "launch":
+    if review.get("action") in ("launch", "runMean"):
+        measurement = review["action"] == "runMean"
         try:
-            result = await pipeline_review.dispatch(review, partial(update_job, turn))
+            if measurement:
+                result = await project_measurements.dispatch(
+                    review, turn._measurements, partial(update_job, turn)
+                )
+            else:
+                result = await pipeline_review.dispatch(review, partial(update_job, turn))
         except (httpx.HTTPError, ValueError, KeyError, OSError, ImportError, TimeoutError) as exc:
-            log.warning("Synthetic workflow unavailable (%s)", type(exc).__name__)
+            log.warning("Nextflow workflow unavailable (%s)", type(exc).__name__)
             reason = "verification"
             if isinstance(exc, runner_events.LaunchDenied):
                 reason = exc.reason
@@ -595,7 +636,7 @@ async def execute(turn):
             return
         # A pause blocks new jobs. Recheck ownership and access on return
         # without discarding a verified result from an already accepted attempt.
-        if await job_services(turn, route, expected, verified_personal_result=True) is None:
+        if await job_services(turn, route, expected, verified_result=True) is None:
             await update_job(
                 turn, status="stopped", notice="Workspace access changed.", runner_reason="stopped"
             )
@@ -603,7 +644,7 @@ async def execute(turn):
         await update_job(
             turn,
             status="complete",
-            stage="Synthetic result verified",
+            stage="Measurement result verified" if measurement else "Synthetic result verified",
             plan={**turn.plan, "pipelineReview": {**review, "result": result}},
         )
         return

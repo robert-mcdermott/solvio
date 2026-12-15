@@ -230,9 +230,9 @@ class ExecutionPolicyAdmin(LocalRunnerAdmin):
             },
         ),
         (
-            "Lab projects · Differential abundance",
+            "Project workflows · Differential abundance and measurements",
             {
-                "description": "The designated lab, operator settings and exact lab approval must all permit the run.",
+                "description": "Each workflow requires its own operator settings. Differential abundance also requires lab approval.",
                 "fields": ("project_paused", "updated"),
             },
         ),

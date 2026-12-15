@@ -1,3 +1,5 @@
+import { measurementRequest } from './measurementData'
+import { MeasurementPicker } from './Measurement'
 import { NfCoreInventory } from './NfCoreInventory'
 import {
   pipelineExampleIntent,
@@ -215,6 +217,7 @@ function App() {
   const [showArtifacts, setShowArtifacts] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
   const [startSkill, setStartSkill] = useState<Skill>()
+  const [measuring, setMeasuring] = useState(false)
   const [inventoryQuery, setInventoryQuery] = useState<string>()
   const [choosingData, setChoosingData] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -263,6 +266,12 @@ function App() {
   const planReady =
     (!file || (file.chart && resultId)) && !memory && !selection && !busy && !pending
   const canReviewPipeline = ws.pipelineReview && (!ws.lab || !!project) && planReady
+  const canMeasure = ws.measurement && project && editable && planReady && !file
+  function openMeasurement() {
+    if (!choosingData) setText('')
+    setChoosingData(false)
+    setMeasuring(true)
+  }
   const canPropose = ws.lab && editable && project && planReady
   const lastReview = turns.at(-1)?.plan.pipelineReview
   const checkPlan =
@@ -367,15 +376,18 @@ function App() {
         : pipelineExampleIntent(text)
       : undefined
   const personalSample = pipelineIntent === 'week8' || (pipelineIntent === 'sample' && !ws.lab)
-  const pipelineHint = nextStep
-    ? 'Show the current workflow controls'
-    : pipelineIntent
-      ? personalSample
-        ? 'Review the Week 8 sample · No job starts'
-        : canPropose
-          ? 'Review the lab’s synthetic comparison · No job starts'
-          : 'Check differential abundance options'
-      : undefined
+  const wantsMeasurement = pipelineChat && canMeasure && measurementRequest(text)
+  const pipelineHint = wantsMeasurement
+    ? 'Choose a project measurement · No job starts'
+    : nextStep
+      ? 'Show the current workflow controls'
+      : pipelineIntent
+        ? personalSample
+          ? 'Review the Week 8 sample · No job starts'
+          : canPropose
+            ? 'Review the lab’s synthetic comparison · No job starts'
+            : 'Check differential abundance options'
+        : undefined
   const allowSkill =
     !busy && !pending && !file && !selection && !scatter && !intent && skipDataset !== text
   const matchedSkill =
@@ -741,6 +753,7 @@ function App() {
     setDataset(undefined)
     setSkipDataset('')
     setChoosingData(false)
+    setMeasuring(false)
     setInventoryQuery(undefined)
     setDragging(false)
     setJump('')
@@ -1085,6 +1098,7 @@ function App() {
     if (pipeline?.action === 'reconnect') setProgress('Looking up the existing run…')
     if (pipeline?.action === 'execute') setProgress('Queued for runner checks…')
     if (
+      pipeline?.action === 'measure' ||
       expressionResult ||
       ref?.kind === 'expression' ||
       pipeline?.action === 'propose' ||
@@ -1134,12 +1148,18 @@ function App() {
     setDraft(undefined)
     setDataset(undefined)
     setChoosingData(false)
+    setMeasuring(false)
     setProjectHome('')
     setThread(saved.thread)
     setReading(null)
     setMode('chat')
     setError('')
-    if (pipeline?.action === 'preview' || pipeline?.action === 'propose') clearSelection()
+    if (
+      pipeline?.action === 'measure' ||
+      pipeline?.action === 'preview' ||
+      pipeline?.action === 'propose'
+    )
+      clearSelection()
     if (attachment || ref) {
       setFile(ref ? recoveredDraft(ref) : modelSummary(attachment!))
       selectResult(saved.id)
@@ -1161,6 +1181,7 @@ function App() {
         'Finish or clear your draft, attachment or project selection before reviewing papers.',
       )
     setResultList(undefined)
+    if (!link && wantsMeasurement) return openMeasurement()
     if (!link && nextStep && turns.length) {
       setText('')
       setJump(turns[turns.length - 1].id)
@@ -1522,6 +1543,7 @@ function App() {
               }
             : undefined
         }
+        measurement={canMeasure ? openMeasurement : undefined}
         previewPipeline={
           canReviewPipeline ? () => void recordPlan({ action: 'preview' }) : undefined
         }
@@ -1589,6 +1611,7 @@ function App() {
         reviewSearch={reviewSearch}
         setReviewSearch={setReviewSearch}
         stoppingPipeline={
+          active?.plan.pipelineReview?.action === 'runMean' ||
           active?.plan.pipelineReview?.action === 'launch' ||
           active?.plan.pipelineReview?.action === 'execute'
         }
@@ -1654,12 +1677,14 @@ function App() {
     !pending &&
     !dataset
   const browsing = inventoryQuery !== undefined
-  const workingInChat = browsing || !!dataset || !!restoring || !!choosingData || revising
+  const workingInChat =
+    measuring || browsing || !!dataset || !!restoring || !!choosingData || revising
   const showResults = !!saved.length && !workingInChat && !busy && !pending
   useEffect(() => {
     if (!showResults) setResultList(undefined)
   }, [showResults])
   const blockTable =
+    measuring ||
     browsing ||
     !!dataset ||
     !!restoring ||
@@ -1674,7 +1699,7 @@ function App() {
     if (!workingInChat) return
     atEnd.current = false
     draftStart.current?.scrollIntoView({ block: 'start' })
-  }, [dataset, restore, choosingData, workingInChat])
+  }, [dataset, restore, choosingData, measuring, workingInChat])
 
   return (
     <div className={'app' + (collapsed ? ' collapsed' : '') + (mobile ? ' mobile-open' : '')}>
@@ -2221,6 +2246,31 @@ function App() {
                 </div>
                 {workingInChat && (
                   <div ref={draftStart} className="analysis-draft">
+                    {measuring && project && (
+                      <MeasurementPicker
+                        key={project.id}
+                        project={project.id}
+                        lab={!!ws.lab}
+                        owner={!ws.lab || ws.lab.role === 'owner'}
+                        enabled={!!ws.measurementEnabled}
+                        review={async (artifact) => {
+                          setRecordingPlan(true)
+                          try {
+                            await persistResult(
+                              { pipeline: { action: 'measure', artifact } },
+                              '/workflow',
+                              text,
+                            )
+                          } finally {
+                            setRecordingPlan(false)
+                          }
+                        }}
+                        close={() => {
+                          setMeasuring(false)
+                          focus()
+                        }}
+                      />
+                    )}
                     {browsing && (
                       <NfCoreInventory
                         preview={
@@ -2320,6 +2370,11 @@ function App() {
                               {(ws.visitPilot || ws.bootstrapPilot) &&
                                 ' Python pilots ask before sending selected numeric values to the local runner.'}
                             </small>
+                          )}
+                          {canMeasure && (
+                            <button className="subtle" onClick={openMeasurement}>
+                              Project workflow · Estimate a cohort mean
+                            </button>
                           )}
                           {!!ws.datasets?.length && (
                             <PublicTables

@@ -580,6 +580,7 @@ class RunnerEvent(models.Model):
     class Runner(models.TextChoices):
         PERSONAL = "personal", "Week 8 fatigue"
         PROJECT = "project", "Differential abundance"
+        MEASUREMENT = "measurement", "Project measurements"
 
     class Outcome(models.TextChoices):
         REVIEW = "review", "Review only"

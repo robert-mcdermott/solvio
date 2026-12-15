@@ -65,6 +65,7 @@ export function chatMenu(
   results = false,
   pipeline = false,
   inventory = false,
+  workflow = false,
 ) {
   const token = text.match(/(?:^|\s)(@[a-z]*)$/i)?.[1]
   if (token) {
@@ -79,6 +80,7 @@ export function chatMenu(
   if (!/^\/[a-z]*$/i.test(text.trim())) return []
   return [
     ...(skillsEnabled ? Object.entries(commands).map(([cmd, id]) => [cmd, skills[id].title]) : []),
+    ...(workflow ? [['/workflow', 'Run a project measurement with Nextflow']] : []),
     ...(inventory ? [['/nfcore', 'Browse nf-core pipeline releases']] : []),
     ...(pipeline ? [['/pipeline', 'Review a synthetic Nextflow workflow']] : []),
     ['/context', 'What the model can see'],

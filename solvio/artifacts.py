@@ -16,7 +16,7 @@ from django.views.decorators.http import require_http_methods
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from . import anndata_history as history
-from . import project_expression, recovered, workflow_history
+from . import project_expression, project_measurements, recovered, workflow_history
 from .access import body, error, is_guest, limited, projects, scope, valid_text, writable
 from .audit import record
 from .db_scope import bind_workspace
@@ -254,6 +254,8 @@ def collection(request, pk):
         return error("This project holds up to 50 saved analysis versions.", 409)
     if request.content_type == "application/json":
         payload = body(request)
+        if payload.get("kind") == "measurement":
+            return project_measurements.save(request, lab, project, payload)
         if payload.get("kind") == "pipelineResult":
             return project_expression.save(request, lab, project, payload)
         if payload.get("kind") == "workflow":
@@ -275,6 +277,7 @@ def collection(request, pk):
                         *workflow_history.OPERATIONS,
                         recovered.OPERATION,
                         project_expression.OPERATION,
+                        project_measurements.OPERATION,
                     ]
                 ).defer("table", "report"),
                 pk=uuid.UUID(form["parent"]),
@@ -435,6 +438,13 @@ def detail(request, pk, revision):
         project.artifacts.filter(series=item.series).delete()
         record(lab, request.user, "Analysis deleted", **meta)
         return JsonResponse({"ok": True})
+    if item.operation == project_measurements.OPERATION:
+        try:
+            data = project_measurements.read(item, for_run=False)
+        except (KeyError, TypeError, ValueError, OSError):
+            return error("Workflow version or input changed. Review a new workflow.", 409)
+        record(lab, request.user, PROJECT_READ, role=lab.role if lab else None, **meta)
+        return JsonResponse(data.model_dump(), headers=HEADERS)
     if item.operation == recovered.OPERATION:
         return recovered.serve(request, item, lab, meta)
     if item.operation == project_expression.OPERATION:

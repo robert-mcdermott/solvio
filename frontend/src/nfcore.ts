@@ -145,6 +145,12 @@ export function workflowFollowup(text: string, review?: PipelineReview) {
   )
     return
   switch (review.action) {
+    case 'measure':
+      return review.runner
+        ? 'Choose Approve and run on the project measurement card.'
+        : 'Check runner availability and choose Refresh review on the project measurement card.'
+    case 'runMean':
+      return 'Choose Review another run for a fresh approval or use /workflow to change the input.'
     case 'preview':
       return 'Choose Approve plan on the workflow card. Launch requires a separate confirmation.'
     case 'approve':

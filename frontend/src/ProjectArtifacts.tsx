@@ -1,3 +1,4 @@
+import type { MeasurementItem, MeasurementData } from './measurementData'
 import { workflowTitle, type ProjectRecord, type ReusedSkill } from './skillHistory'
 import { WorkflowReview, WorkflowEstimates } from './WorkflowReview'
 import type { WorkflowItem, SavedWorkflow, ReusedWorkflow } from './workflowHistory'
@@ -10,7 +11,7 @@ import {
   type RecoveredItem,
 } from './RecoveredResult'
 import { ProjectComparison } from './ProjectComparison'
-import { api, type Workspace, type Project } from './api'
+import { api, download, type Workspace, type Project } from './api'
 import { reopen, snapshot, type Artifact, type Saved, type Reopened } from './artifacts'
 import { AnnDataHistory, loadSummary } from './SavedAnnData'
 import type { AnnDataItem, Summary } from './anndataHistory'
@@ -230,7 +231,7 @@ export type OpenArtifact = (data: {
   projectSkill?: ReusedSkill
 }) => void
 
-type Item = Artifact | AnnDataItem | WorkflowItem | RecoveredItem
+type Item = MeasurementItem | Artifact | AnnDataItem | WorkflowItem | RecoveredItem
 function isWorkflow(item: Item): item is WorkflowItem {
   return (
     item.operation === 'workflow' ||
@@ -287,6 +288,13 @@ export function ProjectArtifacts({
       if (deleting) {
         await api(endpoint, 'DELETE')
         setItems((list) => list?.filter((a) => a.series !== item.series))
+      } else if (item.operation === 'nf-mean') {
+        const input = await api<MeasurementData>(endpoint)
+        download(
+          'measurement-v' + item.version + '.json',
+          JSON.stringify(input, null, 2),
+          'application/json',
+        )
       } else if (isProjectFigure(item)) {
         setExpanded((current) => (current === item.id ? '' : item.id))
       } else if (isWorkflow(item)) {
@@ -328,7 +336,12 @@ export function ProjectArtifacts({
         <span>
           <strong>{item.title}</strong>
           <small>
-            {item.operation === 'nfcore-limma' ? (
+            {item.operation === 'nf-mean' ? (
+              <>
+                Nextflow mean · v{item.version} · {item.rows} rows · Download input · Use /workflow
+                in chat
+              </>
+            ) : item.operation === 'nfcore-limma' ? (
               <>
                 Verified synthetic comparison · {item.rows} genes ·{' '}
                 {new Date(item.created).toLocaleDateString()}
@@ -466,7 +479,9 @@ export function ProjectArtifacts({
           }}
         >
           <div className="stack">
-            {remove.operation === 'nfcore-limma' ? (
+            {remove.operation === 'nf-mean' ? (
+              'Remove all saved inputs for this workflow? Existing chat summaries and figures will remain.'
+            ) : remove.operation === 'nfcore-limma' ? (
               <p>
                 Delete this project comparison for everyone? Linked charts and new follow-ups will
                 stop working. Previous answers, private originals and downloaded files will remain.

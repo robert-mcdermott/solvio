@@ -34,7 +34,11 @@ The launcher uses a disposable cluster and runs the probes with the project's uv
 
 ## Upgrade for runner controls
 
-Drain the queue, stop the services and back up the database. Run `uv run manage.py migrate` through `0033_runner_events`. For the restricted profile, apply [execution_policy.sql](../deploy/postgres/execution_policy.sql) once as the migration owner after `trial_assessments.sql`, then [runner_events.sql](../deploy/postgres/runner_events.sql), even when the pilots are disabled. Skip the first grant script if you already applied it for migration 0032. Verify both roles before restarting. The worker can read the policy. Only the web role can update it through the application. These grants do not enable execution.
+Drain the queue, stop the services and back up the database. Run `uv run manage.py migrate` through `0034_measurement_runner`. For the restricted profile, apply [execution_policy.sql](../deploy/postgres/execution_policy.sql) once as the migration owner after `trial_assessments.sql`, then [runner_events.sql](../deploy/postgres/runner_events.sql), even when the pilots are disabled. Skip the first grant script if you already applied it for migration 0032. Verify both roles before restarting. The worker can read the policy. Only the web role can update it through the application. These grants do not enable execution.
+
+## Project measurement inputs
+
+For the local [project measurement pilot](hpc-testing.md#enable-the-measurement-runner) on the restricted profile only, drain jobs, stop services and back up the database. After `runner_events.sql`, apply [measurement_inputs.sql](../deploy/postgres/measurement_inputs.sql) once as migration owner. Repeat both service role checks before restarting. The worker can read the selected measurement revision during its assigned job and check the project revision without reading project notes. Skipping this script leaves the pilot in review mode on this profile. SQLite and standard PostgreSQL do not need this script.
 
 ## Upgrade for trial assessments
 

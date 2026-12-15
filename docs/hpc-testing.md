@@ -1,6 +1,6 @@
 # Research computing and HPC with Nextflow and Slurm
 
-**Can I submit an analysis to my cluster from chat?** Solvio does not yet connect chat to an institutional high-performance computing (HPC) cluster. Researchers can run supported analyses in the browser. Two optional local pilots run fixed synthetic workflows. Project chat can launch an approved differential expression comparison in rootless Podman. A separate personal example runs on a disposable Slurm node. Neither requires a cluster account.
+**Can I submit an analysis to my cluster from chat?** Solvio does not yet connect chat to an institutional high-performance computing (HPC) cluster. Researchers can run supported analyses in the browser. A [local project workflow](#reuse-a-project-measurement) can estimate a cohort mean from your own public table. Two other local pilots run fixed synthetic workflows. Project chat can launch an approved differential expression comparison in rootless Podman. A separate personal example runs on a disposable Slurm node. Neither requires a cluster account.
 
 | Where it runs | Status | What you can do |
 | --- | --- | --- |
@@ -13,6 +13,7 @@
 | [Synthetic differential expression workflow](#run-the-complete-expression-example) | Developer test | Follow a fixed log₂ matrix through validation, limma, plots and reporting in Podman. |
 | [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
 | [Local Podman runner](bootstrap-pilot.md#try-the-sample) | Optional single-user pilot | Run a reviewed calculation in the background. With the Seaborn image, [retry a failed histogram](bootstrap-pilot.md#resume-a-histogram) using the saved estimate. |
+| [Project measurements](#reuse-a-project-measurement) | Local development pilot | Save a numeric column, approve a Nextflow run and reuse the method with another cohort. |
 | [Review a Nextflow plan in chat](#review-a-nextflow-plan-in-chat) | Developer test | Inspect the synthetic workflow, download its plan and record a decision in the transcript. No job runs. |
 | [Run the example from chat](#launch-the-synthetic-workflow-from-chat) | Optional local pilot | Confirm a separate launch, follow progress and download the verified histogram and run record from your chat. |
 | [Local Nextflow pipeline](#start-with-a-reproducible-comparison) | Developer test | Run a fixed synthetic example from the command line. Interrupt plotting, resume and compare the result with the Podman runner. |
@@ -32,7 +33,7 @@ Use **Fast chat** or **Research** with automatic sources. Clear file attachments
 
 The **Prompt library** also has a sample request for eligible personal chats and a project pipeline request for lab editors. You can edit it before sending. In a lab, a generic sample request opens the differential abundance example. Name the Week 8 workflow to review that plan specifically.
 
-Solvio recognizes these requests locally. The original prompt stays in the review turn. Only the fixed sample inputs can run. The request makes no model call, sends nothing to public search and grants no launch permission. Typing “run it” while a decision is pending points back to the controls. Use the buttons to confirm.
+Solvio recognizes these requests locally. The original prompt stays in the review turn. These sample commands use fixed inputs. For your own public table, use [project measurements](#reuse-a-project-measurement). The request makes no model call, sends nothing to public search and grants no launch permission. Typing “run it” while a decision is pending points back to the controls. Use the buttons to confirm.
 
 Prefer shortcuts? Use `/pipeline` for the personal sample plan. Use `/nfcore` and choose **Try sample data** to see the differential abundance options.
 
@@ -243,6 +244,35 @@ To test the handoff from a new benchmark, review its outputs, then copy the prin
 
 The inputs, configuration, comparison statistics and full table digests must match the bundled example. A missing or mismatched pin disables the example or blocks saving. Remove the setting and restart to restore the bundled run. Production ignores this development setting.
 
+## Reuse a project measurement
+
+**Local development after alpha.3.** For example, estimate the mean fatigue score at week 8 in two independent cohorts. Use one score per participant in each table. This exploratory analysis assumes independent rows. It cannot account for repeated visits, related participants or selection bias from missing assessments.
+
+1. Sign in, open a **project** and type `/workflow` in its chat, or choose **Data → Project workflow**. You can also ask “Run my project workflow with a CSV” in Fast chat or Research with automatic sources. Clear any other attachments or selected context first.
+2. Choose **New workflow**. Drop a public, non-sensitive UTF-8 CSV or TSV into the workflow card. Select a measurement column, name the workflow (for example, “Week 8 fatigue”) and specify units such as “points”. Check the observed and missing counts.
+3. Choose **Save to project and review**. This saves the name, column header, units, ordered numeric values and missing positions in the project. Anyone with project access can download this input from **Artifacts**. Other columns stay in your browser. The lab owner creates the first version. Editors can add versions. In personal projects you control the series.
+4. Check the input version, units, missing count and runner details. **Review only** means you can inspect the plan but cannot launch it. After [runner setup](#enable-the-measurement-runner), choose **Refresh review** or reopen the saved version. **Approve and run** authorizes one attempt. The review must be the latest turn and expires after 30 minutes. A change to the execution policy, project revision, method, input or runner can invalidate it.
+5. Follow progress in the same chat. On success, inspect the mean, 95% percentile bootstrap interval and histogram. Download **Save PNG** and **Run JSON** separately. The record includes checksums, counts and unrounded estimates. **Draft follow-up** puts a text summary and question into the composer for you to edit. Saving, running and drafting make no model call. Sending the draft shares its text with the selected model.
+6. Choose **Review another run** to repeat those exact inputs. To use a second cohort, open `/workflow`, choose the latest saved version, supply the next table and confirm the column represents the same endpoint and units. Choose **Save new version and review**. Each version has its own input and each run needs fresh approval. Deleting the series removes the project inputs. Existing chat summaries and figures remain.
+
+Use a header and 2–2,000 data rows with at least two observations, at most 100 columns and a 1 MiB file limit. Values must be zero or finite decimals with absolute magnitude from 10⁻¹² through 10¹². Blank cells, NA, N/A and null count as missing. The browser rejects ambiguous numbers and the server validates the selected values again. Solvio cannot verify independence or units from the numbers alone.
+
+The [fixed Nextflow workflow](../deploy/nextflow/measurement.nf) uses 2,000 resamples with seed 42. When the percentile limits coincide the interval is unavailable. Intervals can be unstable in small samples. A separate container repeats the same calculation. The runner verifies the two completed tasks and matches the summary and PNG exactly. This checks reproducibility. It does not validate the scientific design or test for a difference between cohorts.
+
+### Enable the measurement runner
+
+Use a private local checkout, loopback-only web server and rootless Podman. Complete [the offline rehearsal](#start-with-a-reproducible-comparison) first to prepare the pinned Nextflow archives and Seaborn image. Restricted PostgreSQL users also need the [measurement input policy](postgres.md#project-measurement-inputs).
+
+Set `SOLVIO_MEASUREMENT_USER_ID` to one account’s numeric ID on the web service and worker. Leave `SOLVIO_MEASUREMENT_LAB_ID` unset for that account’s personal projects, or set it to a single lab UUID for that lab only. Restart both processes. Leave these settings unset on shared hosts. Production disables the pilot.
+
+In a separate terminal, substitute the full local Seaborn image ID and adjust the Podman connection as in the rehearsal.
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.measurement --connection podman-machine --image FIGURE_IMAGE_ID --max-runs 3
+```
+
+The private runner accepts one job at a time, with 1–100 attempts per startup (default 1). It receives only numeric values, missing markers and verification fields. Nextflow uses a local executor in an offline container with 1 CPU, 512 MiB and 120 seconds. Verification runs separately. No arbitrary code, additional pipelines or cluster access are enabled. A stopped or failed attempt can consume a slot. There is no automatic retry. Use **Runner dashboard** to check availability. **Pause new project launches** covers measurement and differential abundance jobs. Personal Week 8 limits apply only to that example.
+
 ## Review a Nextflow plan in chat
 
 In a [local development checkout](system.md#run-locally), sign in and start a new chat or open an existing one. For a lab project you need the owner or editor role. Keep the worker running and a model route configured as for regular chat. This review uses no model calls or model quota.
@@ -289,8 +319,8 @@ The policy applies to local development only. It cannot start a service, designa
 
 In a local development installation, sign in as a superuser and open **Account → Runner dashboard** or **Administration → Runner dashboard** at `/admin/solvio/runnerevent/`. The **Execution policy** link opens [the launch controls](#configure-repeat-runs). The dashboard itself is read-only.
 
-- **Refresh status** checks the two private sockets. An idle service can still require an eligible account, lab approval, an unexpired plan and a resource check. The project status probe skips staging, image inspection and job reservation. If it shows **Unknown**, check that the project service has been restarted with the dashboard release.
-- **Last 24 hours** summarizes both pilots regardless of the history filters. Verified results include recovered project results. A review-only preview can explain a disabled or exhausted runner without counting as a blocked submission. The blocked count includes rejected launch requests and failed readiness checks.
+- **Refresh status** checks the three private sockets. An idle service can still require an eligible account, lab approval, an unexpired plan and a resource check. The project status probe skips staging, image inspection and job reservation. If it shows **Unknown**, check that the project service has been restarted with the dashboard release.
+- **Last 24 hours** summarizes all pilots regardless of the history filters. Verified results include recovered project results. A review-only preview can explain a disabled or exhausted runner without counting as a blocked submission. The blocked count includes rejected launch requests and failed readiness checks.
 - **Execution history** lists events in UTC with filters for workflow and event. Follow a short reference from queueing to the outcome. A reconnect keeps the original reference. A queued request alone does not establish that the runner started a job. Check the original chat after an unexpected interruption.
 - **Resource usage** includes the verified task count and elapsed worker time from dispatch checks through verification. A recovered result has no continuous timer. For the Week 8 example, the four tasks include the planned plot failure and retry. When the isolated container exposes matching cgroup limits and counters, Solvio records cumulative CPU seconds and peak memory for the Slurm container through the end of the test. The separate reference calculation is excluded. The daily cards show total measured CPU time and the largest single memory peak. Project task limits describe the configuration. Project CPU and memory measurements are unavailable. A dash means no reading.
 
