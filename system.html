@@ -49,7 +49,7 @@
 <a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a>
 
 <h2>System guide</h2>
-<a href="system.html" aria-current="page">Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a>
+<a href="system.html" aria-current="page">Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">System guide</div>
@@ -168,6 +168,8 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </tbody>
 </table>
 <p>For the <a href="analysis-environments.html#build-once">optional histogram environment</a>, review and approve the additional build separately. After changing the bundle or lockfile, let existing jobs finish, rebuild, rerun the checks and restart the runners with the new ID. If a pilot is missing, check the runner terminal, web flag, personal workspace and loopback address.</p>
+<h2 id="testing-pipelines-before-cluster-access">Testing pipelines before cluster access</h2>
+<p>Solvio requires no cluster account. To evaluate pipeline recovery, follow the <a href="hpc-testing.html">Nextflow and Slurm developer guide</a>. It uses the optional Seaborn image and a disposable single-node scheduler in Podman. These tests run from the command line with synthetic data. Enabling a Python runner does not enable cluster submission from chat.</p>
 <h2 id="back-up-and-upgrade">Back up and upgrade</h2>
 <p><strong>Upgrading from alpha.2 to alpha.3.</strong> No new Django migration or PostgreSQL policy script is required for this update. If you use the optional local runners, finish pending jobs and save important exports first. <a href="#build-with-rootless-podman">Rebuild the shared analysis image</a> from the alpha.3 checkout because the runner checks the exact lockfile. Rebuild the <a href="analysis-environments.html">Seaborn extension</a> if installed and restart the runners with the new image IDs. The bootstrap runner updates its private queue on startup. Browser-only analysis needs no image.</p>
 <p><a href="chat-analysis.html#save-to-a-project">Saved analyses</a> include full tables in the database. Include them in backup planning. The optional restricted PostgreSQL profile needs <a href="postgres.html#upgrade-for-saved-analyses">artifact policies</a> after migration 0019.</p>
@@ -188,7 +190,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/system.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#run-locally">Run locally</a><a href="#configure-providers">Configure providers</a><a href="#accounts-and-labs">Accounts and labs</a><a href="#workspace-appearance">Workspace appearance</a><a href="#organization-branding">Organization branding</a><a href="#database-and-workers">Database and workers</a><a href="#optional-python-runners">Optional Python runners</a><a href="#back-up-and-upgrade">Back up and upgrade</a><a href="#troubleshoot">Troubleshoot</a>
+<a href="#run-locally">Run locally</a><a href="#configure-providers">Configure providers</a><a href="#accounts-and-labs">Accounts and labs</a><a href="#workspace-appearance">Workspace appearance</a><a href="#organization-branding">Organization branding</a><a href="#database-and-workers">Database and workers</a><a href="#optional-python-runners">Optional Python runners</a><a href="#testing-pipelines-before-cluster-access">Testing pipelines before cluster access</a><a href="#back-up-and-upgrade">Back up and upgrade</a><a href="#troubleshoot">Troubleshoot</a>
 
 </nav></aside>
 </div>

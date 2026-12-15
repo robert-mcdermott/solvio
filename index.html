@@ -69,7 +69,7 @@ Synthetic breast tumor profiles
 </div>
 </section>
 <nav class="topics wrap" aria-label="On this page">
-<a href="#analysis">Plots and statistics</a><a href="#evidence">Evidence review</a><a href="#example">Guided example</a><a href="#workflows">Data workflows</a><a href="#labs">Lab workspaces</a>
+<a href="#analysis">Plots and statistics</a><a href="#evidence">Evidence review</a><a href="#example">Guided example</a><a href="#workflows">Data workflows</a><a href="#hpc">Research computing &amp; HPC</a><a href="#labs">Lab workspaces</a>
 <a href="gallery.html">All 51 screenshots →</a>
 </nav>
 
@@ -753,6 +753,27 @@ Choose a skill directly or review the question before asking for a suggestion. T
 </details>
 
 
+</div>
+</section>
+
+<section class="highlights evidence-band" id="hpc" aria-labelledby="hpc-title">
+<div class="wrap">
+<div>
+<div class="eyebrow">Research computing &amp; HPC · Developer test</div>
+<h2 id="hpc-title">Testing pipeline recovery with Nextflow and Slurm</h2>
+<p>What happens if plotting fails after the statistics are complete? In a command-line test on a disposable Slurm node in Podman, Nextflow reused the measurements and bootstrap estimate. Only the histogram ran again.</p>
+<p>Submitting jobs to an institutional cluster from chat is planned.</p>
+<a href="hpc-testing.html">Read the HPC guide →</a>
+</div>
+<table>
+<caption>Synthetic example · Week 8 fatigue scores</caption>
+<thead><tr><th scope="col">Task</th><th scope="col">First run</th><th scope="col">On resume</th></tr></thead>
+<tbody>
+<tr><th scope="row">Select scores</th><td>14 of 16</td><td>Reused</td></tr>
+<tr><th scope="row">Estimate mean</th><td>44.571 points</td><td>Reused</td></tr>
+<tr><th scope="row">Plot histogram</th><td class="stopped">Test interruption</td><td>PNG verified</td></tr>
+</tbody>
+</table>
 </div>
 </section>
 

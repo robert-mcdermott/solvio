@@ -864,6 +864,46 @@ dialog [role='status'] {
 .workflow-band {
   background: #f4f7fa;
 }
+#hpc .wrap {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  align-items: center;
+  gap: 32px 6%;
+}
+#hpc h2 {
+  margin: 14px 0 20px;
+}
+#hpc p {
+  color: var(--quiet);
+  margin-bottom: 14px;
+}
+#hpc table {
+  display: table;
+  width: 100%;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#hpc caption {
+  text-align: left;
+  font-size: 1.1rem;
+  padding-bottom: 14px;
+}
+#hpc :is(th, td) {
+  background: transparent;
+  padding: 14px clamp(4px, 1vw, 16px);
+  border-width: 0 0 1px;
+}
+#hpc thead {
+  background: #1d4249;
+}
+#hpc td:last-child {
+  color: var(--accent);
+  font-weight: 650;
+}
+#hpc .stopped {
+  color: #ffcf90;
+}
 #labs .tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
