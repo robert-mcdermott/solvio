@@ -54,14 +54,14 @@
 <article>
 <div class="eyebrow">Researcher guide</div>
 <h1 id="research-analysis-in-chat">Research analysis in chat</h1>
-<p><strong>Preview.</strong> Use <a href="#1-ask-about-a-table">data chat</a> for four descriptive methods and <a href="#fit-a-line-in-the-browser">Python line fits</a> on a public CSV or TSV. The <a href="analysis.html">sidebar tool</a> offers the same calculations with manual controls and saved analysis replay. An optional <a href="visit-pilot.html">repeated visits pilot</a> runs a fixed Python script in rootless Podman. You can also <a href="#browser-bootstrap">run a bootstrap analysis in the browser</a>, <a href="#python-drafts">export Python</a> or enable <a href="bootstrap-pilot.html">container execution</a> for selected numeric columns. A separate <a href="scatter-pilot.html">3D scatter pilot</a> runs a limited class of editable NumPy programs on synthetic data. You can <a href="#save-to-a-project">save a browser analysis to a project</a>. Execution of edited table scripts and managed execution are planned.</p>
+<p><strong>Preview.</strong> Use <a href="#1-ask-about-a-table">data chat</a> for five descriptive methods and <a href="#fit-a-line-in-the-browser">Python line fits</a> on a public CSV or TSV. Once the table opens, you can <a href="analysis.html">choose columns manually or replay a saved analysis</a> in the same thread. An optional <a href="visit-pilot.html">repeated visits pilot</a> runs a fixed Python script in rootless Podman. You can also <a href="#browser-bootstrap">run a bootstrap analysis in the browser</a>, <a href="#python-drafts">export Python</a> or enable <a href="bootstrap-pilot.html">container execution</a> for selected numeric columns. A separate <a href="scatter-pilot.html">3D scatter pilot</a> runs a limited class of editable NumPy programs on synthetic data. You can <a href="#save-to-a-project">save a browser analysis to a project</a>. Execution of edited table scripts and managed execution are planned.</p>
 <p>For a public or synthetic <code>.h5ad</code> file, <a href="anndata.html#inspect-in-data-chat">inspect AnnData in Data Chat</a>. This opt-in pilot sends the entire file to local Podman after approval. <a href="anndata.html#plan-from-a-question">Plan quality checks from a question</a> in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to <a href="anndata.html#check-donor-coverage">compare donor coverage across conditions and visits</a>, <a href="anndata.html#summarize-donor-medians">summarize donor medians</a> or <a href="anndata.html#compare-two-visits">compare measurements within the same participants at two visits</a>. Download a figure or printable report. You can <a href="anndata.html#reuse-a-workflow">save the workflow</a> and review it against another inspected file.</p>
 <h2 id="design-goal">Design goal</h2>
 <p>A researcher drops a synthetic oncology outcomes table into a chat and asks “How did fatigue change at week 8? Show the missing assessments and make a figure I can take to lab meeting.”</p>
 <p>Solvio shows a dataset card with the columns, types, dimensions and missingness. It asks whether a row represents a visit or a participant if that changes the analysis. The review shows which fields leave the device, which rows qualify, units, the proposed method and where it will run. The answer includes an interactive chart, a short interpretation with limitations, and links to exact counts, methods and code. Selecting a point highlights its rows in the adjacent table. Saving a figure retains its data lineage.</p>
 <p>“Split this by cohort and use the same axes” creates a second version. The researcher can compare the two plots, inspect what changed and restore either one. A caption or palette edit should render immediately without another model call or statistical run. A changed cohort definition creates a new calculation with new denominators.</p>
 <h2 id="1-ask-about-a-table">1. Ask about a table</h2>
-<p>Use public, non-sensitive data only. Choose <strong>Data → Try sample data</strong> or drop one UTF-8 CSV or TSV on the chat. The plus button also opens this workflow for tables. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. <a href="analysis.html">File rules and methods</a> are the same as in the sidebar.</p><figure id="shot-sample" >
+<p>Use public, non-sensitive data only. In any new or existing chat, choose <strong>Data</strong> next to the plus button or type <code>@data</code>, then select <strong>Try sample data</strong>. You can also drop one UTF-8 CSV or TSV into the chat. The plus button also opens this workflow for tables. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. See <a href="analysis.html">file rules and methods</a>.</p><figure id="shot-sample" >
 <a class="expand" aria-label="Enlarge screenshot. Data Chat shows the synthetic table’s four columns and suggested questions." href="assets/sample-desktop.png">
 <img loading="lazy" alt="Data Chat shows the synthetic table’s four columns and suggested questions." width="1340" height="990" src="assets/sample-desktop.png">
 <span aria-hidden="true">⤢</span>
@@ -72,14 +72,14 @@ Start with a suggested question or write your own. Solvio asks you to check its 
 </figcaption>
 </figure>
 <ol>
-<li>Choose <strong>Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.</strong> or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison or scatter plot with correlation. Unrecognized questions may need manual choices. For a fitted line, use the separate <a href="#fit-a-line-in-the-browser">reviewed regression workflow</a>.</li>
+<li>Choose <strong>Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.</strong> or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison, <a href="#compare-baseline-values-by-follow-up-status">baseline comparison by follow-up status</a> or scatter plot with correlation. Unrecognized questions may need manual choices. For a fitted line, use the separate <a href="#fit-a-line-in-the-browser">reviewed regression workflow</a>.</li>
 <li>Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 participants.</li>
 <li>Select <strong>Run analysis</strong>. Explore the scatter plot and its three excluded participants. Inspect the coefficients and source rows. Change the palette or print width without rerunning the calculation. Download the figure as SVG, the summary as CSV or the analysis as JSON.</li>
 <li>Ask <strong>Compare by Site</strong>. The browser suggests comparing the previous Y measurement across groups. Check that Week 8 fatigue and Site are selected and run it. In <strong>Artifacts</strong>, open <strong>History</strong> to restore the first result or branch from it. <strong>Figure</strong> displays the active result and exports, <strong>Data</strong> pages through the original table and <strong>Methods</strong> shows the settings and input fingerprint when available.</li>
-<li>Save or download results before leaving the data chat or reloading. Unsaved versions disappear. The optional Python pilot has a separate <a href="visit-pilot.html#recent-runs">24-hour run history</a>. To <a href="analysis.html#replay-an-analysis">replay a calculation</a> later, use the original table and that version's Analysis JSON in the sidebar. The JSON does not restore the conversation.</li>
+<li>Save or download results before leaving the data chat or reloading. Unsaved versions disappear. The optional Python pilot has a separate <a href="visit-pilot.html#recent-runs">24-hour run history</a>. To <a href="analysis.html#replay-an-analysis">replay a calculation</a> later, open the original table in chat and choose <strong>Replay analysis</strong> with that version’s Analysis JSON. The JSON does not restore the conversation.</li>
 </ol>
 <h3 id="plan-a-table-workflow">Plan a table workflow</h3>
-<p>Use <strong>Data → Try sample data → Build workflow</strong> to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, <strong>Build workflow</strong> starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons or scatter plots. Each step reads the same original table independently. A step cannot filter the input for another step or use its output.</p><figure id="shot-workflow" >
+<p>Use <strong>Data → Try sample data → Build workflow</strong> to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, <strong>Build workflow</strong> starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons, baseline comparisons by follow-up status or scatter plots. Each step reads the same original table independently. A <a href="#review-next-checks">follow-up check</a> can use earlier results to choose the next calculation. Each calculation still starts with the full table.</p><figure id="shot-workflow" >
 <a class="expand" aria-label="Enlarge screenshot. Three reviewed analyses show week 8 fatigue, a site comparison and a scatter plot of 13 complete pairs." href="assets/workflow-desktop.png">
 <img loading="lazy" alt="Three reviewed analyses show week 8 fatigue, a site comparison and a scatter plot of 13 complete pairs." width="1340" height="990" src="assets/workflow-desktop.png">
 <span aria-hidden="true">⤢</span>
@@ -101,6 +101,138 @@ Fourteen participants have a week 8 score. Only 13 also have a baseline score. C
 <li>In the saved chat, ask “Why do the steps have different denominators?” or <a href="research.html#reproduce-and-revise-an-analysis">reproduce the workflow</a> with the original file. When replay settings are available, “Show step 2” offers a local recalculation and a linked revision displaying the second chart. The other summaries stay available.</li>
 </ol>
 <p>Leaving the workflow clears unsaved edits. A saved summary can contain up to eight estimates per step and 4,000 characters in total. Keep the original file and download the full results for each step you need. For paired change, line fits and specialized research skills, use their dedicated reviews.</p>
+<h3 id="review-next-checks">Review next checks</h3>
+<p>After a numeric summary, group comparison or scatter plot, open <strong>Review next checks</strong> when it appears. Solvio uses the completed results to identify checks for differences in sample size or an unavailable correlation. If no supported check remains, the control disappears. A workflow can contain up to four steps including the original analysis.</p>
+<p>Try either path on the synthetic oncology table with <strong>Treat NA as missing</strong>.</p>
+<ul>
+<li><strong>Check follow-up by site.</strong> Ask “Summarize Week 8 fatigue. Treat NA as missing.” Run the summary and review the proposed comparison by Site. Select <strong>Run step 2 in browser</strong>. North has 8 of 8 measurements and South has 6 of 8. A third step can count the original rows by site, including those missing a score. The counts describe coverage. They cannot establish why measurements are missing.</li>
+<li><strong>Check a correlation denominator.</strong> Run the three-step <a href="#plan-a-table-workflow">sample workflow</a>. Choose <strong>Summarize Baseline fatigue</strong> as step 4. Fifteen participants have baseline scores, including two outside the 13 complete pairs. Selecting step 3 again lets you save the scatter plot alongside all four summaries. A constant axis or too few pairs can also prompt a check. Select an available summary for the chart if the correlation is undefined.</li>
+</ul>
+<p>Choose a check directly or select <strong>Ask model to choose</strong>. Edit the question, clear any checks you want to omit and inspect <strong>Preview model input</strong>. For example, ask “Which check shows how many baseline scores were available outside the complete pairs?” <strong>Send for suggestion</strong> allows one model request. The model can select one listed check or suggest stopping. Review the proposal before choosing <strong>Run step … in browser</strong>. Each approval adds one calculation using the original rows and missing-value rule. Earlier steps stay intact.</p>
+<p>The browser offers up to eight distinct checks. Automatic grouping looks for repeated text labels with 2–12 categories and skips common identifier headers. Inspect the columns yourself. Numeric group codes may need a manual plan. Project workflows reopened for comparison keep their fixed methods.</p>
+<p>Review the summary before saving. Chat includes the triggering step, observed counts, choice of browser or model suggestion and the result. <strong>Save settings for replay</strong> lets you verify the calculations again with the original table without another model request. Editing the plan manually clears the diagnostic history. Project workflow versions keep the calculations and aggregate estimates only.</p>
+<h3 id="compare-baseline-values-by-follow-up-status">Compare baseline values by follow-up status</h3>
+<p>In <strong>Data → Try sample data</strong>, ask “Compare Baseline fatigue by whether Week 8 fatigue is missing. Treat NA as missing.” You can also start with the week 8 summary above and use <strong>Review next checks</strong> to compare baseline fatigue. Solvio can suggest this check after a scatter plot with incomplete pairs. Confirm that each row represents one participant, the visits are in order and both columns are numeric. Run the comparison in the browser.</p>
+<table>
+<thead>
+<tr>
+<th>Week 8 fatigue</th>
+<th style="text-align:right">Participants</th>
+<th style="text-align:right">Available baseline scores</th>
+<th style="text-align:right">Mean baseline fatigue</th>
+<th style="text-align:right">Median</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Recorded</td>
+<td style="text-align:right">14</td>
+<td style="text-align:right">13</td>
+<td style="text-align:right">53.5385</td>
+<td style="text-align:right">54</td>
+</tr>
+<tr>
+<td>Missing</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">65.5</td>
+<td style="text-align:right">65.5</td>
+</tr>
+</tbody>
+</table>
+<p>In this synthetic example, 2 of 16 participants (12.5%) lack a week 8 score. Their mean baseline fatigue is 11.9615 points higher than the mean among those with a week 8 score. Only two participants contribute to the first mean. This descriptive difference cannot establish dropout, explain the missing scores or measure change over time.</p>
+<p>Select <strong>Save chart to chat</strong> to keep the box plot. The chart stores the column labels, missing-value rule, counts, quartiles and extremes alongside the summary. Small groups and extremes may identify individuals. Use public, non-sensitive data only. In the saved chart, select <strong>Follow-up missing → Ask about selection</strong> to discuss that distribution. The model receives the summary and the selected group's details. The original table stays in the browser.</p>
+<h3 id="compare-baseline-characteristics-and-visit-coverage">Compare baseline characteristics and visit coverage</h3>
+<p><strong>New in alpha.3.</strong> Choose <strong>Data → Try cohort review → Run cohort review</strong>. The synthetic example compares age, baseline fatigue and site across two groups defined by whether week 12 fatigue was recorded. It also checks scores at weeks 4, 8 and 12.</p><figure id="shot-cohort" >
+<a class="expand" aria-label="Enlarge screenshot. Visit coverage bars and a baseline characteristics table for 16 synthetic participants." href="assets/cohort-desktop.png">
+<img loading="lazy" alt="Visit coverage bars and a baseline characteristics table for 16 synthetic participants." width="1340" height="990" src="assets/cohort-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Nine people had scores at all three visits. Although 38 of 48 scores were recorded, four people missed week 8. Compare the baseline groups below.
+</figcaption>
+</figure>
+<table>
+<thead>
+<tr>
+<th>Coverage pattern</th>
+<th style="text-align:right">Participants</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All three scores recorded</td>
+<td style="text-align:right">9</td>
+</tr>
+<tr>
+<td>Scores recorded at first, then missing through the end</td>
+<td style="text-align:right">3</td>
+</tr>
+<tr>
+<td>At least one recorded score after a missing score</td>
+<td style="text-align:right">3</td>
+</tr>
+<tr>
+<td>No scores recorded</td>
+<td style="text-align:right">1</td>
+</tr>
+</tbody>
+</table>
+<p>Each participant appears in one row of this breakdown. Nine of 16 participants have complete follow-up. Across all 16 participants and three visits, 38 of 48 measurements were recorded. Open <strong>Measurement patterns</strong> and filter by a missing week 8 score. Four of 16 participants lack that score. Two of the four have a week 12 score. The filter changes the pattern display only. The percentages, Table 1 and CSV retain the full cohort as their starting population.</p>
+<p>Select <strong>Baseline fatigue</strong>. The group with a week 12 score has 12 participants, of whom 11 have a baseline score. All four participants without a week 12 score have a baseline score. The difference in group means is descriptive. A missing measurement alone cannot explain the reason or establish withdrawal.</p>
+<h4 id="use-your-own-table">Use your own table</h4>
+<ol>
+<li>Drop a public, non-sensitive CSV or TSV into chat. Choose <strong>Table 1 &amp; visit coverage</strong> or ask “Compare baseline characteristics and missing scores across visits.” Review the mapping in your browser. No model is required.</li>
+<li>Use one row per participant. Choose a complete, unique participant ID and check the missing markers. Identifiers are compared as text. A repeated ID blocks the calculation. Zero counts as recorded.</li>
+<li>Choose up to eight baseline variables. Specify numeric or categorical for each, including numeric codes that represent categories. Each categorical variable supports up to eight observed levels. Leave unrelated fields unused.</li>
+<li>Compare two complete group labels in order of first appearance or compare participants with a recorded versus missing numeric follow-up score. The first group is the reference. The grouping column can also be one of the visits when grouping by availability.</li>
+<li>Select up to eight numeric visit columns in chronological order. Use <strong>Earlier</strong> to reorder them. Choose the same outcome and units at every visit, and only visits expected for everyone. The calculation treats unscheduled assessments as missing if you include them. You can run the visit or baseline section alone.</li>
+<li><strong>Save chart to chat</strong> keeps aggregate baseline cells, labels and visit pattern counts. Small groups and rare patterns can reveal individual information. Select a visit or characteristic and choose <strong>Ask about selection</strong>. A model receives the reviewed summary and selected detail. The summary includes counts for adjacent visits and up to eight baseline rows. <strong>Save settings for replay</strong> records column positions, choices and fingerprints. Keep your original file for replay.</li>
+</ol>
+<h4 id="read-the-estimates">Read the estimates</h4>
+<p>Continuous variables use the observed mean and sample standard deviation. Categorical rows use the count and percentage among participants with an observed category in that group. Missing counts are shown separately. No values are imputed.</p>
+<p>Solvio uses the <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3472075/">standardized difference formulas described by Austin</a>. For each numeric row, divide the second mean minus the first by the square root of the average of the two sample variances. For each category level, use the two proportions and their respective <code>p(1 − p)</code> variances. Each level has its own comparison. A zero denominator, empty group for a variable or undefined sample variance leaves the standardized difference unavailable. These are unadjusted comparisons of individual characteristics. Small samples can yield unstable differences.</p>
+<p><strong>Download summary CSV</strong> includes baseline and visit rows plus patterns in visit order. In a pattern, <code>R</code> means recorded and <code>M</code> means missing. The standardized difference appears on the second group row. The file excludes participant IDs and raw rows.</p>
+<h4 id="check-cohort-results-against-r">Check cohort results against R</h4>
+<p>From the repository root, run <code>Rscript --vanilla benchmarks/cohort.R</code> with R and the Node runtime used for frontend tests. This optional check runs offline. The <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/cohort.R">R script</a> selects scheduled measurements from two public teaching datasets and prepares one row per subject. The <a href="https://github.com/robert-mcdermott/solvio/blob/main/frontend/bench/cohort.mjs">Node adapter</a> uses the same table reader, cohort calculation, replay and CSV export as the browser. R separately calculates reference values and checks the exported rows and chart totals. A mismatch exits with an error.</p>
+<table>
+<thead>
+<tr>
+<th>Reference case</th>
+<th style="text-align:right">Subjects</th>
+<th style="text-align:right">Recorded / selected measurements</th>
+<th style="text-align:right">Distinct patterns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/ChickWeight.html">ChickWeight</a> at eight follow-ups</td>
+<td style="text-align:right">50</td>
+<td style="text-align:right">383 / 400</td>
+<td style="text-align:right">6</td>
+</tr>
+<tr>
+<td>Modified ChickWeight with deliberate gaps and artificial groups</td>
+<td style="text-align:right">50</td>
+<td style="text-align:right">372 / 400</td>
+<td style="text-align:right">9</td>
+</tr>
+<tr>
+<td><a href="https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/Indometh.html">Indometh</a> at eight sampling times</td>
+<td style="text-align:right">6</td>
+<td style="text-align:right">48 / 48</td>
+<td style="text-align:right">1</td>
+</tr>
+</tbody>
+</table>
+<p>Checks cover visit counts, return after a gap, pattern frequencies, observed denominators, means, sample standard deviations, category percentages and signed standardized differences. The modified case also tests zero variance, single observations and unavailable estimates. The tolerance is an absolute difference of 10⁻¹⁰ per number. A separate check rejects duplicated IDs. These are numerical regression checks. Study design and the reasons for missing data still require researcher judgment.</p>
+<p>To reproduce the first case in chat, run <code>Rscript --vanilla benchmarks/cohort.R --example &gt; chick-weight.csv</code> from the repository root. Drop the CSV into chat and select <strong>Table 1 &amp; visit coverage</strong>.</p>
+<ol>
+<li>Choose <strong>ID</strong> for the identifier and <strong>Blanks, NA, N/A and NULL</strong> for missing values.</li>
+<li>Map <strong>BaselineWeight</strong> to numeric and <strong>Diet</strong> to categorical. Set <strong>Day2</strong>, <strong>Day4</strong>, <strong>Day8</strong>, <strong>Day12</strong>, <strong>Day14</strong>, <strong>Day16</strong>, <strong>Day20</strong> and <strong>Day21</strong> to visit measurements in that order.</li>
+<li>Choose <strong>Recorded vs missing</strong> with <strong>Day21</strong> as the follow-up measurement. Select <strong>Run cohort review</strong>. Each row represents a chick. The 45 with a day 21 weight averaged 41.067 g at birth and the other five averaged 41 g. The standardized difference is approximately −0.05644.</li>
+</ol>
 <h3 id="reuse-a-workflow-across-tables">Reuse a workflow across tables</h3>
 <p>Suppose a second site sends a table with a different column order and calls the week 8 measurement “Follow-up score”. Check that the visit, instrument, scale and unit of observation agree before comparing the two runs.</p><figure id="shot-rerun" >
 <a class="expand" aria-label="Enlarge screenshot. Side-by-side week 8 fatigue scores, missing values and site means from two synthetic tables." href="assets/rerun-desktop.png">
@@ -120,6 +252,17 @@ The second table calls the week 8 score “Follow-up score”. West appears only
 <li>Only the latest version can be extended. To branch from an earlier version, choose <strong>Save as a separate analysis in this project</strong>. Project permissions, deletion and the shared 50-version limit apply as <a href="#save-to-a-project">described below</a>.</li>
 </ol>
 <p>Keep the source files. Workflow saves omit table rows, plotted pairs, unused headers, filenames and chat messages. Reusing the workflow makes no model request. Save a chart or summary in the transcript separately to discuss a run.</p>
+<h3 id="verify-or-reuse-a-workflow-file">Verify or reuse a workflow file</h3>
+<p>For a colleague who has their own copy of a table, you can share a small JSON file called a <strong>run manifest</strong>. No project membership or model call is needed. Use public, non-sensitive data and review the file before sharing it.</p>
+<ol>
+<li>In chat, choose <strong>Data → Try sample data → Build workflow</strong>. Check the three steps, approve them and choose <strong>Run 3 steps</strong>.</li>
+<li>Expand <strong>Reuse this workflow · Run manifest</strong> below the summaries. Review the counts and choose <strong>Download workflow manifest</strong>. Keep the original CSV or TSV separately.</li>
+<li>Open a table in chat. For the example, choose <strong>Data → Try sample data</strong> again. Select <strong>Reuse workflow</strong> and choose the JSON file. <strong>Replay analysis</strong> accepts a different format for individual analyses.</li>
+<li>Select <strong>Review mapped steps</strong>. Check each measurement, unit, missing-value rule and denominator. Approve the steps to calculate in the browser. Saving a chart or summary to chat remains a separate choice.</li>
+</ol>
+<p><strong>Same table.</strong> Solvio locks the column mapping, recalculates every step and checks each report against its fingerprint. With the example, both week 8 summaries use 14 of 16 rows, while the scatter plot has 13 complete pairs. A mismatch stops the comparison and identifies the step. Successful verification confirms the calculations agree with the file. It cannot establish whether the study design or interpretation is sound.</p>
+<p><strong>Different table.</strong> Even a change in line endings changes the input fingerprint. Solvio matches exact header names and requires a distinct column for each field. Check that a renamed score refers to the same instrument and visit. A new run shows coverage alongside the original counts, which remain unverified. Downloading the new manifest records the previous manifest's checksum as its parent. Keep both files to trace the change. For side-by-side estimates, use <a href="#reuse-a-workflow-across-tables">project workflows</a>.</p>
+<p>The manifest includes selected headers and column positions, units, the final two to four steps, chart selection, counts, calculation versions and SHA-256 fingerprints. It omits source rows, category values, plotted pairs, filenames, prompts and the reasoning behind follow-up checks. Headers and counts can still reveal sensitive information. The checksum detects edits but does not identify who made the file. The importer accepts only built-in table methods and requires a matching fingerprint of the table calculation source files. If the software differs, use the matching build or review a fresh workflow. Report hashes follow chat replay conventions, rounding noninteger results to ten significant digits. Use HTTPS or localhost.</p>
 <h3 id="reuse-a-research-skill">Reuse a research skill</h3>
 <p>After a differential expression or survival analysis, choose <strong>Save workflow to project</strong> to keep the reviewed settings and aggregate results. Check labels and small groups before saving. Project members with access can see these records.</p>
 <ul>
@@ -162,6 +305,9 @@ Reopen either version to recalculate it from the saved table. Both versions use 
 </li>
 <li>
 <p>Dropping a file, using the default question button, reviewing, calculating and exploring results send no table or question to a model or the Solvio server.</p>
+</li>
+<li>
+<p><strong>Ask model to choose</strong> sends the reviewed question, total rows, missing-value rule and selected checks with their step numbers, observed counts, diagnostic flags and column labels. Even these counts can reveal sensitive information. The request excludes category values, individual measurements, file details, previous questions and chat history.</p>
 </li>
 <li>
 <p><strong>Ask model to plan</strong> shows a separate review with the provider, model, reasoning choice, question and each column's ID, editable label and inferred type. Clear a label to omit the column. Check the question too, since a suggested question can include original column names. <strong>Send for planning</strong> sends the reviewed question and remaining column metadata. Rows, example values, filename, chat history and project context are excluded. Never paste sensitive data into the request.</p>
@@ -319,7 +465,7 @@ The browser resamples 14 observed week 8 scores 2,000 times. Download the notebo
 <h3 id="review-a-failed-run">Review a failed run</h3>
 <p>The single-user <a href="scatter-pilot.html#review-a-suggested-edit">synthetic scatter</a> and <a href="bootstrap-pilot.html#recovery-and-retention">bootstrap</a> pilots allow one separately approved retry per failed run. This includes interrupted jobs, queue timeouts and a changed runner image. Check history after a disconnect. A pending, completed, canceled or deleted job cannot be retried. A retry cannot start a retry chain, even across tabs or after restarting the runner. Deleting the retry keeps the original attempt marked as used.</p>
 <p>The runner drops the submitted payload when the job ends. For recovery it retains the reviewed program or bootstrap settings, hashes, environment and a failure category. No raw logs, numeric rows or coordinates go to the model. A retry must match the original program and input. You can review a different installed image. The container stays offline. To change an analysis, create a separate draft and review it as a new job.</p>
-<p>Restart the web process, worker and pilot runners when upgrading. Each runner updates its private SQLite queue on startup. No image rebuild is needed for this change.</p>
+<p>Restart the web process, worker and pilot runners when upgrading. Each runner updates its private SQLite queue on startup. For <a href="bootstrap-pilot.html#resume-a-histogram">two-step histogram recovery</a>, <a href="analysis-environments.html">rebuild the optional figure image</a> before restarting the bootstrap runner.</p>
 <h2 id="3-publish-and-reproduce">3. Publish and reproduce</h2>
 <p>Use immutable dataset versions, analysis revisions and artifacts. Each revision points to the originating turn, parent revision, dataset digest, reviewed plan, code hash, environment, seed, warnings, exclusions, job record and output checksums. Keep render settings separate from computation. A new chart can reuse a permitted result without another job. Recompute if source bytes or analytical choices change.</p>
 <p>This preview stores the first table and all version reports in SQLite or PostgreSQL. A future deployment option will keep larger inputs in a private object store with opaque keys. Scope each read and write to user, project and lab. Recheck all input permissions before preview, download or sharing. Define revocation, expiry, deletion and backup rules for derived results as well as raw data. Record audit events without logging cells. Leave guest results transient by default.</p>
@@ -372,7 +518,7 @@ The browser resamples 14 observed week 8 scores 2,000 times. Download the notebo
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases">Release notes ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

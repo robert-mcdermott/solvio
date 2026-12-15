@@ -75,11 +75,27 @@
 </tr>
 <tr>
 <td>Run queued</td>
-<td>When a researcher explicitly selects shared materials, this includes the project ID, kinds of context selected, applicable revision and number of records. A job may be stopped before it reaches a provider.</td>
+<td>When a researcher explicitly selects shared materials, this includes the project ID, kinds of context selected, applicable revision and number of records. For a synthesis of final inclusions, the event identifies the screening IDs and number of selected records. A job may be stopped before it reaches a provider.</td>
 </tr>
 <tr>
 <td>Project export prepared</td>
 <td>The server checked current membership and project access, then prepared Markdown notes for the requested revision or citation metadata for the current library. The browser formats the RIS file. Stale selections require a reload.</td>
+</tr>
+<tr>
+<td>Cohort assessed</td>
+<td>The event records the project, assessment ID and revision. The judgment, passage references and rationale stay out of the activity log.</td>
+</tr>
+<tr>
+<td>Screenings compared</td>
+<td>A combined preview records the project, screening IDs and number of distinct PMIDs. It makes no model calls.</td>
+</tr>
+<tr>
+<td>Screening shared, saved, resolved or removed</td>
+<td>The project and screening IDs identify a review. The resolution event counts adjudicated papers. Votes and rationales stay out of the activity log.</td>
+</tr>
+<tr>
+<td>Chat shared or unshared</td>
+<td>The project and version IDs identify a read-only copy. Replacement records withdrawal and publication separately. Project data events count search matches or identify the opened version. Private follow-ups record the version with the queued run.</td>
 </tr>
 <tr>
 <td>Other events</td>
@@ -103,7 +119,7 @@
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases">Release notes ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

@@ -61,7 +61,7 @@
 <h2 id="review-a-batch">Review a batch</h2>
 <ol>
 <li>Open <strong>Workspaces → Limits → Chat retention</strong> in the intended lab. Enter 1 to 36,500 whole days and save. Clear the field and save to disable cleanup.</li>
-<li>Choose <strong>Preview cleanup</strong>. Solvio counts the oldest 100 eligible chats, their turns and attachments. The preview reveals no titles, author list, questions, answers or attachment names. It includes private lab chats of current and former members, even when project access has changed.</li>
+<li>Choose <strong>Preview cleanup</strong>. Solvio counts the oldest 100 eligible chats, their turns and attachments. The preview reveals no titles, author list, questions, answers or attachment names. It includes private lab chats of current and former members, even when project access has changed. Deleting a chat also removes its <a href="search.html#shared-project-chats">shared version</a>. This version does not add a separate chat to the count. Private follow-ups have their own retention clocks. Independent project screening copies and resolutions remain until removed separately.</li>
 <li>Review the lab name, UTC cutoff and counts. <strong>Cancel</strong> discards the preview. To proceed, type <code>DELETE</code> and select the button showing the number of chats. Solvio has no undo. Preview each subsequent batch separately.</li>
 <li>Review the aggregate event in <strong>Activity</strong>. If the connection drops during confirmation, check Activity and preview again before taking further action.</li>
 </ol>
@@ -125,7 +125,7 @@
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases">Release notes ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

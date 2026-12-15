@@ -90,7 +90,7 @@ Describe an analysis in chat or type / for shortcuts. Review the input and assum
 </figcaption>
 </figure>
 <p>Type <code>/</code> at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use <code>/expression</code>, <code>/survival</code>, <code>/forest</code>, <code>/paired</code> or <code>/compare</code>. The last one opens the project publication picker. You can also open <strong>Skills</strong> for an optional model suggestion.</p>
-<p>Type <code>@</code> on its own or after a space at the end of a question. Choose <code>@file</code> for a document, <code>@data</code> to open Data Chat, <a href="#find-a-saved-result"><code>@result</code></a> to choose a saved analysis or, in a project, <code>@project</code> to choose notes, instructions and up to five library records. The picker removes the shortcut and keeps your question. Review the selection before sending. Project material applies to one question and disables public search.</p>
+<p>Type <code>@</code> on its own or after a space at the end of a question. Choose <code>@file</code> for a document, <code>@data</code> to analyze a table in this chat, <a href="#find-a-saved-result"><code>@result</code></a> to choose a saved analysis or, in a project, <code>@project</code> to choose notes, instructions and up to five library records. The picker removes the shortcut and keeps your question. Review the selection before sending. Project material applies to one question and disables public search.</p>
 <h3 id="bring-a-result-to-chat">Bring a result to chat</h3>
 <p>Try <code>/expression</code> with synthetic data. Review the groups, run the analysis and select a gene in the volcano plot. This is a local preview in the transcript. Closing it, leaving the conversation or reloading can discard unsaved work.</p><figure id="shot-resultchat" >
 <a class="expand" aria-label="Enlarge screenshot. Interactive volcano plot with controls to save the chart or just the summary in this conversation." href="assets/resultchat-desktop.png">
@@ -148,6 +148,11 @@ Select a point and choose Ask about selection. The model receives a summary and 
 <td><a href="anndata.html#discuss-an-anndata-result">AnnData</a></td>
 <td>Group labels and counts for the displayed metric, with medians and quartiles where available</td>
 <td>Select a cohort and ask “How many donors contributed to the paired change? Which visit was the baseline?”</td>
+</tr>
+<tr>
+<td><a href="chat-analysis.html#compare-baseline-values-by-follow-up-status">Baseline by follow-up status</a></td>
+<td>Column labels, missing rule, group sizes, observed baseline counts, quartiles and ranges</td>
+<td>Select the group missing a follow-up score. Ask “How much can we learn from this difference given the group sizes?”</td>
 </tr>
 <tr>
 <td>Correlation scatter</td>
@@ -458,7 +463,7 @@ Thirteen of the 16 participants have both measurements. Select a dot to find its
 <p>Ask <strong>Compare by Site</strong>. Review the proposed columns before running. There are 14 observed week 8 scores because this comparison includes the person missing baseline. Check the <a href="analysis.html#compare-groups">site-specific denominators</a> and use <strong>Artifacts → History</strong> to revisit the scatter plot.</p>
 <h2 id="save-and-reproduce">Save and reproduce</h2>
 <p>For the scatter plot or site comparison, sign in and choose <strong>Save to project</strong> to store the full table and result. Everyone with project access can view all columns. Reopen the analysis under <strong>Project → Artifacts</strong> after reloading and check for the message that the fingerprint and results match. <a href="chat-analysis.html#save-to-a-project">Review sharing and version history</a>.</p>
-<p>For an offline copy, download <strong>Figure SVG</strong>, <strong>Summary CSV</strong> and <strong>Analysis JSON</strong> before leaving the data chat. Keep an unchanged copy of the table. The <a href="analysis.html#replay-an-analysis">sidebar replay guide</a> explains how to check the same calculation against the original file.</p>
+<p>For an offline copy, download <strong>Figure SVG</strong>, <strong>Summary CSV</strong> and <strong>Analysis JSON</strong> before leaving the data chat. Keep an unchanged copy of the table. The <a href="analysis.html#replay-an-analysis">analysis replay guide</a> explains how to check the same calculation against the original file.</p>
 <p>For a mean, median or paired change, <a href="chat-analysis.html#browser-bootstrap">review a Python bootstrap run</a> and <a href="chat-analysis.html#reproduce-in-jupyter">reproduce it in Jupyter</a>.</p>
 <h2 id="keep-a-project-record">Keep a project record</h2>
 <p>Sign in to retain your work across devices. In a research chat, save a source with its bookmark button. Choose <strong>New project</strong>, open <strong>Library</strong> and add the saved source. In <strong>Notes</strong>, record the question, unit of analysis, exclusions and what the data cannot establish. Use <strong>Add project context</strong> to choose the material sent to the model on each turn.</p><figure id="shot-library" >
@@ -494,7 +499,7 @@ Choose a starting question, specify the population and outcome, then check which
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases">Release notes ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

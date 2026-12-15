@@ -70,7 +70,7 @@ Synthetic breast tumor profiles
 </section>
 <nav class="topics wrap" aria-label="On this page">
 <a href="#analysis">Plots and statistics</a><a href="#evidence">Evidence review</a><a href="#example">Guided example</a><a href="#workflows">Data workflows</a><a href="#labs">Lab workspaces</a>
-<a href="gallery.html">All 50 screenshots →</a>
+<a href="gallery.html">All 51 screenshots →</a>
 </nav>
 
 
@@ -580,7 +580,7 @@ Thirteen of the 16 participants have both measurements. Select a dot to find its
 <div class="eyebrow">Data workflows</div>
 <div class="section-head">
 <h2>Repeat an analysis on a second cohort</h2>
-<p>Ask for a plan in <a href="chat-analysis.html#plan-a-table-workflow">Data Chat</a> or choose the steps yourself. Reuse a workflow with another table, check the column mapping and compare the results. For supported analyses, save settings and use the original file to <a href="research.html#reproduce-and-revise-an-analysis">verify a rerun</a>.</p>
+<p>Ask for a plan in <a href="chat-analysis.html#plan-a-table-workflow">Data Chat</a> or choose the steps yourself. Download a <a href="chat-analysis.html#verify-or-reuse-a-workflow-file">workflow file</a>, check the column mapping on a new table and compare the results. For supported analyses, save settings and use the original file to <a href="research.html#reproduce-and-revise-an-analysis">verify a rerun</a>.</p>
 </div>
 
 
@@ -607,7 +607,20 @@ Thirteen of the 16 participants have both measurements. Select a dot to find its
 
 
 
+
+
 <div class="tiles">
+
+<figure id="shot-cohort" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. Visit coverage bars and a baseline characteristics table for 16 synthetic participants." href="assets/cohort-desktop.png">
+<img loading="lazy" alt="Visit coverage bars and a baseline characteristics table for 16 synthetic participants." width="1340" height="990" src="assets/cohort-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#compare-baseline-characteristics-and-visit-coverage">Baseline comparisons and visit coverage <span aria-hidden="true">→</span></a>
+Count missing scores at each visit. Compare baseline characteristics for participants with and without a follow-up measurement.
+</figcaption>
+</figure>
 
 <figure id="shot-workflow" data-category="Data Chat">
 <a class="expand" aria-label="Enlarge screenshot. Three reviewed analyses show week 8 fatigue, a site comparison and a scatter plot of 13 complete pairs." href="assets/workflow-desktop.png">
@@ -631,6 +644,12 @@ Inspect the Python and seed before approving a browser bootstrap. Download the n
 </figcaption>
 </figure>
 
+</div>
+
+<details class="more">
+<summary><span>More analysis examples (9)</span><span>Fewer analysis examples</span></summary>
+<div class="tiles">
+
 <figure id="shot-rerun" data-category="Data Chat">
 <a class="expand" aria-label="Enlarge screenshot. Side-by-side week 8 fatigue scores, missing values and site means from two synthetic tables." href="assets/rerun-desktop.png">
 <img loading="lazy" alt="Side-by-side week 8 fatigue scores, missing values and site means from two synthetic tables." width="1340" height="990" src="assets/rerun-desktop.png">
@@ -641,12 +660,6 @@ Inspect the Python and seed before approving a browser bootstrap. Download the n
 Map columns in a second table and compare runs side by side. Check missing values, group labels and sample sizes before drawing conclusions.
 </figcaption>
 </figure>
-
-</div>
-
-<details class="more">
-<summary><span>More analysis examples (8)</span><span>Fewer analysis examples</span></summary>
-<div class="tiles">
 
 <figure id="shot-results" data-category="Data Chat">
 <a class="expand" aria-label="Enlarge screenshot. A search for ESR1 in a saved volcano plot shows its effect estimate and adjusted p-value above a draft question." href="assets/results-desktop.png">
@@ -819,7 +832,7 @@ Use the display settings on this browser or follow the operating system as the l
 </div></section>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases">Release notes ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

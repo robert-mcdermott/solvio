@@ -62,6 +62,7 @@
 <p>If the histogram image is unavailable, choose <strong>Standard</strong> to proceed without it, or select <strong>Download package request</strong>. The JSON file contains only the format, capability, purpose, package, version and checksum. You can give it to your administrator. Solvio takes no action on the file and sends nothing to an administrator.</p>
 <h2 id="build-once">Build once</h2>
 <p>Start with a trusted bootstrap image built from this checkout. Follow the <a href="bootstrap-pilot.html#start-the-pilot-on-macos">local setup</a> through the step that sets <code>image_id</code>. Use a rootless Podman connection. Replace <code>podman-machine</code> below if your connection has another name. The preview supports Linux images with Python 3.12 on arm64 or x86-64.</p>
+<p><strong>Upgrading an existing figure image.</strong> The <a href="bootstrap-pilot.html#resume-a-histogram">two-step histogram</a> changes the entry point. Rebuild the Seaborn extension and restart the bootstrap runner with the new image ID. You can reuse a compatible standard base image. The runner rejects an older extension.</p>
 <p>First inspect the plan. It probes the base image offline and prints the Python version, architecture, image ID, purpose, wheel URL, size and SHA-256, along with hashes of the dependency lock, recipe and figure code.</p>
 <pre><code class="language-sh">env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m solvio.build_environment --connection podman-machine --base &quot;$image_id&quot; --package seaborn
 </code></pre>
@@ -94,7 +95,7 @@
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview<p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases">Release notes ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
