@@ -1,5 +1,6 @@
 """Check the built project subpath on loopback without saving browser images."""
 
+import hashlib
 import re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -42,6 +43,7 @@ def check_preview(page, path):
 
 
 def verify(folder):
+    style_version = hashlib.sha256((folder / "assets/style.css").read_bytes()).hexdigest()[:12]
     with ThreadingHTTPServer(
         ("127.0.0.1", 0), partial(Quiet, directory=str(folder.parent))
     ) as server:
@@ -70,6 +72,9 @@ def verify(folder):
                 for path in sorted(folder.glob("*.html")):
                     page.goto(base + path.name)
                     check_preview(page, path)
+                    expect(page.locator('link[rel="stylesheet"]')).to_have_attribute(
+                        "href", f"assets/style.css?v={style_version}"
+                    )
                     page.evaluate("document.fonts.ready")
                     for width in [1366, 390]:
                         page.set_viewport_size({"width": width, "height": 850})
@@ -80,6 +85,15 @@ def verify(folder):
                 expect(page.get_by_role("navigation", name="Main")).to_be_visible()
                 page.keyboard.press("Escape")
                 page.locator('a[href="#hpc"]').click()
+                for selector, background in (
+                    ("thead", "rgb(29, 66, 73)"),
+                    ("tbody", "rgb(21, 54, 61)"),
+                ):
+                    headers = page.locator(f"#hpc {selector} th")
+                    expect(headers).to_have_count(3)
+                    for cell in headers.all():
+                        expect(cell).to_have_css("background-color", background)
+                        expect(cell).to_have_css("color", "rgb(255, 255, 255)")
                 page.locator('#hpc a[href="hpc-testing.html"]').click()
                 expect(page.locator("article h1")).to_contain_text("Nextflow and Slurm")
                 for term in ("Nextflow", "Slurm", "HPC"):

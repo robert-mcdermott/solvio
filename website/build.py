@@ -253,6 +253,7 @@ def generate(folder):
     assets.mkdir()
     for file in ("style.css", "site.js", "helix.js"):
         shutil.copyfile(HERE / file, assets / file)
+    style_version = hashlib.sha256((assets / "style.css").read_bytes()).hexdigest()[:12]
     shutil.copyfile(ROOT / "frontend/src/mark.svg", assets / "mark.svg")
     for font in ("dm-sans", "source-serif-4"):
         module = ROOT / f"frontend/node_modules/@fontsource-variable/{font}"
@@ -288,6 +289,7 @@ def generate(folder):
             canonical=SITE if page == "index" else f"{SITE}{page}.html",
             preview_image=SITE + "assets/social.png",
             preview_alt=ALT,
+            style_version=style_version,
             description=DESCRIPTIONS[page],
             page=page,
             title=title,

@@ -889,13 +889,17 @@ dialog [role='status'] {
   font-size: 1.1rem;
   padding-bottom: 14px;
 }
-#hpc :is(th, td) {
-  background: transparent;
+#hpc th,
+#hpc td {
   padding: 14px clamp(4px, 1vw, 16px);
   border-width: 0 0 1px;
 }
-#hpc thead {
+#hpc th {
+  color: #fff;
   background: #1d4249;
+}
+#hpc tbody th {
+  background: #15363d;
 }
 #hpc td:last-child {
   color: var(--accent);
