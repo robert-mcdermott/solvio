@@ -61,7 +61,7 @@ export async function notebookBundle(
   const digest = await resultDigest(run.output)
   const environment = `[project]
 name = "solvio-bootstrap"
-version = "0.7.0a1"
+version = "0.7.0a2"
 requires-python = "==${python}"
 dependencies = ["jupyterlab==4.5.3", "ipykernel==7.2.0"]
 `

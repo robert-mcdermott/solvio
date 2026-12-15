@@ -32,9 +32,9 @@ All current builds are research previews for public, non-sensitive data. Some fe
 - [x] Verify a fresh SQLite schema and upgrade a disposable alpha.1 database through migration `0030`, retaining a sample project and its owner.
 - [x] Run the [restricted PostgreSQL role checks](postgres.md#verify-without-an-existing-database) on a disposable cluster.
 - [x] Exercise a synthetic workflow with a cloud model, save and reopen the interactive chart and verify both SVG print widths.
-- [ ] Synchronize backend, analysis environment, frontend, lockfiles and generated notebook versions. Use `0.7.0a2` for Python and `0.7.0-alpha.2` for npm.
-- [ ] Rebuild the optional analysis image from the candidate, verify a synthetic AnnData job and check the [upgrade instructions](system.md#back-up-and-upgrade), including [PostgreSQL policy updates](postgres.md#upgrade-for-trial-assessments).
-- [ ] Run [verification](../README.md#verification) on the candidate. Prepare release notes covering changes, upgrade steps, limitations and outstanding validation.
+- [x] Synchronize backend, analysis environment, frontend, lockfiles and generated notebook versions. Use `0.7.0a2` for Python and `0.7.0-alpha.2` for npm.
+- [x] Rebuild the optional analysis image from the candidate, verify a synthetic AnnData job and check the [upgrade instructions](system.md#back-up-and-upgrade), including [PostgreSQL policy updates](postgres.md#upgrade-for-trial-assessments).
+- [x] Run [verification](../README.md#verification) on the candidate. Prepare release notes covering changes, upgrade steps, limitations and outstanding validation.
 - [ ] Publish the reviewed tag and GitHub prerelease. Verify the tag points to the tested commit and link the release here.
 
 ## Remaining work
