@@ -7,36 +7,61 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('solvio', '0026_screening_round'),
+        ("solvio", "0026_screening_round"),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='ScreeningResolution',
+            name="ScreeningResolution",
             fields=[
-                ('screening', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, primary_key=True, related_name='resolution', serialize=False, to='solvio.screeninground')),
-                ('resolver', models.CharField(max_length=150)),
-                ('created', models.DateTimeField(auto_now_add=True)),
-                ('decisions', models.JSONField()),
+                (
+                    "screening",
+                    models.OneToOneField(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        primary_key=True,
+                        related_name="resolution",
+                        serialize=False,
+                        to="solvio.screeninground",
+                    ),
+                ),
+                ("resolver", models.CharField(max_length=150)),
+                ("created", models.DateTimeField(auto_now_add=True)),
+                ("decisions", models.JSONField()),
             ],
         ),
         migrations.CreateModel(
-            name='SharedChat',
+            name="SharedChat",
             fields=[
-                ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ('author', models.PositiveBigIntegerField()),
-                ('name', models.CharField(max_length=150)),
-                ('created', models.DateTimeField(auto_now_add=True)),
-                ('title', models.CharField(max_length=120)),
-                ('kinds', models.JSONField()),
-            ('entries', models.JSONField()),
-                ('project', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='shared_chats', to='solvio.project')),
-                ('thread', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, to='solvio.conversation')),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4, editable=False, primary_key=True, serialize=False
+                    ),
+                ),
+                ("author", models.PositiveBigIntegerField()),
+                ("name", models.CharField(max_length=150)),
+                ("created", models.DateTimeField(auto_now_add=True)),
+                ("title", models.CharField(max_length=120)),
+                ("kinds", models.JSONField()),
+                ("entries", models.JSONField()),
+                (
+                    "project",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="shared_chats",
+                        to="solvio.project",
+                    ),
+                ),
+                (
+                    "thread",
+                    models.OneToOneField(
+                        on_delete=django.db.models.deletion.CASCADE, to="solvio.conversation"
+                    ),
+                ),
             ],
             options={
-                'ordering': ['-created', 'pk'],
+                "ordering": ["-created", "pk"],
             },
         ),
     ]
