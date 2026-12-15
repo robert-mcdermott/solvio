@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 
+from . import claim_audit
 from .budget import BudgetDenied
 from .catalog import reviewer_route
 from .interpretation import adjacent_site_limit, interpretation_checks
@@ -122,9 +123,10 @@ def validate_review(pairs, sources, raw):
 
 def review_inputs(turn):
     """Use the same eligibility rules when scheduling and performing a review."""
-    pairs = cited_claims(turn.answer)
-    sample = pairs[:8]
-    table = getattr(turn, "plan", {}).get("studyTable")
+    plan = getattr(turn, "plan", {})
+    pairs = claim_audit.pairs(turn.answer) if plan.get("multiStep") else cited_claims(turn.answer)
+    sample = pairs[: claim_audit.LIMIT]
+    table = plan.get("studyTable")
     covered = {r["source"] for r in table["rows"] if r["quotes"]} if table else None
     sources = turn.sources
     if covered is not None:
@@ -137,11 +139,7 @@ def review_inputs(turn):
     for i, pair in enumerate(sample):
         if 1 <= pair["source"] <= len(turn.sources):
             record = sources[pair["source"] - 1]
-            if (
-                record.get("kind") == WEB
-                or not record.get("excerpt")
-                or record.get("publicationAlerts")
-            ):
+            if claim_audit.manual_reason(record):
                 continue
             excerpts[pair["source"]] = {"kind": record["kind"], "excerpt": record["excerpt"]}
             checks.append(
@@ -165,7 +163,7 @@ def can_recheck(turn):
         return False
     pairs, _, _, checks, _ = review_inputs(turn)
     # Never widen the previous sample if claim parsing changes between releases.
-    return bool(checks) and pairs[:8] == [
+    return bool(checks) and pairs[: claim_audit.LIMIT] == [
         {"claim": row["claim"], "source": row["source"]} for row in turn.review
     ]
 
@@ -182,7 +180,7 @@ async def assess(turn, route):
     pairs, sources, covered, checks, excerpts = review_inputs(turn)
     if not pairs:
         return [], ""
-    sample = pairs[:8]
+    sample = pairs[: claim_audit.LIMIT]
     table = getattr(turn, "plan", {}).get("studyTable")
     raw = ""
     warning = ""
@@ -191,6 +189,13 @@ async def assess(turn, route):
             async with asyncio.timeout(75):
                 async for chunk in generate(
                     RUBRIC
+                    + (
+                        "\nEvaluate each citation independently. Do not combine excerpts to "
+                        "support a sentence. A registration is a snapshot. Differences between "
+                        "visits alone cannot establish a protocol change or selective reporting."
+                        if getattr(turn, "plan", {}).get("multiStep")
+                        else ""
+                    )
                     + (
                         "\nCheck enrolled versus analyzed denominators, units, follow-up windows "
                         "and endpoint comparability. A support quote must include each stated "

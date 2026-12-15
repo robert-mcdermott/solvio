@@ -19,6 +19,7 @@ from pydantic import ValidationError as InputError
 from . import (
     anndata_pilot,
     bootstrap_pilot,
+    claim_audit,
     datasets,
     project_papers,
     pubmed_inventory,
@@ -246,6 +247,7 @@ def conversation_detail(request, pk):
     )
     catalog = routes()
     for item in turns:
+        claim_audit.attach(item)
         route = catalog.get(item["route"])
         version = item.pop("route_fingerprint")
         if route and route.fingerprint == version:

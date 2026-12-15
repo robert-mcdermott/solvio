@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import trial_comparison
+from . import claim_audit, trial_comparison
 from .access import owned, workspace_transaction
 from .models import Turn
 from .oidc import session_valid
@@ -63,13 +63,18 @@ def read_snapshot(request, run_id, evidence):
         fields.extend(["sources", "searches"])
     query = Turn.objects.filter(pk=run_id, thread__in=owned(request))
     row = query.values(*fields, unread=Turn.UNREAD).first()
-    if row and row["status"] == "complete" and row["plan"].get("registration"):
+    if (
+        row
+        and row["status"] == "complete"
+        and (row["plan"].get("registration") or row["plan"].get("multiStep"))
+    ):
         if not evidence:
             saved = query.values("sources", "searches").first()
             if not saved:
                 return None
             row.update(saved)
         row["id"] = UUID(str(run_id))
+        claim_audit.attach(row)
         trial_comparison.attach([row])
         row.pop("id")
     return row

@@ -8,6 +8,56 @@ export const verdictLabels = {
   unclear: 'Needs review',
 }
 
+export const statementLabels = {
+  support: 'Possible support',
+  conflict: 'Potential conflict',
+  mixed: 'Conflicting assessments',
+  partial: 'Partial support',
+  unclear: 'Needs review',
+  uncited: 'No inline citation',
+  unchecked: 'Not checked',
+}
+
+export const checkLabels = {
+  ...verdictLabels,
+  missing: 'No matching source',
+  web: 'Inspect the original page',
+  alert: 'Publication alert',
+  empty: 'Excerpt unavailable',
+  manual: 'Check the full statement manually',
+  unchecked: 'Outside the review sample',
+}
+
+export type Statement = {
+  claim: string
+  status: keyof typeof statementLabels
+  guidance: string
+  citations: { source: number; review?: number; result: keyof typeof checkLabels }[]
+  omitted: number
+}
+
+export type ClaimAudit = { rows: Statement[]; omitted: number }
+
+export function auditMarkdown(audit: ClaimAudit) {
+  return [
+    '### Claim review',
+    'Provisional assessments of cited excerpts. Uncited statements are flagged by wording.',
+    ...audit.rows.map((row) =>
+      [
+        statementLabels[row.status] + ' — ' + row.claim,
+        row.guidance,
+        ...row.citations.map((c) => '- [' + c.source + '] ' + checkLabels[c.result]),
+        row.omitted ? '- Additional citations omitted · ' + row.omitted : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    ),
+    audit.omitted ? 'Additional statements omitted · ' + audit.omitted : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
 export function hasReviewableClaims(turn: Turn) {
   if (!turn.reviewer || turn.plan.reviewOf || turn.status !== 'complete' || !turn.plan.policy)
     return false
@@ -55,30 +105,53 @@ export function claimMarkdown(row: Claim) {
     .join('\n')
 }
 
-export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer'>) {
-  const rows = turn.review.map((row) => {
-    const source = turn.sources[row.source - 1]
+export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer' | 'claimAudit'>) {
+  function entry(claim: string, number?: number, row?: Claim, label?: string) {
+    const source = number ? turn.sources[number - 1] : undefined
     return [
-      row.source,
+      number,
       source?.kind,
       source?.key,
       source?.title,
       source?.url,
       source?.doi,
       source ? alertText(source) : '',
-      row.claim,
-      verdictLabels[row.verdict],
-      row.quote,
-      row.candidateQuote,
-      row.quantityChecks?.join(' | '),
-      row.interpretationChecks?.join(' | '),
-      row.siteContext,
+      claim,
+      label ?? (row && verdictLabels[row.verdict]),
+      row?.quote,
+      row?.candidateQuote,
+      row?.quantityChecks?.join(' | '),
+      row?.interpretationChecks?.join(' | '),
+      row?.siteContext,
       turn.reviewer?.route,
       turn.reviewer?.provider,
       turn.reviewer?.model,
       turn.reviewer?.reasoning,
     ]
-  })
+  }
+  const audit = turn.claimAudit
+  const rows = audit
+    ? audit.rows.flatMap((item, index) => {
+        const checks = item.citations.map((c) =>
+          entry(
+            item.claim,
+            c.source,
+            c.review === undefined ? undefined : turn.review[c.review],
+            checkLabels[c.result],
+          ),
+        )
+        if (!checks.length)
+          checks.push(entry(item.claim, undefined, undefined, statementLabels[item.status]))
+        return checks.map((check) => [
+          ...check,
+          index + 1,
+          statementLabels[item.status],
+          item.guidance,
+          item.omitted,
+          audit.omitted,
+        ])
+      })
+    : turn.review.map((row) => entry(row.claim, row.source, row))
   const header = [
     'Record',
     'Source',
@@ -98,6 +171,15 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer'>)
     'Reviewer provider',
     'Reviewer model',
     'Reviewer reasoning',
+    ...(audit
+      ? [
+          'Statement',
+          'Statement assessment',
+          'Review guidance',
+          'Omitted citations',
+          'Omitted statements',
+        ]
+      : []),
   ]
   return (
     [header, ...rows]

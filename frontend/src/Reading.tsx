@@ -912,7 +912,7 @@ export function Exchange({
       {portfolio && !running && !turn.plan.reviewOf && portfolio.rows.length > 0 && (
         <RecipientFunding key={turn.id} turn={turn} portfolio={portfolio} />
       )}
-      {turn.review.length > 0 && (
+      {(turn.review.length > 0 || turn.claimAudit) && (
         <CitationReview turn={turn} inspect={inspect} recheck={recheck} original={original} />
       )}
       {!turn.plan.reviewOf &&

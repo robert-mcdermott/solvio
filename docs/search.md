@@ -478,6 +478,26 @@ An exact ID confirms the registry record returned for the query. A paper may cit
 
 The limit is three approved searches with the usual disclosed retries. A full run can incur five model calls including search planning, two decisions, synthesis and citation review. Lab budgets and access checks apply throughout. Enable this with `"adaptive": true, "multiStep": true` in Investigation mode. The plan retains `decision`, optional `nextDecision`, and `stopReason` when retrieval concludes. Use the current `reviewId` each time. Restricted PostgreSQL installations require the [multi-step policy](postgres.md#upgrade-for-multi-step-research).
 
+### Review multi-step claims
+
+After **Investigation → Adaptive → Multi-step research** finishes, expand **Claim review** under the answer. Each statement groups its numbered citations with the assessment of each saved excerpt. Select a source to inspect the context. If some statements have possible support and others need attention, use the checkbox to focus on the latter.
+
+| Assessment | What to check |
+| --- | --- |
+| Possible support | All displayed citations have a supporting assessment and a matching quote. Verify the interpretation and scope. |
+| Conflicting assessments | At least one citation suggests support and another suggests a direct conflict. Check whether the populations, outcomes and visit dates are comparable. |
+| Potential conflict | A cited passage appears to contradict the statement. Inspect the source before interpreting the disagreement. |
+| Partial support | One or more citations suggest support, while another citation lacks support or was omitted. Check each part of the statement. |
+| Needs review | The reviewer could not establish support or direct conflict, or a local check flagged the proposed quote. |
+| No inline citation | Wording or a number suggests a finding without a numbered source. Find a source or qualify the claim. |
+| Not checked | Check the full statement yourself. A source may be missing, require manual inspection or fall outside the review sample. |
+
+For example, a published week 8 result and a registered week 12 visit alone cannot show that investigators switched the primary outcome. Check the protocol and registration history before making that claim.
+
+The reviewer still receives at most eight claim–source pairs. Solvio groups the saved checks locally and looks for likely uncited statements without another model call. It does not search uncited records for opposing evidence. Sentence boundaries, numerical labels and wording can produce false alarms or missed claims. Statements longer than 600 characters and citations without statement text require manual inspection. The panel shows up to eight citations per statement and the first 32 detected statements plus any later reviewed statements. Omission counts appear in the review.
+
+**Claim CSV** includes the whole panel, even when filtered, with a row per citation or uncited statement. Markdown transcripts include both the grouped assessments and the original citation checks. The checks remain provisional. [Rechecking citations](models.md#recheck-citations) creates a separate review against the same saved excerpts. Older reviews that cannot be matched exactly to the current text retain their original citation list.
+
 ### Revise a follow-up
 
 Use **Edit terms** when the follow-up points at the right database but misses a concept. For example, change “fatigue” to “patient-reported fatigue” to focus on how a study collected outcomes.

@@ -40,6 +40,12 @@ RESULT = re.compile(
     r"(?:was|were) (?:higher|lower|effective|superior)|"
     r"(?:showed|demonstrated|found|reported) (?:a |an )?(?:benefit|reduction|improvement))\b"
 )
+PROTOCOL_CHANGE = re.compile(
+    r"\b(?:(?:changed|switched|replaced|altered) (?:the |their |its )?(?:registered )?"
+    r"primary (?:outcome|end[- ]?point)|(?:primary (?:outcome|end[- ]?point)|protocol) "
+    r"(?:was |had been |has been )?(?:changed|switched|replaced|altered|amended)|"
+    r"outcome switching|selective (?:outcome )?reporting|protocol violation)\b"
+)
 RESTRICTED = re.compile(
     r"\b(?:only (?:adults|patients|participants|children|people) (?:at|in|from|with|who)|"
     r"restricted to|limited to|confined to|single[- ](?:site|cent(?:er|re)))\b"
@@ -128,6 +134,13 @@ def interpretation_checks(claim, quote, kind):
     for clause in assertions(claim):
         causal = CAUSAL.search(clause) and not ASSOCIATION.search(clause)
         categorical = DEFINITIVE.search(clause) and not UNCERTAIN.search(clause)
+        if PROTOCOL_CHANGE.search(clause) and (
+            kind == TRIALS or not PROTOCOL_CHANGE.search(passage)
+        ):
+            findings.append(
+                "Check the protocol history. A difference between a saved registration and "
+                "a report alone cannot establish a change or selective reporting."
+            )
         if site_concern(clause, passage):
             findings.append(
                 "Check site coverage. The passage mentions missing contributions or exclusions. "

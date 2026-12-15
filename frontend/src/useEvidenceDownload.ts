@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { download, request, type Turn } from './api'
 
-type Evidence = Pick<Turn, 'sources' | 'searches' | 'review'>
+type Evidence = Pick<Turn, 'sources' | 'searches' | 'review' | 'claimAudit'>
 
 // A tab may outlive a project grant, a session, or the chat itself.
 export function useEvidenceDownload(turn: Turn, includeReview = false) {
@@ -29,7 +29,9 @@ export function useEvidenceDownload(turn: Turn, includeReview = false) {
         if (
           JSON.stringify(current.sources) !== JSON.stringify(item.sources) ||
           JSON.stringify(current.searches) !== JSON.stringify(item.searches) ||
-          (includeReview && JSON.stringify(current.review) !== JSON.stringify(item.review))
+          (includeReview &&
+            (JSON.stringify(current.review) !== JSON.stringify(item.review) ||
+              JSON.stringify(current.claimAudit) !== JSON.stringify(item.claimAudit)))
         ) {
           setError('The saved records changed. Reopen this chat before exporting.')
           return

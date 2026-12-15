@@ -4,7 +4,7 @@ import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory, type ScreeningOrigin } from './screeningDecisions.ts'
 import type { AnalysisRecord } from './chatReplay'
 import type { ChatFigure, Focus } from './chatFigures'
-import { claimMarkdown } from './citations.ts'
+import { claimMarkdown, auditMarkdown, type ClaimAudit } from './citations.ts'
 import {
   screeningMarkdown,
   type Screening,
@@ -286,6 +286,7 @@ export type Thread = {
   project_id: string | null
 }
 export type Turn = {
+  claimAudit?: ClaimAudit
   trialComparison?: TrialEvidence
   project_origin?: string | null
   contextVersion?: string
@@ -641,6 +642,7 @@ export function exportChat(title: string, turns: Turn[]) {
         recoveryLabel(t.plan),
         t.usage?.length ? '### Model usage (estimated USD)' : '',
         ...(t.usage || []).map((call) => '- ' + turnCallLabel(call, !!t.plan.inventoryReview)),
+        t.claimAudit ? auditMarkdown(t.claimAudit) : '',
         t.review.length ? '### Model-assisted citation review' : '',
         ...t.review.map(claimMarkdown),
         ...investigationLog(t.plan),

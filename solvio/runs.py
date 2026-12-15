@@ -8,7 +8,7 @@ from django.db.models.functions import Substr
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
-from . import watch_reads
+from . import claim_audit, watch_reads
 from .access import body, error, owned, projects, scope, workspace_transaction
 from .models import Turn
 
@@ -34,7 +34,7 @@ def evidence(request, pk):
     """Recheck access to the saved search before exporting the visible table."""
     fields = ["sources", "searches"]
     if request.GET.get("review") == "1":
-        fields.append("review")
+        fields.extend(["review", "plan", "status", "answer"])
     result = (
         visible_runs(request)
         .filter(pk=pk, status__in=("complete", "stopped", "failed"))
@@ -43,6 +43,10 @@ def evidence(request, pk):
     )
     if not result or not result["searches"]:
         raise Http404
+    if "review" in result:
+        claim_audit.attach(result)
+        for key in ("plan", "status", "answer"):
+            result.pop(key)
     return JsonResponse(result, headers={"Cache-Control": "no-store"})
 
 

@@ -10,6 +10,7 @@ from deploy.analysis.scatter import validate as validate_scatter
 
 from . import (
     adaptive,
+    claim_audit,
     cohort_reviews,
     inventory_review,
     pubmed_inventory,
@@ -213,18 +214,11 @@ def dialogue(turn, history):
 
 
 def check_markers(answer, count):
-    numbers = []
-    fence = ""
-    for line in answer.splitlines():
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
-        if fence:
-            if marker and marker[1].startswith(fence) and line.strip() == marker[1]:
-                fence = ""
-        elif marker:
-            fence = marker[1]
-        else:
-            prose = re.sub(r"`+[^`]*`+", "", line)
-            numbers.extend(int(i) for i in re.findall(r"\[(\d{1,8})\](?!\()", prose))
+    numbers = [
+        int(marker)
+        for line in claim_audit.prose_lines(answer)
+        for marker in claim_audit.CITATION.findall(line)
+    ]
     if any(n < 1 or n > count for n in numbers):
         return "Some citation numbers have no matching record. Check the original sources."
     if count and not numbers:

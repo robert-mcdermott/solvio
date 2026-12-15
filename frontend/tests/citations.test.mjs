@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  auditMarkdown,
   linkCitations,
   citationCsv,
   claimMarkdown,
@@ -124,4 +125,55 @@ test('only compare changed verdicts on the same claim and source', () => {
 test('code indexes remain literal in the rendered answer', () => {
   const code = 'Use `x[3]` here.\n```r\nexpression(log[2](fc)~log[10](p))\n```'
   assert.equal(linkCitations(code + '\nResult [1]'), code + '\nResult [1](#record-1)')
+})
+
+test('claim exports preserve discordance, missing evidence, review limits and CSV safety', () => {
+  const claim = 'Fatigue declined [1] [2].'
+  const review = [
+    { claim, source: 1, verdict: 'support', quote: 'Scores declined.' },
+    { claim, source: 2, verdict: 'conflict', quote: 'Scores increased.' },
+  ]
+  const claimAudit = {
+    omitted: 2,
+    rows: [
+      {
+        claim,
+        status: 'mixed',
+        guidance: 'Compare the visits.',
+        omitted: 0,
+        citations: [
+          { source: 1, review: 0, result: 'support' },
+          { source: 2, review: 1, result: 'conflict' },
+        ],
+      },
+      {
+        claim: '=Uncited value',
+        status: 'uncited',
+        guidance: 'Find a source.',
+        omitted: 0,
+        citations: [],
+      },
+      {
+        claim: 'Timing [3]',
+        status: 'unchecked',
+        guidance: '',
+        omitted: 1,
+        citations: [{ source: 3, result: 'unchecked' }],
+      },
+    ],
+  }
+  const report = auditMarkdown(claimAudit)
+  assert.match(report, /Conflicting assessments/)
+  assert.match(report, /Additional statements omitted · 2/)
+  assert.match(report, /Additional citations omitted · 1/)
+  assert.match(report, /No inline citation/)
+  assert.match(report, /Compare the visits/)
+  const csv = citationCsv({ review, claimAudit, sources: [{ key: 'A' }, { key: 'B' }] })
+  assert.equal(csv.trim().split('\r\n').length, 5)
+  assert.match(csv, /"Possible support","Scores declined\."/)
+  assert.match(csv, /"Potential conflict","Scores increased\."/)
+  assert.match(csv, /"1","Conflicting assessments","Compare the visits\."/)
+  assert.ok(csv.includes("'=Uncited value"))
+  assert.match(csv, /Outside the review sample/)
+  assert.doesNotMatch(csv, /undefined|null/)
 })
