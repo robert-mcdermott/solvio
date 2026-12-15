@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Check, ChevronLeft, Download, Layers, MonitorCheck, ShieldCheck } from 'lucide-react'
 import { download, request, type ResearchModel } from './api'
 import { hash } from './visits'
@@ -10,6 +10,8 @@ import {
   type Inspection,
   type Mapping,
 } from './anndata'
+import { AnnDataDestination } from './SaveAnnData'
+import { ResumeAnnData } from './ResumeAnnData'
 import { received } from './anndataHistory'
 import { CoverageReview } from './CoverageReview'
 import { AnnDataPlanner, AnnotationAudit } from './AnnDataPlanner'
@@ -38,6 +40,8 @@ export function AnnDataChat({
   reasoning: string
   exit: () => void
 }) {
+  const options = useContext(AnnDataDestination)
+  const [resume, setResume] = useState(false)
   const [report, setReport] = useState<Inspection>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -86,7 +90,9 @@ export function AnnDataChat({
               <small>AnnData · {file.size.toLocaleString()} bytes</small>
             </div>
           </div>
-          {report ? (
+          {resume && options ? (
+            <ResumeAnnData file={file} options={options} back={() => setResume(false)} />
+          ) : report ? (
             <Inventory
               report={report}
               file={file}
@@ -120,6 +126,18 @@ export function AnnDataChat({
               <button className="primary" onClick={inspect} disabled={busy}>
                 {busy ? 'Inspecting in Podman…' : 'Approve & inspect in Podman'}
               </button>
+              {!!options?.ws.projects.length && (
+                <div className="ad-notice">
+                  <strong>Already reviewed this file?</strong>
+                  <p>
+                    Continue from a saved donor summary to compare two visits. Solvio checks your
+                    original file in this browser before asking for approval.
+                  </p>
+                  <button className="subtle" onClick={() => setResume(true)} disabled={busy}>
+                    Resume from project
+                  </button>
+                </div>
+              )}
               {busy && <p role="status">Checking the image, file fingerprint and annotations…</p>}
               {error && <p role="alert">{error}</p>}
             </>

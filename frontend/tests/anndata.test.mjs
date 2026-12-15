@@ -21,7 +21,15 @@ import {
   intentFor,
 } from '../src/anndataPlan.ts'
 import { readWorkflow, saveWorkflow } from '../src/anndataWorkflow.ts'
-import { compareRuns, manualPlan, received, saveRequest } from '../src/anndataHistory.ts'
+import {
+  compareRuns,
+  confirmInventory,
+  manualPlan,
+  received,
+  resumePaired,
+  saveRequest,
+  summaryCheckpoint,
+} from '../src/anndataHistory.ts'
 import { hash } from '../src/visits.ts'
 
 const fields = {
@@ -444,4 +452,99 @@ test('paired changes require a numeric summary with visits and explicit endpoint
     localIntent('Describe within-donor changes across visits'),
     intentFor('visit', false, false, 'none', true, true),
   )
+})
+
+function checkpoint() {
+  const counts = (observations) => ({
+    observations,
+    donor: { distinct: 1, missing: 0 },
+    sample: null,
+  })
+  const field = (distinct) => ({ missing: 0, distinct, units: null })
+  const report = {
+    schema: 'solvio.anndata.inventory.v1',
+    image: 'original',
+    inventory: {
+      observations: 2,
+      sha256: 'file',
+      fields: { subject: field(1), week: field(2), signal: { ...field(2), numeric: true } },
+    },
+  }
+  const mapping = {
+    donor: 'subject',
+    sample: '',
+    visit: 'week',
+    condition: '',
+    measurement: 'signal',
+  }
+  const coverage = {
+    plan: { operation: 'anndata.donor_summary.v1', sha256: 'file', image: 'original', mapping },
+    counts: counts(2),
+    groups: [
+      {
+        condition: null,
+        counts: counts(2),
+        at_all_visits: 1,
+        visits: ['0', '4'].map((visit) => ({
+          visit,
+          counts: counts(1),
+          summary: { used: 1, donors: 1, missing: 0, statistics: null },
+        })),
+      },
+    ],
+  }
+  return summaryCheckpoint(report, coverage, {
+    source: 'Browser rules',
+    intent: intentFor('visit', true, false, 'change_plot', true, true),
+  })
+}
+
+test('checkpoint keeps only completed steps and resumes without choosing visit order', () => {
+  const saved = checkpoint()
+  const before = structuredClone(saved)
+  assert.equal(saved.metric, 'Donor medians')
+  assert.deepEqual(saved.proposal.intent, intentFor('visit', true, false, 'summary_plot', true))
+  const restored = resumePaired(saved, 'file')
+  assert.equal(restored.preview, saved.coverage)
+  assert.equal(restored.mapping.measurement, 'signal')
+  assert.deepEqual(
+    restored.proposal.intent,
+    intentFor('visit', true, false, 'change_plot', true, true),
+  )
+  assert.equal(restored.preview.plan.pair, undefined)
+  assert.deepEqual(saved, before)
+})
+
+test('resume checks file, image, mapping, measurement, inventory and number of visits', () => {
+  assert.throws(() => resumePaired(checkpoint(), 'other file'), /selected file/)
+  for (const change of [
+    (s) => (s.coverage = null),
+    (s) => (s.coverage.plan.image = 'changed'),
+    (s) => (s.coverage.plan.mapping.visit = ''),
+    (s) => (s.report.inventory.fields.signal.numeric = false),
+    (s) => (s.report.inventory.observations = 3),
+    (s) => {
+      s.report.inventory.fields.week.distinct = 1
+      s.coverage.groups[0].visits.pop()
+    },
+  ]) {
+    const saved = checkpoint()
+    change(saved)
+    assert.throws(() => resumePaired(saved, 'file'))
+  }
+})
+
+test('project saves after recovery require separate inventory and result receipts', () => {
+  const saved = checkpoint()
+  const response = new Response(null, {
+    headers: { 'X-Solvio-Inventory': 'inventory receipt', 'X-Solvio-Inspection': 'run receipt' },
+  })
+  received(saved.coverage, response)
+  assert.throws(() => confirmInventory(saved.report, new Response()), /verified/)
+  assert.throws(() => saveRequest('Checkpoint', saved), /signed in/)
+  confirmInventory(saved.report, response)
+  const request = saveRequest('Checkpoint', saved)
+  assert.equal(request.inspectionReceipt, 'inventory receipt')
+  assert.equal(request.coverageReceipt, 'run receipt')
+  assert.doesNotMatch(JSON.stringify(request.snapshot), /receipt/)
 })

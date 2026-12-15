@@ -309,3 +309,30 @@ dialog:has(> .dialog-body > .ad-bundle) header h2 {
   margin: 0;
   font-size: 26px;
 }
+
+.ad-checkpoint-fields,
+.ad-checkpoints {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+  margin: 18px 0;
+  overflow-wrap: anywhere;
+}
+.ad-checkpoint-fields dt {
+  text-transform: capitalize;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ad-checkpoint-fields dd {
+  margin: 3px 0;
+  font-weight: 600;
+}
+.ad-checkpoints .subtle {
+  display: grid;
+  align-content: start;
+  justify-content: start;
+  gap: 5px;
+  padding: 14px;
+  text-align: left;
+  white-space: normal;
+}

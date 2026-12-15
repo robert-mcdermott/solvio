@@ -7,7 +7,13 @@ import { saveRequest, type Summary } from './anndataHistory'
 
 export const AnnDataDestination = createContext<SaveOptions | undefined>(undefined)
 
-export function SaveAnnData({ snapshot }: { snapshot: Summary }) {
+export function SaveAnnData({
+  snapshot,
+  checkpoint = false,
+}: {
+  snapshot: Summary
+  checkpoint?: boolean
+}) {
   const options = useContext(AnnDataDestination)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState('')
@@ -17,7 +23,7 @@ export function SaveAnnData({ snapshot }: { snapshot: Summary }) {
     <>
       <button className="subtle" onClick={() => setSaving(true)}>
         <FolderPlus size={16} />
-        Save to project
+        {checkpoint ? 'Save checkpoint' : 'Save to project'}
       </button>
       {saving && (
         <SaveDialog

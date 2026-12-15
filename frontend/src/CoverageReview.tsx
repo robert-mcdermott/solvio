@@ -13,7 +13,13 @@ import {
   type Mapping,
   type Inspection,
 } from './anndata'
-import { received, manualPlan, type Metric } from './anndataHistory'
+import {
+  received,
+  manualPlan,
+  confirmInventory,
+  summaryCheckpoint,
+  type Metric,
+} from './anndataHistory'
 import { SaveAnnData } from './SaveAnnData'
 import { workflow, type Proposal } from './anndataPlan'
 import './coverage.css'
@@ -25,11 +31,12 @@ type Props = {
   mapping: Mapping
   file: File
   proposal?: Proposal
+  checkpoint?: { preview: Coverage; path: string }
 }
 
-export function CoverageReview({ report, mapping, file, proposal }: Props) {
+export function CoverageReview({ report, mapping, file, proposal, checkpoint }: Props) {
   const paired = proposal?.intent.steps.includes('paired_change')
-  const [preview, setPreview] = useState<Coverage>()
+  const [preview, setPreview] = useState<Coverage | undefined>(checkpoint?.preview)
   const [baseline, setBaseline] = useState('')
   const [followup, setFollowup] = useState('')
   const [result, setResult] = useState<Coverage>()
@@ -62,11 +69,13 @@ export function CoverageReview({ report, mapping, file, proposal }: Props) {
         mapping,
       }
       const body = await new Blob([JSON.stringify(plan), '\n', input]).arrayBuffer()
-      const response = await request('analysis/anndata/coverage', 'POST', body, controller.signal)
+      const path = checkpoint ? checkpoint.path + '/paired-change' : 'analysis/anndata/coverage'
+      const response = await request(path, 'POST', body, controller.signal)
       const data = await response.json()
       if (data.plan?.operation !== plan.operation)
         throw Error('The returned operation differs from the approved analysis.')
       const checked = received(verifyCoverage(data, report, mapping, pair), response)
+      if (checkpoint) confirmInventory(report, response)
       if (paired && !pair) setPreview(checked)
       else setResult(checked)
     } catch (e) {
@@ -95,6 +104,9 @@ export function CoverageReview({ report, mapping, file, proposal }: Props) {
     return (
       <section className="ad-notice">
         <strong>Choose two visits for paired change</strong>
+        {proposal && !checkpoint && (
+          <SaveAnnData checkpoint snapshot={summaryCheckpoint(report, preview, proposal)} />
+        )}
         <p>
           Recorded levels of <b>{mapping.visit}</b> ({units ?? 'units unspecified'}). Confirm the
           visit order from the study schedule. The missing category cannot be an endpoint.

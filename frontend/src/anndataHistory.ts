@@ -1,5 +1,5 @@
-import type { Inspection, Coverage } from './anndata.ts'
-import { intentFor, stepNames, type Proposal } from './anndataPlan.ts'
+import { verifyInspection, verifyCoverage, type Inspection, type Coverage } from './anndata.ts'
+import { intentFor, planIssue, stepNames, type Proposal } from './anndataPlan.ts'
 import type { Artifact } from './artifacts.ts'
 
 export type AnnDataItem = Omit<Artifact, 'operation'> & {
@@ -20,6 +20,58 @@ export function received<T extends Inspection | Coverage>(data: T, response: Res
   const receipt = response.headers.get('X-Solvio-Inspection')
   if (receipt) receipts.set(data, receipt)
   return data
+}
+
+// Resuming a checkpoint reuses a stored inventory only after the server confirms
+// project access and matches the paired calculation to the saved aggregates.
+export function confirmInventory(report: Inspection, response: Response) {
+  const receipt = response.headers.get('X-Solvio-Inventory')
+  if (!receipt) throw Error('The saved inventory could not be verified. Reopen the checkpoint.')
+  receipts.set(report, receipt)
+}
+
+export function summaryCheckpoint(
+  report: Inspection,
+  coverage: Coverage,
+  proposal: Proposal,
+): Summary {
+  const { groupBy, steps } = proposal.intent
+  return {
+    report,
+    coverage,
+    metric: 'Donor medians',
+    proposal: {
+      ...proposal,
+      edited: true,
+      intent: intentFor(
+        groupBy,
+        steps.includes('complete_visits'),
+        steps.includes('sample_ids'),
+        'summary_plot',
+        true,
+      ),
+    },
+  }
+}
+
+export function resumePaired({ report, coverage, proposal }: Summary, fingerprint: string) {
+  verifyInspection(report, fingerprint)
+  if (!coverage?.plan.mapping.measurement || !coverage.plan.mapping.visit)
+    throw Error('Choose a donor summary with a measurement grouped by visit.')
+  const mapping = coverage.plan.mapping
+  verifyCoverage(coverage, report, mapping)
+  const { steps } = proposal.intent
+  const intent = intentFor(
+    mapping.condition ? 'both' : 'visit',
+    steps.includes('complete_visits'),
+    !!mapping.sample,
+    'change_plot',
+    true,
+    true,
+  )
+  const issue = planIssue(report, mapping, intent)
+  if (issue) throw Error(issue)
+  return { report, preview: coverage, mapping, proposal: { ...proposal, edited: true, intent } }
 }
 
 export function saveRequest(title: string, review: Summary) {

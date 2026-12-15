@@ -480,3 +480,139 @@ def test_paired_change_requires_exact_endpoints_and_verified_overlap(
         assert response.status_code == 400
     else:
         assert response.status_code == 502
+
+
+@pytest.fixture
+def saved_checkpoint(reviewed, web, coverage, report):
+    path, payload = reviewed
+    report["inventory"]["fields"]["signal"] = dict(missing=0, distinct=2, units="AU", numeric=True)
+    plan = coverage["plan"]
+    plan.update(operation="anndata.donor_summary.v1")
+    plan["mapping"]["measurement"] = "signal"
+    for visit in coverage["groups"][0]["visits"]:
+        visit["summary"] = dict(donors=1, used=1, missing=0, statistics=None)
+    inventory = web.post(URL, DATA, content_type=TYPE)
+    summary = web.post(URL + "/coverage", submission(plan), content_type=TYPE)
+    payload["snapshot"].update(
+        report=inventory.json(), coverage=summary.json(), metric="Donor medians"
+    )
+    payload["snapshot"]["proposal"]["intent"]["steps"] = [
+        "missingness",
+        "coverage",
+        "donor_summary",
+        "summary_plot",
+    ]
+    payload.update(
+        inspectionReceipt=inventory[pilot.history.RECEIPT],
+        coverageReceipt=summary[pilot.history.RECEIPT],
+    )
+    saved = web.post(path, payload, content_type="application/json")
+    assert saved.status_code == 201
+    plan.update(operation="anndata.paired_change.v1", pair={"baseline": "0", "followup": "8"})
+    coverage["groups"][0]["change"] = dict(donors=1, both_visits=1, statistics=None)
+    return path + "/" + saved.json()["id"] + "/paired-change", plan
+
+
+def test_resume_saved_summary_and_save_new_result(
+    saved_checkpoint, reviewed, web, coverage, monkeypatch
+):
+    url, plan = saved_checkpoint
+    path, payload = reviewed
+    calls = []
+
+    def reply(request):
+        calls.append(request.url.path)
+        return httpx.Response(200, json=coverage)
+
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", lambda **kw: httpx.MockTransport(reply))
+    result = web.post(url, submission(plan), content_type=TYPE)
+    assert result.status_code == 200 and calls == ["/coverage"]
+    assert result["Cache-Control"] == "no-store"
+    assert result.json() == coverage
+    payload.update(
+        inspectionReceipt=result["X-Solvio-Inventory"],
+        coverageReceipt=result[pilot.history.RECEIPT],
+    )
+    payload["snapshot"].update(coverage=result.json(), metric="Paired change")
+    steps = payload["snapshot"]["proposal"]["intent"]["steps"]
+    steps[-1:] = ["paired_change", "change_plot"]
+    assert web.post(path, payload, content_type="application/json").status_code == 201
+    assert ArtifactRevision.objects.filter(table__isnull=True).count() == 2
+    assert "pair" not in web.get(url.removesuffix("/paired-change")).json()["coverage"]["plan"]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "other",
+        "guest",
+        "lab",
+        "removed",
+        "broken",
+        "file",
+        "mapping",
+        "image",
+        "unknown",
+        "summary",
+    ],
+)
+def test_checkpoint_rechecks_access_and_plan_before_dispatch(
+    saved_checkpoint, web, monkeypatch, case
+):
+    url, plan = saved_checkpoint
+    headers = {}
+    data = DATA
+    if case == "other":
+        web.force_login(User.objects.create_user("someone-else"))
+    if case == "guest":
+        web.logout()
+    if case == "lab":
+        headers["HTTP_X_SOLVIO_LAB"] = "lab"
+    if case == "removed":
+        ArtifactRevision.objects.all().delete()
+    if case == "broken":
+        ArtifactRevision.objects.update(report="{}")
+    if case == "mapping":
+        plan["mapping"]["donor"] = "other"
+    if case == "image":
+        plan["image"] = "f" * 64
+    if case == "file":
+        data = b"changed"
+        plan["sha256"] = hashlib.sha256(data).hexdigest()
+    if case == "unknown":
+        plan["pair"]["followup"] = "2"
+    if case == "summary":
+        plan["operation"] = "anndata.donor_summary.v1"
+        del plan["pair"]
+    monkeypatch.setattr(
+        httpx, "AsyncHTTPTransport", lambda **kw: pytest.fail("unexpected dispatch")
+    )
+    res = web.post(url, json.dumps(plan).encode() + b"\n" + data, content_type=TYPE, **headers)
+    assert res.status_code == (404 if case in {"other", "guest", "lab", "removed"} else 409)
+    assert "X-Solvio-Inventory" not in res
+
+
+def test_checkpoint_blocks_inconsistent_aggregates(saved_checkpoint, web, coverage):
+    url, plan = saved_checkpoint
+    coverage["groups"][0]["visits"][0]["summary"].update(donors=0, used=0, missing=1)
+    coverage["groups"][0]["change"]["donors"] = 0
+    res = web.post(url, submission(plan), content_type=TYPE)
+    assert res.status_code == 409 and "Visit results differ" in res.json()["error"]
+    assert "X-Solvio-Inventory" not in res and pilot.history.RECEIPT not in res
+
+
+def test_checkpoint_removed_during_run_withholds_result(
+    saved_checkpoint, web, coverage, monkeypatch
+):
+    from asgiref.sync import sync_to_async
+
+    async def reply(request):
+        await sync_to_async(ArtifactRevision.objects.all().delete)()
+        return httpx.Response(200, json=coverage)
+
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", lambda **kw: httpx.MockTransport(reply))
+    url, plan = saved_checkpoint
+    response = web.post(url, submission(plan), content_type=TYPE)
+    assert response.status_code == 404
+    assert "X-Solvio-Inventory" not in response and pilot.history.RECEIPT not in response
+    assert b"both_visits" not in response.content

@@ -114,6 +114,11 @@ urlpatterns = [
     path("api/projects/<uuid:pk>/screenings/<uuid:key>", screening_rounds.screenings),
     path("api/projects/<uuid:pk>/artifacts", artifacts.collection),
     path("api/projects/<uuid:pk>/artifacts/<uuid:revision>", artifacts.detail),
+    path(
+        "api/projects/<uuid:pk>/artifacts/<uuid:revision>/paired-change",
+        anndata_pilot.inspect,
+        {"grouped": True},
+    ),
     path("api/projects/<uuid:pk>/export", projects.export_project),
     path("api/projects/<uuid:pk>/evidence/templates", evidence_templates.templates),
     path("api/projects/<uuid:pk>/watches", watches.watches),

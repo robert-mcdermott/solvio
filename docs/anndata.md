@@ -78,6 +78,19 @@ When condition is mapped, the runner matches IDs within each named condition and
 
 The selected visit labels and direction are recorded in the report, saved review and reproducibility bundle. A reusable workflow contains the paired step and field mappings. Choose both labels again for each new file.
 
+## Resume a paired analysis
+
+If you need to check the visit schedule with a colleague, save your progress before choosing the two visits. Sign in to a personal workspace with the [local AnnData pilot](#enable-data-chat) enabled. Only use public or synthetic data.
+
+1. In [Compare two visits](#compare-two-visits), finish the donor summary. At **Choose two visits for paired change**, choose **Save checkpoint**, select or create a personal project and save the review. Wait for the saved confirmation before closing or refreshing the tab.
+2. In any chat, attach the unchanged `.h5ad` file and choose **Resume from project**. Select the project and review. An existing donor summary or paired result also works if the summary includes at least two recorded visits. The browser checks the original file fingerprint before uploading anything.
+3. Review the restored field assignments, measurement units and donor summary. Select baseline and follow-up again. Check the subtraction order, then choose **Approve & run paired change**. The runner needs the complete original file to match individuals. Group medians alone cannot recover within-person differences.
+4. Choose **Save chart to chat** to discuss the result, or **Save to project** to keep a separate review. The checkpoint stays unchanged.
+
+The [saved review](#save-and-compare-reviews) holds the verified inventory, mappings and aggregate summaries. It omits the original file and individual measurements. The checkpoint records completed work only. Unsaved selections and in-flight calculations cannot be recovered.
+
+Resuming skips the separate inspection and donor summary requests. The paired calculation recomputes visit summaries from the file and checks them against the saved values. Solvio checks project access before dispatch and again before returning results. A deleted review, changed file, different image or conflicting summary prevents recovery. Start a fresh inspection to change the data or mappings. Use [a saved workflow](#reuse-a-workflow) for a different dataset.
+
 ## Reuse a workflow
 
 To repeat a quality review on another public or synthetic file, start with a [plan from a question](#plan-from-a-question). Use **Try example** to practice on the [synthetic cohort](#try-a-synthetic-cohort).
