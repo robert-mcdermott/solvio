@@ -1,18 +1,32 @@
 # Solvio roadmap
 
-Updated December 14, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.2...main) · [Design and verification criteria](product.md)
+Updated December 14, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.3...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
-| **Published** | [v0.7.0-alpha.2](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.2) adds [interactive analysis, evidence screening and multi-step research](#released-in-alpha2). [Alpha.1](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.1) introduced the research workspace. |
-| **Done on main** | After alpha.2, [cohort review](chat-analysis.md#compare-baseline-characteristics-and-visit-coverage) adds Table 1, standardized differences, visit patterns, CSV export, saved charts and replay. [Manual analysis and replay](analysis.md) now start from **Data** in the current chat. The chart separates measurement coverage from participant counts. [Reference checks against R](chat-analysis.md#check-cohort-results-against-r) pass on two public datasets and a modified case. [Public trial review](investigation-evaluation.md#public-trial-review) includes four study pairs, 16 development claims and two-reviewer scoring. [Portable table workflows](chat-analysis.md#verify-or-reuse-a-workflow-file) support downloadable manifests, per-step verification and coverage comparisons. [AnnData checkpoints](anndata.md#resume-a-paired-analysis) restore the inventory and donor summary before a paired analysis. [Background bootstrap jobs](bootstrap-pilot.md#resume-a-histogram) show calculation and plotting progress, prevent overlapping duplicate runs and resume a failed histogram after review. [Local Nextflow rehearsal](hpc-testing.md#start-with-a-reproducible-comparison) tests a failed plot and resumed calculation against Solvio's runner in Podman. [Single-node Slurm rehearsal](hpc-testing.md#run-a-disposable-test-cluster) checks real batch submission, cancellation, scheduler IDs and resumed output on synthetic data. |
-| **In progress** | [Recover a lost submission receipt](hpc-testing.md#recover-a-lost-submission-receipt) inside the test cluster. Prepare the next prerelease and refresh the desktop gallery. Independent trial assessments remain open. |
-| **Next** | Finish the [prerelease checks](#next-prerelease) and publish the site alongside the release. Then extend recovery beyond a single disposable cluster. Collect independent judgments and measure missed errors and false alarms on held-out studies. |
+| **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
+| **In progress** | Evaluate trial comparisons against independent judgments and extend recovery beyond a single disposable cluster. |
+| **Next** | Reconnect interrupted runs to a surviving scheduler, recheck access and verify artifacts before making results available in chat. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
 
+## Released in alpha.3
+
+[Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) · [Changes since alpha.2](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.2...v0.7.0-alpha.3) · [Upgrade guide](system.md#back-up-and-upgrade)
+
+| Research task | What works now |
+| --- | --- |
+| Review a cohort in chat | Open **Data → Try cohort review**. [Compare baseline characteristics and visit coverage](chat-analysis.md#compare-baseline-characteristics-and-visit-coverage), inspect standardized differences and missing measurements, export Table 1 and save the chart to chat. [Reference checks against R](chat-analysis.md#check-cohort-results-against-r) cover two public datasets and a modified case. |
+| Reproduce a table analysis | [Download a workflow file](chat-analysis.md#verify-or-reuse-a-workflow-file), verify individual steps against the original data or map a second table and compare coverage. [Manual analysis and replay](analysis.md) start in the current chat. |
+| Resume an analysis | [AnnData checkpoints](anndata.md#resume-a-paired-analysis) restore a personal donor summary. [Background bootstrap jobs](bootstrap-pilot.md#resume-a-histogram) show progress and prevent overlapping duplicates. After a plotting failure, a reviewed retry can reuse the saved estimate. Both require optional local runners. |
+| Evaluate evidence review | The [public trial benchmark](investigation-evaluation.md#public-trial-review) includes four study pairs, 16 development claims and two-reviewer scoring. Independent assessment remains open. |
+
+**Developer tests.** The [Nextflow rehearsal](hpc-testing.md#start-with-a-reproducible-comparison) compares a synthetic workflow with the analysis runner. A [single-node Slurm cluster](hpc-testing.md#run-a-disposable-test-cluster) tests cancellation, [lost submission receipts](hpc-testing.md#recover-a-lost-submission-receipt) and resuming after a plot failure. Institutional cluster submission from chat remains planned.
+
 ## Released in alpha.2
+
+[Alpha.2 release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.2) · [Alpha.1 research workspace](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.1)
 
 | Research task | What works now |
 | --- | --- |
@@ -26,15 +40,11 @@ All current builds are research previews for public, non-sensitive data. Some fe
 
 ## Next prerelease
 
-**Proposed target · v0.7.0-alpha.3.** Focus on cohort review in chat, portable analyses and recovery. Nextflow and Slurm remain developer tests. The release does not require institutional cluster access. No publication date has been set.
-
-**Preflight · December 14.** The three R comparisons and disposable PostgreSQL role checks passed. A fresh SQLite install passed at `3e191b8`. Upgrading from alpha.2 preserved the synthetic project. The local website preview passed navigation, search and gallery checks with a new desktop capture of visit coverage and baseline characteristics.
-
-The following checks apply to the final versioned candidate.
+The next tag and publication date are open. Repeat these checks on the revision selected for release.
 
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
-- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from alpha.2.
+- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from alpha.3.
 - [ ] Rebuild and test the analysis image. Exercise the workflow in a browser with synthetic data and check saved results and exports.
 - [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 - [ ] Regenerate [desktop screenshots and guides](../website/README.md) from the released revision. Verify the preview, publish to `gh-pages` and confirm live navigation, search and gallery behavior.

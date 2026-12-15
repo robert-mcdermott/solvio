@@ -1,6 +1,6 @@
 [project]
 name = "solvio"
-version = "0.7.0a2"
+version = "0.7.0a3"
 description = "A self-hosted, evidence-linked biomedical research workspace"
 license = "Apache-2.0"
 license-files = ["LICENSE"]

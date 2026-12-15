@@ -1,6 +1,6 @@
 # Solvio · Product design and verification
 
-**[Roadmap and release status](roadmap.md)** · [Released in alpha.2](roadmap.md#released-in-alpha2) · [Next prerelease](roadmap.md#next-prerelease) · [Remaining work](roadmap.md#remaining-work)
+**[Roadmap and release status](roadmap.md)** · [Released in alpha.3](roadmap.md#released-in-alpha3) · [Next prerelease](roadmap.md#next-prerelease) · [Remaining work](roadmap.md#remaining-work)
 
 Solvio will remain open source under the [Apache License 2.0](../LICENSE) and self-hosted. Every capability must be deployable without a Solvio account service or hosted control plane. Institutions choose their own identity provider, models, storage and compute. Keep the default installation small. Download specialized analysis environments only when enabled. Track separate terms for third-party software, model weights and data.
 
@@ -270,7 +270,7 @@ A skill describes how to complete a recurring research task. The prompt library 
 
 **Available in preview.** [Compare baseline values by follow-up status](chat-analysis.md#compare-baseline-values-by-follow-up-status) from a question, a reviewed diagnostic check or a saved workflow. Keep the box plot in chat and inspect either group.
 
-**Development preview after alpha.2.** [Cohort review](chat-analysis.md#compare-baseline-characteristics-and-visit-coverage) combines multiple baseline characteristics with missing measurement patterns across visits.
+**New in alpha.3.** [Cohort review](chat-analysis.md#compare-baseline-characteristics-and-visit-coverage) combines multiple baseline characteristics with missing measurement patterns across visits.
 
 **Next analysis milestone.** Extend reviewed checks to [approved analysis pipelines](#automated-analysis-and-bioinformatics-workflows). Inspect the input, propose checks, run reviewed steps and verify outputs. Use diagnostics to propose a revision. Preserve figures, logs and a reproducible record in the chat and project. These are release targets without calendar dates.
 

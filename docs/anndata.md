@@ -1,6 +1,6 @@
 # Inspect an AnnData file
 
-Before comparing cohorts, check whether observations can be linked to donors, samples and visits. The Data Chat and command-line pilots use the same local rootless Podman runner. It accepts **public or synthetic data only**. Use v0.7.0-alpha.2 or later and build the analysis image from the same checkout.
+Before comparing cohorts, check whether observations can be linked to donors, samples and visits. The Data Chat and command-line pilots use the same local rootless Podman runner. It accepts **public or synthetic data only**. Use v0.7.0-alpha.3 or later and build the analysis image from the same checkout.
 
 ## What is a donor?
 

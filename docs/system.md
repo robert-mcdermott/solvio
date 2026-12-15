@@ -101,6 +101,8 @@ For the [optional histogram environment](analysis-environments.md#build-once), r
 
 ## Back up and upgrade
 
+**Upgrading from alpha.2 to alpha.3.** No new Django migration or PostgreSQL policy script is required for this update. If you use the optional local runners, finish pending jobs and save important exports first. [Rebuild the shared analysis image](#build-with-rootless-podman) from the alpha.3 checkout because the runner checks the exact lockfile. Rebuild the [Seaborn extension](analysis-environments.md) if installed and restart the runners with the new image IDs. The bootstrap runner updates its private queue on startup. Browser-only analysis needs no image.
+
 [Saved analyses](chat-analysis.md#save-to-a-project) include full tables in the database. Include them in backup planning. The optional restricted PostgreSQL profile needs [artifact policies](postgres.md#upgrade-for-saved-analyses) after migration 0019.
 
 1. Record the running commit and configuration. Stop new submissions, let jobs finish and stop the web and worker processes.

@@ -68,7 +68,7 @@ Select **Save chart to chat** to keep the box plot. The chart stores the column 
 
 ### Compare baseline characteristics and visit coverage
 
-**Development preview after alpha.2.** Choose **Data → Try cohort review → Run cohort review**. The synthetic example compares age, baseline fatigue and site across two groups defined by whether week 12 fatigue was recorded. It also checks scores at weeks 4, 8 and 12.
+**New in alpha.3.** Choose **Data → Try cohort review → Run cohort review**. The synthetic example compares age, baseline fatigue and site across two groups defined by whether week 12 fatigue was recorded. It also checks scores at weeks 4, 8 and 12.
 
 | Coverage pattern | Participants |
 | --- | ---: |
