@@ -1,0 +1,190 @@
+"""Run only inside the private synthetic Slurm rehearsal container."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from contextlib import ExitStack, contextmanager
+from pathlib import Path
+
+STATES = {"COMPLETED", "FAILED", "CANCELLED", "TIMEOUT", "NODE_FAIL"}
+
+
+def command(*args):
+    return subprocess.check_output(args, text=True, timeout=10).strip()
+
+
+def wait_for(probe, description, timeout=20):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = probe()
+        if value:
+            return value
+        time.sleep(0.3)
+    raise TimeoutError(f"Timed out waiting for {description}")
+
+
+@contextmanager
+def daemon(*args):
+    with (
+        Path(args[0] + ".log").open("w+") as log,
+        subprocess.Popen(args, stdout=log, stderr=log) as process,
+    ):
+        try:
+            yield process
+        except Exception:
+            log.seek(0)
+            print(log.read()[-1600:], file=sys.stderr)
+            raise
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=4)
+            except subprocess.TimeoutExpired:
+                process.kill()
+
+
+@contextmanager
+def cluster():
+    if os.getuid() != 65532 or Path.cwd() != Path("/work"):
+        raise RuntimeError("Requires a disposable test container")
+    routes = Path("/proc/net/route").read_text().splitlines()[1:]
+    if any(row.split()[1] == "00000000" for row in routes):
+        raise RuntimeError("Refusing to start on a network with a default route")
+    for name in ("auth", "controller", "node"):
+        Path(name).mkdir(mode=0o711 if name == "auth" else 0o700)
+    with Path("auth/key").open("xb") as key:
+        os.fchmod(key.fileno(), 0o600)
+        key.write(os.urandom(128))
+    with ExitStack() as stack:
+
+        def start(*args, ready):
+            service = stack.enter_context(daemon(*args))
+
+            def check():
+                if service.poll() is not None:
+                    raise RuntimeError(f"{args[0]} exited during startup")
+                return ready()
+
+            wait_for(check, args[0])
+
+        start(
+            "munged",
+            "--foreground",
+            "--key-file=/work/auth/key",
+            "--seed-file=/work/auth/seed",
+            "--pid-file=/work/auth/pid",
+            "--socket=/work/auth/munge.socket.2",
+            ready=Path("auth/munge.socket.2").is_socket,
+        )
+        start(
+            "slurmctld",
+            "-D",
+            ready=lambda: (
+                Path("controller/ctld.pid").is_file() and "is UP" in command("scontrol", "ping")
+            ),
+        )
+        start(
+            "slurmd",
+            "-D",
+            "-N",
+            "solvio",
+            ready=lambda: command("sinfo", "-h", "-o", "%T") == "idle",
+        )
+        yield
+
+
+def status(job_id):
+    record = command("scontrol", "-o", "show", "job", job_id)
+    fields = dict(field.split("=", 1) for field in record.split() if "=" in field)
+    if fields.get("JobId") != job_id or fields.get("Partition") != "test":
+        raise ValueError("Unexpected Slurm job identity")
+    return {k: fields[k] for k in ("JobId", "JobState", "ExitCode", "NodeList", "Partition")}
+
+
+def wait_state(job_id, expected):
+    def probe():
+        record = status(job_id)
+        state = record["JobState"]
+        if state == expected:
+            return record
+        if state in STATES:
+            raise RuntimeError(f"Unexpected scheduler result: {record}")
+        return None
+
+    return wait_for(probe, f"job {job_id} to become {expected}")
+
+
+def cancel_probe():
+    job = command(
+        "sbatch",
+        "--parsable",
+        "--job-name=cancel-test",
+        "--hold",
+        "--wrap=touch /work/started && sleep 60",
+    )
+    if not job.isdecimal():
+        raise ValueError("Expected a Slurm job ID")
+    pending = wait_state(job, "PENDING")
+    command("scontrol", "release", job)
+    running = wait_state(job, "RUNNING")
+    wait_for(Path("started").exists, "test task to start")
+    command("scancel", job)
+    cancelled = wait_state(job, "CANCELLED")
+    wait_for(lambda: not command("squeue", "-h"), "empty queue")
+    return [pending, running, cancelled]
+
+
+def jobs_for(report):
+    first, resumed = report["first"], report["resume"]
+    for stage in ("PROJECT", "ESTIMATE"):
+        if first[stage]["native_id"] != resumed[stage]["native_id"]:
+            raise ValueError(f"Cached step changed scheduler ID: {stage}")
+    tasks = [first[name] for name in ("PROJECT", "ESTIMATE", "HISTOGRAM")]
+    tasks.append(resumed["HISTOGRAM"])
+    ids = [task["native_id"] for task in tasks]
+    if len(set(ids)) != 4 or not all(i.isdecimal() for i in ids):
+        raise ValueError("Expected four distinct Slurm job IDs")
+    return tasks
+
+
+def verify_jobs(report, cancellation):
+    records = []
+    for task in jobs_for(report):
+        record = wait_state(task["native_id"], task["status"])
+        if record["ExitCode"] != task["exit"] + ":0" or record["NodeList"] != "solvio":
+            raise ValueError(f"Trace and Slurm disagree: {record}")
+        records.append(record | {"Stage": task["process"]})
+    wait_for(lambda: not command("squeue", "-h"), "workflow to drain")
+    # This disposable controller retains every job throughout the test.
+    expected = {row["JobId"] for row in records} | {cancellation[0]["JobId"]}
+    actual = {
+        field.removeprefix("JobId=")
+        for field in command("scontrol", "-o", "show", "jobs").split()
+        if field.startswith("JobId=")
+    }
+    if len(expected) != 5 or expected != actual:
+        raise ValueError("Unexpected job count or untracked submission")
+    return records
+
+
+def run():
+    import check
+
+    shutil.copyfile("/rehearsal/slurm.config", "nextflow.config")
+    with cluster():
+        cancellation = cancel_probe()
+        report = check.run()
+        records = verify_jobs(report, cancellation)
+        report["scheduler"] = {
+            "version": command("sinfo", "--version"),
+            "cancellation": cancellation,
+            "jobs": records,
+        }
+        return report
+
+
+if __name__ == "__main__":
+    print(json.dumps(run()))

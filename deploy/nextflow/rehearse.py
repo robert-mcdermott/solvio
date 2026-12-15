@@ -7,8 +7,10 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import uuid
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from solvio.bootstrap_contract import BootstrapJob, digest, program
@@ -18,6 +20,12 @@ from .project import project
 from .runtime import JAVA, VERSION, artifacts, retrieve
 
 HERE = Path(__file__).resolve().parent
+SLURM_FILES = ("Containerfile", "slurm.conf", "cgroup.conf", "cluster.py", "slurm.config")
+SLURM_SOURCE = (
+    "https://download.schedmd.com/slurm/slurm-26.05.6.tar.bz2",
+    "386a0d624fa7c730cf4dfa9171bf6dc66b6816b5683242c5271879999a54a9a7",
+    7013759,
+)
 FILES = ("Containerfile", "main.nf", "nextflow.config", "fatigue.csv", "project.py", "check.py")
 TABLE = "9c94c674c820ea376a3b8bf570e55befac7abe38e78fddea94a88fbbbf6c37f2"
 
@@ -26,51 +34,94 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def build(runner, download):
-    sources = {name: (HERE / name).read_bytes() for name in FILES}
-    if sha(sources["fatigue.csv"]) != TABLE:
-        raise ValueError("Expected the bundled synthetic table")
-    pins = artifacts(runner.profile["architecture"])
-    with tempfile.TemporaryDirectory(prefix="solvio-nextflow-") as context:
-        for name, content in sources.items():
+def build_image(engine, base, files, *, online=False, timeout=180):
+    with tempfile.TemporaryDirectory(prefix="solvio-workflow-") as context:
+        for name, content in files.items():
             (Path(context) / name).write_bytes(content)
-        for name, pin in pins.items():
-            (Path(context) / name).write_bytes(retrieve(*pin, download=download))
         image = (
             subprocess.check_output(
                 [
-                    *runner.engine,
+                    *engine,
                     "build",
+                    "--layers",
                     "--quiet",
-                    "--network=none",
                     "--pull=never",
                     "--http-proxy=false",
+                    *([] if online else ["--network=none"]),
                     "--build-arg",
-                    "FIGURES=" + runner.image,
+                    base,
                     context,
                 ],
                 text=True,
-                timeout=180,
+                timeout=timeout,
             )
             .strip()
             .removeprefix("sha256:")
         )
     if not re.fullmatch("[a-f0-9]{64}", image):
-        raise ValueError("Missing immutable Nextflow image ID")
+        raise ValueError("Missing immutable test image ID")
+    return image
+
+
+def build(runner, download):
+    sources = {name: (HERE / name).read_bytes() for name in FILES}
+    if sha(sources["fatigue.csv"]) != TABLE:
+        raise ValueError("Expected the bundled synthetic table")
+    pins = artifacts(runner.profile["architecture"])
+    archives = {name: retrieve(*pin, download=download) for name, pin in pins.items()}
+    image = build_image(runner.engine, "FIGURES=" + runner.image, sources | archives)
     return image, {k: sha(v) for k, v in sources.items()}
 
 
-def execute(engine, image):
-    limits = [item for item in LIMITS if not item.startswith("--timeout=")]
-    command = [
-        *engine,
-        "run",
-        *limits,
-        "--timeout=120",
-        "--tmpfs=/work:rw,nosuid,nodev,exec,size=96m,mode=1777",
-        image,
-    ]
-    return json.loads(subprocess.check_output(command, timeout=135))
+def add_scheduler(engine, workflow, download):
+    sources = {name: (HERE.parent / "slurm" / name).read_bytes() for name in SLURM_FILES}
+    archive = retrieve(*SLURM_SOURCE, download=download)
+    print("Preparing the Slurm image. The first build can take several minutes.", file=sys.stderr)
+    image = build_image(
+        engine,
+        "WORKFLOW=" + workflow,
+        sources | {"slurm.tar.bz2": archive},
+        online=download,
+        timeout=1200,
+    )
+    return image, {f"slurm/{k}": sha(v) for k, v in sources.items()}
+
+
+@contextmanager
+def scheduler_network(engine):
+    # Slurm needs a configured non-loopback interface. Keep it private to this test.
+    name = "solvio-rehearsal-" + uuid.uuid4().hex
+    subprocess.run(
+        [*engine, "network", "create", "--internal", "--disable-dns", name],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        timeout=30,
+    )
+    try:
+        yield name
+    finally:
+        subprocess.run(
+            [*engine, "network", "rm", name], check=True, stdout=subprocess.DEVNULL, timeout=30
+        )
+
+
+def execute(engine, image, *, slurm=False):
+    limits = [item for item in LIMITS if not item.startswith(("--timeout=", "--network="))]
+    if slurm:
+        limits = [item for item in limits if not item.startswith("--pids-limit=")]
+        limits.extend(["--pids-limit=256", "--hostname=solvio", "--init"])
+    network = scheduler_network(engine) if slurm else nullcontext("none")
+    with network as name:
+        command = [
+            *engine,
+            "run",
+            *limits,
+            "--network=" + name,
+            "--timeout=120",
+            "--tmpfs=/work:rw,nosuid,nodev,exec,size=96m,mode=1777",
+            image,
+        ]
+        return json.loads(subprocess.check_output(command, timeout=135))
 
 
 def reference_job(profile):
@@ -122,17 +173,21 @@ async def main(args):
         raise ValueError("Supply the checked Seaborn figure image")
     job = reference_job(runner.profile["profile"])
     image, sources = build(runner, args.download)
+    workflow = image
+    if args.slurm:
+        image, extra = add_scheduler(runner.engine, workflow, args.download)
+        sources.update(extra)
     reference = await runner.execute(job)
-    report = execute(runner.engine, image)
+    report = execute(runner.engine, image, slurm=args.slurm)
     png, counts = compare(report, reference, job)
     del report["figure"]
     report["hashes"]["figure.png"] = sha(png)
     report.update(
         format="solvio.nextflow.rehearsal.v1",
-        executor="local",
+        executor="slurm" if args.slurm else "local",
         nextflow=VERSION,
         java=JAVA,
-        workflowImage=image,
+        workflowImage=workflow,
         runner=runner.profile,
         files=sources,
         runtime={name: data[1] for name, data in artifacts(runner.profile["architecture"]).items()},
@@ -140,6 +195,9 @@ async def main(args):
         counts=counts,
         referenceMatched=True,
     )
+    if args.slurm:
+        report["scheduler"]["image"] = image
+        report["runtime"]["slurm.tar.bz2"] = SLURM_SOURCE[1]
     root = HERE.parents[1] / "output" / "nextflow"
     root.mkdir(parents=True, exist_ok=True)
     folder = Path(tempfile.mkdtemp(prefix="run-", dir=root))
@@ -147,11 +205,18 @@ async def main(args):
     (folder / "manifest.json").write_text(json.dumps(report, indent=2) + "\n")
     print("Verified Nextflow resume and exact runner match", folder)
     print(report["summary"], counts)
+    if args.slurm:
+        print(report["scheduler"]["version"], "verified cancellation and four workflow jobs")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True, help="Local figure image ID")
     parser.add_argument("--connection")
-    parser.add_argument("--download", action="store_true", help="Fetch missing pinned runtimes")
+    parser.add_argument("--slurm", action="store_true", help="Test one disposable Slurm node")
+    parser.add_argument(
+        "--download",
+        action="store_true",
+        help="Fetch runtime archives and allow Debian packages during Slurm build",
+    )
     asyncio.run(main(parser.parse_args()))

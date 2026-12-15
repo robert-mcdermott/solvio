@@ -1,6 +1,6 @@
 # Testing Nextflow and Slurm before cluster access
 
-**Developer test available.** Run one [synthetic workflow](../deploy/nextflow/main.nf) with the Nextflow local executor inside Podman. The test stops the plot task, resumes the same session and compares the result with Solvio’s [bootstrap runner](bootstrap-pilot.md#resume-a-histogram). It takes no study files or prompts. There is no chat command or cluster submission yet.
+**Developer test available.** Run one [synthetic workflow](../deploy/nextflow/main.nf) with Nextflow’s local executor or a [disposable Slurm cluster](#run-a-disposable-test-cluster) in Podman. The test stops the plot task, resumes the same session and compares the result with Solvio’s [bootstrap runner](bootstrap-pilot.md#resume-a-histogram). It takes no study files or prompts. This is a developer command. Chat and institutional cluster submission remain separate roadmap items.
 
 ## Start with a reproducible comparison
 
@@ -12,7 +12,7 @@ Review the [pinned downloads](../deploy/nextflow/runtime.py) and [build recipe](
 env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.rehearse --connection podman-machine --image FIGURE_IMAGE_ID --download
 ```
 
-The first invocation permits the host test command to fetch about 100 MB of pinned files from GitHub Releases and Debian. It checks byte counts and SHA-256 digests before using the files. These include the [Nextflow standalone distribution](https://docs.seqera.io/nextflow/install), a Linux Java runtime and the process utility used for task tracing. Omit `--download` to repeat offline with the cache in `.solvio/nextflow/`. The image build and run have networking disabled. The test image adds a writable, executable temporary work directory for Nextflow. It has no host mounts or container socket.
+The first invocation permits the host test command to fetch about 100 MB of pinned files from GitHub Releases and Debian. It checks byte counts and SHA-256 digests before using the files. These include the [Nextflow standalone distribution](https://docs.seqera.io/nextflow/install), a Linux Java runtime and the process utility used for task tracing. Omit `--download` to repeat offline with the cache in `.solvio/nextflow/`. The local executor image build and run have networking disabled. The test image adds a writable, executable temporary work directory for Nextflow. It has no host mounts or container socket.
 
 ### What a passing run means
 
@@ -26,13 +26,34 @@ For offline unit checks without Podman, run `uv run pytest -q tests/test_nextflo
 
 ## Run a disposable test cluster
 
-**Planned.** Repeat the same fixture with the Slurm executor. Record scheduler IDs and task states, compare against the local reference and keep raw logs and row data out of model context.
+The [test image](../deploy/slurm/Containerfile) runs one Slurm controller, one compute daemon, MUNGE and the Nextflow submitter as separate processes in the same rootless container. They share a temporary working directory. The [Slurm executor](https://docs.seqera.io/nextflow/reference/executor/slurm) submits actual batch jobs. The test uses one CPU, 512 MiB of memory and at most 256 processes. The container expires after 120 seconds.
 
-Use a separate Linux VM with a private Podman network. Start small with a [Slurm controller and one compute node](https://slurm.schedmd.com/quickstart_admin.html). Add a submission container with Nextflow and Slurm client tools. The [Nextflow Slurm executor](https://docs.seqera.io/nextflow/reference/executor/slurm) uses the submission host to send tasks through [sbatch](https://slurm.schedmd.com/sbatch.html). Install the same pinned analysis tools in the compute image. This avoids a second container engine inside the worker.
+Use the same figure image and Podman connection as above. Review the [Slurm configuration](../deploy/slurm/slurm.conf), [rehearsal script](../deploy/slurm/cluster.py) and [host command](../deploy/nextflow/rehearse.py) first.
 
-Use a test-only identity, disposable scheduler authentication and a per-run directory mounted at the same absolute path on the submit and compute nodes. Keep the launch directory and work files across test restarts. Publish no scheduler ports. Keep the host engine socket, home directory, real credentials and Solvio database outside the cluster. Do not relax the offline policy of the existing analysis runner. If the VM cannot support the required Slurm services, use a dedicated Linux test host.
+```sh
+env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.rehearse --connection podman-machine --image FIGURE_IMAGE_ID --slurm --download
+```
+
+With `--download`, the host fetches the pinned Slurm 26.05.6 archive from SchedMD and checks its size and SHA-256. The Slurm build also installs Debian packages over HTTPS. These packages follow the Bookworm repositories, so clean builds may differ. The first build compiles Slurm and can take several minutes. Omit `--download` for subsequent offline builds while the archives and Podman build layers are cached. If layers were removed or the base changed, repeat with `--download`.
+
+**Isolation.** Slurm needs an interface beyond loopback on the tested VM. Each run gets a temporary [internal Podman network](https://docs.podman.io/en/latest/markdown/podman-network-create.1.html#internal) with DNS disabled and no published ports. The harness checks for a default IPv4 route before starting Slurm. The controller, node and job all use the same non-root test identity and a freshly generated MUNGE key. Podman enforces resource limits on the whole container. The [Slurm cgroup plugin](https://slurm.schedmd.com/cgroup.conf.html) is disabled inside it. This configuration is only for the synthetic test. Keep the host socket, home directory, real credentials, research data and application database outside. The production and local analysis runners retain their own network policies.
+
+### Check the scheduler report
+
+Open the printed output directory. In `manifest.json`, confirm `executor` is `slurm` and inspect `scheduler` alongside the two Nextflow traces.
+
+| Check | Expected record |
+| --- | --- |
+| Cancellation | A separate held job moves from pending to running, creates a marker, then reaches cancelled after `scancel`. The queue drains. |
+| First attempt | Projection and estimation complete. The histogram fails with exit code 42. No figure is published. |
+| Resume | The two cached steps keep their original scheduler IDs. The histogram gets a new ID and completes. |
+| Reconciliation | All four workflow jobs and the cancellation probe are accounted for. No extra jobs remain. Task exit codes agree with Slurm. The summary and PNG match the reference runner. |
+
+Run `uv run pytest -q tests/test_nextflow.py tests/test_slurm.py` for offline checks. These tests use simulated scheduler responses. The developer command above is the live integration check.
 
 ## Acceptance checks
+
+The remaining work includes application-level submission and recovery, multi-node storage and site-specific testing. A local rehearsal does not establish multi-user isolation or institutional readiness.
 
 | Scenario | Expected behavior |
 | --- | --- |

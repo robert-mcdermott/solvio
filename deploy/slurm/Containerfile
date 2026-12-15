@@ -1,0 +1,26 @@
+ARG WORKFLOW
+FROM ${WORKFLOW} AS runtime
+USER 0
+RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources && \
+    apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    munge libjson-c5 libyaml-0-2 libhwloc15 libnuma1 libhttp-parser2.9 && rm -f /etc/munge/munge.key && \
+    echo 'researcher:x:65532:65532:Test user:/work:/bin/bash' >> /etc/passwd && \
+    echo 'researcher:x:65532:' >> /etc/group
+FROM runtime AS builder
+RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    build-essential pkg-config bzip2 libhttp-parser-dev libmunge-dev libjson-c-dev libyaml-dev libhwloc-dev libssl-dev
+COPY slurm.tar.bz2 /tmp/
+RUN mkdir /src && cd /src && tar -xjf /tmp/slurm.tar.bz2 --strip-components=1 && \
+    ./configure --prefix=/opt/slurm --sysconfdir=/etc/slurm --enable-multiple-slurmd \
+    --disable-debug CFLAGS="-O1 -g0" > /tmp/setup.log && \
+    make -s -j2 > /tmp/compile.log && make -s install > /tmp/install.log
+
+
+FROM runtime
+COPY --from=builder /opt/slurm /opt/slurm
+ENV PATH="/opt/slurm/bin:/opt/slurm/sbin:${PATH}" SLURM_CONF=/etc/slurm/slurm.conf
+USER 65532:65532
+
+COPY slurm.conf cgroup.conf /etc/slurm/
+COPY cluster.py slurm.config /rehearsal/
+ENTRYPOINT ["uv","run","--offline","--no-sync","--project","/analysis","/rehearsal/cluster.py"]
