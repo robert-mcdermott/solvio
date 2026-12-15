@@ -39,10 +39,13 @@ characters using letters, numbers, spaces, + or - only. Never repeat a past quer
 For an exact registration comparison, prefer a fourth action {"action":"trace","basis":1}
 where basis is a record number from trialCandidates. Each candidate abstract mentions
 one ID. Choose a paper only when it clearly addresses the requested study. Other
-results may concern unrelated trials. If you cannot distinguish the study, clarify
-registration. Never supply an ID or substitute a registry topic search for an exact
-check. A trace ends retrieval. If no candidate is listed, try a focused PubMed search
-for the original publication if useful. Respect the remaining search limit.
+results may concern unrelated trials. When several papers share one ID, give the
+basis of the requested publication. If an exact comparison is requested but the
+study is ambiguous, return {"action":"clarify","gap":"registration"} even when the studies
+differ in population or setting. Never supply an ID or substitute a registry
+topic search for an exact check. A trace ends retrieval. If no candidate is listed,
+try a focused PubMed search for the original publication if useful. Respect the
+remaining search limit.
 """
 
 QUESTIONS = {

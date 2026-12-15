@@ -18,7 +18,7 @@ from solvio import agent, evidence, providers
 from solvio.meter import collect_calls
 from solvio.outbound import AccessChanged, run_access
 from solvio.search_policy import load_search
-from solvio.sources import PUBMED, TOOLS
+from solvio.sources import PUBMED, TOOLS, TRIALS
 from solvio.tool_registry import Contract
 
 FIXTURE = settings.ROOT / "benchmarks" / "investigations.json"
@@ -109,34 +109,48 @@ def tokens(text):
     return set(re.findall(r"\w+", text.casefold()))
 
 
+def matches(row, kind, query):
+    if row["kind"] != kind or not query:
+        return False
+    terms = tokens(row["title"] + " " + row["excerpt"])
+    if kind == TRIALS:
+        terms.update(tokens(row["key"]))
+    return query <= terms
+
+
 async def replay(case, arm, turn, route, trace):
     """Start at plan review and replay the same checkpoints as the worker."""
     available = load_search({})
     approved = []
-    allowed_stages = {"answer", "followup"} if arm == "adaptive" else {"answer"}
+    multi = arm == "multiStep"
+    adaptive = multi or arm == "adaptive"
+    allowed_stages = {
+        "fixed": {"answer"},
+        "adaptive": {"answer", "followup"},
+        "multiStep": {"followup", "followup2"},
+    }[arm]
+    limit = 3 if multi else 2
 
     async def fetch(kind, terms):
         if kind not in available or not approved or approved.pop(0) != (kind, terms):
             raise RuntimeError("Unauthorized benchmark search")
-        if len(trace) >= 2:
+        if len(trace) >= limit:
             raise RuntimeError("Search limit exceeded")
         query = tokens(" ".join(terms))
-        rows = [
-            row
-            for row in case["records"]
-            if row["kind"] == kind
-            and query
-            and query <= tokens(row["title"] + " " + row["excerpt"])
-        ][: TOOLS[kind].limit]
+        rows = [r for r in case["records"] if matches(r, kind, query)][: TOOLS[kind].limit]
         attempt = {"kind": kind, "count": len(rows)}
-        if case.get("outage") == len(trace) + 1:
+        if case.get("outage") in (len(trace) + 1, kind):
             attempt.update(count=None, error="outage")
             rows = []
         trace.append(attempt)
         return [attempt], rows
 
     async def scripted(*args, **kwargs):
-        yield json.dumps(case["decision"])
+        if multi:
+            index = {"followup": 0, "followup2": 1}[kwargs["stage"]]
+            yield json.dumps(case["decisions"][index])
+        else:
+            yield json.dumps(case["decision"])
 
     async def recheck():
         return bool(route and available)
@@ -147,20 +161,23 @@ async def replay(case, arm, turn, route, trace):
         allowed_stages.remove(stage)
 
     first = {"focus": evidence.PAPER_FOCUS, "terms": case["initial"]}
-    second = {"focus": "Further evidence", "terms": case["fixed"]}
-    steps = evidence.investigation_steps({"steps": [first, second]})
-    if not steps:
+    steps = [first]
+    if not adaptive:
+        second = {"focus": "Further evidence", "terms": case["fixed"]}
+        steps = evidence.investigation_steps({"steps": [first, second]})
+    if not steps or not first["terms"] or evidence.search_terms(first["terms"]) != first["terms"]:
         raise ValueError("Invalid benchmark search plan")
-    adaptive = arm == "adaptive"
     turn.plan = {
         "policy": "fixture",
         "adaptive": adaptive,
         "sources": [PUBMED],
-        "steps": steps[:1] if adaptive else steps,
+        "steps": steps,
     }
+    if multi:
+        turn.plan["multiStep"] = True
     with run_access(available, frozenset(available), recheck, reserve):
         agent.pause_for_review(turn)
-        for _ in range(6):
+        for _ in range(2 * limit):
             if turn.status == "awaiting":
                 agent.verify_approval(turn)
                 approved = [(kind, terms.copy()) for _, kind, terms in evidence.lookups(turn.plan)][
@@ -183,6 +200,8 @@ async def replay(case, arm, turn, route, trace):
                 break
         else:
             raise RuntimeError("Unexpected investigation checkpoint loop")
+        if multi:
+            return "complete" if turn.sources else "empty", None
         if not turn.sources:
             return "empty", Finding(verdict="unknown", citations=[])
         if route:
@@ -199,7 +218,7 @@ def cost(calls):
     return format(sum((Decimal(call["usd"]) for call in calls), Decimal(0)), "f")
 
 
-async def trial(case, arm, route, reasoning):
+async def run_case(case, arm, route, reasoning="default"):
     trace = []
     turn = SimpleNamespace(
         question=case["question"],
@@ -223,30 +242,38 @@ async def trial(case, arm, route, reasoning):
         except (providers.ProviderError, TimeoutError):
             status = "provider_error"
     elapsed = perf_counter() - start
-    decision = turn.plan.get("decision", {}).get("action")
-    return {
-        "case": case["id"],
-        "arm": arm,
-        "status": status,
-        "decision": decision,
-        **score(case, [r["key"] for r in turn.sources], finding, status),
-        "searches": [
-            {
-                k: v
-                for k, v in item.items()
-                if k in ("kind", "count", "citations", "error", "duplicates")
-            }
-            for item in trace
-        ],
-        "calls": turn.usage,
-        "elapsedMs": round(1000 * elapsed, 3),
-    }
+    return (
+        turn,
+        finding,
+        {
+            "case": case["id"],
+            "arm": arm,
+            "status": status,
+            "decision": turn.plan.get("decision", {}).get("action"),
+            "searches": [
+                {
+                    k: v
+                    for k, v in item.items()
+                    if k in ("kind", "count", "citations", "error", "duplicates")
+                }
+                for item in trace
+            ],
+            "calls": turn.usage,
+            "elapsedMs": round(1000 * elapsed, 3),
+        },
+    )
+
+
+async def trial(case, arm, route, reasoning):
+    turn, finding, row = await run_case(case, arm, route, reasoning)
+    return {**row, **score(case, [r["key"] for r in turn.sources], finding, row["status"])}
+
+
+def rate(hits, total):
+    return {"hits": hits, "total": total, "rate": round(hits / total, 4) if total else None}
 
 
 def summarize(rows):
-    def rate(hits, total):
-        return {"hits": hits, "total": total, "rate": round(hits / total, 4) if total else None}
-
     answers = [r for r in rows if r["expected"] != "blocked"]
     unknowns = [r for r in answers if r["expected"] == "unknown"]
     grounded = [r for r in answers if r["grounded"] is not None]

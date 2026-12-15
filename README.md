@@ -183,7 +183,7 @@ Tests use a separate Django test database, simulated model responses and synthet
 
 The offline suite tests authorization, evidence handling, provider request formats, worker behavior and deployment policy. Run `uv run manage.py benchmark_review --offline` to check for missed errors and false alarms on 20 pairs of fictional claims. To score a configured model on six synthetic citation cases, run `uv run manage.py benchmark_review`. This optional command makes a live inference request and may incur charges. The examples test a few expected behaviors. Human evaluation is still required before scientific use.
 
-Run `uv run manage.py benchmark_investigations` to [compare Fixed and Adaptive investigations](docs/investigation-evaluation.md) on eight synthetic cases offline. Use `--json` for per-case traces. Adding `--route` sends synthetic content to the chosen model and may incur charges.
+Run `uv run manage.py benchmark_investigations` to [compare Fixed and Adaptive investigations](docs/investigation-evaluation.md) on eight synthetic cases offline. Add `--suite trials` to check [multi-step trial selection and passage suggestions](docs/investigation-evaluation.md#multi-step-trial-benchmark) on 12 synthetic scenarios. Use `--json` for per-case traces. Adding `--route` sends synthetic content to the chosen model and may incur charges.
 
 For the reproducible SciFact benchmark and instructions for scoring a lab reading list, see [Evaluating library search](docs/retrieval.md).
 

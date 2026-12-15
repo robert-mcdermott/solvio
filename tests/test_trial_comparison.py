@@ -6,10 +6,11 @@ from django.contrib.auth.models import User
 from django.test import Client
 
 from solvio import agent, evidence, shared_chats
+from solvio.cohort_reviews import digest
 from solvio.models import Conversation, Lab, Membership, Project, TrialAssessment, Turn
 from solvio.runtime import snapshot
 from solvio.sources import PUBMED, TRIALS
-from solvio.trial_comparison import paper_details
+from solvio.trial_comparison import paper_snapshot, suggest
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -192,11 +193,67 @@ def test_legacy_registry_and_multiple_papers(client, study):
 
 
 def test_ambiguous_primary_and_observed_followup():
-    paper = paper_details(
-        1,
-        {
-            "excerpt": "Primary endpoint was fatigue. Primary endpoint was pain. Median follow-up was 2.5 years."
-        },
+    paper = suggest(
+        paper_snapshot(
+            1,
+            {
+                "excerpt": "Primary endpoint was fatigue. Primary endpoint was pain. Median follow-up was 2.5 years."
+            },
+        )
     )
     assert paper["primary"] is None and paper["window"] == 3
     assert paper["passages"][2] == "Median follow-up was 2.5 years."
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "No single primary outcome was defined.",
+        "The primary outcome was not explicitly reported at week 9.",
+        "Primary endpoints were never prespecified.",
+        "The primary measure is unavailable.",
+    ],
+)
+def test_missing_measures_are_not_suggested(text):
+    paper = suggest(paper_snapshot(1, {"excerpt": text}))
+    assert paper["primary"] is None and paper["window"] is None
+    assert paper["passages"] == [text]
+
+
+@pytest.mark.parametrize(
+    "text,window",
+    [
+        ("The primary endpoint was pain. This outcome was measured at week 6.", 2),
+        ("The primary endpoint was pain at week 4. It was assessed at week 8.", 1),
+        (
+            "The primary measure was pain and the secondary was sleep. It was assessed at week 8.",
+            None,
+        ),
+        ("The primary endpoint was pain. Sleep was assessed at week 8.", None),
+        (
+            "The primary endpoint was pain, with missingness not reported. It was assessed at week 8.",
+            2,
+        ),
+    ],
+)
+def test_only_direct_adjacent_visit_suggestions(text, window):
+    paper = suggest(paper_snapshot(1, {"excerpt": text}))
+    assert paper["primary"] == 1 and paper["window"] == window
+
+
+def test_new_suggestions_preserve_prior_review_version_and_selected_quotes(client, study):
+    passages = [
+        "The primary endpoint was pain.",
+        "It was measured at week 8.",
+        "Median follow-up was 12 months.",
+        "NCT12345678.",
+    ]
+    study.sources[0]["excerpt"] = " ".join(passages)
+    study.save()
+    prior = {"number": 1, "passages": passages, "primary": 1, "window": 3}
+    version = digest([study.plan["registration"], study.sources[1], [study.sources[0]], [prior]])
+    assert review(client, study, version=version, window=3, timing="unclear").status_code == 200
+    data = read(client, study)["trialComparison"]
+    assert data["papers"][0]["window"] == 2
+    assert data["reviews"][0]["window"] == 3
+    assert review(client, study, version=version, revision=1, window=2).status_code == 200

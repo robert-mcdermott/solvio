@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   singleVisit,
   timingPrompt,
@@ -11,7 +12,14 @@ import {
 const sentence = 'The primary outcome was change from baseline in fatigue at week 8.'
 const data = {
   registry: 2,
-  papers: [{ number: 1, passages: [sentence, 'Follow-up was 6 months.'], primary: 1, window: 2 }],
+  papers: [
+    {
+      number: 1,
+      passages: [sentence, 'Follow-up was 6 months.'],
+      primary: 1,
+      window: 2,
+    },
+  ],
   reviews: [],
 }
 const sources = [
@@ -91,4 +99,21 @@ test('export preserves evidence and selected judgments but never private notes o
   })
   assert.match(legacy, /Registry text/)
   assert.doesNotMatch(legacy, /Week 12/)
+})
+
+test('the frozen trial examples distinguish conflicting visit labels from missing evidence', () => {
+  const fixture = new URL('../../benchmarks/trial_investigations.json', import.meta.url)
+  const cases = JSON.parse(readFileSync(fixture, 'utf8'))
+  const flagged = []
+  for (const { id, expected, records } of cases) {
+    if (expected.stop !== 'matched') continue
+    const registry = records.find((r) => r.key === expected.id)
+    for (const endpoint of registry.primaryOutcomes) {
+      const hint = timingPrompt(expected.window ?? '', endpoint.timeFrame)
+      if (hint) flagged.push([id, hint])
+    }
+  }
+  assert.equal(flagged.length, 1)
+  assert.equal(flagged[0][0], 'two-studies')
+  assert.match(flagged[0][1], /Visit labels differ/)
 })

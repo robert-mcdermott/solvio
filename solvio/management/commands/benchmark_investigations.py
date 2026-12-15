@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from solvio.catalog import routes
 from solvio.management.investigations import compare
+from solvio.management.trial_investigations import evaluate
 
 
 def display(value):
@@ -16,9 +17,15 @@ def display(value):
 
 
 class Command(BaseCommand):
-    help = "Replay paired synthetic investigations offline. Only --route calls a model."
+    help = "Replay synthetic investigations offline. Only --route calls a model."
 
     def add_arguments(self, parser):
+        parser.add_argument(
+            "--suite",
+            choices=["paired", "trials"],
+            default="paired",
+            help="Compare fixed and adaptive searches or evaluate multi-step trial lookups.",
+        )
         parser.add_argument("--route", help="Use a configured model. May incur charges.")
         parser.add_argument("--reasoning", default="default", help="Answer reasoning level")
         parser.add_argument("--case", help="Run one named fixture")
@@ -33,8 +40,14 @@ class Command(BaseCommand):
                 raise CommandError("Unknown or disabled model or unsupported reasoning level.")
         elif reasoning != "default":
             raise CommandError("Reasoning requires --route.")
+        trials = options["suite"] == "trials"
+        if trials and reasoning != "default":
+            raise CommandError("The trials suite evaluates planning only. Omit --reasoning.")
         try:
-            report = asyncio.run(compare(route, reasoning, options["case"]))
+            if trials:
+                report = asyncio.run(evaluate(route, options["case"]))
+            else:
+                report = asyncio.run(compare(route, reasoning, options["case"]))
         except ValueError as exc:
             raise CommandError(str(exc)) from exc
         if options["json"]:
@@ -43,6 +56,17 @@ class Command(BaseCommand):
         self.stdout.write(
             f"{route.id} / {route.model} / {reasoning}" if route else "Offline scripted replay"
         )
+        if trials:
+            for key, value in report["summary"].items():
+                self.stdout.write(f"{key:<24}{display(value):>14}")
+            for row in report["results"]:
+                failed = [key for key, ok in row["checks"].items() if not ok]
+                if failed:
+                    self.stdout.write(
+                        f"{row['case']} · {row['stop'] or row['status']} · "
+                        f"expected {row['expectedStop']} · failed {', '.join(failed)}"
+                    )
+            return
         fixed, adaptive = report["summary"]["fixed"], report["summary"]["adaptive"]
         self.stdout.write(f"{'Metric':<24}{'Fixed':>14}{'Adaptive':>14}")
         for name in fixed:

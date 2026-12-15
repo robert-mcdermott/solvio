@@ -29,8 +29,8 @@ TIME = re.compile(r"\b(?:hours?|days?|weeks?|months?|years?)\b", re.I)
 FOLLOW_UP = re.compile(r"\b(?:follow[ -]?up|followed|median|observation period)\b", re.I)
 
 
-def paper_details(number, source):
-    """Suggest passages by explicit labels. Never turn a duration into an endpoint visit."""
+def paper_snapshot(number, source):
+    """Keep the original passage indices and defaults in the saved review fingerprint."""
     passages = split_passages(source["excerpt"])
     primary = [i for i, p in enumerate(passages, 1) if PRIMARY.search(p)]
     measure = primary[0] if len(primary) == 1 else None
@@ -42,6 +42,44 @@ def paper_details(number, source):
         if len(follow) == 1:
             window = follow[0]
     return {"number": number, "passages": passages, "primary": measure, "window": window}
+
+
+MISSING_MEASURE = re.compile(
+    r"^\s+(?:"
+    r"(?:(?:was|were|is|are) )?(?:not (?:explicitly )?|never )(?:pre[- ]?)?"
+    r"(?:specified|defined|reported|identified|stated|provided|described)|"
+    r"(?:was|were|is|are) (?:unspecified|undefined|unavailable)"
+    r")\b",
+    re.I,
+)
+NEXT_VISIT = re.compile(
+    r"^(?:It|This (?:outcome|endpoint|measure)) was (?:assessed|measured|evaluated|recorded) "
+    r"at (?:day|week|month|year) [1-9]\d*\b",
+    re.I,
+)
+
+
+def suggest(paper):
+    """Refine defaults without changing the version of previously reviewed evidence."""
+    primary = paper["primary"]
+    if not primary:
+        return paper
+    passages = paper["passages"]
+    sentence = passages[primary - 1]
+    label = PRIMARY.search(sentence)
+    if re.search(r"\bno (?:single )?$", sentence[: label.start()], re.I) or MISSING_MEASURE.match(
+        sentence[label.end() :]
+    ):
+        return {**paper, "primary": None, "window": None}
+    if (
+        paper["window"] != primary
+        and primary < len(passages)
+        and not re.search(r"\b(?:secondary|other|exploratory|and|or|multiple)\b", sentence, re.I)
+        and len(PRIMARY.findall(sentence)) == 1
+        and NEXT_VISIT.match(passages[primary])
+    ):
+        return {**paper, "window": primary + 1}
+    return paper
 
 
 def comparison(plan, sources, searches):
@@ -72,13 +110,18 @@ def comparison(plan, sources, searches):
             or link.get("paperKey", source["key"]) != source["key"]
         ):
             return None
-        papers.append(paper_details(n, source))
+        papers.append(paper_snapshot(n, source))
     if not papers:
         return None
     version = digest(
         [link, sources[registry - 1], [sources[n - 1] for n in link["citations"]], papers]
     )
-    return {"registry": registry, "papers": papers, "version": version, "reviews": []}
+    return {
+        "registry": registry,
+        "papers": [suggest(paper) for paper in papers],
+        "version": version,
+        "reviews": [],
+    }
 
 
 def attach(turns):
