@@ -404,6 +404,42 @@ def trial_review(guest):
     print("Private trial assessments passed worker isolation, scoped read and deletion checks")
 
 
+def workflow_review():
+    """Check the same preview and single decision with the restricted web and worker roles."""
+    connect("solvio_web")
+    browser = Client()
+    request(
+        browser,
+        "account/register",
+        username="workflow-editor",
+        password="Example-test-password-0945",
+    )
+    browser.defaults["HTTP_X_SOLVIO_LAB"] = request(browser, "labs", name="Workflow review")["id"]
+    project = request(browser, "projects", title="Pilot")["id"]
+    data = dict(mode="chat", question="/pipeline", project=project)
+    draft = request(browser, "chat", **data, pipeline={"action": "preview"})
+    connect("solvio_worker")
+    async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+    connect("solvio_web")
+    data.update(
+        thread=draft["thread"],
+        pipeline={
+            "action": "approve",
+            "proposal": draft["id"],
+            "digest": draft["pipelineReview"]["digest"],
+        },
+    )
+    request(browser, "chat", **data)
+    connect("solvio_worker")
+    async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+    connect("solvio_web")
+    turns = browser.get("/api/conversations/" + draft["thread"]).json()["turns"]
+    assert [t["plan"]["pipelineReview"]["action"] for t in turns] == ["preview", "approve"]
+    assert all(t["status"] == "complete" and not t["usage"] for t in turns)
+    assert browser.post("/api/chat", data, content_type="application/json").status_code == 409
+    print("Workflow approval stayed in the original lab chat and rejected a duplicate decision")
+
+
 def linked_figure():
     """Opt in only after exercising the default profile with no artifact access."""
     connect("solvio_migrator")
@@ -1596,4 +1632,5 @@ def main():
         assert saved[-1]["id"] == retry["id"] and saved[-1]["review"][0]["verdict"] == "support"
         assert saved[0]["review"][0]["verdict"] == "unclear"
     print("Leased citation review billed the selected reviewer and preserved the first review")
+    workflow_review()
     linked_figure()

@@ -88,3 +88,12 @@ test('offer @result only in eligible conversations, even when switching saved ch
   assert.deepEqual(chatMenu('@result', false, false, true), [])
   assert.deepEqual(chatMenu('team@result', false, false, true, true), [])
 })
+
+test('the pipeline shortcut requires a workspace with review access', () => {
+  assert.deepEqual(chatMenu('/pi', true, false, true), [])
+  assert.deepEqual(
+    chatMenu('/pi', true, false, true, false, true).map(([cmd]) => cmd),
+    ['/pipeline'],
+  )
+  assert.deepEqual(chatMenu('Discuss /pipeline', true, false, true, false, true), [])
+})

@@ -195,6 +195,12 @@ def job_services(turn, route, expected):
             and visible_threads(thread.owner, lab).filter(pk=thread.pk).exists()
         ):
             return None
+        if "pipelineReview" in turn.plan and (
+            settings.PRODUCTION
+            or thread.project_id != turn.project_origin
+            or (lab and (not thread.project_id or role not in ("owner", "editor")))
+        ):
+            return None
         if "recoveredRef" in turn.plan:
             if (
                 not thread.project_id
@@ -373,7 +379,7 @@ async def execute(turn):
         return
 
     if turn.plan.get("savedAnalysis"):
-        # A chart is a user attachment, not a generated answer. No provider or tool runs.
+        # Saving a result or a workflow review never invokes inference or a runner.
         await update_job(turn, status="complete", stage="Saved in chat")
         return
 

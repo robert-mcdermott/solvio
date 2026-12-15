@@ -6,6 +6,8 @@ import { screeningScope, screeningHistory } from './screeningDecisions'
 import { SharedOrigin } from './SharedChats'
 import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
+import { PipelineCard } from './PipelineCard'
+import type { PipelineDecision } from './api'
 import { RecoveredResult } from './RecoveredResult'
 import { ResultCard } from './ChatResult'
 import { CitationReview, type RecheckOptions, type InvestigateOptions } from './CitationReview'
@@ -159,6 +161,7 @@ const ScatterLab = lazy(() => import('./ScatterLab'))
 export function Exchange({
   trialSaved,
   askAbout,
+  reviewPipeline,
   currentProject,
   restoreChart,
   openRun,
@@ -189,6 +192,7 @@ export function Exchange({
   trialSaved: (review: TrialReview) => void
   openRun?: OpenRun
   restoreChart?: () => void
+  reviewPipeline?: (action: PipelineDecision) => void
   currentProject?: string
   askAbout?: (point?: import('./chatFigures').Focus) => void
   inventoryTurns?: Turn[]
@@ -240,6 +244,18 @@ export function Exchange({
     )
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
+  }
+  if (turn.plan.pipelineReview) {
+    return (
+      <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
+        <PipelineCard
+          turn={turn}
+          review={turn.plan.pipelineReview}
+          decide={reviewPipeline}
+          jump={jump}
+        />
+      </article>
+    )
   }
   if (turn.plan.savedAnalysis && turn.plan.recoveredRef) {
     return (

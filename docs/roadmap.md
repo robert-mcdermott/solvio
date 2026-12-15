@@ -6,7 +6,7 @@ Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
 | **In progress** | [Recover interrupted workflows](#development-since-alpha3) and evaluate trial comparisons against independent judgments. |
-| **Next** | Preview the fixed Nextflow workflow in chat with its inputs, software versions and expected outputs. Require explicit approval before a future runner can accept the job. Measure missed errors and false alarms on held-out studies. |
+| **Next** | Connect a reviewed plan to an isolated runner. Verify the exact image and resource limits and require separate launch approval for one synthetic job. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -16,6 +16,8 @@ All current builds are research previews for public, non-sensitive data. Some fe
 The [Slurm observer restart test](hpc-testing.md#restart-the-job-observer) checks the task script and scheduler identity before releasing the original job once. The [host restart test](hpc-testing.md#restart-the-host-command) goes further by reconnecting from a fresh command using a single-use checkpoint. The disposable cluster must stay running. Institutional submission and recovery from chat are still planned.
 
 In development, an operator can [save the verified synthetic result to a project](hpc-testing.md#review-a-recovered-figure-in-a-project). Project members can inspect the estimate, interval and histogram in **Artifacts**. Members can [link the figure in a project chat](hpc-testing.md#ask-about-a-recovered-figure-in-chat) and ask follow-up questions about its statistics. Each preview, download and follow-up checks access and verifies the result.
+
+In development, use [`/pipeline` in chat](hpc-testing.md#review-a-nextflow-plan-in-chat) to inspect the synthetic Nextflow plan, download the specification and record an approval or decline. This decision does not launch a job.
 
 ## Released in alpha.3
 
@@ -61,6 +63,8 @@ The next tag and publication date are open. Repeat these checks on the revision 
 | --- | --- | --- |
 | In progress | [Independent evaluation](investigation-evaluation.md#public-trial-review) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
 | In progress | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |
+| Planned | [Browse nf-core pipelines](product.md#pipeline-discovery-and-custom-proposals) by task and input type. Let labs enable tested releases. | Start with a synthetic expression comparison. Show version and validation status, reject unapproved revisions and keep catalog refreshes independent of active runs. |
+| Planned | [Agent-proposed workflows](product.md#pipeline-discovery-and-custom-proposals) assembled from reviewed steps. | Flag missing inputs, show dependencies and resource needs, and keep newly generated code in draft until reviewed and tested. |
 | Planned | [Institutional pipeline execution](hpc-testing.md#validate-at-a-participating-institution) with an approved scheduler account and site-specific configuration. | Compare the same synthetic run locally and on a real cluster. Check identity, limits, cancellation, restart and artifact access. |
 | Planned | [Private and lab-approved skills](product.md#research-skills), shared chart snapshots, project knowledge, batch and MCP integrations. | Test versioning, restricted inputs and revoked access across every entry point. |
 | Evaluation | External figure interpretation, additional public evidence sources, managed compute and interactive scientific illustrations. | Evaluate each pilot separately for scientific accuracy, permissions and resource costs. |

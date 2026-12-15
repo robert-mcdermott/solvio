@@ -6,10 +6,21 @@
 | --- | --- | --- |
 | [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
 | [Local Podman runner](bootstrap-pilot.md#try-the-sample) | Optional single-user pilot | Run a reviewed calculation in the background. With the Seaborn image, [retry a failed histogram](bootstrap-pilot.md#resume-a-histogram) using the saved estimate. |
+| [Review a Nextflow plan in chat](#review-a-nextflow-plan-in-chat) | Developer test | Inspect the synthetic workflow, download its plan and record a decision in the transcript. No job runs. |
 | [Local Nextflow pipeline](#start-with-a-reproducible-comparison) | Developer test | Run a fixed synthetic example from the command line. Interrupt plotting, resume and compare the result with the Podman runner. |
 | [Slurm in Podman](#run-a-disposable-test-cluster) | Developer test | Submit real batch jobs on a disposable node. Cancel a job and recover a lost job ID without submitting twice. |
 | [Discuss a recovered figure](#ask-about-a-recovered-figure-in-chat) | Developer test | Link the verified synthetic result to a new or existing project chat. Ask about the estimate, missing scores and histogram. |
 | [Institutional HPC](#validate-at-a-participating-institution) | Planned | The goal is to launch approved pipelines from chat, follow progress and reopen verified results under the institution’s access rules. |
+
+## Review a Nextflow plan in chat
+
+In a [local development checkout](system.md#run-locally), sign in and start a new chat or open an existing one. For a lab project you need the owner or editor role. Keep the worker running and a model route configured as for regular chat. This review uses no model calls or model quota.
+
+1. In an empty composer, type `/pipeline` and select the workflow review. The only input is the bundled synthetic fatigue table. The review accepts no uploads or custom code.
+2. Check which scores are missing and how the workflow calculates the estimate. Open **Software, inputs and expected files** to see versions, the resampling seed and checksums. Choose **Download plan JSON** to keep the specification.
+3. Choose **Approve plan** or **Decline** within 30 minutes while the preview is the latest turn. The decision stays in your private transcript. Use **View original plan** to revisit the exact proposal. Request a fresh preview after another turn, a project change or an expired review.
+
+**Approval records your review only.** It gives no permission to launch a job. The separate developer commands below run independently of chat. The review does not send the plan to a model or include it in a shared chat copy.
 
 ## What happens when a plot fails?
 

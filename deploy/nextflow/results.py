@@ -9,7 +9,7 @@ from PIL import Image
 
 from deploy.slurm.cluster import jobs_for
 
-from . import check, rehearse
+from . import check, spec
 
 
 def bounded(path, limit):
@@ -28,7 +28,7 @@ def verify_scheduler(report):
     checkpoint = {"runId": scheduler["runId"], "task": scheduler["receipts"][0]}
     if (
         not re.fullmatch("[0-9a-f]{32}", scheduler["runId"])
-        or restart["checkpointSha256"] != rehearse.sha((json.dumps(checkpoint) + "\n").encode())
+        or restart["checkpointSha256"] != spec.sha((json.dumps(checkpoint) + "\n").encode())
         or not re.fullmatch("[0-9a-f]{64}", restart["hostCheckpoint"])
         or restart["observerExit"] != 75
         or restart["job"] != report["first"]["PROJECT"]["native_id"]
@@ -83,17 +83,17 @@ def read_result(root, run, expected):
         or report["referenceMatched"] is not True
         or report["summary"] != check.EXPECTED
         or report["counts"] != [3, 6, 4, 1]
-        or report["selection"] != rehearse.reference_job("0" * 64).selection.model_dump()
-        or report["files"]["fatigue.csv"] != rehearse.TABLE
+        or report["selection"] != spec.selection().model_dump()
+        or report["files"]["fatigue.csv"] != spec.TABLE
     ):
         raise ValueError("Expected the synthetic fatigue reference")
     verify_scheduler(report)
     png = bounded(folder / "figure.png", 135000)
     projected = json.dumps([[v] for v in check.WEEK_8], separators=(",", ":"))
     if report["hashes"] != {
-        "projection": rehearse.sha((projected + "\n").encode()),
-        "estimate": rehearse.sha((json.dumps(check.EXPECTED) + "\n").encode()),
-        "figure.png": rehearse.sha(png),
+        "projection": spec.sha((projected + "\n").encode()),
+        "estimate": spec.sha((json.dumps(check.EXPECTED) + "\n").encode()),
+        "figure.png": spec.sha(png),
     }:
         raise ValueError("Result checksums disagree")
     with Image.open(io.BytesIO(png), formats=["PNG"]) as image:

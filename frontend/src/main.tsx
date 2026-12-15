@@ -8,7 +8,7 @@ import { proposeRevision, exampleRevision, revisionSource } from './chatRevision
 import { changes, type ReopenedRun } from './chatReplay'
 import { modelSummary, type Focus } from './chatFigures'
 import { recoveredDraft } from './RecoveredResult'
-import type { RecoveredRef } from './api'
+import type { RecoveredRef, PipelineRequest, PipelineReview } from './api'
 import { ResultBridge, ResultDock } from './ChatResult'
 import type { Snapshot as ChartSnapshot } from './resultSummary'
 import { ContextPanel } from './ContextPanel'
@@ -231,7 +231,8 @@ function App() {
   const [progress, setProgress] = useState('')
   const active = turns.find((t) => t.status === 'running')
   const [rechecking, setRechecking] = useState(false)
-  const busy = !!active || rechecking
+  const [recordingPlan, setRecordingPlan] = useState(false)
+  const busy = !!active || rechecking || recordingPlan
   const pending = turns.find((t) => t.status === 'awaiting')
   const [studyTemplate, setStudyTemplate] = useState<StudyTemplate>('general')
   const [investigation, setInvestigation] = useState<Investigation>('compare')
@@ -250,6 +251,14 @@ function App() {
   const selection = project && draft?.project === project.id ? draft : undefined
   const [reviewing, reviewChange] = useState<string>()
   const [bypass, skipChange] = useState<string>()
+  const canReviewPipeline =
+    ws.pipelineReview &&
+    (!ws.lab || !!project) &&
+    !file &&
+    !memory &&
+    !selection &&
+    !busy &&
+    !pending
   const hasResult = !!(file?.chart || file?.recovered)
   const info = historyFor(turns, project?.id, target, file?.recovered)
   const estimate = estimateInput(ws.systemEstimate ?? 1600, text, file, info, memory)
@@ -937,8 +946,19 @@ function App() {
         : dataset.initial
     return persistResult(result, result.chart.title, draftText, replayOf)
   }
+  async function recordPlan(pipeline: PipelineRequest) {
+    if (!canReviewPipeline) return
+    setRecordingPlan(true)
+    try {
+      await persistResult({ pipeline }, '/pipeline', pipeline.action === 'preview' ? '' : text)
+    } catch (e) {
+      report(e)
+    } finally {
+      setRecordingPlan(false)
+    }
+  }
   async function persistResult(
-    result: ChartSnapshot | RecoveredRef,
+    result: ChartSnapshot | RecoveredRef | { pipeline: PipelineRequest },
     question: string,
     draftText: string,
     replayOf?: string,
@@ -949,17 +969,23 @@ function App() {
     const serial = generation.current
     const ref = 'artifact' in result ? result : undefined
     const attachment = 'chart' in result ? result : undefined
-    const saved = await api<Accepted>('chat', 'POST', {
-      question,
-      recoveredRef: ref,
-      attachment,
-      replayOf,
-      mode: 'chat',
-      route,
-      reasoning,
-      thread: thread || null,
-      project: project?.id || null,
-    })
+    const pipeline = 'pipeline' in result ? result.pipeline : undefined
+    const saved = await api<Accepted & { pipelineReview?: PipelineReview; question?: string }>(
+      'chat',
+      'POST',
+      {
+        question,
+        pipeline,
+        recoveredRef: ref,
+        attachment,
+        replayOf,
+        mode: 'chat',
+        route,
+        reasoning,
+        thread: thread || null,
+        project: project?.id || null,
+      },
+    )
     if (serial !== generation.current) return
     const item = {
       id: saved.thread,
@@ -977,7 +1003,7 @@ function App() {
       ...old,
       {
         ...saved,
-        question,
+        question: saved.question ?? question,
         mode: 'chat',
         attachment: attachment ?? null,
         route,
@@ -985,7 +1011,12 @@ function App() {
         contextVersion: target.version,
         project_origin: project?.id,
         tools: [],
-        plan: { savedAnalysis: true, replayOf, recoveredRef: ref },
+        plan: {
+          savedAnalysis: true,
+          replayOf,
+          recoveredRef: ref,
+          pipelineReview: saved.pipelineReview,
+        },
         status: 'running',
         answer: '',
         notice: '',
@@ -1002,8 +1033,10 @@ function App() {
     setReading(null)
     setMode('chat')
     setError('')
-    setFile('artifact' in result ? recoveredDraft(result) : modelSummary(result))
-    selectResult(saved.id)
+    if (!('pipeline' in result)) {
+      setFile('artifact' in result ? recoveredDraft(result) : modelSummary(result))
+      selectResult(saved.id)
+    }
     reviewChange(undefined)
     skipChange(undefined)
     setText(draftText)
@@ -1356,6 +1389,9 @@ function App() {
                 skip: () => skipChange(revisionKey),
               }
             : undefined
+        }
+        previewPipeline={
+          canReviewPipeline ? () => void recordPlan({ action: 'preview' }) : undefined
         }
         openSkills={() => show('skills')}
         skill={matchedSkill}
@@ -1888,6 +1924,13 @@ function App() {
                           : undefined
                       }
                       openRun={(source, run) => openReplay(t, source, run)}
+                      reviewPipeline={
+                        canReviewPipeline &&
+                        turns.at(-1) === t &&
+                        (t.project_origin ?? undefined) === project?.id
+                          ? recordPlan
+                          : undefined
+                      }
                       currentProject={project?.id}
                       askAbout={(point) => askAbout(t, point)}
                       jump={jumpToResult}

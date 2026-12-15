@@ -30,6 +30,7 @@ export function Composer({
   file,
   setFile,
   startData,
+  previewPipeline,
   anndataPilot,
   openSkills,
   skill,
@@ -88,6 +89,7 @@ export function Composer({
   mode: Mode
   setMode: (m: Mode) => void
   anndataPilot?: boolean
+  previewPipeline?: () => void
   startData: (file?: File) => void
   openSkills: () => void
   recall?: string
@@ -128,10 +130,12 @@ export function Composer({
           file?.chart ? 'result' : !!file,
           shortcuts && !skill,
           !!chooseResult && !parsing,
+          !!previewPipeline && !parsing,
         )
   const selected = item < choices.length ? item : 0
   function choose(cmd: string) {
     input.current?.focus()
+    if (cmd === '/pipeline') return previewPipeline?.()
     if (cmd.startsWith('@')) setText(text.slice(0, text.lastIndexOf('@')))
     else if (cmd === '/context' || cmd === '/compact') setText('')
     else return setText(cmd + ' ')
@@ -144,6 +148,12 @@ export function Composer({
   function submit() {
     if (busy || parsing || !text.trim()) return
     if (choices.length) return choose(choices[selected][0])
+    if (/^\/pipeline\b/i.test(text.trim())) {
+      if (previewPipeline && text.trim().toLowerCase() === '/pipeline') return previewPipeline()
+      return report(
+        'Use /pipeline on its own in a signed-in development chat. Clear other context first. In a lab, open a project you can edit.',
+      )
+    }
     if (recall) return send()
     if (!chooseResult && dismissed !== text && /(?:^|\s)@result$/i.test(text))
       return report(

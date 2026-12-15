@@ -21,6 +21,7 @@ from . import (
     bootstrap_pilot,
     claim_audit,
     datasets,
+    pipeline_review,
     project_papers,
     pubmed_inventory,
     recovered,
@@ -78,6 +79,7 @@ def identity(user, lab=None):
         "model": settings.MODEL,
         "cloud": routes()["default"].cloud,
         "cloudOnly": settings.CLOUD_ONLY,
+        "pipelineReview": pipeline_review.available(user, lab),
         "models": [r.public() for r in routes().values()],
         "tools": public_tools(lab),
         "searchPolicy": signature(lab),
@@ -382,6 +384,7 @@ def recheck(request, pk):
 
 
 class Question(BaseModel):
+    pipeline: pipeline_review.Preview | pipeline_review.Decision | None = None
     claim_ref: claim_audit.Selection | None = Field(default=None, alias="claimRef")
     screening_review: (
         screening_synthesis.Selection | screening_synthesis.CombinedSelection | None
@@ -444,6 +447,12 @@ def chat(request):
     target = routes().get(data.route)
     if not target or not target.accepts(data.reasoning):
         return error("Select an available model and supported reasoning setting.")
+    if data.pipeline and (
+        data.mode != "chat"
+        or data.model_fields_set
+        - {"pipeline", "question", "mode", "project", "thread", "route", "reasoning"}
+    ):
+        return error("Review a pipeline in Fast chat without other context.")
     if data.claim_ref:
         if (
             not data.thread
@@ -627,7 +636,7 @@ def chat(request):
             "Choose Fast chat or a collection to use project context without public search."
         )
     scope(request)
-    if not ensure_user(request, not data.thread and not data.project):
+    if not ensure_user(request, not data.thread and not data.project and not data.pipeline):
         return error("Please sign in to continue.", 401)
     try:
         with transaction.atomic():
@@ -687,6 +696,22 @@ def chat(request):
                 if thread.project_id != data.project:
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
+                    )
+            pipeline = None
+            if data.pipeline:
+                if not pipeline_review.available(request.user, lab) or (lab and not project):
+                    return error(
+                        "Use a signed-in development workspace. Lab reviews require a project and edit access.",
+                        403,
+                    )
+                try:
+                    pipeline = pipeline_review.prepare(
+                        data.pipeline, thread if data.thread else None, project, lab
+                    )
+                except (ValueError, OSError, KeyError, ImportError):
+                    return error(
+                        "The workflow, project or chat changed, or the review expired. Request a new /pipeline preview.",
+                        409,
                     )
             attachment = (
                 data.attachment.model_dump(exclude_unset=True, mode="json")
@@ -845,13 +870,17 @@ def chat(request):
                 question += "\n\nStatement to check (unverified) — " + statement
             if data.recovered_ref:
                 question = recovered.TITLE
-            saving = bool(chart or data.recovered_ref)
+            if pipeline:
+                question = pipeline_review.QUESTIONS[pipeline["action"]]
+            saving = bool(chart or data.recovered_ref or pipeline)
             if not saving and (failure := reserve_request(lab, target, reviewer=reviewer)):
                 return failure
             if data.thread:
                 thread.save(update_fields=["updated"])
             else:
-                title = " ".join((question if data.recovered_ref else data.question).split())
+                title = " ".join(
+                    (question if data.recovered_ref or pipeline else data.question).split()
+                )
                 thread = Conversation.objects.create(
                     owner=request.user,
                     lab=lab,
@@ -859,6 +888,8 @@ def chat(request):
                     title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
             plan = {"policy": signature(lab)} if search else memory
+            if pipeline:
+                plan["pipelineReview"] = pipeline
             if link_result:
                 plan["recoveredRef"] = link_result
             if saving:
@@ -933,6 +964,13 @@ def chat(request):
                 plan=plan,
             )
             shared = {}
+            if lab and pipeline:
+                shared.update(
+                    project=str(project.pk),
+                    role=lab.role,
+                    decision=pipeline["action"],
+                    digest=pipeline["digest"],
+                )
             if lab and link_result:
                 shared.update(
                     project=str(project.pk), artifact=link_result["artifact"], role=lab.role
@@ -955,10 +993,11 @@ def chat(request):
                     shared["revision"] = project.revision
             if review:
                 shared.update(reviewer=review["route"], reviewerReasoning=review["reasoning"])
+            activity = "Analysis snapshot queued" if saving else "Run queued"
             record(
                 lab,
                 request.user,
-                "Analysis snapshot queued" if saving else "Run queued",
+                "Pipeline review recorded" if pipeline else activity,
                 route=target.id,
                 reasoning=data.reasoning,
                 run=str(turn.pk),
@@ -980,6 +1019,7 @@ def chat(request):
             "route": turn.route,
             "reasoning": turn.reasoning,
             "reviewer": turn.reviewer,
+            **({"pipelineReview": pipeline, "question": question} if pipeline else {}),
         },
         status=202,
     )
