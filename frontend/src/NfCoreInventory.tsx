@@ -75,7 +75,7 @@ function Catalog({ catalog, initial }: { catalog: Inventory; initial: string }) 
         </details>
       </div>
       <p className="nf-note">
-        Browse locally. No full pipeline has been verified or enabled for execution in Solvio.
+        Browse locally. Checks apply only to the examples described here. Execution is disabled.
       </p>
       {!comparing && (
         <>
@@ -209,7 +209,7 @@ function Catalog({ catalog, initial }: { catalog: Inventory; initial: string }) 
                     ],
                     ['Inputs', (p: Pipeline) => p.inputs.join(', ') || 'Unreviewed'],
                     ['Schema', (p: Pipeline) => (p.schemaAvailable ? 'Listed' : 'Unlisted')],
-                    ['Module check', (p: Pipeline) => p.moduleCheck || 'Untested'],
+                    ['Workflow check', (p: Pipeline) => p.workflowCheck || 'Untested'],
                     ['Revision', (p: Pipeline) => <code>{p.revision}</code>],
                     ['Source', (p: Pipeline) => <ReleaseLink row={p} />],
                   ] as const
@@ -259,7 +259,7 @@ function Catalog({ catalog, initial }: { catalog: Inventory; initial: string }) 
                 <span>
                   {p.inputs.length ? 'Inputs · ' + p.inputs.join(', ') : 'Inputs unreviewed'}
                 </span>
-                {p.moduleCheck && <span>Synthetic module check</span>}
+                {p.workflowCheck && <span>Adapted synthetic example</span>}
                 <span>{p.schemaAvailable ? 'Schema listed' : 'No schema listed'}</span>
               </div>
               {p.topics.length > 0 && (
@@ -280,7 +280,7 @@ function Catalog({ catalog, initial }: { catalog: Inventory; initial: string }) 
                   Revision <code>{p.revision}</code>
                 </p>
                 {p.moduleCheck && <p>{p.moduleCheck}</p>}
-                <p>Full pipeline · Untested · Execution disabled</p>
+                <p>{p.workflowCheck || 'Full pipeline untested.'} Execution disabled.</p>
                 {p.topics.length > 4 && <p>Other topics · {p.topics.slice(4).join(', ')}</p>}
                 <ReleaseLink row={p} />
               </details>

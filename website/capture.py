@@ -455,12 +455,11 @@ def scene(page, name):
             button("Save JSON").click()
         items = json.loads(download.value.path().read_text())["pipelines"]
         assert [item["name"] for item in items] == ["differentialabundance", "rnaseq"]
-        assert all(
-            item["execution"] == "disabled" and item["validation"] == "untested" for item in items
-        )
+        assert all(item["execution"] == "disabled" for item in items)
+        assert [item["validation"] for item in items] == ["adapted-synthetic-example", "untested"]
         assert "600 synthetic genes" in items[0]["moduleCheck"]
         assert "moduleCheck" not in items[1]
-        page.get_by_text(items[0]["moduleCheck"], exact=True).wait_for()
+        page.get_by_text(items[0]["workflowCheck"], exact=True).wait_for()
         start(".nf-catalog")
         return
     if name == "donorchat":

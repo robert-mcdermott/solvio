@@ -244,15 +244,7 @@ def execute(files, connection, download):
     ).stdout.decode()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", type=Path)
-    parser.add_argument("--connection")
-    parser.add_argument(
-        "--download", action="store_true", help="Cache pinned Java and Nextflow if missing"
-    )
-    args = parser.parse_args()
-    files = release(args.archive)
+def reference(files):
     data = json.loads(
         subprocess.check_output(
             [
@@ -272,6 +264,19 @@ def main():
         or set(expected) != {row[0] for row in data["rows"]}
     ):
         raise ValueError("Invalid reference feature set")
+    return inputs, expected
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--connection")
+    parser.add_argument(
+        "--download", action="store_true", help="Cache pinned Java and Nextflow if missing"
+    )
+    args = parser.parse_args()
+    files = release(args.archive)
+    inputs, expected = reference(files)
     result = execute(module_files(files) | inputs, args.connection, args.download)
     forward, reverse = result.split("===REVERSE===\n")
     report = {
@@ -284,7 +289,7 @@ def main():
         "thresholds": {"maxBH": 0.05, "minAbsLogFC": 1},
         "inputs": {name: hashlib.sha256(value).hexdigest() for name, value in inputs.items()},
         "features": len(expected),
-        "samples": len(data["columns"]),
+        "samples": len(inputs["samples.csv"].splitlines()) - 1,
         "Basal minus Luminal": compare(forward, expected, 1),
         "Luminal minus Basal": compare(reverse, expected, -1),
         "fullPipelineTested": False,

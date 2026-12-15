@@ -65,3 +65,11 @@ test('a module comparison preserves untested pipeline status on export', () => {
   assert.equal(saved.validation, 'untested')
   assert.equal(saved.execution, 'disabled')
 })
+
+test('a synthetic workflow check never enables the release', () => {
+  const item = { ...rows[0], workflowCheck: 'Synthetic log₂ matrix' }
+  const [saved] = shortlist({ pipelines: [item] }, [item]).pipelines
+  assert.equal(saved.workflowCheck, item.workflowCheck)
+  assert.equal(saved.validation, 'adapted-synthetic-example')
+  assert.equal(saved.execution, 'disabled')
+})

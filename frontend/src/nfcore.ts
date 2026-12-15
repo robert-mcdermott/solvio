@@ -8,6 +8,7 @@ export type Pipeline = {
   inputs: string[]
   summary: string
   moduleCheck?: string
+  workflowCheck?: string
 }
 export type Inventory = {
   recorded: string
@@ -52,7 +53,7 @@ export function shortlist(catalog: Inventory, selected: Pipeline[]) {
     sha256: catalog.sha256,
     pipelines: selected.map((p) => ({
       ...p,
-      validation: 'untested',
+      validation: p.workflowCheck ? 'adapted-synthetic-example' : 'untested',
       execution: 'disabled',
     })),
   }

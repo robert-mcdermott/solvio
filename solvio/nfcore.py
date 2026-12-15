@@ -139,6 +139,10 @@ def catalog(snapshot):
                 "The limma module matched Solvio on 600 synthetic genes in both directions "
                 "using 12 samples with log₂ expression values."
             )
+            row["workflowCheck"] = (
+                "Synthetic log₂ matrix, 600 genes and 12 samples. Solvio corrected the "
+                "volcano labels and matched Shiny results to comparison IDs."
+            )
     return data
 
 

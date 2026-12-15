@@ -162,3 +162,22 @@ test('all 600 genes agree with independent R limma, p.adjust and Welch calculati
   for (const gene of analyzeExpression(matrix, { ...plan, method: 'welch' }).genes)
     near(gene.p, expected[gene.row - 1][5], 1e-7)
 })
+
+test('limma TSV imports the feature ID and raw P.Value, preserving the complete family', () => {
+  const table = parseTable(
+    'feature_id\tlogFC\tAveExpr\tt\tP.Value\tadj.P.Val\tB\nA\t2\t7\t4\t0.01\t0.02\t0\nB\t-1\t5\t-1\t0.4\t0.4\t-3\n',
+    '\t',
+  )
+  const settings = { ...initialExpression(table), baseline: 'Luminal', contrast: 'Basal' }
+  assert.equal(settings.method, 'import')
+  assert.deepEqual([settings.gene, settings.effect, settings.p], [0, 1, 4])
+  const report = analyzeExpression(table, settings)
+  assert.deepEqual(
+    report.genes.map((g) => [g.name, g.effect, g.adjusted]),
+    [
+      ['A', 2, 0.02],
+      ['B', -1, 0.4],
+    ],
+  )
+  assert.match(planProblem(table, { ...settings, p: 5 }), /unadjusted/)
+})

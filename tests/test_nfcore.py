@@ -61,6 +61,7 @@ def test_numeric_release_by_publication_date_and_public_fields_only():
             description="ignored",
             local_wf={"path": "ignored"},
             enabled=True,
+            workflowCheck="ignored",
             inputs=["ignored"],
             status="validated",
         ),
@@ -90,10 +91,12 @@ def test_bundled_metadata_and_input_hints_require_exact_revisions():
     assert len(checked) == 1
     assert checked[0]["name"] == "differentialabundance"
     assert "600 synthetic genes" in checked[0]["moduleCheck"]
+    assert "Shiny" in checked[0]["workflowCheck"]
     for item in snapshot.pipelines:
         item.revision = "0" * 40
     assert not any(
-        row["inputs"] or "moduleCheck" in row for row in nfcore.catalog(snapshot)["pipelines"]
+        row["inputs"] or "moduleCheck" in row or "workflowCheck" in row
+        for row in nfcore.catalog(snapshot)["pipelines"]
     )
 
 

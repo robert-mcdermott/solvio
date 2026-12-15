@@ -5,6 +5,7 @@
 | Where it runs | Status | What you can do |
 | --- | --- | --- |
 | [nf-core inventory](#browse-nf-core-pipelines) | Read-only | Find released pipelines by research task, compare versions and save a shortlist without a runner or model. |
+| [Synthetic differential expression workflow](#run-the-complete-expression-example) | Developer test | Follow a fixed log₂ matrix through validation, limma, plots and reporting in Podman. |
 | [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
 | [Local Podman runner](bootstrap-pilot.md#try-the-sample) | Optional single-user pilot | Run a reviewed calculation in the background. With the Seaborn image, [retry a failed histogram](bootstrap-pilot.md#resume-a-histogram) using the saved estimate. |
 | [Review a Nextflow plan in chat](#review-a-nextflow-plan-in-chat) | Developer test | Inspect the synthetic workflow, download its plan and record a decision in the transcript. No job runs. |
@@ -20,7 +21,7 @@ In any chat, type `/nfcore` or try `/nfcore differential expression`. The catalo
 
 1. Search by name, topic or task. Try “RNA-seq” and sort by name or most recent release. The date at the top shows when Solvio recorded the snapshot. An imported file may contain older data.
 2. Use **All inputs** to narrow the results to entries with a reviewed input type. The bundled snapshot covers 109 pipelines with four input reviews. The [differentialabundance guide](https://nf-co.re/differentialabundance/2.0.0/docs/usage) describes a feature matrix. The [rnaseq](https://nf-co.re/rnaseq/3.28.0), [scrnaseq](https://nf-co.re/scrnaseq/4.2.0) and [molkart](https://nf-co.re/molkart/1.2.0) guides describe different starting materials. Labels are specific to a release and revision. They cannot establish that a particular file is suitable.
-3. Choose **Select** on up to three releases, then **Shortlist**. Compare tasks, input types, publication dates and exact revisions. **Schema listed** means the directory reports a parameter schema. **Module check** describes the specific component tested on synthetic data. A full pipeline can still be untested.
+3. Choose **Select** on up to three releases, then **Shortlist**. Compare tasks, input types, publication dates and exact revisions. **Schema listed** means the directory reports a parameter schema. **Workflow check** identifies the synthetic example Solvio tested and any adaptations. A successful example does not qualify a pipeline for lab use.
 4. **Save JSON** downloads the selected metadata, snapshot date and source checksum. **Back to chat** closes the catalog. Closing or reloading clears the shortlist. Browsing creates no chat messages and sends no query to a model or external service. **View release** opens the public nf-core site.
 
 The catalog cannot launch jobs or grant permission to a workflow. The separate `/pipeline` developer pilot below uses a fixed synthetic example.
@@ -45,7 +46,7 @@ Each refresh replaces the whole catalog for this deployment. A partial file prod
 
 ## Check the differential expression module
 
-In chat, enter `/nfcore differentialabundance` and open **Release details**. The check applies only to version 2.0.0 at revision `30ed7741fc392127156c2fb10cfa3d69d216b54b`. The comparison and JSON shortlist include the module result for this revision. A new version or revision loses the check. Full pipeline validation and execution remain disabled.
+In chat, enter `/nfcore differentialabundance` and open **Release details**. The check applies only to version 2.0.0 at revision `30ed7741fc392127156c2fb10cfa3d69d216b54b`. The comparison and JSON shortlist identify the adapted workflow for this revision. A new version or revision loses the check. Execution from the catalog remains disabled.
 
 ### What matched
 
@@ -73,7 +74,44 @@ uv run -m benchmarks.differentialabundance output/differentialabundance.tar.gz -
 
 For a repeat run, omit `--download` and use `uv run --offline`. The benchmark checks SHA-256 hashes for nine release files, checks the relevant schema fields and runs the pinned module in a network-disabled container with one CPU, 1 GiB of memory and temporary storage. No host directory is mounted. The script accepts only the built-in synthetic data. A successful run prints JSON with input fingerprints, image ID, comparison counts and maximum errors. It rejects missing or duplicated genes, absolute effect errors above 10⁻¹⁰ and relative probability errors above 10⁻⁸.
 
-The test harness supplies the module inputs and uses the release defaults, profile and limma options. It bypasses the full workflow’s plugin validation, preprocessing, filtering, quality control and reporting. Those stages still need an end-to-end test before considering lab access.
+The test harness supplies the module inputs and uses the release defaults, profile and limma options. It bypasses the full workflow’s plugin validation, preprocessing, filtering, quality control and reporting. Use the separate test below to include those stages.
+
+## Run the complete expression example
+
+**Developer benchmark.** This runs [differentialabundance 2.0.0](https://nf-co.re/differentialabundance/2.0.0/docs/usage) with `generic_matrix` and Podman on the same synthetic data. It covers one two-group comparison and its reverse. The benchmark accepts no uploads or arbitrary pipeline names. Other profiles, raw counts, live studies and institutional clusters are outside this test.
+
+### Requirements and command
+
+Use a private development checkout with uv, Node.js 22.12+, a Java 21 runtime and rootless Podman with Linux amd64 support. Nextflow runs on the host. The VM needs access to the checkout for staging. Allow space for seven container images, about 3.1 GB compressed in total, plus the working directory. The first run requires access to GitHub and the image registry. The benchmark pins the source archive, Nextflow distribution and nf-schema plugin by SHA-256 and the images by digest.
+
+```sh
+uv run -m benchmarks.differentialabundance_full --download
+```
+
+Set `JAVA_HOME` or pass `--java-home /path/to/java-home`. For a named Podman connection, add `--connection NAME`. After caching the assets, repeat with `uv run --offline -m benchmarks.differentialabundance_full`. Each run creates a private directory under `output/differentialabundance/`. Keep that directory local. The logs and report bundle can contain absolute paths. Tasks use one CPU, up to 2 GiB and a 15-minute timeout each. The runner schedules one task at a time with container networking disabled. Emulation on an ARM laptop can take several minutes per task.
+
+The pinned runtime warns about two unrecognized settings, `validation.defaultIgnoreParams` and `validation.monochromeLogs`. The schema plugin still checks the sample and contrast sheets. Look for the schema checks in `.nextflow.log` and the completed `VALIDATOR` task in the trace.
+
+### Check the comparison before using the plots
+
+The original release produced correct tables for this example but exposed two presentation errors. Both corrections are specific to this benchmark.
+
+- Both ends of the standalone volcano plot were labeled “higher in null.” Solvio passes the comparison’s reference and target directly to the plot task. The test checks each staged command against the corresponding results filename.
+- In the generated Shiny app the contrast sheet and result files arrived in different orders. In the reverse comparison, KRT5 appeared at +3.839 instead of −3.839 on the log₂ scale. The benchmark modifies the temporary workflow copy to order the Shiny tables by contrast ID. It reads the generated R object inside a separate offline container and checks every gene in both comparisons. It does not deploy or start a Shiny server.
+
+The model fit and filtering thresholds are unchanged. The standalone PNG legend uses the linear fold-change cutoff of 2 while the plotted log₂ cutoffs are −1 and +1. For a labeled, interactive view use [the complete results table in chat](research.md#open-a-limma-table-in-chat).
+
+### Read the output
+
+Treat the run as incomplete until it writes `verified.json`. The verifier checks the 14 tasks, pinned images, sample assignments, comparison directions, complete and filtered results, annotated tables, plots, Shiny data and report bundle. It checks both count tables embedded in the Quarto report. For Basal relative to Luminal, 40 higher and 42 lower before adjustment become 38 higher and 39 lower after BH correction. The JSON records checksums and errors relative to Solvio’s calculation. Review the following files under the run’s `out/` directory.
+
+| File or directory | What to check |
+| --- | --- |
+| `tables/differential/generic_matrix/` | Each full limma table has 600 genes. The two filtered tables contain the same 77 genes with reversed directions. |
+| `plots/exploratory/generic_matrix/` | Inspect the distributions, sample clustering and principal components. |
+| `plots/differential/generic_matrix/` | Check group labels against the corresponding forward or reverse comparison. |
+| `report/generic_matrix/` | Open the Quarto HTML report. The ZIP contains source material and inputs for the report. |
+| `pipeline_info/` | Review task status, software versions and timing. |
 
 ## Review a Nextflow plan in chat
 

@@ -114,6 +114,7 @@ export function initialExpression(table: Dataset): Plan {
       'ensemblid',
       'ensemblgeneid',
       'feature',
+      'featureid',
       'id',
     ]),
     effect,
