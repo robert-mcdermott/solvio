@@ -5,11 +5,15 @@ Updated December 14, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | Status | Scope |
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
-| **In progress** | Evaluate trial comparisons against independent judgments and extend recovery beyond a single disposable cluster. |
-| **Next** | Reconnect interrupted runs to a surviving scheduler, recheck access and verify artifacts before making results available in chat. Measure missed errors and false alarms on held-out studies. |
+| **In progress** | [Recover a queued job after its observer exits](#development-since-alpha3) and evaluate trial comparisons against independent judgments. |
+| **Next** | Retain run identity across a host process restart, recheck project access and verify artifacts before making results available in chat. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
+
+## Development since alpha.3
+
+The [Slurm observer restart test](hpc-testing.md#restart-the-job-observer) reconnects to the same held job after a monitoring process exits. It checks the task script and scheduler identity before releasing the job once. The host command and disposable cluster must remain running. Institutional submission and recovery from chat are still planned.
 
 ## Released in alpha.3
 

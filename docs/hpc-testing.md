@@ -64,6 +64,21 @@ The [test submitter](../deploy/slurm/submission.py) records a run ID, task direc
 
 This checks loss of a submitting process while both the journal and Slurm controller survive. The journal lives in temporary container storage. It cannot recover a deleted container, a lost scheduler database or an entire deployment. The later plot failure separately tests Nextflow’s cached task recovery.
 
+### Restart the job observer
+
+**Development check after alpha.3.** What if the process monitoring a queued job exits before it lets that job run? After the first successful Slurm test, use the same local image and cached build inputs. Add `--reconnect` to the Slurm command.
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.rehearse --connection podman-machine --image FIGURE_IMAGE_ID --slurm --reconnect
+```
+
+1. The host starts a detached, disposable cluster. The first projection job stays on hold after the submitter recovers its ID. An observer checks the live job, writes its run and task identity to a private temporary file on the host and exits with code 75.
+2. A new observer reads that checkpoint through standard input. It checks the journal, working directory, script digest, job ID, test user, partition and user hold against the surviving scheduler. A missing or ambiguous match stops the test. Neither observer submits a new job.
+3. The replacement records its claim in SQLite before releasing the original job. A second attempt cannot release it again, even if the first release reply is lost. An uncertain release stops the test and requires investigation.
+4. The host compares the checkpoint with the final submission receipt and Nextflow trace before saving the verified result. It removes the temporary checkpoint, test container and private network on exit.
+
+This exercises two separate observer processes in the same disposable container. The host command, Nextflow process, scheduler and journal stay alive during the handoff. The test does not cover a host restart, application permissions or a production cluster.
+
 ### Check the scheduler report
 
 Open the printed output directory. In `manifest.json`, confirm `executor` is `slurm` and inspect `scheduler` alongside the two Nextflow traces.
@@ -72,6 +87,7 @@ Open the printed output directory. In `manifest.json`, confirm `executor` is `sl
 | --- | --- |
 | Cancellation | A separate held job moves from pending to running, creates a marker, then reaches cancelled after `scancel`. The queue drains. |
 | Lost receipt | The first entry in `scheduler.receipts` shows `PENDING` under `recovered`. Its job ID matches the first projection task. |
+| Observer restart (with `--reconnect`) | `scheduler.reconnect.observerExit` is 75. The recorded job matches `first.PROJECT.native_id`. The manifest retains the SHA-256 digest of the temporary checkpoint. |
 | First attempt | Projection and estimation complete. The histogram fails with exit code 42. No figure is published. |
 | Resume | The two cached steps keep their original scheduler IDs. The histogram gets a new ID and completes. |
 | Reconciliation | All four workflow jobs and the cancellation probe are accounted for. No extra jobs remain. Task exit codes agree with Slurm. The summary and PNG match the reference runner. |

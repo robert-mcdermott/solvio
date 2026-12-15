@@ -1,5 +1,7 @@
 """Test the disposable Slurm harness without starting an engine or submitting work."""
 
+import json
+import re
 import sqlite3
 import subprocess
 from contextlib import closing
@@ -190,3 +192,154 @@ def test_unknown_scheduler_outcome_never_requeues_or_releases(failure, tmp_path,
         with pytest.raises(ValueError):
             submission.submit(db, "/work/task", "script")
         assert submission.receipts(journal)[0]["job"] == prior
+
+
+@pytest.fixture
+def held_projection(tmp_path, monkeypatch):
+    journal = tmp_path / "tasks.sqlite3"
+    assert submission.held_task(journal) is None
+    run = submission.initialize(journal, defer_release=True)
+    assert submission.held_task(journal) is None
+    script = tmp_path / ".command.run"
+    script.write_bytes(b"synthetic task")
+    directory = str(tmp_path)
+    monkeypatch.setattr(submission, "TASK_DIR", re.compile(re.escape(directory)))
+    row = scheduler_row(run).replace("/work/task", directory)
+
+    def scheduler(*args):
+        assert args == ("scontrol", "-o", "show", "jobs")
+        return row
+
+    monkeypatch.setattr(submission, "command", scheduler)
+    digest = rehearse.sha(script.read_bytes())
+    with closing(sqlite3.connect(journal)) as db:
+        with db:
+            db.execute("INSERT INTO tasks(directory,script) VALUES(?,?)", (directory, digest))
+        assert submission.held_task(journal) is None
+        assert submission.submit(db, directory, digest, recovering=True) == "2"
+    checkpoint = submission.held_task(journal)
+    assert checkpoint == {"runId": run, "task": submission.receipts(journal)[0]}
+    return journal, checkpoint, row
+
+
+@pytest.mark.parametrize("lost_reply", [False, True])
+def test_replacement_releases_at_most_once(held_projection, monkeypatch, lost_reply):
+    journal, saved, row = held_projection
+    releases = []
+
+    def scheduler(*args):
+        if args == ("scontrol", "-o", "show", "jobs"):
+            return row
+        releases.append(args)
+        if lost_reply:
+            raise TimeoutError
+
+    monkeypatch.setattr(submission, "command", scheduler)
+    if lost_reply:
+        with pytest.raises(TimeoutError):
+            submission.reconnect(saved, journal)
+    else:
+        submission.reconnect(saved, journal)
+    with pytest.raises(ValueError, match="No release pending"):
+        submission.reconnect(saved, journal)
+    assert releases == [("scontrol", "release", "2")]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "owner",
+        "partition",
+        "directory",
+        "job",
+        "state",
+        "reason",
+        "duplicate",
+        "script",
+        "checkpoint",
+        "run",
+        "extra",
+        "missing",
+    ],
+)
+def test_reconnect_requires_same_held_job_and_unchanged_script(
+    held_projection, monkeypatch, change
+):
+    journal, saved, row = held_projection
+    result = {
+        "owner": row.replace("65532", "123"),
+        "partition": row.replace("Partition=test", "Partition=other"),
+        "directory": row.replace("WorkDir=", "WorkDir=/other"),
+        "job": row.replace("JobId=2", "JobId=5"),
+        "state": row.replace("PENDING", "RUNNING"),
+        "reason": row.replace("JobHeldUser", "JobHeldAdmin"),
+        "duplicate": row + "\n" + row,
+        "missing": "",
+    }.get(change, row)
+
+    def scheduler(*args):
+        assert args == ("scontrol", "-o", "show", "jobs")
+        return result
+
+    monkeypatch.setattr(submission, "command", scheduler)
+    if change == "script":
+        (journal.parent / ".command.run").write_bytes(b"other script")
+    elif change == "checkpoint":
+        saved["task"]["job"] = "17"
+    elif change == "run":
+        saved["runId"] = "a" * 32
+    elif change == "extra":
+        with closing(sqlite3.connect(journal)) as db, db:
+            db.execute("INSERT INTO tasks(directory,script) VALUES('other','script')")
+    with pytest.raises(ValueError):
+        submission.reconnect(saved, journal)
+
+
+@pytest.mark.parametrize("problem", [None, "exit", "replaced", "trace", "timeout"])
+def test_host_handoff_and_detached_container_cleanup(monkeypatch, problem):
+    container = "c" * 64
+    report = workflow()
+    task = {"job": "2", "directory": "/work/test"}
+    checkpoint = json.dumps({"runId": "original", "task": task}).encode()
+    report["scheduler"] = {"runId": "original", "receipts": [task]}
+    report["first"]["PROJECT"]["workdir"] = task["directory"]
+    actions = []
+
+    def engine(args, **kwargs):
+        actions.append(args)
+        if args[1] == "run":
+            assert "--detach" in args and "--interactive" not in args
+            assert args[-2:] == ["a" * 64, "supervise"]
+            return container
+        if args[1] == "exec":
+            assert args[2:4] == ["--interactive", container]
+            if args[-1] == "observe":
+                kwargs["stdout"].write(checkpoint)
+                return subprocess.CompletedProcess(args, 0 if problem == "exit" else 75)
+            assert args[-1] == "reconnect" and kwargs["input"] == checkpoint
+            if problem == "timeout":
+                raise subprocess.TimeoutExpired(args, 95)
+            if problem == "replaced":
+                report["scheduler"]["runId"] = "another"
+            if problem == "trace":
+                report["first"]["PROJECT"]["native_id"] = "7"
+            return json.dumps(report)
+
+    monkeypatch.setattr(subprocess, "run", engine)
+    monkeypatch.setattr(subprocess, "check_output", engine)
+    if problem:
+        error = {"timeout": subprocess.TimeoutExpired, "exit": RuntimeError}.get(
+            problem, ValueError
+        )
+        with pytest.raises(error):
+            rehearse.execute(["podman"], "a" * 64, slurm=True, reconnect=True)
+    else:
+        result = rehearse.execute(["podman"], "a" * 64, slurm=True, reconnect=True)
+        assert result["scheduler"]["reconnect"] == {
+            "job": "2",
+            "observerExit": 75,
+            "checkpointSha256": rehearse.sha(checkpoint),
+        }
+    assert actions[-2] == ["podman", "rm", "--force", "--ignore", container]
+    assert actions[-1] == ["podman", "network", "rm", actions[0][-1]]
+    assert len([a for a in actions if a[1] == "exec"]) == (1 if problem == "exit" else 2)

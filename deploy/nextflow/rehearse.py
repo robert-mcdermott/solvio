@@ -113,11 +113,55 @@ def scheduler_network(engine):
         )
 
 
-def execute(engine, image, *, slurm=False):
+def observe_and_reconnect(engine, container, checkpoint):
+    worker = [
+        *engine,
+        "exec",
+        "--interactive",
+        container,
+        "uv",
+        "run",
+        "--offline",
+        "--no-sync",
+        "--project",
+        "/analysis",
+        "/rehearsal/cluster.py",
+    ]
+    with checkpoint.open("xb") as stream:
+        first = subprocess.run(
+            [*worker, "observe"], stdin=subprocess.DEVNULL, stdout=stream, timeout=60
+        )
+    if first.returncode != 75:
+        raise RuntimeError(f"Expected interrupted Slurm observer, got {first.returncode}")
+    saved = checkpoint.read_bytes()
+    observed = json.loads(saved)
+    report = json.loads(subprocess.check_output([*worker, "reconnect"], input=saved, timeout=95))
+    scheduler = report["scheduler"]
+    receipt = scheduler["receipts"][0]
+    if (
+        observed != {"runId": scheduler["runId"], "task": receipt}
+        or receipt["job"] != report["first"]["PROJECT"]["native_id"]
+        or receipt["directory"] != report["first"]["PROJECT"]["workdir"]
+    ):
+        raise ValueError("Final projection does not match the host checkpoint")
+    scheduler["reconnect"] = {
+        "job": receipt["job"],
+        "observerExit": first.returncode,
+        "checkpointSha256": sha(saved),
+    }
+    return report
+
+
+def execute(engine, image, *, slurm=False, reconnect=False):
+    if reconnect and not slurm:
+        raise ValueError("--reconnect requires --slurm")
     limits = [item for item in LIMITS if not item.startswith(("--timeout=", "--network="))]
     if slurm:
         limits = [item for item in limits if not item.startswith("--pids-limit=")]
         limits.extend(["--pids-limit=256", "--hostname=solvio", "--init"])
+    if reconnect:
+        limits.remove("--interactive")
+        limits.append("--detach")
     network = scheduler_network(engine) if slurm else nullcontext("none")
     with network as name:
         command = [
@@ -129,7 +173,21 @@ def execute(engine, image, *, slurm=False):
             "--tmpfs=/work:rw,nosuid,nodev,exec,size=96m,mode=1777",
             image,
         ]
-        return json.loads(subprocess.check_output(command, timeout=135))
+        if not reconnect:
+            return json.loads(subprocess.check_output(command, timeout=135))
+        container = subprocess.check_output([*command, "supervise"], timeout=20, text=True).strip()
+        if not re.fullmatch("[0-9a-f]{64}", container):
+            raise ValueError("Missing detached container ID")
+        try:
+            with tempfile.TemporaryDirectory(prefix="solvio-reconnect-") as folder:
+                return observe_and_reconnect(engine, container, Path(folder) / "held.json")
+        finally:
+            subprocess.run(
+                [*engine, "rm", "--force", "--ignore", container],
+                check=True,
+                timeout=20,
+                stdout=subprocess.DEVNULL,
+            )
 
 
 def reference_job(profile):
@@ -186,7 +244,7 @@ async def main(args):
         image, extra = add_scheduler(runner.engine, workflow, args.download)
         sources.update(extra)
     reference = await runner.execute(job)
-    report = execute(runner.engine, image, slurm=args.slurm)
+    report = execute(runner.engine, image, slurm=args.slurm, reconnect=args.reconnect)
     png, counts = compare(report, reference, job)
     del report["figure"]
     report["hashes"]["figure.png"] = sha(png)
@@ -218,6 +276,8 @@ async def main(args):
             report["scheduler"]["version"],
             "verified lost receipt recovery, cancellation and four workflow jobs",
         )
+        if args.reconnect:
+            print("Reconnected to held Slurm job", report["scheduler"]["reconnect"]["job"])
 
 
 if __name__ == "__main__":
@@ -226,8 +286,14 @@ if __name__ == "__main__":
     parser.add_argument("--connection")
     parser.add_argument("--slurm", action="store_true", help="Test one disposable Slurm node")
     parser.add_argument(
+        "--reconnect", action="store_true", help="Restart the job observer on a live test node"
+    )
+    parser.add_argument(
         "--download",
         action="store_true",
         help="Fetch runtime archives and allow Debian packages during Slurm build",
     )
-    asyncio.run(main(parser.parse_args()))
+    options = parser.parse_args()
+    if options.reconnect and not options.slurm:
+        parser.error("--reconnect requires --slurm")
+    asyncio.run(main(options))

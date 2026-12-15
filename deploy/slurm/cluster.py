@@ -170,14 +170,14 @@ def verify_jobs(report, cancellation):
     return records
 
 
-def run():
+def run(*, defer_release=False):
     import check
     import submission
 
     shutil.copyfile("/rehearsal/slurm.config", "nextflow.config")
     with cluster():
         cancellation = cancel_probe()
-        run_id = submission.initialize()
+        run_id = submission.initialize(defer_release=defer_release)
         os.environ["PATH"] = "/rehearsal/bin:" + os.environ["PATH"]
         report = check.run()
         receipts = submission.receipts()
@@ -199,5 +199,45 @@ def run():
         return report
 
 
+def supervise():
+    """Keep the scheduler and Nextflow alive across the two short-lived observers."""
+    try:
+        result = run(defer_release=True)
+        Path("pending.json").write_text(json.dumps(result))
+        Path("pending.json").rename("result.json")
+    except Exception as exc:
+        Path("failure").write_text(str(exc)[-1600:])
+        raise
+    finally:
+        # The host removes this private container after collecting the result.
+        time.sleep(120)
+
+
+def observe(mode):
+    import submission
+
+    def ready():
+        if Path("failure").exists():
+            raise RuntimeError(Path("failure").read_text())
+        if mode == "observe":
+            return submission.held_task()
+        return Path("result.json").is_file()
+
+    if mode == "observe":
+        print(json.dumps(wait_for(ready, "first held job", timeout=55)), flush=True)
+        # Stop after recording the identity, before permitting the task to run.
+        raise SystemExit(75)
+    submission.reconnect(json.load(sys.stdin))
+    wait_for(ready, "verified Slurm report", timeout=90)
+    print(Path("result.json").read_text())
+
+
 if __name__ == "__main__":
-    print(json.dumps(run()))
+    if len(sys.argv) == 1:
+        print(json.dumps(run()))
+    elif sys.argv[1:] == ["supervise"]:
+        supervise()
+    elif sys.argv[1:] in (["observe"], ["reconnect"]):
+        observe(sys.argv[1])
+    else:
+        raise ValueError("Unknown rehearsal mode")
