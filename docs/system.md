@@ -31,7 +31,7 @@ Local sign-in works without an identity provider. Development enables guests and
 
 Review [lab roles and policies](architecture.md#lab-preview), [activity](activity.md) and [retention](retention.md) before inviting anyone. A self-hosted installation can still send prompts, excerpts, attachments or search terms to external services.
 
-Staff can open **Administration** from the account menu in the sidebar. The console at `/admin/` shows the records that their account may manage, including users and groups. Lab owners manage membership and research policies in **Workspaces**. That role alone does not grant access to the deployment console.
+Staff can open **Administration** from the account menu in the sidebar. The console at `/admin/` shows the records that their account may manage, including users and groups. Lab owners manage membership and research policies in **Workspaces**. That role alone does not grant access to the deployment console. Use [Workspaces → Pipelines](hpc-testing.md#review-a-pipeline-configuration) to review exact pipeline configurations for a lab.
 
 ## Workspace appearance
 
@@ -104,6 +104,8 @@ For the [optional histogram environment](analysis-environments.md#build-once), r
 Solvio requires no cluster account. To evaluate pipeline recovery, follow the [Nextflow and Slurm developer guide](hpc-testing.md). It uses the optional Seaborn image and a disposable single-node scheduler in Podman. The command-line tests use synthetic data. An [optional chat pilot](hpc-testing.md#launch-the-synthetic-workflow-from-chat) also supports one synthetic launch per runner startup in a personal chat. It requires the separate `deploy.nextflow.runner` process. Set `SOLVIO_NEXTFLOW_PILOT_USER_ID` to the designated local account’s numeric ID on the web service and worker. Leave it unset on shared systems. No institutional scheduler is connected.
 
 ## Back up and upgrade
+
+**Development builds after alpha.3** require migration `0031_pipeline_policy` for lab approvals. Apply it with the migration step below on SQLite or PostgreSQL. All labs start with zero approved configurations. The restricted PostgreSQL profile needs no new grants for this field.
 
 **Upgrading from alpha.2 to alpha.3.** No new Django migration or PostgreSQL policy script is required for this update. If you use the optional local runners, finish pending jobs and save important exports first. [Rebuild the shared analysis image](#build-with-rootless-podman) from the alpha.3 checkout because the runner checks the exact lockfile. Rebuild the [Seaborn extension](analysis-environments.md) if installed and restart the runners with the new image IDs. The bootstrap runner updates its private queue on startup. Browser-only analysis needs no image.
 

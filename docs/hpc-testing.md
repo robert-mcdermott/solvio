@@ -5,6 +5,7 @@
 | Where it runs | Status | What you can do |
 | --- | --- | --- |
 | [nf-core inventory](#browse-nf-core-pipelines) | Read-only | Find released pipelines by research task, compare versions and save a shortlist without a runner or model. |
+| [Lab pipeline approvals](#review-a-pipeline-configuration) | Lab owners | Approve or revoke a specific tested configuration and check its status in the inventory. Execution stays disabled. |
 | [Verified differential expression result](#open-a-verified-result-in-chat) | Available | Save a completed synthetic comparison, explore its volcano plot and download its run record. |
 | [Synthetic differential expression workflow](#run-the-complete-expression-example) | Developer test | Follow a fixed log₂ matrix through validation, limma, plots and reporting in Podman. |
 | [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
@@ -44,6 +45,18 @@ uv run manage.py refresh_nfcore --file pipelines.json
 ```
 
 Each refresh replaces the whole catalog for this deployment. A partial file produces a partial inventory. Solvio retains the latest published numeric tag per active pipeline by publication date, excluding archived repositories, development tags, drafts and prereleases. Releases require a revision hash. New revisions lose any prior input review. The command validates the snapshot before replacing `.solvio/nfcore.json`. Make that file available to every web instance. Reopen the inventory to see changes. Refreshing the catalog does not install code, alter approved plans or change runner images.
+
+## Review a pipeline configuration
+
+Lab approvals start empty. Only the lab owner can change them. The first eligible configuration is **nf-core/differentialabundance 2.0.0**, using the [adapted synthetic comparison](#run-the-complete-expression-example) with the `generic_matrix,podman` profile. Approval records the lab’s review of this example. It grants no permission to run code, upload study data or submit jobs.
+
+1. Switch to the lab. Click the lab name in the sidebar and choose **Pipelines** in **Workspaces**.
+2. Review the revision, synthetic sample and gene counts, thresholds, runtime and adaptations. Expand **Configuration details** and download **Configuration JSON** to inspect the input checksums, workflow, container image digests and verification record checksum.
+3. Choose **Approve configuration** and **Confirm approval**. Solvio checks the current release, both result tables and the configuration fingerprint again. If another owner session changed the settings, reopen the panel to review the current state.
+4. Members can reopen `/nfcore differentialabundance` in that lab to see the status. **Release details** shows the fingerprint. The exported shortlist omits lab decisions. The owner can check the actor, time and decision under **Activity** and export the full fingerprint there.
+5. To withdraw a decision, choose **Revoke approval** and **Confirm revocation**. Existing plots and saved comparisons keep their own access rules.
+
+An update to the release, revision or tested settings never inherits approval. A missing or mismatched configuration appears under **Pipelines** as **Inactive**. An inactive approval applies again if the exact configuration returns. The owner can revoke it even when the catalog is unavailable. Browsing, exploring an example and the separate personal `/pipeline` pilot are independent of this lab decision.
 
 ## Open a verified result in chat
 

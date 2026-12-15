@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Download, History, RefreshCw } from 'lucide-react'
 import { api, download, type Workspace } from './api'
+import type { PipelinePin } from './LabPipelines'
 import { usd } from './usage'
 
 type Event = {
@@ -9,6 +10,7 @@ type Event = {
   actor: string
   action: string
   detail: {
+    configuration?: PipelinePin
     visibility?: string
     members?: string[]
     project?: string
@@ -44,6 +46,15 @@ type Event = {
 
 function describe(event: Event) {
   const d = event.detail
+  if (d.configuration) {
+    const pin = d.configuration
+    return [
+      pin.pipeline + ' ' + pin.version,
+      pin.profile,
+      'Revision ' + pin.revision.slice(0, 12),
+      'Fingerprint ' + pin.fingerprint.slice(0, 12),
+    ].join(' · ')
+  }
   if (d.days) return 'Inactivity period · ' + d.days + (d.days === 1 ? ' day' : ' days')
   if (d.cutoff)
     return [

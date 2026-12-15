@@ -11,7 +11,7 @@ from django.http import Http404, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from . import datasets
+from . import datasets, nfcore, pipeline_policy
 from .access import body, error, is_guest, limited, scope, writable
 from .accounting import today_by_model
 from .audit import record
@@ -340,6 +340,11 @@ def manage_lab(request):
                     "Use positive USD amounts with up to six decimal places. The reserve cannot exceed the daily allowance."
                 )
             record(lab, request.user, "Model budget updated", **detail)
+        elif action == "pipeline":
+            if failure := pipeline_policy.configure(
+                lab, request.user, data, nfcore.lab_review(lab)
+            ):
+                return failure
         elif action == "datasets":
             if failure := datasets.configure(lab, request.user, data):
                 return failure
@@ -378,6 +383,7 @@ def manage_lab(request):
                 "policy",
                 "search_policy",
                 "dataset_policy",
+                "pipeline_policy",
                 "daily_limit",
                 "retention_days",
                 "chat_hold",
@@ -398,6 +404,7 @@ def manage_lab(request):
                     project_id__in=Project.objects.filter(lab=lab).values("pk")
                 ).prefetch_related("members__user")
             },
+            pipelineReview=nfcore.lab_review(lab),
             datasetCatalog=datasets.catalog(),
             datasets=datasets.catalog(lab),
             searchVersion=signature(),

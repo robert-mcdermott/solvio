@@ -70,7 +70,8 @@
 }
 .lab-tabs {
   display: flex;
-  gap: 18px;
+  justify-content: space-between;
+  gap: 8px;
   border-bottom: 1px solid var(--line);
   margin: 9px 0 14px;
 }
@@ -287,7 +288,7 @@
 @media (max-width: 550px) {
   .lab-tabs {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
   }
 }
 
@@ -432,4 +433,67 @@
 .retention-hold button {
   margin-top: 10px;
   background: var(--panel);
+}
+
+.lab-panel .stack > h3 + p {
+  margin-top: -6px;
+}
+.lab-profile header {
+  margin-bottom: 10px;
+}
+.lab-profile {
+  border: 1px solid var(--outline);
+  border-radius: 12px;
+  padding: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.lab-profile header,
+.lab-profile header span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  justify-content: space-between;
+}
+.lab-profile header span {
+  background: var(--soft);
+  color: var(--strong-accent);
+  font-weight: 600;
+  border-radius: 8px;
+  font-size: 12px;
+  padding: 3px 8px;
+}
+.lab-profile dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 12px 0;
+}
+.lab-profile dt {
+  color: var(--muted);
+}
+.lab-profile dd {
+  margin: 0;
+}
+.lab-profile code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.lab-profile details {
+  border-top: 1px solid var(--line);
+  margin: 14px 0;
+  padding-top: 12px;
+}
+.lab-profile summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.lab-profile details :is(small, button),
+.lab-profile .row {
+  margin-top: 10px;
+}
+.lab-profile .row {
+  flex-wrap: wrap;
 }

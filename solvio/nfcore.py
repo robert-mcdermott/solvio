@@ -13,7 +13,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_GET
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from . import expression_results
+from . import expression_results, pipeline_policy
 from .access import allowed, error, scope, workspace_transaction
 from .nfcore_tasks import TASKS
 
@@ -169,16 +169,36 @@ def expression_snapshot(selection):
     return expression_results.resolve(selection)
 
 
+def lab_review(lab):
+    try:
+        snapshot = current_snapshot()
+    except (OSError, ValueError):
+        snapshot = None
+    return pipeline_policy.review(lab, snapshot)
+
+
 @require_GET
 @workspace_transaction
 def inventory(request):
     if not settings.GUESTS and not allowed(request.user):
         return error("Sign in to browse pipelines.", 401)
-    scope(request)
+    lab = scope(request)
     try:
         snapshot = current_snapshot()
     except (OSError, ValueError):
         return error(
             "The pipeline catalog is unavailable. Ask an administrator to refresh it.", 503
         )
-    return JsonResponse(catalog(snapshot), headers={"Cache-Control": "no-store"})
+    data = catalog(snapshot)
+    if lab:
+        review = pipeline_policy.review(lab, snapshot)
+        for item in review["available"]:
+            pin = item["pin"]
+            for row in data["pipelines"]:
+                if pin["pipeline"] == "nf-core/" + row["name"]:
+                    row["labReview"] = {
+                        "approved": item["approved"],
+                        "profile": pin["profile"],
+                        "fingerprint": pin["fingerprint"],
+                    }
+    return JsonResponse(data, headers={"Cache-Control": "no-store"})

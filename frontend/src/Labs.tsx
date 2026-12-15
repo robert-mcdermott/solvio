@@ -15,6 +15,7 @@ import { api, searchPolicyLabel } from './api'
 import type { Workspace, Lab, ResearchModel, Tool } from './api'
 import { effortName, providerNames } from './ResearchOptions'
 import { estimatedCost, tokenCounts, usd, type ModelUsage } from './usage'
+import { LabPipelines, type PipelineReview } from './LabPipelines'
 import { Activity } from './Activity'
 import { Retention } from './Retention'
 import './labs.css'
@@ -22,6 +23,7 @@ import './labs.css'
 type Policy = Record<string, string[]>
 type Member = { username: string; role: 'reader' | 'editor' }
 type Admin = Lab & {
+  pipelineReview: PipelineReview
   restrictions: Record<string, string[]>
   datasetCatalog: PublicTable[]
   datasets: PublicTable[]
@@ -645,21 +647,23 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
       )}
       {owner && (
         <div className="lab-tabs">
-          {['Workspaces', 'Members', 'Projects', 'Models', 'Limits', 'Activity'].map((t) => (
-            <button
-              key={t}
-              aria-pressed={tab === t}
-              disabled={working}
-              onClick={() => {
-                setTab(t)
-                setError('')
-                setSuccess('')
-                setRemove(undefined)
-              }}
-            >
-              {t}
-            </button>
-          ))}
+          {['Workspaces', 'Members', 'Projects', 'Models', 'Pipelines', 'Limits', 'Activity'].map(
+            (t) => (
+              <button
+                key={t}
+                aria-pressed={tab === t}
+                disabled={working}
+                onClick={() => {
+                  setTab(t)
+                  setError('')
+                  setSuccess('')
+                  setRemove(undefined)
+                }}
+              >
+                {t}
+              </button>
+            ),
+          )}
         </div>
       )}
       {error && (
@@ -831,6 +835,8 @@ export function Labs({ ws, refresh }: { ws: Workspace; refresh: () => Promise<vo
         </>
       ) : tab === 'Projects' ? (
         <ProjectAccess {...{ ws, admin, working, save }} />
+      ) : tab === 'Pipelines' ? (
+        <LabPipelines key={admin.revision} review={admin.pipelineReview} {...{ working, save }} />
       ) : tab === 'Limits' ? (
         <>
           <details className="model-totals lab-retention">

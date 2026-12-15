@@ -2109,6 +2109,7 @@ function App() {
                   <div ref={draftStart} className="analysis-draft">
                     {browsing && (
                       <NfCoreInventory
+                        labRevision={ws.lab?.revision}
                         initial={inventoryQuery}
                         save={
                           !busy && !pending && (!file || hasResult) && !memory && !selection

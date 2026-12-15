@@ -20,6 +20,7 @@ export type Pipeline = {
   topics: string[]
   inputs: string[]
   summary: string
+  labReview?: { approved: boolean; profile: string; fingerprint: string }
   moduleCheck?: string
   workflowCheck?: string
   example?: ExpressionExample
@@ -65,7 +66,8 @@ export function shortlist(catalog: Inventory, selected: Pipeline[]) {
     snapshot: catalog.source,
     recorded: catalog.recorded,
     sha256: catalog.sha256,
-    pipelines: selected.map((p) => ({
+    // A portable shortlist describes releases independently of the current lab.
+    pipelines: selected.map(({ labReview: _review, ...p }) => ({
       ...p,
       validation: p.workflowCheck ? 'adapted-synthetic-example' : 'untested',
       execution: 'disabled',

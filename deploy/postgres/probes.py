@@ -664,6 +664,22 @@ def main():
 
     for name in ("reader", "editor"):
         settings(action="member", username=name, role=name)
+    with override_settings(LOCAL=Path(os.environ["SOLVIO_TEMP_CLUSTER"]), EXPRESSION_EXAMPLE=""):
+        [profile] = owner.get("/api/lab").json()["pipelineReview"]["available"]
+        key = profile["pin"]["fingerprint"]
+        settings(action="pipeline", decision="approve", fingerprint=key)
+        inventory = reader.get("/api/nfcore").json()["pipelines"]
+        assert [
+            p["labReview"]["fingerprint"]
+            for p in inventory
+            if p.get("labReview", {}).get("approved")
+        ] == [key]
+        settings(action="pipeline", decision="revoke", fingerprint=key)
+        assert not Lab.objects.get(pk=lab).pipeline_policy
+        assert (
+            owner.get("/api/lab/activity").json()["events"][0]["detail"]["configuration"]
+            == profile["pin"]
+        )
     config.INPUT_USD_PER_MILLION = "1"
     config.OUTPUT_USD_PER_MILLION = "2"
     settings(action="budget", dailyUsd="1.00", reserveUsd="0.25")

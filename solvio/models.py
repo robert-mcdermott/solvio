@@ -15,6 +15,8 @@ class Lab(models.Model):
     search_policy = models.JSONField(null=True, blank=True)
     # Explicit, version-pinned grants only. New datasets require owner opt-in.
     dataset_policy = models.JSONField(default=dict, blank=True)
+    # Exact reviewed configurations only. Approval does not launch a pipeline.
+    pipeline_policy = models.JSONField(default=dict, blank=True)
     retention_days = models.PositiveIntegerField(null=True, blank=True)
     chat_hold = models.BooleanField(default=False)
     retention_scheduled = models.BooleanField(default=False)

@@ -28,6 +28,7 @@ const date = (value: string) =>
     timeZone: 'UTC',
   })
 const pageSize = 8
+const releaseId = (p: Pipeline) => [p.name, p.version, p.revision].join('@')
 
 function ReleaseLink({ row }: { row: Pipeline }) {
   return (
@@ -104,17 +105,19 @@ function Catalog({
   const [input, setInput] = useState('')
   const [sort, setSort] = useState<'recent' | 'name'>('recent')
   const [limit, setLimit] = useState(pageSize)
-  const [chosen, setChosen] = useState<Pipeline[]>([])
-  const [comparing, setComparing] = useState(false)
+  const [selection, setSelection] = useState<string[]>([])
+  const chosen = selection.flatMap((id) => catalog.pipelines.filter((p) => releaseId(p) === id))
+  const [compare, setComparing] = useState(false)
+  const comparing = compare && chosen.length > 0
   const mapped = catalog.pipelines.filter((p) => p.inputs.length)
   const formats = [...new Set(mapped.flatMap((p) => p.inputs))].sort()
   const days = Math.max(0, Math.floor((Date.now() - Date.parse(catalog.recorded)) / 86400000))
   const rows = comparing ? chosen : searchInventory(catalog.pipelines, query, input, sort)
   function toggle(row: Pipeline) {
     if (chosen.includes(row)) {
-      setChosen(chosen.filter((p) => p !== row))
+      setSelection(chosen.filter((p) => p !== row).map(releaseId))
       if (chosen.length === 1) setComparing(false)
-    } else if (chosen.length < 3) setChosen([...chosen, row])
+    } else if (chosen.length < 3) setSelection([...chosen, row].map(releaseId))
   }
   function filter(text: string, format = '') {
     setQuery(text)
@@ -330,6 +333,12 @@ function Catalog({
                   {p.inputs.length ? 'Inputs · ' + p.inputs.join(', ') : 'Inputs unreviewed'}
                 </span>
                 {p.workflowCheck && <span>Adapted synthetic example</span>}
+                {p.labReview && (
+                  <span>
+                    {p.labReview.approved ? 'Lab approved' : 'Awaiting lab review'} ·{' '}
+                    {p.labReview.profile}
+                  </span>
+                )}
                 <span>{p.schemaAvailable ? 'Schema listed' : 'No schema listed'}</span>
               </div>
               {p.topics.length > 0 && (
@@ -349,6 +358,12 @@ function Catalog({
                 <p>
                   Revision <code>{p.revision}</code>
                 </p>
+                {p.labReview && (
+                  <p>
+                    Lab review covers the synthetic configuration only. Fingerprint{' '}
+                    <code>{p.labReview.fingerprint}</code>
+                  </p>
+                )}
                 {p.moduleCheck && <p>{p.moduleCheck}</p>}
                 <p>{p.workflowCheck || 'Full pipeline untested.'} Execution disabled.</p>
                 {p.topics.length > 4 && <p>Other topics · {p.topics.slice(4).join(', ')}</p>}
@@ -368,11 +383,13 @@ function Catalog({
 }
 
 export function NfCoreInventory({
+  labRevision,
   initial,
   close,
   save,
 }: {
   initial: string
+  labRevision?: number
   close: () => void
   save?: SaveExample
 }) {
@@ -382,12 +399,17 @@ export function NfCoreInventory({
     const controller = new AbortController()
     request('nfcore', 'GET', undefined, controller.signal)
       .then((r) => r.json())
-      .then(setCatalog)
+      .then((data) => {
+        if (!controller.signal.aborted) setCatalog(data)
+      })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message)
+        if (!controller.signal.aborted) {
+          setCatalog(undefined)
+          setError(e.message)
+        }
       })
     return () => controller.abort()
-  }, [])
+  }, [labRevision])
   return (
     <section
       className="nf-catalog"

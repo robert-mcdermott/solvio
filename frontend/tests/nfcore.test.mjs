@@ -73,3 +73,11 @@ test('a synthetic workflow check never enables the release', () => {
   assert.equal(saved.validation, 'adapted-synthetic-example')
   assert.equal(saved.execution, 'disabled')
 })
+
+test('lab decisions stay out of the portable release shortlist', () => {
+  const item = { ...rows[0], labReview: { approved: true, profile: 'example', fingerprint: 'abc' } }
+  const [saved] = shortlist({ pipelines: [item] }, [item]).pipelines
+  assert.equal(Object.hasOwn(saved, 'labReview'), false)
+  assert.equal(saved.execution, 'disabled')
+  assert.equal(item.labReview.approved, true)
+})
