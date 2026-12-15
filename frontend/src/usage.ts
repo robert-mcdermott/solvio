@@ -2,6 +2,7 @@ export type CallUsage = {
   stage:
     | 'planning'
     | 'followup'
+    | 'followup2'
     | 'answer'
     | 'review'
     | 'terms'
@@ -29,6 +30,7 @@ export type ModelUsage = {
 const labels = {
   planning: 'Search planning',
   followup: 'Follow-up planning',
+  followup2: 'Evidence reassessment',
   answer: 'Answer',
   review: 'Citation review',
   terms: 'Related terms',

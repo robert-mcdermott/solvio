@@ -60,7 +60,9 @@ def revised_plan(turn, terms, available):
     ):
         raise ValueError
     first, second = plan["steps"]
-    adaptive.validate_search(choice, available, turn.sources, first["terms"])
+    adaptive.validate_search(
+        choice, available, turn.sources, first["terms"], multi=plan.get("multiStep")
+    )
     updated = {
         **plan,
         "modelTerms": plan.get("modelTerms", previous["terms"]),

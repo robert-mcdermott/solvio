@@ -38,6 +38,7 @@ import { Mark } from './Art'
 import { turnCallLabel } from './usage'
 import {
   decisionLabel,
+  investigationLog,
   recoveryLabel,
   searchLabel,
   searchPolicyLabel,
@@ -213,7 +214,7 @@ export function Exchange({
   const registry = turn.searches[0]?.registry
   const bibliography = turn.searches[0]?.bibliography
   const registration = turn.plan.registration
-  const decision = turn.plan.decision
+  const decision = turn.plan.nextDecision ?? turn.plan.decision
   const proposal = decision?.action === 'search' ? decision : undefined
   const basis = proposal && turn.sources[proposal.basis - 1]
   const searching =
@@ -407,6 +408,12 @@ export function Exchange({
                         ? 'Review investigation'
                         : 'Review search plan'}
           </h3>
+          {turn.plan.multiStep && (
+            <div className="plan">
+              <b>Multi-step research · Search {turn.plan.queries?.length} of up to 3</b>
+              {turn.plan.nextDecision && <p>{decisionLabel(turn.plan.decision)}</p>}
+            </div>
+          )}
           {turn.plan.inventoryReview ? (
             <p>
               Retrieve only the {turn.plan.inventoryReview.pmids.length} selected PubMed IDs below.{' '}
@@ -451,10 +458,18 @@ export function Exchange({
           ) : registration ? (
             <>
               <p>
-                Solvio found one distinct trial ID in the retrieved abstracts. Check the mention
-                before looking up <strong>{registration.id}</strong> on ClinicalTrials.gov. A
-                mention alone cannot confirm a study match.
+                {registration.paperKey
+                  ? 'The model selected ' + registration.paperKey + ' for this check.'
+                  : 'Solvio found one distinct trial ID in the retrieved abstracts.'}{' '}
+                Check the mention before looking up <strong>{registration.id}</strong> on
+                ClinicalTrials.gov. A mention alone cannot confirm a study match.
               </p>
+              {registration.otherIds && (
+                <p className="notice">
+                  Other trial IDs appear in the search results. Verify this paper and ID before
+                  approving.
+                </p>
+              )}
               {registration.citations.map((n) => {
                 const source = turn.sources[n - 1]
                 if (!source) return null
@@ -504,7 +519,10 @@ export function Exchange({
           ) : turn.plan.adaptive ? (
             <p>
               Review the first search. The model will receive your question and up to six abstract
-              excerpts to assess gaps. Any follow-up search requires a second approval.
+              excerpts to assess gaps.{' '}
+              {turn.plan.multiStep
+                ? 'If a follow-up adds records, the model can reassess the combined results once. Each additional search requires approval.'
+                : 'Any follow-up search requires a second approval.'}
             </p>
           ) : turn.plan.traceTrial ? (
             <p>
@@ -528,13 +546,13 @@ export function Exchange({
               filters stay in Solvio.
             </p>
           )}
-          {turn.plan.modelTerms && (
+          {turn.plan.modelTerms && !turn.plan.nextDecision && (
             <p className="revision-summary" role="status">
               {revisionLabel(turn.plan)}
             </p>
           )}
           {turn.plan.queries
-            ?.slice(registration || proposal || projectLink?.pmids ? 1 : 0)
+            ?.slice(registration || proposal || projectLink?.pmids ? -1 : 0)
             .map((q, i) => (
               <div className="proposal" key={q.focus ?? q.kind}>
                 <strong>
@@ -645,8 +663,25 @@ export function Exchange({
         </div>
       ) : turn.plan.terms || turn.plan.queries?.length ? (
         <div className="plan">
-          <b>{turn.plan.checkpoint === 'approved' ? 'Approved search plan' : 'Search plan'}</b>{' '}
-          {decision && decision.action !== 'unavailable' && <p>{decisionLabel(decision)}</p>}
+          <b>
+            {turn.plan.multiStep
+              ? 'Multi-step research'
+              : turn.plan.checkpoint === 'approved'
+                ? 'Approved search plan'
+                : 'Search plan'}
+          </b>{' '}
+          {turn.plan.multiStep ? (
+            <>
+              {registration?.otherIds && (
+                <div>Other trial IDs appeared in the results. Verify the study match.</div>
+              )}
+              {investigationLog(turn.plan).map((entry) => (
+                <div key={entry}>{entry}</div>
+              ))}
+            </>
+          ) : (
+            decision && decision.action !== 'unavailable' && <p>{decisionLabel(decision)}</p>
+          )}
           {turn.plan.modelTerms && <p className="revision-summary">{revisionLabel(turn.plan)}</p>}
           {projectLink && (
             <p>
@@ -669,8 +704,10 @@ export function Exchange({
                   <li key={q.focus}>
                     <span>
                       {q.focus}
-                      {proposal && i === 1 && ' · ' + q.kind}
-                      {registration && i === 1 && ' · ' + registration.id}
+                      {i > 0 && (turn.plan.multiStep || proposal) && ' · ' + q.kind}
+                      {registration &&
+                        i === turn.plan.queries!.length - 1 &&
+                        ' · ' + registration.id}
                     </span>
                     {result?.citations?.length ? (
                       <span className="step-records">

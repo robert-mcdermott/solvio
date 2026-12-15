@@ -1147,7 +1147,11 @@ function App() {
           : submissionMode === 'investigation' && investigation === 'screen',
         traceTrial:
           !batch && submissionMode === 'investigation' && trials && investigation === 'trial',
-        adaptive: !batch && submissionMode === 'investigation' && investigation === 'adaptive',
+        adaptive:
+          !batch &&
+          submissionMode === 'investigation' &&
+          (investigation === 'adaptive' || investigation === 'multi'),
+        multiStep: !batch && submissionMode === 'investigation' && investigation === 'multi',
         reviewSearch:
           submissionMode === 'investigation' ||
           (reviewSearch && submissionMode !== 'chat' && submissionMode !== 'collection'),

@@ -32,7 +32,10 @@ from .evidence import (
     matches_review,
     prepare,
     preview_search,
+    retained_reads,
     retrieve_link,
+    selected_trial,
+    trial_candidates,
     trial_link,
 )
 from .outbound import AccessChanged, required_reviews, services
@@ -187,7 +190,7 @@ def dialogue(turn, history):
             payload["crossStudyChecks"] = checks
         for search in payload["searches"]:
             search["citations"] = [n for n in search["citations"] if n in used]
-    if turn.plan.get("traceTrial"):
+    if turn.plan.get("traceTrial") or turn.plan.get("registration"):
         payload["trialTrace"] = {
             "mention": turn.plan.get("registration"),
             "registryRecord": next(
@@ -197,6 +200,12 @@ def dialogue(turn, history):
         }
     if turn.plan.get("adaptive"):
         payload["adaptiveDecision"] = turn.plan.get("decision")
+        if turn.plan.get("multiStep"):
+            payload["investigation"] = {
+                "nextDecision": turn.plan.get("nextDecision"),
+                "stop": turn.plan.get("stopReason"),
+                "limitations": turn.notice,
+            }
     if turn.project_context:
         payload["project"] = turn.project_context
     messages.append({"role": "user", "content": json.dumps(payload, ensure_ascii=False)})
@@ -287,8 +296,10 @@ def pause_for_review(turn):
     )
 
 
-def propose_registration(turn):
+def propose_registration(turn, decision=None):
     link, reason = trial_link(turn.sources)
+    if decision:
+        link = selected_trial(turn.sources, decision)
     if not link:
         turn.notice = " ".join(filter(None, [turn.notice, reason]))
         return False
@@ -350,6 +361,71 @@ async def project_search(turn):
         yield turn
 
 
+async def assess_gap(turn, route, model):
+    plan = turn.plan
+    multi = plan.get("multiStep")
+    reads = len(plan["steps"])
+    if plan.get("registration"):
+        if not any(
+            r["kind"] == TRIALS and r["key"] == plan["registration"]["id"] for r in turn.sources
+        ):
+            turn.notice = (
+                turn.notice
+                + " No exact registry record was retained. The comparison is incomplete."
+            ).strip()
+            plan["stopReason"] = "unmatched"
+        else:
+            plan["stopReason"] = "matched"
+        return
+    if not multi and reads > 1:
+        return
+    if reads >= 3:
+        plan["stopReason"] = "limit"
+        return
+    if reads == 2 and not adaptive.new_records(turn.searches, adaptive.FOLLOW_UP):
+        plan["stopReason"] = "noGain"
+        return
+    second = reads == 2
+    field = "nextDecision" if second else "decision"
+    stage = "followup2" if second else "followup"
+    if field in plan or any(call["stage"] == stage for call in turn.usage):
+        raise AccessChanged
+    # Close the replayable checkpoint before the next billable decision.
+    turn.stage = "Reassessing new evidence" if second else "Assessing evidence gaps"
+    yield turn
+    available = services()
+    mention = None
+    candidates = []
+    if multi and TRIALS in available and TRIALS not in plan["sources"]:
+        mention, _ = trial_link(turn.sources)
+        candidates = trial_candidates(turn.sources)
+    decision, kind = await adaptive.choose(
+        turn, route, available, model=model, mention=mention, candidates=candidates
+    )
+    plan[field] = decision
+    action = decision["action"]
+    if action == "trace":
+        if not propose_registration(turn, decision):
+            raise AccessChanged
+        yield turn
+    elif kind:
+        plan["nextBasisKey" if second else "basisKey"] = turn.sources[decision["basis"] - 1]["key"]
+        plan["reviewTools"] = required_reviews([kind])
+        focus = adaptive.FINAL_READ if second else adaptive.FOLLOW_UP
+        plan["steps"].append({"focus": focus, "terms": decision["terms"]})
+        plan["sources"].append(kind)
+        pause_for_review(turn)
+        yield turn
+    else:
+        if multi:
+            plan["stopReason"] = action
+        if action == "unavailable":
+            scope = "the saved evidence" if second else "the first search only"
+            turn.notice = (
+                turn.notice + f" No usable follow-up proposal. Summarizing {scope}."
+            ).strip()
+
+
 async def search(
     turn, history, route, resume_at, *, fetch=None, followup_model=None, save_batch=None
 ):
@@ -388,6 +464,7 @@ async def search(
         policy = turn.plan.get("policy")
         tracing = turn.plan.get("traceTrial")
         adapting = turn.plan.get("adaptive")
+        multi = turn.plan.get("multiStep")
         studying = turn.plan.get("studyReview")
         screening = turn.plan.get("screenStudies")
         template = turn.plan.get("studyTemplate")
@@ -425,6 +502,8 @@ async def search(
                 turn.plan["studyTemplate"] = template
             if screening:
                 turn.plan["screenStudies"] = True
+        if multi and adapting:
+            turn.plan["multiStep"] = True
         if tracing or adapting:
             turn.plan["traceTrial" if tracing else "adaptive"] = True
             turn.plan["steps"] = [{"focus": PAPER_FOCUS, "terms": turn.plan.pop("terms")}]
@@ -452,9 +531,9 @@ async def search(
         turn.retrieval = {}
         if turn.plan.get("registration") or turn.plan.get("decision", {}).get("action") == "search":
             # Awaiting turns retain public evidence, never a private retrieval buffer.
-            if not turn.searches or turn.plan.get("finished") != [PAPER_FOCUS]:
+            if not turn.searches or turn.plan.get("finished") != order[:-1]:
                 raise AccessChanged
-            turn.retrieval[PAPER_FOCUS] = (turn.searches, turn.sources)
+            turn.retrieval = retained_reads(turn, order[:-1])
     else:
         if not (resume_at or turn.plan.get("recovered")):
             raise AccessChanged
@@ -516,27 +595,10 @@ async def search(
             ).strip()
             yield turn
             return
-    if turn.plan.get("adaptive") and turn.sources and "decision" not in turn.plan:
-        if any(call["stage"] == "followup" for call in turn.usage):
-            raise AccessChanged
-        # Persist the papers and close the replayable retrieval checkpoint before billing.
-        turn.stage = "Assessing evidence gaps"
-        yield turn
-        decision, kind = await adaptive.choose(turn, route, services(), model=followup_model)
-        turn.plan["decision"] = decision
-        if kind:
-            turn.plan.update(
-                basisKey=turn.sources[decision["basis"] - 1]["key"],
-                reviewTools=required_reviews([kind]),
-            )
-            turn.plan["steps"].append({"focus": adaptive.FOLLOW_UP, "terms": decision["terms"]})
-            turn.plan["sources"].append(kind)
-            pause_for_review(turn)
-            yield turn
-        elif decision["action"] == "unavailable":
-            turn.notice = (
-                turn.notice + " No usable follow-up proposal. Summarizing the first search only."
-            ).strip()
+    if turn.plan.get("adaptive") and turn.sources:
+        async for snapshot in assess_gap(turn, route, followup_model):
+            yield snapshot
+        return
     if turn.plan.get("traceTrial") and turn.sources:
         if not turn.plan.get("registration"):
             if propose_registration(turn):
@@ -611,6 +673,20 @@ Return the entire revised seven-line program. The selected program is:
     turn.answer = f"Python draft for **{count:,} synthetic points** with seed **{seed}**. Review the program before running it."
 
 
+def citation_chunk(text):
+    """Translate only explicit source markers. Hold a partial marker across stream chunks."""
+    pending = ""
+    start = text.rfind("{{")
+    if start >= 0 and (
+        "{{source ".startswith(text[start:])
+        or re.fullmatch(r"\{\{source [0-9]{1,8}\}?", text[start:])
+    ):
+        text, pending = text[:start], text[start:]
+    elif text.endswith("{"):
+        text, pending = text[:-1], "{"
+    return re.sub(r"\{\{source ([0-9]{1,8})\}\}", r"[\1]", text), pending
+
+
 async def synthesize(turn, history, route):
     if turn.mode == "chat" and turn.plan.get("scatter"):
         turn.stage = (
@@ -632,6 +708,27 @@ async def synthesize(turn, history, route):
         turn.stage = "Comparing findings across searches"
     yield turn
     system = SYSTEM + study_review.GUIDANCE if turn.plan.get("studyReview") else SYSTEM
+    if turn.plan.get("registration"):
+        system += """
+Check the study match first. For each supported primary outcome compare the
+registered measure and time frame with what the linked publication reports.
+Cite the publication and registry separately. Mark information absent from an
+excerpt as unknown. The current registration may have changed. Never infer an
+original protocol, an outcome switch or a reporting violation from these excerpts."""
+    if turn.plan.get("multiStep"):
+        system = system.replace(
+            "separate bracketed numbers like [1] [2]",
+            "separate literal source tags like {{source 1}} {{source 2}}",
+        )
+        system += """
+Investigation decisions and stop reasons are process metadata only. Explain
+unanswered parts of the question and respect requests for clarification.
+A registry topic result is not an exact registration check. Only trialTrace
+identifies a verified identifier lookup. Never claim that an unrun lookup succeeded.
+You MUST write {{source N}} immediately after each factual claim, where N is
+the record's number in this turn. Include the double braces. When comparing a
+publication and registration, present the outcomes on separate lines, each with
+its own source tag. Cite each time frame. Keep the comparison concise."""
     if "screeningReview" in turn.plan:
         system += """
 These saved abstract excerpts come from completed two-reviewer screening decisions.
@@ -659,10 +756,16 @@ Note possible overlapping cohorts. Do not count publications as independent part
         output_limit(route, False, turn.reasoning),
     )
     turn.plan["window"] = usage
+    pending = ""
     async for part in generate(system, messages, route=route, effort=turn.reasoning):
-        if len(turn.answer) + len(part) > 60000:
+        if len(turn.answer) + len(pending) + len(part) > 60000:
             raise ProviderError("The response exceeded the display limit.")
+        if turn.plan.get("multiStep"):
+            part, pending = citation_chunk(pending + part)
         turn.answer += part
+        yield turn
+    if pending:
+        turn.answer += pending
         yield turn
     if not turn.answer.strip():
         raise ProviderError("The model returned no answer. Try again.")

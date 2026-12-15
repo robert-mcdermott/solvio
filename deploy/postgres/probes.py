@@ -346,6 +346,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/screening_batches.sql").read_text())
         cursor.execute(Path("deploy/postgres/cohort_assessments.sql").read_text())
         cursor.execute(Path("deploy/postgres/screening_conflicts.sql").read_text())
+        cursor.execute(Path("deploy/postgres/multi_step.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -714,6 +715,7 @@ def main():
         assert LabBudget.objects.filter(pk=second_lab).update(held=10) == 0
         denied(lambda: LabUsage.objects.exists())
         denied(lambda: record_calls(lab, route, [Meter(route, "followup").entry], claimed.pk))
+        denied(lambda: record_calls(lab, route, [Meter(route, "followup2").entry], claimed.pk))
         denied(lambda: record_calls(second_lab, route, [probe], claimed.pk))
         denied(lambda: record_calls(lab, route, [probe], uuid4()))
 
@@ -1251,14 +1253,20 @@ def main():
         ) == {"extraction", "extraction2", "extraction3"}
     print("Three screening batches used distinct leases and recorded three extraction charges")
 
-    queued = request(owner, "chat", mode="investigation", adaptive=True, question="Example")
+    queued = request(
+        owner, "chat", mode="investigation", adaptive=True, multiStep=True, question="Example"
+    )
     connect("solvio_worker")
     with patch("solvio.evidence.plan", return_value=(["example", "survey"], False)):
         async_to_sync(worker.execute)(claim())
 
     async def followup(*args, **kwargs):
-        await before_inference("followup")
-        Meter(kwargs["route"], "followup").report(20, 12)
+        stage = kwargs["stage"]
+        await before_inference(stage)
+        Meter(kwargs["route"], stage).report(20, 12)
+        if stage == "followup2":
+            yield '{"action":"finish"}'
+            return
         yield '{"action":"search","tool":"search_pubmed","terms":["example","period"],"basis":1,"gap":"follow_up"}'
 
     path = "/api/conversations/" + queued["thread"]
@@ -1316,9 +1324,10 @@ def main():
     assert turn["status"] == "complete" and len(turn["sources"]) == 2
     with transaction.atomic():
         bind_workspace(people["owner"], lab)
-        assert LabUsage.objects.filter(run_id=queued["id"], stage="followup").count() == 1
+        for stage in ("followup", "followup2"):
+            assert LabUsage.objects.filter(run_id=queued["id"], stage=stage).count() == 1
     assert turn["plan"]["steps"][1]["terms"] == ["survey", "duration"]
-    print("Revised adaptive follow-up passed both reviews with a single leased accounting entry")
+    print("Revised adaptive follow-up passed both reviews with distinct leased planning charges")
 
     # A linked-publication question reuses only an award from this thread.
     settings(

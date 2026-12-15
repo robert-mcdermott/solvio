@@ -398,6 +398,7 @@ class Question(BaseModel):
     route: str = "default"
     reasoning: str = "default"
     adaptive: bool = Field(default=False, strict=True)
+    multi_step: bool = Field(default=False, alias="multiStep", strict=True)
     publication_screen: dict[str, str] | None = Field(default=None, alias="publicationScreen")
     screen_studies: bool = Field(default=False, alias="screenStudies", strict=True)
     study_template: Literal["general", "outcomes"] = Field(default="general", alias="studyTemplate")
@@ -570,6 +571,8 @@ def chat(request):
         data.mode != "investigation" or data.adaptive or data.trace_trial or data.attachment
     ):
         return error("Choose Study review in Investigation mode without attachments.")
+    if data.multi_step and not data.adaptive:
+        return error("Multi-step research requires Adaptive investigation.")
     if data.adaptive and (data.mode != "investigation" or data.trace_trial):
         return error("Choose one investigation type.")
     if data.trace_trial and data.mode != "investigation":
@@ -808,6 +811,8 @@ def chat(request):
                     plan["screenStudies"] = True
             if data.adaptive:
                 plan["adaptive"] = True
+                if data.multi_step:
+                    plan["multiStep"] = True
             if data.trace_trial:
                 plan["traceTrial"] = True
             if data.review_search or data.mode == "investigation":

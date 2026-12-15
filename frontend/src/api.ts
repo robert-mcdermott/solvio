@@ -16,19 +16,24 @@ import { revisionLabel } from './followup.ts'
 import { alertText, exclusionText, type PublicationAlert } from './publications.ts'
 import { turnCallLabel, type CallUsage } from './usage.ts'
 
-export type Investigation = 'compare' | 'trial' | 'adaptive' | 'study' | 'screen'
+export type Investigation = 'compare' | 'trial' | 'adaptive' | 'multi' | 'study' | 'screen'
 export type EvidenceDecision =
   | { action: 'finish' | 'unavailable' }
+  | { action: 'trace'; basis?: number }
   | { action: 'clarify'; question: string; gap: string }
   | { action: 'search'; basis: number; gap: string; terms: string[]; tool: string }
 
 export function decisionLabel(d?: EvidenceDecision) {
   if (!d) return ''
   switch (d.action) {
+    case 'trace':
+      return d.basis
+        ? 'The model proposed checking the exact trial ID in record [' + d.basis + '].'
+        : 'The model proposed checking the exact trial ID mentioned in the abstracts.'
     case 'finish':
-      return 'The model chose to answer from the initial search.'
+      return 'The model chose to answer from the saved records.'
     case 'unavailable':
-      return 'No usable follow-up proposal. Only the initial search was used.'
+      return 'No usable follow-up proposal. Only completed searches were used.'
     case 'clarify':
       return d.question
     case 'search':
@@ -42,8 +47,28 @@ export function decisionLabel(d?: EvidenceDecision) {
   }
 }
 
+const stopLabels = {
+  limit: 'Three searches completed. The search limit was reached.',
+  noGain: 'The follow-up added no new records. No further search was proposed.',
+  matched: 'The registry returned the exact ID. Check whether the studies match.',
+  unmatched: 'No exact registry record was available for comparison.',
+} as const
+
+export function investigationLog(plan?: Turn['plan']) {
+  if (!plan?.multiStep) return [decisionLabel(plan?.decision)].filter(Boolean)
+  const log: string[] = []
+  for (const [index, d] of [plan.decision, plan.nextDecision].entries()) {
+    if (d) log.push('After search ' + (index + 1) + ' · ' + decisionLabel(d))
+  }
+  if (plan.stopReason && plan.stopReason in stopLabels) {
+    log.push(stopLabels[plan.stopReason as keyof typeof stopLabels])
+  }
+  return log
+}
+
 export function investigationType(plan: Turn['plan']): Investigation {
   if (plan.studyReview) return plan.screenStudies ? 'screen' : 'study'
+  if (plan.adaptive && plan.multiStep) return 'multi'
   return plan.adaptive ? 'adaptive' : plan.traceTrial ? 'trial' : 'compare'
 }
 
@@ -303,9 +328,12 @@ export type Turn = {
     projectLink?: { turn: string; applicationId: number; coreProject: string; pmids?: string[] }
     traceTrial?: boolean
     adaptive?: boolean
+    multiStep?: boolean
+    nextDecision?: EvidenceDecision
+    stopReason?: keyof typeof stopLabels | 'finish' | 'clarify' | 'unavailable'
     decision?: EvidenceDecision
     modelTerms?: string[]
-    registration?: { id: string; citations: number[] }
+    registration?: { id: string; citations: number[]; otherIds?: boolean; paperKey?: string }
     reviewId?: string
     reviewTools?: string[]
     reviewRequested?: boolean
@@ -611,7 +639,7 @@ export function exportChat(title: string, turns: Turn[]) {
         ...(t.usage || []).map((call) => '- ' + turnCallLabel(call, !!t.plan.inventoryReview)),
         t.review.length ? '### Model-assisted citation review' : '',
         ...t.review.map(claimMarkdown),
-        decisionLabel(t.plan?.decision),
+        ...investigationLog(t.plan),
         t.plan && revisionLabel(t.plan),
         t.plan.projectLink
           ? 'NIH RePORTER application ' +
@@ -625,7 +653,8 @@ export function exportChat(title: string, turns: Turn[]) {
             t.plan.registration.id +
             ' mentioned in ' +
             t.plan.registration.citations.map((n) => '[' + n + ']').join(' ') +
-            '. Verify the study match independently.'
+            (t.plan.registration.otherIds ? '. Other trial IDs appeared in the results.' : '.') +
+            ' Verify the study match independently.'
           : '',
         t.plan?.queries?.length
           ? '### Proposed searches · ' +

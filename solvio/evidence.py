@@ -198,9 +198,13 @@ def trial(row):
     outcomes = record.get("outcomesModule", {}).get("primaryOutcomes", [])
     excerpt = record.get("descriptionModule", {}).get("briefSummary", "")
     if outcomes:
-        excerpt += "\nPrimary outcomes: " + "; ".join(
-            f"{o.get('measure', '')} ({o.get('timeFrame', '')})" for o in outcomes[:4]
+        # Keep registered endpoints visible even when a long summary is truncated.
+        primary = "; ".join(
+            f"{plain(o.get('measure'), 450)} ({plain(o.get('timeFrame'), 180)})"
+            for o in outcomes[:4]
         )
+        more = f" (first 4 of {len(outcomes)})" if len(outcomes) > 4 else ""
+        excerpt = f"Primary outcomes{more}: {primary}. {excerpt}"
     return {
         "key": nct,
         "kind": TRIALS,
@@ -416,6 +420,81 @@ def trial_link(records):
     return {"id": key, "citations": sorted(citations)}, ""
 
 
+def trial_candidates(records):
+    """Offer only individual PubMed abstracts with exactly one distinct registration."""
+    return [
+        {"basis": n, "id": link["id"]}
+        for n, record in enumerate(records, 1)
+        if (link := trial_link([record])[0])
+    ]
+
+
+def selected_trial(records, decision):
+    choice = adaptive.Trace.model_validate(decision)
+    if choice.basis is None:
+        return trial_link(records)[0]
+    candidate = next((c for c in trial_candidates(records) if c["basis"] == choice.basis), None)
+    if candidate is None:
+        return None
+    return {
+        "id": candidate["id"],
+        "citations": [choice.basis],
+        "paperKey": records[choice.basis - 1]["key"],
+        "otherIds": trial_link(records)[0] is None,
+    }
+
+
+def adaptive_steps(turn, available, expected, sources):
+    """Reconstruct approved reads from evidence, never from a model-supplied URL or ID."""
+    plan = turn.plan
+    multi = plan.get("multiStep")
+    if plan.get("traceTrial") or ("nextDecision" in plan and not multi):
+        raise ValueError
+    prior = None
+    for index, (field, basis) in enumerate(
+        (("decision", "basisKey"), ("nextDecision", "nextBasisKey"))
+    ):
+        if field not in plan:
+            break
+        decision = plan[field]
+        if decision.get("action") == "trace":
+            link = selected_trial(turn.sources, decision)
+            if (
+                not multi
+                or TRIALS in sources
+                or TRIALS not in available
+                or not link
+                or link != plan.get("registration")
+            ):
+                raise ValueError
+            expected.append({"focus": TRIAL_FOCUS, "terms": [link["id"]]})
+            sources.append(TRIALS)
+            break
+        if decision.get("action") != "search":
+            break
+        choice = adaptive.Search.model_validate(decision)
+        kind = adaptive.validate_search(
+            choice, available, turn.sources, expected[0]["terms"], prior=prior, multi=multi
+        )
+        if (
+            choice.model_dump() != decision
+            or turn.sources[choice.basis - 1]["key"] != plan[basis]
+            or (
+                multi
+                and choice.basis not in adaptive.new_records(turn.searches, expected[-1]["focus"])
+            )
+        ):
+            raise ValueError
+        name = adaptive.FINAL_READ if index else adaptive.FOLLOW_UP
+        expected.append({"focus": name, "terms": choice.terms})
+        sources.append(kind)
+        prior = decision
+    if ("registration" in plan) != (expected[-1]["focus"] == TRIAL_FOCUS):
+        raise ValueError
+    if "nextDecision" in plan and not prior:
+        raise ValueError
+
+
 def matches_review(turn, available):
     plan = turn.plan
     try:
@@ -447,19 +526,7 @@ def matches_review(turn, available):
             expected = [{"focus": PAPER_FOCUS, "terms": terms}]
             sources = [PUBMED]
             if plan.get("adaptive"):
-                if plan.get("traceTrial") or "registration" in plan:
-                    return False
-                decision = plan.get("decision", {})
-                if decision.get("action") == "search":
-                    choice = adaptive.Search.model_validate(decision)
-                    kind = adaptive.validate_search(choice, available, turn.sources, terms)
-                    if (
-                        choice.model_dump() != decision
-                        or turn.sources[choice.basis - 1]["key"] != plan["basisKey"]
-                    ):
-                        return False
-                    expected.append({"focus": adaptive.FOLLOW_UP, "terms": choice.terms})
-                    sources.append(kind)
+                adaptive_steps(turn, available, expected, sources)
             elif "registration" in plan:
                 link, _ = trial_link(turn.sources)
                 if not link or link != plan["registration"]:
@@ -578,6 +645,18 @@ async def prepare(mode, question, previous, tools, route):
     return {"terms": terms, "sources": kinds}
 
 
+def retained_reads(turn, finished):
+    """Rebuild each completed batch from its saved citations for a new approval."""
+    batches = {}
+    for focus in finished:
+        attempts = [row for row in turn.searches if row.get("focus") == focus]
+        if not attempts or "citations" not in attempts[-1]:
+            raise ValueError("Missing reviewed evidence")
+        records = [turn.sources[n - 1] for n in attempts[-1]["citations"]]
+        batches[focus] = (attempts, records)
+    return batches
+
+
 def combine(results):
     traces, sources, warnings = [], [], []
     results = list(results)
@@ -686,7 +765,7 @@ async def collect(plan, completed, *, fetch=None, save_batch=None):
                 attempts = [trace]
             else:
                 attempts, records = await fetch(kind, terms)
-            if kind == TRIALS and plan.get("traceTrial"):
+            if kind == TRIALS and name == TRIAL_FOCUS and plan.get("registration"):
                 # A registry text search can also return studies that mention the ID.
                 records = [r for r in records if r["key"] == terms[0]]
                 attempts[-1]["kept"] = len(records)

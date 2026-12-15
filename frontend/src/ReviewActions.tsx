@@ -12,7 +12,8 @@ export function ReviewActions({
   deciding: boolean
   decide: (action: ReviewChoice, terms?: string[]) => void
 }) {
-  const proposal = plan.adaptive && plan.decision?.action === 'search' ? plan.decision : undefined
+  const decision = plan.nextDecision ?? plan.decision
+  const proposal = plan.adaptive && decision?.action === 'search' ? decision : undefined
   const [draft, setDraft] = useState<string[] | null>(null)
   const [error, setError] = useState('')
   const original = plan.modelTerms ?? proposal?.terms
@@ -104,7 +105,7 @@ export function ReviewActions({
   }
   return (
     <>
-      {proposal && (
+      {proposal && !plan.nextDecision && (
         <button
           className="link edit-concepts"
           disabled={deciding}

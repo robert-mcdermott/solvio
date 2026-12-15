@@ -156,6 +156,7 @@ export function Composer({
   const [open, setOpen] = useState(false)
   const { pubmed, trials, available } = searchOptions(tools)
   const { required, conditional } = labReview(tools, mode, selectedSources)
+  const adaptive = investigation === 'adaptive' || investigation === 'multi'
   const study = investigation === 'study' || investigation === 'screen'
   const web = tools.find((t) => t.name === WEB)
   const webOn = selectedSources.includes(WEB)
@@ -608,8 +609,8 @@ export function Composer({
           </button>
           <button
             type="button"
-            aria-pressed={investigation === 'adaptive'}
-            onClick={() => setInvestigation('adaptive')}
+            aria-pressed={adaptive}
+            onClick={() => !adaptive && setInvestigation('adaptive')}
           >
             Adaptive
           </button>
@@ -622,6 +623,18 @@ export function Composer({
               Trace a trial
             </button>
           )}
+        </div>
+      )}
+      {!privateMode && !busy && mode === 'investigation' && adaptive && (
+        <div className="study-options">
+          <label className="screen-toggle">
+            <input
+              type="checkbox"
+              checked={investigation === 'multi'}
+              onChange={(e) => setInvestigation(e.target.checked ? 'multi' : 'adaptive')}
+            />
+            Multi-step research · up to 3 searches
+          </label>
         </div>
       )}
       {!privateMode && !busy && mode === 'investigation' && study && (
@@ -684,11 +697,13 @@ export function Composer({
               ? 'Approve the searches, then choose up to five abstracts to compare. Up to four model calls.'
               : study
                 ? 'Review 2–3 PubMed searches before extracting passages from up to five abstracts, comparing findings and checking citations. Up to four model calls.'
-                : investigation === 'adaptive'
-                  ? 'Start with PubMed. One extra model call can suggest a follow-up search or ask for clarification. Review each search before it runs.'
-                  : investigation === 'trial'
-                    ? 'Review one PubMed search. If the abstracts mention a single trial ID, you can approve a separate ClinicalTrials.gov lookup.'
-                    : 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
+                : investigation === 'multi'
+                  ? 'Start with PubMed. Solvio can reassess new evidence twice. Approve each search separately. Up to five model calls.'
+                  : investigation === 'adaptive'
+                    ? 'Start with PubMed. One extra model call can suggest a follow-up search or ask for clarification. Review each search before it runs.'
+                    : investigation === 'trial'
+                      ? 'Review one PubMed search. If the abstracts mention a single trial ID, you can approve a separate ClinicalTrials.gov lookup.'
+                      : 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
             : webOn && web
               ? 'This question will use ' +
                 selectedSources.join(', ') +
