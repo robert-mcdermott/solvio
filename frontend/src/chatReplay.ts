@@ -21,7 +21,7 @@ import {
 import {
   forestData,
   volcanoData,
-  scatterData,
+  tableFigure,
   survivalData,
   type ChatFigure,
 } from './chatFigures.ts'
@@ -125,7 +125,7 @@ export function recalculate(table: Dataset, settings: Settings, interactive: boo
         result,
         report: result.report,
         snapshot: tableSummary(result, isSample(table)),
-        figure: interactive && 'points' in result ? scatterData(result) : undefined,
+        figure: interactive ? tableFigure(result) : undefined,
       }
     }
   }

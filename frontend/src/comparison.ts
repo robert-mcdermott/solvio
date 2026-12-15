@@ -9,12 +9,22 @@ export function groupProblem(count: number) {
     : ''
 }
 
+export const recorded = 'Follow-up recorded'
+export const absent = 'Follow-up missing'
+
+export function followupProblem(missing: number, total: number) {
+  return missing === 0 || missing === total
+    ? 'Choose a numeric follow-up column with both recorded and missing measurements.'
+    : ''
+}
+
 export function compare(
   table: Dataset,
   index: number,
   by: number,
   rule: MissingRule,
   unit: string,
+  followup = false,
 ) {
   if (index === by || ![index, by].every((i) => Number.isInteger(i) && table.columns[i]))
     throw Error('Choose two different columns.')
@@ -23,7 +33,15 @@ export function compare(
   const unlabeled: Bucket = { rows: [], values: [] }
   let observed = 0
   table.rows.forEach((row, i) => {
-    const label = row[by]
+    let label = row[by]
+    if (followup) {
+      const missing = isMissing(label, rule)
+      if (!missing && measurement(label) === null)
+        throw Error(
+          'Check the numeric follow-up in data row ' + (i + 1) + '. Review missing markers.',
+        )
+      label = missing ? absent : recorded
+    }
     if (!isMissing(label, rule) && !buckets.has(label)) {
       buckets.set(label, { rows: [], values: [] })
       if (buckets.size > maxGroups) throw Error(groupProblem(buckets.size))
@@ -36,10 +54,17 @@ export function compare(
     group.values.push(value)
     observed++
   })
-  const problem = groupProblem(buckets.size)
+  const problem = followup
+    ? followupProblem(buckets.get(absent)?.rows.length ?? 0, table.rows.length)
+    : groupProblem(buckets.size)
   if (problem) throw Error(problem)
   if (!observed) throw Error('Choose a column with observed values.')
-  const entries: [string | null, Bucket][] = [...buckets]
+  const entries: [string | null, Bucket][] = followup
+    ? [
+        [recorded, buckets.get(recorded)!],
+        [absent, buckets.get(absent)!],
+      ]
+    : [...buckets]
   if (unlabeled.rows.length) entries.push([null, unlabeled])
   const series = entries.map(([value, { rows, values }]) => ({
     value,
@@ -49,7 +74,7 @@ export function compare(
     statistics: values.length ? statistics(values) : null,
   }))
   const report = {
-    version: 'solvio-grouped-1',
+    version: followup ? 'solvio-followup-1' : 'solvio-grouped-1',
     input: {
       sha256: table.sha256,
       delimiter: table.delimiter,
@@ -69,6 +94,41 @@ export function compare(
 export type Comparison = ReturnType<typeof compare>
 export type GroupReport = Comparison['report']
 
+export type BoxGroup = {
+  count: number
+  observed: number
+  statistics: Pick<
+    NonNullable<GroupReport['groups'][number]['statistics']>,
+    'min' | 'q1' | 'median' | 'q3' | 'max'
+  > | null
+}
+export type BoxReport = {
+  version: string
+  missingRule: MissingRule
+  input?: Pick<GroupReport['input'], 'sha256'>
+  column: { name: string; unit: string }
+  groupBy: { name: string }
+  groups: (BoxGroup & { value: string | null })[]
+}
+export function groupLabel(report: BoxReport) {
+  return (report.version === 'solvio-followup-1' ? 'availability of ' : '') + report.groupBy.name
+}
+
+// Both means use observed baseline values only, including zero. A missing group mean stays unavailable.
+export function followupStats(report: GroupReport) {
+  const [withValue, withoutValue] = report.groups
+  const difference =
+    withValue.statistics && withoutValue.statistics
+      ? withoutValue.statistics.mean - withValue.statistics.mean
+      : null
+  return {
+    withValue,
+    withoutValue,
+    difference,
+    percent: (100 * withoutValue.count) / report.input.rows,
+  }
+}
+
 export function comparisonCsv({
   column,
   groupBy,
@@ -80,7 +140,7 @@ export function comparisonCsv({
   const header = [
     'column',
     'unit',
-    'group_by',
+    version === 'solvio-followup-1' ? 'follow_up_column' : 'group_by',
     'label',
     'missing_label',
     'rows',

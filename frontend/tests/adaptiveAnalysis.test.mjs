@@ -28,7 +28,7 @@ test('the oncology workflow suggests only missing checks, scoped to the reviewed
   const choices = nextChecks(table, plan.steps, results)
   assert.deepEqual(
     choices.map((c) => c.option.signal),
-    ['incomplete_pairs', 'group_totals'],
+    ['incomplete_pairs', 'baseline_coverage', 'group_totals'],
   )
   assert.equal(choices[0].step.x, 'c2')
   const selected = [{ ...choices[0], option: { ...choices[0].option, privateRows: table.rows } }]
@@ -98,7 +98,7 @@ test('a missing outcome leads to coverage by site, then to full group counts', (
   const options = nextChecks(table, steps, first)
   assert.deepEqual(
     options.map((c) => c.option.group),
-    ['Site'],
+    ['Site', 'Week 8 fatigue'],
   )
   const grouped = extend(table, steps, first, [], options[0], 'browser')
   assert.equal(grouped.plan.steps[1].unit, 'points')
@@ -106,7 +106,7 @@ test('a missing outcome leads to coverage by site, then to full group counts', (
   const more = nextChecks(table, grouped.plan.steps, grouped.results)
   assert.deepEqual(
     more.map((c) => c.option.signal),
-    ['group_totals'],
+    ['group_totals', 'baseline_coverage'],
   )
   const counts = extend(
     table,
@@ -117,7 +117,10 @@ test('a missing outcome leads to coverage by site, then to full group counts', (
     'model',
   )
   assert.equal(counts.results[2].report.observed, 16)
-  assert.deepEqual(nextChecks(table, counts.plan.steps, counts.results), [])
+  assert.deepEqual(
+    nextChecks(table, counts.plan.steps, counts.results).map((c) => c.option.signal),
+    ['baseline_coverage'],
+  )
   assert.deepEqual(changes({ kind: 'table', plan: steps[0] }, { kind: 'workflow', ...counts }), [
     'Added 2 diagnostic checks',
   ])

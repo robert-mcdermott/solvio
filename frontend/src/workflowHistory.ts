@@ -16,6 +16,7 @@ type Estimate = { n: number } & (
   | { operation: 'summary'; mean: number; median: number }
   | { operation: 'scatter'; pearson: number | null; spearman: number | null }
   | { operation: 'groups' | 'counts'; categories: Category[] }
+  | { operation: 'followup'; categories: (Category & { total: number })[] }
 )
 export type WorkflowRecord = {
   schemaVersion: 'solvio.table-workflow.v1'
@@ -31,6 +32,17 @@ export type WorkflowRecord = {
 function estimate({ report: r }: WorkflowResults[number]): Estimate {
   const n = r.observed
   if ('pearson' in r) return { operation: 'scatter', n, pearson: r.pearson, spearman: r.spearman }
+  if ('groups' in r && r.version === 'solvio-followup-1')
+    return {
+      operation: 'followup',
+      n,
+      categories: r.groups.map((g) => ({
+        label: g.value,
+        n: g.observed,
+        total: g.count,
+        mean: g.statistics?.mean ?? null,
+      })),
+    }
   if ('groups' in r)
     return {
       operation: 'groups',
@@ -171,6 +183,22 @@ export function measures(result: Estimate, rows: number): Cell[] {
       { metric: 'Mean', value: result.mean },
       { metric: 'Median', value: result.median },
     ]
+  if (result.operation === 'followup') {
+    const [recorded, missing] = result.categories
+    return [
+      { metric: 'Follow-up missing (%)', value: (100 * missing.total) / rows },
+      ...result.categories.flatMap((g) => [
+        { metric: g.label + ' · rows', value: g.total },
+        { metric: g.label + ' · baseline n', value: g.n },
+        { metric: g.label + ' · baseline mean', value: g.mean },
+      ]),
+      {
+        metric: 'Mean difference (missing minus recorded)',
+        value:
+          missing.mean === null || recorded.mean === null ? null : missing.mean - recorded.mean,
+      },
+    ]
+  }
   return [
     ...common,
     ...result.categories.flatMap((c) => {

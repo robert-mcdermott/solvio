@@ -178,7 +178,7 @@ class Arguments(Contract):
 
 
 class Proposal(Arguments):
-    operation: Literal["summary", "counts", "groups", "scatter"]
+    operation: Literal["summary", "counts", "groups", "scatter", "followup"]
 
 
 class WorkflowProposal(Contract):
@@ -194,7 +194,11 @@ class WorkflowProposal(Contract):
 
 
 CheckSignal = Literal[
-    "incomplete_pairs", "undefined_correlation", "missing_measure", "group_totals"
+    "incomplete_pairs",
+    "undefined_correlation",
+    "missing_measure",
+    "group_totals",
+    "baseline_coverage",
 ]
 
 
@@ -207,7 +211,7 @@ class CheckOption(Contract):
 
     @model_validator(mode="after")
     def check_labels(self):
-        grouped = self.signal in ("missing_measure", "group_totals")
+        grouped = self.signal in ("missing_measure", "group_totals", "baseline_coverage")
         if grouped != (self.group is not None) or not self.measure.strip():
             raise ValueError
         if self.group is not None and (not self.group.strip() or self.group == self.measure):
@@ -294,6 +298,7 @@ PLANNERS = {
         "Match a public dataset",
         DatasetProposal,
         inputs=DatasetInput,
+        version=2,
         transfer="Question, approved dataset IDs, titles and column descriptions",
     ),
     "next_check": Planner(
@@ -301,10 +306,13 @@ PLANNERS = {
         "Choose a diagnostic follow-up for a table",
         NextCheckProposal,
         inputs=NextCheckInput,
+        version=2,
         transfer="Reviewed question, missing rule, step numbers, diagnostic flags, aggregate counts and selected column labels",
     ),
-    "workflow": Planner("plan_workflow", "Plan a descriptive table workflow", WorkflowProposal),
-    "browser": Planner("plan_browser", "Propose a browser calculation", Proposal),
+    "workflow": Planner(
+        "plan_workflow", "Plan a descriptive table workflow", WorkflowProposal, version=2
+    ),
+    "browser": Planner("plan_browser", "Propose a browser calculation", Proposal, version=2),
     "fit": Planner("plan_fit", "Propose a two-column Python line fit", FitProposal),
     "python": Planner("plan_python", "Propose a Python draft", DraftProposal, version=2),
 }

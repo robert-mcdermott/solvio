@@ -3,7 +3,7 @@ import { calculate, checkPlan, modelPlan, paired, type Field, type Plan } from '
 import { profile } from './descriptive.ts'
 import type { Dataset } from './dataset.ts'
 import { tableSummary, isSample, type Snapshot } from './resultSummary.ts'
-import { scatterData } from './chatFigures.ts'
+import { tableFigure } from './chatFigures.ts'
 
 export type WorkflowPlan = { steps: Plan[]; focus: number }
 export type WorkflowDraft = {
@@ -77,7 +77,7 @@ export function modelWorkflow(raw: unknown, fields: Field[]): WorkflowPlan {
     steps,
     focus: Math.max(
       0,
-      steps.findIndex((s) => s.operation === 'scatter'),
+      steps.findIndex((s) => s.operation === 'scatter' || s.operation === 'followup'),
     ),
   }
 }
@@ -148,6 +148,5 @@ export function workflowSummary(
 }
 
 export function workflowFigure(results: WorkflowResults, focus: number) {
-  const r = results[focus]
-  return 'points' in r ? scatterData(r) : undefined
+  return tableFigure(results[focus])
 }

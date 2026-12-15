@@ -1,5 +1,5 @@
 import { plotNames, type SavedResult } from './chartRecall.ts'
-import { followupTimes, selectedValue } from './chatFigures.ts'
+import { followupLabels, followupTimes, selectedValue } from './chatFigures.ts'
 import type { Snapshot } from './resultSummary.ts'
 
 export function resultDescription({ source, kind }: SavedResult) {
@@ -23,6 +23,8 @@ export function resultDescription({ source, kind }: SavedResult) {
       return 'Survival curves · ' + f.curves.length + ' cohorts · ' + f.endpoint
     case 'anndata':
       return [f.metric, f.visits, f.rows.length + ' groups'].filter(Boolean).join(' · ')
+    case 'followup':
+      return 'Follow-up box plot · ' + f.baseline + ' by availability of ' + f.followup
     case 'scatter':
       return 'Scatter plot · ' + f.pairs.length + ' pairs · ' + f.x + ' vs ' + f.y
   }
@@ -41,6 +43,8 @@ function pointLabels({ figure: f, chart }: Snapshot) {
       return f.rows.map((r) => r.label)
     case 'survival':
       return followupTimes(f).map((t) => t + ' ' + f.unit)
+    case 'followup':
+      return followupLabels
     case 'scatter':
       return f.pairs.map((_, i) => 'Point ' + (i + 1))
   }

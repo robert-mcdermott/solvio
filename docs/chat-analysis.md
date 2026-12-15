@@ -1,6 +1,6 @@
 # Research analysis in chat
 
-**Preview.** Use [data chat](#1-ask-about-a-table) for four descriptive methods and [Python line fits](#fit-a-line-in-the-browser) on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [run a bootstrap analysis in the browser](#browser-bootstrap), [export Python](#python-drafts) or enable [container execution](bootstrap-pilot.md) for selected numeric columns. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. You can [save a browser analysis to a project](#save-to-a-project). Execution of edited table scripts and managed execution are planned.
+**Preview.** Use [data chat](#1-ask-about-a-table) for five descriptive methods and [Python line fits](#fit-a-line-in-the-browser) on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [run a bootstrap analysis in the browser](#browser-bootstrap), [export Python](#python-drafts) or enable [container execution](bootstrap-pilot.md) for selected numeric columns. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. You can [save a browser analysis to a project](#save-to-a-project). Execution of edited table scripts and managed execution are planned.
 
 For a public or synthetic `.h5ad` file, [inspect AnnData in Data Chat](anndata.md#inspect-in-data-chat). This opt-in pilot sends the entire file to local Podman after approval. [Plan quality checks from a question](anndata.md#plan-from-a-question) in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to [compare donor coverage across conditions and visits](anndata.md#check-donor-coverage), [summarize donor medians](anndata.md#summarize-donor-medians) or [compare measurements within the same participants at two visits](anndata.md#compare-two-visits). Download a figure or printable report. You can [save the workflow](anndata.md#reuse-a-workflow) and review it against another inspected file.
 
@@ -16,7 +16,7 @@ Solvio shows a dataset card with the columns, types, dimensions and missingness.
 
 Use public, non-sensitive data only. Choose **Data → Try sample data** or drop one UTF-8 CSV or TSV on the chat. The plus button also opens this workflow for tables. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. [File rules and methods](analysis.md) are the same as in the sidebar.
 
-1. Choose **Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.** or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison or scatter plot with correlation. Unrecognized questions may need manual choices. For a fitted line, use the separate [reviewed regression workflow](#fit-a-line-in-the-browser).
+1. Choose **Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.** or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison, [baseline comparison by follow-up status](#compare-baseline-values-by-follow-up-status) or scatter plot with correlation. Unrecognized questions may need manual choices. For a fitted line, use the separate [reviewed regression workflow](#fit-a-line-in-the-browser).
 2. Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 participants.
 3. Select **Run analysis**. Explore the scatter plot and its three excluded participants. Inspect the coefficients and source rows. Change the palette or print width without rerunning the calculation. Download the figure as SVG, the summary as CSV or the analysis as JSON.
 4. Ask **Compare by Site**. The browser suggests comparing the previous Y measurement across groups. Check that Week 8 fatigue and Site are selected and run it. In **Artifacts**, open **History** to restore the first result or branch from it. **Figure** displays the active result and exports, **Data** pages through the original table and **Methods** shows the settings and input fingerprint when available.
@@ -24,7 +24,7 @@ Use public, non-sensitive data only. Choose **Data → Try sample data** or drop
 
 ### Plan a table workflow
 
-Use **Data → Try sample data → Build workflow** to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, **Build workflow** starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons or scatter plots. Each step reads the same original table independently. A [follow-up check](#review-next-checks) can use earlier results to choose the next calculation. Each calculation still starts with the full table.
+Use **Data → Try sample data → Build workflow** to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, **Build workflow** starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons, baseline comparisons by follow-up status or scatter plots. Each step reads the same original table independently. A [follow-up check](#review-next-checks) can use earlier results to choose the next calculation. Each calculation still starts with the full table.
 
 For optional model assistance, select the sample question or type your own in Data Chat.
 
@@ -52,6 +52,19 @@ Choose a check directly or select **Ask model to choose**. Edit the question, cl
 The browser offers up to eight distinct checks. Automatic grouping looks for repeated text labels with 2–12 categories and skips common identifier headers. Inspect the columns yourself. Numeric group codes may need a manual plan. Project workflows reopened for comparison keep their fixed methods.
 
 Review the summary before saving. Chat includes the triggering step, observed counts, choice of browser or model suggestion and the result. **Save settings for replay** lets you verify the calculations again with the original table without another model request. Editing the plan manually clears the diagnostic history. Project workflow versions keep the calculations and aggregate estimates only.
+
+### Compare baseline values by follow-up status
+
+In **Data → Try sample data**, ask “Compare Baseline fatigue by whether Week 8 fatigue is missing. Treat NA as missing.” You can also start with the week 8 summary above and use **Review next checks** to compare baseline fatigue. Solvio can suggest this check after a scatter plot with incomplete pairs. Confirm that each row represents one participant, the visits are in order and both columns are numeric. Run the comparison in the browser.
+
+| Week 8 fatigue | Participants | Available baseline scores | Mean baseline fatigue | Median |
+| --- | ---: | ---: | ---: | ---: |
+| Recorded | 14 | 13 | 53.5385 | 54 |
+| Missing | 2 | 2 | 65.5 | 65.5 |
+
+In this synthetic example, 2 of 16 participants (12.5%) lack a week 8 score. Their mean baseline fatigue is 11.9615 points higher than the mean among those with a week 8 score. Only two participants contribute to the first mean. This descriptive difference cannot establish dropout, explain the missing scores or measure change over time.
+
+Select **Save chart to chat** to keep the box plot. The chart stores the column labels, missing-value rule, counts, quartiles and extremes alongside the summary. Small groups and extremes may identify individuals. Use public, non-sensitive data only. In the saved chart, select **Follow-up missing → Ask about selection** to discuss that distribution. The model receives the summary and the selected group's details. The original table stays in the browser.
 
 ### Reuse a workflow across tables
 

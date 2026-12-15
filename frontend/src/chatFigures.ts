@@ -1,3 +1,5 @@
+import { recorded, absent, type BoxGroup, type GroupReport } from './comparison.ts'
+import type { Result } from './replay.ts'
 import { groupDetail, type AnnDataFigure } from './anndataChart.ts'
 import type { Attachment, ChartSummary } from './api'
 import type { ExpressionReport, Filters, Gene } from './expression'
@@ -25,7 +27,15 @@ type Survival = {
   initial: number
 }
 type Scatter = { kind: 'scatter'; x: string; y: string; pairs: [number, number][] }
-export type ChatFigure = Volcano | Forest | Survival | Scatter | AnnDataFigure
+export type FollowupFigure = {
+  kind: 'followup'
+  baseline: string
+  followup: string
+  missingRule: GroupReport['missingRule']
+  groups: BoxGroup[]
+}
+export const followupLabels = [recorded, absent]
+export type ChatFigure = Volcano | Forest | Survival | Scatter | AnnDataFigure | FollowupFigure
 export type Focus = { index: number; label: string; detail: string }
 
 // Project only fields needed for display. No source columns, sample IDs or filenames.
@@ -68,8 +78,26 @@ export function scatterData(report: Correlation): Scatter {
     pairs: report.points.map((p) => [p.x, p.y]),
   }
 }
+export function tableFigure(result: Result): Scatter | FollowupFigure | undefined {
+  if ('points' in result) return scatterData(result)
+  const r = result.report
+  if (!('groups' in r) || r.version !== 'solvio-followup-1') return
+  return {
+    kind: 'followup',
+    baseline: r.column.name + (r.column.unit ? ' (' + r.column.unit + ')' : ''),
+    followup: r.groupBy.name,
+    missingRule: r.missingRule,
+    groups: r.groups.map(({ count, observed, statistics: s }) => ({
+      count,
+      observed,
+      statistics: s && { min: s.min, q1: s.q1, median: s.median, q3: s.q3, max: s.max },
+    })),
+  }
+}
 export function disclosure(fig: ChatFigure) {
   switch (fig.kind) {
+    case 'followup':
+      return 'Column labels, missing rule, counts, quartiles and ranges for both groups. Small groups and extremes may identify individuals.'
     case 'anndata':
       return (
         'All ' +
@@ -133,6 +161,32 @@ export function selectedValue(
     return { index, label, detail: chart.axis + ' = ' + display(value) }
   }
   switch (fig.kind) {
+    case 'followup': {
+      const { count, observed, statistics: s } = fig.groups[index]
+      return {
+        index,
+        label: followupLabels[index],
+        detail:
+          fig.baseline +
+          ' · ' +
+          observed +
+          ' of ' +
+          count +
+          ' baseline values available' +
+          (s
+            ? ' · median ' +
+              display(s.median) +
+              ' · Q1–Q3 ' +
+              display(s.q1) +
+              ' to ' +
+              display(s.q3) +
+              ' · range ' +
+              display(s.min) +
+              ' to ' +
+              display(s.max)
+            : ' · no baseline estimate'),
+      }
+    }
     case 'anndata': {
       const row = fig.rows[index]
       return { index, label: row.label, detail: groupDetail(fig, row) }

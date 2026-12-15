@@ -24,6 +24,7 @@ const methods = {
   summary: 'Numeric summary',
   counts: 'Category counts',
   groups: 'Group comparison',
+  followup: 'Baseline by follow-up status',
   scatter: 'Correlation',
 }
 function describe(s: Settings) {

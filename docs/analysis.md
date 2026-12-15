@@ -1,6 +1,6 @@
 # Explore a CSV or TSV
 
-Open **Analyze data** in the sidebar. Use public, non-sensitive tables only. This preview summarizes a column, compares groups or plots two numeric measurements. You work in the transcript without a model call or file upload. Choose [**Save summary only** or, for correlations, **Save chart to chat**](research.md#bring-a-result-to-chat) to keep the result. **Change file** and **Cancel** discard the working table. For the same calculations with a question and version history, [drop a table into chat](chat-analysis.md#1-ask-about-a-table). That view also offers optional model planning. Choosing **Attach as text** sends table text and filename with a regular chat question.
+Open **Analyze data** in the sidebar. Use public, non-sensitive tables only. This preview summarizes a column, compares groups or plots two numeric measurements. You work in the transcript without a model call or file upload. Choose [**Save summary only** or, for correlations and follow-up comparisons, **Save chart to chat**](research.md#bring-a-result-to-chat) to keep the result. **Change file** and **Cancel** discard the working table. For the same calculations with a question and version history, [drop a table into chat](chat-analysis.md#1-ask-about-a-table). That view also offers optional model planning. Choosing **Attach as text** sends table text and filename with a regular chat question.
 
 ## Try a reproducible example
 
@@ -25,6 +25,12 @@ Select **South** in the summary table to see all eight rows, including the two w
 - Each group's statistics use its observed measurements. A group without measurements keeps its count and has no plotted values. One observation or a constant range appears as a line. Every row counts once, including repeated visits.
 - All boxes share one linear axis. The box spans Q1 to Q3, the dark line marks the median and whiskers extend to the observed minimum and maximum. No extreme values are removed. These summaries do not test differences between groups.
 - Use **Figure SVG** to save the preview with editable text at 85 or 175 mm in teal or monochrome. The figure includes observed and total counts, an accessible description of each range, the missing-value rule and the input digest when available. Check long labels against the numbered table. Labels may be shortened visually and retained in full in the SVG description.
+
+## Compare baseline by follow-up status
+
+Choose **Baseline fatigue** as the numeric measurement, count common missing markers as missing and choose **Week 8 fatigue** under **Group by**. Set **Group definition** to **Follow-up recorded or missing** and choose **Compare groups**. [See the expected results in chat](chat-analysis.md#compare-baseline-values-by-follow-up-status).
+
+Both columns must be numeric. The same missing rule applies to both. Zero is a recorded value. The two groups must both have rows. Each row contributes to its group's total even if its baseline value is missing. The box plot and statistics use observed baseline values. Solvio subtracts the recorded group's baseline mean from the missing group's baseline mean. If either group lacks baseline values, the difference is unavailable. The summary CSV identifies the second column as `follow_up_column`.
 
 ## Scatter plots and correlation
 
@@ -64,7 +70,7 @@ Exports omit the filename and row lists. Column names, unit labels, category val
 ## Replay an analysis
 
 1. Download **Analysis JSON** from a numeric summary, category count, grouped comparison or scatter plot. Keep the CSV or TSV you started with. A summary CSV or figure cannot replace the input table.
-2. Open **Analyze data** again, select **Replay analysis** and choose the JSON export. Solvio accepts UTF-8 JSON up to 2 MiB from `solvio-descriptive-1`, `solvio-grouped-1` and `solvio-correlation-1`.
+2. Open **Analyze data** again, select **Replay analysis** and choose the JSON export. Solvio accepts UTF-8 JSON up to 2 MiB from `solvio-descriptive-1`, `solvio-grouped-1`, `solvio-followup-1` and `solvio-correlation-1`.
 3. Select **Choose file** and open the original table. For the current oncology example, choose **Try sample data**. For older reports created with the visit example, use the [original synthetic visits CSV](examples/synthetic-visits.csv). Solvio checks the SHA-256 fingerprint, delimiter, table dimensions and column names at their saved positions. Renaming a file with the same extension is fine. Changing line endings, reordering rows or resaving in a spreadsheet can change the fingerprint.
 4. Review the column, groups, units and missing-value rule. Select **Recalculate** to compare the new results with the saved report. **Edit settings** starts a separate analysis using the restored choices.
 5. For grouped results or scatter plots, select **Figure SVG** to regenerate the figure. New figure-enabled JSON exports preserve the print width and palette at the time of download. Older exports use the current screen's default width and teal. These presentation settings are separate from the numerical comparison.

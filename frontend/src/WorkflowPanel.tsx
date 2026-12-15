@@ -75,7 +75,11 @@ export function PlanControls({
       </div>
       <div className="analysis-options">
         <label>
-          {plan.operation === 'scatter' ? 'X axis' : 'Column'}
+          {plan.operation === 'followup'
+            ? 'Baseline measurement'
+            : plan.operation === 'scatter'
+              ? 'X axis'
+              : 'Column'}
           <select value={plan.x} onChange={(e) => change({ x: e.target.value, unit: '' })}>
             <option value="">Choose a column</option>
             {fields.map((f) => (
@@ -87,7 +91,11 @@ export function PlanControls({
         </label>
         {pair && (
           <label>
-            {plan.operation === 'scatter' ? 'Y axis' : 'Group by'}
+            {plan.operation === 'followup'
+              ? 'Follow-up measurement'
+              : plan.operation === 'scatter'
+                ? 'Y axis'
+                : 'Group by'}
             <select
               value={plan.y ?? ''}
               onChange={(e) => change({ y: e.target.value || null, yUnit: '' })}
@@ -102,6 +110,13 @@ export function PlanControls({
           </label>
         )}
       </div>
+      {plan.operation === 'followup' && (
+        <p>
+          Choose one row per participant. Solvio checks whether the numeric follow-up is recorded
+          and compares available baseline values across the two groups. A missing value alone cannot
+          establish dropout.
+        </p>
+      )}
       {plan.operation !== 'counts' && (
         <div className="analysis-options">
           <label>
@@ -162,6 +177,7 @@ export function WorkflowPanel({
   const [checked, confirm] = useState(false)
   const plan = { steps, focus }
   const active = steps[focus]
+  const activeFigure = results && workflowFigure(results, focus)
   const checks = useMemo(() => {
     const problems = workflowIssues(table, { steps, focus: 0 })
     return steps.map((step, i) => ({
@@ -252,8 +268,11 @@ export function WorkflowPanel({
                   {step.operation === 'scatter' && 'X · '}
                   {table.columns[index(step.x)] || 'Choose a column'}
                   {step.y &&
-                    (step.operation === 'groups' ? ' by ' : ' / Y · ') +
-                      table.columns[index(step.y)]}
+                    (step.operation === 'followup'
+                      ? ' by availability of '
+                      : step.operation === 'groups'
+                        ? ' by '
+                        : ' / Y · ') + table.columns[index(step.y)]}
                 </span>
                 <small data-error={!!checks[i].error}>{checks[i].count}</small>
               </button>
@@ -370,9 +389,7 @@ export function WorkflowPanel({
                 )}
                 <BringToChat
                   build={() => workflowSummary(table, results, focus, trace)}
-                  plot={
-                    'points' in results[focus] ? () => workflowFigure(results, focus)! : undefined
-                  }
+                  plot={activeFigure ? () => activeFigure : undefined}
                   source={() => ({
                     input: table.sha256,
                     report: results.map((r) => r.report),

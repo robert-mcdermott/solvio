@@ -1,4 +1,4 @@
-import type { GroupReport } from './comparison.ts'
+import { groupLabel, type BoxReport } from './comparison.ts'
 import type { ColumnWidth } from './figure.ts'
 
 export function displayNumber(value: number | null) {
@@ -6,8 +6,8 @@ export function displayNumber(value: number | null) {
 }
 
 // Work in points, with one linear axis for every group and both print widths.
-export function boxPlot(report: GroupReport, mm: ColumnWidth) {
-  const { column, groupBy, groups } = report
+export function boxPlot(report: BoxReport, mm: ColumnWidth) {
+  const { column, groups } = report
   const stats = groups.flatMap((g) => (g.statistics ? [g.statistics] : []))
   const min = Math.min(...stats.map((s) => s.min))
   const max = Math.max(...stats.map((s) => s.max))
@@ -42,7 +42,8 @@ export function boxPlot(report: GroupReport, mm: ColumnWidth) {
     summary: s ? [s.min, s.q1, s.median, s.q3, s.max].join(', ') : 'No observed values',
   }))
   const baseline = 36 + rows.length * 30
-  const title = column.name + (column.unit ? ' (' + column.unit + ')' : '') + ' by ' + groupBy.name
+  const title =
+    column.name + (column.unit ? ' (' + column.unit + ')' : '') + ' by ' + groupLabel(report)
   const description =
     'Minimum, first quartile, median, third quartile and maximum. ' +
     rows

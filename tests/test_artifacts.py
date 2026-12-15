@@ -439,3 +439,63 @@ def test_skill_workflow_rejects_raw_data_and_invalid_aggregates():
             == 400
         )
     assert not ArtifactRevision.objects.exists()
+
+
+def test_followup_workflow_validates_group_sizes_and_missing_baselines():
+    browser, user = sign_in("followup")
+    path = endpoint(Project.objects.create(owner=user))
+    data = workflow()
+    item = data["snapshot"]
+    item["labels"]["c2"] = "Week 8"
+    item["plan"]["steps"][1]["operation"] = "followup"
+    recorded = dict(label="Follow-up recorded", total=2, n=2, mean=2)
+    missing = dict(label="Follow-up missing", total=1, n=0, mean=None)
+    item["estimates"][1] = dict(operation="followup", n=2, categories=[recorded, missing])
+    for patch in [dict(total=2), dict(n=1), dict(label="Other"), dict(mean=0)]:
+        item["estimates"][1]["categories"][1] = missing | patch
+        assert browser.post(path, data, content_type="application/json").status_code == 400
+    item["estimates"][1]["categories"][1] = missing
+    assert browser.post(path, data, content_type="application/json").status_code == 201
+
+
+def test_followup_project_table_reopens_with_its_own_operation():
+    browser, user = sign_in("baseline")
+    path = endpoint(Project.objects.create(owner=user))
+    data = b"Score,Week 8\n0,0\n2,\n"
+    stats = dict(mean=0, sampleSD=None, min=0, q1=0, median=0, q3=0, max=0)
+
+    def status(label, number):
+        return dict(
+            value=label,
+            count=1,
+            observed=1,
+            missing=0,
+            statistics={k: number if v is not None else v for k, v in stats.items()},
+        )
+
+    report = dict(
+        version="solvio-followup-1",
+        input=dict(sha256=hashlib.sha256(data).hexdigest(), delimiter=",", rows=2, columns=2),
+        column=dict(name="Score", position=1, unit=""),
+        groupBy=dict(name="Week 8", position=2),
+        missingRule="common",
+        observed=2,
+        missing=0,
+        figure=dict(width=175, palette="teal"),
+        groups=[status("Follow-up recorded", 0), status("Follow-up missing", 2)],
+    )
+
+    def save():
+        return browser.post(
+            path,
+            dict(
+                title="Coverage",
+                table=SimpleUploadedFile("t.csv", data),
+                report=SimpleUploadedFile("r.json", json.dumps(report).encode()),
+            ),
+        )
+
+    result = save()
+    assert result.status_code == 201 and result.json()["operation"] == "followup"
+    report["groups"].reverse()
+    assert save().status_code == 400

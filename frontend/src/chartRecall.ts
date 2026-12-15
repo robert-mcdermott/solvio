@@ -7,6 +7,8 @@ import type { Snapshot } from './resultSummary.ts'
 
 export function plotKind(source: Snapshot) {
   if (source.figure) return source.figure.kind
+  if (/^(?:Workflow · )?Baseline by follow-up status(?: \(step [1-4]\))?$/.test(source.chart.title))
+    return 'followup'
   switch (source.chart.title) {
     case 'AnnData · Paired change':
     case 'AnnData · Donors':
@@ -32,6 +34,7 @@ export const plotNames = {
   forest: 'forest plot',
   survival: 'survival curves',
   scatter: 'scatter plot',
+  followup: 'follow-up box plot',
 }
 
 // Match a request to display a result, never a request to change the analysis or write code.
@@ -65,6 +68,7 @@ export function plotRequest(text: string) {
   )
     return 'anndata'
   if (/^forest[ -]?plot$/.test(noun)) return 'forest'
+  if (/^(?:(?:follow[ -]?up|baseline|attrition) )?box[ -]?plot$/.test(noun)) return 'followup'
   if (/^scatter[ -]?plot$/.test(noun)) return 'scatter'
   if (/^(?:plot|chart|graph|figure|it)$/.test(noun)) return 'latest'
 }

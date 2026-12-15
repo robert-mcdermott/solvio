@@ -1,3 +1,4 @@
+import { followupStats } from './comparison.ts'
 import type { Attachment, ChartSummary } from './api'
 import type { Result } from './replay'
 import type { ExpressionReport, Filters, Gene } from './expression'
@@ -90,6 +91,41 @@ export function tableSummary(result: Result, synthetic: boolean) {
     )
   }
   if ('groups' in r) {
+    if (r.version === 'solvio-followup-1') {
+      const { withValue, withoutValue, difference, percent } = followupStats(r)
+      return snapshot(
+        'Baseline by follow-up status',
+        'Mean ' + label,
+        r.groups.flatMap((g) =>
+          g.statistics
+            ? [{ label: g.value + ' (n=' + g.observed + ')', value: g.statistics.mean }]
+            : [],
+        ),
+        [
+          label,
+          'Follow-up measurement · ' + r.groupBy.name + ' · missing rule ' + r.missingRule,
+          withoutValue.count +
+            ' of ' +
+            r.input.rows +
+            ' rows missing follow-up (' +
+            fmt(percent) +
+            '%).',
+          ...[withValue, withoutValue].map(
+            (g) =>
+              g.value +
+              ' · baseline available ' +
+              g.observed +
+              '/' +
+              g.count +
+              ' · median ' +
+              fmt(g.statistics?.median ?? null),
+          ),
+          'Mean baseline difference (missing minus recorded) · ' + fmt(difference),
+          'A missing measurement does not establish dropout or explain why follow-up is missing.',
+        ],
+        synthetic,
+      )
+    }
     return snapshot(
       'Group comparison',
       'Mean ' + label,

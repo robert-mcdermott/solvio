@@ -13,7 +13,7 @@ import { readDataset, sampleTable, type Dataset } from './dataset'
 import { analyze, isMissing, profile, type Method, type MissingRule } from './descriptive'
 import { correlate } from './correlation'
 import type { Result } from './replay'
-import { compare, groupProblem } from './comparison'
+import { compare, groupProblem, followupProblem } from './comparison'
 import { AnalysisResults } from './AnalysisResults'
 import { readReplay, checkInput, checkReport, type Replay } from './replay'
 import './analysis.css'
@@ -187,6 +187,7 @@ function ReviewTable({
   const [override, setOverride] = useState<Method | undefined>(replay?.method)
   const [unit, setUnit] = useState(replay?.unit ?? '')
   const [by, setBy] = useState<number | undefined>(replay?.groupBy && replay.groupBy.position - 1)
+  const [followup, setFollowup] = useState(replay?.saved.version === 'solvio-followup-1')
   const [paired, setPaired] = useState(!!replay?.yColumn)
   const [yIndex, setYIndex] = useState<number | undefined>(
     replay?.yColumn && replay.yColumn.position - 1,
@@ -201,7 +202,13 @@ function ReviewTable({
   const y = yIndex === undefined ? undefined : columns[yIndex]
   const grouping = !paired && method === 'numeric' && by !== undefined ? columns[by] : undefined
   const observed = table.rows.length - (selected?.missing ?? 0)
-  const invalidColumn = selected?.invalid ? selected : paired && y?.invalid ? y : undefined
+  const invalidColumn = selected?.invalid
+    ? selected
+    : paired && y?.invalid
+      ? y
+      : followup && grouping?.invalid
+        ? grouping
+        : undefined
   const problem = !selected
     ? ''
     : !paired && !observed
@@ -219,7 +226,9 @@ function ReviewTable({
           : method === 'categorical' && selected.distinct > 30
             ? 'Choose a column with at most 30 categories.'
             : grouping
-              ? groupProblem(grouping.distinct)
+              ? followup
+                ? followupProblem(grouping.missing, table.rows.length)
+                : groupProblem(grouping.distinct)
               : ''
 
   function run() {
@@ -229,7 +238,7 @@ function ReviewTable({
         paired && y
           ? correlate(table, selected.index, y.index, rule, unit, yUnit)
           : grouping
-            ? compare(table, selected.index, grouping.index, rule, unit)
+            ? compare(table, selected.index, grouping.index, rule, unit, followup)
             : analyze(table, selected.index, method, rule, unit),
       )
       setError('')
@@ -277,7 +286,9 @@ function ReviewTable({
               {replay.yColumn
                 ? 'Scatter plot and correlation'
                 : replay.groupBy
-                  ? 'Group comparison'
+                  ? followup
+                    ? 'Baseline by follow-up status'
+                    : 'Group comparison'
                   : replay.method === 'numeric'
                     ? 'Numeric summary'
                     : 'Category counts'}
@@ -298,7 +309,7 @@ function ReviewTable({
             )}
             {replay.groupBy && (
               <>
-                <dt>Group by</dt>
+                <dt>{followup ? 'Follow-up measurement' : 'Group by'}</dt>
                 <dd>{replay.groupBy.name}</dd>
               </>
             )}
@@ -392,6 +403,7 @@ function ReviewTable({
                     }
                     setIndex(column.index)
                     setBy(undefined)
+                    setFollowup(false)
                     setOverride(undefined)
                     setError('')
                   }
@@ -478,6 +490,7 @@ function ReviewTable({
                     onChange={(e) => {
                       if (e.target.value !== '') setOverride('numeric')
                       setBy(e.target.value === '' ? undefined : Number(e.target.value))
+                      setFollowup(false)
                     }}
                   >
                     <option value="">All rows</option>
@@ -488,6 +501,21 @@ function ReviewTable({
                           {c.name} · {c.distinct} distinct
                         </option>
                       ))}
+                  </select>
+                </label>
+              )}
+              {grouping && (
+                <label>
+                  Group definition
+                  <select
+                    value={followup ? 'followup' : 'groups'}
+                    onChange={(e) => {
+                      setError('')
+                      setFollowup(e.target.value === 'followup')
+                    }}
+                  >
+                    <option value="groups">Distinct labels</option>
+                    <option value="followup">Follow-up recorded or missing</option>
                   </select>
                 </label>
               )}
@@ -524,14 +552,16 @@ function ReviewTable({
                     <b>{selected.name}</b> · {observed.toLocaleString()} observed,{' '}
                     {selected.missing.toLocaleString()} missing.{' '}
                     {grouping
-                      ? grouping.distinct +
-                        ' labeled groups. ' +
-                        (grouping.missing
-                          ? 'Rows without a group label (' +
-                            grouping.missing +
-                            ') are shown separately. '
-                          : '') +
-                        'Check that units match across groups.'
+                      ? followup
+                        ? 'Compare available baseline values by follow-up status. Verify one row per participant and confirm the columns are in time order.'
+                        : grouping.distinct +
+                          ' labeled groups. ' +
+                          (grouping.missing
+                            ? 'Rows without a group label (' +
+                              grouping.missing +
+                              ') are shown separately. '
+                            : '') +
+                          'Check that units match across groups.'
                       : method === 'numeric'
                         ? 'Check for identifiers, coded categories and mixed units. Missing rows are excluded from statistics.'
                         : 'Labels are case-sensitive. Counts use all rows, including a separate group for missing values.'}

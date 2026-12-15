@@ -99,12 +99,18 @@ class Forest(Settings):
 
 
 class TablePlan(Settings):
-    operation: Literal["summary", "counts", "groups", "scatter"]
+    operation: Literal["summary", "counts", "groups", "scatter", "followup"]
     x: ColumnId
     y: ColumnId | None
     missing: Literal["common", "blank"]
     unit: Unit
     yUnit: Unit
+
+    @model_validator(mode="after")
+    def validate_followup(self):
+        if self.operation == "followup" and (not self.y or self.y == self.x or self.yUnit):
+            raise ValueError("Select distinct baseline and follow-up measurements.")
+        return self
 
 
 class Table(Settings):
@@ -123,7 +129,7 @@ class WorkflowPlan(Settings):
         if len({(s.operation, s.x, s.y) for s in self.steps}) != len(self.steps):
             raise ValueError("Duplicate workflow step.")
         for step in self.steps:
-            paired = step.operation in {"scatter", "groups"}
+            paired = step.operation in {"scatter", "groups", "followup"}
             if paired != (step.y is not None) or step.x == step.y:
                 raise ValueError("Check the workflow columns.")
         return self
@@ -148,7 +154,12 @@ class Workflow(Settings):
             if check.basis > i:
                 raise ValueError
             basis, step = steps[check.basis - 1], steps[i]
-            if check.signal == "missing_measure":
+            if check.signal == "baseline_coverage":
+                valid = step.operation == "followup" and (
+                    (basis.operation == "summary" and step.y == basis.x)
+                    or (basis.operation == "scatter" and {basis.x, basis.y} == {step.x, step.y})
+                )
+            elif check.signal == "missing_measure":
                 valid = (
                     basis.operation == "summary"
                     and step.operation == "groups"

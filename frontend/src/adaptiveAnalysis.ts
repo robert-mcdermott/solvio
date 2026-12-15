@@ -1,10 +1,11 @@
 import type { Dataset } from './dataset.ts'
 import type { Plan } from './dataPlans.ts'
-import { calculate, checkPlan, id, index } from './dataPlans.ts'
+import { baselineLabel, calculate, checkPlan, id, index } from './dataPlans.ts'
 import { profile } from './descriptive.ts'
 import type { WorkflowResults } from './tableWorkflow.ts'
 
 export const signals = {
+  baseline_coverage: 'Missing follow-up',
   incomplete_pairs: 'Incomplete pairs',
   undefined_correlation: 'Correlation unavailable',
   missing_measure: 'Missing measurements',
@@ -69,6 +70,15 @@ export function nextChecks(table: Dataset, steps: Plan[], results: WorkflowResul
       option: { basis: i + 1, signal, observed: r.observed, measure, group },
     })
   }
+  function baselineCheck(i: number, x: string, y: string, unit: string) {
+    offer(
+      i,
+      'baseline_coverage',
+      { ...blank, operation: 'followup', x, y, unit },
+      'Compare ' + table.columns[index(x)] + ' by availability of ' + table.columns[index(y)],
+      'Check that each row is one participant, the first measure is baseline and the second is follow-up. A missing score alone cannot establish dropout.',
+    )
+  }
   // Prioritize downstream checks from the most recent result.
   for (let i = steps.length - 1; i >= 0; i--) {
     const s = steps[i],
@@ -92,7 +102,12 @@ export function nextChecks(table: Dataset, steps: Plan[], results: WorkflowResul
                 ' this measure without a complete pair. Check how the available count differs from the paired count.',
         )
       }
-    } else if ('groups' in r && r.missing && s.y) {
+      if (r.observed && baselineLabel(r.column.name) !== baselineLabel(r.yColumn.name)) {
+        const first = baselineLabel(r.column.name)
+        if (first ? r.missingYOnly : r.missingXOnly)
+          baselineCheck(i, first ? s.x : s.y, first ? s.y : s.x, first ? s.unit : s.yUnit)
+      }
+    } else if (s.operation === 'groups' && 'groups' in r && r.missing && s.y) {
       offer(
         i,
         'group_totals',
@@ -113,6 +128,16 @@ export function nextChecks(table: Dataset, steps: Plan[], results: WorkflowResul
           'Compare ' + r.column.name + ' by ' + col.name,
           'Check how many measurements are available in each group. Unequal coverage can affect a comparison.',
         )
+      }
+      if (
+        !baselineLabel(r.column.name) &&
+        /\b(?:week|month|day|visit|follow[ -]?up|post[ -]?treatment)\b/i.test(
+          r.column.name.replaceAll('_', ' '),
+        )
+      ) {
+        for (const col of columns) {
+          if (baselineLabel(col.name) && !col.leadingZero) baselineCheck(i, id(col.index), s.x, '')
+        }
       }
     }
   }
@@ -186,7 +211,11 @@ export function checkNotes(results: WorkflowResults, checks: Diagnostic[]) {
     const current = results[pos].report
     const total = earlier.input.rows
     let detail = ''
-    if (signal === 'missing_measure' && 'groups' in current) {
+    if (signal === 'baseline_coverage' && 'groups' in current) {
+      detail = current.groups
+        .map((g) => g.value + ' · baseline available ' + g.observed + '/' + g.count)
+        .join(', ')
+    } else if (signal === 'missing_measure' && 'groups' in current) {
       const observed = current.groups
         .slice(0, 8)
         .map((g) => (g.value ?? 'Missing group') + ' ' + g.observed + '/' + g.count)

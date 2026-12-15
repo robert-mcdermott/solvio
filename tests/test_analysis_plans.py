@@ -42,7 +42,7 @@ def test_one_shot_minimal_plan(client, monkeypatch):
     monkeypatch.setattr(analysis_plans, "generate", fake)
     response = send(client)
     assert response.json()["plan"] == PLAN
-    assert response.json()["toolId"] == "plan_browser" and response.json()["toolVersion"] == 1
+    assert response.json()["toolId"] == "plan_browser" and response.json()["toolVersion"] == 2
     assert response.headers["Cache-Control"] == "no-store"
     assert not Conversation.objects.exists() and not Turn.objects.exists()
 
@@ -642,3 +642,33 @@ def test_invalid_check_selection_never_becomes_a_step(client, monkeypatch, raw):
 
     monkeypatch.setattr(analysis_plans, "generate", model)
     assert client.post(URL, check_request(), content_type=JSON).status_code == 502
+
+
+def test_baseline_followup_proposals_require_distinct_numeric_fields(client, monkeypatch):
+    proposed = PLAN | {"operation": "followup"}
+
+    async def model(system, messages, **kwargs):
+        assert "followup" in system
+        yield json.dumps(proposed)
+
+    monkeypatch.setattr(analysis_plans, "generate", model)
+    assert send(client).json()["plan"] == proposed
+    for field in ("c2", "c4", None, "c100"):
+        proposed["y"] = field
+        assert send(client).status_code == 502
+
+
+def test_baseline_check_selection_uses_only_the_reviewed_diagnostics(client, monkeypatch):
+    body = check_request()
+    option = body["options"][0]
+    option.update(signal="baseline_coverage", measure="Baseline fatigue", group="Week 8 fatigue")
+
+    async def model(system, messages, **kwargs):
+        assert "baseline_coverage" in system
+        assert json.loads(messages[0]["content"])["options"] == [option]
+        yield '{"choice":1}'
+
+    monkeypatch.setattr(analysis_plans, "generate", model)
+    assert client.post(URL, body, content_type=JSON).json()["plan"] == {"choice": 1}
+    option["group"] = None
+    assert client.post(URL, body, content_type=JSON).status_code == 400

@@ -61,6 +61,7 @@ export async function readReplay(file: File): Promise<Replay> {
   if (
     !fields(parsed) ||
     (parsed.version !== 'solvio-descriptive-1' &&
+      parsed.version !== 'solvio-followup-1' &&
       parsed.version !== 'solvio-grouped-1' &&
       parsed.version !== 'solvio-correlation-1')
   )
@@ -68,7 +69,7 @@ export async function readReplay(file: File): Promise<Replay> {
 
   const { figure, ...saved } = parsed
   const paired = saved.version === 'solvio-correlation-1'
-  const grouped = saved.version === 'solvio-grouped-1'
+  const grouped = saved.version === 'solvio-grouped-1' || saved.version === 'solvio-followup-1'
   const { input, missingRule: rule } = saved
   if (!fields(input) || typeof input.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(input.sha256))
     throw Error(
@@ -199,7 +200,9 @@ export function replayTable(table: Dataset, replay: Replay) {
     operation: replay.yColumn
       ? 'scatter'
       : replay.groupBy
-        ? 'groups'
+        ? replay.saved.version === 'solvio-followup-1'
+          ? 'followup'
+          : 'groups'
         : replay.method === 'numeric'
           ? 'summary'
           : 'counts',

@@ -26,11 +26,13 @@ import './workflow.css'
 function description(step: Plan, labels: Mapping) {
   const x = labels[step.x] + (step.unit ? ' (' + step.unit + ')' : '')
   const y = step.y ? labels[step.y] + (step.yUnit ? ' (' + step.yUnit + ')' : '') : ''
-  return step.operation === 'scatter'
-    ? 'X · ' + x + ' / Y · ' + y
-    : step.operation === 'groups'
-      ? x + ' by ' + y
-      : x
+  return step.operation === 'followup'
+    ? x + ' by availability of ' + y
+    : step.operation === 'scatter'
+      ? 'X · ' + x + ' / Y · ' + y
+      : step.operation === 'groups'
+        ? x + ' by ' + y
+        : x
 }
 function format(v: number | null | undefined) {
   return v === undefined ? 'Absent' : v === null ? 'Unavailable' : String(+v.toPrecision(6))

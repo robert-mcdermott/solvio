@@ -2167,6 +2167,7 @@ function App() {
                                 survival: 'kaplan_meier',
                                 forest: 'forest_plot',
                                 scatter: undefined,
+                                followup: undefined,
                               } as const
                             )[kind]
                             setRestore(undefined)

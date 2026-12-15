@@ -97,6 +97,7 @@ dialog:has(.data-analysis) {
 .data-analysis label {
   font-size: 13px;
 }
+.chat-figure .plot-tools select,
 .data-analysis select,
 .data-analysis input[type='text'],
 .data-analysis input:not([type]) {
@@ -498,4 +499,33 @@ dialog:has(.data-analysis) {
   font-size: inherit;
   font-weight: 600;
   padding: 0 4px 0 0;
+}
+
+.followup-coverage {
+  background: var(--soft);
+  padding: 14px 16px;
+  border-radius: 12px;
+  margin: 12px 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.followup-coverage > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  justify-content: space-between;
+}
+.followup-coverage .followup-bar {
+  height: 9px;
+  border-radius: 6px;
+  margin: 12px 0 6px;
+  overflow: hidden;
+  background: #d99b4c;
+}
+.followup-bar i {
+  background: var(--accent);
+}
+.followup-coverage p {
+  margin: 10px 0 0;
+  line-height: 1.5;
 }

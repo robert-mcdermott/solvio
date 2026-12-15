@@ -128,7 +128,7 @@ class Group(Counts):
 
 
 class Comparison(Analysis):
-    version: Literal["solvio-grouped-1"]
+    version: Literal["solvio-grouped-1", "solvio-followup-1"]
     groupBy: Column
     groups: list[Group] = Field(min_length=2, max_length=13)
     figure: Figure
@@ -192,6 +192,21 @@ def validate(data, report):
             raise ValueError
     elif isinstance(report, Comparison):
         operation, other = "groups", report.groupBy
+        if report.version == "solvio-followup-1":
+            operation = "followup"
+            if (
+                [g.value for g in report.groups] != ["Follow-up recorded", "Follow-up missing"]
+                or not report.observed
+                or sum(g.count for g in report.groups) != rows
+                or sum(g.observed for g in report.groups) != report.observed
+                or any(
+                    g.count < 1
+                    or g.observed + g.missing != g.count
+                    or (g.statistics is not None) != bool(g.observed)
+                    for g in report.groups
+                )
+            ):
+                raise ValueError
     else:
         operation, other = "scatter", report.yColumn
     if other and report.column.position == other.position:

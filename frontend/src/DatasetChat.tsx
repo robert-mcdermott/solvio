@@ -661,7 +661,15 @@ function Conversation({
                 {fields.length > 8 && <span>+{fields.length - 8} more</span>}
               </div>
               <div className="dataset-examples">
-                {[...promptExamples(fields), ...(example ? [exampleQuestion] : [])].map((q, i) => (
+                {[
+                  ...promptExamples(fields),
+                  ...(example
+                    ? [
+                        'Compare Baseline fatigue by whether Week 8 fatigue is missing. Treat NA as missing.',
+                        exampleQuestion,
+                      ]
+                    : []),
+                ].map((q, i) => (
                   <button
                     key={i}
                     onClick={() => {
@@ -1450,9 +1458,9 @@ function ModelReview({
         </div>
         {target === 'workflow' && (
           <p>
-            Ask for two to four summaries, category counts, group comparisons or scatter plots on
-            this table. Each step uses the original rows. You can edit the plan before running it
-            locally.
+            Ask for two to four summaries, category counts, group comparisons, follow-up checks or
+            scatter plots on this table. Each step uses the original rows. You can edit the plan
+            before running it locally.
           </p>
         )}
         {target === 'fit' && (

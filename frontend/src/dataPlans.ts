@@ -1,6 +1,6 @@
 import type { Dataset } from './dataset'
 import { analyze, profile, isMissing, type MissingRule } from './descriptive.ts'
-import { compare, groupProblem } from './comparison.ts'
+import { compare, groupProblem, followupProblem } from './comparison.ts'
 import { correlate } from './correlation.ts'
 import type { ResearchModel } from './api'
 
@@ -8,6 +8,7 @@ export const operations = {
   summary: 'Numeric summary',
   counts: 'Category counts',
   groups: 'Group comparison',
+  followup: 'Baseline by follow-up status',
   scatter: 'Scatter plot & correlation',
 }
 type Operation = keyof typeof operations
@@ -23,7 +24,7 @@ export type Revision = { question: string; plan: Plan; parent: number | null; so
 export type Field = { id: string; label: string; kind: 'number' | 'label' | 'empty' }
 export const id = (index: number) => 'c' + (index + 1)
 export const index = (key: string) => Number(key.slice(1)) - 1
-export const paired = (op: Operation) => op === 'groups' || op === 'scatter'
+export const paired = (op: Operation) => op === 'groups' || op === 'scatter' || op === 'followup'
 
 export function columnKind(c: ReturnType<typeof profile>[number]): Field['kind'] {
   return !c.distinct ? 'empty' : c.invalid || c.leadingZero ? 'label' : 'number'
@@ -72,7 +73,7 @@ export function modelPlan(raw: unknown, fields: Field[]): Plan {
     !a ||
     (operation !== 'counts' && a.kind !== 'number') ||
     (paired(operation) ? !b || x === y : y !== null) ||
-    (operation === 'scatter' && b?.kind !== 'number')
+    ((operation === 'scatter' || operation === 'followup') && b?.kind !== 'number')
   )
     throw invalid()
   return { operation, x, y, missing, unit: '', yUnit: '' }
@@ -86,6 +87,12 @@ function words(text: string) {
 }
 
 // Conservative, in-tab hints. Ambiguous fields remain unset for explicit review.
+export function baselineLabel(label: string) {
+  return /\b(?:baseline|pre[ -]?treatment|pre[ -]?intervention|pre[ -]?therapy)\b/i.test(
+    label.replaceAll('_', ' '),
+  )
+}
+
 export function localPlan(
   question: string,
   fields: Field[],
@@ -116,6 +123,12 @@ export function localPlan(
     : common
       ? 'common'
       : (previous?.missing ?? 'blank')
+  const followup =
+    / (attrition|loss to follow up|lost to follow up|follow up (status|availability)|with and without follow up) /.test(
+      text,
+    ) ||
+    (/ (by whether|by availability of|by presence of|with and without) /.test(text) &&
+      / (missing|recorded|available|availability|presence|follow up) /.test(text))
   const scatter =
     / (scatter\w*|correlat\w*|association|relat\w*|pearson|spearman|versus|vs|against) /.test(
       text,
@@ -129,15 +142,17 @@ export function localPlan(
     / (regression|predict\w*|adjust\w*|causal|p value|significance|anova|t test|survival|filter|stratifi\w*|excluding|where|only include|greater than|less than|above|below|between groups|confidence interval|log scale) /.test(
       text,
     )
-  const op: Operation = scatter
-    ? 'scatter'
-    : counts
-      ? 'counts'
-      : groups
-        ? 'groups'
-        : summary
-          ? 'summary'
-          : (previous?.operation ?? 'summary')
+  const op: Operation = followup
+    ? 'followup'
+    : scatter
+      ? 'scatter'
+      : counts
+        ? 'counts'
+        : groups
+          ? 'groups'
+          : summary
+            ? 'summary'
+            : (previous?.operation ?? 'summary')
   const reuse = / (same|it|that|this|them|again) /.test(text)
   const shortGroupRequest =
     categories.length === 1 &&
@@ -155,6 +170,20 @@ export function localPlan(
       categories[0]?.field.id ??
       numbers[1]?.field.id ??
       (reuse && previous?.operation === op ? previous.y : null)
+  if (op === 'followup') {
+    const baseline = numbers.filter((m) => baselineLabel(m.field.label))
+    if (numbers.length === 2 && baseline.length === 1) {
+      x = baseline[0].field.id
+      y = numbers.find((m) => m.field.id !== x)!.field.id
+    } else if (
+      numbers.length === 2 &&
+      / (by whether|by availability of|by presence of) /.test(text)
+    ) {
+      y = numbers[1].field.id
+    } else {
+      x = ''
+    }
+  }
   if (op === 'scatter') {
     if (reuse && !numbers.length && previous?.operation === op) x = previous.x
     y = numbers[1]?.field.id ?? (reuse && previous?.operation === op ? previous.y : null)
@@ -176,7 +205,7 @@ export function localPlan(
     mentions.length > (paired(op) ? 2 : 1)
   const unknown =
     unsupported ||
-    (!scatter && !groups && !counts && !summary) ||
+    (!followup && !scatter && !groups && !counts && !summary) ||
     (scatter && groups && categories.length > 0)
   if (ambiguous || unknown) {
     x = ''
@@ -208,7 +237,11 @@ export function checkPlan(table: Dataset, plan: Plan, columns = profile(table, p
     return 'Choose the required columns.'
   if (paired(operation) && x === y) return 'Choose different columns.'
   const bad =
-    operation !== 'counts' && a.invalid ? a : operation === 'scatter' && b?.invalid ? b : null
+    operation !== 'counts' && a.invalid
+      ? a
+      : (operation === 'scatter' || operation === 'followup') && b?.invalid
+        ? b
+        : null
   if (bad)
     return (
       'Check ' +
@@ -219,6 +252,7 @@ export function checkPlan(table: Dataset, plan: Plan, columns = profile(table, p
     )
   if (operation !== 'scatter' && !a.distinct) return 'Choose a column with observed values.'
   if (operation === 'counts' && a.distinct > 30) return 'Choose at most 30 categories.'
+  if (operation === 'followup' && b) return followupProblem(b.missing, table.rows.length)
   if (operation === 'groups' && b) return groupProblem(b.distinct)
   return ''
 }
@@ -227,7 +261,8 @@ export function calculate(table: Dataset, plan: Plan) {
   const { operation, x, y, missing, unit, yUnit } = plan
   const i = index(x)
   if (operation === 'scatter' && y) return correlate(table, i, index(y), missing, unit, yUnit)
-  if (operation === 'groups' && y) return compare(table, i, index(y), missing, unit)
+  if ((operation === 'groups' || operation === 'followup') && y)
+    return compare(table, i, index(y), missing, unit, operation === 'followup')
   if (operation === 'summary' || operation === 'counts')
     return analyze(table, i, operation === 'summary' ? 'numeric' : 'categorical', missing, unit)
   throw Error('Choose a valid analysis.')
@@ -235,6 +270,10 @@ export function calculate(table: Dataset, plan: Plan) {
 
 export function coverage(table: Dataset, plan: Plan) {
   const { x, y, missing, operation } = plan
+  if (operation === 'followup' && y) {
+    const absent = table.rows.filter((row) => isMissing(row[index(y)], missing)).length
+    return table.rows.length - absent + ' recorded · ' + absent + ' missing follow-up'
+  }
   const count = table.rows.filter(
     (row) =>
       !isMissing(row[index(x)], missing) &&

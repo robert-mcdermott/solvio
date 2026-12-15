@@ -165,6 +165,55 @@ class Survival(Data):
         )
 
 
+class BoxStats(Data):
+    min: Number
+    q1: Number
+    median: Number
+    q3: Number
+    max: Number
+
+
+class FollowupGroup(Data):
+    count: Count
+    observed: Count
+    statistics: BoxStats | None
+
+
+class FollowupFigure(Data):
+    kind: Literal["followup"]
+    baseline: Label
+    followup: Label
+    missingRule: Literal["blank", "common"]
+    groups: list[FollowupGroup] = Field(min_length=2, max_length=2)
+
+    @model_validator(mode="after")
+    def validate_groups(self):
+        if sum(g.count for g in self.groups) > 10000 or not any(g.observed for g in self.groups):
+            raise ValueError("Invalid follow-up totals.")
+        for group in self.groups:
+            stats = group.statistics
+            if (
+                not group.count
+                or group.observed > group.count
+                or bool(group.observed) != (stats is not None)
+            ):
+                raise ValueError("Inconsistent baseline counts.")
+            if stats and not stats.min <= stats.q1 <= stats.median <= stats.q3 <= stats.max:
+                raise ValueError("Invalid box plot statistics.")
+        return self
+
+    def select(self, index):
+        group = self.groups[index]
+        stats = group.statistics
+        label = ("Follow-up recorded", "Follow-up missing")[index]
+        detail = f"{self.baseline} · {group.observed} of {group.count} baseline values available"
+        if stats:
+            detail += f" · median {stats.median} · Q1–Q3 {stats.q1} to {stats.q3} · range {stats.min} to {stats.max}"
+        else:
+            detail += " · no baseline estimate"
+        return label, detail
+
+
 class Scatter(Data):
     kind: Literal["scatter"]
     x: Label
@@ -235,7 +284,8 @@ class AnnDataFigure(Data):
 
 
 Figure = Annotated[
-    Volcano | Forest | Survival | Scatter | AnnDataFigure, Field(discriminator="kind")
+    Volcano | Forest | Survival | Scatter | AnnDataFigure | FollowupFigure,
+    Field(discriminator="kind"),
 ]
 
 

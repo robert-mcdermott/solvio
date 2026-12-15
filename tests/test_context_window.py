@@ -383,6 +383,40 @@ def test_followup_selections(client, messages, figure, value):
     assert "5001" not in str(messages[-1])
 
 
+def test_followup_box_plot_limits_and_selection(client, messages):
+    recorded = dict(count=14, observed=13, statistics=dict(min=1, q1=3, median=8, q3=10, max=5001))
+    missing = dict(
+        count=2, observed=2, statistics=dict(min=60, q1=62.75, median=65.5, q3=68.25, max=71)
+    )
+    figure = dict(
+        kind="followup",
+        baseline="Fatigue",
+        followup="Week 8",
+        missingRule="common",
+        groups=[recorded, missing],
+    )
+    empty = dict(count=2, observed=0, statistics=None)
+    for groups in [
+        [recorded],
+        [empty, empty],
+        [recorded, missing | dict(count=0)],
+        [recorded, missing | dict(count=9999)],
+        [recorded, missing | dict(observed=3)],
+        [recorded, empty | dict(observed=1)],
+        [recorded, missing | dict(observed=0)],
+        [recorded, missing | dict(statistics=missing["statistics"] | dict(q3=50))],
+        [recorded, missing | dict(rows=[5, 14])],
+    ]:
+        assert post(client, attachment=saved_chart(figure | dict(groups=groups))).status_code == 400
+    for group, expected in [(missing, "median 65.5"), (empty, "no baseline estimate")]:
+        snap = done(client, attachment=saved_chart(figure | dict(groups=[recorded, group])))
+        done(client, thread=str(snap.thread_id), analysisRef=str(snap.pk), analysisFocus=1)
+        selection = json.loads(messages[-1][-1]["content"])["attachment"]["selection"]
+        assert selection["label"] == "Follow-up missing"
+        assert expected in selection["detail"]
+        assert "5001" not in str(messages[-1])
+
+
 def recorded_table():
     plan = dict(operation="scatter", x="c1", y="c2", missing="common", unit="", yUnit="points")
     return saved_chart(None) | {
@@ -539,3 +573,18 @@ def test_adaptive_check_extends_only_the_saved_calculation(client, messages):
     assert revision.plan["replayOf"] == str(prior.pk)
     assert revision.attachment["run"]["settings"] == config
     assert not messages
+
+
+def test_followup_replay_requires_the_original_measurement_roles(client, messages):
+    record = recorded_table()
+    scatter = record["run"]["settings"]["plan"]
+    step = scatter | dict(operation="followup", yUnit="")
+    check = dict(basis=1, source="model", signal="baseline_coverage")
+    config = dict(kind="workflow", plan=dict(steps=[scatter, step], focus=1), checks=[check])
+    record["run"]["settings"] = config
+    for invalid in [dict(x="c3"), dict(y=None), dict(y="c1"), dict(yUnit="score")]:
+        config["plan"]["steps"][1] = step | invalid
+        assert post(client, attachment=record).status_code == 400
+    config["plan"]["steps"][1] = step
+    result = done(client, attachment=record)
+    assert result.attachment["run"]["settings"] == config and not messages

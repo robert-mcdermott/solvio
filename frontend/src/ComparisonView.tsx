@@ -1,9 +1,9 @@
 import { useRef } from 'react'
 import { PlotTools, fit, type FigureProps } from './PlotTools'
 import { boxPlot, displayNumber } from './boxPlot'
-import type { Comparison, GroupReport } from './comparison'
+import { followupStats, type BoxReport, type Comparison, type GroupReport } from './comparison'
 
-function BoxFigure({ report, figure, onFigure }: { report: GroupReport } & FigureProps) {
+export function BoxFigure({ report, figure, onFigure }: { report: BoxReport } & FigureProps) {
   const mm = figure.width
   const mono = figure.palette === 'mono'
   const ref = useRef<SVGSVGElement>(null)
@@ -11,8 +11,21 @@ function BoxFigure({ report, figure, onFigure }: { report: GroupReport } & Figur
   const ink = mono ? '#171717' : '#172e36'
   const stroke = mono ? '#363636' : '#08776f'
   const height = ((fig.height * 25.4) / 72).toFixed(2)
-  const title = fit(fig.title, fig.width - 20, 11)
-  const names = fig.rows.map((r, i) => fit(i + 1 + '  ' + r.name, fig.left - 15, 8))
+  const followup = report.version === 'solvio-followup-1'
+  const compact = followup && mm === 85
+  const heading = compact
+    ? report.column.name + (report.column.unit ? ' (' + report.column.unit + ')' : '')
+    : fig.title
+  const subheading = compact
+    ? 'By availability of ' + report.groupBy.name
+    : followup
+      ? 'Follow-up status · baseline n / group size'
+      : 'Observed / total rows per group'
+  const title = fit(heading, fig.width - 20, 11)
+  const subtitle = fit(subheading, fig.width - 20, 8)
+  const names = fig.rows.map((r, i) =>
+    followup ? (i === 0 ? 'Recorded' : 'Missing') : fit(i + 1 + '  ' + r.name, fig.left - 15, 8),
+  )
   return (
     <>
       <div className="box-proof" role="region" aria-label="Figure preview" tabIndex={0}>
@@ -32,7 +45,7 @@ function BoxFigure({ report, figure, onFigure }: { report: GroupReport } & Figur
           <metadata>
             {JSON.stringify({
               version: report.version,
-              sha256: report.input.sha256,
+              sha256: report.input?.sha256,
               missingRule: report.missingRule,
               whiskers: 'min-max',
               quartiles: 'linear (n-1)p',
@@ -43,7 +56,7 @@ function BoxFigure({ report, figure, onFigure }: { report: GroupReport } & Figur
             {title}
           </text>
           <text x="10" y="29" fill={stroke}>
-            Observed / total rows per group
+            {subtitle}
           </text>
           {fig.ticks.map((t) => (
             <g key={t.label}>
@@ -111,7 +124,7 @@ function BoxFigure({ report, figure, onFigure }: { report: GroupReport } & Figur
         </svg>
       </div>
       <PlotTools svgRef={ref} figure={figure} onFigure={onFigure} filename="solvio-box-plot" />
-      {(title !== fig.title || names.some((n) => n.endsWith('…'))) && (
+      {(title !== heading || subtitle !== subheading || names.some((n) => n.endsWith('…'))) && (
         <small>
           Some labels are shortened in the figure. Review the full labels below before sharing.
         </small>
@@ -130,6 +143,36 @@ const metrics = [
   ['max', 'Max'],
 ] as const
 
+function FollowupCoverage({ report }: { report: GroupReport }) {
+  const { withValue, withoutValue, difference, percent } = followupStats(report)
+  return (
+    <section className="followup-coverage" aria-label="Follow-up coverage">
+      <div>
+        <strong>
+          {withoutValue.count} of {report.input.rows} missing follow-up ({displayNumber(percent)}%)
+        </strong>
+        <span>
+          Mean baseline difference · {displayNumber(difference)} {report.column.unit} (missing minus
+          recorded)
+        </span>
+      </div>
+      <div className="followup-bar" aria-hidden="true">
+        <i style={{ width: 100 - percent + '%' }} />
+      </div>
+      <div>
+        <span>{withValue.count} recorded</span>
+        <span>{withoutValue.count} missing</span>
+      </div>
+      <p>
+        Each row counts once. The comparison uses available baseline measurements in each group.
+        {difference === null &&
+          ' A group has no baseline measurements, so the difference is unavailable.'}{' '}
+        Missing scores alone cannot establish dropout or explain the reason for missingness.
+      </p>
+    </section>
+  )
+}
+
 export function ComparisonView({
   comparison,
   figure,
@@ -143,6 +186,9 @@ export function ComparisonView({
 } & FigureProps) {
   return (
     <>
+      {comparison.report.version === 'solvio-followup-1' && (
+        <FollowupCoverage report={comparison.report} />
+      )}
       <BoxFigure report={comparison.report} figure={figure} onFigure={onFigure} />
       <h3>Group summaries</h3>
       <p className="chart-instructions">

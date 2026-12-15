@@ -1,4 +1,4 @@
-import { scatterData } from './chatFigures'
+import { tableFigure } from './chatFigures'
 import { BringToChat } from './ChatResult'
 import { tableSummary, isSample } from './resultSummary'
 import { useState } from 'react'
@@ -10,7 +10,7 @@ import { correlationCsv } from './correlation'
 import { analysisJson, type FigureSettings, type Result } from './replay'
 import { displayNumber } from './boxPlot'
 import type { Dataset } from './dataset'
-import { comparisonCsv, type Comparison } from './comparison'
+import { groupLabel, comparisonCsv, type Comparison } from './comparison'
 import { ComparisonView } from './ComparisonView'
 import { summaryCsv, type Analysis } from './descriptive'
 
@@ -95,7 +95,7 @@ export function AnalysisResults({
             '  /  Y · ' +
               paired.report.yColumn.name +
               (paired.report.yColumn.unit ? ' (' + paired.report.yColumn.unit + ')' : '')}
-          {grouped && ' by ' + grouped.report.groupBy.name}
+          {grouped && ' by ' + groupLabel(grouped.report)}
         </h3>
         <button className="link" onClick={back}>
           <Settings2 size={15} aria-hidden="true" />
@@ -112,11 +112,16 @@ export function AnalysisResults({
               })
             : undefined
         }
-        plot={paired ? () => scatterData(paired) : undefined}
+        plot={
+          paired || report.version === 'solvio-followup-1'
+            ? () => tableFigure(analysis)!
+            : undefined
+        }
         build={() => tableSummary(analysis, isSample(table))}
       />
       {!paired && (
         <div className="analysis-counts">
+          {report.version === 'solvio-followup-1' && 'Baseline · '}
           {observed.toLocaleString()} observed · {missing.toLocaleString()} missing (
           {((100 * missing) / table.rows.length).toFixed(1)}%)
         </div>
@@ -255,9 +260,11 @@ export function AnalysisResults({
           <p>
             Statistics use observed values only. Quartiles use linear interpolation at (n − 1)p.
             Sample SD uses n − 1 and requires two observations.{' '}
-            {grouped
-              ? 'Groups follow first appearance and preserve case. The missing-label group comes last. Whiskers span the full observed range. Each row counts once, even with repeated visits. No significance tests are performed.'
-              : 'Numeric intervals use up to 12 equal widths based on Sturges’ rule.'}{' '}
+            {report.version === 'solvio-followup-1'
+              ? 'Follow-up status uses the missing-value rule on the selected follow-up column. Rows missing baseline count toward coverage only. The mean difference subtracts the recorded group from the missing group. Whiskers span the observed range. This is a descriptive comparison.'
+              : grouped
+                ? 'Groups follow first appearance and preserve case. The missing-label group comes last. Whiskers span the full observed range. Each row counts once, even with repeated visits. No significance tests are performed.'
+                : 'Numeric intervals use up to 12 equal widths based on Sturges’ rule.'}{' '}
             Summary values are displayed to six significant digits. Exports retain full numeric
             precision.
           </p>

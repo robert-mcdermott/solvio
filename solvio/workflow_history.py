@@ -45,7 +45,17 @@ class Categories(Settings):
     categories: list[Category] = Field(min_length=1, max_length=30)
 
 
-Estimate = Annotated[Summary | Scatter | Categories, Field(discriminator="operation")]
+class FollowupGroup(Category):
+    total: int = Field(ge=1, le=10000)
+
+
+class Followup(Settings):
+    operation: Literal["followup"]
+    n: Count
+    categories: list[FollowupGroup] = Field(min_length=2, max_length=2)
+
+
+Estimate = Annotated[Summary | Scatter | Categories | Followup, Field(discriminator="operation")]
 
 
 class Snapshot(Settings):
@@ -74,6 +84,15 @@ class Snapshot(Settings):
                     result.n < 2 and result.pearson is not None
                 ):
                     raise ValueError("Invalid correlation pair.")
+            elif isinstance(result, Followup):
+                groups = result.categories
+                if (
+                    [g.label for g in groups] != ["Follow-up recorded", "Follow-up missing"]
+                    or sum(g.total for g in groups) != self.rows
+                    or sum(g.n for g in groups) != result.n
+                    or any(g.n > g.total or (g.mean is not None) != bool(g.n) for g in groups)
+                ):
+                    raise ValueError("Check baseline and follow-up counts.")
             elif isinstance(result, Categories):
                 counts = result.operation == "counts"
                 cats = result.categories
