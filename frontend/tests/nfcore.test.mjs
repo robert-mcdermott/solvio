@@ -42,7 +42,12 @@ test('filter by task, normalized topic or reviewed input without changing snapsh
 })
 test('save only the shortlist and its provenance, without enabling execution', () => {
   const result = shortlist(
-    { pipelines: rows, source: 'bundled', sha256: 'a'.repeat(64), recorded: '2025-04-05' },
+    {
+      pipelines: rows,
+      source: 'bundled',
+      sha256: 'a'.repeat(64),
+      recorded: '2025-04-05',
+    },
     [rows[1]],
   )
   assert.equal(result.pipelines.length, 1)
@@ -51,4 +56,12 @@ test('save only the shortlist and its provenance, without enabling execution', (
   assert.equal(result.pipelines[0].validation, 'untested')
   assert.equal(result.sha256, 'a'.repeat(64))
   assert.equal(rows[1].execution, undefined)
+})
+
+test('a module comparison preserves untested pipeline status on export', () => {
+  const item = { ...rows[0], moduleCheck: 'Tested on synthetic data' }
+  const [saved] = shortlist({ pipelines: [item] }, [item]).pipelines
+  assert.equal(saved.moduleCheck, item.moduleCheck)
+  assert.equal(saved.validation, 'untested')
+  assert.equal(saved.execution, 'disabled')
 })

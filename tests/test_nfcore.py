@@ -86,9 +86,15 @@ def test_bundled_metadata_and_input_hints_require_exact_revisions():
     assert {(e["name"], e["version"], e["revision"]) for e in entries if e["inputs"]} == set(
         nfcore.INPUTS
     )
+    checked = [e for e in entries if "moduleCheck" in e]
+    assert len(checked) == 1
+    assert checked[0]["name"] == "differentialabundance"
+    assert "600 synthetic genes" in checked[0]["moduleCheck"]
     for item in snapshot.pipelines:
         item.revision = "0" * 40
-    assert not any(row["inputs"] for row in nfcore.catalog(snapshot)["pipelines"])
+    assert not any(
+        row["inputs"] or "moduleCheck" in row for row in nfcore.catalog(snapshot)["pipelines"]
+    )
 
 
 @pytest.mark.parametrize(

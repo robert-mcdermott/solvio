@@ -75,7 +75,7 @@ function Catalog({ catalog, initial }: { catalog: Inventory; initial: string }) 
         </details>
       </div>
       <p className="nf-note">
-        Browse locally. These releases are untested in Solvio and cannot run from chat.
+        Browse locally. No full pipeline has been verified or enabled for execution in Solvio.
       </p>
       {!comparing && (
         <>
@@ -209,6 +209,7 @@ function Catalog({ catalog, initial }: { catalog: Inventory; initial: string }) 
                     ],
                     ['Inputs', (p: Pipeline) => p.inputs.join(', ') || 'Unreviewed'],
                     ['Schema', (p: Pipeline) => (p.schemaAvailable ? 'Listed' : 'Unlisted')],
+                    ['Module check', (p: Pipeline) => p.moduleCheck || 'Untested'],
                     ['Revision', (p: Pipeline) => <code>{p.revision}</code>],
                     ['Source', (p: Pipeline) => <ReleaseLink row={p} />],
                   ] as const
@@ -258,6 +259,7 @@ function Catalog({ catalog, initial }: { catalog: Inventory; initial: string }) 
                 <span>
                   {p.inputs.length ? 'Inputs · ' + p.inputs.join(', ') : 'Inputs unreviewed'}
                 </span>
+                {p.moduleCheck && <span>Synthetic module check</span>}
                 <span>{p.schemaAvailable ? 'Schema listed' : 'No schema listed'}</span>
               </div>
               {p.topics.length > 0 && (
@@ -277,7 +279,8 @@ function Catalog({ catalog, initial }: { catalog: Inventory; initial: string }) 
                 <p>
                   Revision <code>{p.revision}</code>
                 </p>
-                <p>Solvio validation · Untested · Execution disabled</p>
+                {p.moduleCheck && <p>{p.moduleCheck}</p>}
+                <p>Full pipeline · Untested · Execution disabled</p>
                 {p.topics.length > 4 && <p>Other topics · {p.topics.slice(4).join(', ')}</p>}
                 <ReleaseLink row={p} />
               </details>

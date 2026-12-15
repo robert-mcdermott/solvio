@@ -120,10 +120,9 @@ def install(snapshot):
 
 
 # Input labels are curated against a specific release. Never infer inputs from topic tags.
+DIFFERENTIAL = ("differentialabundance", "2.0.0", "30ed7741fc392127156c2fb10cfa3d69d216b54b")
 INPUTS = {
-    ("differentialabundance", "2.0.0", "30ed7741fc392127156c2fb10cfa3d69d216b54b"): [
-        "Abundance matrix"
-    ],
+    DIFFERENTIAL: ["Abundance matrix"],
     ("rnaseq", "3.28.0", "f24c6c0e9469d04975d87c3a8bf9020800978782"): ["FASTQ", "BAM"],
     ("scrnaseq", "4.2.0", "3fc17b4f971a89e47c88337de71d0e777ffad8cc"): ["FASTQ"],
     ("molkart", "1.2.0", "4ec0790d80cf77f2428d33b1a8571ccb498e2170"): ["TIFF", "Spot table"],
@@ -135,6 +134,11 @@ def catalog(snapshot):
     for row in data["pipelines"]:
         key = row["name"], row["version"], row["revision"]
         row.update(inputs=INPUTS.get(key, []), summary=TASKS.get(row["name"], ""))
+        if key == DIFFERENTIAL:
+            row["moduleCheck"] = (
+                "The limma module matched Solvio on 600 synthetic genes in both directions "
+                "using 12 samples with log₂ expression values."
+            )
     return data
 
 

@@ -20,7 +20,7 @@ In any chat, type `/nfcore` or try `/nfcore differential expression`. The catalo
 
 1. Search by name, topic or task. Try “RNA-seq” and sort by name or most recent release. The date at the top shows when Solvio recorded the snapshot. An imported file may contain older data.
 2. Use **All inputs** to narrow the results to entries with a reviewed input type. The bundled snapshot covers 109 pipelines with four input reviews. The [differentialabundance guide](https://nf-co.re/differentialabundance/2.0.0/docs/usage) describes a feature matrix. The [rnaseq](https://nf-co.re/rnaseq/3.28.0), [scrnaseq](https://nf-co.re/scrnaseq/4.2.0) and [molkart](https://nf-co.re/molkart/1.2.0) guides describe different starting materials. Labels are specific to a release and revision. They cannot establish that a particular file is suitable.
-3. Choose **Select** on up to three releases, then **Shortlist**. Compare tasks, input types, publication dates and exact revisions. **Schema listed** means the directory reports a parameter schema. Solvio has not tested these releases or validated their parameters.
+3. Choose **Select** on up to three releases, then **Shortlist**. Compare tasks, input types, publication dates and exact revisions. **Schema listed** means the directory reports a parameter schema. **Module check** describes the specific component tested on synthetic data. A full pipeline can still be untested.
 4. **Save JSON** downloads the selected metadata, snapshot date and source checksum. **Back to chat** closes the catalog. Closing or reloading clears the shortlist. Browsing creates no chat messages and sends no query to a model or external service. **View release** opens the public nf-core site.
 
 The catalog cannot launch jobs or grant permission to a workflow. The separate `/pipeline` developer pilot below uses a fixed synthetic example.
@@ -42,6 +42,38 @@ uv run manage.py refresh_nfcore --file pipelines.json
 ```
 
 Each refresh replaces the whole catalog for this deployment. A partial file produces a partial inventory. Solvio retains the latest published numeric tag per active pipeline by publication date, excluding archived repositories, development tags, drafts and prereleases. Releases require a revision hash. New revisions lose any prior input review. The command validates the snapshot before replacing `.solvio/nfcore.json`. Make that file available to every web instance. Reopen the inventory to see changes. Refreshing the catalog does not install code, alter approved plans or change runner images.
+
+## Check the differential expression module
+
+In chat, enter `/nfcore differentialabundance` and open **Release details**. The check applies only to version 2.0.0 at revision `30ed7741fc392127156c2fb10cfa3d69d216b54b`. The comparison and JSON shortlist include the module result for this revision. A new version or revision loses the check. Full pipeline validation and execution remain disabled.
+
+### What matched
+
+We compared the [generic matrix profile](https://nf-co.re/differentialabundance/2.0.0/docs/usage#generic-pre-scaled-matrix) with [Solvio’s volcano plot example](research.md#explore-differential-expression). Both used 600 synthetic genes and six samples per group on a normalized log₂ scale. The sample sheet alternated groups while matrix columns were grouped together. This tests matching by sample ID. The example represents two independent groups, with no pairing or additional covariates.
+
+Nextflow ran the release’s `LIMMA_DIFFERENTIAL` module twice. For each gene, Solvio checked the log₂ fold change, raw p-value and Benjamini–Hochberg (BH) adjusted p-value against its independent TypeScript calculation. The display thresholds were BH ≤ 0.05 and absolute log₂ fold change ≥ 1. Adjustment covered all 600 genes before applying these thresholds.
+
+| Comparison | Higher | Lower | Outside thresholds |
+| --- | ---: | ---: | ---: |
+| Basal minus Luminal | 38 | 39 | 523 |
+| Luminal minus Basal | 39 | 38 | 523 |
+
+The largest absolute difference in log₂ fold change was below 1.1 × 10⁻¹⁴. The largest relative difference for either probability was below 6.5 × 10⁻¹⁴. These are checks on one synthetic dataset. They do not establish accuracy on patient data, raw counts or other study designs.
+
+### Repeat the module check
+
+Use a development checkout with uv, Node.js 22.12+ and rootless Podman capable of running Linux amd64 images. The initial setup downloads the pinned source archive, the module image and any missing Java and Nextflow files. Select the same Podman connection for the image pull and the benchmark. For a named connection add `--connection NAME` after `podman` and after the benchmark archive argument.
+
+```sh
+mkdir -p output
+curl -fL https://codeload.github.com/nf-core/differentialabundance/tar.gz/30ed7741fc392127156c2fb10cfa3d69d216b54b -o output/differentialabundance.tar.gz
+podman pull --platform linux/amd64 community.wave.seqera.io/library/bioconductor-edger_bioconductor-limma@sha256:808b7caaf6113abb485a489a934a57c5ddfbd48353c089a9ace18524ffc84baf
+uv run -m benchmarks.differentialabundance output/differentialabundance.tar.gz --download
+```
+
+For a repeat run, omit `--download` and use `uv run --offline`. The benchmark checks SHA-256 hashes for nine release files, checks the relevant schema fields and runs the pinned module in a network-disabled container with one CPU, 1 GiB of memory and temporary storage. No host directory is mounted. The script accepts only the built-in synthetic data. A successful run prints JSON with input fingerprints, image ID, comparison counts and maximum errors. It rejects missing or duplicated genes, absolute effect errors above 10⁻¹⁰ and relative probability errors above 10⁻⁸.
+
+The test harness supplies the module inputs and uses the release defaults, profile and limma options. It bypasses the full workflow’s plugin validation, preprocessing, filtering, quality control and reporting. Those stages still need an end-to-end test before considering lab access.
 
 ## Review a Nextflow plan in chat
 

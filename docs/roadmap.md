@@ -5,8 +5,8 @@ Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | Status | Scope |
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
-| **In progress** | [Recover interrupted workflows](#development-since-alpha3) and evaluate trial comparisons against independent judgments. |
-| **Next** | Review the [first nf-core candidate](product.md#pipeline-discovery-and-custom-proposals) against a synthetic expression matrix. Check inputs, expected results and release-specific parameters before any launch integration. Measure missed errors and false alarms on held-out studies. |
+| **In progress** | [Recover interrupted workflows](#development-since-alpha3), [evaluate nf-core differentialabundance](hpc-testing.md#check-the-differential-expression-module) and compare trial assessments with independent judgments. |
+| **Next** | Test the [full differentialabundance workflow](product.md#pipeline-discovery-and-custom-proposals) on the same synthetic matrix, from input validation through the final report. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -22,6 +22,8 @@ In development, use [`/pipeline` in chat](hpc-testing.md#review-a-nextflow-plan-
 The [single-user launch pilot](hpc-testing.md#launch-the-synthetic-workflow-from-chat) adds a separate run confirmation for a named local account. It checks the plan, Podman images and resource limits, then runs the example once on a disposable Slurm node. Follow progress in chat, stop the run, download the verified histogram and run record, or draft a follow-up. Production clusters, uploaded data and custom workflows remain outside this pilot.
 
 The [read-only nf-core inventory](hpc-testing.md#browse-nf-core-pipelines) opens with `/nfcore`. Search the local snapshot, compare up to three releases and export a shortlist. The bundled snapshot contains 109 releases and four revision-specific input reviews. No nf-core pipelines are enabled.
+
+The [limma module check](hpc-testing.md#check-the-differential-expression-module) for differentialabundance 2.0.0 matched the volcano plot example across 600 synthetic genes and 12 samples. Both comparison directions passed. Release details and saved shortlists distinguish this component check from full pipeline validation.
 
 ## Released in alpha.3
 
@@ -67,7 +69,7 @@ The next tag and publication date are open. Repeat these checks on the revision 
 | --- | --- | --- |
 | In progress | [Independent evaluation](investigation-evaluation.md#public-trial-review) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
 | In progress | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |
-| Planned | [Qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and let labs enable tested revisions. | Start with a synthetic expression comparison. Show version and validation status, reject unapproved revisions and keep catalog refreshes independent of active runs. |
+| In progress | [Qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and let labs enable tested revisions. | Test each complete workflow, reject unapproved revisions and keep catalog refreshes independent of active runs. |
 | Planned | [Agent-proposed workflows](product.md#pipeline-discovery-and-custom-proposals) assembled from reviewed steps. | Flag missing inputs, show dependencies and resource needs, and keep newly generated code in draft until reviewed and tested. |
 | Planned | [Institutional pipeline execution](hpc-testing.md#validate-at-a-participating-institution) with an approved scheduler account and site-specific configuration. | Compare the same synthetic run locally and on a real cluster. Check identity, limits, cancellation, restart and artifact access. |
 | Planned | [Private and lab-approved skills](product.md#research-skills), shared chart snapshots, project knowledge, batch and MCP integrations. | Test versioning, restricted inputs and revoked access across every entry point. |
