@@ -191,6 +191,8 @@ The [public trial benchmark](docs/investigation-evaluation.md#public-trial-revie
 
 With R installed, run `Rscript --vanilla benchmarks/cohort.R` to [compare the cohort chart and CSV with independent R calculations](docs/chat-analysis.md#check-cohort-results-against-r) on public longitudinal data. This optional check runs offline.
 
+Developers can [test Nextflow recovery in Podman](docs/hpc-testing.md) with the synthetic fatigue dataset. The test interrupts plotting and checks that the resumed workflow produces the same summary and figure as the local runner.
+
 For the reproducible SciFact benchmark and instructions for scoring a lab reading list, see [Evaluating library search](docs/retrieval.md).
 
 See [product design, research and release waves](docs/product.md) and [service boundaries and operations](docs/architecture.md).

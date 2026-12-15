@@ -1,0 +1,17 @@
+ARG FIGURES
+FROM ${FIGURES}
+USER 0
+COPY jre.tar.gz /opt/jre.tar.gz
+RUN mkdir /opt/java && tar -xzf /opt/jre.tar.gz --strip-components=1 -C /opt/java
+COPY libproc.deb procps.deb /opt/
+RUN dpkg-deb -x /opt/libproc.deb /opt/libproc && dpkg-deb -x /opt/procps.deb /opt/procps && \
+    cp /opt/libproc/lib/*/libproc2.so.0 /usr/lib/ && \
+    cp /opt/procps/bin/ps /usr/local/bin/ps && ps --version > /dev/null
+COPY --chmod=755 nextflow /usr/local/bin/nextflow
+COPY main.nf nextflow.config fatigue.csv project.py check.py /rehearsal/
+ENV JAVA_HOME=/opt/java PATH="/opt/java/bin:${PATH}" \
+    NXF_OFFLINE=true NXF_DISABLE_CHECK_LATEST=true NXF_ANSI_LOG=false \
+    NXF_HOME=/work/nxf HOME=/work NXF_OPTS="-Xms32m -Xmx224m -XX:ActiveProcessorCount=1 -Djava.io.tmpdir=/work -Duser.home=/work"
+WORKDIR /work
+USER 65532:65532
+ENTRYPOINT ["uv","run","--offline","--no-sync","--project","/analysis","/rehearsal/check.py"]
