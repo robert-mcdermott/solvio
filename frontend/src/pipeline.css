@@ -149,3 +149,43 @@
 .pipeline-card .bootstrap-histogram {
   margin: 12px 0;
 }
+
+.proposal-limits {
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-top: 14px;
+}
+.proposal-limits dl {
+  margin: 10px 0;
+}
+.proposal-limits dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.proposal-limits dd {
+  font-size: 16px;
+  color: var(--ink);
+}
+.proposal-stages {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.proposal-stages > div {
+  display: grid;
+  grid-template-columns: minmax(90px, 35%) 1fr 55px;
+  gap: 10px;
+  align-items: center;
+}
+.proposal-stages span:last-child {
+  text-align: right;
+}
+.proposal-stages i {
+  display: block;
+  height: 8px;
+  border-radius: 3px;
+  background: var(--accent);
+}

@@ -254,14 +254,9 @@ function App() {
   const selection = project && draft?.project === project.id ? draft : undefined
   const [reviewing, reviewChange] = useState<string>()
   const [bypass, skipChange] = useState<string>()
-  const canReviewPipeline =
-    ws.pipelineReview &&
-    (!ws.lab || !!project) &&
-    !file &&
-    !memory &&
-    !selection &&
-    !busy &&
-    !pending
+  const planReady = !file && !memory && !selection && !busy && !pending
+  const canReviewPipeline = ws.pipelineReview && (!ws.lab || !!project) && planReady
+  const canPropose = ws.lab && editable && project && planReady
   const hasResult = !!(file?.chart || file?.recovered)
   const info = historyFor(turns, project?.id, target, file?.recovered, file?.selection?.index)
   const estimate = estimateInput(ws.systemEstimate ?? 1600, text, file, info, memory)
@@ -951,10 +946,15 @@ function App() {
     return persistResult(result, result.chart.title, draftText, replayOf)
   }
   async function recordPlan(pipeline: PipelineRequest) {
-    if (!canReviewPipeline) return
+    const projectReview = ['propose', 'confirm', 'reject'].includes(pipeline.action)
+    if (projectReview ? !canPropose : !canReviewPipeline) return
     setRecordingPlan(true)
     try {
-      await persistResult({ pipeline }, '/pipeline', pipeline.action === 'preview' ? '' : text)
+      await persistResult(
+        { pipeline },
+        projectReview ? '/nfcore' : '/pipeline',
+        pipeline.action === 'preview' ? '' : text,
+      )
     } catch (e) {
       report(e)
     } finally {
@@ -995,7 +995,7 @@ function App() {
     })
     if (serial !== generation.current) return
     const attachment = 'chart' in result ? result : saved.attachment
-    if (expressionResult || ref?.kind === 'expression') {
+    if (expressionResult || ref?.kind === 'expression' || pipeline?.action === 'propose') {
       setInventoryQuery(undefined)
       setJump(saved.id)
     }
@@ -1963,7 +1963,10 @@ function App() {
                           : undefined
                       }
                       reviewPipeline={
-                        canReviewPipeline &&
+                        (t.plan.pipelineReview?.action === 'propose'
+                          ? canPropose &&
+                            ws.lab?.revision === t.plan.pipelineReview.spec.labRevision
+                          : canReviewPipeline) &&
                         turns.at(-1) === t &&
                         (t.project_origin ?? undefined) === project?.id
                           ? recordPlan
@@ -2110,6 +2113,18 @@ function App() {
                     {browsing && (
                       <NfCoreInventory
                         labRevision={ws.lab?.revision}
+                        proposalHint={
+                          !editable
+                            ? 'A lab owner or editor can propose a run.'
+                            : !project
+                              ? 'Open a lab project to propose a run.'
+                              : 'Finish the current request and clear other context to propose a run.'
+                        }
+                        propose={
+                          canPropose
+                            ? (fingerprint) => recordPlan({ action: 'propose', fingerprint })
+                            : undefined
+                        }
                         initial={inventoryQuery}
                         save={
                           !busy && !pending && (!file || hasResult) && !memory && !selection

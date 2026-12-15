@@ -10,6 +10,9 @@ type Event = {
   actor: string
   action: string
   detail: {
+    proposal?: string
+    decision?: string
+    digest?: string
     configuration?: PipelinePin
     visibility?: string
     members?: string[]
@@ -46,6 +49,18 @@ type Event = {
 
 function describe(event: Event) {
   const d = event.detail
+  if (d.proposal && d.digest) {
+    const labels = {
+      propose: 'Propose run',
+      confirm: 'Confirm proposal',
+      reject: 'Decline proposal',
+    }
+    return [
+      labels[d.decision as keyof typeof labels],
+      'Review only',
+      'SHA-256 ' + d.digest.slice(0, 12),
+    ].join(' · ')
+  }
   if (d.configuration) {
     const pin = d.configuration
     return [

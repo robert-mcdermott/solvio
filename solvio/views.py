@@ -23,6 +23,7 @@ from . import (
     datasets,
     expression_results,
     nfcore,
+    pipeline_proposals,
     pipeline_review,
     project_papers,
     pubmed_inventory,
@@ -389,9 +390,14 @@ class Question(BaseModel):
     expression_result: expression_results.Selection | None = Field(
         default=None, alias="expressionResult"
     )
-    pipeline: pipeline_review.Preview | pipeline_review.Decision | pipeline_review.Launch | None = (
-        None
-    )
+    pipeline: (
+        pipeline_review.Preview
+        | pipeline_review.Decision
+        | pipeline_review.Launch
+        | pipeline_proposals.Propose
+        | pipeline_proposals.Decision
+        | None
+    ) = None
     claim_ref: claim_audit.Selection | None = Field(default=None, alias="claimRef")
     screening_review: (
         screening_synthesis.Selection | screening_synthesis.CombinedSelection | None
@@ -719,7 +725,19 @@ def chat(request):
                         "The project for this chat changed. Reload before continuing.", 409
                     )
             pipeline = None
-            if data.pipeline:
+            if isinstance(data.pipeline, (pipeline_proposals.Propose, pipeline_proposals.Decision)):
+                if not lab or not project or lab.role not in ("owner", "editor"):
+                    return error("Choose a lab project you can edit to review a proposed run.", 403)
+                try:
+                    pipeline = pipeline_proposals.prepare(
+                        data.pipeline, thread if data.thread else None, project, lab
+                    )
+                except (ValueError, KeyError, OSError, TypeError):
+                    return error(
+                        "The proposal expired or the chat, project or approved configuration changed. Reopen /nfcore and request a fresh proposal.",
+                        409,
+                    )
+            elif data.pipeline:
                 if not pipeline_review.available(request.user, lab) or (lab and not project):
                     return error(
                         "Use a signed-in development workspace. Lab reviews require a project and edit access.",
@@ -918,7 +936,9 @@ def chat(request):
                     linked_summary["chart"]["title"] if data.recovered_ref.kind else recovered.TITLE
                 )
             if pipeline:
-                question = pipeline_review.QUESTIONS[pipeline["action"]]
+                question = (pipeline_review.QUESTIONS | pipeline_proposals.QUESTIONS)[
+                    pipeline["action"]
+                ]
             if data.expression_result:
                 question = attachment["chart"]["title"]
             saving = bool(chart or data.recovered_ref or pipeline or data.expression_result)
@@ -1020,6 +1040,8 @@ def chat(request):
                     decision=pipeline["action"],
                     digest=pipeline["digest"],
                 )
+                if pipeline["action"] in pipeline_proposals.QUESTIONS:
+                    shared["proposal"] = pipeline.get("proposal", str(turn.pk))
             if lab and link_result:
                 shared.update(
                     project=str(project.pk), artifact=link_result["artifact"], role=lab.role
@@ -1043,10 +1065,16 @@ def chat(request):
             if review:
                 shared.update(reviewer=review["route"], reviewerReasoning=review["reasoning"])
             activity = "Analysis snapshot queued" if saving else "Run queued"
+            if pipeline:
+                activity = (
+                    "Pipeline proposal review"
+                    if "proposal" in shared
+                    else "Pipeline review recorded"
+                )
             record(
                 lab,
                 request.user,
-                "Pipeline review recorded" if pipeline else activity,
+                activity,
                 route=target.id,
                 reasoning=data.reasoning,
                 run=str(turn.pk),

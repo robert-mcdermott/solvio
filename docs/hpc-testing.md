@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | [nf-core inventory](#browse-nf-core-pipelines) | Read-only | Find released pipelines by research task, compare versions and save a shortlist without a runner or model. |
 | [Lab pipeline approvals](#review-a-pipeline-configuration) | Lab owners | Approve or revoke a specific tested configuration and check its status in the inventory. Execution stays disabled. |
+| [Project run proposals](#propose-a-run-in-project-chat) | Review only | Check the lab approval, inspect task timings and confirm or decline a synthetic run in chat. |
 | [Verified differential expression result](#open-a-verified-result-in-chat) | Available | Save a completed synthetic comparison, explore its volcano plot and download its run record. |
 | [Synthetic differential expression workflow](#run-the-complete-expression-example) | Developer test | Follow a fixed log₂ matrix through validation, limma, plots and reporting in Podman. |
 | [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
@@ -57,6 +58,18 @@ Lab approvals start empty. Only the lab owner can change them. The first eligibl
 5. To withdraw a decision, choose **Revoke approval** and **Confirm revocation**. Existing plots and saved comparisons keep their own access rules.
 
 An update to the release, revision or tested settings never inherits approval. A missing or mismatched configuration appears under **Pipelines** as **Inactive**. An inactive approval applies again if the exact configuration returns. The owner can revoke it even when the catalog is unavailable. Browsing, exploring an example and the separate personal `/pipeline` pilot are independent of this lab decision.
+
+## Propose a run in project chat
+
+After the owner [approves the configuration](#review-a-pipeline-configuration), an owner or editor with access to a lab project can review a proposed run in their own project chat. This preview covers only the fixed synthetic differentialabundance 2.0.0 example. No model call, upload or runner is needed.
+
+1. Open the lab project or a chat in it. Clear any attached context, type `/nfcore differentialabundance` and choose **Propose run in chat**. To inspect a completed comparison instead, use [Add volcano plot to chat](#open-a-verified-result-in-chat).
+2. Check the inputs, both comparison directions and expected outputs. Expand **Task timings and configuration** for the stage breakdown, thresholds, revision, approved configuration fingerprint and proposal checksum. **Download proposal JSON** includes the exact configuration, lab and project identifiers, review deadline and resource estimates.
+3. Choose **Confirm proposal** or **Decline** within 30 minutes while the proposal is the latest turn. Solvio saves your decision with a link back to the plan. Both choices leave execution disabled. Lab owners can review the actor, decision and checksum in **Activity**.
+
+Solvio checks the approved configuration and project access when creating the proposal and again when recording the decision. Changing lab settings, revising the project, moving the chat or sending another message requires a fresh proposal. The worker checks access, approval and the proposal checksum again before saving the turn. A recorded confirmation cannot launch a job.
+
+**Reading the estimate.** The [reference trace](../solvio/examples/differentialabundance/task-trace.tsv) from one verified synthetic run records 14 serial tasks totaling 706.3 seconds, about 12 minutes. Each task was limited to one CPU, 2 GiB of memory and 15 minutes. These limits exclude the workflow engine and host. Queue time, setup and different hardware can change total runtime. The trace provides no cost estimate or measured peak memory.
 
 ## Open a verified result in chat
 

@@ -617,6 +617,61 @@ def linked_figure():
     print("Project comparison isolated to the assigned worker with one selected gene")
 
 
+def project_proposal():
+    connect("solvio_web")
+    browser = Client(REMOTE_ADDR="192.0.2.30")
+    request(
+        browser,
+        "account/register",
+        username="proposal-owner",
+        password="Example-test-password-0945",
+    )
+    browser.defaults["HTTP_X_SOLVIO_LAB"] = request(browser, "labs", name="Proposal lab")["id"]
+    with override_settings(LOCAL=Path(os.environ["SOLVIO_TEMP_CLUSTER"]), EXPRESSION_EXAMPLE=""):
+        [profile] = browser.get("/api/lab").json()["pipelineReview"]["available"]
+        key = profile["pin"]["fingerprint"]
+        request(
+            browser,
+            "lab",
+            "patch",
+            revision=1,
+            action="pipeline",
+            decision="approve",
+            fingerprint=key,
+        )
+        review_project = request(browser, "projects", title="Pipeline review")["id"]
+
+        def review_step(action, **extra):
+            response = request(
+                browser,
+                "chat",
+                mode="chat",
+                question="Review",
+                project=review_project,
+                pipeline=action,
+                **extra,
+            )
+            connect("solvio_worker")
+            claimed = async_to_sync(worker.claim)()
+            assert str(claimed.pk) == response["id"]
+            async_to_sync(worker.execute)(claimed)
+            connect("solvio_web")
+            saved = browser.get("/api/conversations/" + response["thread"]).json()["turns"][-1]
+            assert saved["status"] == "complete", saved["notice"]
+            return response
+
+        proposal = review_step({"action": "propose", "fingerprint": key})
+        review_step(
+            {
+                "action": "confirm",
+                "proposal": proposal["id"],
+                "digest": proposal["pipelineReview"]["digest"],
+            },
+            thread=proposal["thread"],
+        )
+    print("Project proposal and confirmation validated under worker leases")
+
+
 def main():
     if not __debug__ or not os.getenv("SOLVIO_TEMP_CLUSTER"):
         raise RuntimeError("Use verify.py with assertions enabled.")
@@ -1764,3 +1819,4 @@ def main():
     print("Leased citation review billed the selected reviewer and preserved the first review")
     workflow_review()
     linked_figure()
+    project_proposal()

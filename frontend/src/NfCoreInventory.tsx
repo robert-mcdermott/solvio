@@ -92,11 +92,14 @@ function Example({ example, save }: { example: ExpressionExample; save?: SaveExa
   )
 }
 
+type ProposalControl = { propose?: (fingerprint: string) => void; proposalHint: string }
 function Catalog({
+  propose,
+  proposalHint,
   catalog,
   initial,
   save,
-}: {
+}: ProposalControl & {
   catalog: Inventory
   initial: string
   save?: SaveExample
@@ -369,6 +372,24 @@ function Catalog({
                 {p.topics.length > 4 && <p>Other topics · {p.topics.slice(4).join(', ')}</p>}
                 <ReleaseLink row={p} />
               </details>
+              {p.labReview?.approved && (
+                <section className="nf-example" aria-label="Propose a project run">
+                  <strong>Plan a new run · Synthetic data</strong>
+                  <p>
+                    Review both comparisons, resource estimates and expected outputs in chat. No job
+                    will start.
+                  </p>
+                  {propose ? (
+                    <div>
+                      <button className="subtle" onClick={() => propose(p.labReview!.fingerprint)}>
+                        <GitBranch size={16} /> Propose run in chat
+                      </button>
+                    </div>
+                  ) : (
+                    <p>{proposalHint}</p>
+                  )}
+                </section>
+              )}
               {p.example && <Example example={p.example} save={save} />}
             </article>
           )
@@ -383,11 +404,13 @@ function Catalog({
 }
 
 export function NfCoreInventory({
+  propose,
+  proposalHint,
   labRevision,
   initial,
   close,
   save,
-}: {
+}: ProposalControl & {
   initial: string
   labRevision?: number
   close: () => void
@@ -430,7 +453,13 @@ export function NfCoreInventory({
         </button>
       </div>
       {catalog ? (
-        <Catalog initial={initial} catalog={catalog} save={save} />
+        <Catalog
+          propose={propose}
+          proposalHint={proposalHint}
+          initial={initial}
+          catalog={catalog}
+          save={save}
+        />
       ) : error ? (
         <p role="alert" className="notice">
           {error}

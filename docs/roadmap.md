@@ -6,7 +6,7 @@ Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
 | **In progress** | [Recover interrupted workflows](#development-since-alpha3), [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and compare trial assessments with independent judgments. |
-| **Next** | Preview a proposed run in project chat and check it against the lab’s approved configuration before recording a decision. Measure missed errors and false alarms on held-out studies. |
+| **Next** | Check runner readiness for a confirmed synthetic proposal, including available resources, matching software and image digests, before offering a separate launch decision. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -30,6 +30,8 @@ Use [`/nfcore differentialabundance`](hpc-testing.md#open-a-verified-result-in-c
 [Share a verified comparison with a project](hpc-testing.md#share-a-verified-comparison-with-a-project) from its chat card. Project members can explore the plot, export the table, SVG or verification record, and link the result in their own chat. Access is checked again before a queued follow-up reaches the model. This covers the two synthetic comparison directions only.
 
 [Lab pipeline approvals](hpc-testing.md#review-a-pipeline-configuration) let the owner review, export, approve and revoke the exact tested synthetic configuration. Members can see the decision in `/nfcore`. Approval does not enable execution or transfer to a different revision.
+
+[Project run proposals](hpc-testing.md#propose-a-run-in-project-chat) let a lab owner or editor review both synthetic comparisons, inspect measured stage timings and resource limits, download the plan and confirm or decline it in chat. Solvio rechecks lab approval before accepting a decision. No job is submitted.
 
 ## Released in alpha.3
 

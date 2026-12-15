@@ -86,7 +86,11 @@ export type ChartSummary = {
   synthetic: boolean
   rows: { label: string; value: number }[]
 }
-export type PipelineDecision = { action: 'approve' | 'decline'; proposal: string; digest: string }
+export type PipelineDecision = {
+  action: 'approve' | 'decline' | 'confirm' | 'reject'
+  proposal: string
+  digest: string
+}
 type PipelineRunner = {
   image: string
   workflow: string
@@ -109,8 +113,46 @@ export function pipelineSummary(result: PipelineResult) {
   return `Synthetic Week 8 fatigue scores (one per participant). ${result.included} observed, ${result.excluded} missing. Mean ${result.estimate.toFixed(3)} points, 95% percentile bootstrap interval ${result.interval95.map((v) => v.toFixed(3)).join(' to ')} (2,000 resamples, seed 42). The histogram of observed scores has four equal-width bins with counts 3, 6, 4 and 1.`
 }
 
-export type PipelineRequest = { action: 'preview' } | PipelineDecision | PipelineLaunch
+export type PipelineRequest =
+  | { action: 'preview' }
+  | PipelineDecision
+  | PipelineLaunch
+  | { action: 'propose'; fingerprint: string }
+export type ProjectProposal = {
+  action: 'propose'
+  digest: string
+  spec: {
+    labRevision: number
+    project: string
+    expires: string
+    fingerprint: string
+    configuration: {
+      pipeline: string
+      version: string
+      revision: string
+      profile: string
+      nextflow: string
+      features: number
+      samples: number
+      thresholds: { maxBH: number; minAbsLogFC: number }
+      adaptations: string[]
+    }
+    comparisons: string[]
+    outputs: string[]
+    resources: {
+      tasks: number
+      referenceSeconds: number
+      stages: { name: string; tasks: number; seconds: number }[]
+      cpusPerTask: number
+      memoryGiBPerTask: number
+      timeoutMinutesPerTask: number
+      parallelTasks: number
+      traceSHA256: string
+    }
+  }
+}
 export type PipelineReview =
+  | ProjectProposal
   | (PipelineDecision & { runner?: PipelineRunner; profile?: string; expires?: string })
   | (PipelineLaunch & { runner: PipelineRunner; proposal: string; result?: PipelineResult })
   | {

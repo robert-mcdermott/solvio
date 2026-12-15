@@ -13,7 +13,7 @@ from django.conf import settings
 from django.db import DatabaseError, close_old_connections, connection, transaction
 from django.utils import timezone
 
-from . import pipeline_review, recovered, watches
+from . import pipeline_proposals, pipeline_review, recovered, watches
 from .access import role_for, visible_threads
 from .accounting import record_calls
 from .agent import REVIEW_WINDOW, run
@@ -197,7 +197,18 @@ def job_services(turn, route, expected):
             and visible_threads(thread.owner, lab).filter(pk=thread.pk).exists()
         ):
             return None
-        if "pipelineReview" in turn.plan and (
+        if turn.plan.get("pipelineReview", {}).get("action") in pipeline_proposals.QUESTIONS:
+            if (
+                not lab
+                or not thread.project_id
+                or thread.project_id != turn.project_origin
+                or role not in ("owner", "editor")
+                or turn.mode != "chat"
+                or not turn.plan.get("savedAnalysis")
+                or not pipeline_proposals.current(turn, thread, lab)
+            ):
+                return None
+        elif "pipelineReview" in turn.plan and (
             settings.PRODUCTION
             or thread.project_id != turn.project_origin
             or (lab and (not thread.project_id or role not in ("owner", "editor")))
@@ -386,6 +397,8 @@ async def execute(turn):
             if "recoveredRef" in turn.plan
             else "Workspace access changed."
         )
+        if turn.plan.get("pipelineReview", {}).get("action") in pipeline_proposals.QUESTIONS:
+            notice = "The proposal expired or project access or lab approval changed. Reopen /nfcore to review."
         await update_job(turn, status="stopped", notice=notice)
         return
 

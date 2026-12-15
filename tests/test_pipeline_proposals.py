@@ -1,0 +1,219 @@
+import hashlib
+import shutil
+from datetime import timedelta
+
+import pytest
+from asgiref.sync import async_to_sync
+from django.contrib.auth.models import User
+from django.test import Client
+from django.utils import timezone
+
+from benchmarks import differentialabundance_full
+from solvio import expression_results, nfcore, pipeline_review, worker
+from solvio.labs import policy_for
+from solvio.models import Lab, Membership, Project, ProjectRestriction, Turn
+from solvio.pipeline_contract import fingerprint
+from solvio.pipeline_proposals import RESOURCE_CONFIG
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def study(client, settings, tmp_path, monkeypatch):
+    settings.LOCAL = tmp_path
+    settings.EXPRESSION_EXAMPLE = ""
+    owner, editor = [User.objects.create_user(name) for name in ("owner", "editor")]
+    lab = Lab.objects.create(name="Shared", owner=owner, policy=policy_for({"default": []}))
+    membership = Membership.objects.create(user=editor, lab=lab, role="editor")
+    project = Project.objects.create(owner=owner, lab=lab, title="Project")
+    admin = Client(HTTP_X_SOLVIO_LAB=str(lab.pk))
+    admin.force_login(owner)
+    client.defaults["HTTP_X_SOLVIO_LAB"] = str(lab.pk)
+    client.force_login(editor)
+    [profile] = admin.get("/api/lab").json()["pipelineReview"]["available"]
+    key = profile["pin"]["fingerprint"]
+    request = {"action": "propose", "fingerprint": key}
+
+    def change(decision, revision):
+        response = admin.patch(
+            "/api/lab",
+            {"revision": revision, "action": "pipeline", "decision": decision, "fingerprint": key},
+            content_type="application/json",
+        )
+        assert response.status_code == 200
+
+    assert send(client, project, request).status_code == 409
+    change("approve", 1)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("No model or runner service should be used")
+
+    monkeypatch.setattr(pipeline_review, "offer", unexpected)
+    monkeypatch.setattr(pipeline_review, "dispatch", unexpected)
+    monkeypatch.setattr(worker, "stream_job", unexpected)
+    return project, membership, request, change
+
+
+def send(client, project, action, **extra):
+    return client.post(
+        "/api/chat",
+        {
+            "question": "Review",
+            "mode": "chat",
+            "pipeline": action,
+            "project": str(project.pk) if project else None,
+            **extra,
+        },
+        content_type="application/json",
+    )
+
+
+def finish(response, status="complete"):
+    assert response.status_code == 202, response.content[:220]
+    item = Turn.objects.get(pk=response.json()["id"])
+    async_to_sync(worker.execute)(item)
+    item.refresh_from_db()
+    assert item.status == status and not item.usage and not item.attachment
+    return item
+
+
+def decision(item, action="confirm"):
+    return {
+        "action": action,
+        "proposal": str(item.pk),
+        "digest": item.plan["pipelineReview"]["digest"],
+    }
+
+
+@pytest.mark.parametrize("choice", ["confirm", "reject"])
+def test_review_round_trip_and_resources(client, study, settings, choice):
+    project, _, proposal, _ = study
+    settings.PRODUCTION = True
+    item = finish(send(client, project, proposal))
+    review = item.plan["pipelineReview"]
+    spec = review["spec"]
+    assert fingerprint(spec) == review["digest"]
+    assert spec["fingerprint"] == proposal["fingerprint"] == fingerprint(spec["configuration"])
+    assert spec["execution"] == "review-only" and spec["project"] == str(project.pk)
+    assert spec["configuration"]["synthetic"]
+    costs = spec["resources"]
+    assert costs["tasks"] == 14 and costs["referenceSeconds"] == 706.3
+    assert sum(s["tasks"] for s in costs["stages"]) == 14
+    assert sum(s["seconds"] for s in costs["stages"]) == pytest.approx(706.3)
+    config = differentialabundance_full.config()
+    assert hashlib.sha256(config.encode()).hexdigest() == RESOURCE_CONFIG
+    assert f"executor.queueSize = {costs['parallelTasks']}" in config
+    assert f"--cpus={costs['cpusPerTask']} --memory={costs['memoryGiBPerTask']}g" in config
+    assert f"--timeout={costs['timeoutMinutesPerTask'] * 60}" in config
+    assert costs["parallelTasks"] == 1
+    thread = str(item.thread_id)
+    result = finish(send(client, project, decision(item, choice), thread=thread))
+    assert result.plan["pipelineReview"] == decision(item, choice)
+    assert send(client, project, decision(item), thread=thread).status_code == 409
+    assert send(client, project, decision(item, "approve"), thread=thread).status_code == 403
+    assert async_to_sync(worker.previous_turns)(result) == []
+    events = project.lab.events.filter(action="Pipeline proposal review")
+    assert [e.detail["decision"] for e in events] == [choice, "propose"]
+    assert all(e.detail["proposal"] == str(item.pk) and "spec" not in e.detail for e in events)
+    project.lab.refresh_from_db()
+    assert not project.lab.usage_count
+    assert client.get("/api/conversations/" + thread).json()["turns"][0]["plan"] == item.plan
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "project",
+        "role",
+        "restrict",
+        "tamper",
+        "rehash",
+        "move",
+        "newer",
+        "reapprove",
+        "catalog",
+        "trace",
+        "expired",
+        "digest",
+        "author",
+    ],
+)
+def test_only_latest_intact_authorized_plan_can_be_confirmed(
+    client, study, change, monkeypatch, tmp_path
+):
+    project, member, proposal, policy = study
+    item = finish(send(client, project, proposal))
+    action = decision(item)
+    thread = str(item.thread_id)
+    code = 409
+    if change == "project":
+        project.revision += 1
+        project.save()
+    elif change == "role":
+        member.role = "reader"
+        member.save()
+        code = 403
+    elif change == "restrict":
+        ProjectRestriction.objects.create(lab=project.lab, project_id=project.pk)
+        code = 404
+    elif change == "move":
+        project = Project.objects.create(owner=project.owner, lab=project.lab, title="Other")
+        item.thread.project = project
+        item.thread.save()
+    elif change in ("tamper", "rehash"):
+        review = item.plan["pipelineReview"]
+        review["spec"]["resources"]["cpusPerTask"] = 200
+        if change == "rehash":
+            action["digest"] = review["digest"] = fingerprint(review["spec"])
+        item.save()
+    elif change == "newer":
+        finish(send(client, project, proposal, thread=thread))
+    elif change == "reapprove":
+        policy("revoke", 2)
+        policy("approve", 3)
+    elif change == "catalog":
+        snapshot = nfcore.current_snapshot()
+        for p in snapshot.pipelines:
+            p.revision = "a" * 40
+        nfcore.install(snapshot)
+    elif change == "trace":
+        root = shutil.copytree(expression_results.ROOT, tmp_path / "bundle")
+        monkeypatch.setattr(expression_results, "ROOT", root)
+        (root / "task-trace.tsv").write_text("changed")
+    elif change == "expired":
+        future = timezone.now() + timedelta(minutes=31)
+        monkeypatch.setattr(timezone, "now", lambda: future)
+    elif change == "digest":
+        action["digest"] = "0" * 64
+    elif change == "author":
+        client.force_login(project.owner)
+        code = 404
+    assert send(client, project, action, thread=thread).status_code == code
+    assert not Turn.objects.filter(plan__pipelineReview__action="confirm").exists()
+
+
+@pytest.mark.parametrize("stage", ["propose", "confirm"])
+def test_revocation_stops_pending_review(client, study, stage):
+    project, _, request, policy = study
+    response = send(client, project, request)
+    if stage == "confirm":
+        item = finish(response)
+        response = send(client, project, decision(item), thread=str(item.thread_id))
+    policy("revoke", 2)
+    finish(response, "stopped")
+
+
+def test_fixed_profile_and_project_scope(client, study):
+    project, _, request, _ = study
+    assert send(client, None, request).status_code == 403
+    assert send(client, project, request | {"fingerprint": "a" * 64}).status_code == 409
+    assert send(client, project, request | {"params": {}}).status_code == 400
+    assert send(client, project, request, tools=["PubMed"]).status_code == 400
+    assert (
+        send(client, project, request, attachment={"name": "data.csv", "text": "x"}).status_code
+        == 400
+    )
+    client.defaults.clear()
+    personal = Project.objects.create(owner=User.objects.get(username="editor"))
+    assert send(client, personal, request).status_code == 403
+    assert not Turn.objects.exists()
