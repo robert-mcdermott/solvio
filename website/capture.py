@@ -343,6 +343,8 @@ def check_table_manifest(page):
     assert b"North" not in original and b"South" not in original
     for same in (True, False):
         page.reload()
+        # Wait for the original thread before opening Data, as in scene().
+        page.locator("button.cite").first.wait_for()
         button("Data").click()
         if same:
             page.get_by_role("button", name="Try sample data").click()
