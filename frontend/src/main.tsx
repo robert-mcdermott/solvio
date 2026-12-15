@@ -257,6 +257,17 @@ function App() {
   const planReady = !file && !memory && !selection && !busy && !pending
   const canReviewPipeline = ws.pipelineReview && (!ws.lab || !!project) && planReady
   const canPropose = ws.lab && editable && project && planReady
+  const lastReview = turns.at(-1)?.plan.pipelineReview
+  const checkPlan =
+    lastReview && (lastReview.action === 'confirm' || lastReview.action === 'readiness')
+      ? turns.find((turn) => turn.id === lastReview.proposal)?.plan.pipelineReview
+      : undefined
+  const projectPlan =
+    lastReview?.action === 'propose'
+      ? lastReview
+      : checkPlan?.action === 'propose'
+        ? checkPlan
+        : undefined
   const hasResult = !!(file?.chart || file?.recovered)
   const info = historyFor(turns, project?.id, target, file?.recovered, file?.selection?.index)
   const estimate = estimateInput(ws.systemEstimate ?? 1600, text, file, info, memory)
@@ -946,7 +957,7 @@ function App() {
     return persistResult(result, result.chart.title, draftText, replayOf)
   }
   async function recordPlan(pipeline: PipelineRequest) {
-    const projectReview = ['propose', 'confirm', 'reject'].includes(pipeline.action)
+    const projectReview = ['propose', 'confirm', 'reject', 'readiness'].includes(pipeline.action)
     if (projectReview ? !canPropose : !canReviewPipeline) return
     setRecordingPlan(true)
     try {
@@ -1962,10 +1973,10 @@ function App() {
                             }
                           : undefined
                       }
+                      reviewDeadline={turns.at(-1) === t ? projectPlan?.spec.expires : undefined}
                       reviewPipeline={
-                        (t.plan.pipelineReview?.action === 'propose'
-                          ? canPropose &&
-                            ws.lab?.revision === t.plan.pipelineReview.spec.labRevision
+                        (projectPlan
+                          ? canPropose && ws.lab?.revision === projectPlan.spec.labRevision
                           : canReviewPipeline) &&
                         turns.at(-1) === t &&
                         (t.project_origin ?? undefined) === project?.id

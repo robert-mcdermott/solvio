@@ -5,26 +5,29 @@ import { histogramPNG } from './bootstrap'
 import {
   download,
   pipelineSummary,
-  type PipelineLaunch,
+  type PipelineChoice,
   type PipelineResult,
   type PipelineDecision,
   type PipelineReview,
   type Turn,
 } from './api'
 import { ProjectProposalCard } from './ProjectProposalCard'
+import { RunnerReadiness } from './RunnerReadiness'
 import './pipeline.css'
 
 export function PipelineCard({
   turn,
   review,
   decide,
+  deadline,
   progress,
   draft,
   jump,
 }: {
   turn: Turn
   review: PipelineReview
-  decide?: (choice: PipelineDecision | PipelineLaunch) => void
+  deadline?: string
+  decide?: (choice: PipelineChoice) => void
   progress: string
   draft?: (question: string) => void
   jump: (id: string) => void
@@ -32,9 +35,11 @@ export function PipelineCard({
   const expiry =
     review.action === 'propose'
       ? Date.parse(review.spec.expires)
-      : 'expires' in review && review.expires
-        ? Date.parse(review.expires)
-        : 0
+      : deadline
+        ? Date.parse(deadline)
+        : 'expires' in review && review.expires
+          ? Date.parse(review.expires)
+          : 0
   const [expired, setExpired] = useState(expiry <= Date.now())
   useEffect(() => {
     if (!expiry || !decide) return
@@ -46,7 +51,9 @@ export function PipelineCard({
       <p role="status">
         {review.action === 'launch'
           ? progress || 'Queuing synthetic workflow…'
-          : 'Saving workflow review…'}
+          : review.action === 'readiness'
+            ? progress || 'Checking runner readiness…'
+            : 'Saving workflow review…'}
       </p>
     )
   if (turn.status !== 'complete')
@@ -55,6 +62,16 @@ export function PipelineCard({
         {turn.notice || 'Could not save the review.'}
       </p>
     )
+  if (review.action === 'readiness' || review.action === 'confirm')
+    return (
+      <RunnerReadiness
+        review={review}
+        turn={turn}
+        jump={jump}
+        expired={expired}
+        check={deadline ? decide : undefined}
+      />
+    )
   if (review.action === 'propose')
     return <ProjectProposalCard review={review} id={turn.id} expired={expired} decide={decide} />
   if (review.action === 'launch') {
@@ -62,8 +79,7 @@ export function PipelineCard({
     return <PipelineOutput review={review} result={review.result} jump={jump} draft={draft} />
   }
   if (review.action !== 'preview') {
-    const confirmed = review.action === 'confirm'
-    const approved = review.action === 'approve' || confirmed
+    const approved = review.action === 'approve'
     const { runner, profile, digest } = review
     return (
       <>
@@ -71,13 +87,11 @@ export function PipelineCard({
           {approved ? <Check size={19} /> : <X size={19} />}
           <div>
             <strong>
-              {confirmed
-                ? 'Proposal confirmed'
-                : review.action === 'reject'
-                  ? 'Proposal declined'
-                  : approved
-                    ? 'Plan approved'
-                    : 'Plan declined'}
+              {review.action === 'reject'
+                ? 'Proposal declined'
+                : approved
+                  ? 'Plan approved'
+                  : 'Plan declined'}
               {runner ? ' · Review recorded' : ' · No job submitted'}
             </strong>
             <p>

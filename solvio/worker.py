@@ -13,7 +13,7 @@ from django.conf import settings
 from django.db import DatabaseError, close_old_connections, connection, transaction
 from django.utils import timezone
 
-from . import pipeline_proposals, pipeline_review, recovered, watches
+from . import pipeline_proposals, pipeline_readiness, pipeline_review, recovered, watches
 from .access import role_for, visible_threads
 from .accounting import record_calls
 from .agent import REVIEW_WINDOW, run
@@ -403,6 +403,22 @@ async def execute(turn):
         return
 
     review = turn.plan.get("pipelineReview", {})
+    if review.get("action") == "readiness":
+        if not await update_job(turn, stage="Inspecting the local runner"):
+            return
+        result = await pipeline_readiness.inspect(turn._proposal_spec)
+        if await job_services(turn, route, expected) is None:
+            await update_job(
+                turn, status="stopped", notice="Access or approval changed. Check discarded."
+            )
+            return
+        await update_job(
+            turn,
+            status="complete",
+            stage="Runner check saved",
+            plan={**turn.plan, "pipelineReview": {**review, "readiness": result}},
+        )
+        return
     if review.get("action") == "launch":
         try:
             result = await pipeline_review.dispatch(review, partial(update_job, turn))

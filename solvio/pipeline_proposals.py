@@ -18,6 +18,7 @@ from .pipeline_review import WINDOW
 from .visit_contract import Hex
 
 QUESTIONS = {
+    "readiness": "Check runner readiness for the confirmed proposal",
     "propose": "Review a proposed differentialabundance run",
     "confirm": "Confirm the proposed synthetic run",
     "reject": "Decline the proposed synthetic run",
@@ -30,6 +31,13 @@ class Propose(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["propose"]
     fingerprint: Hex
+
+
+class Readiness(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["readiness"]
+    after: UUID
+    digest: Hex
 
 
 class Decision(BaseModel):
@@ -122,6 +130,20 @@ def validate(proposal, lab, project_id, project_revision, digest):
         raise ValueError
 
 
+def linked_review(thread, key):
+    item = thread.turns.filter(pk=key, project_origin=thread.project_id, status="complete").first()
+    if not item:
+        raise ValueError
+    return item.plan["pipelineReview"]
+
+
+def confirmed(thread, confirmation, digest):
+    decision = linked_review(thread, confirmation)
+    if decision["action"] != "confirm" or decision["digest"] != digest:
+        raise ValueError
+    return decision["proposal"]
+
+
 def prepare(action, thread, project, lab):
     """The caller locks the lab and existing chat and checks project visibility."""
     if isinstance(action, Propose):
@@ -129,12 +151,29 @@ def prepare(action, thread, project, lab):
         spec = specification(lab, project.pk, project.revision, action.fingerprint, expires)
         return {"action": "propose", "spec": spec, "digest": fingerprint(spec)}
     latest = thread.turns.order_by("-created", "-id").first() if thread else None
-    if (
-        not latest
-        or latest.pk != action.proposal
-        or latest.status != "complete"
-        or latest.project_origin != project.pk
-    ):
+    if not latest or latest.status != "complete" or latest.project_origin != project.pk:
+        raise ValueError
+    if isinstance(action, Readiness):
+        previous = latest.plan["pipelineReview"]
+        if (
+            latest.pk != action.after
+            or previous["action"] not in ("confirm", "readiness")
+            or previous["digest"] != action.digest
+        ):
+            raise ValueError
+        confirmation = (
+            str(latest.pk) if previous["action"] == "confirm" else previous["confirmation"]
+        )
+        proposal = confirmed(thread, confirmation, action.digest)
+        if previous["proposal"] != proposal:
+            raise ValueError
+        validate(linked_review(thread, proposal), lab, project.pk, project.revision, action.digest)
+        return {
+            **action.model_dump(mode="json"),
+            "confirmation": confirmation,
+            "proposal": proposal,
+        }
+    if latest.pk != action.proposal:
         raise ValueError
     validate(latest.plan["pipelineReview"], lab, project.pk, project.revision, action.digest)
     return action.model_dump(mode="json")
@@ -146,17 +185,19 @@ def current(turn, thread, lab):
     try:
         proposal = review
         if review["action"] != "propose":
-            original = thread.turns.filter(
-                pk=review["proposal"], project_origin=thread.project_id, status="complete"
-            ).first()
-            if not original:
+            if (
+                review["action"] == "readiness"
+                and confirmed(thread, review["confirmation"], review["digest"])
+                != review["proposal"]
+            ):
                 return False
-            proposal = original.plan["pipelineReview"]
+            proposal = linked_review(thread, review["proposal"])
         # The web role checked project revision at submission. Workers can only read
         # chat scope, never project notes. This receipt cannot authorize execution.
         validate(
             proposal, lab, thread.project_id, proposal["spec"]["projectRevision"], review["digest"]
         )
+        turn._proposal_spec = proposal["spec"]
         return True
     except (KeyError, ValueError, TypeError, OSError):
         return False

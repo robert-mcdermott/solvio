@@ -189,3 +189,14 @@
   border-radius: 3px;
   background: var(--accent);
 }
+
+.runner-check dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  background: var(--soft);
+  padding: 14px;
+  border-radius: 12px;
+}
+.runner-check dt {
+  font-size: 13px;
+  color: var(--muted);
+}

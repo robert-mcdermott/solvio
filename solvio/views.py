@@ -396,6 +396,7 @@ class Question(BaseModel):
         | pipeline_review.Launch
         | pipeline_proposals.Propose
         | pipeline_proposals.Decision
+        | pipeline_proposals.Readiness
         | None
     ) = None
     claim_ref: claim_audit.Selection | None = Field(default=None, alias="claimRef")
@@ -725,7 +726,14 @@ def chat(request):
                         "The project for this chat changed. Reload before continuing.", 409
                     )
             pipeline = None
-            if isinstance(data.pipeline, (pipeline_proposals.Propose, pipeline_proposals.Decision)):
+            if isinstance(
+                data.pipeline,
+                (
+                    pipeline_proposals.Propose,
+                    pipeline_proposals.Decision,
+                    pipeline_proposals.Readiness,
+                ),
+            ):
                 if not lab or not project or lab.role not in ("owner", "editor"):
                     return error("Choose a lab project you can edit to review a proposed run.", 403)
                 try:

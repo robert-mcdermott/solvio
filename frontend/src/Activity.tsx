@@ -53,6 +53,7 @@ function describe(event: Event) {
     const labels = {
       propose: 'Propose run',
       confirm: 'Confirm proposal',
+      readiness: 'Check runner readiness',
       reject: 'Decline proposal',
     }
     return [

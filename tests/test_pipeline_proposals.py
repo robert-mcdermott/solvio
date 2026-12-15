@@ -217,3 +217,84 @@ def test_fixed_profile_and_project_scope(client, study):
     personal = Project.objects.create(owner=User.objects.get(username="editor"))
     assert send(client, personal, request).status_code == 403
     assert not Turn.objects.exists()
+
+
+def check_request(latest):
+    return {
+        "action": "readiness",
+        "after": str(latest.pk),
+        "digest": latest.plan["pipelineReview"]["digest"],
+    }
+
+
+def test_check_requires_confirmation_and_allows_fresh_retry(client, study, monkeypatch, tmp_path):
+    from solvio import pipeline_readiness
+
+    project, _, request, _ = study
+    proposal = finish(send(client, project, request))
+    thread = str(proposal.thread_id)
+    assert send(client, project, check_request(proposal), thread=thread).status_code == 409
+    confirmed = finish(send(client, project, decision(proposal), thread=thread))
+    check = check_request(confirmed)
+    assert send(client, project, check | {"digest": "0" * 64}, thread=thread).status_code == 409
+    assert send(client, project, check | {"socket": "/some/path"}, thread=thread).status_code == 400
+    monkeypatch.setattr(pipeline_readiness, "ENDPOINT", tmp_path / "offline.sock")
+    offline = finish(send(client, project, check, thread=thread))
+    assert offline.plan["pipelineReview"]["readiness"]["status"] == "unavailable"
+    assert send(client, project, check, thread=thread).status_code == 409
+
+    async def inspect(spec):
+        assert spec == proposal.plan["pipelineReview"]["spec"]
+        return pipeline_readiness.receipt("busy")
+
+    monkeypatch.setattr(pipeline_readiness, "inspect", inspect)
+    recheck = finish(send(client, project, check_request(offline), thread=thread))
+    saved = recheck.plan["pipelineReview"]
+    assert saved["confirmation"] == str(confirmed.pk)
+    assert saved["readiness"]["status"] == "busy" and "runner" not in saved
+    assert async_to_sync(worker.previous_turns)(recheck) == []
+    assert project.lab.events.first().detail["decision"] == "readiness"
+
+
+def test_rejected_proposals_cannot_request_checks(client, study):
+    project, _, request, _ = study
+    proposal = finish(send(client, project, request))
+    thread = str(proposal.thread_id)
+    declined = finish(send(client, project, decision(proposal, "reject"), thread=thread))
+    assert send(client, project, check_request(declined), thread=thread).status_code == 409
+
+
+@pytest.mark.parametrize("when", ["queued", "during", "expired", "project", "member"])
+def test_readiness_requires_current_approval(client, study, monkeypatch, when):
+    from asgiref.sync import sync_to_async
+
+    from solvio import pipeline_readiness
+
+    project, member, request, policy = study
+    proposal = finish(send(client, project, request))
+    thread = str(proposal.thread_id)
+    confirmed = finish(send(client, project, decision(proposal), thread=thread))
+    if when == "project":
+        project.revision += 1
+        project.save()
+    if when == "expired":
+        future = timezone.now() + timedelta(minutes=31)
+        monkeypatch.setattr(timezone, "now", lambda: future)
+    response = send(client, project, check_request(confirmed), thread=thread)
+    if when in ("expired", "project"):
+        assert response.status_code == 409
+        return
+    if when == "queued":
+        policy("revoke", 2)
+    if when == "member":
+        member.role = "reader"
+        member.save()
+
+    async def inspect(spec):
+        assert when == "during"
+        await sync_to_async(policy)("revoke", 2)
+        return pipeline_readiness.receipt("passed")
+
+    monkeypatch.setattr(pipeline_readiness, "inspect", inspect)
+    item = finish(response, "stopped")
+    assert "readiness" not in item.plan["pipelineReview"]

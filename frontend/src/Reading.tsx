@@ -7,7 +7,7 @@ import { SharedOrigin } from './SharedChats'
 import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
 import { PipelineCard } from './PipelineCard'
-import type { PipelineDecision, PipelineLaunch } from './api'
+import type { PipelineChoice } from './api'
 import { RecoveredResult } from './RecoveredResult'
 import { ProjectComparison, ShareComparison } from './ProjectComparison'
 import { ResultCard } from './ChatResult'
@@ -163,6 +163,7 @@ export function Exchange({
   trialSaved,
   askAbout,
   reviewPipeline,
+  reviewDeadline,
   draftPipeline,
   currentProject,
   restoreChart,
@@ -194,7 +195,8 @@ export function Exchange({
   trialSaved: (review: TrialReview) => void
   openRun?: OpenRun
   restoreChart?: () => void
-  reviewPipeline?: (action: PipelineDecision | PipelineLaunch) => void
+  reviewDeadline?: string
+  reviewPipeline?: (action: PipelineChoice) => void
   draftPipeline?: (question: string) => void
   currentProject?: string
   askAbout?: (point?: import('./chatFigures').Focus) => void
@@ -255,6 +257,7 @@ export function Exchange({
           turn={turn}
           review={turn.plan.pipelineReview}
           decide={reviewPipeline}
+          deadline={reviewDeadline}
           draft={draftPipeline}
           progress={progress}
           jump={jump}

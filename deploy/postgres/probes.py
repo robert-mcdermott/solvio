@@ -661,7 +661,7 @@ def project_proposal():
             return response
 
         proposal = review_step({"action": "propose", "fingerprint": key})
-        review_step(
+        confirmation = review_step(
             {
                 "action": "confirm",
                 "proposal": proposal["id"],
@@ -669,7 +669,21 @@ def project_proposal():
             },
             thread=proposal["thread"],
         )
-    print("Project proposal and confirmation validated under worker leases")
+        with patch(
+            "solvio.pipeline_readiness.ENDPOINT",
+            Path(os.environ["SOLVIO_TEMP_CLUSTER"]) / "absent.sock",
+        ):
+            checked = review_step(
+                {
+                    "action": "readiness",
+                    "after": confirmation["id"],
+                    "digest": proposal["pipelineReview"]["digest"],
+                },
+                thread=proposal["thread"],
+            )
+        saved = browser.get("/api/conversations/" + checked["thread"]).json()["turns"][-1]
+        assert saved["plan"]["pipelineReview"]["readiness"]["status"] == "unavailable"
+    print("Project proposal, confirmation and readiness validated under worker leases")
 
 
 def main():

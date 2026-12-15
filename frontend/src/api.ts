@@ -113,11 +113,38 @@ export function pipelineSummary(result: PipelineResult) {
   return `Synthetic Week 8 fatigue scores (one per participant). ${result.included} observed, ${result.excluded} missing. Mean ${result.estimate.toFixed(3)} points, 95% percentile bootstrap interval ${result.interval95.map((v) => v.toFixed(3)).join(' to ')} (2,000 resamples, seed 42). The histogram of observed scores has four equal-width bins with counts 3, 6, 4 and 1.`
 }
 
+export type CheckRunner = { action: 'readiness'; after: string; digest: string }
+export type Readiness = {
+  checked: string
+} & (
+  | { status: 'unavailable' | 'invalid' | 'busy' }
+  | {
+      status: 'passed' | 'blocked' | 'review'
+      checks: Record<
+        | 'java'
+        | 'nextflow'
+        | 'plugin'
+        | 'workflow'
+        | 'configuration'
+        | 'isolation'
+        | 'images'
+        | 'cpu'
+        | 'memory',
+        boolean
+      >
+      profile: string
+      nextflow: string
+      schema: string
+      requiredImages: number
+      matched: number
+      requiredCpus: number
+      requiredMiB: number
+      host: { architecture: string; cpus: number; freeMiB: number; totalMiB: number } | null
+    }
+)
+export type PipelineChoice = PipelineDecision | PipelineLaunch | CheckRunner
 export type PipelineRequest =
-  | { action: 'preview' }
-  | PipelineDecision
-  | PipelineLaunch
-  | { action: 'propose'; fingerprint: string }
+  { action: 'preview' } | PipelineChoice | { action: 'propose'; fingerprint: string }
 export type ProjectProposal = {
   action: 'propose'
   digest: string
@@ -152,6 +179,7 @@ export type ProjectProposal = {
   }
 }
 export type PipelineReview =
+  | (CheckRunner & { confirmation: string; proposal: string; readiness?: Readiness })
   | ProjectProposal
   | (PipelineDecision & { runner?: PipelineRunner; profile?: string; expires?: string })
   | (PipelineLaunch & { runner: PipelineRunner; proposal: string; result?: PipelineResult })
@@ -709,10 +737,15 @@ export function exportChat(title: string, turns: Turn[]) {
               (t.plan.pipelineReview.result
                 ? '\n\n' + pipelineSummary(t.plan.pipelineReview.result)
                 : '')
-            : 'Workflow plan · ' +
-              t.plan.pipelineReview.action +
-              ' · Review only · No job submitted · SHA-256 ' +
-              t.plan.pipelineReview.digest
+            : t.plan.pipelineReview.action === 'readiness'
+              ? 'Runner readiness · ' +
+                (t.plan.pipelineReview.readiness?.status ?? t.status) +
+                ' · No job submitted · Proposal SHA-256 ' +
+                t.plan.pipelineReview.digest
+              : 'Workflow plan · ' +
+                t.plan.pipelineReview.action +
+                ' · Review only · No job submitted · SHA-256 ' +
+                t.plan.pipelineReview.digest
           : t.plan.savedAnalysis
             ? t.plan.recoveredRef
               ? 'Project figure linked · No model call'

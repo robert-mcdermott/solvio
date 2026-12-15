@@ -7,6 +7,7 @@
 | [nf-core inventory](#browse-nf-core-pipelines) | Read-only | Find released pipelines by research task, compare versions and save a shortlist without a runner or model. |
 | [Lab pipeline approvals](#review-a-pipeline-configuration) | Lab owners | Approve or revoke a specific tested configuration and check its status in the inventory. Execution stays disabled. |
 | [Project run proposals](#propose-a-run-in-project-chat) | Review only | Check the lab approval, inspect task timings and confirm or decline a synthetic run in chat. |
+| [Runner readiness](#check-runner-readiness) | Optional local check | Compare a confirmed plan with the software, cached images and resources on a Podman host. |
 | [Verified differential expression result](#open-a-verified-result-in-chat) | Available | Save a completed synthetic comparison, explore its volcano plot and download its run record. |
 | [Synthetic differential expression workflow](#run-the-complete-expression-example) | Developer test | Follow a fixed log₂ matrix through validation, limma, plots and reporting in Podman. |
 | [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
@@ -70,6 +71,29 @@ After the owner [approves the configuration](#review-a-pipeline-configuration), 
 Solvio checks the approved configuration and project access when creating the proposal and again when recording the decision. Changing lab settings, revising the project, moving the chat or sending another message requires a fresh proposal. The worker checks access, approval and the proposal checksum again before saving the turn. A recorded confirmation cannot launch a job.
 
 **Reading the estimate.** The [reference trace](../solvio/examples/differentialabundance/task-trace.tsv) from one verified synthetic run records 14 serial tasks totaling 706.3 seconds, about 12 minutes. Each task was limited to one CPU, 2 GiB of memory and 15 minutes. These limits exclude the workflow engine and host. Queue time, setup and different hardware can change total runtime. The trace provides no cost estimate or measured peak memory.
+
+## Check runner readiness
+
+In the project chat where you [confirmed the proposal](#propose-a-run-in-project-chat), choose **Check runner readiness**. The confirmation or most recent check must still be the last turn. **Check again** takes a new reading within the original 30-minute window. It does not extend the deadline. If you continue the conversation or the plan expires, start again with `/nfcore differentialabundance`.
+
+Each check adds a timestamped result to the chat. **View original plan** returns to the reviewed configuration. **Download check JSON** saves the result with the proposal checksum and confirmation ID. The worker verifies access and lab approval before contacting the service and again before saving its answer. The check reserves no resources and cannot submit a job.
+
+| Result | How to interpret it |
+| --- | --- |
+| Checks passed | Java 21, the pinned Nextflow distribution and plugin, workflow, settings, synthetic inputs and seven Linux AMD64 image digests matched. The rootless Podman host reported seccomp, cgroups v2 and enough CPU and free memory for the task limits. |
+| Needs review | The host may need AMD64 emulation, or reported free memory is below 2 GiB. Free memory excludes reclaimable cache. The check cannot prove that emulation works or predict peak usage. |
+| Checks blocked | Inspect the unmet or unverified requirements. A missing cache entry can prevent verification of multiple workflow files. Check the operator setup below before retrying. |
+| Runner unavailable, busy or invalid response | The service was unreachable, handling another request or returned an unverifiable response. Retry after the operator checks the service. |
+
+### Start the private readiness service
+
+Use a trusted development checkout with Node.js 22.12+, Java 21 and the [complete expression example](#run-the-complete-expression-example) cached locally. Use the same rootless Podman connection that holds its images. The operator starts this optional service in a separate terminal under the same local OS account as the worker. Keep `.solvio` private to that account. Replace the Java path and connection name for your host. Omit `--connection podman-machine` if your default connection is rootless.
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.readiness --java-home /path/to/java-home --connection podman-machine
+```
+
+The service listens on `.solvio/pipeline-check.sock` until you press Ctrl+C. Each request contains a random challenge. Chat text, project data and uploads stay out of the request. The service checks Java, reconstructs the fixed synthetic files in a temporary directory and reads Podman host and image metadata. It never pulls images, starts containers or invokes Nextflow. Only enable it where lab owners and editors may see the host architecture, CPU count, memory readings and check outcomes.
 
 ## Open a verified result in chat
 
