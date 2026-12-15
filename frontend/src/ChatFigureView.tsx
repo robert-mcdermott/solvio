@@ -1,3 +1,4 @@
+import { CohortChart } from './CohortChart'
 import { distribution, type AnnDataFigure } from './anndataChart'
 import { memo, useMemo, useState } from 'react'
 import { VolcanoPlot } from './VolcanoPlot'
@@ -27,6 +28,7 @@ export const ChatFigureView = memo(function ChatFigureView({
     () => (figure.kind === 'volcano' ? figure.genes.map((gene, row) => ({ ...gene, row })) : []),
     [figure],
   )
+  if (figure.kind === 'cohort') return <CohortChart data={figure} index={index} select={select} />
   if (figure.kind === 'volcano') {
     const matches = genes.filter((g) =>
       g.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),

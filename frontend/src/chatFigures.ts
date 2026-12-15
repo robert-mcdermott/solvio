@@ -1,3 +1,4 @@
+import { cohortPoint, type CohortFigure } from './cohort.ts'
 import { recorded, absent, type BoxGroup, type GroupReport } from './comparison.ts'
 import type { Result } from './replay.ts'
 import { groupDetail, type AnnDataFigure } from './anndataChart.ts'
@@ -35,7 +36,8 @@ export type FollowupFigure = {
   groups: BoxGroup[]
 }
 export const followupLabels = [recorded, absent]
-export type ChatFigure = Volcano | Forest | Survival | Scatter | AnnDataFigure | FollowupFigure
+export type ChatFigure =
+  Volcano | Forest | Survival | Scatter | AnnDataFigure | FollowupFigure | CohortFigure
 export type Focus = { index: number; label: string; detail: string }
 
 // Project only fields needed for display. No source columns, sample IDs or filenames.
@@ -96,6 +98,8 @@ export function tableFigure(result: Result): Scatter | FollowupFigure | undefine
 }
 export function disclosure(fig: ChatFigure) {
   switch (fig.kind) {
+    case 'cohort':
+      return 'Group and variable labels, baseline statistics and visit pattern counts. Small groups, rare patterns and categories may identify individuals.'
     case 'followup':
       return 'Column labels, missing rule, counts, quartiles and ranges for both groups. Small groups and extremes may identify individuals.'
     case 'anndata':
@@ -161,6 +165,8 @@ export function selectedValue(
     return { index, label, detail: chart.axis + ' = ' + display(value) }
   }
   switch (fig.kind) {
+    case 'cohort':
+      return cohortPoint(fig, index)
     case 'followup': {
       const { count, observed, statistics: s } = fig.groups[index]
       return {

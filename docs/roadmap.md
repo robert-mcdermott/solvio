@@ -5,8 +5,8 @@ Updated December 14, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | Status | Scope |
 | --- | --- |
 | **Published** | [v0.7.0-alpha.2](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.2) adds [interactive analysis, evidence screening and multi-step research](#released-in-alpha2). [Alpha.1](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.1) introduced the research workspace. |
-| **Done on main** | All work through [81471b8](https://github.com/robert-mcdermott/solvio/commit/81471b8ab73cbf2d4ed27ede24c311b9f6adadc8) is in alpha.2. |
-| **In progress** | A baseline characteristics table (Table 1) with standardized differences and a review of missing assessments across visits. |
+| **Done on main** | After alpha.2, [cohort review](chat-analysis.md#compare-baseline-characteristics-and-visit-coverage) adds Table 1, standardized differences, visit patterns, CSV export, saved charts and replay. [Manual analysis and replay](analysis.md) now start from **Data** in the current chat. |
+| **In progress** | Check cohort calculations against independent reference results on public longitudinal data. |
 | **Next** | Independently evaluate trial comparisons and review of scientific claims. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
@@ -38,7 +38,7 @@ The next tag and publication date are open. Repeat these checks on the revision 
 
 | Priority | Deliverable | How to check it |
 | --- | --- | --- |
-| In progress | Baseline characteristics table (Table 1) with group sizes, missing counts and standardized mean differences. Follow with a view of missing assessments across visits. | Reproduce reference results with incomplete rows, zero variance and missing visits. Keep participant and measurement counts distinct. |
+| In progress | Review the baseline characteristics table and visit coverage together on independent public examples. | Reproduce reference results with incomplete rows, zero variance and missing visits. Keep participant and measurement counts distinct. |
 | Next research | [Independent evaluation](investigation-evaluation.md#multi-step-trial-benchmark) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
 | Planned | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |
 | Planned | [Private and lab-approved skills](product.md#research-skills), shared chart snapshots, project knowledge, batch and MCP integrations. | Test versioning, restricted inputs and revoked access across every entry point. |

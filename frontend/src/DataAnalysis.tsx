@@ -1,187 +1,80 @@
 import { useMemo, useRef, useState } from 'react'
-import {
-  ArrowRight,
-  Check,
-  FileSpreadsheet,
-  MonitorCheck,
-  FileJson,
-  Table2,
-  Upload,
-} from 'lucide-react'
+import { ArrowRight, Check, ChevronLeft, FileJson } from 'lucide-react'
 import { download } from './api'
-import { readDataset, sampleTable, type Dataset } from './dataset'
-import { analyze, isMissing, profile, type Method, type MissingRule } from './descriptive'
-import { correlate } from './correlation'
-import type { Result } from './replay'
-import { compare, groupProblem, followupProblem } from './comparison'
+import { sampleTable, type Dataset } from './dataset'
+import { isMissing, profile, type Method, type MissingRule } from './descriptive'
+import { calculate, id, type Plan } from './dataPlans'
+import { groupProblem, followupProblem } from './comparison'
 import { AnalysisResults } from './AnalysisResults'
-import { readReplay, checkInput, checkReport, type Replay } from './replay'
+import { readReplay, checkInput, checkReport, type Replay, type Result } from './replay'
 import './analysis.css'
 
-export function DataAnalysis() {
+export function ReplayAnalysis({
+  table,
+  open,
+}: {
+  table: Dataset
+  open: (report: Replay) => void
+}) {
   const picker = useRef<HTMLInputElement>(null)
-  const savedPicker = useRef<HTMLInputElement>(null)
-  const [replay, setReplay] = useState<Replay>()
-  const [table, setTable] = useState<Dataset>()
-  const [sample, setSample] = useState(false)
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-
-  async function open(file: File, kind: 'table' | 'sample' | 'report' = 'table') {
-    setSample(kind === 'sample')
+  const [loading, setLoading] = useState(false)
+  async function verify(file: File) {
     setError('')
     setLoading(true)
-    setTable(undefined)
     try {
-      if (kind === 'report') {
-        setReplay(await readReplay(file))
-      } else {
-        const data = await readDataset(file)
-        if (replay) checkInput(data, replay)
-        setTable(data)
-      }
+      const report = await readReplay(file)
+      checkInput(table, report)
+      open(report)
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setLoading(false)
     }
   }
-
   return (
-    <div className="data-analysis">
+    <>
       <input
+        type="file"
+        hidden
         ref={picker}
-        type="file"
-        hidden
-        accept=".csv,.tsv"
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ''
-          if (file) open(file)
-        }}
-      />
-      <input
-        type="file"
-        hidden
-        ref={savedPicker}
         accept=".json"
         onChange={(e) => {
           const file = e.target.files?.[0]
           e.target.value = ''
-          if (file) open(file, 'report')
+          if (file) void verify(file)
         }}
       />
-      <div className="analysis-local">
-        <MonitorCheck size={17} aria-hidden="true" /> Local until saved · No model calls
-      </div>
-      {!table ? (
-        <>
-          {replay ? (
-            <div className="replay-source">
-              <div className="data-review-heading">
-                <h3>Replay analysis</h3>
-                <button
-                  className="link"
-                  disabled={loading}
-                  onClick={() => {
-                    setReplay(undefined)
-                    setError('')
-                  }}
-                >
-                  Start over
-                </button>
-              </div>
-              <strong>{replay.name}</strong>
-              <small>
-                {replay.input.rows.toLocaleString()} rows · {replay.input.columns} columns ·{' '}
-                {replay.input.delimiter === ',' ? 'CSV' : 'TSV'}
-              </small>
-              <p>
-                Choose the original table so Solvio can check its SHA-256 fingerprint before
-                recalculating.
-              </p>
-            </div>
-          ) : (
-            <p>
-              Explore a public, non-sensitive table. Review missing values, then summarize a
-              measurement, compare groups or explore correlations.
-            </p>
-          )}
-          <div className="analysis-picker">
-            <FileSpreadsheet size={38} aria-hidden="true" />
-            <h3>
-              {replay
-                ? 'Original ' + (replay.input.delimiter === ',' ? 'CSV' : 'TSV') + ' file'
-                : 'Start with a CSV or TSV'}
-            </h3>
-            <small>UTF-8 with a header · Up to 1 MiB and 10,000 rows</small>
-            <button className="primary" disabled={loading} onClick={() => picker.current?.click()}>
-              <Upload aria-hidden="true" />
-              {loading ? 'Reading table…' : 'Choose file'}
-            </button>
-          </div>
-          {error && (
-            <p role="alert" className="notice">
-              {error}
-            </p>
-          )}
-          <button
-            className="sample-data"
-            disabled={loading}
-            onClick={() =>
-              open(new File([sampleTable], 'synthetic-oncology-fatigue.csv'), 'sample')
-            }
-          >
-            <Table2 size={20} aria-hidden="true" />
-            <span>
-              Try sample data<small>Oncology · 16 synthetic participants · 4 columns</small>
-            </span>
-            <ArrowRight size={18} aria-hidden="true" />
-          </button>
-          {!replay && (
-            <button
-              className="sample-data"
-              disabled={loading}
-              onClick={() => savedPicker.current?.click()}
-            >
-              <FileJson size={20} aria-hidden="true" />
-              <span>
-                Replay analysis<small>Open Analysis JSON and check the original table</small>
-              </span>
-              <ArrowRight size={18} aria-hidden="true" />
-            </button>
-          )}
-          <small>
-            Solvio keeps this analysis out of chat history. Closing this window clears the table.
-            Use downloads to keep your results.
-          </small>
-        </>
-      ) : (
-        <ReviewTable
-          replay={replay}
-          clearReplay={() => setReplay(undefined)}
-          sample={sample}
-          table={table}
-          reset={() => setTable(undefined)}
-        />
+      <button
+        className="link"
+        disabled={loading}
+        title="Check a saved Analysis JSON against this table"
+        onClick={() => picker.current?.click()}
+      >
+        <FileJson size={16} aria-hidden="true" />
+        Replay analysis
+      </button>
+      {error && (
+        <p role="alert" className="notice">
+          {error}
+        </p>
       )}
-    </div>
+    </>
   )
 }
 
-function ReviewTable({
+export function ReviewTable({
   table,
-  reset,
+  back,
   sample,
-  replay,
-  clearReplay,
+  report,
 }: {
-  replay?: Replay
-  clearReplay: () => void
+  report?: Replay
   sample: boolean
   table: Dataset
-  reset: () => void
+  back: () => void
 }) {
+  const [replay, setReplay] = useState(report)
   const [rule, setRule] = useState<MissingRule>(replay?.rule ?? 'blank')
   const [index, setIndex] = useState<number | undefined>(replay && replay.column.position - 1)
   const [override, setOverride] = useState<Method | undefined>(replay?.method)
@@ -193,7 +86,7 @@ function ReviewTable({
     replay?.yColumn && replay.yColumn.position - 1,
   )
   const [yUnit, setYUnit] = useState(replay?.yColumn?.unit ?? '')
-  const [result, setResult] = useState<Result>()
+  const [result, setResult] = useState<{ plan: Plan; analysis: Result }>()
   const [error, setError] = useState('')
   const columns = useMemo(() => profile(table, rule), [table, rule])
   const selected = index === undefined ? undefined : columns[index]
@@ -234,13 +127,24 @@ function ReviewTable({
   function run() {
     if (!selected || problem || (paired && !y)) return
     try {
-      setResult(
-        paired && y
-          ? correlate(table, selected.index, y.index, rule, unit, yUnit)
+      const other = paired ? y : grouping
+      const plan: Plan = {
+        operation: paired
+          ? 'scatter'
           : grouping
-            ? compare(table, selected.index, grouping.index, rule, unit, followup)
-            : analyze(table, selected.index, method, rule, unit),
-      )
+            ? followup
+              ? 'followup'
+              : 'groups'
+            : method === 'numeric'
+              ? 'summary'
+              : 'counts',
+        x: id(selected.index),
+        y: other ? id(other.index) : null,
+        unit: paired || method === 'numeric' ? unit : '',
+        yUnit: paired ? yUnit : '',
+        missing: rule,
+      }
+      setResult({ plan, analysis: calculate(table, plan) })
       setError('')
     } catch (e) {
       setError((e as Error).message)
@@ -258,18 +162,19 @@ function ReviewTable({
             {table.delimiter === ',' ? 'CSV' : 'TSV'}
           </small>
         </div>
-        <button className="link" onClick={reset}>
-          Change file
+        <button className="link" onClick={back}>
+          <ChevronLeft size={16} /> Back to table
         </button>
       </div>
       {result ? (
         <AnalysisResults
           table={table}
-          analysis={result}
-          verification={replay && checkReport(result, replay)}
+          analysis={result.analysis}
+          plan={result.plan}
+          verification={replay && checkReport(result.analysis, replay)}
           savedFigure={replay?.figure}
           back={() => {
-            clearReplay()
+            setReplay(undefined)
             setResult(undefined)
           }}
         />
@@ -339,7 +244,7 @@ function ReviewTable({
             <button
               className="link"
               onClick={() => {
-                clearReplay()
+                setReplay(undefined)
                 setError('')
               }}
             >

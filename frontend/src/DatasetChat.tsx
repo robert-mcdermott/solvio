@@ -1,3 +1,6 @@
+import { ReplayAnalysis, ReviewTable } from './DataAnalysis'
+import { CohortPanel } from './CohortPanel'
+import { wantsCohort, isCohortExample } from './cohort'
 import { NextCheck } from './NextCheck'
 import type { ReusedSkill } from './skillHistory'
 import type { ReusedWorkflow } from './workflowHistory'
@@ -45,7 +48,7 @@ import { download, request, versionLabel, type ToolVersion, type ResearchModel }
 import { callLabel, type CallUsage } from './usage'
 import { Modal } from './Dialogs'
 import type { ReactNode } from 'react'
-import type { FigureSettings, Result } from './replay'
+import type { FigureSettings, Replay, Result } from './replay'
 import { VisitComparison, VisitReview } from './VisitPilot'
 import type { VisitArtifact, Restored } from './visits'
 import { AnalysisResults, defaultFigure } from './AnalysisResults'
@@ -252,6 +255,18 @@ function Conversation({
     !restored &&
     file.name === 'synthetic-oncology-fatigue.csv'
   const fields = useMemo(() => schema(table), [table])
+  const [manual, setManual] = useState<'columns' | Replay>()
+  const [cohort, showCohort] = useState(
+    () =>
+      fromChat?.calculation.kind === 'cohort' ||
+      (!tableSkill &&
+        !fromChat &&
+        !reopened &&
+        !restored &&
+        !publicSession &&
+        !projectWorkflow &&
+        ((sample && isCohortExample(table)) || wantsCohort(initial))),
+  )
   const [saving, setSaving] = useState(false)
   const restoredChat = fromChat?.calculation
   const replay =
@@ -344,8 +359,8 @@ function Conversation({
   useEffect(() => {
     scroll.current?.closest('.analysis-draft')?.scrollIntoView({ block: 'start' })
     scroll.current?.scrollTo(0, 0)
-    if (!draft && !revision) input.current?.focus()
-  }, [draft?.question, current, skillView])
+    if (!draft && !revision) input.current?.focus({ preventScroll: true })
+  }, [draft?.question, current, skillView, manual, cohort])
   function addBrowserRun(entry: Verified) {
     setBrowserRuns((previous) => [entry, ...previous].slice(0, 10))
     showBootstrap(entry.run.key)
@@ -387,6 +402,7 @@ function Conversation({
     const text = question.trim()
     if (!text) return
     if (example && text === exampleQuestion) return setWorkflow(startWorkflow(true))
+    if (wantsCohort(text)) return showCohort(true)
     if (wantsExpression(text)) return showSkillView('differential_expression')
     if (wantsSurvival(text)) return showSkillView('kaplan_meier')
     if (wantsForest(text)) return showSkillView('forest_plot')
@@ -498,6 +514,27 @@ function Conversation({
   const plan = draft?.plan
   const questionShown = draft?.question ?? revision?.question
   const intro = !draft && !revision && !bootstrap
+  if (manual)
+    return (
+      <div className="data-analysis">
+        <ReviewTable
+          table={table}
+          sample={!!example}
+          report={manual === 'columns' ? undefined : manual}
+          back={() => setManual(undefined)}
+        />
+      </div>
+    )
+  if (cohort)
+    return (
+      <CohortPanel
+        table={table}
+        question={question}
+        replay={restoredChat?.kind === 'cohort' ? restoredChat : undefined}
+        back={() => showCohort(false)}
+        exit={exit}
+      />
+    )
   if (workflow)
     return (
       <WorkflowPanel
@@ -602,39 +639,58 @@ function Conversation({
           {intro && (
             <>
               <h2>What would you like to explore?</h2>
-              {!example && fields.length >= 3 && (
-                <button className="subtle" onClick={() => showSkillView('differential_expression')}>
-                  Differential expression
-                </button>
-              )}{' '}
-              {!example && fields.length >= 3 && (
-                <button className="subtle" onClick={() => showSkillView('kaplan_meier')}>
-                  Kaplan–Meier survival
-                </button>
-              )}{' '}
-              {!example && fields.length >= 4 && (
-                <button className="subtle" onClick={() => showSkillView('forest_plot')}>
-                  Forest plot
-                </button>
-              )}{' '}
-              {!example && fields.filter((f) => f.kind === 'number').length >= 2 && (
-                <button
-                  className="subtle"
-                  onClick={() => {
-                    setScript({ version: script.version + 1, pairedSkill: true })
-                    setPanel('script')
-                  }}
-                >
-                  Check paired outcomes
-                </button>
-              )}
               {example ? (
-                <>
-                  <p>
-                    How did fatigue change over eight weeks in this synthetic oncology cohort? Each
-                    row represents one participant. Higher scores indicate more fatigue on a
-                    fictional 0–100 scale.
-                  </p>
+                <p>
+                  How did fatigue change over eight weeks in this synthetic oncology cohort? Each
+                  row represents one participant. Higher scores indicate more fatigue on a fictional
+                  0–100 scale.
+                </p>
+              ) : (
+                <p>
+                  Ask for a summary, group comparison, scatter plot or line fit. You’ll review the
+                  columns and missing values before anything runs.
+                </p>
+              )}
+              <div className="table-methods">
+                <button className="subtle" onClick={() => setManual('columns')}>
+                  Choose columns manually
+                </button>
+                {fields.length >= 2 && (
+                  <button className="subtle" onClick={() => showCohort(true)}>
+                    Table 1 & visit coverage
+                  </button>
+                )}
+                {!example && fields.length >= 3 && (
+                  <button
+                    className="subtle"
+                    onClick={() => showSkillView('differential_expression')}
+                  >
+                    Differential expression
+                  </button>
+                )}
+                {!example && fields.length >= 3 && (
+                  <button className="subtle" onClick={() => showSkillView('kaplan_meier')}>
+                    Kaplan–Meier survival
+                  </button>
+                )}
+                {!example && fields.length >= 4 && (
+                  <button className="subtle" onClick={() => showSkillView('forest_plot')}>
+                    Forest plot
+                  </button>
+                )}
+                {!example && fields.filter((f) => f.kind === 'number').length >= 2 && (
+                  <button
+                    className="subtle"
+                    onClick={() => {
+                      setScript({ version: script.version + 1, pairedSkill: true })
+                      setPanel('script')
+                    }}
+                  >
+                    Check paired outcomes
+                  </button>
+                )}
+
+                {example && (
                   <button
                     className="subtle"
                     onClick={() => {
@@ -643,17 +699,15 @@ function Conversation({
                     }}
                   >
                     Review paired change
-                  </button>{' '}
-                </>
-              ) : (
-                <p>
-                  Ask for a summary, group comparison, scatter plot or line fit. You’ll review the
-                  columns and missing values before anything runs.
-                </p>
-              )}
-              <button className="link" onClick={() => setPanel('replay')}>
-                Replay a bootstrap run
-              </button>
+                  </button>
+                )}
+              </div>
+              <div className="table-replays">
+                <ReplayAnalysis table={table} open={setManual} />
+                <button className="link" onClick={() => setPanel('replay')}>
+                  Replay a bootstrap run
+                </button>
+              </div>
               <div className="dataset-columns">
                 {fields.slice(0, 8).map((f) => (
                   <span key={f.id}>{f.label}</span>
@@ -687,10 +741,8 @@ function Conversation({
                 Leaving or reloading clears unsaved results.{' '}
                 {(visitPilot || bootstrapPilot) &&
                   'Container runs are saved locally for 24 hours. '}
-                {saveOptions && !publicSession
-                  ? 'Save a browser analysis to a project or download results to keep them.'
-                  : 'Download results to keep them.'}{' '}
-                Use public, non-sensitive data only.
+                Save a chart or summary to this chat for follow-up questions, or download the
+                results. Use public, non-sensitive data only.
               </small>
               {attachText && (
                 <details>
@@ -873,7 +925,7 @@ function Conversation({
         </div>
       </div>
       {!draft && (
-        <div className="dock line-length">
+        <div className={'dock line-length' + (intro ? ' table-prompt' : '')}>
           <form
             className="composer"
             onSubmit={(e) => {

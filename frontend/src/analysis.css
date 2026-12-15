@@ -1,21 +1,47 @@
-dialog:has(.data-analysis) {
-  width: min(760px, 96vw);
-  max-height: 92dvh;
+.analysis-destination {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 12px;
+  color: var(--strong-accent);
+  font-size: 14px;
+  font-weight: 550;
 }
-.dialog-body:has(.data-analysis) header {
-  margin-bottom: 10px;
+.analysis-destination span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.analysis-start h2 {
+  margin: 0 auto 0 0;
+  font:
+    600 28px 'Source Serif 4 Variable',
+    Georgia,
+    serif;
+}
+.analysis-start p {
+  margin: 10px 0;
+  line-height: 1.55;
+}
+.analysis-start .analysis-picker {
+  margin-top: 18px;
+}
+.analysis-examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+  margin: 12px 0;
 }
 .data-analysis {
   overflow-wrap: anywhere;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.analysis-local,
 .analysis-file,
 .analysis-actions,
 .data-review-heading,
-.analysis-options,
-.sample-data {
+.analysis-options {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -26,12 +52,6 @@ dialog:has(.data-analysis) {
   justify-content: space-between;
   flex-wrap: wrap;
   margin-top: 16px;
-}
-.analysis-local {
-  color: var(--accent);
-  font-weight: 550;
-  font-size: 13px;
-  gap: 6px;
 }
 .analysis-picker {
   padding: 30px 12px;
@@ -51,10 +71,11 @@ dialog:has(.data-analysis) {
   opacity: 0.5;
 }
 .sample-data {
+  display: block;
   width: 100%;
   border-radius: 12px;
   border: 1px solid var(--line);
-  margin: 12px 0;
+  text-align: left;
   padding: 14px;
   font-weight: 600;
   color: var(--strong-accent);
@@ -62,8 +83,8 @@ dialog:has(.data-analysis) {
 .sample-data:hover {
   background: var(--soft);
 }
-.sample-data svg:last-child {
-  margin-left: auto;
+.sample-data small {
+  margin-top: 4px;
 }
 .data-analysis small {
   display: block;

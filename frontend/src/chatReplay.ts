@@ -1,3 +1,4 @@
+import { cohortReview, cohortSummary, isCohortExample, type CohortPlan } from './cohort.ts'
 import type { Diagnostic } from './adaptiveAnalysis.ts'
 import { runWorkflow, workflowSummary, workflowFigure, type WorkflowPlan } from './tableWorkflow.ts'
 import { readDataset, type Dataset } from './dataset.ts'
@@ -27,6 +28,7 @@ import {
 } from './chatFigures.ts'
 
 export type Settings =
+  | { kind: 'cohort'; plan: CohortPlan }
   | { kind: 'workflow'; plan: WorkflowPlan; checks?: Diagnostic[] }
   | { kind: 'table'; plan: TablePlan }
   | { kind: 'expression'; plan: ExpressionPlan; filters: Filters; selected: number }
@@ -67,6 +69,16 @@ export async function makeRecord({ input, settings, report }: RunSource): Promis
 export function recalculate(table: Dataset, settings: Settings, interactive: boolean) {
   const kind = settings.kind
   switch (kind) {
+    case 'cohort': {
+      const report = cohortReview(table, settings.plan)
+      return {
+        kind,
+        plan: settings.plan,
+        report,
+        snapshot: cohortSummary(report, isCohortExample(table)),
+        figure: interactive ? report : undefined,
+      }
+    }
     case 'expression': {
       const { filters, selected } = settings
       if (!validFilters(filters)) throw Error('Invalid display cutoffs.')

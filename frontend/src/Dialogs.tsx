@@ -390,11 +390,11 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         </p>
         <h3>Explore a table</h3>
         <p>
-          Drop a public CSV or TSV into chat or choose Data to try the sample table. Ask for a
-          summary, group comparison or scatter plot. Check the columns and missing values before
-          running. Sign in and choose Save to project to keep a table and analysis on the server.
-          For offline replay, download Analysis JSON and use Replay analysis in the sidebar with the
-          original table to recalculate a result.
+          In a new or existing chat, choose Data next to the plus button, type @data or drop a
+          public CSV or TSV into the conversation. Ask a question or choose columns manually. Check
+          the columns and missing values before running. Save a chart or summary to keep it in this
+          chat. To replay a saved calculation, open the original table and choose Replay analysis
+          with its Analysis JSON.
         </p>
         <h3>Check the evidence</h3>
         <p>
@@ -426,10 +426,11 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       </p>
       <h3>Analyze data</h3>
       <p>
-        Standard table analyses and browser bootstrap runs start in this tab. Save to project
-        uploads the entire table, settings and results to the server for everyone with project
-        access. Leaving the data chat or reloading clears unsaved browser results. Downloads can
-        contain column names and values. In data chat, Send for planning shares the reviewed
+        Standard table analyses and browser bootstrap runs start in this tab. Saving a result to
+        chat keeps the reviewed summary and any selected chart or settings in the thread. Save to
+        project uploads the entire table, settings and results to the server for everyone with
+        project access. Leaving the data chat or reloading clears unsaved browser results. Downloads
+        can contain column names and values. In data chat, Send for planning shares the reviewed
         question and selected column IDs, labels and types with the model. Attach as text sends and
         stores the table text and filename when you submit a regular question.{' '}
         {ws.bootstrapPilot &&

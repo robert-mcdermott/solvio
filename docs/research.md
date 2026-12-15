@@ -30,7 +30,7 @@ In a new or existing chat, try “Create a volcano plot comparing basal-like and
 
 Type `/` at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use `/expression`, `/survival`, `/forest`, `/paired` or `/compare`. The last one opens the project publication picker. You can also open **Skills** for an optional model suggestion.
 
-Type `@` on its own or after a space at the end of a question. Choose `@file` for a document, `@data` to open Data Chat, [`@result`](#find-a-saved-result) to choose a saved analysis or, in a project, `@project` to choose notes, instructions and up to five library records. The picker removes the shortcut and keeps your question. Review the selection before sending. Project material applies to one question and disables public search.
+Type `@` on its own or after a space at the end of a question. Choose `@file` for a document, `@data` to analyze a table in this chat, [`@result`](#find-a-saved-result) to choose a saved analysis or, in a project, `@project` to choose notes, instructions and up to five library records. The picker removes the shortcut and keeps your question. Review the selection before sending. Project material applies to one question and disables public search.
 
 ### Bring a result to chat
 
@@ -258,7 +258,7 @@ Ask **Compare by Site**. Review the proposed columns before running. There are 1
 
 For the scatter plot or site comparison, sign in and choose **Save to project** to store the full table and result. Everyone with project access can view all columns. Reopen the analysis under **Project → Artifacts** after reloading and check for the message that the fingerprint and results match. [Review sharing and version history](chat-analysis.md#save-to-a-project).
 
-For an offline copy, download **Figure SVG**, **Summary CSV** and **Analysis JSON** before leaving the data chat. Keep an unchanged copy of the table. The [sidebar replay guide](analysis.md#replay-an-analysis) explains how to check the same calculation against the original file.
+For an offline copy, download **Figure SVG**, **Summary CSV** and **Analysis JSON** before leaving the data chat. Keep an unchanged copy of the table. The [analysis replay guide](analysis.md#replay-an-analysis) explains how to check the same calculation against the original file.
 
 For a mean, median or paired change, [review a Python bootstrap run](chat-analysis.md#browser-bootstrap) and [reproduce it in Jupyter](chat-analysis.md#reproduce-in-jupyter).
 

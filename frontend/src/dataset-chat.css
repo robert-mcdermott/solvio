@@ -167,6 +167,23 @@
 .dataset-chat .dock {
   padding: 10px 0 0;
 }
+.dataset-chat .table-prompt {
+  position: sticky;
+  bottom: 0;
+  background: var(--page);
+}
+.table-methods,
+.table-replays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.table-replays {
+  gap: 8px 20px;
+  margin-top: 12px;
+  font-size: 13px;
+}
 .dataset-chat .source-button:disabled {
   color: var(--muted);
 }

@@ -60,19 +60,15 @@ export const commands = {
 export function chatMenu(
   text: string,
   project: boolean,
-  attached: boolean,
+  attached: boolean | 'result',
   skillsEnabled: boolean,
   results = false,
 ) {
   const token = text.match(/(?:^|\s)(@[a-z]*)$/i)?.[1]
   if (token) {
     const items = [
-      ...(!attached
-        ? [
-            ['@file', 'Attach a document'],
-            ['@data', 'Open Data Chat'],
-          ]
-        : []),
+      ...(!attached ? [['@file', 'Attach a document']] : []),
+      ...(attached !== true ? [['@data', 'Analyze a table in this chat']] : []),
       ...(results ? [['@result', 'Choose a saved result from this chat']] : []),
       ...(project ? [['@project', 'Choose project records, notes or instructions']] : []),
     ]

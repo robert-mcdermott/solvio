@@ -71,6 +71,8 @@ test('shortcuts are scoped to available actions and standalone triggers', () => 
   assert.deepEqual(menu('/'), [...Object.keys(commands), '/context', '/compact'])
   assert.deepEqual(menu('/su'), ['/survival'])
   assert.deepEqual(menu('Read @'), ['@file', '@data'])
+  assert.deepEqual(menu('Read @', false, 'result'), ['@data'])
+  assert.deepEqual(menu('Read @data', false, true), [])
   assert.deepEqual(menu('Read @p', true), ['@project'])
   assert.deepEqual(menu('@', true, true), ['@project'])
   assert.deepEqual(menu('/', false, true, false), ['/context', '/compact'])

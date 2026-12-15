@@ -7,6 +7,8 @@ import type { Snapshot } from './resultSummary.ts'
 
 export function plotKind(source: Snapshot) {
   if (source.figure) return source.figure.kind
+  if (source.chart.title === 'Cohort review' && source.run?.settings.kind === 'cohort')
+    return 'cohort'
   if (/^(?:Workflow · )?Baseline by follow-up status(?: \(step [1-4]\))?$/.test(source.chart.title))
     return 'followup'
   switch (source.chart.title) {
@@ -29,6 +31,7 @@ export function plotKind(source: Snapshot) {
 }
 
 export const plotNames = {
+  cohort: 'cohort review',
   anndata: 'AnnData chart',
   volcano: 'volcano plot',
   forest: 'forest plot',
@@ -54,6 +57,8 @@ export function plotRequest(text: string) {
   )
   if (!match) return
   const noun = match[1]
+  if (/^(?:table 1|cohort review|visit coverage|baseline characteristics)$/.test(noun))
+    return 'cohort'
   if (/^(?:differential (?:gene )?expression )?volcano(?:[ -]?plot| chart)?$/.test(noun))
     return 'volcano'
   if (

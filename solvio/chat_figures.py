@@ -1,6 +1,7 @@
 """Validated, inert chart data. Only the explicitly selected estimate enters chat."""
 
 from bisect import bisect_left
+from math import sqrt
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
@@ -283,8 +284,144 @@ class AnnDataFigure(Data):
         return r.label, detail
 
 
+class CohortGroups(Data):
+    by: Label
+    split: Literal["availability", "levels"]
+    names: list[Label] = Field(min_length=2, max_length=2)
+    sizes: list[Count] = Field(min_length=2, max_length=2)
+
+
+class BaselineCell(Data):
+    n: Count
+    value: Number | None
+    sd: Annotated[float, Field(strict=True, ge=0, le=2e100, allow_inf_nan=False)] | None
+
+    def validate_cell(self, numeric, size):
+        if self.n > size:
+            raise ValueError("Baseline count exceeds group size.")
+        if numeric:
+            if (self.n > 0) != (self.value is not None) or (self.n > 1) != (self.sd is not None):
+                raise ValueError("Invalid baseline statistics.")
+        elif (
+            self.sd is not None
+            or self.value is None
+            or not self.value.is_integer()
+            or not 0 <= self.value <= self.n
+        ):
+            raise ValueError("Invalid category count.")
+
+
+class BaselineRow(Data):
+    label: Label
+    level: Label | None
+    a: BaselineCell
+    b: BaselineCell
+
+    def detail(self, groups):
+        cells = [self.a, self.b]
+        values = []
+        variances = []
+        parts = ["Mean (SD)" if self.level is None else "Count (%)"]
+        for i, cell in enumerate(cells):
+            estimate = "Unavailable"
+            if cell.n and cell.value is not None:
+                if self.level is None:
+                    estimate = (
+                        f"{cell.value:.5g} ("
+                        + (f"{cell.sd:.5g}" if cell.sd is not None else "—")
+                        + ")"
+                    )
+                    values.append(cell.value)
+                    if cell.sd is not None:
+                        variances.append(cell.sd**2)
+                else:
+                    p = cell.value / cell.n
+                    estimate = f"{int(cell.value)} ({100 * p:.5g}%)"
+                    values.append(p)
+                    variances.append(p * (1 - p))
+            parts.append(f"{groups.names[i]} {estimate} · {cell.n}/{groups.sizes[i]} available")
+        smd = "unavailable"
+        if len(variances) == 2 and sum(variances) > 0:
+            smd = f"{(values[1] - values[0]) / sqrt(sum(variances) / 2):.5g}"
+        parts.append(f"SMD (second minus first) {smd}")
+        return " · ".join(parts)
+
+
+class VisitPattern(Data):
+    mask: Annotated[str, Field(pattern="^[01]{1,8}$")]
+    count: Annotated[Count, Field(gt=0)]
+
+
+class CohortFigure(Data):
+    kind: Literal["cohort"]
+    total: Annotated[Count, Field(gt=0)]
+    missing: Literal["blank", "common"]
+    groups: CohortGroups | None
+    balance: list[BaselineRow] = Field(max_length=64)
+    visits: list[Label] = Field(max_length=8)
+    patterns: list[VisitPattern] = Field(max_length=256)
+
+    @model_validator(mode="after")
+    def validate_counts(self):
+        if not (self.visits or self.balance) or bool(self.balance) != bool(self.groups):
+            raise ValueError("Choose a cohort analysis.")
+        if (
+            len(set(self.visits)) != len(self.visits)
+            or len({p.mask for p in self.patterns}) != len(self.patterns)
+            or any(len(p.mask) != len(self.visits) for p in self.patterns)
+            or sum(p.count for p in self.patterns) != (self.total if self.visits else 0)
+        ):
+            raise ValueError("Invalid visit patterns.")
+        g = self.groups
+        if not g:
+            return self
+        if sum(g.sizes) != self.total or not min(g.sizes) or len(set(g.names)) != 2:
+            raise ValueError("Invalid group sizes.")
+        if g.split == "availability":
+            if g.names != ["Recorded", "Missing"]:
+                raise ValueError("Invalid follow-up labels.")
+            if g.by in self.visits:
+                idx = self.visits.index(g.by)
+                if sum(p.count for p in self.patterns if p.mask[idx] == "1") != g.sizes[0]:
+                    raise ValueError("Visit and group counts differ.")
+        elif g.by in self.visits:
+            raise ValueError("Invalid group column.")
+        labels = {r.label for r in self.balance}
+        if len(labels) > 8 or labels.intersection([g.by, *self.visits]):
+            raise ValueError("Invalid baseline fields.")
+        for label in labels:
+            rows = [r for r in self.balance if r.label == label]
+            levels = {r.level for r in rows}
+            if len(levels) != len(rows) or len(rows) > 8 or (None in levels and len(rows) != 1):
+                raise ValueError("Check category levels.")
+            for cells, size in [
+                ([r.a for r in rows], g.sizes[0]),
+                ([r.b for r in rows], g.sizes[1]),
+            ]:
+                for cell in cells:
+                    cell.validate_cell(None in levels, size)
+                if None not in levels and (
+                    len({c.n for c in cells}) != 1 or sum(c.value for c in cells) != cells[0].n
+                ):
+                    raise ValueError("Inconsistent category totals.")
+        return self
+
+    def select(self, index):
+        if index < len(self.visits):
+            observed = sum(p.count for p in self.patterns if p.mask[index] == "1")
+            detail = f"{observed} of {self.total} recorded · {self.total - observed} missing"
+            if index:
+                resumed = sum(
+                    p.count for p in self.patterns if p.mask[index - 1 : index + 1] == "01"
+                )
+                detail += f" · {resumed} recorded after missing the previous measurement"
+            return self.visits[index], detail
+        row = self.balance[index - len(self.visits)]
+        return row.label + (" · " + row.level if row.level else ""), row.detail(self.groups)
+
+
 Figure = Annotated[
-    Volcano | Forest | Survival | Scatter | AnnDataFigure | FollowupFigure,
+    Volcano | Forest | Survival | Scatter | AnnDataFigure | FollowupFigure | CohortFigure,
     Field(discriminator="kind"),
 ]
 

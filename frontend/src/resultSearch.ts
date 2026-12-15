@@ -1,3 +1,4 @@
+import { rowName } from './cohort.ts'
 import { plotNames, type SavedResult } from './chartRecall.ts'
 import { followupLabels, followupTimes, selectedValue } from './chatFigures.ts'
 import type { Snapshot } from './resultSummary.ts'
@@ -6,6 +7,8 @@ export function resultDescription({ source, kind }: SavedResult) {
   const f = source.figure
   if (!f) return kind ? 'Summary only · ' + plotNames[kind] : 'Summary'
   switch (f.kind) {
+    case 'cohort':
+      return 'Cohort review · ' + f.total + ' participants · ' + f.visits.length + ' visits'
     case 'volcano':
       return (
         'Volcano plot · ' +
@@ -35,6 +38,8 @@ export function resultDescription({ source, kind }: SavedResult) {
 function pointLabels({ figure: f, chart }: Snapshot) {
   if (!f) return chart.rows.map((r) => r.label)
   switch (f.kind) {
+    case 'cohort':
+      return [...f.visits, ...f.balance.map(rowName)]
     case 'volcano':
       return f.genes.map((g) => g.name)
     case 'forest':

@@ -776,7 +776,7 @@ def scene(page, name):
         page.get_by_text("Review the web query", exact=False).wait_for()
         choices.evaluate("el => el.scrollTop = 0")
     else:
-        page.get_by_title("Analyze a table in chat").click()
+        button("Data").click()
         page.get_by_role("button", name="Try sample data").click()
         field = page.get_by_role("textbox", name="Ask about this table")
         field.wait_for()
@@ -1029,13 +1029,37 @@ def check_plot_recall(page, thread, summary, plot, record):
     button("Cancel").click()
     page.reload()
     page.get_by_text("Saved in chat · No model call", exact=False).wait_for()
-    button("Analyze data").click()
+    button("Data").click()
+    page.get_by_role("heading", name="Add data to this chat").wait_for()
+    assert page.url.endswith("#" + thread)
+    assert not button("Analyze data").count()
+    page.get_by_role("button", name="Try cohort review").wait_for()
     page.get_by_role("button", name="Try sample data").click()
+    button("Choose columns manually").click()
     page.get_by_role("group", name="Columns").get_by_role("button", name="Baseline fatigue").click()
     button("Run summary").click()
     button("Save summary only").wait_for()
     assert not page.get_by_role("dialog").count()
     assert page.locator(".transcript .analysis-draft .analysis-counts").count() == 1
+    with page.expect_download() as report:
+        button("Analysis JSON").click()
+    button("Back to table").click()
+    with page.expect_file_chooser() as picker:
+        button("Replay analysis").click()
+    picker.value.set_files(
+        {
+            "name": "summary.json",
+            "mimeType": "application/json",
+            "buffer": report.value.path().read_bytes(),
+        }
+    )
+    button("Recalculate").click()
+    page.get_by_text("Table fingerprint and recalculated results match", exact=False).wait_for()
+    with page.expect_request("**/api/chat") as sent:
+        button("Save summary only").click()
+    payload = sent.value.post_data_json
+    assert payload["thread"] == thread
+    assert payload["attachment"]["run"]["settings"]["kind"] == "table"
 
 
 def check_skill_workflow(page, name):
@@ -1131,7 +1155,7 @@ def check_expression(page):
     page.keyboard.press("Escape")
     draft.fill("Check the denominator @d")
     draft.press("Enter")
-    page.get_by_role("heading", name="Analyze data in chat").wait_for()
+    page.get_by_role("heading", name="Add data to this chat").wait_for()
     assert not page.get_by_role("dialog").count()
     button("Cancel").click()
     assert draft.input_value().strip() == "Check the denominator"

@@ -122,7 +122,13 @@ export function Composer({
   const choices =
     busy || dismissed === text
       ? []
-      : chatMenu(text, !!chooseProject, !!file, shortcuts && !skill, !!chooseResult && !parsing)
+      : chatMenu(
+          text,
+          !!chooseProject,
+          file?.chart ? 'result' : !!file,
+          shortcuts && !skill,
+          !!chooseResult && !parsing,
+        )
   const selected = item < choices.length ? item : 0
   function choose(cmd: string) {
     input.current?.focus()
@@ -434,8 +440,9 @@ export function Composer({
         <button
           type="button"
           className="source-button data-trigger"
-          disabled={busy || parsing || !!file}
-          title="Analyze a table in chat"
+          disabled={busy || parsing || (!!file && !file.chart)}
+          aria-label="Data"
+          title="Analyze a table in this chat"
           onClick={() => startData()}
         >
           <Table2 size={17} />

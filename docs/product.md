@@ -264,7 +264,9 @@ A skill describes how to complete a recurring research task. The prompt library 
 
 **Available in preview.** [Compare baseline values by follow-up status](chat-analysis.md#compare-baseline-values-by-follow-up-status) from a question, a reviewed diagnostic check or a saved workflow. Keep the box plot in chat and inspect either group.
 
-**Next analysis milestone.** Extend diagnostic checks to multiple baseline characteristics and missing measurements across visits in [approved analysis pipelines](#automated-analysis-and-bioinformatics-workflows). Inspect the input, propose checks, run reviewed steps and verify outputs. Use diagnostics to propose a revision. Preserve figures, logs and a reproducible record in the chat and project. These are release targets without calendar dates.
+**Development preview after alpha.2.** [Cohort review](chat-analysis.md#compare-baseline-characteristics-and-visit-coverage) combines multiple baseline characteristics with missing measurement patterns across visits.
+
+**Next analysis milestone.** Extend reviewed checks to [approved analysis pipelines](#automated-analysis-and-bioinformatics-workflows). Inspect the input, propose checks, run reviewed steps and verify outputs. Use diagnostics to propose a revision. Preserve figures, logs and a reproducible record in the chat and project. These are release targets without calendar dates.
 
 **First task.** A researcher asks whether a reported study appears in a trial registry. Solvio finds a paper, extracts the registration identifier from its excerpt, checks that exact identifier against the approved registry, compares the outcomes and cites each record. If different publications mention different registrations, require a selected publication with a single identifier and explicit lookup approval. If the paper gives no reliable identifier, ask for clarification or explain the gap. Never treat a similar title as a confirmed match.
 

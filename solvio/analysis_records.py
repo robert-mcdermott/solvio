@@ -185,10 +185,41 @@ class Workflow(Settings):
         ].model_dump() == original.get("plan")
 
 
+class CohortPlan(Settings):
+    id: Column
+    by: Column | None
+    split: Literal["availability", "levels"]
+    numeric: list[Column] = Field(max_length=8)
+    categories: list[Column] = Field(max_length=8)
+    visits: list[Column] = Field(max_length=8)
+    missing: Literal["blank", "common"]
+
+    @model_validator(mode="after")
+    def valid_columns(self):
+        baseline = self.numeric + self.categories
+        if (
+            len(baseline) > 8
+            or bool(baseline) != (self.by is not None)
+            or not (self.visits or baseline)
+        ):
+            raise ValueError("Check baseline and visit selections.")
+        columns = [self.id, *baseline, *self.visits]
+        if self.by is not None and not (self.split == "availability" and self.by in self.visits):
+            columns.append(self.by)
+        if len(set(columns)) != len(columns):
+            raise ValueError("Duplicate cohort column.")
+        return self
+
+
+class Cohort(Settings):
+    kind: Literal["cohort"]
+    plan: CohortPlan
+
+
 class AnalysisRecord(Settings):
     version: Literal["solvio.chat-run.v1"]
     input: Digest
     output: Digest
     settings: Annotated[
-        Expression | Survival | Forest | Table | Workflow, Field(discriminator="kind")
+        Expression | Survival | Forest | Table | Workflow | Cohort, Field(discriminator="kind")
     ]

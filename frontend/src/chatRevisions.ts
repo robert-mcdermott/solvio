@@ -40,6 +40,10 @@ export function exampleRevision(s: Settings) {
       return s.omitted.length ? 'Restore study row ' + s.omitted[0] : 'Exclude study row 2'
     case 'workflow':
       return 'Show step ' + (s.plan.focus === 0 ? 2 : 1)
+    case 'cohort':
+      return s.plan.missing === 'common'
+        ? 'Use blank-only missing values'
+        : 'Use common missing values'
     case 'table':
       return s.plan.operation === 'scatter'
         ? 'Swap the axes'
@@ -164,12 +168,14 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
         { ...s, plan: { ...p, x: p.y, y: p.x, unit: p.yUnit, yUnit: p.unit } },
         'Exchange the x and y columns with their units. The same complete pairs contribute to both correlations.',
       )
+  }
+  if (s.kind === 'cohort' || s.kind === 'table') {
     const m = command.match(
       /^(?:missing (?:rule|values) to )?(blank[- ]only|common)(?: missing values)?$/,
     )
     if (m && command !== q)
       return change(
-        { ...s, plan: { ...p, missing: m[1] === 'common' ? 'common' : 'blank' } },
+        { ...s, plan: { ...s.plan, missing: m[1] === 'common' ? 'common' : 'blank' } } as Settings,
         m[1] === 'common'
           ? 'Treat blanks, NA, N/A and null as missing.'
           : 'Treat only blank cells as missing. Check remaining text in numeric columns.',

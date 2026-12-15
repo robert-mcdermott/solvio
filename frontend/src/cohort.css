@@ -1,0 +1,220 @@
+.cohort-panel h2 {
+  margin: 12px 0;
+}
+.cohort-panel h3,
+.cohort-chart h4 {
+  font-size: 17px;
+  margin: 24px 0 9px;
+}
+.cohort-chart,
+.cohort-panel {
+  font-size: 14px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.cohort-meta,
+.cohort-mapping label,
+.coverage-key,
+.visit-order {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cohort-meta,
+.cohort-mapping label {
+  justify-content: space-between;
+}
+.cohort-meta {
+  margin: 14px 0;
+  color: var(--muted);
+}
+.cohort-fields,
+.coverage-totals {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr));
+  margin: 14px 0;
+}
+.cohort-fields label,
+.coverage-totals div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.cohort-mapping,
+.cohort-scroll {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 12px 0;
+  max-height: 420px;
+}
+.cohort-mapping label {
+  padding: 6px 14px;
+}
+.cohort-mapping label + label {
+  border-top: 1px solid var(--line);
+}
+.cohort-mapping select {
+  width: min(100%, 220px);
+}
+.visit-order span,
+.coverage-totals div,
+.cohort-point {
+  border-radius: 11px;
+  padding: 10px 14px;
+  background: var(--soft);
+}
+.visit-order button {
+  margin-left: 10px;
+}
+.coverage-totals div {
+  font-size: 13px;
+  color: var(--muted);
+}
+.coverage-totals b {
+  font-size: 24px;
+  color: var(--strong-accent);
+  line-height: 1.2;
+}
+.coverage-row {
+  width: 100%;
+  display: grid;
+  align-items: center;
+  text-align: left;
+  grid-template-columns: minmax(80px, 1fr) 2.5fr minmax(150px, auto);
+  gap: 12px;
+  padding: 10px;
+  font-size: 13px;
+  border-radius: 9px;
+}
+.coverage-row[aria-pressed='true'],
+.coverage-row:hover,
+.cohort-scroll tr[data-current='true'] {
+  background: var(--tint);
+}
+.coverage-row span:last-child {
+  text-align: right;
+}
+.coverage-track,
+.coverage-track span,
+.coverage-key span:before {
+  display: block;
+  height: 13px;
+  background: #d99943;
+}
+.coverage-track {
+  border-radius: 4px;
+  overflow: hidden;
+}
+.coverage-key {
+  font-size: 12px;
+  justify-content: flex-end;
+  margin: 0 10px 6px;
+}
+.coverage-key span:before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+}
+.coverage-track span,
+.coverage-key span:first-child:before {
+  background: var(--accent);
+}
+.cohort-chart details,
+.cohort-chart section {
+  margin: 14px 0;
+}
+.cohort-chart summary {
+  cursor: pointer;
+  color: var(--strong-accent);
+  font-weight: 600;
+}
+.cohort-chart small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.cohort-chart p {
+  margin: 8px 0;
+}
+.coverage-patterns select {
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 10px;
+  padding: 6px;
+  max-width: 90%;
+}
+.cohort-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+.cohort-scroll th,
+.cohort-scroll td {
+  text-align: right;
+  vertical-align: middle;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  min-width: 100px;
+}
+.cohort-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--soft);
+}
+.cohort-scroll thead th:first-child,
+.cohort-scroll tbody th,
+.cohort-scroll button {
+  text-align: left;
+}
+.cohort-scroll td[data-present] {
+  text-align: center;
+  background: var(--tint);
+}
+.cohort-scroll td[data-present='0'] {
+  background: color-mix(in srgb, #d99943 20%, transparent);
+}
+.cohort-scroll button {
+  font-size: 13px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.smd-scale {
+  height: 2px;
+  margin: 7px 0;
+  background: var(--line);
+  position: relative;
+}
+.smd-scale::before,
+.smd-scale i {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  height: 10px;
+  width: 1px;
+  background: var(--muted);
+}
+.smd-scale i {
+  width: 9px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: var(--accent);
+}
+@media (max-width: 620px) {
+  .coverage-row {
+    grid-template-columns: 1fr auto;
+  }
+  .coverage-track {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+}

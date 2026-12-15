@@ -1,3 +1,4 @@
+import { cohortFile } from './cohort'
 import { ChartRecall } from './RestorePlot'
 import { ResultsButton, ResultList } from './ResultList'
 import { recallSource, plotNames, plotKind, savedResults } from './chartRecall'
@@ -84,7 +85,6 @@ import { VisitHistory } from './VisitHistory'
 import { repeatSample, type Restored } from './visits'
 import { sampleTable } from './dataset'
 import { readDocument } from './documents'
-import { DataAnalysis } from './DataAnalysis'
 import { RunCenter } from './RunCenter'
 import { Composer } from './Composer'
 import { hasReviewableClaims } from './citations'
@@ -205,7 +205,7 @@ function App() {
   const [showArtifacts, setShowArtifacts] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
   const [startSkill, setStartSkill] = useState<Skill>()
-  const [choosingData, setChoosingData] = useState<boolean | 'manual'>(false)
+  const [choosingData, setChoosingData] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [memory, changeMemory] = useState<MemoryChange>()
   const [resultId, selectResult] = useState<string>()
@@ -897,6 +897,7 @@ function App() {
       survival: 'kaplan_meier',
       table: undefined,
       workflow: undefined,
+      cohort: undefined,
     } as const
     setFile(null)
     selectResult(undefined)
@@ -1260,6 +1261,7 @@ function App() {
     try {
       const value = await readDocument(dataset.file)
       if (serial !== generation.current) return
+      selectResult(undefined)
       setFile(value)
       setText(question)
       setDataset(undefined)
@@ -1469,10 +1471,9 @@ function App() {
     !!dataset ||
     !!restoring ||
     revising ||
-    choosingData === 'manual' ||
     busy ||
     !!pending ||
-    !!file ||
+    (!!file && !file.chart) ||
     !!selection ||
     !!memory
   const draftStart = useRef<HTMLDivElement>(null)
@@ -1528,16 +1529,6 @@ function App() {
                 {openCount}
               </small>
             )}
-          </button>
-          <button
-            disabled={blockTable || !!choosingData}
-            onClick={() => {
-              setMobile(false)
-              setChoosingData('manual')
-            }}
-          >
-            <ChartNoAxesColumn />
-            Analyze data
           </button>
           <button onClick={() => show('library')}>
             <Bookmark />
@@ -2018,10 +2009,20 @@ function App() {
                         />
                       )}
 
+                    {(choosingData || dataset) && (
+                      <div className="analysis-destination">
+                        <MessageSquare size={16} aria-hidden="true" />
+                        <span>
+                          {thread ? 'This chat' : 'New chat'}
+                          {project && ' · ' + project.title}
+                          {current && ' · ' + current.title}
+                        </span>
+                      </div>
+                    )}
                     {choosingData && (
-                      <section>
+                      <section className="analysis-start">
                         <div className="study-actions">
-                          <h3>Analyze data in chat</h3>
+                          <h2>{thread ? 'Add data to this chat' : 'Start an analysis'}</h2>
                           <button
                             className="subtle"
                             onClick={() => {
@@ -2032,57 +2033,54 @@ function App() {
                             Cancel
                           </button>
                         </div>
-                        {choosingData === 'manual' ? (
-                          <ResultDock.Provider value={resultDock}>
-                            <ResultBridge.Provider
-                              value={(result) => persistResult(result, result.chart.title, text)}
-                            >
-                              <DataAnalysis />
-                            </ResultBridge.Provider>
-                          </ResultDock.Provider>
-                        ) : (
-                          <div className="data-analysis">
-                            <p>
-                              Drop a public dataset onto the chat, or choose a file. CSV and TSV
-                              analysis starts in this tab. Model planning is optional.
+                        <div className="data-analysis">
+                          <p>
+                            Drop a public, non-sensitive table here or try an example. CSV and TSV
+                            files open in your browser. Save a chart or summary to keep it in this
+                            chat and ask follow-up questions.
+                          </p>
+                          {(ws.anndataPilot || ws.visitPilot || ws.bootstrapPilot) && (
+                            <small>
                               {ws.anndataPilot &&
                                 ' AnnData inspection sends the entire file to the local runner only after approval. No model is used.'}
                               {(ws.visitPilot || ws.bootstrapPilot) &&
                                 ' Python pilots ask before sending selected numeric values to the local runner.'}
-                            </p>
-                            {!!ws.datasets?.length && (
-                              <PublicTables
-                                items={ws.datasets}
-                                question={text}
-                                intent={intent}
-                                model={target}
-                                reasoning={reasoning}
-                                open={(file, session) => startData(file, true, undefined, session)}
+                            </small>
+                          )}
+                          {!!ws.datasets?.length && (
+                            <PublicTables
+                              items={ws.datasets}
+                              question={text}
+                              intent={intent}
+                              model={target}
+                              reasoning={reasoning}
+                              open={(file, session) => startData(file, true, undefined, session)}
+                            />
+                          )}
+                          <div className="analysis-picker">
+                            <ChartNoAxesColumn size={34} />
+                            <label className="primary">
+                              Choose file
+                              <input
+                                type="file"
+                                accept={ws.anndataPilot ? '.csv,.tsv,.h5ad' : '.csv,.tsv'}
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0]
+                                  if (f) startData(f)
+                                }}
                               />
-                            )}
-                            <div className="analysis-picker">
-                              <ChartNoAxesColumn size={34} />
-                              <label className="primary">
-                                Choose file
-                                <input
-                                  type="file"
-                                  accept={ws.anndataPilot ? '.csv,.tsv,.h5ad' : '.csv,.tsv'}
-                                  onChange={(e) => {
-                                    const f = e.target.files?.[0]
-                                    if (f) startData(f)
-                                  }}
-                                />
-                              </label>
+                            </label>
+                            <small>
+                              CSV or TSV with a header · UTF-8 · Up to 1 MiB and 10,000 rows
+                            </small>
+                            {ws.anndataPilot && (
                               <small>
-                                CSV or TSV with a header · UTF-8 · Up to 1 MiB and 10,000 rows
+                                AnnData (.h5ad) · Up to 32 MiB · Local Podman inspection after
+                                approval
                               </small>
-                              {ws.anndataPilot && (
-                                <small>
-                                  AnnData (.h5ad) · Up to 32 MiB · Local Podman inspection after
-                                  approval
-                                </small>
-                              )}
-                            </div>
+                            )}
+                          </div>
+                          <div className="analysis-examples">
                             <button
                               className="sample-data"
                               onClick={() =>
@@ -2093,6 +2091,12 @@ function App() {
                               }
                             >
                               Try sample data<small>Oncology · 16 synthetic participants</small>
+                            </button>
+                            <button
+                              className="sample-data"
+                              onClick={() => startData(cohortFile(), true)}
+                            >
+                              Try cohort review<small>Table 1 · 3 synthetic follow-up visits</small>
                             </button>
                             {ws.scatterPilot &&
                               !project &&
@@ -2127,9 +2131,9 @@ function App() {
                                 <small>Python pilot · Start with a scatter plot</small>
                               </button>
                             )}
-                            {ws.visitPilot && <VisitHistory open={startData} />}
                           </div>
-                        )}
+                          {ws.visitPilot && <VisitHistory open={startData} />}
+                        </div>
                       </section>
                     )}
                     {dataset &&
@@ -2167,6 +2171,7 @@ function App() {
                                 survival: 'kaplan_meier',
                                 forest: 'forest_plot',
                                 scatter: undefined,
+                                cohort: undefined,
                                 followup: undefined,
                               } as const
                             )[kind]
@@ -2187,9 +2192,7 @@ function App() {
                 )}
               </div>
             </div>
-            {(dataset || choosingData === 'manual') && (
-              <div className="dock line-length result-dock" ref={setResultDock} />
-            )}
+            {dataset && <div className="dock line-length result-dock" ref={setResultDock} />}
             {!pending && !workingInChat && <div className="dock line-length">{composer}</div>}
           </>
         )}

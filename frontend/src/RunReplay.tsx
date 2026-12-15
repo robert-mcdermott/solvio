@@ -1,3 +1,4 @@
+import { cohortFile } from './cohort'
 import { useState } from 'react'
 import { RotateCcw, CheckCircle2 } from 'lucide-react'
 import { Modal } from './Dialogs'
@@ -29,6 +30,13 @@ const methods = {
 }
 function describe(s: Settings) {
   switch (s.kind) {
+    case 'cohort':
+      return [
+        'Cohort review',
+        s.plan.numeric.length + s.plan.categories.length + ' baseline variables',
+        s.plan.visits.length + ' visits',
+        'Missing values · ' + s.plan.missing,
+      ]
     case 'expression':
       return [
         methods[s.plan.method],
@@ -167,7 +175,13 @@ export function useReplayInput(snapshot: Snapshot) {
           type="button"
           className="subtle"
           disabled={pending}
-          onClick={() => void choose(skillExample(examples[run.settings.kind]))}
+          onClick={() =>
+            void choose(
+              run.settings.kind === 'cohort'
+                ? cohortFile()
+                : skillExample(examples[run.settings.kind]),
+            )
+          }
         >
           Use built-in example
         </button>

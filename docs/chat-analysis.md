@@ -1,6 +1,6 @@
 # Research analysis in chat
 
-**Preview.** Use [data chat](#1-ask-about-a-table) for five descriptive methods and [Python line fits](#fit-a-line-in-the-browser) on a public CSV or TSV. The [sidebar tool](analysis.md) offers the same calculations with manual controls and saved analysis replay. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [run a bootstrap analysis in the browser](#browser-bootstrap), [export Python](#python-drafts) or enable [container execution](bootstrap-pilot.md) for selected numeric columns. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. You can [save a browser analysis to a project](#save-to-a-project). Execution of edited table scripts and managed execution are planned.
+**Preview.** Use [data chat](#1-ask-about-a-table) for five descriptive methods and [Python line fits](#fit-a-line-in-the-browser) on a public CSV or TSV. Once the table opens, you can [choose columns manually or replay a saved analysis](analysis.md) in the same thread. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [run a bootstrap analysis in the browser](#browser-bootstrap), [export Python](#python-drafts) or enable [container execution](bootstrap-pilot.md) for selected numeric columns. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. You can [save a browser analysis to a project](#save-to-a-project). Execution of edited table scripts and managed execution are planned.
 
 For a public or synthetic `.h5ad` file, [inspect AnnData in Data Chat](anndata.md#inspect-in-data-chat). This opt-in pilot sends the entire file to local Podman after approval. [Plan quality checks from a question](anndata.md#plan-from-a-question) in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to [compare donor coverage across conditions and visits](anndata.md#check-donor-coverage), [summarize donor medians](anndata.md#summarize-donor-medians) or [compare measurements within the same participants at two visits](anndata.md#compare-two-visits). Download a figure or printable report. You can [save the workflow](anndata.md#reuse-a-workflow) and review it against another inspected file.
 
@@ -14,13 +14,13 @@ Solvio shows a dataset card with the columns, types, dimensions and missingness.
 
 ## 1. Ask about a table
 
-Use public, non-sensitive data only. Choose **Data → Try sample data** or drop one UTF-8 CSV or TSV on the chat. The plus button also opens this workflow for tables. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. [File rules and methods](analysis.md) are the same as in the sidebar.
+Use public, non-sensitive data only. In any new or existing chat, choose **Data** next to the plus button or type `@data`, then select **Try sample data**. You can also drop one UTF-8 CSV or TSV into the chat. The plus button also opens this workflow for tables. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. See [file rules and methods](analysis.md).
 
 1. Choose **Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.** or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison, [baseline comparison by follow-up status](#compare-baseline-values-by-follow-up-status) or scatter plot with correlation. Unrecognized questions may need manual choices. For a fitted line, use the separate [reviewed regression workflow](#fit-a-line-in-the-browser).
 2. Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 participants.
 3. Select **Run analysis**. Explore the scatter plot and its three excluded participants. Inspect the coefficients and source rows. Change the palette or print width without rerunning the calculation. Download the figure as SVG, the summary as CSV or the analysis as JSON.
 4. Ask **Compare by Site**. The browser suggests comparing the previous Y measurement across groups. Check that Week 8 fatigue and Site are selected and run it. In **Artifacts**, open **History** to restore the first result or branch from it. **Figure** displays the active result and exports, **Data** pages through the original table and **Methods** shows the settings and input fingerprint when available.
-5. Save or download results before leaving the data chat or reloading. Unsaved versions disappear. The optional Python pilot has a separate [24-hour run history](visit-pilot.md#recent-runs). To [replay a calculation](analysis.md#replay-an-analysis) later, use the original table and that version's Analysis JSON in the sidebar. The JSON does not restore the conversation.
+5. Save or download results before leaving the data chat or reloading. Unsaved versions disappear. The optional Python pilot has a separate [24-hour run history](visit-pilot.md#recent-runs). To [replay a calculation](analysis.md#replay-an-analysis) later, open the original table in chat and choose **Replay analysis** with that version’s Analysis JSON. The JSON does not restore the conversation.
 
 ### Plan a table workflow
 
@@ -65,6 +65,38 @@ In **Data → Try sample data**, ask “Compare Baseline fatigue by whether Week
 In this synthetic example, 2 of 16 participants (12.5%) lack a week 8 score. Their mean baseline fatigue is 11.9615 points higher than the mean among those with a week 8 score. Only two participants contribute to the first mean. This descriptive difference cannot establish dropout, explain the missing scores or measure change over time.
 
 Select **Save chart to chat** to keep the box plot. The chart stores the column labels, missing-value rule, counts, quartiles and extremes alongside the summary. Small groups and extremes may identify individuals. Use public, non-sensitive data only. In the saved chart, select **Follow-up missing → Ask about selection** to discuss that distribution. The model receives the summary and the selected group's details. The original table stays in the browser.
+
+### Compare baseline characteristics and visit coverage
+
+**Development preview after alpha.2.** Choose **Data → Try cohort review → Run cohort review**. The synthetic example compares age, baseline fatigue and site across two groups defined by whether week 12 fatigue was recorded. It also checks scores at weeks 4, 8 and 12.
+
+| Coverage pattern | Participants |
+| --- | ---: |
+| All three scores recorded | 9 |
+| Scores recorded at first, then missing through the end | 3 |
+| At least one recorded score after a missing score | 3 |
+| No scores recorded | 1 |
+
+Each participant appears in one row of this breakdown. Open **Measurement patterns** and filter by a missing week 8 score. Four of 16 participants lack that score. Two of the four have a week 12 score. The filter changes the pattern display only. The percentages, Table 1 and CSV retain the full cohort as their starting population.
+
+Select **Baseline fatigue**. The group with a week 12 score has 12 participants, of whom 11 have a baseline score. All four participants without a week 12 score have a baseline score. The difference in group means is descriptive. A missing measurement alone cannot explain the reason or establish withdrawal.
+
+#### Use your own table
+
+1. Drop a public, non-sensitive CSV or TSV into chat. Choose **Table 1 & visit coverage** or ask “Compare baseline characteristics and missing scores across visits.” Review the mapping in your browser. No model is required.
+2. Use one row per participant. Choose a complete, unique participant ID and check the missing markers. Identifiers are compared as text. A repeated ID blocks the calculation. Zero counts as recorded.
+3. Choose up to eight baseline variables. Specify numeric or categorical for each, including numeric codes that represent categories. Each categorical variable supports up to eight observed levels. Leave unrelated fields unused.
+4. Compare two complete group labels in order of first appearance or compare participants with a recorded versus missing numeric follow-up score. The first group is the reference. The grouping column can also be one of the visits when grouping by availability.
+5. Select up to eight numeric visit columns in chronological order. Use **Earlier** to reorder them. Choose the same outcome and units at every visit, and only visits expected for everyone. The calculation treats unscheduled assessments as missing if you include them. You can run the visit or baseline section alone.
+6. **Save chart to chat** keeps aggregate baseline cells, labels and visit pattern counts. Small groups and rare patterns can reveal individual information. Select a visit or characteristic and choose **Ask about selection**. A model receives the reviewed summary and selected detail. The summary includes counts for adjacent visits and up to eight baseline rows. **Save settings for replay** records column positions, choices and fingerprints. Keep your original file for replay.
+
+#### Read the estimates
+
+Continuous variables use the observed mean and sample standard deviation. Categorical rows use the count and percentage among participants with an observed category in that group. Missing counts are shown separately. No values are imputed.
+
+Solvio uses the [standardized difference formulas described by Austin](https://pmc.ncbi.nlm.nih.gov/articles/PMC3472075/). For each numeric row, divide the second mean minus the first by the square root of the average of the two sample variances. For each category level, use the two proportions and their respective `p(1 − p)` variances. Each level has its own comparison. A zero denominator, empty group for a variable or undefined sample variance leaves the standardized difference unavailable. These are unadjusted comparisons of individual characteristics. Small samples can yield unstable differences.
+
+**Download summary CSV** includes baseline and visit rows plus patterns in visit order. In a pattern, `R` means recorded and `M` means missing. The standardized difference appears on the second group row. The file excludes participant IDs and raw rows.
 
 ### Reuse a workflow across tables
 

@@ -417,6 +417,82 @@ def test_followup_box_plot_limits_and_selection(client, messages):
         assert "5001" not in str(messages[-1])
 
 
+def test_cohort_review_selection_and_record_validation(client, messages):
+    groups = dict(by="Week 8", split="availability", names=["Recorded", "Missing"], sizes=[3, 2])
+    row = dict(label="Age", level=None, a=dict(n=3, value=40, sd=4), b=dict(n=2, value=50, sd=3))
+    site = dict(
+        label="Site", level="North", a=dict(n=3, value=2, sd=None), b=dict(n=2, value=0, sd=None)
+    )
+    south = dict(
+        label="Site", level="South", a=dict(n=3, value=1, sd=None), b=dict(n=2, value=2, sd=None)
+    )
+    patterns = [dict(mask="11", count=2), dict(mask="01", count=1), dict(mask="10", count=2)]
+    fig = dict(
+        kind="cohort",
+        total=5,
+        missing="common",
+        groups=groups,
+        balance=[row, site, south],
+        visits=["Week 4", "Week 8"],
+        patterns=patterns,
+    )
+    plan = dict(
+        id=0,
+        by=4,
+        split="availability",
+        numeric=[1],
+        categories=[2],
+        visits=[3, 4],
+        missing="common",
+    )
+    run = recorded_table()["run"] | dict(settings=dict(kind="cohort", plan=plan))
+    for patch in [
+        dict(total=4),
+        dict(groups=groups | dict(sizes=[2, 3])),
+        dict(patterns=[dict(mask="11", count=5)]),
+        dict(patterns=patterns + [dict(mask="11", count=1)]),
+        dict(visits=["Week 8", "Week 8"]),
+        dict(balance=[site]),
+        dict(balance=[row | dict(a=dict(n=1, value=20, sd=4))]),
+        dict(balance=[row | dict(b=dict(n=3, value=50, sd=3))]),
+        dict(balance=[south, south]),
+        dict(patterns=[dict(mask="00", count=5, ids=["private"])]),
+    ]:
+        assert post(client, attachment=saved_chart(fig | patch)).status_code == 400
+    for patch in [
+        dict(id=1),
+        dict(visits=[0]),
+        dict(by=None),
+        dict(visits=[3, 3]),
+        dict(split="levels"),
+        dict(numeric=[11] * 9),
+    ]:
+        bad = run | dict(settings=dict(kind="cohort", plan=plan | patch))
+        assert post(client, attachment=saved_chart(fig) | dict(run=bad)).status_code == 400
+    snap = done(client, attachment=saved_chart(fig) | dict(run=run))
+    assert not messages
+    for index, label, detail in [
+        (1, "Week 8", "1 recorded after missing"),
+        (2, "Age", "2.8284"),
+        (3, "Site · North", "-2"),
+    ]:
+        done(client, thread=str(snap.thread_id), analysisRef=str(snap.pk), analysisFocus=index)
+        attachment = json.loads(messages[-1][-1]["content"])["attachment"]
+        assert attachment["selection"]["label"] == label
+        assert detail in attachment["selection"]["detail"]
+        assert (
+            "run" not in attachment
+            and "figure" not in attachment
+            and "patterns" not in str(messages[-1])
+        )
+    assert (
+        post(
+            client, thread=str(snap.thread_id), analysisRef=str(snap.pk), analysisFocus=5
+        ).status_code
+        == 400
+    )
+
+
 def recorded_table():
     plan = dict(operation="scatter", x="c1", y="c2", missing="common", unit="", yUnit="points")
     return saved_chart(None) | {
