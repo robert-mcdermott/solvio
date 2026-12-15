@@ -1,6 +1,6 @@
 # Solvio · Product design and verification
 
-**[Roadmap and release status](roadmap.md)** · [Done on main](roadmap.md#done-on-main-since-alpha1) · [Next prerelease](roadmap.md#next-prerelease) · [Remaining work](roadmap.md#remaining-work)
+**[Roadmap and release status](roadmap.md)** · [Released in alpha.2](roadmap.md#released-in-alpha2) · [Next prerelease](roadmap.md#next-prerelease) · [Remaining work](roadmap.md#remaining-work)
 
 Solvio will remain open source under the [Apache License 2.0](../LICENSE) and self-hosted. Every capability must be deployable without a Solvio account service or hosted control plane. Institutions choose their own identity provider, models, storage and compute. Keep the default installation small. Download specialized analysis environments only when enabled. Track separate terms for third-party software, model weights and data.
 

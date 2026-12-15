@@ -1,18 +1,18 @@
 # Solvio roadmap
 
-Updated December 14, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.1...main) · [Design and verification criteria](product.md)
+Updated December 14, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.2...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
-| **Published** | [v0.7.0-alpha.1](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.1) is the first public prerelease. It includes research chat, projects, study review, evidence tables, citation checks, synthesis reports and selected browser and Python analyses. |
-| **Done on main** | [Research and analysis improvements](#done-on-main-since-alpha1) are available from source. They are awaiting a release tag. |
-| **In progress** | [Prepare v0.7.0-alpha.2](#next-prerelease) before starting another feature wave. No publication date is set. |
-| **Next** | Compare several baseline characteristics and track missing measurements across visits. |
+| **Published** | [v0.7.0-alpha.2](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.2) adds [interactive analysis, evidence screening and multi-step research](#released-in-alpha2). [Alpha.1](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.1) introduced the research workspace. |
+| **Done on main** | All work through [81471b8](https://github.com/robert-mcdermott/solvio/commit/81471b8ab73cbf2d4ed27ede24c311b9f6adadc8) is in alpha.2. |
+| **In progress** | A baseline characteristics table (Table 1) with standardized differences and a review of missing assessments across visits. |
+| **Next** | Independently evaluate trial comparisons and review of scientific claims. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
 
-## Done on main since alpha.1
+## Released in alpha.2
 
 | Research task | What works now |
 | --- | --- |
@@ -26,22 +26,19 @@ All current builds are research previews for public, non-sensitive data. Some fe
 
 ## Next prerelease
 
-**Proposed tag · `v0.7.0-alpha.2`**. Package the work above as a public-data preview. The checks below record progress on the development branch. Repeat release checks on the exact revision selected for tagging.
+The next tag and publication date are open. Repeat these checks on the revision selected for release.
 
-- [x] Run backend and frontend suites and build the web app. All six concurrency tests skipped on in-memory SQLite passed on temporary PostgreSQL.
-- [x] Verify a fresh SQLite schema and upgrade a disposable alpha.1 database through migration `0030`, retaining a sample project and its owner.
-- [x] Run the [restricted PostgreSQL role checks](postgres.md#verify-without-an-existing-database) on a disposable cluster.
-- [x] Exercise a synthetic workflow with a cloud model, save and reopen the interactive chart and verify both SVG print widths.
-- [x] Synchronize backend, analysis environment, frontend, lockfiles and generated notebook versions. Use `0.7.0a2` for Python and `0.7.0-alpha.2` for npm.
-- [x] Rebuild the optional analysis image from the candidate, verify a synthetic AnnData job and check the [upgrade instructions](system.md#back-up-and-upgrade), including [PostgreSQL policy updates](postgres.md#upgrade-for-trial-assessments).
-- [x] Run [verification](../README.md#verification) on the candidate. Prepare release notes covering changes, upgrade steps, limitations and outstanding validation.
-- [ ] Publish the reviewed tag and GitHub prerelease. Verify the tag points to the tested commit and link the release here.
+- [ ] Verify the new analyses against reference results, including missing values, repeated identifiers and zero variance.
+- [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
+- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from alpha.2.
+- [ ] Rebuild and test the analysis image. Exercise the workflow in a browser with synthetic data and check saved results and exports.
+- [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 
 ## Remaining work
 
 | Priority | Deliverable | How to check it |
 | --- | --- | --- |
-| Next analysis | Baseline characteristics table (Table 1) with group sizes, missing counts and standardized mean differences. Follow with a view of missing assessments across visits. | Reproduce reference results with incomplete rows, zero variance and missing visits. Keep participant and measurement counts distinct. |
+| In progress | Baseline characteristics table (Table 1) with group sizes, missing counts and standardized mean differences. Follow with a view of missing assessments across visits. | Reproduce reference results with incomplete rows, zero variance and missing visits. Keep participant and measurement counts distinct. |
 | Next research | [Independent evaluation](investigation-evaluation.md#multi-step-trial-benchmark) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
 | Planned | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |
 | Planned | [Private and lab-approved skills](product.md#research-skills), shared chart snapshots, project knowledge, batch and MCP integrations. | Test versioning, restricted inputs and revoked access across every entry point. |

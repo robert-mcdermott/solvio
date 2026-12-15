@@ -10,7 +10,7 @@ Solvio is an open-source, self-hosted AI assistant for biomedical research. Sear
 
 **Local research preview.** Use public, non-sensitive material only. The default `ergo:cloud` model uses [Ollama cloud inference](https://docs.ollama.com/cloud) through a local service. Questions, recent chat history, excerpts and attachments can leave your machine. Generated terms go to the selected public databases. Do not enter PHI, confidential or unpublished work. Verify findings independently. Solvio has no clinical validation or institutional approval.
 
-Solvio is available under the [Apache License 2.0](LICENSE). You choose where to host it, which model endpoints to enable and which public sources to query. External models, datasets and optional tools have their own terms. See [what changed since the last prerelease](docs/roadmap.md#done-on-main-since-alpha1).
+Solvio is available under the [Apache License 2.0](LICENSE). You choose where to host it, which model endpoints to enable and which public sources to query. External models, datasets and optional tools have their own terms. See [what shipped in alpha.2](docs/roadmap.md#released-in-alpha2).
 
 Start with [installation and configuration](docs/system.md) or [your first analysis](docs/research.md). The [website guide](website/README.md) covers building the searchable documentation, refreshing desktop screenshots and publishing to GitHub Pages.
 
