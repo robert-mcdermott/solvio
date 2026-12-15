@@ -4,7 +4,13 @@ import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory, type ScreeningOrigin } from './screeningDecisions.ts'
 import type { AnalysisRecord } from './chatReplay'
 import type { ChatFigure, Focus } from './chatFigures'
-import { claimMarkdown, auditMarkdown, type ClaimAudit } from './citations.ts'
+import {
+  claimMarkdown,
+  auditMarkdown,
+  claimOrigin,
+  type ClaimAudit,
+  type Statement,
+} from './citations.ts'
 import {
   screeningMarkdown,
   type Screening,
@@ -315,6 +321,7 @@ export type Turn = {
     briefRef?: string
     fresh?: boolean
     window?: WindowReport
+    claimRef?: { turn: string; statement: number; status: Statement['status']; priorKeys: string[] }
     reviewOf?: string
     policy?: string
     scatter?: boolean
@@ -577,6 +584,7 @@ export function exportChat(title: string, turns: Turn[]) {
     .map((t) =>
       [
         '## ' + t.question,
+        claimOrigin(t, turns),
         t.plan.bibliography?.screen
           ? 'Title and abstract screening · ' + screenLabel(t.plan.bibliography.screen)
           : '',

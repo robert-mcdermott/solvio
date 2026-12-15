@@ -498,6 +498,17 @@ The reviewer still receives at most eight claim–source pairs. Solvio groups th
 
 **Claim CSV** includes the whole panel, even when filtered, with a row per citation or uncited statement. Markdown transcripts include both the grouped assessments and the original citation checks. The checks remain provisional. [Rechecking citations](models.md#recheck-citations) creates a separate review against the same saved excerpts. Older reviews that cannot be matched exactly to the current text retain their original citation list.
 
+### Investigate a flagged statement
+
+Choose **Investigate claim** under a flagged statement in **Claim review** to look for additional evidence. To review the same excerpts again, use **Recheck citations**. Both actions preserve the original answer.
+
+1. Edit the suggested question. Include the study name or population if the statement makes sense only in context. For example, “In adults with breast cancer after radiotherapy, how did fatigue scores change from baseline to eight weeks? Compare the scales and visit windows across studies.”
+2. Check the displayed model and select **Propose search**. Solvio sends the question and the selected statement, marked unverified and stripped of its old citation numbers. This investigation excludes earlier messages, attachments and project notes. Keep identifying information out of both the statement and question.
+3. Review the PubMed terms, destination and fallback before approving. If the terms miss the population or outcome, decline and return to the statement to refine the question. The usual [multi-step limits](#multi-step-research) apply, with up to three separately approved searches and five model calls.
+4. Follow **View original statement** to compare the two answers. The new answer has its own citation numbers. **Also retrieved in the original search** marks exact record identifiers found in both sets. Different publications can still describe the same cohort. Check the study design and participants before counting independent studies.
+
+Solvio keeps the link and repeated citation numbers in the Markdown transcript. The original assessment stays in place for your review. The action requires the original chat and project, the same search policy and a complete statement of up to 600 characters. Finish or stop any pending search first.
+
 ### Revise a follow-up
 
 Use **Edit terms** when the follow-up points at the right database but misses a concept. For example, change “fatigue” to “patient-reported fatigue” to focus on how a study collected outcomes.

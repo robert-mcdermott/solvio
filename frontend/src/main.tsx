@@ -471,6 +471,8 @@ function App() {
     const el = scroll.current
     if (jump) {
       const exchange = document.getElementById('run-' + jump)
+      const review = exchange?.closest('details')
+      if (review) review.open = true
       if (exchange) {
         exchange.focus({ preventScroll: true })
         exchange.scrollIntoView({ block: 'start' })
@@ -502,7 +504,8 @@ function App() {
               },
         ),
       )
-      if (data.status === 'awaiting' && data.plan?.screening) setJump(runID)
+      if (data.status === 'awaiting' && (data.plan?.screening || data.plan?.claimRef))
+        setJump(runID)
       if (data.status !== 'running') {
         connection.close()
         refreshCounts((n) => n + 1)
@@ -619,28 +622,34 @@ function App() {
     }
   }
 
-  async function recheck(turn: Turn, { route, version, reasoning }: Reviewer) {
-    if (busy || pending || !thread) return
+  async function queueRelated(path: string, payload: unknown) {
+    if (busy || pending || !thread) return false
     const serial = ++generation.current
     setRechecking(true)
     setError('')
     try {
-      const accepted = await api<{ id: string }>('runs/' + turn.id + '/recheck', 'POST', {
-        latest: turns[turns.length - 1].id,
-        reviewer: { route, version, reasoning },
-      })
-      if (serial !== generation.current) return
+      const accepted = await api<{ id: string }>(path, 'POST', payload)
+      if (serial !== generation.current) return false
       const data = await api<{ turns: Turn[] }>('conversations/' + thread)
-      if (serial !== generation.current) return
+      if (serial !== generation.current) return false
       setProgress('')
       setTurns(data.turns)
       setJump(accepted.id)
       refreshCounts((n) => n + 1)
+      return true
     } catch (e) {
       if (serial === generation.current) report(e)
+      return false
     } finally {
       setRechecking(false)
     }
+  }
+
+  function recheck(turn: Turn, { route, version, reasoning }: Reviewer) {
+    return queueRelated('runs/' + turn.id + '/recheck', {
+      latest: turns[turns.length - 1].id,
+      reviewer: { route, version, reasoning },
+    })
   }
 
   async function stop() {
@@ -789,7 +798,12 @@ function App() {
       if (serial === generation.current) {
         setTurns(data.turns)
         const last = data.turns.at(-1)
-        setJump(run || (last?.status === 'awaiting' && last.plan.screening ? last.id : ''))
+        setJump(
+          run ||
+            (last?.status === 'awaiting' && (last.plan.screening || last.plan.claimRef)
+              ? last.id
+              : ''),
+        )
         setMode(
           last?.mode === 'collection' || Object.keys(last?.project_context || {}).length
             ? 'chat'
@@ -1837,7 +1851,10 @@ function App() {
                         setTurns((list) =>
                           list.map((item) =>
                             item.id === t.id && item.trialComparison
-                              ? { ...item, trialComparison: addReview(item.trialComparison, review) }
+                              ? {
+                                  ...item,
+                                  trialComparison: addReview(item.trialComparison, review),
+                                }
                               : item,
                           ),
                         )
@@ -1859,6 +1876,44 @@ function App() {
                       original={
                         t.plan.reviewOf || t.plan.replayOf
                           ? turns.find((x) => x.id === (t.plan.reviewOf ?? t.plan.replayOf))
+                          : undefined
+                      }
+                      investigate={
+                        t.claimAudit &&
+                        pubmed &&
+                        target &&
+                        ws.searchPolicy &&
+                        t.plan.policy === ws.searchPolicy &&
+                        (t.project_origin ?? null) === (project?.id ?? null)
+                          ? {
+                              disabled: busy || !!pending,
+                              destination: target.model,
+                              reviewer: reviewer?.route !== target.id ? reviewer?.model : undefined,
+                              submit: (statement, selection, question) =>
+                                queueRelated('chat', {
+                                  thread,
+                                  project: project?.id,
+                                  question,
+                                  route,
+                                  reasoning,
+                                  mode: 'investigation',
+                                  adaptive: true,
+                                  multiStep: true,
+                                  reviewer: reviewer && {
+                                    route: reviewer.route,
+                                    version: reviewer.version,
+                                    reasoning: reviewer.reasoning,
+                                  },
+                                  searchPolicy: ws.searchPolicy,
+                                  claimRef: {
+                                    turn: t.id,
+                                    statement,
+                                    selection,
+                                    latest: turns[turns.length - 1].id,
+                                    modelVersion: target.version,
+                                  },
+                                }),
+                            }
                           : undefined
                       }
                       recheck={

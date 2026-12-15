@@ -1287,6 +1287,42 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   font-size: 13px;
   color: var(--muted);
 }
+.claim-audit .investigate-claim {
+  display: flex;
+  gap: 5px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.claim-focus {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 14px;
+  margin-top: 12px;
+  border-radius: 12px;
+}
+.claim-audit .claim-focus label {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.claim-focus textarea {
+  font-size: 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  resize: vertical;
+}
+.claim-focus textarea:focus {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+.claim-focus .fine,
+.claim-focus .row {
+  margin-top: 9px;
+}
+.claim-focus .row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .claim-audit .statement-source {
   margin-top: 10px;
   padding: 10px 14px;

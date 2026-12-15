@@ -381,6 +381,7 @@ def recheck(request, pk):
 
 
 class Question(BaseModel):
+    claim_ref: claim_audit.Selection | None = Field(default=None, alias="claimRef")
     screening_review: (
         screening_synthesis.Selection | screening_synthesis.CombinedSelection | None
     ) = Field(default=None, alias="screeningReview")
@@ -441,6 +442,32 @@ def chat(request):
     target = routes().get(data.route)
     if not target or not target.accepts(data.reasoning):
         return error("Select an available model and supported reasoning setting.")
+    if data.claim_ref:
+        if (
+            not data.thread
+            or not data.multi_step
+            or not data.search_policy
+            or len(data.question) > 1200
+            or data.model_fields_set
+            - {
+                "claim_ref",
+                "question",
+                "mode",
+                "thread",
+                "project",
+                "route",
+                "reasoning",
+                "reviewer",
+                "search_policy",
+                "adaptive",
+                "multi_step",
+            }
+        ):
+            return error(
+                "Investigate one flagged statement in its original chat with a short question."
+            )
+        if data.claim_ref.model_version != target.fingerprint:
+            return error("Model settings changed. Review the destination again.", 409)
     if data.shared_ref:
         if (
             not data.project
@@ -772,6 +799,16 @@ def chat(request):
                     change = previous.filter(pk=revision.change, created__gt=parent.created).first()
                     if not change or set(change.plan) - {"window"} or revision.action != "edit":
                         return error("Restate the plot change in this chat.", 409)
+            question = data.question.strip()
+            if data.claim_ref:
+                selected_claim = claim_audit.resolve(thread, data.claim_ref, signature(lab))
+                if not selected_claim:
+                    return error(
+                        "This chat or claim changed. Reopen the review and select the statement again.",
+                        409,
+                    )
+                statement, claim_link = selected_claim
+                question += "\n\nStatement to check (unverified) — " + statement
             if not chart and (failure := reserve_request(lab, target, reviewer=reviewer)):
                 return failure
             if data.thread:
@@ -789,6 +826,8 @@ def chat(request):
                 plan["savedAnalysis"] = True
                 if data.replay_of:
                     plan["replayOf"] = str(data.replay_of)
+            if data.claim_ref:
+                plan["claimRef"] = claim_link
             if data.analysis_ref:
                 plan["analysisRef"] = str(data.analysis_ref)
             if papers:
@@ -842,7 +881,7 @@ def chat(request):
                 project_origin=data.project,
                 project_context=context,
                 sources=records,
-                question=data.question.strip(),
+                question=question,
                 attachment=attachment,
                 mode=data.mode,
                 provider=target.provider,

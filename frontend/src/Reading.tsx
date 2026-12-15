@@ -4,10 +4,10 @@ import { ScreeningFlow } from './ScreeningFlow'
 import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory } from './screeningDecisions'
 import { SharedOrigin } from './SharedChats'
-import { linkCitations } from './citations'
+import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
 import { ResultCard } from './ChatResult'
-import { CitationReview, type RecheckOptions } from './CitationReview'
+import { CitationReview, type RecheckOptions, type InvestigateOptions } from './CitationReview'
 import { reviewFields } from './reviewTable'
 import { StudyScreen, ScreeningLog } from './StudyScreen'
 import { StudyReview } from './StudyReview'
@@ -175,6 +175,7 @@ export function Exchange({
   inspect,
   retry,
   recheck,
+  investigate,
   original,
   jump,
   saveNote,
@@ -203,6 +204,7 @@ export function Exchange({
   inspect: (index: number) => void
   retry: () => void
   recheck?: RecheckOptions
+  investigate?: InvestigateOptions
   original?: Turn
   jump: (id: string, index?: number) => void
   chartLink?: { index: number; revision: number }
@@ -213,6 +215,8 @@ export function Exchange({
   useVisibleRead(turn, visible && !!turn.unread, acknowledge)
   const [copied, setCopied] = useState(false)
   const running = turn.status === 'running'
+  const claim = turn.plan.claimRef
+  const repeated = repeatedSources(turn)
   const projectLink = turn.plan.projectLink
   const portfolio = turn.searches[0]?.portfolio
   const registry = turn.searches[0]?.registry
@@ -319,6 +323,32 @@ export function Exchange({
             </button>
           ))}
         </details>
+      )}
+      {claim && (
+        <div className="plan">
+          <b>Claim follow-up</b>{' '}
+          <button
+            className="link"
+            onClick={() => {
+              const id = claim.turn + '-claim-' + claim.statement
+              jump(document.getElementById('run-' + id) ? id : claim.turn)
+            }}
+          >
+            View original statement {claim.statement}
+          </button>
+          {' · '}
+          {statementLabels[claim.status]}
+          {!!repeated.length && (
+            <p>
+              Also retrieved in the original search{' '}
+              {repeated.map((n) => (
+                <button className="link" key={n} onClick={() => inspect(n - 1)}>
+                  [{n}]
+                </button>
+              ))}
+            </p>
+          )}
+        </div>
       )}
       {turn.plan.briefRef && (
         <button className="link" onClick={() => jump(turn.plan.briefRef!)}>
@@ -913,7 +943,13 @@ export function Exchange({
         <RecipientFunding key={turn.id} turn={turn} portfolio={portfolio} />
       )}
       {(turn.review.length > 0 || turn.claimAudit) && (
-        <CitationReview turn={turn} inspect={inspect} recheck={recheck} original={original} />
+        <CitationReview
+          investigate={investigate}
+          turn={turn}
+          inspect={inspect}
+          recheck={recheck}
+          original={original}
+        />
       )}
       {!turn.plan.reviewOf &&
         !running &&
@@ -951,6 +987,7 @@ export function Exchange({
           !turn.plan.inventoryReview &&
           !turn.plan.combinedReview &&
           !turn.plan.screeningReview &&
+          !claim &&
           !turn.plan.reviewOf && (
             <button className="icon" title="Edit and ask again" onClick={retry}>
               <RotateCcw />

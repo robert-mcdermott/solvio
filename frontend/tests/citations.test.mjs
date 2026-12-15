@@ -5,6 +5,9 @@ import {
   linkCitations,
   citationCsv,
   claimMarkdown,
+  claimFocus,
+  claimOrigin,
+  repeatedSources,
   hasReviewableClaims,
   previousVerdict,
 } from '../src/citations.ts'
@@ -176,4 +179,34 @@ test('claim exports preserve discordance, missing evidence, review limits and CS
   assert.ok(csv.includes("'=Uncited value"))
   assert.match(csv, /Outside the review sample/)
   assert.doesNotMatch(csv, /undefined|null/)
+})
+
+test('investigation questions seek counterevidence without embedding the old answer', () => {
+  const mixed = claimFocus({ status: 'mixed', claim: 'Private text [1].' })
+  assert.match(mixed, /comparable populations/)
+  assert.match(mixed, /supports or challenges/)
+  assert.doesNotMatch(mixed, /Private text/)
+  assert.equal(mixed, claimFocus({ status: 'conflict' }))
+  assert.match(claimFocus({ status: 'partial' }), /Which parts/)
+  assert.match(claimFocus({ status: 'uncited' }), /published evidence/)
+})
+
+test('a claim follow-up links to its origin and marks only current numbers for repeated records', () => {
+  const prior = { id: 'original' }
+  const next = {
+    plan: {
+      claimRef: { turn: prior.id, statement: 3, status: 'mixed', priorKeys: ['PMID 1', 'PMID 4'] },
+    },
+    sources: [{ key: 'PMID 10' }, { key: 'PMID 1' }],
+  }
+  assert.deepEqual(repeatedSources(next), [2])
+  assert.equal(
+    claimOrigin(next, [prior, next]),
+    'Claim follow-up · Statement 3 from answer 1 · Conflicting assessments\n\nAlso retrieved in the original search · [2]',
+  )
+  assert.equal(
+    claimOrigin({ ...next, sources: [] }, [next]),
+    'Claim follow-up · Statement 3 · Conflicting assessments',
+  )
+  assert.equal(claimOrigin({ plan: {} }, []), '')
 })

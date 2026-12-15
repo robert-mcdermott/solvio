@@ -273,7 +273,7 @@ def active_jobs(jobs):
 @sync_to_async
 def previous_turns(turn):
     with job_scope(turn):
-        if turn.plan.get("brief") or turn.plan.get("fresh"):
+        if turn.plan.get("brief") or turn.plan.get("fresh") or turn.plan.get("claimRef"):
             return []
         if ref := turn.plan.get("briefRef"):
             saved = Turn.objects.get(

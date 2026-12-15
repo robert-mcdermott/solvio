@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import Field, TypeAdapter
 
+from .claim_audit import repeated
 from .providers import ProviderError, generate
 from .sources import PMC, PUBMED, TOOLS, TRIALS
 from .tool_registry import Contract, SearchArguments, unique_object
@@ -150,6 +151,13 @@ async def choose(turn, route, available, *, model=None, mention=None, candidates
     prompt = PROMPT
     if multi:
         prompt += MULTI
+        if turn.plan.get("claimRef"):
+            context["previouslyRetrieved"] = repeated(turn)
+            prompt += """
+Test the unverified statement. Look for disconfirming as well as supporting evidence.
+previouslyRetrieved lists current record numbers seen in the original search.
+Prefer an independent report when the same records return. If the study or population
+cannot be identified, request clarification rather than inventing details."""
         for row, record in zip(context["records"], turn.sources, strict=True):
             row["source"] = record["kind"]
         context.update(

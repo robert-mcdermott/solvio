@@ -1,8 +1,10 @@
-import { Download } from 'lucide-react'
-import { useState } from 'react'
+import { Download, Search } from 'lucide-react'
+import { useId, useState } from 'react'
 import { ReviewerPicker } from './ResearchOptions'
 import type { Turn, ResearchModel, Reviewer } from './api'
 import {
+  claimFocus,
+  type Statement,
   checkLabels,
   statementLabels,
   type ClaimAudit,
@@ -46,12 +48,87 @@ function Recheck({ initial, models, submit }: RecheckOptions & { initial: Review
   )
 }
 
+export type InvestigateOptions = {
+  disabled: boolean
+  destination: string
+  reviewer?: string
+  submit: (statement: number, selection: string, question: string) => Promise<boolean>
+}
+
+function Investigate({
+  row,
+  number,
+  options,
+}: {
+  row: Statement
+  number: number
+  options: InvestigateOptions
+}) {
+  const input = useId()
+  const [open, setOpen] = useState(false)
+  const [question, setQuestion] = useState(() => claimFocus(row))
+  if (!row.selection) return null
+  if (!open)
+    return (
+      <button
+        className="link investigate-claim"
+        disabled={options.disabled}
+        onClick={() => setOpen(true)}
+      >
+        <Search size={14} /> Investigate claim
+      </button>
+    )
+  return (
+    <form
+      className="claim-focus"
+      onSubmit={async (event) => {
+        event.preventDefault()
+        if (
+          row.selection &&
+          question.trim() &&
+          !options.disabled &&
+          (await options.submit(number, row.selection, question.trim()))
+        )
+          setOpen(false)
+      }}
+    >
+      <label htmlFor={input}>Research question</label>
+      <textarea
+        id={input}
+        rows={3}
+        value={question}
+        maxLength={1200}
+        onChange={(event) => setQuestion(event.target.value)}
+        required
+      />
+      <p className="fine">
+        Add a study name or population if needed. Keep identifying details out of the question.
+      </p>
+      <p className="fine">
+        Solvio sends the statement and your question to <strong>{options.destination}</strong>.{' '}
+        Earlier messages stay out of this request. You approve each public search.
+        {options.reviewer && <> Citation reviewer · {options.reviewer}.</>} Model charges may apply.
+      </p>
+      <div className="row">
+        <button type="submit" className="primary" disabled={options.disabled || !question.trim()}>
+          Propose search
+        </button>
+        <button type="button" className="subtle" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  )
+}
+
 function Statements({
   audit,
+  investigate,
   turn,
   inspect,
 }: {
   audit: ClaimAudit
+  investigate?: InvestigateOptions
   turn: Turn
   inspect: (index: number) => void
 }) {
@@ -77,7 +154,7 @@ function Statements({
             ? 'support'
             : 'unclear'
         return (
-          <section key={i}>
+          <section key={i} id={'run-' + turn.id + '-claim-' + (i + 1)} tabIndex={-1}>
             <div className="claim-label">
               <b className={color}>{statementLabels[row.status]}</b>
               <span>Statement {i + 1}</span>
@@ -119,6 +196,9 @@ function Statements({
               )
             })}
             {!!row.omitted && <p className="fine">Additional citations omitted · {row.omitted}</p>}
+            {investigate && row.selection && (
+              <Investigate key={row.selection} row={row} number={i + 1} options={investigate} />
+            )}
           </section>
         )
       })}
@@ -131,10 +211,12 @@ export function CitationReview({
   turn,
   inspect,
   recheck,
+  investigate,
   original,
 }: {
   turn: Turn
   recheck?: RecheckOptions
+  investigate?: InvestigateOptions
   original?: Turn
   inspect: (index: number) => void
 }) {
@@ -193,7 +275,7 @@ export function CitationReview({
       {recheck && turn.reviewer && <Recheck initial={turn.reviewer} {...recheck} />}
       {error && <p role="alert">{error}</p>}
       {audit ? (
-        <Statements audit={audit} inspect={inspect} turn={turn} />
+        <Statements investigate={investigate} audit={audit} inspect={inspect} turn={turn} />
       ) : (
         turn.review.map((row, i) => {
           const prior = previousVerdict(row, original?.review[i])

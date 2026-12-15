@@ -1,7 +1,11 @@
 """Group a multi-step answer's saved citation checks without sending more evidence."""
 
 import re
+from uuid import UUID
 
+from pydantic import BaseModel, Field, StrictInt
+
+from .cohort_reviews import digest
 from .interpretation import PROTOCOL_CHANGE
 from .sources import TRIALS, WEB
 
@@ -147,5 +151,56 @@ def attach(turn):
                 "guidance": guidance(result, text, citations, turn["sources"]),
             }
         )
+        if result != "support" and reviewable(text):
+            rows[-1]["selection"] = digest(rows[-1])
     if rows and index >= len(reviews):
         turn["claimAudit"] = {"rows": rows, "omitted": skipped}
+
+
+class Selection(BaseModel):
+    model_config = {"extra": "forbid"}
+    turn: UUID
+    statement: StrictInt = Field(ge=1, le=DISPLAY_LIMIT + LIMIT)
+    selection: str = Field(pattern=r"^[a-f0-9]{64}$")
+    latest: UUID
+    model_version: str = Field(alias="modelVersion", pattern=r"^[a-f0-9]{64}$")
+
+
+def resolve(thread, ref, policy):
+    """Resolve a displayed flag in a locked chat. The client supplies no evidence."""
+    latest = thread.turns.order_by("-created", "-pk").values_list("pk", flat=True).first()
+    if latest != ref.latest or thread.turns.filter(status__in=("running", "awaiting")).exists():
+        return None
+    saved = (
+        thread.turns.filter(
+            pk=ref.turn, project_origin=thread.project_id, status="complete", mode="investigation"
+        )
+        .values("status", "plan", "answer", "review", "sources")
+        .first()
+    )
+    if (
+        not saved
+        or saved["plan"].get("policy") != policy
+        or saved["plan"].get("checkpoint") != "approved"
+    ):
+        return None
+    attach(saved)
+    rows = saved.get("claimAudit", {}).get("rows", [])
+    if ref.statement > len(rows):
+        return None
+    row = rows[ref.statement - 1]
+    if row.get("selection") != ref.selection:
+        return None
+    # Old citation numbers cannot resolve against the follow-up's new sources.
+    text = re.sub(r"\s+([.,;!?])", r"\1", CITATION.sub("", row["claim"])).strip()
+    return text, {
+        "turn": str(ref.turn),
+        "statement": ref.statement,
+        "status": row["status"],
+        "priorKeys": [source["key"] for source in saved["sources"] if source.get("key")],
+    }
+
+
+def repeated(turn):
+    prior = set(turn.plan["claimRef"]["priorKeys"])
+    return [i for i, record in enumerate(turn.sources, 1) if record.get("key") in prior]

@@ -29,6 +29,7 @@ export const checkLabels = {
 }
 
 export type Statement = {
+  selection?: string
   claim: string
   status: keyof typeof statementLabels
   guidance: string
@@ -37,6 +38,41 @@ export type Statement = {
 }
 
 export type ClaimAudit = { rows: Statement[]; omitted: number }
+
+export function claimFocus(row: Statement) {
+  if (row.status === 'mixed' || row.status === 'conflict')
+    return 'Do the reports cover comparable populations, outcomes and follow-up periods? Look for evidence that supports or challenges the statement.'
+  if (row.status === 'partial')
+    return 'Which parts of this statement are supported by the primary studies, and which remain uncertain?'
+  return 'What published evidence supports or challenges this statement? Identify the study population, measured outcomes and remaining gaps.'
+}
+
+export function repeatedSources(turn: Pick<Turn, 'plan' | 'sources'>) {
+  const ref = turn.plan.claimRef
+  if (!ref) return []
+  return turn.sources.flatMap((source, index) =>
+    ref.priorKeys.includes(source.key) ? [index + 1] : [],
+  )
+}
+
+export function claimOrigin(turn: Turn, turns: Turn[]) {
+  const ref = turn.plan.claimRef
+  if (!ref) return ''
+  const index = turns.findIndex((item) => item.id === ref.turn)
+  const repeated = repeatedSources(turn)
+  return [
+    'Claim follow-up · Statement ' +
+      ref.statement +
+      (index >= 0 ? ' from answer ' + (index + 1) : '') +
+      ' · ' +
+      statementLabels[ref.status],
+    repeated.length
+      ? 'Also retrieved in the original search · ' + repeated.map((n) => '[' + n + ']').join(' ')
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
 
 export function auditMarkdown(audit: ClaimAudit) {
   return [
