@@ -31,7 +31,7 @@ Local sign-in works without an identity provider. Development enables guests and
 
 Review [lab roles and policies](architecture.md#lab-preview), [activity](activity.md) and [retention](retention.md) before inviting anyone. A self-hosted installation can still send prompts, excerpts, attachments or search terms to external services.
 
-Staff can open **Administration** from the account menu in the sidebar. The console at `/admin/` shows the records that their account may manage, including users and groups. Lab owners manage membership and research policies in **Workspaces**. That role alone does not grant access to the deployment console. Use [Workspaces → Pipelines](hpc-testing.md#review-a-pipeline-configuration) to review exact pipeline configurations for a lab.
+Staff can open **Administration** from the account menu in the sidebar. The console at `/admin/` shows the records that their account may manage, including users and groups. Lab owners manage membership and research policies in **Workspaces**. That role alone does not grant access to the deployment console. For local Nextflow pilots, superusers can open **Account → Runner dashboard** to [inspect availability, resource use and blocked launches](hpc-testing.md#monitor-runners-and-launch-decisions). Use [Workspaces → Pipelines](hpc-testing.md#review-a-pipeline-configuration) to review exact pipeline configurations for a lab.
 
 ## Workspace appearance
 
@@ -105,7 +105,7 @@ Solvio requires no cluster account. To evaluate pipeline recovery, follow the [N
 
 ## Back up and upgrade
 
-**Development builds after alpha.3** require migrations `0031_pipeline_policy` for lab approvals and `0032_pipeline_execution_policy` for local runner controls. Apply both with the migration step below on SQLite or PostgreSQL. All labs start with zero approved configurations. Restricted PostgreSQL deployments must also [update the web and worker grants](postgres.md#upgrade-for-runner-controls).
+**Development builds after alpha.3** require migrations `0031_pipeline_policy` for lab approvals, `0032_pipeline_execution_policy` for local runner controls and `0033_runner_events` for operational history. Restart any local runner processes after upgrading. Apply these migrations with the migration step below on SQLite or PostgreSQL. All labs start with zero approved configurations. Restricted PostgreSQL deployments must also [update the web and worker grants](postgres.md#upgrade-for-runner-controls).
 
 **Upgrading from alpha.2 to alpha.3.** No new Django migration or PostgreSQL policy script is required for this update. If you use the optional local runners, finish pending jobs and save important exports first. [Rebuild the shared analysis image](#build-with-rootless-podman) from the alpha.3 checkout because the runner checks the exact lockfile. Rebuild the [Seaborn extension](analysis-environments.md) if installed and restart the runners with the new image IDs. The bootstrap runner updates its private queue on startup. Browser-only analysis needs no image.
 

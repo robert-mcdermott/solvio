@@ -126,7 +126,13 @@ class Ticket(Contract):
     profile: Hex
 
 
+class ContainerUsage(Contract):
+    cpu_ms: int = Field(ge=1, le=130000)
+    peak_mib: int = Field(ge=1, le=512)
+
+
 class Result(FigureResult):
+    usage: ContainerUsage | None = None
     profile: Hex
     sha256: Hex
     jobs: Annotated[

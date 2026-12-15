@@ -131,6 +131,14 @@ def service(java_home, connection, *, allow_launch=False):
         app.get("/runs/{run}")(launcher.follow)
         app.post("/runs/{run}/cancel")(launcher.cancel)
 
+    @app.get("/status")
+    async def status():
+        # No staging, engine commands, secrets or access to run contents.
+        return {
+            "busy": guard.locked() or bool(launcher and launcher.busy()),
+            "launch": allow_launch,
+        }
+
     @app.get("/")
     async def check(
         x_readiness: str = Header(pattern="^[a-f0-9]{64}$"),

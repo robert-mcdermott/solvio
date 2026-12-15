@@ -6,7 +6,7 @@ Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
 | **In progress** | [Recover interrupted workflows](#development-since-alpha3), [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and compare trial assessments with independent judgments. |
-| **Next** | Test recovery on a native AMD64 host during a complete workflow and show operators runner availability, recent attempts and reasons launches were blocked. Measure missed errors and false alarms on held-out studies. |
+| **Next** | Test recovery on a native AMD64 host during a complete workflow. Plan a reusable project workflow with validated inputs and per-run approval. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -36,6 +36,8 @@ Use [`/nfcore differentialabundance`](hpc-testing.md#open-a-verified-result-in-c
 [Request a sample workflow in chat](hpc-testing.md#try-a-sample-in-chat) using ordinary language or the prompt library. The personal example checks the runner at preview time. An eligible lab project opens the approved proposal directly. Both require a separate launch decision. [Reconnect to run](hpc-testing.md#recover-an-interrupted-run) follows an existing project job after a connection or worker failure and retrieves its verified result without resubmission. Recovery across a service restart has been tested with simulated computation.
 
 [Reusable local runners](hpc-testing.md#configure-repeat-runs) let a researcher repeat the Week 8 example with a new review and launch confirmation each time. The operator caps attempts per startup. A local superuser can lower the limit, shorten the review window and pause new personal or project launches independently. Two real Nextflow sessions on a disposable Slurm setup returned matching histograms. A third request was blocked at the configured limit.
+
+The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) shows service status, launch history, block reasons and verified task counts for both pilots. Week 8 runs also report measured container CPU time and peak memory where available. Local superusers can open it from their account menu.
 
 ## Released in alpha.3
 

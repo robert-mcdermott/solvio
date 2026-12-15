@@ -9,7 +9,7 @@ from contextlib import aclosing
 import httpx
 from django.utils import timezone
 
-from . import expression_results, pipeline_readiness
+from . import expression_results, pipeline_readiness, runner_events
 from .pipeline_contract import fingerprint
 from .pipeline_readiness import Ticket
 
@@ -21,7 +21,9 @@ class Interrupted(Exception):
 
 
 class ExecutionStopped(Exception):
-    pass
+    def __init__(self, message, reason="stopped"):
+        super().__init__(message)
+        self.reason = reason
 
 
 def cancel(review):
@@ -107,7 +109,10 @@ async def authorize(turn, refresh):
         or observation.get("instance") != review["instance"]
         or not observation.get("challenge")
     ):
-        raise ExecutionStopped("Runner or resources changed. Start a new /nfcore proposal.")
+        raise ExecutionStopped(
+            "Runner or resources changed. Start a new /nfcore proposal.",
+            runner_events.check_reason(observation) or "changed",
+        )
     ticket = Ticket(
         run=fingerprint(review["proposal"]),
         profile=spec["fingerprint"],
@@ -119,7 +124,7 @@ async def authorize(turn, refresh):
     # If we lose the response, this job may only be observed from now on.
     await refresh("Starting the approved synthetic run", checkpoint=observation)
     if time.time() >= ticket.deadline:
-        raise ExecutionStopped("Launch window closed. Start a new /nfcore proposal.")
+        raise ExecutionStopped("Launch window closed. Start a new /nfcore proposal.", "stale")
     turn._dispatched = True
     return ticket
 

@@ -572,3 +572,39 @@ class PipelineExecutionPolicy(models.Model):
 
     def __str__(self):
         return "Local Nextflow runners"
+
+
+class RunnerEvent(models.Model):
+    """Operational facts only. No free text, workflow inputs or links into a chat."""
+
+    class Runner(models.TextChoices):
+        PERSONAL = "personal", "Week 8 fatigue"
+        PROJECT = "project", "Differential abundance"
+
+    class Outcome(models.TextChoices):
+        REVIEW = "review", "Review only"
+        CHECKED = "checked", "Checks passed"
+        BLOCKED = "blocked", "Blocked"
+        QUEUED = "queued", "Launch queued"
+        RECONNECT = "reconnect", "Reconnect requested"
+        VERIFIED = "verified", "Verified"
+        RECOVERED = "recovered", "Recovered"
+        FAILED = "failed", "Failed"
+        INTERRUPTED = "interrupted", "Interrupted"
+        STOPPED = "stopped", "Stopped"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    created = models.DateTimeField(auto_now_add=True, db_index=True)
+    runner = models.CharField(max_length=12, choices=Runner)
+    outcome = models.CharField(max_length=12, choices=Outcome)
+    reason = models.CharField(max_length=24, blank=True)
+    reference = models.CharField(max_length=10, blank=True)
+    attempt = models.PositiveSmallIntegerField(null=True)
+    tasks = models.PositiveSmallIntegerField(null=True)
+    elapsed_ms = models.PositiveIntegerField(null=True)
+    cpu_ms = models.PositiveIntegerField(null=True)
+    peak_mib = models.PositiveIntegerField(null=True)
+
+    class Meta:
+        verbose_name_plural = "Runner dashboard"
+        ordering = ["-created", "-id"]

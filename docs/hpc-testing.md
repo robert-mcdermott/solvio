@@ -285,6 +285,17 @@ Set the personal limit to **0** to pause new personal launches. **Pause new proj
 
 The policy applies to local development only. It cannot start a service, designate an account or lab, override a lab approval or increase the runner’s resource limits. Django records edits in the admin history.
 
+### Monitor runners and launch decisions
+
+In a local development installation, sign in as a superuser and open **Account → Runner dashboard** or **Administration → Runner dashboard** at `/admin/solvio/runnerevent/`. The **Execution policy** link opens [the launch controls](#configure-repeat-runs). The dashboard itself is read-only.
+
+- **Refresh status** checks the two private sockets. An idle service can still require an eligible account, lab approval, an unexpired plan and a resource check. The project status probe skips staging, image inspection and job reservation. If it shows **Unknown**, check that the project service has been restarted with the dashboard release.
+- **Last 24 hours** summarizes both pilots regardless of the history filters. Verified results include recovered project results. A review-only preview can explain a disabled or exhausted runner without counting as a blocked submission. The blocked count includes rejected launch requests and failed readiness checks.
+- **Execution history** lists events in UTC with filters for workflow and event. Follow a short reference from queueing to the outcome. A reconnect keeps the original reference. A queued request alone does not establish that the runner started a job. Check the original chat after an unexpected interruption.
+- **Resource usage** includes the verified task count and elapsed worker time from dispatch checks through verification. A recovered result has no continuous timer. For the Week 8 example, the four tasks include the planned plot failure and retry. When the isolated container exposes matching cgroup limits and counters, Solvio records cumulative CPU seconds and peak memory for the Slurm container through the end of the test. The separate reference calculation is excluded. The daily cards show total measured CPU time and the largest single memory peak. Project task limits describe the configuration. Project CPU and memory measurements are unavailable. A dash means no reading.
+
+History begins after migration `0033_runner_events`. Existing chats are never scanned for past runs. The operational log keeps timestamps, workflow and outcome codes, reason categories, short references, attempt numbers and measurements separately from chats. It excludes names, prompts, inputs, results, host paths and launch credentials. Deleting a chat leaves the event history intact. There is no automatic event expiry in this pilot.
+
 ## What happens when a plot fails?
 
 The [example pipeline](../deploy/nextflow/main.nf) asks for the mean week 8 fatigue score in a synthetic cohort. Nextflow manages the order of the tasks and remembers completed work. With the Slurm executor, Slurm schedules each new task as a batch job.

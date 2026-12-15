@@ -170,6 +170,24 @@ def verify_jobs(report, cancellation):
     return records
 
 
+def container_usage(root=Path("/sys/fs/cgroup")):
+    """Sample the disposable scheduler cgroup only, never host-wide counters."""
+    try:
+        if int((root / "memory.max").read_text()) != 512 * 2**20:
+            return None
+        quota, period = (root / "cpu.max").read_text().split()
+        if int(quota) != int(period) or int(period) <= 0:
+            return None
+        counters = dict(line.split() for line in (root / "cpu.stat").read_text().splitlines())
+        cpu = int(counters["usage_usec"])
+        peak = int((root / "memory.peak").read_text())
+        if 0 < cpu <= 130_000_000 and 0 < peak <= 512 * 2**20:
+            return {"cpu_ms": (cpu + 999) // 1000, "peak_mib": (peak + 2**20 - 1) // 2**20}
+    except (KeyError, ValueError, OSError):
+        pass
+    return None
+
+
 def run(*, defer_release=False):
     import check
     import submission
@@ -234,7 +252,10 @@ def observe(mode):
 
 if __name__ == "__main__":
     if len(sys.argv) == 1:
-        print(json.dumps(run()))
+        report = run()
+        if usage := container_usage():
+            report["usage"] = usage
+        print(json.dumps(report))
     elif sys.argv[1:] == ["supervise"]:
         supervise()
     elif sys.argv[1:] in (["observe"], ["reconnect"]):

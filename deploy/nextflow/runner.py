@@ -86,6 +86,7 @@ async def run(profile, runner):
         profile=identity,
         sha256=spec.sha(png),
         session=report["session"],
+        usage=report.get("usage"),
         jobs=[job["JobId"] for job in report["scheduler"]["jobs"]],
     ).checked(identity)
     yield (result.model_dump_json() + "\n").encode()

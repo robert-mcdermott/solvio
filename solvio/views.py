@@ -29,6 +29,7 @@ from . import (
     project_papers,
     pubmed_inventory,
     recovered,
+    runner_events,
     scatter_pilot,
     screening_synthesis,
     shared_chats,
@@ -109,6 +110,9 @@ def workspace(request):
             "branding": public_brand(),
             "systemEstimate": tokens(SYSTEM),
             "staff": request.user.is_staff,
+            "canManageRunners": request.user.is_staff
+            and request.user.is_superuser
+            and not settings.PRODUCTION,
             "canBrand": request.user.is_staff and request.user.is_superuser,
             "anndataPilot": anndata_pilot.available(request),
             "visitPilot": visit_pilot.available(request),
@@ -741,10 +745,14 @@ def chat(request):
                 ),
             ):
                 if not lab or not project or lab.role not in ("owner", "editor"):
+                    if isinstance(data.pipeline, pipeline_proposals.Execute):
+                        runner_events.blocked("project", "access")
                     return error("Choose a lab project you can edit to review a proposed run.", 403)
                 if isinstance(
                     data.pipeline, pipeline_proposals.Execute | pipeline_proposals.Reconnect
                 ) and not pipeline_proposals.enabled(lab.pk, request.user.pk):
+                    if isinstance(data.pipeline, pipeline_proposals.Execute):
+                        runner_events.blocked("project", "disabled")
                     return error("Project execution is disabled for this workspace.", 403)
                 try:
                     pipeline = pipeline_proposals.prepare(
@@ -754,7 +762,12 @@ def chat(request):
                         eligible = pipeline_proposals.enabled(lab.pk, request.user.pk)
                         paused = eligible and not pipeline_proposals.launch_policy()
                         pipeline.update(launchEnabled=eligible and not paused, launchPaused=paused)
-                except (ValueError, KeyError, OSError, TypeError):
+                except (ValueError, KeyError, OSError, TypeError) as exc:
+                    if isinstance(data.pipeline, pipeline_proposals.Execute):
+                        runner_events.blocked(
+                            "project",
+                            exc.reason if isinstance(exc, runner_events.LaunchDenied) else "stale",
+                        )
                     if isinstance(data.pipeline, pipeline_proposals.Reconnect):
                         return error(
                             "This run is no longer available for recovery. Check the project, approval and latest turn.",
@@ -779,8 +792,12 @@ def chat(request):
                         runner,
                         enabled=personal_pilot,
                     )
-                except (ValueError, OSError, KeyError, ImportError):
+                except (ValueError, OSError, KeyError, ImportError) as exc:
                     if data.pipeline.action == "launch":
+                        runner_events.blocked(
+                            "personal",
+                            exc.reason if isinstance(exc, runner_events.LaunchDenied) else "stale",
+                        )
                         return error(
                             "Runner, attempt or policy changed. Request a fresh workflow plan.",
                             409,
@@ -1069,6 +1086,8 @@ def chat(request):
                 tools=data.tools,
                 plan=plan,
             )
+            if pipeline:
+                runner_events.requested(turn)
             shared = {}
             if lab and pipeline:
                 shared.update(
@@ -1152,6 +1171,8 @@ def stop(request, pk):
     stopped = Turn.objects.filter(pk=turn.pk, status="running").update(
         status="stopped", notice=notice
     )
+    if stopped and action in ("launch", "execute"):
+        runner_events.finished(turn, "stopped", reason="cancelled")
     if stopped and action == "execute" and "observed" in turn.plan["pipelineReview"]:
         transaction.on_commit(lambda: pipeline_execution.cancel(turn.plan["pipelineReview"]))
     return JsonResponse({"ok": True})

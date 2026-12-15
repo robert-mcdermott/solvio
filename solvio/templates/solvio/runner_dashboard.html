@@ -1,0 +1,110 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+#content {min-width:0}
+.runners {max-width:1320px; margin:0 auto; font-variant-numeric:tabular-nums; --edge:var(--border-color)}
+.runners .bar,.runners form,.runners nav {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.runners .bar {justify-content:space-between}
+.runners h2 {margin:0;color:var(--body-fg);font-size:1.15rem}
+.runners h3 {font-size:1rem;margin:0;font-weight:600;color:var(--body-fg)}
+.runners p {margin:8px 0;font-size:.85rem;line-height:1.5}
+.runners .quiet,.runners small {color:var(--body-quiet-color);font-size:.81rem}
+.runners .section {margin-top:26px}
+.runners .tiles {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px;margin-top:12px}
+.runners article,.runners .stats,.runners .history {border:1px solid var(--edge);border-radius:12px;overflow:hidden}
+.runners article {padding:18px}
+.runners .stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));margin-top:12px;gap:1px;background:var(--edge)}
+.runners .stats div {padding:16px 18px;background:var(--darkened-bg)}
+.runners .stats strong {display:block;font-size:1.5rem;margin-top:4px;letter-spacing:-.03em}
+.runners .tag {font-size:.76rem;font-weight:600;background:var(--darkened-bg);border:1px solid var(--edge);border-radius:16px;padding:4px 9px;white-space:nowrap;display:inline-block}
+.runners .idle,.runners .verified,.runners .recovered,.runners .checked {color:#095a4a;background:#dbf4ed;border-color:#a6ddcd}
+.runners .blocked,.runners .failed,.runners .changed,.runners .exhausted {color:#882e18;background:#ffebe4;border-color:#ffcbba}
+.runners .busy,.runners .queued,.runners .reconnect {color:#164a82;background:#e2efff;border-color:#b2d4ff}
+.runners .review,.runners .interrupted {color:#734706;background:#fff2cf;border-color:#f1d291}
+.runners .button {display:inline-flex;align-items:center;min-height:32px;box-sizing:border-box;padding:6px 13px}
+.runners .history {margin-top:12px;overflow:auto}
+.runners table {width:100%;border-collapse:collapse}
+.runners td,.runners th {padding:12px;vertical-align:middle;white-space:nowrap}
+.runners td.wrap {white-space:normal;min-width:13em}
+.runners thead th {color:var(--body-fg);background:var(--darkened-bg)}
+.runners tbody tr:last-child td {border-bottom:0}
+.runners td.num,.runners th.num {text-align:right}
+.runners td small {display:block;margin-top:4px}
+.runners form label {display:flex;align-items:center;gap:6px}
+.runners .empty {padding:30px;text-align:center;white-space:normal}
+.runners nav {margin-top:12px}
+@media(max-width:767px){.runners article,.runners .stats div {padding:12px}.runners form{display:grid;grid-template-columns:auto 1fr}.runners .stats{grid-template-columns:1fr 1fr}}
+</style>
+{% endblock %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Runner dashboard</div>
+{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<div class="runners">
+  <div class="bar">
+    <div><h1 style="margin:0">Runner dashboard</h1><p class="quiet">Local Nextflow pilots · Checked {{ checked|date:"M j, Y · H:i:s" }} UTC</p></div>
+    <nav aria-label="Runner controls">
+      <a href="{% url 'admin:solvio_pipelineexecutionpolicy_change' 1 %}">Execution policy</a>
+      <a class="button" href="{% querystring %}">Refresh status</a>
+    </nav>
+  </div>
+  <div class="tiles">
+    {% for card in cards %}
+    <article>
+      <div class="bar"><h3>{{ card.name }}</h3><span class="tag {{ card.state|slugify }}">{{ card.state }}</span></div>
+      <p>{{ card.detail }}</p><small>Limits · {{ card.limits }}</small>
+    </article>
+    {% endfor %}
+  </div>
+  <p class="quiet">Status reflects the local service at refresh time. Chat checks permissions and resources again before launch.</p>
+  <section class="section">
+    <h2>Last 24 hours</h2>
+    <div class="stats">
+      <div>Verified results<strong>{{ totals.verified }}</strong></div>
+      <div>Blocked requests<strong>{{ totals.blocked }}</strong></div>
+      <div>CPU time<strong>{{ cpu }}</strong></div>
+      <div>Peak memory<strong>{% if totals.peak %}{{ totals.peak }} MiB{% else %}—{% endif %}</strong></div>
+    </div>
+    <p class="quiet">Both workflows · Includes recovered results. CPU time and peak memory cover {{ totals.measured }} measured Week 8 scheduler container{{ totals.measured|pluralize }}. A dash means no measurement.</p>
+  </section>
+  <section class="section">
+    <div class="bar"><h2>Execution history</h2>
+      <form method="get">
+        <label for="runner">Workflow</label><select id="runner" name="runner"><option value="">All workflows</option>{% for value,label in workflows %}<option value="{{ value }}"{% if runner == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        <label for="outcome">Event</label><select id="outcome" name="outcome"><option value="">All events</option>{% for value,label in outcomes %}<option value="{{ value }}"{% if outcome == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        <button type="submit" class="button">Filter</button>
+      </form>
+    </div>
+    <div class="history" role="region" aria-label="Execution history" tabindex="0">
+      <table>
+        <thead><tr><th>Time (UTC)</th><th>Workflow</th><th>Event</th><th>Reason</th><th class="num">Tasks</th><th class="num">Elapsed</th><th class="num">CPU</th><th class="num">Peak RAM</th></tr></thead>
+        <tbody>
+        {% for row in history %}
+        <tr>
+          <td>{{ row.created|date:"M j, Y" }}<small>{{ row.created|date:"H:i:s" }}</small></td>
+          <td>{{ row.get_runner_display }}{% if row.reference %}<small>{{ row.reference }}{% if row.attempt %} · Attempt {{ row.attempt }}{% endif %}</small>{% endif %}</td>
+          <td><span class="tag {{ row.outcome }}">{{ row.get_outcome_display }}</span></td>
+          <td class="wrap">{{ row.detail|default:"—" }}</td>
+          <td class="num">{{ row.tasks|default_if_none:"—" }}</td>
+          <td class="num">{{ row.elapsed }}</td>
+          <td class="num">{{ row.cpu }}</td>
+          <td class="num">{% if row.peak_mib %}{{ row.peak_mib }} MiB{% else %}—{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="empty">{% if runner or outcome %}No matching events. <a href="{{ request.path }}">Clear filters</a>{% else %}No events yet. New launch requests, checks and results will appear here.{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if history.has_other_pages %}
+    <nav aria-label="Event pages">
+      {% if history.has_previous %}<a href="{% querystring page=history.previous_page_number %}">Newer</a>{% endif %}
+      Page {{ history.number }} of {{ history.paginator.num_pages }}
+      {% if history.has_next %}<a href="{% querystring page=history.next_page_number %}">Older</a>{% endif %}
+    </nav>
+    {% endif %}
+    <p class="quiet">Matching references belong to the same run. Review only means the plan could be reviewed without launching a job. Elapsed time covers dispatch through verification and excludes queue time. Recovered results have no continuous timer.</p>
+  </section>
+</div>
+{% endblock %}

@@ -22,6 +22,7 @@ from solvio.models import (
     PipelineExecutionPolicy,
     Project,
     ProjectRestriction,
+    RunnerEvent,
     Turn,
 )
 from solvio.pipeline_contract import Profile, fingerprint, manifest
@@ -253,6 +254,15 @@ def test_reject_changed_launch(client, pilot, settings, monkeypatch, change):
         monkeypatch.setattr(pipeline_review, "manifest", lambda: {"changed": True})
     assert post(client, action, **where).status_code == 409
     assert not Turn.objects.filter(plan__pipelineReview__action="launch").exists()
+    expected = {
+        "account": "disabled",
+        "host": "disabled",
+        "unavailable": "offline",
+        "approval": "stale",
+        "newer": "stale",
+        "expired": "expired",
+    }.get(change, "changed")
+    assert RunnerEvent.objects.get(outcome="blocked").reason == expected
 
 
 @pytest.mark.parametrize("change", ["disabled", "expired", "stopped", "paused"])
@@ -273,6 +283,8 @@ def test_worker_rechecks_before_contacting_runner(client, pilot, settings, monke
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: pytest.fail("Runner contacted"))
     async_to_sync(worker.execute)(turn)
     turn.refresh_from_db()
+    if change == "paused":
+        assert RunnerEvent.objects.filter(outcome="blocked", reason="paused").exists()
     assert turn.status in ("stopped", "failed")
     assert "result" not in turn.plan["pipelineReview"]
 
@@ -294,6 +306,7 @@ def fixture_output(profile):
 def test_launch_once_and_verify_stream(client, pilot, monkeypatch, change):
     action, where = approved(client, pilot)
     output = fixture_output(pilot)
+    output["usage"] = {"cpu_ms": 12853, "peak_mib": 324}
     calls = []
 
     async def simulated(profile, engine):
@@ -320,6 +333,11 @@ def test_launch_once_and_verify_stream(client, pilot, monkeypatch, change):
     if change == "none":
         assert turn.status == "complete"
         assert turn.plan["pipelineReview"]["result"] == output
+        event = RunnerEvent.objects.get(outcome="verified")
+        assert event.reference == RunnerEvent.objects.get(outcome="queued").reference
+        assert event.attempt == 1 and event.tasks == 4 and event.elapsed_ms is not None
+        assert (event.cpu_ms, event.peak_mib) == (12853, 324)
+        assert RunnerEvent.objects.filter(outcome="blocked").exists()
         assert async_to_sync(worker.previous_turns)(turn) == []
     else:
         assert turn.status == "failed" and "result" not in turn.plan["pipelineReview"]
@@ -423,6 +441,7 @@ def test_personal_policy_limits_and_pause(client, pilot):
         assert item.plan["pipelineReview"]["availability"] == status
         approval = complete(post(client, decide(item), thread=str(item.thread_id)))
         assert "runner" not in approval.plan["pipelineReview"]
+        assert RunnerEvent.objects.filter(reason=status, outcome="review").exists()
         policy.personal_limit = 0
         policy.save()
 

@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .access import is_guest
 from .models import PipelineExecutionPolicy
 from .pipeline_contract import ENDPOINT, Profile, Result, Ticket, fingerprint, manifest
+from .runner_events import LaunchDenied
 from .visit_contract import Hex
 from .visit_pilot import local_access
 
@@ -154,16 +155,23 @@ def prepare(action, thread, project, lab, runner=None, *, enabled=False):
             or lab
             or project
             or latest.project_origin
-            or not isinstance(runner, Profile)
-            or not allowed_attempt(prior, policy)
             or prior.get("action") != "approve"
             or prior.get("digest") != action.digest
-            or prior.get("runner") != runner.model_dump()
+        ):
+            raise LaunchDenied("stale")
+        state = availability(action.digest, runner, enabled, False, policy)
+        if state != "ready":
+            raise LaunchDenied(state)
+        if not allowed_attempt(prior, policy):
+            raise LaunchDenied("policy")
+        if datetime.fromisoformat(prior["expires"]) <= now:
+            raise LaunchDenied("expired")
+        if (
+            prior.get("runner") != runner.model_dump()
             or runner.verify(action.digest) != action.profile
-            or datetime.fromisoformat(prior["expires"]) <= now
             or fingerprint(manifest()) != action.digest
         ):
-            raise ValueError
+            raise LaunchDenied("changed")
         return {
             **action.model_dump(mode="json"),
             "expires": prior["expires"],
@@ -217,15 +225,16 @@ STAGES = {
 async def dispatch(review, update):
     profile = Profile.model_validate(review["runner"])
     ticket = Ticket(digest=review["digest"], profile=review["profile"])
+    if datetime.fromisoformat(review["expires"]) <= timezone.now():
+        raise LaunchDenied("expired")
     if (
         settings.PRODUCTION
         or not settings.NEXTFLOW_PILOT_USER_ID
-        or datetime.fromisoformat(review["expires"]) <= timezone.now()
         or profile.verify(ticket.digest) != ticket.profile
         or fingerprint(manifest()) != ticket.digest
         or not await update(stage="Requesting the local workflow runner")
     ):
-        raise ValueError
+        raise LaunchDenied("changed")
     result = None
     stages = iter(STAGES)
     async with (
@@ -246,4 +255,4 @@ async def dispatch(review, update):
                 result = Result.model_validate_json(line).checked(ticket.profile)
     if not result:
         raise ValueError
-    return result.model_dump(mode="json")
+    return result.model_dump(mode="json", exclude_none=True)

@@ -144,11 +144,14 @@ def test_probe_serializes_requests(observation, tmp_path, monkeypatch):
         monkeypatch.setattr(service, "observe", observe)
         transport = httpx.ASGITransport(app=service.service(tmp_path, "test"))
         async with httpx.AsyncClient(transport=transport, base_url="http://runner") as client:
+            assert (await client.get("/status")).json() == {"busy": False, "launch": False}
+            assert not start.is_set()
             assert (await client.get("/")).status_code == 422
             assert (await client.post("/")).status_code == 405
             headers = {"X-Readiness": "2" * 64}
             task = asyncio.create_task(client.get("/", headers=headers))
             await asyncio.wait_for(start.wait(), timeout=2)
+            assert (await client.get("/status")).json() == {"busy": True, "launch": False}
             assert (await client.get("/", headers=headers)).status_code == 409
             finish.set()
             assert (await task).json()["challenge"] == "2" * 64

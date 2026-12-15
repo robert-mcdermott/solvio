@@ -572,6 +572,7 @@ export type Workspace = {
   branding?: import('./Appearance').Branding
   staff?: boolean
   canBrand?: boolean
+  canManageRunners?: boolean
   unread: number
   lab: Lab | null
   labs: Pick<Lab, 'id' | 'name'>[]

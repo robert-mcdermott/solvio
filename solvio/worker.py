@@ -20,6 +20,7 @@ from . import (
     pipeline_readiness,
     pipeline_review,
     recovered,
+    runner_events,
     watches,
 )
 from .access import role_for, visible_threads
@@ -297,7 +298,7 @@ def reserve_call(turn, route):
 
 
 @sync_to_async
-def update_job(turn, *, pending=None, holds=None, **fields):
+def update_job(turn, *, pending=None, holds=None, runner_reason="", **fields):
     with job_scope(turn):
         active = Turn.objects.filter(pk=turn.pk, status="running", started=turn.started)
         if fields.get("status", "running") != "running":
@@ -306,6 +307,18 @@ def update_job(turn, *, pending=None, holds=None, **fields):
                 fields["unread_since"] = timezone.now()
         handoff = fields.get("status") == "running" and fields.get("plan", {}).get("resumeAt")
         if not pending and not handoff:
+            if "pipelineReview" in turn.plan and fields.get("status") in (
+                "complete",
+                "failed",
+                "stopped",
+            ):
+                with transaction.atomic():
+                    written = active.update(**fields)
+                    if written:
+                        runner_events.finished(
+                            turn, fields["status"], fields.get("plan"), runner_reason
+                        )
+                    return written
             return active.update(**fields)
         # Commit results, accounting and the next claim together. The previous
         # worker must lose write access before another worker can pick up the run.
@@ -382,6 +395,8 @@ def pipeline_tick(turn, stage, attachment=None, receipt=None, checkpoint=None):
             fields.update(started=started, attachment=attachment)
         if not active.update(**fields):
             return False
+        if attachment:
+            runner_events.finished(turn, "complete", fields["plan"])
         turn.started = started
         if checkpoint:
             turn.plan = fields["plan"]
@@ -488,10 +503,18 @@ async def execute(turn):
             notice = (
                 "Access or execution policy changed before launch. Request a fresh workflow plan."
             )
-        await update_job(turn, status="stopped", notice=notice)
+        review = turn.plan.get("pipelineReview", {})
+        reason = "access"
+        if review.get("action") in ("launch", "execute") and not review.get("observed"):
+            reason = await sync_to_async(runner_events.permission_reason)(
+                review["action"] == "launch", review
+            )
+        await update_job(turn, status="stopped", notice=notice, runner_reason=reason)
         return
 
     review = turn.plan.get("pipelineReview", {})
+    if review.get("action") in ("launch", "execute"):
+        turn._runner_started = monotonic()
     if review.get("action") == "execute":
 
         async def refresh(stage, attachment=None, receipt=None, checkpoint=None):
@@ -506,14 +529,15 @@ async def execute(turn):
             snapshot, receipt = await pipeline_execution.execute(turn, refresh)
             await refresh("Synthetic pipeline verified", snapshot, receipt)
         except pipeline_execution.ExecutionStopped as exc:
-            if await update_job(turn, status="stopped", notice=str(exc)) and getattr(
-                turn, "_dispatched", False
-            ):
+            if await update_job(
+                turn, status="stopped", notice=str(exc), runner_reason=exc.reason
+            ) and getattr(turn, "_dispatched", False):
                 await asyncio.to_thread(pipeline_execution.cancel, review)
         except (pipeline_execution.Interrupted, TimeoutError):
             await update_job(
                 turn,
                 status="failed",
+                runner_reason="interrupted",
                 notice="Connection lost. Reconnect to check this run and retrieve its verified result without starting another job.",
             )
         except (ValueError, KeyError, TypeError, OSError, httpx.HTTPError):
@@ -555,16 +579,26 @@ async def execute(turn):
             result = await pipeline_review.dispatch(review, partial(update_job, turn))
         except (httpx.HTTPError, ValueError, KeyError, OSError, ImportError, TimeoutError) as exc:
             log.warning("Synthetic workflow unavailable (%s)", type(exc).__name__)
+            reason = "verification"
+            if isinstance(exc, runner_events.LaunchDenied):
+                reason = exc.reason
+            elif isinstance(exc, httpx.HTTPStatusError):
+                reason = "dispatch"
+            elif isinstance(exc, httpx.ConnectError):
+                reason = "offline"
             await update_job(
                 turn,
                 status="failed",
+                runner_reason=reason,
                 notice="Could not verify the workflow. Check the local runner before reviewing a new plan. No automatic retry.",
             )
             return
         # A pause blocks new jobs. Recheck ownership and access on return
         # without discarding a verified result from an already accepted attempt.
         if await job_services(turn, route, expected, verified_personal_result=True) is None:
-            await update_job(turn, status="stopped", notice="Workspace access changed.")
+            await update_job(
+                turn, status="stopped", notice="Workspace access changed.", runner_reason="stopped"
+            )
             return
         await update_job(
             turn,
@@ -666,7 +700,7 @@ async def stream_job(turn, route, holds):
 @sync_to_async
 def shutdown_job(job):
     # Use committed state, since cancellation may interrupt a checkpoint write.
-    with job_scope(job):
+    with job_scope(job), transaction.atomic():
         active = Turn.objects.filter(
             pk=job.pk, started=job.started, status="running", retrieval__isnull=True
         )
@@ -677,10 +711,10 @@ def shutdown_job(job):
             unread_since=timezone.now(),
             notice="The worker shut down. Reconnect to the existing run.",
         ):
+            runner_events.finished(job, "failed", reason="shutdown")
             return
-        Turn.objects.filter(
-            pk=job.pk, started=job.started, status="running", retrieval__isnull=True
-        ).update(status="stopped", notice="The worker shut down. Please retry.")
+        if active.update(status="stopped", notice="The worker shut down. Please retry."):
+            runner_events.finished(job, "stopped", reason="shutdown")
 
 
 async def serve():

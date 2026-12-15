@@ -109,6 +109,14 @@ class Command(BaseCommand):
                     "Unexpected pipeline policy privileges. Check execution_policy.sql."
                 )
             cursor.execute("""
+                SELECT has_table_privilege('solvio_runnerevent','INSERT'),
+                       has_any_column_privilege('solvio_runnerevent','SELECT'),
+                       has_any_column_privilege('solvio_runnerevent','UPDATE'),
+                       has_table_privilege('solvio_runnerevent','DELETE,TRUNCATE')
+            """)
+            if cursor.fetchone() != (True, service == "web", False, False):
+                raise CommandError("Unexpected runner event privileges. Check runner_events.sql.")
+            cursor.execute("""
                 SELECT has_table_privilege('solvio_evidencetemplate','INSERT'),
                        has_table_privilege('solvio_evidencetemplate','DELETE'),
                        has_any_column_privilege('solvio_evidencetemplate','UPDATE')

@@ -128,6 +128,13 @@ export function Account({ ws, failed }: { ws: Workspace; failed: boolean }) {
             </a>
           </p>
         )}
+        {ws.canManageRunners && (
+          <p>
+            <a href="/admin/solvio/runnerevent/" target="_blank" rel="noreferrer">
+              Runner dashboard <ExternalLink size={15} />
+            </a>
+          </p>
+        )}
         {ws.canBrand && (
           <p>
             <a href="/admin/solvio/branding/1/change/" target="_blank" rel="noreferrer">

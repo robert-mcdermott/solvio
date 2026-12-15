@@ -1,10 +1,22 @@
 from django import forms
 from django.conf import settings
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
+from django.template.response import TemplateResponse
+from django.urls import path
+from django.views.decorators.http import require_safe
 
 from .branding import BrandingForm
-from .models import Branding, EntraIdentity, OIDCIdentity, PipelineExecutionPolicy, Turn
+from .models import (
+    Branding,
+    EntraIdentity,
+    OIDCIdentity,
+    PipelineExecutionPolicy,
+    RunnerEvent,
+    Turn,
+)
 from .oidc_config import valid_subject
+from .runner_dashboard import dashboard
 
 admin.site.site_header = "Solvio administration"
 
@@ -161,8 +173,52 @@ class BrandingAdmin(admin.ModelAdmin):
         return False
 
 
+class LocalRunnerAdmin(admin.ModelAdmin):
+    def has_module_permission(self, request):
+        return request.user.is_superuser and not settings.PRODUCTION
+
+    def has_view_permission(self, request, obj=None):
+        return self.has_module_permission(request)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(RunnerEvent)
+class RunnerDashboardAdmin(LocalRunnerAdmin):
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def get_urls(self):
+        return [
+            path(
+                "",
+                self.admin_site.admin_view(require_safe(self.overview)),
+                name="solvio_runnerevent_changelist",
+            ),
+        ]
+
+    def overview(self, request):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        return TemplateResponse(
+            request,
+            "solvio/runner_dashboard.html",
+            {
+                **self.admin_site.each_context(request),
+                "title": "Runner dashboard",
+                "opts": self.model._meta,
+                **dashboard(request.GET),
+            },
+        )
+
+
 @admin.register(PipelineExecutionPolicy)
-class ExecutionPolicyAdmin(admin.ModelAdmin):
+class ExecutionPolicyAdmin(LocalRunnerAdmin):
+    change_form_template = "solvio/execution_policy.html"
     list_display = ("__str__", "personal_limit", "personal_minutes", "project_paused", "updated")
     readonly_fields = ("updated",)
     fieldsets = (
@@ -182,17 +238,5 @@ class ExecutionPolicyAdmin(admin.ModelAdmin):
         ),
     )
 
-    def has_module_permission(self, request):
-        return request.user.is_superuser and not settings.PRODUCTION
-
-    def has_view_permission(self, request, obj=None):
-        return self.has_module_permission(request)
-
     def has_change_permission(self, request, obj=None):
         return self.has_module_permission(request)
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_delete_permission(self, request, obj=None):
-        return False

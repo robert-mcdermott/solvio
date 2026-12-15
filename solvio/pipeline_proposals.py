@@ -18,6 +18,7 @@ from .models import PipelineExecutionPolicy
 from .pipeline_contract import fingerprint
 from .pipeline_readiness import PROFILE
 from .pipeline_review import WINDOW
+from .runner_events import LaunchDenied
 from .visit_contract import Hex
 
 QUESTIONS = {
@@ -90,11 +91,11 @@ def authorization(previous, spec):
         raise ValueError
     revision = launch_policy()
     if not revision or previous.get("policyUpdated") != revision:
-        raise ValueError
+        raise LaunchDenied("policy" if revision else "paused")
     result = previous["readiness"]
     until = launch_window(result, spec)
     if previous["launchUntil"] != until.isoformat() or until <= timezone.now():
-        raise ValueError
+        raise LaunchDenied("expired")
     return {
         "instance": result["instance"],
         "deadline": int(until.timestamp()),

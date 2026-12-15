@@ -17,6 +17,7 @@ from solvio.models import (
     PipelineExecutionPolicy,
     Project,
     ProjectRestriction,
+    RunnerEvent,
     Turn,
 )
 from solvio.pipeline_contract import fingerprint
@@ -374,6 +375,9 @@ def test_run_once_verified_result(client, executable, study):
     turn.refresh_from_db()
     assert turn.status == "complete" and not turn.usage and turn.started > started
     assert len(submitted) == 1
+    event = RunnerEvent.objects.get(outcome="verified")
+    assert event.tasks == turn.plan["pipelineReview"]["tasks"]
+    assert event.elapsed_ms is not None and event.cpu_ms is None and event.peak_mib is None
     receipt = turn.plan["pipelineReview"]
     assert submitted[0].run == fingerprint(receipt["proposal"]) == receipt["run"]
     assert "challenge" not in receipt["observed"]
@@ -569,6 +573,10 @@ def test_follow_original_run_only(executable, study, monkeypatch, client, failur
     item.refresh_from_db()
     assert item.status == "complete", item.notice
     assert item.plan["pipelineReview"]["reconnected"]
+    recovered = RunnerEvent.objects.get(outcome="recovered")
+    assert recovered.elapsed_ms is None
+    assert RunnerEvent.objects.get(outcome="queued").reference == recovered.reference
+    assert not RunnerEvent.objects.filter(outcome="verified").exists()
     assert len(item.attachment["figure"]["genes"]) == 600
     assert lookups and set(lookups) == set(submitted)
     assert launch(item, action="reconnect").status_code == 409
