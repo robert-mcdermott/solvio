@@ -66,6 +66,12 @@ def read_snapshot(request, run_id, evidence):
     if (
         row
         and row["status"] == "complete"
+        and row["plan"].get("pipelineReview", {}).get("action") == "execute"
+    ):
+        row["attachment"] = query.values_list("attachment", flat=True).first()
+    if (
+        row
+        and row["status"] == "complete"
         and (row["plan"].get("registration") or row["plan"].get("multiStep"))
     ):
         if not evidence:

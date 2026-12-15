@@ -957,7 +957,9 @@ function App() {
     return persistResult(result, result.chart.title, draftText, replayOf)
   }
   async function recordPlan(pipeline: PipelineRequest) {
-    const projectReview = ['propose', 'confirm', 'reject', 'readiness'].includes(pipeline.action)
+    const projectReview = ['propose', 'confirm', 'reject', 'readiness', 'execute'].includes(
+      pipeline.action,
+    )
     if (projectReview ? !canPropose : !canReviewPipeline) return
     setRecordingPlan(true)
     try {
@@ -1006,6 +1008,7 @@ function App() {
     })
     if (serial !== generation.current) return
     const attachment = 'chart' in result ? result : saved.attachment
+    if (pipeline?.action === 'execute') setProgress('Queued for runner checks…')
     if (expressionResult || ref?.kind === 'expression' || pipeline?.action === 'propose') {
       setInventoryQuery(undefined)
       setJump(saved.id)
@@ -1491,7 +1494,10 @@ function App() {
         setPublicationScreen={setPublicationScreen}
         reviewSearch={reviewSearch}
         setReviewSearch={setReviewSearch}
-        stoppingPipeline={active?.plan.pipelineReview?.action === 'launch'}
+        stoppingPipeline={
+          active?.plan.pipelineReview?.action === 'launch' ||
+          active?.plan.pipelineReview?.action === 'execute'
+        }
         stop={stop}
         tools={ws.tools}
         selectedSources={tools}

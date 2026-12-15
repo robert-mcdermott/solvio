@@ -1,4 +1,4 @@
-"""Local inspection for the fixed synthetic comparison. No pull, build or run endpoint."""
+"""Inspect the fixed synthetic comparison. Execution requires --allow-launch."""
 
 import argparse
 import asyncio
@@ -25,8 +25,13 @@ def staged_assets():
     # deterministic synthetic inputs. prepare verifies cached archives before use.
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
-        inputs, _ = example.prepare(root, download=False)
-        return Assets(
+        return stage(root)[0]
+
+
+def stage(root):
+    inputs, expected = example.prepare(root, download=False)
+    return (
+        Assets(
             archive=example.ARCHIVE[1],
             workflow=digest((root / example.WORKFLOW).read_bytes()),
             config=digest((root / "local.config").read_bytes()),
@@ -34,7 +39,10 @@ def staged_assets():
             plugin=example.PLUGIN[1],
             runtime=digest((root / "nextflow").read_bytes()),
             nextflow=example.VERSION,
-        )
+        ),
+        inputs,
+        expected,
+    )
 
 
 async def inspect_image(engine, ref):
@@ -93,14 +101,14 @@ async def inspect_host(connection):
     )
 
 
-async def observe(challenge, java_home, connection):
+async def observe(challenge, java_home, connection, *, staging=staged_assets):
     try:
         version = await command([str(java_home / "bin/java"), "--version"], timeout=4)
         java21 = version.split()[1].split(b".")[0] == b"21"
     except (OSError, IndexError, ValueError, RuntimeError, TimeoutError):
         java21 = False
     try:
-        assets = await asyncio.to_thread(staged_assets)
+        assets = await asyncio.to_thread(staging)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError):
         assets = None
     try:
@@ -111,16 +119,32 @@ async def observe(challenge, java_home, connection):
     return Observation(challenge=challenge, java21=java21, assets=assets, host=host)
 
 
-def service(java_home, connection):
+def service(java_home, connection, *, allow_launch=False):
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     guard = asyncio.Lock()
+    launcher = None
+    if allow_launch:
+        from .execution import Launcher
+
+        launcher = Launcher(java_home, connection)
+        app.post("/execute")(launcher.submit)
 
     @app.get("/")
-    async def check(x_readiness: str = Header(pattern="^[a-f0-9]{64}$")):
-        if guard.locked():
+    async def check(
+        x_readiness: str = Header(pattern="^[a-f0-9]{64}$"),
+        x_stage: str | None = Header(default=None),
+    ):
+        if guard.locked() or (launcher and launcher.busy()):
             raise HTTPException(409)
         async with guard:
-            return await observe(x_readiness, java_home, connection)
+            if x_stage is not None:
+                if not launcher:
+                    raise HTTPException(403)
+                return await launcher.prepare(x_readiness, x_stage)
+            observation = await observe(x_readiness, java_home, connection)
+            if launcher:
+                observation.instance = launcher.instance
+            return observation
 
     return app
 
@@ -129,10 +153,16 @@ async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--connection", help="Rootless Podman connection")
     parser.add_argument("--java-home", type=Path, default=os.environ.get("JAVA_HOME"))
+    parser.add_argument(
+        "--allow-launch", action="store_true", help="Allow one-time synthetic project launches"
+    )
     args = parser.parse_args()
     if not args.java_home:
         parser.error("Set JAVA_HOME or supply --java-home for Java 21")
-    await serve_private(ENDPOINT, lambda: service(args.java_home.resolve(), args.connection))
+    await serve_private(
+        ENDPOINT,
+        lambda: service(args.java_home.resolve(), args.connection, allow_launch=args.allow_launch),
+    )
 
 
 if __name__ == "__main__":

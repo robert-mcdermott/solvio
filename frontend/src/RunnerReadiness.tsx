@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Check, Server } from 'lucide-react'
 import {
   download,
@@ -84,6 +85,48 @@ function Findings({ result }: { result: Readiness }) {
   )
 }
 
+function Launch({ until, submit }: { until: string; submit: () => void }) {
+  const [confirming, confirm] = useState(false)
+  const end = Date.parse(until)
+  const [stale, setStale] = useState(end <= Date.now())
+  useEffect(() => {
+    const timer = window.setTimeout(() => setStale(true), Math.max(0, end - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [end])
+  if (stale) return <p>Launch window closed. Check again to refresh availability.</p>
+  return (
+    <section className="launch-confirm" aria-label="One-time authorization">
+      <strong>Run the synthetic comparison once?</strong>
+      <p>
+        14 tasks in local Podman, one at a time. Each task can use 1 CPU and 2 GiB of memory. The
+        reference run took about 12 minutes.
+      </p>
+      {confirming && (
+        <p>
+          Solvio will recheck access and resources, then start Nextflow. Only the fixed synthetic
+          inputs will run. This authorization expires at {new Date(end).toLocaleTimeString()}.
+        </p>
+      )}
+      <div className="pipeline-input">
+        {confirming ? (
+          <>
+            <button className="primary" onClick={submit}>
+              Authorize and run once
+            </button>
+            <button className="subtle" onClick={() => confirm(false)}>
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button className="primary" onClick={() => confirm(true)}>
+            Review launch
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
 export function RunnerReadiness({
   review,
   turn,
@@ -133,15 +176,22 @@ export function RunnerReadiness({
   return (
     <section className="pipeline-card runner-check" aria-label="Runner readiness">
       <header>
-        <Server size={17} /> Runner readiness <span>Read only</span>
+        <Server size={17} /> Runner readiness{' '}
+        <span>{review.launchUntil ? 'Local Podman' : 'Read only'}</span>
       </header>
       <h3>{titles[result.status]}</h3>
       <small>
         Checked {new Date(result.checked).toLocaleString()} · {link}
       </small>
       <Findings result={result} />
+      {check && !expired && result.status === 'passed' && review.launchUntil && (
+        <Launch
+          until={review.launchUntil}
+          submit={() => check({ action: 'execute', after: turn.id, digest: review.digest })}
+        />
+      )}
       <footer>
-        <small>No capacity reserved or job submitted.</small>
+        <small>This check reserved no capacity and submitted no job.</small>
         <div>
           {action}
           <button

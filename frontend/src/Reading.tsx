@@ -250,7 +250,12 @@ export function Exchange({
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
   }
-  if (turn.plan.pipelineReview) {
+  const execution =
+    turn.plan.pipelineReview?.action === 'execute' ? turn.plan.pipelineReview : undefined
+  if (
+    turn.plan.pipelineReview &&
+    !(execution && turn.status === 'complete' && turn.attachment?.chart)
+  ) {
     return (
       <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
         <PipelineCard
@@ -311,6 +316,44 @@ export function Exchange({
             current={turn.attachment}
             jump={() => jump(original.id)}
           />
+        )}
+        {execution && (
+          <div className="pipeline-decision">
+            <div>
+              <strong>Synthetic run verified · {execution.tasks} tasks completed</strong>
+              <p>
+                nf-core/differentialabundance 2.0.0 ·{' '}
+                {execution.verified && new Date(execution.verified).toLocaleString()}
+              </p>
+              <button className="link" onClick={() => jump(execution.proposal)}>
+                View original plan
+              </button>{' '}
+              ·{' '}
+              <button className="link" onClick={() => jump(execution.after)}>
+                View runner check
+              </button>
+              <details>
+                <summary>Execution details</summary>
+                <p>
+                  Run ID <code>{execution.run}</code>
+                </p>
+                <p>
+                  Proposal SHA-256 <code>{execution.digest}</code>
+                </p>
+                {execution.observed && 'host' in execution.observed && execution.observed.host && (
+                  <p>
+                    At launch · {execution.observed.host.cpus} CPUs ·{' '}
+                    {execution.observed.host.freeMiB} MiB free · {execution.observed.matched} images
+                    verified
+                  </p>
+                )}
+                <p>
+                  Both comparison tables matched the reviewed synthetic example. The plot uses the
+                  verified Basal vs Luminal table.
+                </p>
+              </details>
+            </div>
+          </div>
         )}
         <ResultCard
           restore={turn.status === 'complete' ? restoreChart : undefined}

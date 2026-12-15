@@ -46,6 +46,39 @@ export function PipelineCard({
     const timer = window.setTimeout(() => setExpired(true), Math.max(0, expiry - Date.now()))
     return () => window.clearTimeout(timer)
   }, [expiry, !!decide])
+  if (review.action === 'execute') {
+    const tasks = progress.match(/(\d+) of (\d+) tasks completed/)
+    return (
+      <section className="pipeline-card" aria-label="Synthetic pipeline execution">
+        <header>
+          <GitBranch size={17} /> Project pipeline <span>One run</span>
+        </header>
+        <h3>nf-core/differentialabundance</h3>
+        {turn.status === 'running' ? (
+          <>
+            <p role="status">{progress || 'Checking the approved proposal…'}</p>
+            <progress
+              aria-label="Workflow tasks completed"
+              style={{ width: '100%', accentColor: 'var(--accent)' }}
+              max={tasks ? Number(tasks[2]) : 1}
+              value={tasks ? Number(tasks[1]) : undefined}
+            />
+            <p>Synthetic inputs only. You can return to this chat while the workflow runs.</p>
+          </>
+        ) : (
+          <p role="alert">{turn.notice || 'No verified result available.'}</p>
+        )}
+        <p>
+          <small>
+            Run ID <code>{review.run}</code>
+          </small>
+        </p>
+        <button className="link" onClick={() => jump(review.proposal)}>
+          View original plan
+        </button>
+      </section>
+    )
+  }
   if (turn.status === 'running')
     return (
       <p role="status">

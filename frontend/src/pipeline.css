@@ -200,3 +200,18 @@
   font-size: 13px;
   color: var(--muted);
 }
+
+.launch-confirm {
+  border-block: 1px solid var(--line);
+  padding: 14px 0;
+  margin: 14px 0;
+}
+.pipeline-decision > div {
+  min-width: 0;
+}
+.pipeline-decision details {
+  margin-top: 8px;
+}
+.pipeline-decision details code {
+  overflow-wrap: anywhere;
+}

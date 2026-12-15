@@ -113,6 +113,7 @@ export function pipelineSummary(result: PipelineResult) {
   return `Synthetic Week 8 fatigue scores (one per participant). ${result.included} observed, ${result.excluded} missing. Mean ${result.estimate.toFixed(3)} points, 95% percentile bootstrap interval ${result.interval95.map((v) => v.toFixed(3)).join(' to ')} (2,000 resamples, seed 42). The histogram of observed scores has four equal-width bins with counts 3, 6, 4 and 1.`
 }
 
+export type ExecuteProject = { action: 'execute'; after: string; digest: string }
 export type CheckRunner = { action: 'readiness'; after: string; digest: string }
 export type Readiness = {
   checked: string
@@ -142,7 +143,7 @@ export type Readiness = {
       host: { architecture: string; cpus: number; freeMiB: number; totalMiB: number } | null
     }
 )
-export type PipelineChoice = PipelineDecision | PipelineLaunch | CheckRunner
+export type PipelineChoice = PipelineDecision | PipelineLaunch | CheckRunner | ExecuteProject
 export type PipelineRequest =
   { action: 'preview' } | PipelineChoice | { action: 'propose'; fingerprint: string }
 export type ProjectProposal = {
@@ -179,7 +180,22 @@ export type ProjectProposal = {
   }
 }
 export type PipelineReview =
-  | (CheckRunner & { confirmation: string; proposal: string; readiness?: Readiness })
+  | (CheckRunner & {
+      confirmation: string
+      proposal: string
+      readiness?: Readiness
+      launchUntil?: string
+    })
+  | (ExecuteProject & {
+      proposal: string
+      confirmation: string
+      deadline: number
+      run?: string
+      verified?: string
+      tasks?: number
+      recordDigest?: string
+      observed?: Readiness
+    })
   | ProjectProposal
   | (PipelineDecision & { runner?: PipelineRunner; profile?: string; expires?: string })
   | (PipelineLaunch & { runner: PipelineRunner; proposal: string; result?: PipelineResult })
@@ -737,15 +753,23 @@ export function exportChat(title: string, turns: Turn[]) {
               (t.plan.pipelineReview.result
                 ? '\n\n' + pipelineSummary(t.plan.pipelineReview.result)
                 : '')
-            : t.plan.pipelineReview.action === 'readiness'
-              ? 'Runner readiness · ' +
-                (t.plan.pipelineReview.readiness?.status ?? t.status) +
-                ' · No job submitted · Proposal SHA-256 ' +
-                t.plan.pipelineReview.digest
-              : 'Workflow plan · ' +
-                t.plan.pipelineReview.action +
-                ' · Review only · No job submitted · SHA-256 ' +
-                t.plan.pipelineReview.digest
+            : t.plan.pipelineReview.action === 'execute'
+              ? 'Synthetic differentialabundance run · ' +
+                t.status +
+                ' · Proposal SHA-256 ' +
+                t.plan.pipelineReview.digest +
+                (t.plan.pipelineReview.recordDigest
+                  ? ' · Run record SHA-256 ' + t.plan.pipelineReview.recordDigest
+                  : '')
+              : t.plan.pipelineReview.action === 'readiness'
+                ? 'Runner readiness · ' +
+                  (t.plan.pipelineReview.readiness?.status ?? t.status) +
+                  ' · No job submitted · Proposal SHA-256 ' +
+                  t.plan.pipelineReview.digest
+                : 'Workflow plan · ' +
+                  t.plan.pipelineReview.action +
+                  ' · Review only · No job submitted · SHA-256 ' +
+                  t.plan.pipelineReview.digest
           : t.plan.savedAnalysis
             ? t.plan.recoveredRef
               ? 'Project figure linked · No model call'

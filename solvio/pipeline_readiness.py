@@ -36,7 +36,20 @@ class Host(Contract):
     images: list[Hex] = Field(max_length=30)
 
 
+# The only profile supported by the local project runner.
+PROFILE = "c43f6a7d99ececb44e78fcfe53255a5e243168b60e9c8b9e6644421eedbbf552"
+
+
+class Ticket(Contract):
+    run: Hex
+    instance: Hex
+    challenge: Hex
+    profile: Hex
+    deadline: int
+
+
 class Observation(Contract):
+    instance: Hex | None = None
     challenge: Hex
     java21: bool
     assets: Assets | None
@@ -100,8 +113,8 @@ class Observation(Contract):
         }
 
 
-async def inspect(spec):
-    # Only a nonce crosses the socket. Do not upload the plan or relay service messages.
+async def inspect(spec, *, stage=False):
+    # Send a nonce and, when staging, the fixed profile hash. Never send the plan.
     challenge = secrets.token_hex(32)
     try:
         async with (
@@ -112,7 +125,11 @@ async def inspect(spec):
             client.stream(
                 "GET",
                 "http://runner/",
-                headers={"X-Readiness": challenge, "Accept-Encoding": "identity"},
+                headers={
+                    "X-Readiness": challenge,
+                    "Accept-Encoding": "identity",
+                    **({"X-Stage": PROFILE} if stage else {}),
+                },
             ) as response,
         ):
             if response.status_code == 409:
@@ -129,7 +146,16 @@ async def inspect(spec):
             observation = Observation.model_validate_json(data)
             if observation.challenge != challenge:
                 return receipt("invalid")
-            return receipt(**observation.assess(spec))
+            result = receipt(**observation.assess(spec))
+            if (
+                observation.instance
+                and result["status"] == "passed"
+                and result["profile"] == PROFILE
+            ):
+                result["instance"] = observation.instance
+                if stage:
+                    result["challenge"] = challenge
+            return result
     except (httpx.HTTPError, OSError, TimeoutError):
         return receipt("unavailable")
     except ValueError:
@@ -138,3 +164,34 @@ async def inspect(spec):
 
 def receipt(status, **fields):
     return {"status": status, "checked": datetime.now(UTC).isoformat(), **fields}
+
+
+def reviewed_configuration(report, digest):
+    # Exclude timestamped run outputs. The reviewed record pins the original checks,
+    # including the results against which equivalent development runs are verified.
+    return {
+        "format": "solvio.pipeline-configuration.v1",
+        "reviewSHA256": digest,
+        **{
+            key: report[key]
+            for key in (
+                "pipeline",
+                "version",
+                "revision",
+                "profile",
+                "sourceSHA256",
+                "workflowSHA256",
+                "configSHA256",
+                "adaptations",
+                "images",
+                "nextflow",
+                "nfSchema",
+                "nfSchemaSHA256",
+                "synthetic",
+                "features",
+                "samples",
+                "thresholds",
+                "inputs",
+            )
+        },
+    }

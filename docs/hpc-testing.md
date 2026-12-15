@@ -1,6 +1,6 @@
 # Research computing and HPC with Nextflow and Slurm
 
-**Can I submit an analysis to my cluster from chat?** Solvio does not yet connect chat to an institutional high-performance computing (HPC) cluster. Researchers can run supported analyses in the browser. An opt-in development pilot can launch one synthetic Nextflow workflow from chat on a disposable Slurm node in Podman. This requires no cluster account.
+**Can I submit an analysis to my cluster from chat?** Solvio does not yet connect chat to an institutional high-performance computing (HPC) cluster. Researchers can run supported analyses in the browser. Two optional local pilots run fixed synthetic workflows. Project chat can launch an approved differential expression comparison in rootless Podman. A separate personal example runs on a disposable Slurm node. Neither requires a cluster account.
 
 | Where it runs | Status | What you can do |
 | --- | --- | --- |
@@ -8,6 +8,7 @@
 | [Lab pipeline approvals](#review-a-pipeline-configuration) | Lab owners | Approve or revoke a specific tested configuration and check its status in the inventory. Execution stays disabled. |
 | [Project run proposals](#propose-a-run-in-project-chat) | Review only | Check the lab approval, inspect task timings and confirm or decline a synthetic run in chat. |
 | [Runner readiness](#check-runner-readiness) | Optional local check | Compare a confirmed plan with the software, cached images and resources on a Podman host. |
+| [Execute a confirmed proposal](#run-a-confirmed-proposal) | Local development pilot | Authorize one run, follow the task count and inspect a verified volcano plot in the same chat. |
 | [Verified differential expression result](#open-a-verified-result-in-chat) | Available | Save a completed synthetic comparison, explore its volcano plot and download its run record. |
 | [Synthetic differential expression workflow](#run-the-complete-expression-example) | Developer test | Follow a fixed log₂ matrix through validation, limma, plots and reporting in Podman. |
 | [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
@@ -66,7 +67,7 @@ After the owner [approves the configuration](#review-a-pipeline-configuration), 
 
 1. Open the lab project or a chat in it. Clear any attached context, type `/nfcore differentialabundance` and choose **Propose run in chat**. To inspect a completed comparison instead, use [Add volcano plot to chat](#open-a-verified-result-in-chat).
 2. Check the inputs, both comparison directions and expected outputs. Expand **Task timings and configuration** for the stage breakdown, thresholds, revision, approved configuration fingerprint and proposal checksum. **Download proposal JSON** includes the exact configuration, lab and project identifiers, review deadline and resource estimates.
-3. Choose **Confirm proposal** or **Decline** within 30 minutes while the proposal is the latest turn. Solvio saves your decision with a link back to the plan. Both choices leave execution disabled. Lab owners can review the actor, decision and checksum in **Activity**.
+3. Choose **Confirm proposal** or **Decline** within 30 minutes while the proposal is the latest turn. Solvio saves your decision with a link back to the plan. Neither choice starts a job. Lab owners can review the actor, decision and checksum in **Activity**.
 
 Solvio checks the approved configuration and project access when creating the proposal and again when recording the decision. Changing lab settings, revising the project, moving the chat or sending another message requires a fresh proposal. The worker checks access, approval and the proposal checksum again before saving the turn. A recorded confirmation cannot launch a job.
 
@@ -94,6 +95,30 @@ env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync 
 ```
 
 The service listens on `.solvio/pipeline-check.sock` until you press Ctrl+C. Each request contains a random challenge. Chat text, project data and uploads stay out of the request. The service checks Java, reconstructs the fixed synthetic files in a temporary directory and reads Podman host and image metadata. It never pulls images, starts containers or invokes Nextflow. Only enable it where lab owners and editors may see the host architecture, CPU count, memory readings and check outcomes.
+
+## Run a confirmed proposal
+
+This optional pilot runs only the reviewed **nf-core/differentialabundance 2.0.0** comparison on the fixed synthetic inputs. It uses Nextflow with rootless Podman on a development host. The catalog, the model and the chat cannot supply scripts, arguments, paths or replacement datasets. Production deployments keep this pilot disabled.
+
+1. In a lab project, [confirm the proposal](#propose-a-run-in-project-chat) and [check readiness](#check-runner-readiness). A lab owner or editor needs access to the original project and the operator must have enabled their account.
+2. When the latest check passes, choose **Review launch**. Read the task limits and verify the original plan. Choose **Cancel** to return without submitting anything. **Authorize and run once** permits one attempt. The check is valid for two minutes or until the original review window ends, whichever comes first. If needed, choose **Check again**.
+3. Follow the task count in the chat. You can close the tab and return. The worker checks project access, project revision, lab approval and runner identity before dispatch. The runner stages the exact inputs offline and checks software, images and resources again. A changed runner, a failed check or a **Needs review** result prevents launch. CPU and memory readings are snapshots, so a later resource shortage can still interrupt a task.
+4. After all 14 tasks finish, Solvio verifies the trace, both comparison tables, plots and report. It checks the tables against the reviewed example by SHA-256 before displaying the interactive Basal vs Luminal volcano plot. Open **Execution details** for the run ID and launch measurements. Download the new verification record from the plot, select a gene or [share the comparison](#share-a-verified-comparison-with-a-project). The other outputs stay on the runner.
+
+**Stopping and interrupted runs.** Stopping in chat prevents publication and asks the local runner to terminate the workflow. Access changes also stop the worker at the next check. A container may take time to exit. Solvio never retries a launch automatically. If contact is lost, have the operator check the run ID and Podman before starting a fresh proposal. An interrupted response alone cannot tell you whether a job started.
+
+### Enable the project runner
+
+Use a trusted local checkout, a private development account, Java 21, Node.js 22.12+ and the [cached full benchmark](#run-the-complete-expression-example). Use a native AMD64 Podman host with at least 2 GiB free for the task plus headroom for Nextflow and the host. ARM64 remains review-only. Keep the service and worker on the same machine under the same OS account.
+
+1. Set `SOLVIO_PROJECT_PIPELINE_LAB_ID` to the UUID in the downloaded proposal’s `spec.lab` field and `SOLVIO_PROJECT_PIPELINE_USER_ID` to the designated account’s numeric ID in both the web and worker environments. You can look up the latter with `uv run manage.py shell -c 'from django.contrib.auth.models import User; print(User.objects.get(username="reviewer").pk)'` after substituting the username. For restricted PostgreSQL, [install the optional project lease function](postgres.md#enable-project-pipeline-heartbeats) first.
+2. Restart Solvio and its worker. Stop any read-only readiness service. From the checkout, start the private service below with your Java path and rootless connection. Omit the connection option if the default is rootless.
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.readiness --java-home /path/to/java-home --connection podman-machine --allow-launch
+```
+
+The private socket accepts one staged job at a time. The worker sends a challenge and a short-lived ticket carrying opaque identifiers. The runner records consumption in `.solvio/pipeline-launches/<run-id>/` before starting Nextflow. Keep these markers across restarts. The `directory` file gives the folder name under `output/differentialabundance/`. Keep logs and working files private and monitor disk usage as runs accumulate. The overall workflow timeout is 90 minutes. To disable execution, stop the service, remove both settings and restart the app and worker. You can restart the service without `--allow-launch` for read-only checks.
 
 ## Open a verified result in chat
 

@@ -298,3 +298,165 @@ def test_readiness_requires_current_approval(client, study, monkeypatch, when):
     monkeypatch.setattr(pipeline_readiness, "inspect", inspect)
     item = finish(response, "stopped")
     assert "readiness" not in item.plan["pipelineReview"]
+
+
+@pytest.fixture
+def executable(client, study, monkeypatch, settings):
+    from solvio import pipeline_execution
+    from solvio import pipeline_readiness as ready
+
+    project, member, request, policy = study
+    settings.PROJECT_PIPELINE_USER_ID = str(member.user_id)
+    settings.PROJECT_PIPELINE_LAB_ID = str(project.lab_id)
+    submitted = []
+
+    async def inspect(spec, *, stage=False):
+        assert spec["fingerprint"] == ready.PROFILE
+        return ready.receipt(
+            "passed",
+            profile=ready.PROFILE,
+            instance="1" * 64,
+            **({"challenge": "2" * 64} if stage else {}),
+        )
+
+    async def messages(ticket):
+        submitted.append(ticket)
+        yield {"completed": 0}
+        yield {"completed": 10}
+        yield {"verifying": True}
+        yield {"run": ticket.run, "record": (expression_results.ROOT / "verified.json").read_text()}
+
+    monkeypatch.setattr(ready, "inspect", inspect)
+    monkeypatch.setattr(pipeline_execution, "messages", messages)
+    proposal = finish(send(client, project, request))
+    thread = str(proposal.thread_id)
+    confirmed = finish(send(client, project, decision(proposal), thread=thread))
+
+    def launch(previous, **changes):
+        return send(
+            client,
+            project,
+            check_request(previous) | {"action": "execute"} | changes,
+            thread=thread,
+        )
+
+    assert launch(confirmed).status_code == 409
+    checked = finish(send(client, project, check_request(confirmed), thread=thread))
+    assert "launchUntil" in checked.plan["pipelineReview"]
+    return checked, launch, submitted
+
+
+def test_run_once_verified_result(client, executable, study):
+    checked, launch, submitted = executable
+    assert launch(checked, digest="0" * 64).status_code == 409
+    assert launch(checked, command="ignored").status_code == 400
+    response = launch(checked)
+    assert response.status_code == 202, response.content
+    assert launch(checked).status_code == 409
+    turn = async_to_sync(worker.claim)()
+    assert str(turn.pk) == response.json()["id"]
+    started = turn.started
+    async_to_sync(worker.execute)(turn)
+    turn.refresh_from_db()
+    assert turn.status == "complete" and not turn.usage and turn.started > started
+    assert len(submitted) == 1
+    receipt = turn.plan["pipelineReview"]
+    assert submitted[0].run == fingerprint(receipt["proposal"]) == receipt["run"]
+    assert "challenge" not in receipt["observed"]
+    assert len(turn.attachment["figure"]["genes"]) == 600
+    assert turn.attachment["pipelineResult"]["digest"] == receipt["recordDigest"]
+    assert launch(checked).status_code == 409
+    assert study[0].lab.events.first().detail["decision"] == "execute"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "lab",
+        "user",
+        "production",
+        "expired",
+        "project",
+        "approved",
+        "after_check",
+        "host",
+        "unavailable",
+        "review",
+        "stopped",
+    ],
+)
+def test_deny_changed_launch(executable, study, settings, monkeypatch, change):
+    from asgiref.sync import sync_to_async
+
+    from solvio import pipeline_readiness as ready
+
+    checked, launch, submitted = executable
+    project, member, _, policy = study
+    if change == "expired":
+        later = timezone.now() + timedelta(seconds=121)
+        monkeypatch.setattr(timezone, "now", lambda: later)
+        assert launch(checked).status_code == 409
+        return
+    if change in ("user", "lab", "production"):
+        settings.PROJECT_PIPELINE_USER_ID = "other" if change == "user" else str(member.user_id)
+        settings.PROJECT_PIPELINE_LAB_ID = "other" if change == "lab" else str(project.lab_id)
+        settings.PRODUCTION = change == "production"
+        assert launch(checked).status_code == 403
+        return
+    response = launch(checked)
+    if change == "project":
+        project.revision += 1
+        project.save()
+    if change == "approved":
+        policy("revoke", 2)
+    if change == "stopped":
+        Turn.objects.filter(pk=response.json()["id"]).update(status="stopped")
+
+    async def inspect(spec, *, stage):
+        assert stage and change in ("after_check", "host", "unavailable", "review")
+        if change == "after_check":
+            await sync_to_async(policy)("revoke", 2)
+        return ready.receipt(
+            change if change in ("review", "unavailable") else "passed",
+            profile=ready.PROFILE,
+            instance=("3" if change == "host" else "1") * 64,
+            challenge="2" * 64,
+        )
+
+    monkeypatch.setattr(ready, "inspect", inspect)
+    finish(response, "stopped")
+    assert not submitted and launch(checked).status_code == 409
+
+
+@pytest.mark.parametrize(
+    "change", ["revoke", "invalid", "early", "wrong_run", "bad_count", "timeout"]
+)
+def test_no_publication_after_interruption(executable, study, monkeypatch, change):
+    from asgiref.sync import sync_to_async
+
+    from solvio import pipeline_execution
+
+    checked, launch, _ = executable
+    response = launch(checked)
+
+    async def messages(ticket):
+        yield {"completed": 5}
+        if change == "revoke":
+            await sync_to_async(study[-1])("revoke", 2)
+        if change == "timeout":
+            raise TimeoutError
+        if change == "bad_count":
+            yield {"completed": 3}
+        if change != "early":
+            yield {"verifying": True}
+        yield {
+            "run": "0" * 64 if change == "wrong_run" else ticket.run,
+            "record": "{}"
+            if change == "invalid"
+            else (expression_results.ROOT / "verified.json").read_text(),
+        }
+
+    monkeypatch.setattr(pipeline_execution, "messages", messages)
+    item = finish(response, "stopped" if change == "revoke" else "failed")
+    assert "verified" not in item.plan["pipelineReview"]
+    assert launch(checked).status_code == 409

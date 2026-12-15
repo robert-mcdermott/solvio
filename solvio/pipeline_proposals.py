@@ -5,19 +5,22 @@ import io
 import json
 import re
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
+from django.conf import settings
 from django.utils import timezone
 from pydantic import BaseModel, ConfigDict
 
 from . import expression_results, nfcore
 from .pipeline_contract import fingerprint
+from .pipeline_readiness import PROFILE
 from .pipeline_review import WINDOW
 from .visit_contract import Hex
 
 QUESTIONS = {
+    "execute": "Authorize one synthetic differentialabundance run",
     "readiness": "Check runner readiness for the confirmed proposal",
     "propose": "Review a proposed differentialabundance run",
     "confirm": "Confirm the proposed synthetic run",
@@ -38,6 +41,44 @@ class Readiness(BaseModel):
     action: Literal["readiness"]
     after: UUID
     digest: Hex
+
+
+class Execute(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["execute"]
+    after: UUID
+    digest: Hex
+
+
+def enabled(lab_id, user_id):
+    return (
+        not settings.PRODUCTION
+        and str(lab_id) == settings.PROJECT_PIPELINE_LAB_ID
+        and str(user_id) == settings.PROJECT_PIPELINE_USER_ID
+    )
+
+
+def launch_window(result, spec):
+    if (
+        result.get("status") != "passed"
+        or result.get("profile") != PROFILE
+        or not result.get("instance")
+    ):
+        raise ValueError
+    checked = datetime.fromisoformat(result["checked"])
+    if checked > timezone.now():
+        raise ValueError
+    return min(checked + timedelta(minutes=2), datetime.fromisoformat(spec["expires"]))
+
+
+def authorization(previous, spec):
+    if previous["action"] != "readiness" or not previous.get("launchUntil"):
+        raise ValueError
+    result = previous["readiness"]
+    until = launch_window(result, spec)
+    if previous["launchUntil"] != until.isoformat() or until <= timezone.now():
+        raise ValueError
+    return {"instance": result["instance"], "deadline": int(until.timestamp())}
 
 
 class Decision(BaseModel):
@@ -119,11 +160,13 @@ def specification(lab, project_id, project_revision, key, expires):
     }
 
 
-def validate(proposal, lab, project_id, project_revision, digest):
+def validate(proposal, lab, project_id, project_revision, digest, *, dispatched=False):
     if proposal["action"] != "propose" or proposal["digest"] != digest:
         raise ValueError
     spec = proposal["spec"]
-    if datetime.fromisoformat(spec["expires"]) <= timezone.now() or fingerprint(spec) != digest:
+    if (
+        not dispatched and datetime.fromisoformat(spec["expires"]) <= timezone.now()
+    ) or fingerprint(spec) != digest:
         raise ValueError
     current = specification(lab, project_id, project_revision, spec["fingerprint"], spec["expires"])
     if fingerprint(current) != digest:
@@ -153,7 +196,7 @@ def prepare(action, thread, project, lab):
     latest = thread.turns.order_by("-created", "-id").first() if thread else None
     if not latest or latest.status != "complete" or latest.project_origin != project.pk:
         raise ValueError
-    if isinstance(action, Readiness):
+    if isinstance(action, Readiness | Execute):
         previous = latest.plan["pipelineReview"]
         if (
             latest.pk != action.after
@@ -167,8 +210,15 @@ def prepare(action, thread, project, lab):
         proposal = confirmed(thread, confirmation, action.digest)
         if previous["proposal"] != proposal:
             raise ValueError
-        validate(linked_review(thread, proposal), lab, project.pk, project.revision, action.digest)
+        original = linked_review(thread, proposal)
+        validate(original, lab, project.pk, project.revision, action.digest)
+        launch = {}
+        if isinstance(action, Execute):
+            if not enabled(lab.pk, thread.owner_id):
+                raise ValueError
+            launch = authorization(previous, original["spec"]) | {"run": fingerprint(proposal)}
         return {
+            **launch,
             **action.model_dump(mode="json"),
             "confirmation": confirmation,
             "proposal": proposal,
@@ -186,17 +236,34 @@ def current(turn, thread, lab):
         proposal = review
         if review["action"] != "propose":
             if (
-                review["action"] == "readiness"
+                review["action"] in ("readiness", "execute")
                 and confirmed(thread, review["confirmation"], review["digest"])
                 != review["proposal"]
             ):
                 return False
             proposal = linked_review(thread, review["proposal"])
-        # The web role checked project revision at submission. Workers can only read
-        # chat scope, never project notes. This receipt cannot authorize execution.
+        # Launch heartbeats also check the current project revision without reading notes.
+        if review["action"] == "execute":
+            if not enabled(lab.pk, thread.owner_id) or review["run"] != fingerprint(
+                review["proposal"]
+            ):
+                return False
+            prior = linked_review(thread, review["after"])
+            if any(prior[k] != review[k] for k in ("confirmation", "proposal", "digest")):
+                return False
+            if not getattr(turn, "_dispatched", False):
+                ticket = authorization(prior, proposal["spec"])
+                if any(review[k] != v for k, v in ticket.items()):
+                    return False
         validate(
-            proposal, lab, thread.project_id, proposal["spec"]["projectRevision"], review["digest"]
+            proposal,
+            lab,
+            thread.project_id,
+            proposal["spec"]["projectRevision"],
+            review["digest"],
+            dispatched=getattr(turn, "_dispatched", False),
         )
+        turn._pipeline_owner = thread.owner_id
         turn._proposal_spec = proposal["spec"]
         return True
     except (KeyError, ValueError, TypeError, OSError):

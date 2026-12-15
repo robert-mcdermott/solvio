@@ -397,6 +397,7 @@ class Question(BaseModel):
         | pipeline_proposals.Propose
         | pipeline_proposals.Decision
         | pipeline_proposals.Readiness
+        | pipeline_proposals.Execute
         | None
     ) = None
     claim_ref: claim_audit.Selection | None = Field(default=None, alias="claimRef")
@@ -732,10 +733,15 @@ def chat(request):
                     pipeline_proposals.Propose,
                     pipeline_proposals.Decision,
                     pipeline_proposals.Readiness,
+                    pipeline_proposals.Execute,
                 ),
             ):
                 if not lab or not project or lab.role not in ("owner", "editor"):
                     return error("Choose a lab project you can edit to review a proposed run.", 403)
+                if isinstance(
+                    data.pipeline, pipeline_proposals.Execute
+                ) and not pipeline_proposals.enabled(lab.pk, request.user.pk):
+                    return error("Project execution is disabled for this workspace.", 403)
                 try:
                     pipeline = pipeline_proposals.prepare(
                         data.pipeline, thread if data.thread else None, project, lab
@@ -1115,9 +1121,13 @@ def chat(request):
 @workspace_transaction
 def stop(request, pk):
     turn = get_object_or_404(Turn, pk=pk, thread__in=owned(request))
-    launch = turn.plan.get("pipelineReview", {}).get("action") == "launch"
+    action = turn.plan.get("pipelineReview", {}).get("action")
+    notice = {
+        "launch": "Workflow stopped. No result saved.",
+        "execute": "Stop requested. No result saved. Check the runner before starting another run.",
+    }.get(action, "Generation stopped.")
     Turn.objects.filter(pk=turn.pk, status="running").update(
         status="stopped",
-        notice="Workflow stopped. No result saved." if launch else "Generation stopped.",
+        notice=notice,
     )
     return JsonResponse({"ok": True})

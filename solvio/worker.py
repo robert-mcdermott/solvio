@@ -1,6 +1,7 @@
 """Database-backed runner for bounded searches and model calls."""
 
 import asyncio
+import json
 import logging
 from contextlib import aclosing, contextmanager
 from datetime import timedelta
@@ -13,7 +14,14 @@ from django.conf import settings
 from django.db import DatabaseError, close_old_connections, connection, transaction
 from django.utils import timezone
 
-from . import pipeline_proposals, pipeline_readiness, pipeline_review, recovered, watches
+from . import (
+    pipeline_execution,
+    pipeline_proposals,
+    pipeline_readiness,
+    pipeline_review,
+    recovered,
+    watches,
+)
 from .access import role_for, visible_threads
 from .accounting import record_calls
 from .agent import REVIEW_WINDOW, run
@@ -21,7 +29,7 @@ from .budget import admit, settle
 from .catalog import reviewer_route, routes
 from .labs import permits, permits_reviewer
 from .meter import collect_calls
-from .models import Conversation, QueueDispatch, Turn
+from .models import Conversation, Project, QueueDispatch, Turn
 from .outbound import AccessChanged, run_access
 from .search_policy import SearchAccess, permitted_search, search_access, signature
 
@@ -304,6 +312,51 @@ def update_job(turn, *, pending=None, holds=None, **fields):
 
 
 @sync_to_async
+def pipeline_tick(turn, stage, attachment=None, receipt=None):
+    # Use started as the existing queue heartbeat. Never extend a different lease.
+    revision = turn._proposal_spec["projectRevision"]
+    with job_scope(turn), transaction.atomic():
+        active = Turn.objects.filter(pk=turn.pk, status="running", started=turn.started)
+        fields = {"stage": stage}
+        if attachment:
+            fields.update(
+                status="complete",
+                plan={**turn.plan, "pipelineReview": receipt},
+                unread_since=timezone.now(),
+            )
+        if hasattr(turn, "_lease"):
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT to_regprocedure('public.solvio_pipeline_tick(integer,jsonb)')"
+                )
+                if not cursor.fetchone()[0]:
+                    raise pipeline_execution.ExecutionStopped(
+                        "The PostgreSQL pipeline extension is not installed."
+                    )
+                if not active.select_for_update().exists():
+                    return False
+                cursor.execute(
+                    "SELECT public.solvio_pipeline_tick(%s,%s::jsonb)",
+                    [revision, json.dumps(attachment) if attachment else None],
+                )
+                started = cursor.fetchone()[0]
+                if not started:
+                    return False
+                active = Turn.objects.filter(pk=turn.pk, status="running", started=started)
+        else:
+            if not Project.objects.filter(
+                pk=turn.project_origin, lab_id=turn._proposal_spec["lab"], revision=revision
+            ).exists():
+                return False
+            started = timezone.now()
+            fields.update(started=started, attachment=attachment)
+        if not active.update(**fields):
+            return False
+        turn.started = started
+        return True
+
+
+@sync_to_async
 def active_jobs(jobs):
     if not any(hasattr(job, "_lease") for job in jobs.values()):
         live = dict(
@@ -403,6 +456,28 @@ async def execute(turn):
         return
 
     review = turn.plan.get("pipelineReview", {})
+    if review.get("action") == "execute":
+
+        async def refresh(stage, attachment=None, receipt=None):
+            if await job_services(turn, route, expected) is None or not await pipeline_tick(
+                turn, stage, attachment, receipt
+            ):
+                raise pipeline_execution.ExecutionStopped(
+                    "Access, project or approval changed. Run stopped."
+                )
+
+        try:
+            snapshot, receipt = await pipeline_execution.execute(turn, refresh)
+            await refresh("Synthetic pipeline verified", snapshot, receipt)
+        except pipeline_execution.ExecutionStopped as exc:
+            await update_job(turn, status="stopped", notice=str(exc))
+        except (ValueError, KeyError, TypeError, OSError, TimeoutError, httpx.HTTPError):
+            await update_job(
+                turn,
+                status="failed",
+                notice="No verified result received. Check the runner before proposing another run. This authorization cannot be reused.",
+            )
+        return
     if review.get("action") == "readiness":
         if not await update_job(turn, stage="Inspecting the local runner"):
             return
@@ -412,6 +487,12 @@ async def execute(turn):
                 turn, status="stopped", notice="Access or approval changed. Check discarded."
             )
             return
+        spec = turn._proposal_spec
+        if result.get("instance") and pipeline_proposals.enabled(spec["lab"], turn._pipeline_owner):
+            review = {
+                **review,
+                "launchUntil": pipeline_proposals.launch_window(result, spec).isoformat(),
+            }
         await update_job(
             turn,
             status="complete",

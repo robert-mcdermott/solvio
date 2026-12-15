@@ -178,3 +178,134 @@ def test_read_only_podman_probe(rootless, monkeypatch):
     assert host.freeMiB == 3072 and host.totalMiB == 4096
     assert len(seen) == (7 if rootless else 0)
     assert len(host.images) == (6 if rootless else 0)
+
+
+async def test_synthetic_service_opt_in_and_replay(monkeypatch, tmp_path, observation, spec):
+    import time
+
+    from deploy.nextflow import execution
+    from solvio import expression_results
+
+    assert spec["fingerprint"] == ready.PROFILE
+    assert observation.assess(execution.local_spec())["status"] == "passed"
+    monkeypatch.setattr(execution, "OUTPUT", tmp_path / "runs")
+    monkeypatch.setattr(execution, "USED", tmp_path / "receipts")
+
+    async def observe(challenge, *args, staging):
+        staging()
+        return observation.model_copy(update={"challenge": challenge})
+
+    calls = []
+
+    async def workflow(folder, *args):
+        calls.append(folder)
+        yield execution.event(completed=5)
+
+    monkeypatch.setattr(service, "observe", observe)
+    monkeypatch.setattr(service, "stage", lambda root: (observation.assets, {}, {}))
+    monkeypatch.setattr(execution, "workflow", workflow)
+    monkeypatch.setattr(
+        execution.example,
+        "check_run",
+        lambda *args: json.loads((expression_results.ROOT / "verified.json").read_text()),
+    )
+
+    def connect(enabled):
+        app = service.service(tmp_path, None, allow_launch=enabled)
+        return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://runner")
+
+    headers = {"X-Readiness": "a" * 64, "X-Stage": ready.PROFILE}
+    async with connect(False) as client:
+        assert (await client.get("/", headers=headers)).status_code == 403
+        assert (await client.post("/execute", json={})).status_code == 404
+    for first in (True, False):
+        async with connect(True) as client:
+            response = await client.get("/", headers=headers)
+            assert response.status_code == 200
+            ticket = dict(
+                run="3" * 64,
+                profile=ready.PROFILE,
+                challenge="a" * 64,
+                deadline=int(time.time()) + 60,
+                instance=response.json()["instance"],
+            )
+            assert (await client.get("/", headers=headers)).status_code == 409
+            assert (
+                await client.post("/execute", json=ticket | {"script": "echo"})
+            ).status_code == 422
+            for changed in [
+                {"instance": "b" * 64},
+                {"challenge": "c" * 64},
+                {"profile": "0" * 64},
+                {"deadline": 1},
+            ]:
+                assert (await client.post("/execute", json=ticket | changed)).status_code == 409
+            result = await client.post("/execute", json=ticket)
+            assert result.status_code == (200 if first else 409)
+            if first:
+                lines = [json.loads(line) for line in result.text.splitlines()]
+                assert lines[:2] == [{"completed": 5}, {"verifying": True}]
+                assert lines[-1]["run"] == ticket["run"]
+                assert (calls[0] / "verified.json").read_text() == lines[-1]["record"]
+            assert (await client.post("/execute", json=ticket)).status_code == 409
+    assert len(calls) == 1
+
+
+async def test_no_reservation_if_staging_fails(tmp_path, monkeypatch, observation):
+    from deploy.nextflow import execution
+
+    monkeypatch.setattr(execution, "OUTPUT", tmp_path)
+
+    async def observe(*args, **kwargs):
+        observation.host.freeMiB = 1000
+        return observation
+
+    monkeypatch.setattr(service, "observe", observe)
+    launcher = execution.Launcher(tmp_path, None)
+    result = await launcher.prepare("1" * 64, ready.PROFILE)
+    assert not launcher.busy() and result.instance is None
+    assert not list(tmp_path.iterdir())
+
+
+def test_progress_from_trace(tmp_path):
+    from deploy.nextflow import execution
+    from solvio import expression_results
+
+    assert execution.completed(tmp_path) == 0
+    folder = tmp_path / "out/pipeline_info"
+    folder.mkdir(parents=True)
+    trace = (expression_results.ROOT / "task-trace.tsv").read_text().splitlines()
+    (folder / "execution_trace_example.txt").write_text("\n".join(trace[:6]) + "\npartial")
+    assert execution.completed(tmp_path) == 5
+
+
+async def test_stream_close_stops_offline_workflow(monkeypatch, tmp_path):
+    import signal
+
+    from deploy.nextflow import execution
+
+    stopped = []
+
+    class Process:
+        pid = 763
+        returncode = None
+
+        async def wait(self):
+            assert stopped
+            self.returncode = -15
+            return self.returncode
+
+    async def spawn(*args, **opts):
+        assert args[0] == "./nextflow" and "-offline" in args
+        assert opts["start_new_session"] and opts["cwd"] == tmp_path
+        assert (
+            opts["env"]["NXF_OFFLINE"] == "true" and opts["env"]["CONTAINER_CONNECTION"] == "test"
+        )
+        return Process()
+
+    monkeypatch.setattr(execution.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(execution.os, "killpg", lambda pid, sig: stopped.append((pid, sig)))
+    stream = execution.workflow(tmp_path, tmp_path, "test")
+    assert json.loads(await anext(stream)) == {"completed": 0}
+    await stream.aclose()
+    assert stopped == [(763, signal.SIGTERM)]

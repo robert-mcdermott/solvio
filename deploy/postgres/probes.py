@@ -580,6 +580,7 @@ def linked_figure():
     connect("solvio_migrator")
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/expression_results.sql").read_text())
+        cursor.execute(Path("deploy/postgres/pipeline_execution.sql").read_text())
     connect("solvio_web")
     saved = request(browser, "chat", **payload)
     complete_job(saved)
@@ -683,7 +684,44 @@ def project_proposal():
             )
         saved = browser.get("/api/conversations/" + checked["thread"]).json()["turns"][-1]
         assert saved["plan"]["pipelineReview"]["readiness"]["status"] == "unavailable"
-    print("Project proposal, confirmation and readiness validated under worker leases")
+        from solvio import expression_results, pipeline_readiness
+
+        async def inspect(spec, *, stage=False):
+            return pipeline_readiness.receipt(
+                "passed",
+                profile=spec["fingerprint"],
+                instance="1" * 64,
+                **({"challenge": "2" * 64} if stage else {}),
+            )
+
+        async def messages(ticket):
+            yield {"completed": 4}
+            yield {"verifying": True}
+            yield {
+                "run": ticket.run,
+                "record": (expression_results.ROOT / "verified.json").read_text(),
+            }
+
+        with (
+            override_settings(
+                PROJECT_PIPELINE_LAB_ID=browser.defaults["HTTP_X_SOLVIO_LAB"],
+                PROJECT_PIPELINE_USER_ID=str(browser.session["_auth_user_id"]),
+            ),
+            patch("solvio.pipeline_readiness.inspect", inspect),
+            patch("solvio.pipeline_execution.messages", messages),
+        ):
+            for action in ("readiness", "execute"):
+                checked = review_step(
+                    {
+                        "action": action,
+                        "after": checked["id"],
+                        "digest": proposal["pipelineReview"]["digest"],
+                    },
+                    thread=proposal["thread"],
+                )
+            saved = browser.get("/api/conversations/" + checked["thread"]).json()["turns"][-1]
+            assert len(saved["attachment"]["figure"]["genes"]) == 600
+    print("Project proposal, readiness, lease renewal and verified chart publication validated")
 
 
 def main():

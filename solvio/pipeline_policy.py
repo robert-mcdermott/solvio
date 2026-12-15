@@ -7,6 +7,7 @@ import re
 from . import expression_results
 from .access import error
 from .audit import record
+from .pipeline_readiness import reviewed_configuration
 
 
 def candidate(snapshot):
@@ -29,34 +30,7 @@ def candidate(snapshot):
         path = report["comparisons"][direction]["table"]
         expression_results.checked(root / path.rsplit("/", 1)[-1], report["outputs"][path])
 
-    # Exclude timestamped run outputs. The reviewed record pins the original checks,
-    # including the results against which equivalent development runs are verified.
-    configuration = {
-        "format": "solvio.pipeline-configuration.v1",
-        "reviewSHA256": expression_results.DIGEST,
-        **{
-            key: report[key]
-            for key in (
-                "pipeline",
-                "version",
-                "revision",
-                "profile",
-                "sourceSHA256",
-                "workflowSHA256",
-                "configSHA256",
-                "adaptations",
-                "images",
-                "nextflow",
-                "nfSchema",
-                "nfSchemaSHA256",
-                "synthetic",
-                "features",
-                "samples",
-                "thresholds",
-                "inputs",
-            )
-        },
-    }
+    configuration = reviewed_configuration(report, expression_results.DIGEST)
     encoded = json.dumps(configuration, sort_keys=True, separators=(",", ":")).encode()
     pin = {
         "pipeline": configuration["pipeline"],

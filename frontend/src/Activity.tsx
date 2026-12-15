@@ -54,11 +54,12 @@ function describe(event: Event) {
       propose: 'Propose run',
       confirm: 'Confirm proposal',
       readiness: 'Check runner readiness',
+      execute: 'Authorize one synthetic run',
       reject: 'Decline proposal',
     }
     return [
       labels[d.decision as keyof typeof labels],
-      'Review only',
+      d.decision === 'execute' ? 'Project pipeline' : 'Review only',
       'SHA-256 ' + d.digest.slice(0, 12),
     ].join(' · ')
   }

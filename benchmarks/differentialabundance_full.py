@@ -151,7 +151,7 @@ def prepare(folder, download):
     return inputs, expected
 
 
-def run(folder, java, connection, download):
+def workflow_environment(folder, java, connection):
     env = {k: os.environ[k] for k in ("PATH", "HOME")}
     env.update(
         SOLVIO_CLOUD_ONLY="1",
@@ -164,6 +164,26 @@ def run(folder, java, connection, download):
     )
     if connection:
         env["CONTAINER_CONNECTION"] = connection
+    return env
+
+
+def workflow_command():
+    return [
+        "./nextflow",
+        "run",
+        "source",
+        "-profile",
+        "generic_matrix,podman",
+        "-c",
+        "local.config",
+        "-offline",
+        "-params-file",
+        "params.json",
+    ]
+
+
+def run(folder, java, connection, download):
+    env = workflow_environment(folder, java, connection)
     info = subprocess.check_output(
         ["podman", "info", "--format", "{{.Host.Security.Rootless}}"], env=env, timeout=30
     )
@@ -180,18 +200,7 @@ def run(folder, java, connection, download):
                 timeout=1800,
             )
     subprocess.run(
-        [
-            "./nextflow",
-            "run",
-            "source",
-            "-profile",
-            "generic_matrix,podman",
-            "-c",
-            "local.config",
-            "-offline",
-            "-params-file",
-            "params.json",
-        ],
+        workflow_command(),
         cwd=folder,
         env=env,
         check=True,

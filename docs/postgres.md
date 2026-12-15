@@ -118,6 +118,16 @@ PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/expres
 
 Run both role checks before restarting. The worker can read the signed comparison for the artifact, project and verification digest named by its leased chat job. It cannot read the TSV column or write artifacts. Preserve the signing key when restoring a backup so existing project links can be verified.
 
+## Enable project pipeline heartbeats
+
+This optional step applies only to the restricted PostgreSQL profile when testing [controlled project launches](hpc-testing.md#run-a-confirmed-proposal) on a development host. SQLite and standard PostgreSQL need no schema change. Drain jobs, stop services and back up the database. Apply [pipeline_execution.sql](../deploy/postgres/pipeline_execution.sql) once as the migration owner after `expression_results.sql`.
+
+```sh
+PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/pipeline_execution.sql
+```
+
+Run both role checks before restarting. The function checks the project revision for the worker’s assigned job, renews the four-minute lease during progress and allows the verified plot to be saved on that turn. The worker has no direct project read permission or general attachment write permission.
+
 ## Upgrade for saved analyses
 
 Apply Django migration `0019_project_artifacts`. For the restricted profile, apply [artifacts.sql](../deploy/postgres/artifacts.sql) as the migration owner after `datasets.sql` and run both role checks. The web role inherits project access for reads, requires edit access for inserts and owner access for deletion. Neither service can update a saved row. Include artifact tables in protected backups.
