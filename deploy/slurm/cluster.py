@@ -172,13 +172,26 @@ def verify_jobs(report, cancellation):
 
 def run():
     import check
+    import submission
 
     shutil.copyfile("/rehearsal/slurm.config", "nextflow.config")
     with cluster():
         cancellation = cancel_probe()
+        run_id = submission.initialize()
+        os.environ["PATH"] = "/rehearsal/bin:" + os.environ["PATH"]
         report = check.run()
+        receipts = submission.receipts()
+        if (
+            len(receipts) != 4
+            or receipts[0]["recovered"] != "PENDING"
+            or [(r["job"], r["directory"]) for r in receipts]
+            != [(task["native_id"], task["workdir"]) for task in jobs_for(report)]
+        ):
+            raise ValueError("Submission journal disagrees with Nextflow")
         records = verify_jobs(report, cancellation)
         report["scheduler"] = {
+            "runId": run_id,
+            "receipts": receipts,
             "version": command("sinfo", "--version"),
             "cancellation": cancellation,
             "jobs": records,

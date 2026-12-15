@@ -1,11 +1,13 @@
 """Test the disposable Slurm harness without starting an engine or submitting work."""
 
+import sqlite3
 import subprocess
+from contextlib import closing
 
 import pytest
 
 from deploy.nextflow import rehearse
-from deploy.slurm import cluster
+from deploy.slurm import cluster, submission
 
 
 def workflow():
@@ -113,3 +115,78 @@ def test_private_test_network_cleanup_even_when_container_fails(monkeypatch, slu
         assert "--network=none" in run
     assert {"--user=65532:65532", "--cap-drop=ALL", "--read-only", "--memory=512m"} <= set(run)
     assert not any(x.startswith(("--privileged", "--publish", "--volume")) for x in run)
+
+
+def scheduler_row(run, state="PENDING", job=2):
+    return (
+        f"JobId={job} JobName=sv-{run}-1 Partition=test UserId=researcher(65532) "
+        f"WorkDir=/work/task JobState={state} Reason=JobHeldUser"
+    )
+
+
+def test_new_submitter_recovers_before_release_and_does_not_repeat_submission(
+    tmp_path, monkeypatch
+):
+    journal = tmp_path / "tasks.sqlite3"
+    run = submission.initialize(journal)
+    calls = []
+
+    def scheduler(*args):
+        calls.append(args)
+        saved = submission.receipts(journal)[0]
+        if args[0].endswith("sbatch"):
+            assert saved["job"] is None
+            assert f"--job-name=sv-{run}-1" in args and "--hold" in args
+            return "2"
+        if args[1] == "release":
+            assert saved["job"] == "2" and saved["recovered"] == "PENDING"
+            return ""
+        state = "PENDING" if saved["job"] is None else "RUNNING"
+        return scheduler_row(run, state)
+
+    monkeypatch.setattr(submission, "command", scheduler)
+    with closing(sqlite3.connect(journal)) as db, pytest.raises(SystemExit) as interrupted:
+        submission.submit(db, "/work/task", "original")
+    assert interrupted.value.code == 75 and submission.receipts(journal)[0]["job"] is None
+    with closing(sqlite3.connect(journal)) as db:
+        assert submission.submit(db, "/work/task", "original", recovering=True) == "2"
+        assert submission.submit(db, "/work/task", "original") == "2"
+        with pytest.raises(ValueError, match="changed"):
+            submission.submit(db, "/work/task", "changed")
+    assert [args[1] for args in calls] == ["--parsable", "-o", "release", "-o"]
+    assert submission.receipts(journal)[0]["recovered"] == "PENDING"
+
+
+@pytest.mark.parametrize(
+    "failure", ["missing", "ambiguous", "owner", "directory", "partition", "run", "reused"]
+)
+def test_unknown_scheduler_outcome_never_requeues_or_releases(failure, tmp_path, monkeypatch):
+    journal = tmp_path / "tasks.sqlite3"
+    run = submission.initialize(journal)
+    row = scheduler_row(run)
+    output = {
+        "missing": "",
+        "ambiguous": row + "\n" + scheduler_row(run, job=3),
+        "owner": row.replace("65532", "123"),
+        "directory": row.replace("/work/task", "/work/other"),
+        "partition": row.replace("test", "other"),
+        "run": row.replace(run, "foreign"),
+        "reused": scheduler_row(run, job=3),
+    }[failure]
+
+    def scheduler(*args):
+        assert args == ("scontrol", "-o", "show", "jobs")
+        return output
+
+    monkeypatch.setattr(submission, "command", scheduler)
+    with closing(sqlite3.connect(journal)) as db:
+        with pytest.raises(ValueError, match="Missing original"):
+            submission.submit(db, "/work/task", "script", recovering=True)
+        prior = "2" if failure == "reused" else None
+        with db:
+            db.execute(
+                "INSERT INTO tasks(directory,script,job) VALUES('/work/task','script',?)", (prior,)
+            )
+        with pytest.raises(ValueError):
+            submission.submit(db, "/work/task", "script")
+        assert submission.receipts(journal)[0]["job"] == prior

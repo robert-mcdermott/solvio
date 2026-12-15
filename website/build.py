@@ -71,6 +71,11 @@ FEATURES = {
     "comparison": Feature("Cross-study checks", "compare-study-results", "Evidence"),
     "synthesis": Feature("Research synthesis", "prepare-a-research-synthesis", "Evidence"),
     "reviewed": Feature("Review evidence", "save-and-review-evidence", "Evidence"),
+    "cohort": Feature(
+        "Baseline comparisons and visit coverage",
+        "compare-baseline-characteristics-and-visit-coverage",
+        "Data Chat",
+    ),
     "workflow": Feature("Multi-step analysis", "plan-a-table-workflow", "Data Chat"),
     "python": Feature("Review Python", "python-drafts", "Data Chat"),
     "rerun": Feature("Compare workflow runs", "reuse-a-workflow-across-tables", "Data Chat"),

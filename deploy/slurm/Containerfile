@@ -22,5 +22,6 @@ ENV PATH="/opt/slurm/bin:/opt/slurm/sbin:${PATH}" SLURM_CONF=/etc/slurm/slurm.co
 USER 65532:65532
 
 COPY slurm.conf cgroup.conf /etc/slurm/
-COPY cluster.py slurm.config /rehearsal/
+COPY cluster.py submission.py slurm.config /rehearsal/
+COPY --chmod=755 sbatch /rehearsal/bin/sbatch
 ENTRYPOINT ["uv","run","--offline","--no-sync","--project","/analysis","/rehearsal/cluster.py"]

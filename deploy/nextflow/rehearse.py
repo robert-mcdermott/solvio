@@ -20,7 +20,15 @@ from .project import project
 from .runtime import JAVA, VERSION, artifacts, retrieve
 
 HERE = Path(__file__).resolve().parent
-SLURM_FILES = ("Containerfile", "slurm.conf", "cgroup.conf", "cluster.py", "slurm.config")
+SLURM_FILES = (
+    "Containerfile",
+    "slurm.conf",
+    "cgroup.conf",
+    "cluster.py",
+    "slurm.config",
+    "submission.py",
+    "sbatch",
+)
 SLURM_SOURCE = (
     "https://download.schedmd.com/slurm/slurm-26.05.6.tar.bz2",
     "386a0d624fa7c730cf4dfa9171bf6dc66b6816b5683242c5271879999a54a9a7",
@@ -206,7 +214,10 @@ async def main(args):
     print("Verified Nextflow resume and exact runner match", folder)
     print(report["summary"], counts)
     if args.slurm:
-        print(report["scheduler"]["version"], "verified cancellation and four workflow jobs")
+        print(
+            report["scheduler"]["version"],
+            "verified lost receipt recovery, cancellation and four workflow jobs",
+        )
 
 
 if __name__ == "__main__":

@@ -36,6 +36,11 @@ SCENES = {
         "Volcano plot of 600 synthetic genes with adjusted p-values and individual GATA3 measurements in two groups of six breast tumor profiles.",
         "Select a gene to inspect individual measurements. The analysis compares synthetic basal-like and luminal profiles. All 600 tests enter the adjustment.",
     ),
+    "cohort": (
+        "chat-analysis",
+        "Visit coverage bars and a baseline characteristics table for 16 synthetic participants.",
+        "Nine people had scores at all three visits. Although 38 of 48 scores were recorded, four people missed week 8. Compare the baseline groups below.",
+    ),
     "workflow": (
         "chat-analysis",
         "Three reviewed analyses show week 8 fatigue, a site comparison and a scatter plot of 13 complete pairs.",
@@ -788,6 +793,17 @@ def scene(page, name):
         panel.evaluate(
             "el=>{el.style.scrollMarginBottom='48px'; el.scrollIntoView({block:'center'})}"
         )
+    elif name == "cohort":
+        button("Data").click()
+        page.get_by_role("button", name="Try cohort review").click()
+        button("Run cohort review").click()
+        chart = page.locator(".cohort-chart")
+        chart.get_by_text("38 of 48", exact=True).wait_for()
+        assert chart.locator(".coverage-totals b").first.inner_text() == "9"
+        week = chart.locator(".coverage-row").nth(1)
+        assert "4/16 missing" in week.inner_text()
+        week.click()
+        start(".cohort-chart")
     elif name == "watches":
         page.locator(".notification-bell").click()
         page.locator(".inbox-row.watch .alert-open").filter(has_text="2 new matches").click()

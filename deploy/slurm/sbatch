@@ -1,0 +1,12 @@
+#!/bin/sh
+# A separate process must recover the first submission without its receipt.
+submit() {
+    uv run --offline --no-sync --project /analysis /rehearsal/submission.py "$@"
+}
+submit initial "$@"
+status=$?
+if [ "$status" = 75 ]; then
+    submit recover "$@"
+    exit $?
+fi
+exit "$status"

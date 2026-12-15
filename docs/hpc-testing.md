@@ -38,6 +38,12 @@ With `--download`, the host fetches the pinned Slurm 26.05.6 archive from SchedM
 
 **Isolation.** Slurm needs an interface beyond loopback on the tested VM. Each run gets a temporary [internal Podman network](https://docs.podman.io/en/latest/markdown/podman-network-create.1.html#internal) with DNS disabled and no published ports. The harness checks for a default IPv4 route before starting Slurm. The controller, node and job all use the same non-root test identity and a freshly generated MUNGE key. Podman enforces resource limits on the whole container. The [Slurm cgroup plugin](https://slurm.schedmd.com/cgroup.conf.html) is disabled inside it. This configuration is only for the synthetic test. Keep the host socket, home directory, real credentials, research data and application database outside. The production and local analysis runners retain their own network policies.
 
+### Recover a lost submission receipt
+
+The [test submitter](../deploy/slurm/submission.py) records a run ID, task directory and script checksum in SQLite before calling `sbatch`. Slurm accepts the first workflow task on hold. The submitting process deliberately exits before recording the returned job ID. A second process must find one matching scheduler job by run and attempt, verify the test user, partition and working directory, then save the original job ID before releasing the hold. If the job is missing, ambiguous or mismatched, the test stops without submitting another copy.
+
+This checks loss of a submitting process while both the journal and Slurm controller survive. The journal lives in temporary container storage. It cannot recover a deleted container, a lost scheduler database or an entire deployment. The later plot failure separately tests Nextflow’s cached task recovery.
+
 ### Check the scheduler report
 
 Open the printed output directory. In `manifest.json`, confirm `executor` is `slurm` and inspect `scheduler` alongside the two Nextflow traces.
@@ -45,6 +51,7 @@ Open the printed output directory. In `manifest.json`, confirm `executor` is `sl
 | Check | Expected record |
 | --- | --- |
 | Cancellation | A separate held job moves from pending to running, creates a marker, then reaches cancelled after `scancel`. The queue drains. |
+| Lost receipt | The first entry in `scheduler.receipts` shows `PENDING` under `recovered`. Its job ID matches the first projection task. |
 | First attempt | Projection and estimation complete. The histogram fails with exit code 42. No figure is published. |
 | Resume | The two cached steps keep their original scheduler IDs. The histogram gets a new ID and completes. |
 | Reconciliation | All four workflow jobs and the cancellation probe are accounted for. No extra jobs remain. Task exit codes agree with Slurm. The summary and PNG match the reference runner. |
@@ -57,7 +64,7 @@ The remaining work includes application-level submission and recovery, multi-nod
 
 | Scenario | Expected behavior |
 | --- | --- |
-| A second submission arrives during a run | Reconnect to the original job. After a lost acknowledgment, reconcile scheduler IDs before submitting anything else. |
+| The application restarts during a submission | Reopen the journal outside the worker container. Reconcile scheduler IDs and permissions before scheduling more work. |
 | A task waits for a busy node | Show queued and running states separately. Keep the chat usable after refresh. |
 | A user cancels | Stop further scheduling, [cancel outstanding jobs](https://slurm.schedmd.com/scancel.html) and verify terminal states before reporting success. Retain no partial result as complete. |
 | The plot fails or the submission process stops | Reconcile active jobs, require a reviewed retry and check which tasks actually ran. [Nextflow resume](https://docs.seqera.io/nextflow/cache-and-resume) needs both task cache metadata and corresponding work outputs. Retain both within the test window. |
