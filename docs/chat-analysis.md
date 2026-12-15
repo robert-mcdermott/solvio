@@ -307,6 +307,8 @@ Prioritize linked multi-panel cohort plots and independent review of survival me
 
 ## 4. Offer managed execution
 
+**Can I send this workflow to Slurm?** Data Chat workflow files replay supported table steps in the browser. Solvio cannot yet send them to an HPC cluster. The [Nextflow and Slurm developer test](hpc-testing.md) runs a separate, fixed synthetic example.
+
 See [execution previews and reproducible checks](execution-portability.md) for the Docker adapter and browser benchmark.
 
 Choose a runner by policy, package needs and data location. Never silently move a local analysis to a remote service or switch providers on failure.

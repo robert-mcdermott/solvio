@@ -2,6 +2,8 @@
 
 Solvio uses Podman by default for its optional container pilots. The same image can be tested with a local rootless Docker Engine on Linux. The browser option runs a fixed bootstrap routine on demand. The standalone benchmark remains separate. These options do not enable arbitrary Python. Keep these previews on loopback with public or synthetic data.
 
+For [research computing and HPC](hpc-testing.md), compare the same synthetic bootstrap analysis under Nextflow’s local and Slurm executors. Both are command-line developer tests. Institutional cluster submission from chat is planned.
+
 ## Rootless Docker
 
 **Validation status.** The adapter has automated command and failure tests. The shared image checks and deadline wrapper have run under Podman. Verification on a real Linux Docker daemon is still pending. The Docker-compatible socket provided by a Podman machine does not qualify as a Docker test.

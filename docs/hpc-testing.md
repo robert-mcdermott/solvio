@@ -1,10 +1,30 @@
-# Testing Nextflow and Slurm before cluster access
+# Research computing and HPC with Nextflow and Slurm
 
-**Developer test available.** Run one [synthetic workflow](../deploy/nextflow/main.nf) with Nextflow’s local executor or a [disposable Slurm cluster](#run-a-disposable-test-cluster) in Podman. The test stops the plot task, resumes the same session and compares the result with Solvio’s [bootstrap runner](bootstrap-pilot.md#resume-a-histogram). It takes no study files or prompts. This is a developer command. Chat and institutional cluster submission remain separate roadmap items.
+**Can I submit an analysis to my cluster from chat?** Solvio does not yet connect chat to an institutional high-performance computing (HPC) cluster. Researchers can run supported analyses in the browser. Developers can test how a fixed Nextflow pipeline recovers from interruptions on a single Slurm node without needing a cluster account.
+
+| Where it runs | Status | What you can do |
+| --- | --- | --- |
+| [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
+| [Local Podman runner](bootstrap-pilot.md#try-the-sample) | Optional single-user pilot | Run a reviewed calculation in the background. With the Seaborn image, [retry a failed histogram](bootstrap-pilot.md#resume-a-histogram) using the saved estimate. |
+| [Local Nextflow pipeline](#start-with-a-reproducible-comparison) | Developer test | Run a fixed synthetic example from the command line. Interrupt plotting, resume and compare the result with the Podman runner. |
+| [Slurm in Podman](#run-a-disposable-test-cluster) | Developer test | Submit real batch jobs on a disposable node. Cancel a job and recover a lost job ID without submitting twice. |
+| [Institutional HPC](#validate-at-a-participating-institution) | Planned | The goal is to launch approved pipelines from chat, follow progress and reopen verified results under the institution’s access rules. |
+
+## What happens when a plot fails?
+
+The [example pipeline](../deploy/nextflow/main.nf) asks for the mean week 8 fatigue score in a synthetic cohort. Nextflow manages the order of the tasks and remembers completed work. With the Slurm executor, Slurm schedules each new task as a batch job.
+
+| Task | First attempt | After Nextflow resumes |
+| --- | --- | --- |
+| Select measurements | Keep 14 of 16 scores | Reuse the same 14 scores |
+| Estimate the mean | 44.571 points with a 95% bootstrap interval of 37.214 to 52.216 | Reuse the estimate and interval |
+| Draw the histogram | Stop deliberately before writing the plot | Run only this task again and verify the PNG |
+
+The commands below accept only the bundled example. They take no prompts, uploaded tables or user-supplied pipelines. For a comparable calculation with your own public data, [try the bootstrap example in chat](bootstrap-pilot.md#try-the-sample).
 
 ## Start with a reproducible comparison
 
-Use a rootless Linux Podman engine with seccomp and cgroups v2. On macOS, start the Podman machine. Build the [Seaborn figure image](analysis-environments.md) and keep its full local image ID. The web service and queue can stay stopped. The test uses one CPU and a 512 MiB memory limit per run container. ARM64 has been exercised. The x86-64 pins are included for testing on a second host.
+Complete [local setup](system.md#run-locally) and use a rootless Linux Podman engine with seccomp and cgroups v2. On macOS, start the Podman machine. Build the [Seaborn figure image](analysis-environments.md#build-once) and keep its full local image ID. The web service and queue can stay stopped. The test uses one CPU and a 512 MiB memory limit per run container. ARM64 has been exercised. The x86-64 pins are included for testing on a second host.
 
 Review the [pinned downloads](../deploy/nextflow/runtime.py) and [build recipe](../deploy/nextflow/Containerfile) first. From the repository root with dependencies installed, replace `FIGURE_IMAGE_ID` below. Adjust the connection name or omit `--connection podman-machine` when using a local Linux socket.
 
@@ -60,7 +80,7 @@ Run `uv run pytest -q tests/test_nextflow.py tests/test_slurm.py` for offline ch
 
 ## Acceptance checks
 
-The remaining work includes application-level submission and recovery, multi-node storage and site-specific testing. A local rehearsal does not establish multi-user isolation or institutional readiness.
+**Planned checks for institutional use.** The [roadmap](roadmap.md#remaining-work) includes application-level submission and recovery, multi-node storage and site-specific testing. A local rehearsal does not establish multi-user isolation or institutional readiness.
 
 | Scenario | Expected behavior |
 | --- | --- |

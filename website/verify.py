@@ -1,5 +1,6 @@
 """Check the built project subpath on loopback without saving browser images."""
 
+import re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -78,6 +79,17 @@ def verify(folder):
                 page.get_by_role("button", name="Menu").click()
                 expect(page.get_by_role("navigation", name="Main")).to_be_visible()
                 page.keyboard.press("Escape")
+                page.locator('a[href="#hpc"]').click()
+                page.locator('#hpc a[href="hpc-testing.html"]').click()
+                expect(page.locator("article h1")).to_contain_text("Nextflow and Slurm")
+                for term in ("Nextflow", "Slurm", "HPC"):
+                    page.keyboard.press("/")
+                    page.get_by_role("searchbox").fill(term)
+                    expect(page.locator(".matches a").first).to_have_attribute(
+                        "href", re.compile("^hpc-testing[.]html#")
+                    )
+                    page.keyboard.press("Escape")
+                page.goto(base)
                 # Keep every desktop capture discoverable from the overview, including
                 # scenes behind disclosures and the controls in the guided example.
                 shots = page.locator("main figure")

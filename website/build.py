@@ -41,6 +41,7 @@ GROUPS = {
         "retention": "Retention",
         "analysis-environments": "Figure environments",
         "execution-portability": "Execution options",
+        "hpc-testing": "Research computing & HPC",
     },
 }
 PAGES = {k: v for pages in GROUPS.values() for k, v in pages.items()}

@@ -37,6 +37,7 @@ DESCRIPTIONS = {
     "retention": "Configure chat retention, daily cleanup and holds for a Solvio lab workspace.",
     "analysis-environments": "Build an optional analysis environment for Data Chat and review a bootstrap histogram with Seaborn.",
     "execution-portability": "Compare Solvio’s browser and container execution options, including rootless Podman and the Linux Docker adapter.",
+    "hpc-testing": "Test a synthetic Nextflow pipeline on a disposable Slurm node in Podman. See what Solvio can run in chat today and what is planned for institutional HPC.",
 }
 
 
