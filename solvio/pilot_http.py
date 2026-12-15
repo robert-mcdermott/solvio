@@ -38,6 +38,14 @@ async def runner_response(operation):
         if status == 429:
             return error("The runner queue or history is full.", 429)
         if status == 409:
+            try:
+                detail = exc.response.json()
+            except ValueError:
+                detail = None
+            if detail == {"detail": "duplicate"}:
+                return error(
+                    "This analysis is already active. Open Artifacts and check Python runs.", 409
+                )
             return error("The run or runner changed. Check the program again.", 409)
         if status == 404:
             return error("This run expired or was removed.", 404)

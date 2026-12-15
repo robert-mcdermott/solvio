@@ -11,6 +11,7 @@ import template from '../../deploy/analysis/bootstrap.py?raw'
 import { api, download } from './api'
 import {
   endpoint,
+  stageLabel,
   verifyRun,
   type ReviewedRun,
   type Job,
@@ -77,6 +78,7 @@ export function BootstrapHistory({
           <button className="artifact-entry" onClick={() => open(job.key)}>
             <strong>
               {job.pairs} complete rows · {job.state}
+              {job.stage && ' · ' + stageLabel(job)}
             </strong>
             <small>
               {new Date(job.created * 1000).toLocaleString()} · {job.key.slice(0, 8)}
@@ -105,7 +107,8 @@ export function BootstrapResult({
 }) {
   const [failed, setFailed] = useState<ReviewedRun>()
   const [verified, setVerified] = useState<Verified>()
-  const [state, setState] = useState('loading')
+  const [jobState, setJobState] = useState<Pick<Job, 'stage' | 'state'>>({ state: 'loading' })
+  const { state } = jobState
   const [error, setError] = useState('')
   const [refresh, reload] = useState(0)
   const path = endpoint + '/' + jobKey
@@ -123,7 +126,7 @@ export function BootstrapResult({
             ? await verifyRun(table, job, template, figureSource)
             : undefined
         if (!live) return
-        setState(job.state)
+        setJobState({ state: job.state, stage: job.stage })
         setFailed(
           job.failure &&
             job.selection?.table === table.sha256 &&
@@ -164,6 +167,7 @@ export function BootstrapResult({
   if (failed)
     return (
       <section className="boot-result">
+        {failed.stage && <strong>{stageLabel(failed)}</strong>}
         <RunRecovery run={failed} />
         {failed.canRetry && (
           <button className="subtle" onClick={() => revise(failed)}>
@@ -176,6 +180,17 @@ export function BootstrapResult({
     return (
       <section className="boot-result" role="status">
         Bootstrap analysis · {state}{' '}
+        {jobState.stage && ['queued', 'running'].includes(state) && (
+          <div className="bootstrap-stage">
+            <progress
+              aria-label="Stages complete"
+              max={2}
+              value={jobState.stage === 'estimate' ? 0 : 1}
+            />
+            <strong>{stageLabel(jobState)}</strong>
+            <small>Continue working and return through Artifacts → Python runs.</small>
+          </div>
+        )}
         {['queued', 'running'].includes(state) && (
           <button className="link" onClick={cancel}>
             Cancel run
@@ -371,6 +386,7 @@ export function BootstrapFigure({
         </>
       )}
       <p>
+        {run.stage && <strong>{stageLabel(run)} · </strong>}
         {run.retryOf && 'Retry · '}Exploratory · 2,000 resamples · Seed {s.seed} · Python{' '}
         {run.profile.python} · Independent rows assumed. Small samples can give unreliable
         intervals.

@@ -287,7 +287,7 @@ The single-user [synthetic scatter](scatter-pilot.md#review-a-suggested-edit) an
 
 The runner drops the submitted payload when the job ends. For recovery it retains the reviewed program or bootstrap settings, hashes, environment and a failure category. No raw logs, numeric rows or coordinates go to the model. A retry must match the original program and input. You can review a different installed image. The container stays offline. To change an analysis, create a separate draft and review it as a new job.
 
-Restart the web process, worker and pilot runners when upgrading. Each runner updates its private SQLite queue on startup. No image rebuild is needed for this change.
+Restart the web process, worker and pilot runners when upgrading. Each runner updates its private SQLite queue on startup. For [two-step histogram recovery](bootstrap-pilot.md#resume-a-histogram), [rebuild the optional figure image](analysis-environments.md) before restarting the bootstrap runner.
 
 ## 3. Publish and reproduce
 

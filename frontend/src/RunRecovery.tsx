@@ -3,6 +3,7 @@ import './run-recovery.css'
 
 export type Recovery = {
   failure?: string
+  stage?: 'estimate' | 'histogram' | 'resume_histogram'
   canRetry?: boolean
   retryOf?: string
 }
@@ -15,7 +16,7 @@ const reasons: Record<string, string> = {
     'The job or its output did not pass verification. Check the selected image and program before retrying.',
   changed:
     'The approved runner profile is no longer available. Check the replacement image before approving it.',
-  interrupted: 'The runner stopped before saving a result.',
+  interrupted: 'The runner stopped before completing the run.',
   expired: 'The job waited too long in the queue. Check for other active jobs.',
 }
 
@@ -24,6 +25,12 @@ export function RunRecovery({ run }: { run: Recovery }) {
   return (
     <section className="recovery" role="status">
       <strong>{run.retryOf ? 'Retry stopped' : 'Run stopped'}</strong>
+      {run.stage === 'histogram' && run.canRetry && (
+        <p>
+          The bootstrap calculation was saved. Retry with the same environment to render just the
+          histogram. Changing environments starts a new calculation.
+        </p>
+      )}
       <p>
         {Object.hasOwn(reasons, run.failure)
           ? reasons[run.failure]

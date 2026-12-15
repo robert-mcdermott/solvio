@@ -1,4 +1,7 @@
+import asyncio
+import base64
 import json
+import struct
 
 import pytest
 from django.test import Client
@@ -280,3 +283,152 @@ async def test_one_reviewed_retry_per_failed_job(tmp_path, monkeypatch, exceptio
         reject("user", retry | {"key": "a" * 32})
     finally:
         queue.db.close()
+
+
+@pytest.fixture
+def figure_queue(tmp_path):
+    runner = BootstrapRunner(None, "a" * 64)
+    runner.profile = PROFILE | {"environment": {}, "pipeline": "bootstrap.histogram.v1"}
+    queue = Queue(runner, tmp_path / "jobs.sqlite3", BootstrapJob)
+    try:
+        yield queue
+    finally:
+        queue.db.close()
+
+
+def render(payload):
+    assert payload == {
+        "stage": "histogram",
+        "rows": json.loads(DATA),
+        "template": PROFILE["bootstrap"],
+    }
+    png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", 1800, 900) + b"IEND\xaeB`\x82"
+    return json.dumps({"histogram": base64.b64encode(png).decode()}).encode()
+
+
+def estimate(payload):
+    return json.dumps(analyze(payload["rows"], payload["operation"], payload["seed"])).encode()
+
+
+RETRY = JOB | {"key": "d" * 32, "retry_of": JOB["key"]}
+
+
+async def test_worker_loss_and_reviewed_histogram_resume(figure_queue, tmp_path):
+    queue = figure_queue
+    stages = []
+    rendering = asyncio.Event()
+
+    async def container(data):
+        payload = json.loads(data)
+        stages.append(payload.get("stage", "estimate"))
+        if "stage" not in payload:
+            return estimate(payload)
+        if len(stages) == 2:
+            rendering.set()
+            await asyncio.Future()
+        return render(payload)
+
+    queue.runner.container = container
+    job = BootstrapJob(**JOB)
+    assert queue.submit("owner", job)["stage"] == "estimate"
+    assert queue.submit("owner", job)["state"] == "queued"
+    duplicate = job.model_copy(update={"key": "a" * 32})
+    with pytest.raises(HTTPException) as conflict:
+        queue.submit("owner", duplicate)
+    assert conflict.value.detail == "duplicate"
+    assert queue.submit("other", duplicate)["state"] == "queued"
+    queue.cancel("other", duplicate.key)
+    worker = asyncio.create_task(queue.process_one())
+    await asyncio.wait_for(rendering.wait(), 2)
+    assert queue.history("owner")[0]["stage"] == "histogram"
+    worker.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await worker
+    queue.db.close()
+
+    queue = Queue(queue.runner, tmp_path / "jobs.sqlite3", BootstrapJob)
+    try:
+        failed = queue.get("owner", job.key)
+        assert failed["canRetry"] and failed["state"] == "interrupted"
+        assert "checkpoint" not in failed and "output" not in failed
+        assert not await queue.process_one()
+        retry = BootstrapJob(**RETRY)
+        with pytest.raises(HTTPException):
+            queue.submit("other", retry)
+        changed = DATA.replace("2,6", "3,6")
+        with pytest.raises(HTTPException):
+            queue.submit(
+                "owner", retry.model_copy(update={"data": changed, "sha256": digest(changed)})
+            )
+        assert queue.submit("owner", retry)["stage"] == "resume_histogram"
+        assert not queue.get("owner", job.key)["canRetry"]
+        assert await queue.process_one()
+        result = queue.get("owner", retry.key)
+        assert result["state"] == "completed" and result["retryOf"] == job.key
+        assert result["output"]["estimate"] == 2.5 and result["output"]["histogram"]
+        assert stages == ["estimate", "histogram", "histogram"]
+        assert not queue.db.execute(
+            "SELECT 1 FROM jobs WHERE checkpoint IS NOT NULL OR payload IS NOT NULL"
+        ).fetchone()
+    finally:
+        queue.db.close()
+
+
+@pytest.mark.parametrize(
+    "change", ["profile", "checkpoint", "queued_checkpoint", "payload", "cancel"]
+)
+async def test_histogram_checkpoint_guards(figure_queue, change):
+    queue = figure_queue
+    stages = []
+
+    async def container(data):
+        payload = json.loads(data)
+        stages.append(payload.get("stage", "estimate"))
+        if "stage" not in payload:
+            return estimate(payload)
+        if change == "cancel":
+            queue.cancel("owner", JOB["key"])
+            await asyncio.sleep(0)
+        if len(stages) == 2:
+            raise TimeoutError
+        return render(payload)
+
+    queue.runner.container = container
+    job = BootstrapJob(**JOB)
+    queue.submit("owner", job)
+    if change == "payload":
+        queue.db.execute("UPDATE jobs SET payload = payload || ' '")
+    await queue.process_one()
+    record = queue.get("owner", job.key)
+    if change == "cancel":
+        assert record["state"] == "canceled" and "output" not in record
+        assert tuple(queue.db.execute("SELECT payload, checkpoint FROM jobs").fetchone()) == (
+            None,
+            None,
+        )
+        return
+    if change == "payload":
+        assert record["failure"] == "validation" and stages == []
+        return
+    assert record["failure"] == "timeout"
+    retry = BootstrapJob(**RETRY)
+    if change == "checkpoint":
+        with queue.db:
+            queue.db.execute("UPDATE jobs SET checkpoint = checkpoint || ' '")
+        with pytest.raises(HTTPException) as error:
+            queue.submit("owner", retry)
+        assert error.value.status_code == 409 and queue.get("owner", job.key)["canRetry"]
+        return
+    if change == "profile":
+        queue.runner.profile = queue.runner.profile | {"profile": "e" * 64}
+        retry = retry.model_copy(update={"profile": queue.runner.profile["profile"]})
+        assert queue.submit("owner", retry)["stage"] == "estimate"
+        await queue.process_one()
+        assert queue.get("owner", retry.key)["state"] == "completed"
+        assert stages == ["estimate", "histogram", "estimate", "histogram"]
+    else:
+        queue.submit("owner", retry)
+        queue.db.execute("UPDATE jobs SET checkpoint = checkpoint || ' ' WHERE state='queued'")
+        await queue.process_one()
+        assert queue.get("owner", retry.key)["failure"] == "validation"
+        assert stages == ["estimate", "histogram"]

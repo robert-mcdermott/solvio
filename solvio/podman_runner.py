@@ -22,7 +22,7 @@ from .bootstrap_contract import (
 from .docker_runtime import ENTRY, EXTRA_LIMITS, Docker
 from .scatter_contract import SCATTER_SOCKET, ScatterJob, ScatterResult
 from .visit_contract import SOCKET, Result, Submission, digest
-from .visit_jobs import service
+from .visit_jobs import HISTOGRAM_PIPELINE, service
 
 COMMON_LIMITS = [
     "--rm",
@@ -163,6 +163,8 @@ class Runner:
             info["script"] = self.script
             info.pop("mode")
             info.pop("scatter", None)
+        if "environment" in info:
+            info["pipeline"] = HISTOGRAM_PIPELINE
         self.profile = {**info, "profile": digest(json.dumps(info, sort_keys=True))}
 
     async def execute(self, job):
@@ -193,7 +195,7 @@ class ScatterRunner(Runner):
 class BootstrapRunner(Runner):
     mode = "bootstrap"
 
-    async def execute(self, job):
+    async def execute(self, job, *, checkpoint=None, save=None):
         if job.profile != self.profile["profile"]:
             raise HTTPException(409)
         rows = job.rows()
@@ -205,9 +207,23 @@ class BootstrapRunner(Runner):
             "rows": rows,
         }
         async with self.guard:
-            output = await self.container(json.dumps(payload, allow_nan=False).encode())
-        expected = FigureResult if "environment" in self.profile else BootstrapResult
-        return expected.model_validate_json(output).verify(s, rows)
+            if checkpoint is None:
+                output = await self.container(json.dumps(payload, allow_nan=False).encode())
+                estimate = BootstrapResult.model_validate_json(output).verify(s, rows)
+                if "environment" not in self.profile:
+                    return estimate
+                if save is not None:
+                    save(estimate.model_dump_json())
+                    # Allow a queued cancellation to stop the run between containers.
+                    await asyncio.sleep(0)
+            else:
+                estimate = BootstrapResult.model_validate_json(checkpoint).verify(s, rows)
+            figure = {"stage": "histogram", "template": payload["template"], "rows": rows}
+            raw = await self.container(json.dumps(figure, allow_nan=False).encode())
+            image = json.loads(raw)
+            if not isinstance(image, dict) or set(image) != {"histogram"}:
+                raise ValueError("Unexpected histogram result")
+            return FigureResult(**estimate.model_dump(), **image).verify(s, rows)
 
 
 async def figure_runner(connection, base, image):

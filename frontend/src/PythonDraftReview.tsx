@@ -676,9 +676,18 @@ export function PythonDraft({
                 )}
                 <strong>Ready for your approval · Python {ticket.profile.python}</strong>
                 <div>
-                  Local {engineName(ticket.profile)} · Offline · 1 CPU · 512 MiB · 20 seconds ·
-                  Image {ticket.profile.image.slice(0, 12)}…
+                  Local {engineName(ticket.profile)} · Offline · 1 CPU · 512 MiB · 20 seconds
+                  {ticket.profile.pipeline ? ' per step' : ''} · Image{' '}
+                  {ticket.profile.image.slice(0, 12)}…
                 </div>
+                {ticket.profile.pipeline && (
+                  <p>
+                    {retry?.stage === 'histogram' &&
+                    retry.profile.profile === ticket.profile.profile
+                      ? 'Resume at step 2. Solvio will check the saved interval and render the histogram without resampling.'
+                      : 'Two offline steps. Solvio checks the estimate, counts and interval bounds before saving a checkpoint and rendering the histogram.'}
+                  </p>
+                )}
                 {ticket.profile.environment && (
                   <details className="figure-review">
                     <summary>

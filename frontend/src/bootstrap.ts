@@ -15,7 +15,20 @@ export type Job = Recovery & {
   pairs: number
   table: string
 }
+export function stageLabel(job: Pick<Job, 'stage' | 'state'>) {
+  if (!job.stage) return ''
+  if (job.state === 'completed')
+    return job.stage === 'resume_histogram'
+      ? 'Estimate restored · Histogram complete'
+      : '2 of 2 stages complete'
+  if (job.stage === 'estimate') return 'Step 1 of 2 · Bootstrap interval'
+  return job.stage === 'resume_histogram'
+    ? 'Step 2 of 2 · Histogram from checkpoint'
+    : 'Step 2 of 2 · Histogram'
+}
+
 export type Environment = EngineProfile & {
+  pipeline?: 'bootstrap.histogram.v1'
   profile: string
   python: string
   libraries?: Record<string, string>

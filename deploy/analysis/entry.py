@@ -79,11 +79,15 @@ elif sys.argv[1:] == ["bootstrap"]:
     job = json.load(sys.stdin)
     if job["template"] != hashlib.sha256(Path("bootstrap.py").read_bytes()).hexdigest():
         raise RuntimeError("Bootstrap source changed")
-    result = analyze(job["rows"], job["operation"], job["seed"])
-    if Path("environment.json").is_file():
+    stage = job.get("stage", "estimate")
+    if stage == "estimate":
+        result = analyze(job["rows"], job["operation"], job["seed"])
+    elif stage == "histogram" and Path("environment.json").is_file():
         from histogram import render
 
-        result["histogram"] = render(job["rows"])
+        result = {"histogram": render(job["rows"])}
+    else:
+        raise RuntimeError("Unknown bootstrap stage")
 elif sys.argv[1:] == ["probe"]:
     result = {
         "code": source,

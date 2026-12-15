@@ -7,7 +7,7 @@ import {
   readBootstrapRecord,
   sameRuntime,
 } from '../src/bootstrapReplay.ts'
-import { describe, verifyRun } from '../src/bootstrap.ts'
+import { describe, stageLabel, verifyRun } from '../src/bootstrap.ts'
 import { readDataset } from '../src/dataset.ts'
 import { draftSource } from '../src/pythonDraft.ts'
 import { hash } from '../src/visits.ts'
@@ -162,4 +162,13 @@ test('Detect any difference before rounding, distinguish a collapsed interval an
     !compareBootstrap(original.output, { ...original.output, interval95: [2, 3.999999999999999] })
       .match,
   )
+})
+
+test('bootstrap progress distinguishes restored estimates from fresh calculations', () => {
+  assert.equal(stageLabel({ state: 'completed' }), '')
+  assert.match(stageLabel({ state: 'running', stage: 'estimate' }), /Step 1 of 2/)
+  assert.equal(stageLabel({ state: 'failed', stage: 'histogram' }), 'Step 2 of 2 · Histogram')
+  assert.match(stageLabel({ state: 'queued', stage: 'resume_histogram' }), /from checkpoint/)
+  assert.match(stageLabel({ state: 'completed', stage: 'resume_histogram' }), /Estimate restored/)
+  assert.equal(stageLabel({ state: 'completed', stage: 'histogram' }), '2 of 2 stages complete')
 })

@@ -16,6 +16,8 @@ If the histogram image is unavailable, choose **Standard** to proceed without it
 
 Start with a trusted bootstrap image built from this checkout. Follow the [local setup](bootstrap-pilot.md#start-the-pilot-on-macos) through the step that sets `image_id`. Use a rootless Podman connection. Replace `podman-machine` below if your connection has another name. The preview supports Linux images with Python 3.12 on arm64 or x86-64.
 
+**Upgrading an existing figure image.** The [two-step histogram](bootstrap-pilot.md#resume-a-histogram) changes the entry point. Rebuild the Seaborn extension and restart the bootstrap runner with the new image ID. You can reuse a compatible standard base image. The runner rejects an older extension.
+
 First inspect the plan. It probes the base image offline and prints the Python version, architecture, image ID, purpose, wheel URL, size and SHA-256, along with hashes of the dependency lock, recipe and figure code.
 
 ```sh
