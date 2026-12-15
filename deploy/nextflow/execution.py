@@ -2,21 +2,25 @@
 
 import asyncio
 import csv
+import fcntl
 import json
 import os
+import re
 import secrets
 import signal
 import tempfile
 import time
-from contextlib import aclosing, suppress
+from contextlib import suppress
 from pathlib import Path
+from typing import Annotated
 
 from anyio import CancelScope
-from fastapi import HTTPException
+from fastapi import Header, HTTPException
 from fastapi.responses import StreamingResponse
 
 from benchmarks import differentialabundance_full as example
 from solvio.pipeline_readiness import ENDPOINT, PROFILE, Ticket, reviewed_configuration
+from solvio.visit_contract import Hex
 
 from . import readiness
 
@@ -77,7 +81,7 @@ async def workflow(folder, java_home, connection):
             if process.returncode:
                 raise ValueError("Workflow failed")
         finally:
-            # Closing the worker stream also stops the local process group.
+            # The independent supervisor closes this generator on explicit cancellation.
             with CancelScope(shield=True):
                 if process.returncode is None:
                     with suppress(ProcessLookupError):
@@ -90,16 +94,122 @@ async def workflow(folder, java_home, connection):
                         await process.wait()
 
 
+def write(path, data):
+    temp = path.with_name(path.name + ".tmp")
+    with temp.open("wb") as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
+    temp.replace(path)
+
+
+def read(path, limit):
+    if path.is_symlink():
+        raise ValueError
+    with path.open("rb") as stream:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError
+    return data
+
+
+def metadata(run, instance):
+    marker = USED / run
+    if marker.is_symlink():
+        raise ValueError
+    info = json.loads(read(marker / "launch.json", 1024))
+    if (
+        not isinstance(info, dict)
+        or info.get("run") != run
+        or info.get("instance") != instance
+        or info.get("profile") != PROFILE
+        or not re.fullmatch(r"synthetic-[0-9a-f]{32}", info.get("directory", ""))
+    ):
+        raise ValueError
+    folder = OUTPUT / info["directory"]
+    if folder.is_symlink():
+        raise ValueError
+    return marker, folder, info
+
+
+def occupied():
+    if not USED.is_dir():
+        return False
+    with (USED / "active.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+async def spawn(run, java_home, connection):
+    # The child has no HTTP pipes and owns Nextflow independently of the socket service.
+    return await asyncio.create_subprocess_exec(
+        "uv",
+        "run",
+        "--offline",
+        "--no-sync",
+        "-m",
+        "deploy.nextflow.supervise",
+        run,
+        str(java_home),
+        *([connection] if connection else []),
+        cwd=example.da.ROOT,
+        start_new_session=True,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+
+
+async def watch(run, instance):
+    # Observing an existing job must never start a process, even when a receipt is missing.
+    try:
+        marker, folder, info = metadata(run, instance)
+        while True:
+            if (marker / "cancel").exists():
+                yield event(cancelled=True)
+                return
+            state = json.loads(read(marker / "state.json", 1024))
+            if state["run"] != run or state["instance"] != instance:
+                raise ValueError
+            phase = state["phase"]
+            if phase == "verified":
+                raw = read(folder / "verified.json", 100000)
+                if readiness.digest(raw) != state["sha256"]:
+                    raise ValueError
+                yield event(verifying=True)
+                yield event(run=run, record=raw.decode())
+                return
+            if phase == "failed":
+                yield event(failed=True)
+                return
+            if time.time() - state["time"] > 90 or phase not in ("queued", "running", "verifying"):
+                raise ValueError
+            if phase == "verifying":
+                yield event(verifying=True)
+            else:
+                yield event(completed=state["completed"])
+            await asyncio.sleep(2)
+    except (KeyError, ValueError, TypeError, OSError):
+        yield event(unavailable=True)
+
+
 class Launcher:
     def __init__(self, java_home, connection):
         self.java_home = java_home
         self.connection = connection
         self.instance = secrets.token_hex(32)
         self.pending = None
-        self.running = False
+        self.process = None
 
     def busy(self):
-        return self.running or self.pending is not None
+        return (
+            self.pending is not None
+            or (self.process is not None and self.process.returncode is None)
+            or occupied()
+        )
 
     def discard(self, challenge):
         if self.pending and self.pending[0] == challenge:
@@ -136,7 +246,7 @@ class Launcher:
     async def submit(self, ticket: Ticket):
         if (
             not self.pending
-            or self.running
+            or occupied()
             or ticket.instance != self.instance
             or ticket.profile != PROFILE
             or not time.time() < ticket.deadline <= time.time() + 120
@@ -154,31 +264,50 @@ class Launcher:
             self.discard(challenge)
             raise HTTPException(409) from None
         self.pending = None
-        self.running = True
+        marker = USED / ticket.run
+        folder = OUTPUT / ("synthetic-" + secrets.token_hex(16))
+        try:
+            Path(directory.name).rename(folder)
+            write(marker / "directory", folder.name.encode())
+            write(marker / "expected.json", json.dumps(staged[1], allow_nan=False).encode())
+            write(
+                marker / "launch.json",
+                event(
+                    run=ticket.run,
+                    instance=self.instance,
+                    profile=PROFILE,
+                    directory=folder.name,
+                    deadline=ticket.deadline,
+                ),
+            )
+            write(
+                marker / "state.json",
+                event(
+                    run=ticket.run,
+                    instance=self.instance,
+                    phase="queued",
+                    completed=0,
+                    time=time.time(),
+                ),
+            )
+            self.process = await spawn(ticket.run, self.java_home, self.connection)
+        finally:
+            directory.cleanup()
         return StreamingResponse(
-            self.stream(ticket, directory, staged), media_type="application/x-ndjson"
+            watch(ticket.run, self.instance), media_type="application/x-ndjson"
         )
 
-    async def stream(self, ticket, directory, staged):
+    async def follow(self, run: Hex, x_instance: Annotated[Hex, Header()]):
         try:
-            folder = OUTPUT / ("synthetic-" + secrets.token_hex(16))
-            Path(directory.name).rename(folder)
-            (USED / ticket.run / "directory").write_text(folder.name)
-            if time.time() >= ticket.deadline:
-                raise ValueError
-            async with asyncio.timeout(5400):
-                async with aclosing(workflow(folder, self.java_home, self.connection)) as lines:
-                    async for line in lines:
-                        yield line
-                yield event(verifying=True)
-                report = await asyncio.to_thread(
-                    example.check_run, folder, *staged, self.connection
-                )
-                raw = json.dumps(report, indent=2, allow_nan=False) + "\n"
-                (folder / "verified.json").write_text(raw)
-                yield event(run=ticket.run, record=raw)
-        except Exception:
-            yield event(failed=True)
-        finally:
-            self.running = False
-            directory.cleanup()
+            metadata(run, x_instance)
+        except (KeyError, ValueError, TypeError, OSError):
+            raise HTTPException(404) from None
+        return StreamingResponse(watch(run, x_instance), media_type="application/x-ndjson")
+
+    async def cancel(self, run: Hex, x_instance: Annotated[Hex, Header()]):
+        try:
+            marker, _, _ = metadata(run, x_instance)
+            (marker / "cancel").touch()
+        except (KeyError, ValueError, TypeError, OSError):
+            raise HTTPException(404) from None
+        return {"requested": True}

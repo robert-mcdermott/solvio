@@ -128,6 +128,8 @@ def service(java_home, connection, *, allow_launch=False):
 
         launcher = Launcher(java_home, connection)
         app.post("/execute")(launcher.submit)
+        app.get("/runs/{run}")(launcher.follow)
+        app.post("/runs/{run}/cancel")(launcher.cancel)
 
     @app.get("/")
     async def check(

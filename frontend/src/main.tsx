@@ -1,5 +1,5 @@
 import { NfCoreInventory } from './NfCoreInventory'
-import type { ExpressionSelection } from './nfcore'
+import { pipelineExampleIntent, type ExpressionSelection } from './nfcore'
 import { cohortFile } from './cohort'
 import { ChartRecall } from './RestorePlot'
 import { ResultsButton, ResultList } from './ResultList'
@@ -259,7 +259,10 @@ function App() {
   const canPropose = ws.lab && editable && project && planReady
   const lastReview = turns.at(-1)?.plan.pipelineReview
   const checkPlan =
-    lastReview && (lastReview.action === 'confirm' || lastReview.action === 'readiness')
+    lastReview &&
+    (lastReview.action === 'confirm' ||
+      lastReview.action === 'readiness' ||
+      lastReview.action === 'execute')
       ? turns.find((turn) => turn.id === lastReview.proposal)?.plan.pipelineReview
       : undefined
   const projectPlan =
@@ -336,10 +339,17 @@ function App() {
     (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length))
       ? datasetIntent(text, ws.datasets ?? [])
       : undefined
+  const pipelineIntent =
+    planReady &&
+    !recall &&
+    !scatter &&
+    skipDataset !== text &&
+    (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length)) &&
+    pipelineExampleIntent(text)
   const allowSkill =
     !busy && !pending && !file && !selection && !scatter && !intent && skipDataset !== text
   const matchedSkill =
-    allowSkill && !recall
+    allowSkill && !recall && !pipelineIntent
       ? chatSkill(
           text,
           mode !== 'chat' && (mode !== 'research' || !!sources.length || reviewSearch),
@@ -957,16 +967,23 @@ function App() {
     return persistResult(result, result.chart.title, draftText, replayOf)
   }
   async function recordPlan(pipeline: PipelineRequest) {
-    const projectReview = ['propose', 'confirm', 'reject', 'readiness', 'execute'].includes(
-      pipeline.action,
-    )
+    const projectReview = [
+      'propose',
+      'confirm',
+      'reject',
+      'readiness',
+      'execute',
+      'reconnect',
+    ].includes(pipeline.action)
     if (projectReview ? !canPropose : !canReviewPipeline) return
     setRecordingPlan(true)
     try {
       await persistResult(
         { pipeline },
         projectReview ? '/nfcore' : '/pipeline',
-        pipeline.action === 'preview' ? '' : text,
+        pipeline.action === 'preview' || (pipeline.action === 'propose' && pipelineIntent)
+          ? ''
+          : text,
       )
     } catch (e) {
       report(e)
@@ -1008,8 +1025,14 @@ function App() {
     })
     if (serial !== generation.current) return
     const attachment = 'chart' in result ? result : saved.attachment
+    if (pipeline?.action === 'reconnect') setProgress('Looking up the existing run…')
     if (pipeline?.action === 'execute') setProgress('Queued for runner checks…')
-    if (expressionResult || ref?.kind === 'expression' || pipeline?.action === 'propose') {
+    if (
+      expressionResult ||
+      ref?.kind === 'expression' ||
+      pipeline?.action === 'propose' ||
+      pipeline?.action === 'preview'
+    ) {
       setInventoryQuery(undefined)
       setJump(saved.id)
     }
@@ -1080,6 +1103,11 @@ function App() {
         'Finish or clear your draft, attachment or project selection before reviewing papers.',
       )
     setResultList(undefined)
+    if (!link && pipelineIntent) {
+      setError('')
+      setInventoryQuery('differentialabundance')
+      return
+    }
     if (!link && recall) {
       setError('')
       if ('choices' in recall) {
@@ -1465,15 +1493,17 @@ function App() {
         privateMode={
           hasResult || memory
             ? 'Fast chat'
-            : matchedSkill
-              ? 'Skill review'
-              : intent
-                ? 'Public data'
-                : scatter
-                  ? '3D Python pilot'
-                  : selection
-                    ? 'No public search'
-                    : undefined
+            : pipelineIntent
+              ? 'Pipeline options'
+              : matchedSkill
+                ? 'Skill review'
+                : intent
+                  ? 'Public data'
+                  : scatter
+                    ? '3D Python pilot'
+                    : selection
+                      ? 'No public search'
+                      : undefined
         }
         setText={(next) => {
           setText(next)
@@ -2129,6 +2159,11 @@ function App() {
                   <div ref={draftStart} className="analysis-draft">
                     {browsing && (
                       <NfCoreInventory
+                        preview={
+                          canReviewPipeline && !ws.lab && !project
+                            ? () => void recordPlan({ action: 'preview' })
+                            : undefined
+                        }
                         labRevision={ws.lab?.revision}
                         proposalHint={
                           !editable
@@ -2151,7 +2186,7 @@ function App() {
                                   await persistResult(
                                     { expressionResult },
                                     '/nfcore differentialabundance',
-                                    text,
+                                    pipelineIntent ? '' : text,
                                   )
                                 } finally {
                                   setRecordingPlan(false)
@@ -2160,6 +2195,7 @@ function App() {
                             : undefined
                         }
                         close={() => {
+                          if (pipelineIntent) setSkipDataset(text)
                           setInventoryQuery(undefined)
                           atEnd.current = true
                           focus()

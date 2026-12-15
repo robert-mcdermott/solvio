@@ -136,6 +136,9 @@ def claim():
 def expire():
     if leased_queue():
         with connection.cursor() as cursor:
+            cursor.execute("SELECT to_regprocedure('public.solvio_recover_pipelines()')")
+            if cursor.fetchone()[0]:
+                cursor.execute("SELECT public.solvio_recover_pipelines()")
             cursor.execute("SELECT public.solvio_expire_jobs()")
         return
     Turn.objects.filter(status="awaiting", started__lte=timezone.now() - REVIEW_WINDOW).update(
@@ -155,6 +158,22 @@ def expire():
         for job in resumable.only("id", "plan"):
             abandoned.filter(pk=job.pk).update(
                 started=None, stage="Resuming saved search", plan={**job.plan, "recovered": True}
+            )
+        # Only recorded project dispatches are safe to reclaim. Their worker uses GET only.
+        for job in (
+            abandoned.select_for_update()
+            .filter(
+                plan__pipelineReview__action="execute",
+                plan__pipelineReview__has_key="observed",
+                attachment__isnull=True,
+            )
+            .exclude(plan__has_key="pipelineRecovered")
+            .only("id", "plan")
+        ):
+            abandoned.filter(pk=job.pk).update(
+                started=None,
+                stage="Reconnecting to existing workflow",
+                plan={**job.plan, "pipelineRecovered": True},
             )
         # Never silently replay a billed request whose outcome is unknown.
         abandoned.update(
@@ -312,12 +331,17 @@ def update_job(turn, *, pending=None, holds=None, **fields):
 
 
 @sync_to_async
-def pipeline_tick(turn, stage, attachment=None, receipt=None):
+def pipeline_tick(turn, stage, attachment=None, receipt=None, checkpoint=None):
     # Use started as the existing queue heartbeat. Never extend a different lease.
     revision = turn._proposal_spec["projectRevision"]
     with job_scope(turn), transaction.atomic():
         active = Turn.objects.filter(pk=turn.pk, status="running", started=turn.started)
         fields = {"stage": stage}
+        if checkpoint:
+            review = turn.plan["pipelineReview"]
+            if "observed" in review:
+                return False
+            fields["plan"] = {**turn.plan, "pipelineReview": {**review, "observed": checkpoint}}
         if attachment:
             fields.update(
                 status="complete",
@@ -353,6 +377,8 @@ def pipeline_tick(turn, stage, attachment=None, receipt=None):
         if not active.update(**fields):
             return False
         turn.started = started
+        if checkpoint:
+            turn.plan = fields["plan"]
         return True
 
 
@@ -458,9 +484,9 @@ async def execute(turn):
     review = turn.plan.get("pipelineReview", {})
     if review.get("action") == "execute":
 
-        async def refresh(stage, attachment=None, receipt=None):
+        async def refresh(stage, attachment=None, receipt=None, checkpoint=None):
             if await job_services(turn, route, expected) is None or not await pipeline_tick(
-                turn, stage, attachment, receipt
+                turn, stage, attachment, receipt, checkpoint
             ):
                 raise pipeline_execution.ExecutionStopped(
                     "Access, project or approval changed. Run stopped."
@@ -470,8 +496,17 @@ async def execute(turn):
             snapshot, receipt = await pipeline_execution.execute(turn, refresh)
             await refresh("Synthetic pipeline verified", snapshot, receipt)
         except pipeline_execution.ExecutionStopped as exc:
-            await update_job(turn, status="stopped", notice=str(exc))
-        except (ValueError, KeyError, TypeError, OSError, TimeoutError, httpx.HTTPError):
+            if await update_job(turn, status="stopped", notice=str(exc)) and getattr(
+                turn, "_dispatched", False
+            ):
+                await asyncio.to_thread(pipeline_execution.cancel, review)
+        except (pipeline_execution.Interrupted, TimeoutError):
+            await update_job(
+                turn,
+                status="failed",
+                notice="Connection lost. Reconnect to check this run and retrieve its verified result without starting another job.",
+            )
+        except (ValueError, KeyError, TypeError, OSError, httpx.HTTPError):
             await update_job(
                 turn,
                 status="failed",
@@ -615,6 +650,17 @@ async def stream_job(turn, route, holds):
 def shutdown_job(job):
     # Use committed state, since cancellation may interrupt a checkpoint write.
     with job_scope(job):
+        active = Turn.objects.filter(
+            pk=job.pk, started=job.started, status="running", retrieval__isnull=True
+        )
+        if active.filter(
+            plan__pipelineReview__action="execute", plan__pipelineReview__has_key="observed"
+        ).update(
+            status="failed",
+            unread_since=timezone.now(),
+            notice="The worker shut down. Reconnect to the existing run.",
+        ):
+            return
         Turn.objects.filter(
             pk=job.pk, started=job.started, status="running", retrieval__isnull=True
         ).update(status="stopped", notice="The worker shut down. Please retry.")

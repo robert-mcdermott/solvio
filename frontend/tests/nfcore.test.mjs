@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { searchInventory, shortlist } from '../src/nfcore.ts'
+import { searchInventory, shortlist, pipelineExampleIntent } from '../src/nfcore.ts'
 import { chatMenu } from '../src/skillCatalog.ts'
 
 const rows = [
@@ -80,4 +80,26 @@ test('lab decisions stay out of the portable release shortlist', () => {
   assert.equal(Object.hasOwn(saved, 'labReview'), false)
   assert.equal(saved.execution, 'disabled')
   assert.equal(item.labReview.approved, true)
+})
+
+test('try the synthetic pipeline without diverting research or manual instructions', () => {
+  for (const text of [
+    'can you run the nextflow pipeline differential abundance with some sample data so I can see how it works?',
+    'Run nf-core/differentialabundance',
+    'Test a Nextflow pipeline with some random/sample data',
+    'Run a Nextflow workflow on synthetic data',
+    'Please try the differential abundance workflow on test data',
+  ])
+    assert.ok(pipelineExampleIntent(text), text)
+  for (const text of [
+    'How do I run nf-core/differentialabundance?',
+    'Find papers on the differential abundance pipeline',
+    'Show me the Nextflow differentialabundance command',
+    'Run differential abundance on my data',
+    'Run the Nextflow differential abundance pipeline on the attached file',
+    'Run another pipeline',
+    'Run the Nextflow RNA-seq pipeline with sample data',
+    'Run a Nextflow pipeline on my data',
+  ])
+    assert.ok(!pipelineExampleIntent(text), text)
 })

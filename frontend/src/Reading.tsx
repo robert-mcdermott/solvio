@@ -320,7 +320,10 @@ export function Exchange({
         {execution && (
           <div className="pipeline-decision">
             <div>
-              <strong>Synthetic run verified · {execution.tasks} tasks completed</strong>
+              <strong>
+                {execution.reconnected ? 'Recovered run verified' : 'Synthetic run verified'} ·{' '}
+                {execution.tasks} tasks completed
+              </strong>
               <p>
                 nf-core/differentialabundance 2.0.0 ·{' '}
                 {execution.verified && new Date(execution.verified).toLocaleString()}

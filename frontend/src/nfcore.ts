@@ -74,3 +74,23 @@ export function shortlist(catalog: Inventory, selected: Pipeline[]) {
     })),
   }
 }
+
+// A request to try the supported workflow opens a local choice. Never authorize
+// a run, infer a dataset or redirect a methods/literature question.
+export function pipelineExampleIntent(text: string) {
+  const request = text.trim().toLowerCase()
+  return (
+    request.length <= 400 &&
+    (/\bdifferential[\s_-]*abundance\b/.test(request) ||
+      /\b(?:a |the )?(?:sample |test |demo )?nextflow (?:workflow|pipeline)(?: with| on| using)? (?:some )?(?:random[ /]|synthetic |test |example |sample )+(?:data|dataset)\b/.test(
+        request,
+      )) &&
+    /\b(nextflow|nf[\s-]?core|pipeline|workflow)\b/.test(request) &&
+    /^(?:(?:can|could|would|will) you |let['’]s |i (?:want|would like) to )?(?:please )?(?:run|execute|launch|try|test|demo|demonstrate|start|show me)\b/.test(
+      request,
+    ) &&
+    !/\b(?:papers?|literature|publications?|citations?|pubmed|protocol|tutorial|instructions?|command|how (?:do|can|to)|my data|our data|uploaded|attached|instead of|don['’]t|do not)\b/.test(
+      request,
+    )
+  )
+}

@@ -126,7 +126,13 @@ This optional step applies only to the restricted PostgreSQL profile when testin
 PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/pipeline_execution.sql
 ```
 
-Run both role checks before restarting. The function checks the project revision for the worker’s assigned job, renews the four-minute lease during progress and allows the verified plot to be saved on that turn. The worker has no direct project read permission or general attachment write permission.
+For automatic takeover after a worker interruption, apply [pipeline_recovery.sql](../deploy/postgres/pipeline_recovery.sql) once as the same owner after the heartbeat function. If heartbeats are already installed, apply only this additional script.
+
+```sh
+PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/pipeline_recovery.sql
+```
+
+The recovery function releases a stale lease once for a checkpointed workflow. The next worker can only read the original job. Run both role checks before restarting. The heartbeat function checks the project revision for the worker’s assigned job, renews the four-minute lease during progress and allows the verified plot to be saved on that turn. The worker has no direct project read permission or general attachment write permission.
 
 ## Upgrade for saved analyses
 

@@ -23,6 +23,7 @@ from . import (
     datasets,
     expression_results,
     nfcore,
+    pipeline_execution,
     pipeline_proposals,
     pipeline_review,
     project_papers,
@@ -398,6 +399,7 @@ class Question(BaseModel):
         | pipeline_proposals.Decision
         | pipeline_proposals.Readiness
         | pipeline_proposals.Execute
+        | pipeline_proposals.Reconnect
         | None
     ) = None
     claim_ref: claim_audit.Selection | None = Field(default=None, alias="claimRef")
@@ -734,12 +736,13 @@ def chat(request):
                     pipeline_proposals.Decision,
                     pipeline_proposals.Readiness,
                     pipeline_proposals.Execute,
+                    pipeline_proposals.Reconnect,
                 ),
             ):
                 if not lab or not project or lab.role not in ("owner", "editor"):
                     return error("Choose a lab project you can edit to review a proposed run.", 403)
                 if isinstance(
-                    data.pipeline, pipeline_proposals.Execute
+                    data.pipeline, pipeline_proposals.Execute | pipeline_proposals.Reconnect
                 ) and not pipeline_proposals.enabled(lab.pk, request.user.pk):
                     return error("Project execution is disabled for this workspace.", 403)
                 try:
@@ -747,6 +750,11 @@ def chat(request):
                         data.pipeline, thread if data.thread else None, project, lab
                     )
                 except (ValueError, KeyError, OSError, TypeError):
+                    if isinstance(data.pipeline, pipeline_proposals.Reconnect):
+                        return error(
+                            "This run is no longer available for recovery. Check the project, approval and latest turn.",
+                            409,
+                        )
                     return error(
                         "The proposal expired or the chat, project or approved configuration changed. Reopen /nfcore and request a fresh proposal.",
                         409,
@@ -951,7 +959,7 @@ def chat(request):
                 )
             if pipeline:
                 question = (pipeline_review.QUESTIONS | pipeline_proposals.QUESTIONS)[
-                    pipeline["action"]
+                    data.pipeline.action
                 ]
             if data.expression_result:
                 question = attachment["chart"]["title"]
@@ -1051,7 +1059,7 @@ def chat(request):
                 shared.update(
                     project=str(project.pk),
                     role=lab.role,
-                    decision=pipeline["action"],
+                    decision=data.pipeline.action,
                     digest=pipeline["digest"],
                 )
                 if pipeline["action"] in pipeline_proposals.QUESTIONS:
@@ -1126,8 +1134,9 @@ def stop(request, pk):
         "launch": "Workflow stopped. No result saved.",
         "execute": "Stop requested. No result saved. Check the runner before starting another run.",
     }.get(action, "Generation stopped.")
-    Turn.objects.filter(pk=turn.pk, status="running").update(
-        status="stopped",
-        notice=notice,
+    stopped = Turn.objects.filter(pk=turn.pk, status="running").update(
+        status="stopped", notice=notice
     )
+    if stopped and action == "execute" and "observed" in turn.plan["pipelineReview"]:
+        transaction.on_commit(lambda: pipeline_execution.cancel(turn.plan["pipelineReview"]))
     return JsonResponse({"ok": True})

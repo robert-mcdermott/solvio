@@ -581,6 +581,7 @@ def linked_figure():
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/expression_results.sql").read_text())
         cursor.execute(Path("deploy/postgres/pipeline_execution.sql").read_text())
+        cursor.execute(Path("deploy/postgres/pipeline_recovery.sql").read_text())
     connect("solvio_web")
     saved = request(browser, "chat", **payload)
     complete_job(saved)
@@ -655,6 +656,23 @@ def project_proposal():
             connect("solvio_worker")
             claimed = async_to_sync(worker.claim)()
             assert str(claimed.pk) == response["id"]
+            if action["action"] == "execute":
+                try:
+                    async_to_sync(worker.execute)(claimed)
+                except RuntimeError as err:
+                    assert str(err) == "observer interrupted"
+                else:
+                    raise AssertionError("Expected interrupted execution")
+                connect("solvio_migrator")
+                Turn.objects.filter(pk=claimed.pk).update(
+                    started=timezone.now() - timedelta(minutes=5)
+                )
+                connect("solvio_worker")
+                async_to_sync(worker.expire)()
+                replacement = async_to_sync(worker.claim)()
+                assert replacement.pk == claimed.pk and replacement.plan["pipelineRecovered"]
+                assert not async_to_sync(worker.active_jobs)({"old": claimed})
+                claimed = replacement
             async_to_sync(worker.execute)(claimed)
             connect("solvio_web")
             saved = browser.get("/api/conversations/" + response["thread"]).json()["turns"][-1]
@@ -694,11 +712,18 @@ def project_proposal():
                 **({"challenge": "2" * 64} if stage else {}),
             )
 
+        launches = []
+
         async def messages(ticket):
+            launches.append(ticket.run)
             yield {"completed": 4}
+            raise RuntimeError("observer interrupted")
+
+        async def follow(review):
+            assert launches == [review["run"]]
             yield {"verifying": True}
             yield {
-                "run": ticket.run,
+                "run": review["run"],
                 "record": (expression_results.ROOT / "verified.json").read_text(),
             }
 
@@ -709,6 +734,7 @@ def project_proposal():
             ),
             patch("solvio.pipeline_readiness.inspect", inspect),
             patch("solvio.pipeline_execution.messages", messages),
+            patch("solvio.pipeline_execution.follow", follow),
         ):
             for action in ("readiness", "execute"):
                 checked = review_step(
@@ -721,7 +747,8 @@ def project_proposal():
                 )
             saved = browser.get("/api/conversations/" + checked["thread"]).json()["turns"][-1]
             assert len(saved["attachment"]["figure"]["genes"]) == 600
-    print("Project proposal, readiness, lease renewal and verified chart publication validated")
+            assert saved["plan"]["pipelineReview"]["reconnected"] and len(launches) == 1
+    print("Interrupted project job recovered under a new lease without resubmission")
 
 
 def main():

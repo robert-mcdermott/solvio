@@ -327,6 +327,13 @@ def executable(client, study, monkeypatch, settings):
         yield {"run": ticket.run, "record": (expression_results.ROOT / "verified.json").read_text()}
 
     monkeypatch.setattr(ready, "inspect", inspect)
+
+    async def missing(review):
+        yield {"unavailable": True}
+
+    monkeypatch.setattr(pipeline_execution, "RECONNECT_DELAYS", (0, 0, 0))
+    monkeypatch.setattr(pipeline_execution, "follow", missing)
+    monkeypatch.setattr(pipeline_execution, "cancel", lambda review: None)
     monkeypatch.setattr(pipeline_execution, "messages", messages)
     proposal = finish(send(client, project, request))
     thread = str(proposal.thread_id)
@@ -460,3 +467,98 @@ def test_no_publication_after_interruption(executable, study, monkeypatch, chang
     item = finish(response, "stopped" if change == "revoke" else "failed")
     assert "verified" not in item.plan["pipelineReview"]
     assert launch(checked).status_code == 409
+
+
+@pytest.mark.parametrize("failure", ["response", "crash", "shutdown", "offline", "changed", "stop"])
+def test_follow_original_run_only(executable, study, monkeypatch, client, failure):
+    from solvio import pipeline_execution as runner
+    from solvio import pipeline_readiness
+
+    checked, launch, submitted = executable
+    project, _, _, policy = study
+    lookups = []
+    available = failure != "offline"
+    stopped = []
+
+    async def interrupt(ticket):
+        submitted.append(ticket.run)
+        if failure == "response":
+            raise TimeoutError
+        yield {"completed": 3}
+        if failure in ("crash", "shutdown", "stop"):
+            raise RuntimeError("interrupted")
+        raise TimeoutError
+
+    async def follow(review):
+        lookups.append(review["run"])
+        if not available or failure == "changed":
+            yield {"unavailable": True}
+            return
+        yield {"completed": 10}
+        yield {"verifying": True}
+        yield {
+            "run": review["run"],
+            "record": (expression_results.ROOT / "verified.json").read_text(),
+        }
+
+    monkeypatch.setattr(runner, "messages", interrupt)
+    monkeypatch.setattr(runner, "follow", follow)
+    monkeypatch.setattr(runner, "cancel", lambda review: stopped.append(review["run"]))
+    response = launch(checked)
+    assert response.status_code == 202
+    item = async_to_sync(worker.claim)()
+    if failure in ("crash", "shutdown", "stop"):
+        with pytest.raises(RuntimeError, match="interrupted"):
+            async_to_sync(worker.execute)(item)
+    else:
+        async_to_sync(worker.execute)(item)
+    item.refresh_from_db()
+    review = item.plan["pipelineReview"]
+    assert review["observed"]["status"] == "passed"
+    assert submitted == [review["run"]]
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Recovery attempted a second staging or submission")
+
+    monkeypatch.setattr(pipeline_readiness, "inspect", forbidden)
+    monkeypatch.setattr(runner, "messages", forbidden)
+    if failure == "stop":
+        from django.test import TestCase
+
+        with TestCase.captureOnCommitCallbacks(execute=True):
+            assert client.post(f"/api/runs/{item.pk}/stop").status_code == 200
+        assert stopped == submitted
+        assert launch(item, action="reconnect").status_code == 409
+        return
+    if failure == "shutdown":
+        async_to_sync(worker.shutdown_job)(item)
+        item.refresh_from_db()
+    if failure == "crash":
+        Turn.objects.filter(pk=item.pk).update(started=timezone.now() - timedelta(minutes=5))
+        async_to_sync(worker.expire)()
+        other = async_to_sync(worker.claim)()
+        assert other.pk == item.pk and other.plan["pipelineRecovered"]
+        assert not async_to_sync(worker.active_jobs)({"lost": item})
+        async_to_sync(worker.execute)(other)
+    if failure in ("shutdown", "offline", "changed"):
+        assert item.status == "failed"
+        assert launch(item, action="reconnect", digest="0" * 64).status_code == 409
+        assert launch(item, action="reconnect", run=review["run"]).status_code == 400
+        if failure == "changed":
+            policy("revoke", 2)
+            assert launch(item, action="reconnect").status_code == 409
+            return
+        future = timezone.now() + timedelta(minutes=45)
+        monkeypatch.setattr(timezone, "now", lambda: future)
+        available = True
+        queued = launch(item, action="reconnect")
+        assert queued.status_code == 202, queued.content
+        assert launch(item, action="reconnect").status_code == 409
+        item = async_to_sync(worker.claim)()
+        async_to_sync(worker.execute)(item)
+    item.refresh_from_db()
+    assert item.status == "complete", item.notice
+    assert item.plan["pipelineReview"]["reconnected"]
+    assert len(item.attachment["figure"]["genes"]) == 600
+    assert lookups and set(lookups) == set(submitted)
+    assert launch(item, action="reconnect").status_code == 409

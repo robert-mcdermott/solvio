@@ -13,23 +13,57 @@ from . import expression_results, pipeline_readiness
 from .pipeline_contract import fingerprint
 from .pipeline_readiness import Ticket
 
+RECONNECT_DELAYS = (0, 1, 2)
+
+
+class Interrupted(Exception):
+    """No authoritative end state. Only read the original job from here."""
+
 
 class ExecutionStopped(Exception):
     pass
 
 
-async def messages(ticket):
+def cancel(review):
+    # Local job identifiers come from a saved, access-controlled turn.
+    try:
+        with httpx.Client(
+            transport=httpx.HTTPTransport(uds=str(pipeline_readiness.ENDPOINT)),
+            trust_env=False,
+            timeout=2,
+        ) as client:
+            client.post(
+                f"http://runner/runs/{review['run']}/cancel",
+                headers={"X-Instance": review["instance"]},
+            )
+    except httpx.HTTPError:
+        pass
+
+
+def messages(ticket):
+    return stream("POST", "/execute", json=ticket.model_dump())
+
+
+def follow(review):
+    return stream("GET", f"/runs/{review['run']}", instance=review["instance"])
+
+
+async def stream(method, path, instance=None, **kwargs):
     async with (
         httpx.AsyncClient(
             transport=httpx.AsyncHTTPTransport(uds=str(pipeline_readiness.ENDPOINT)),
             trust_env=False,
-            timeout=65,
+            # The observer sends a heartbeat every two seconds, including verification.
+            timeout=12,
         ) as client,
         client.stream(
-            "POST",
-            "http://runner/execute",
-            json=ticket.model_dump(),
-            headers={"Accept-Encoding": "identity"},
+            method,
+            "http://runner" + path,
+            headers={
+                "Accept-Encoding": "identity",
+                **({"X-Instance": instance} if instance else {}),
+            },
+            **kwargs,
         ) as response,
     ):
         response.raise_for_status()
@@ -48,7 +82,7 @@ async def messages(ticket):
                 yield json.loads(buffer[:end])
                 del buffer[: end + 1]
         if buffer:
-            raise ValueError
+            raise Interrupted
 
 
 def verified(record):
@@ -62,7 +96,7 @@ def verified(record):
     return snapshot
 
 
-async def execute(turn, refresh):
+async def authorize(turn, refresh):
     review = turn.plan["pipelineReview"]
     spec = turn._proposal_spec
     await refresh("Rechecking approval and staging synthetic inputs")
@@ -81,15 +115,20 @@ async def execute(turn, refresh):
         challenge=observation.pop("challenge"),
         deadline=review["deadline"],
     )
-    await refresh("Starting the approved synthetic run")
+    # Commit the observation before the first byte of the one permitted POST.
+    # If we lose the response, this job may only be observed from now on.
+    await refresh("Starting the approved synthetic run", checkpoint=observation)
     if time.time() >= ticket.deadline:
         raise ExecutionStopped("Launch window closed. Start a new /nfcore proposal.")
     turn._dispatched = True
+    return ticket
+
+
+async def consume(updates, review, total, refresh):
     result = None
     count = 0
     verifying = False
-    total = spec["resources"]["tasks"]
-    async with asyncio.timeout(5500), aclosing(messages(ticket)) as updates:
+    async with aclosing(updates):
         async for event in updates:
             if result or not isinstance(event, dict):
                 raise ValueError
@@ -99,20 +138,48 @@ async def execute(turn, refresh):
                     raise ValueError
                 count = value
                 await refresh(f"Running Nextflow · {count} of {total} tasks completed")
-            elif event == {"verifying": True} and not verifying:
+            elif event == {"verifying": True}:
                 verifying = True
                 await refresh("Verifying task trace, comparison tables, figures and report")
-            elif verifying and set(event) == {"run", "record"} and event["run"] == ticket.run:
+            elif verifying and set(event) == {"run", "record"} and event["run"] == review["run"]:
                 result = verified(event["record"])
+            elif event == {"unavailable": True}:
+                raise Interrupted
+            elif event == {"cancelled": True} or event == {"failed": True}:
+                raise ExecutionStopped(
+                    "The original workflow stopped or failed. No verified result was saved."
+                )
             else:
                 raise ValueError
     if not result:
-        raise ValueError
-    return result, {
-        **review,
-        "run": ticket.run,
-        "observed": observation,
-        "tasks": total,
-        "verified": timezone.now().isoformat(),
-        "recordDigest": result["pipelineResult"]["digest"],
-    }
+        raise Interrupted
+    return result
+
+
+async def execute(turn, refresh):
+    review = turn.plan["pipelineReview"]
+    total = turn._proposal_spec["resources"]["tasks"]
+    ticket = None if "observed" in review else await authorize(turn, refresh)
+    review = turn.plan["pipelineReview"]
+    async with asyncio.timeout(5500):
+        for attempt, delay in enumerate(RECONNECT_DELAYS):
+            reconnect = ticket is None or attempt > 0
+            if reconnect:
+                await refresh("Reconnecting to the existing run · No new submission")
+                if delay:
+                    await asyncio.sleep(delay)
+            try:
+                result = await consume(
+                    follow(review) if reconnect else messages(ticket), review, total, refresh
+                )
+            except (Interrupted, httpx.HTTPError, OSError, TimeoutError):
+                if attempt + 1 == len(RECONNECT_DELAYS):
+                    raise Interrupted from None
+                continue
+            return result, {
+                **review,
+                "tasks": total,
+                "reconnected": reconnect,
+                "verified": timezone.now().isoformat(),
+                "recordDigest": result["pipelineResult"]["digest"],
+            }

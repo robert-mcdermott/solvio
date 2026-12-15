@@ -6,7 +6,7 @@ Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
 | **In progress** | [Recover interrupted workflows](#development-since-alpha3), [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and compare trial assessments with independent judgments. |
-| **Next** | Reconcile interrupted project runs against runner receipts and recover verified results without resubmitting jobs. Measure missed errors and false alarms on held-out studies. |
+| **Next** | Test recovery on a native AMD64 host during a complete workflow and make runner setup easier to verify from chat. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -21,7 +21,7 @@ In development, use [`/pipeline` in chat](hpc-testing.md#review-a-nextflow-plan-
 
 The [single-user launch pilot](hpc-testing.md#launch-the-synthetic-workflow-from-chat) adds a separate run confirmation for a named local account. It checks the plan, Podman images and resource limits, then runs the example once on a disposable Slurm node. Follow progress in chat, stop the run, download the verified histogram and run record, or draft a follow-up. Production clusters, uploaded data and custom workflows remain outside this pilot.
 
-The [read-only nf-core inventory](hpc-testing.md#browse-nf-core-pipelines) opens with `/nfcore`. Search the local snapshot, compare up to three releases and export a shortlist. The bundled snapshot contains 109 releases and four revision-specific input reviews. No nf-core pipelines are enabled.
+The [read-only nf-core inventory](hpc-testing.md#browse-nf-core-pipelines) opens with `/nfcore`. Search the local snapshot, compare up to three releases and export a shortlist. The bundled snapshot contains 109 releases and four revision-specific input reviews. Browsing alone grants no execution privileges.
 
 The [limma module check](hpc-testing.md#check-the-differential-expression-module) and [complete Podman example](hpc-testing.md#run-the-complete-expression-example) for differentialabundance 2.0.0 matched Solvio across 600 synthetic genes and 12 samples in both comparison directions. The developer benchmark corrects volcano labels and matches Shiny tables by comparison ID. You can [import the full limma table in chat](research.md#open-a-limma-table-in-chat) and save the interactive plot. This test covers only the synthetic log₂ matrix profile.
 
@@ -32,6 +32,8 @@ Use [`/nfcore differentialabundance`](hpc-testing.md#open-a-verified-result-in-c
 [Lab pipeline approvals](hpc-testing.md#review-a-pipeline-configuration) let the owner review, export, approve and revoke the exact tested synthetic configuration. Members can see the decision in `/nfcore`. Approval does not enable execution or transfer to a different revision.
 
 [Project run proposals](hpc-testing.md#propose-a-run-in-project-chat) let a lab owner or editor review both synthetic comparisons, inspect measured stage timings and resource limits, download the plan and confirm or decline it in chat. Solvio rechecks lab approval before accepting a decision. After confirmation, [check runner readiness](hpc-testing.md#check-runner-readiness) with the optional local service. Each timestamped result compares the plan with cached software, image digests, Podman isolation and host resources. An [opt-in local execution pilot](hpc-testing.md#run-a-confirmed-proposal) adds separate one-time authorization, repeat checks at dispatch, live task counts and a verified volcano plot. The pilot supports the fixed synthetic comparison only.
+
+[Try sample data](hpc-testing.md#try-a-sample-in-chat) from the catalog or ask to try the differential abundance pipeline in chat. [Reconnect to run](hpc-testing.md#recover-an-interrupted-run) follows an existing project job after a connection or worker failure and retrieves its verified result without resubmission. Recovery across a service restart has been tested with simulated computation.
 
 ## Released in alpha.3
 

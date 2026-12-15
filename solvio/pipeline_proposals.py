@@ -20,6 +20,7 @@ from .pipeline_review import WINDOW
 from .visit_contract import Hex
 
 QUESTIONS = {
+    "reconnect": "Reconnect to the existing synthetic run",
     "execute": "Authorize one synthetic differentialabundance run",
     "readiness": "Check runner readiness for the confirmed proposal",
     "propose": "Review a proposed differentialabundance run",
@@ -46,6 +47,13 @@ class Readiness(BaseModel):
 class Execute(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["execute"]
+    after: UUID
+    digest: Hex
+
+
+class Reconnect(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["reconnect"]
     after: UUID
     digest: Hex
 
@@ -194,7 +202,23 @@ def prepare(action, thread, project, lab):
         spec = specification(lab, project.pk, project.revision, action.fingerprint, expires)
         return {"action": "propose", "spec": spec, "digest": fingerprint(spec)}
     latest = thread.turns.order_by("-created", "-id").first() if thread else None
-    if not latest or latest.status != "complete" or latest.project_origin != project.pk:
+    if not latest or latest.project_origin != project.pk:
+        raise ValueError
+    if isinstance(action, Reconnect):
+        review = latest.plan["pipelineReview"]
+        if (
+            latest.pk != action.after
+            or latest.status != "failed"
+            or latest.attachment
+            or review["action"] != "execute"
+            or "observed" not in review
+            or review["digest"] != action.digest
+            or not current(latest, thread, lab)
+            or latest._proposal_spec["projectRevision"] != project.revision
+        ):
+            raise ValueError
+        return {**review, "reconnect": str(latest.pk)}
+    if latest.status != "complete":
         raise ValueError
     if isinstance(action, Readiness | Execute):
         previous = latest.plan["pipelineReview"]
@@ -251,7 +275,21 @@ def current(turn, thread, lab):
             prior = linked_review(thread, review["after"])
             if any(prior[k] != review[k] for k in ("confirmation", "proposal", "digest")):
                 return False
-            if not getattr(turn, "_dispatched", False):
+            if "observed" in review:
+                check = review["observed"]
+                if (
+                    check["status"] != "passed"
+                    or check["profile"] != PROFILE
+                    or check["instance"] != review["instance"]
+                    or prior["readiness"]["instance"] != review["instance"]
+                    or prior["readiness"]["status"] != "passed"
+                    or prior["action"] != "readiness"
+                ):
+                    return False
+                turn._dispatched = True
+            elif review.get("reconnect"):
+                return False
+            else:
                 ticket = authorization(prior, proposal["spec"])
                 if any(review[k] != v for k, v in ticket.items()):
                     return False

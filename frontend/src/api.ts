@@ -143,7 +143,12 @@ export type Readiness = {
       host: { architecture: string; cpus: number; freeMiB: number; totalMiB: number } | null
     }
 )
-export type PipelineChoice = PipelineDecision | PipelineLaunch | CheckRunner | ExecuteProject
+export type PipelineChoice =
+  | PipelineDecision
+  | PipelineLaunch
+  | CheckRunner
+  | ExecuteProject
+  | { action: 'reconnect'; after: string; digest: string }
 export type PipelineRequest =
   { action: 'preview' } | PipelineChoice | { action: 'propose'; fingerprint: string }
 export type ProjectProposal = {
@@ -195,6 +200,8 @@ export type PipelineReview =
       tasks?: number
       recordDigest?: string
       observed?: Readiness
+      reconnect?: string
+      reconnected?: boolean
     })
   | ProjectProposal
   | (PipelineDecision & { runner?: PipelineRunner; profile?: string; expires?: string })
@@ -591,7 +598,9 @@ export async function request(path: string, method = 'GET', data?: unknown, sign
       failure?.error ||
         (response.status === 403
           ? 'Session changed. Refresh this page.'
-          : 'Request failed. Refresh the workspace and try again.'),
+          : path === 'nfcore' && response.status === 404
+            ? 'This server has no pipeline catalog endpoint. Ask the operator to restart the Solvio server and worker with the updated version.'
+            : 'Request failed. Refresh the workspace and try again.'),
     )
   }
   return response

@@ -20,6 +20,16 @@
 | [Discuss a recovered figure](#ask-about-a-recovered-figure-in-chat) | Developer test | Link the verified synthetic result to a new or existing project chat. Ask about the estimate, missing scores and histogram. |
 | [Institutional HPC](#validate-at-a-participating-institution) | Planned | The goal is to launch approved pipelines from chat, follow progress and reopen verified results under the institution’s access rules. |
 
+## Try a sample in chat
+
+Open **New chat** and use **Fast chat** or **Research**. Leave the composer empty of files and other context. The slash commands work in either mode without a model call.
+
+- **See the output immediately.** Enter `/nfcore differentialabundance` and choose **Add volcano plot to chat**. You can also open `/nfcore` and choose **Try sample data**. The interactive plot comes from a completed run on 12 synthetic samples. No software setup or new computation is needed.
+- **Run the small example yourself.** With the [personal runner enabled](#launch-the-synthetic-workflow-from-chat), open **Personal workspace** outside a project. Enter `/pipeline`, choose **Approve plan**, then **Run synthetic workflow**. This runs Nextflow on 16 synthetic fatigue scores and returns a histogram. If the second button is missing, the review is saved and no run has started.
+- **Run the full differential abundance example again.** This requires a [configured lab project and compatible runner](#run-a-confirmed-proposal). In that project, enter `/nfcore differentialabundance` and choose **Propose run in chat**. Confirm the proposal, check readiness and review the launch before authorizing it.
+
+In Fast chat or Research with automatic sources you can also ask “Run the Nextflow differential abundance pipeline with sample data.” Solvio opens the options for review. The question alone never starts a job.
+
 ## Browse nf-core pipelines
 
 In any chat, type `/nfcore` or try `/nfcore differential expression`. The catalog opens in the conversation. It uses a local snapshot of the [nf-core directory](https://nf-co.re/pipelines). You can browse without a model, Nextflow installation or network access to nf-core.
@@ -56,7 +66,7 @@ Lab approvals start empty. Only the lab owner can change them. The first eligibl
 1. Switch to the lab. Click the lab name in the sidebar and choose **Pipelines** in **Workspaces**.
 2. Review the revision, synthetic sample and gene counts, thresholds, runtime and adaptations. Expand **Configuration details** and download **Configuration JSON** to inspect the input checksums, workflow, container image digests and verification record checksum.
 3. Choose **Approve configuration** and **Confirm approval**. Solvio checks the current release, both result tables and the configuration fingerprint again. If another owner session changed the settings, reopen the panel to review the current state.
-4. Members can reopen `/nfcore differentialabundance` in that lab to see the status. **Release details** shows the fingerprint. The exported shortlist omits lab decisions. The owner can check the actor, time and decision under **Activity** and export the full fingerprint there.
+4. Members can reopen `/nfcore differentialabundance` in that lab to see the status. In **Browse all pipelines**, **Release details** shows the fingerprint. The exported shortlist omits lab decisions. The owner can check the actor, time and decision under **Activity** and export the full fingerprint there.
 5. To withdraw a decision, choose **Revoke approval** and **Confirm revocation**. Existing plots and saved comparisons keep their own access rules.
 
 An update to the release, revision or tested settings never inherits approval. A missing or mismatched configuration appears under **Pipelines** as **Inactive**. An inactive approval applies again if the exact configuration returns. The owner can revoke it even when the catalog is unavailable. Browsing, exploring an example and the separate personal `/pipeline` pilot are independent of this lab decision.
@@ -105,7 +115,15 @@ This optional pilot runs only the reviewed **nf-core/differentialabundance 2.0.0
 3. Follow the task count in the chat. You can close the tab and return. The worker checks project access, project revision, lab approval and runner identity before dispatch. The runner stages the exact inputs offline and checks software, images and resources again. A changed runner, a failed check or a **Needs review** result prevents launch. CPU and memory readings are snapshots, so a later resource shortage can still interrupt a task.
 4. After all 14 tasks finish, Solvio verifies the trace, both comparison tables, plots and report. It checks the tables against the reviewed example by SHA-256 before displaying the interactive Basal vs Luminal volcano plot. Open **Execution details** for the run ID and launch measurements. Download the new verification record from the plot, select a gene or [share the comparison](#share-a-verified-comparison-with-a-project). The other outputs stay on the runner.
 
-**Stopping and interrupted runs.** Stopping in chat prevents publication and asks the local runner to terminate the workflow. Access changes also stop the worker at the next check. A container may take time to exit. Solvio never retries a launch automatically. If contact is lost, have the operator check the run ID and Podman before starting a fresh proposal. An interrupted response alone cannot tell you whether a job started.
+### Recover an interrupted run
+
+Closing the browser does not stop a run. Return to the same project chat to follow progress. If the connection to the runner drops, the worker tries twice to read the original run. If the worker disappears after saving the launch checkpoint, a replacement can take over once after four minutes without progress. Restricted PostgreSQL deployments need the [optional recovery function](postgres.md#enable-project-pipeline-heartbeats) for automatic takeover.
+
+If the turn fails, use **Reconnect to run** while it is still the latest turn in the original chat. Solvio checks the project, account and lab approval again and looks up the original run ID. It can follow a running workflow or retrieve a finished result after verifying its checksum and comparison tables. Reconnecting never submits the workflow again, even after the launch window closes.
+
+**For the operator.** A separate process supervises the workflow. If the private service restarts, use the same checkout, OS account, output storage and `--allow-launch` setting. Preserve the launch directory under `.solvio/pipeline-launches/` and the matching folder under `output/differentialabundance/`. An interrupted connection does not prove that a job failed. A missing receipt, stale heartbeat or damaged result blocks recovery. Check the job and Podman before considering a new proposal. Recovery cannot restart a terminated workflow or reconstruct runs made before these receipts were available.
+
+**Stop** prevents publication and requests cancellation. Access changes also stop observation at the next check. If the runner is unreachable, the workflow may continue. Verify termination on the host.
 
 ### Enable the project runner
 

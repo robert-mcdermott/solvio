@@ -183,7 +183,7 @@ def test_read_only_podman_probe(rootless, monkeypatch):
 async def test_synthetic_service_opt_in_and_replay(monkeypatch, tmp_path, observation, spec):
     import time
 
-    from deploy.nextflow import execution
+    from deploy.nextflow import execution, supervise
     from solvio import expression_results
 
     assert spec["fingerprint"] == ready.PROFILE
@@ -203,6 +203,15 @@ async def test_synthetic_service_opt_in_and_replay(monkeypatch, tmp_path, observ
 
     monkeypatch.setattr(service, "observe", observe)
     monkeypatch.setattr(service, "stage", lambda root: (observation.assets, {}, {}))
+
+    async def spawn(run, java_home, connection):
+        from types import SimpleNamespace
+
+        await supervise.supervise(run, java_home, connection)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(execution, "spawn", spawn)
+    monkeypatch.setattr(supervise, "inputs", lambda folder: {})
     monkeypatch.setattr(execution, "workflow", workflow)
     monkeypatch.setattr(
         execution.example,
@@ -244,11 +253,55 @@ async def test_synthetic_service_opt_in_and_replay(monkeypatch, tmp_path, observ
             assert result.status_code == (200 if first else 409)
             if first:
                 lines = [json.loads(line) for line in result.text.splitlines()]
-                assert lines[:2] == [{"completed": 5}, {"verifying": True}]
+                assert lines[0] == {"verifying": True}
+                original = ticket["instance"]
                 assert lines[-1]["run"] == ticket["run"]
                 assert (calls[0] / "verified.json").read_text() == lines[-1]["record"]
             assert (await client.post("/execute", json=ticket)).status_code == 409
+    async with connect(True) as client:
+        path = "/runs/" + ticket["run"]
+        assert (await client.get(path, headers={"X-Instance": "b" * 64})).status_code == 404
+        response = await client.get(path, headers={"X-Instance": original})
+        assert response.status_code == 200
+        assert [json.loads(line) for line in response.text.splitlines()] == lines
+        (calls[0] / "verified.json").write_text("{}")
+        resp = await client.get(path, headers={"X-Instance": original})
+        assert resp.json() == {"unavailable": True}
+    with pytest.raises(FileExistsError):
+        await supervise.supervise(ticket["run"], tmp_path, None)
     assert len(calls) == 1
+
+
+async def test_observer_can_leave_and_rejoin_before_explicit_stop(monkeypatch, tmp_path):
+    import time
+
+    from deploy.nextflow import execution
+
+    run, instance = "a" * 64, "b" * 64
+    monkeypatch.setattr(execution, "USED", tmp_path)
+    monkeypatch.setattr(execution, "OUTPUT", tmp_path)
+    marker = tmp_path / run
+    marker.mkdir()
+    identity = {"run": run, "instance": instance}
+    execution.write(
+        marker / "launch.json",
+        execution.event(**identity, profile=ready.PROFILE, directory="synthetic-" + "c" * 32),
+    )
+    for count in (2, 8):
+        execution.write(
+            marker / "state.json",
+            execution.event(**identity, phase="running", completed=count, time=time.time()),
+        )
+        # Each connection is independent of the service that accepted the job.
+        listener = execution.Launcher(tmp_path, None)
+        response = await listener.follow(run, instance)
+        assert json.loads(await anext(response.body_iterator)) == {"completed": count}
+        await response.body_iterator.aclose()
+        assert not (marker / "cancel").exists()
+    assert await listener.cancel(run, instance) == {"requested": True}
+    assert [json.loads(line) async for line in execution.watch(run, instance)] == [
+        {"cancelled": True}
+    ]
 
 
 async def test_no_reservation_if_staging_fails(tmp_path, monkeypatch, observation):

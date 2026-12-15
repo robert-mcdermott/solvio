@@ -51,7 +51,8 @@ export function PipelineCard({
     return (
       <section className="pipeline-card" aria-label="Synthetic pipeline execution">
         <header>
-          <GitBranch size={17} /> Project pipeline <span>One run</span>
+          <GitBranch size={17} /> Project pipeline{' '}
+          <span>{review.reconnect ? 'Existing run' : 'One run'}</span>
         </header>
         <h3>nf-core/differentialabundance</h3>
         {turn.status === 'running' ? (
@@ -67,6 +68,17 @@ export function PipelineCard({
           </>
         ) : (
           <p role="alert">{turn.notice || 'No verified result available.'}</p>
+        )}
+        {turn.status === 'failed' && review.observed && decide && (
+          <div>
+            <button
+              className="subtle"
+              onClick={() => decide({ action: 'reconnect', after: turn.id, digest: review.digest })}
+            >
+              Reconnect to run
+            </button>
+            <p>Check progress or retrieve the verified result. This cannot start a new workflow.</p>
+          </div>
         )}
         <p>
           <small>
@@ -135,6 +147,12 @@ export function PipelineCard({
             </p>
           </div>
         </div>
+        {approved && !runner && (
+          <p>
+            This approval saved the plan only. To run the sample, use <code>/pipeline</code> in
+            Personal workspace outside a project with the one-time runner enabled for your account.
+          </p>
+        )}
         {review.action === 'approve' &&
           runner &&
           profile &&

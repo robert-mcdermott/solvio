@@ -92,9 +92,14 @@ function Example({ example, save }: { example: ExpressionExample; save?: SaveExa
   )
 }
 
-type ProposalControl = { propose?: (fingerprint: string) => void; proposalHint: string }
+type ProposalControl = {
+  preview?: () => void
+  propose?: (fingerprint: string) => void
+  proposalHint: string
+}
 function Catalog({
   propose,
+  preview,
   proposalHint,
   catalog,
   initial,
@@ -116,6 +121,66 @@ function Catalog({
   const formats = [...new Set(mapped.flatMap((p) => p.inputs))].sort()
   const days = Math.max(0, Math.floor((Date.now() - Date.parse(catalog.recorded)) / 86400000))
   const rows = comparing ? chosen : searchInventory(catalog.pipelines, query, input, sort)
+  const [showExample, setShowExample] = useState(initial === 'differentialabundance')
+  const demo = catalog.pipelines.find((p) => p.name === 'differentialabundance' && p.example)
+  if (showExample && demo?.example)
+    return (
+      <>
+        <h3>nf-core/differentialabundance · {demo.version}</h3>
+        <Example example={demo.example} save={save} />
+        <section className="nf-example" aria-label="Propose a project run">
+          <strong>Start a new differential abundance run · Lab project</strong>
+          {!demo.labReview ? (
+            <p>
+              Open a lab project to propose a run. The lab owner can approve the tested
+              configuration under Pipelines.
+            </p>
+          ) : !demo.labReview.approved ? (
+            <p>
+              The lab owner must approve this configuration under Pipelines before you can propose a
+              run.
+            </p>
+          ) : !propose ? (
+            <p>{proposalHint}</p>
+          ) : (
+            <>
+              <p>
+                Review the plan, confirm it and check runner readiness. Launch requires an enabled
+                local runner and a separate authorization.
+              </p>
+              <div>
+                <button className="subtle" onClick={() => propose(demo.labReview!.fingerprint)}>
+                  <GitBranch size={16} /> Propose run in chat
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+        {preview && (
+          <section className="nf-example" aria-label="Personal Nextflow demo">
+            <strong>Try a small Nextflow workflow</strong>
+            <p>
+              Use 16 synthetic fatigue scores to calculate a mean and plot a histogram. A fresh run
+              requires the personal runner. You can review the plan first.
+            </p>
+            <div>
+              <button className="subtle" onClick={preview}>
+                Review sample workflow
+              </button>
+            </div>
+          </section>
+        )}
+        <button
+          className="link"
+          onClick={() => {
+            setShowExample(false)
+            filter('')
+          }}
+        >
+          Browse all pipelines
+        </button>
+      </>
+    )
   function toggle(row: Pipeline) {
     if (chosen.includes(row)) {
       setSelection(chosen.filter((p) => p !== row).map(releaseId))
@@ -151,7 +216,15 @@ function Catalog({
         </details>
       </div>
       <p className="nf-note">
-        Browse locally. Checks apply only to the examples described here. Execution is disabled.
+        Browse locally. Only a lab-approved synthetic example can be proposed for a new run.
+        {demo && (
+          <>
+            {' '}
+            <button className="link" onClick={() => setShowExample(true)}>
+              Try sample data
+            </button>
+          </>
+        )}
       </p>
       {!comparing && (
         <>
@@ -368,7 +441,7 @@ function Catalog({
                   </p>
                 )}
                 {p.moduleCheck && <p>{p.moduleCheck}</p>}
-                <p>{p.workflowCheck || 'Full pipeline untested.'} Execution disabled.</p>
+                <p>{p.workflowCheck || 'Full pipeline untested. Execution disabled.'}</p>
                 {p.topics.length > 4 && <p>Other topics · {p.topics.slice(4).join(', ')}</p>}
                 <ReleaseLink row={p} />
               </details>
@@ -405,6 +478,7 @@ function Catalog({
 
 export function NfCoreInventory({
   propose,
+  preview,
   proposalHint,
   labRevision,
   initial,
@@ -454,6 +528,7 @@ export function NfCoreInventory({
       </div>
       {catalog ? (
         <Catalog
+          preview={preview}
           propose={propose}
           proposalHint={proposalHint}
           initial={initial}
