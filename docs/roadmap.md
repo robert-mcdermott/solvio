@@ -6,7 +6,7 @@ Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
 | **In progress** | [Recover interrupted workflows](#development-since-alpha3) and evaluate trial comparisons against independent judgments. |
-| **Next** | Connect a reviewed plan to an isolated runner. Verify the exact image and resource limits and require separate launch approval for one synthetic job. Measure missed errors and false alarms on held-out studies. |
+| **Next** | Build a read-only [nf-core inventory](product.md#pipeline-discovery-and-custom-proposals) with release and validation status. Keep catalog discovery independent of execution. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -17,7 +17,9 @@ The [Slurm observer restart test](hpc-testing.md#restart-the-job-observer) check
 
 In development, an operator can [save the verified synthetic result to a project](hpc-testing.md#review-a-recovered-figure-in-a-project). Project members can inspect the estimate, interval and histogram in **Artifacts**. Members can [link the figure in a project chat](hpc-testing.md#ask-about-a-recovered-figure-in-chat) and ask follow-up questions about its statistics. Each preview, download and follow-up checks access and verifies the result.
 
-In development, use [`/pipeline` in chat](hpc-testing.md#review-a-nextflow-plan-in-chat) to inspect the synthetic Nextflow plan, download the specification and record an approval or decline. This decision does not launch a job.
+In development, use [`/pipeline` in chat](hpc-testing.md#review-a-nextflow-plan-in-chat) to inspect the synthetic Nextflow plan, download the specification and record an approval or decline. Approval alone does not launch a job.
+
+The [single-user launch pilot](hpc-testing.md#launch-the-synthetic-workflow-from-chat) adds a separate run confirmation for a named local account. It checks the plan, Podman images and resource limits, then runs the example once on a disposable Slurm node. Follow progress in chat, stop the run, download the verified histogram and run record, or draft a follow-up. Production clusters, uploaded data and custom workflows remain outside this pilot.
 
 ## Released in alpha.3
 

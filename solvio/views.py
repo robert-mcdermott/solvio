@@ -384,7 +384,9 @@ def recheck(request, pk):
 
 
 class Question(BaseModel):
-    pipeline: pipeline_review.Preview | pipeline_review.Decision | None = None
+    pipeline: pipeline_review.Preview | pipeline_review.Decision | pipeline_review.Launch | None = (
+        None
+    )
     claim_ref: claim_audit.Selection | None = Field(default=None, alias="claimRef")
     screening_review: (
         screening_synthesis.Selection | screening_synthesis.CombinedSelection | None
@@ -638,6 +640,14 @@ def chat(request):
     scope(request)
     if not ensure_user(request, not data.thread and not data.project and not data.pipeline):
         return error("Please sign in to continue.", 401)
+    runner = None
+    if (
+        data.pipeline
+        and data.pipeline.action in ("approve", "launch")
+        and not data.project
+        and pipeline_review.pilot(request)
+    ):
+        runner = pipeline_review.offer()
     try:
         with transaction.atomic():
             lab = scope(request, lock=True)
@@ -706,9 +716,14 @@ def chat(request):
                     )
                 try:
                     pipeline = pipeline_review.prepare(
-                        data.pipeline, thread if data.thread else None, project, lab
+                        data.pipeline, thread if data.thread else None, project, lab, runner
                     )
                 except (ValueError, OSError, KeyError, ImportError):
+                    if data.pipeline.action == "launch":
+                        return error(
+                            "Runner unavailable, already used or review changed. Check the pilot and request a new /pipeline plan.",
+                            409,
+                        )
                     return error(
                         "The workflow, project or chat changed, or the review expired. Request a new /pipeline preview.",
                         409,
@@ -1029,7 +1044,9 @@ def chat(request):
 @workspace_transaction
 def stop(request, pk):
     turn = get_object_or_404(Turn, pk=pk, thread__in=owned(request))
+    launch = turn.plan.get("pipelineReview", {}).get("action") == "launch"
     Turn.objects.filter(pk=turn.pk, status="running").update(
-        status="stopped", notice="Generation stopped."
+        status="stopped",
+        notice="Workflow stopped. No result saved." if launch else "Generation stopped.",
     )
     return JsonResponse({"ok": True})

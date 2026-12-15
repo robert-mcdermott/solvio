@@ -191,7 +191,7 @@ The [public trial benchmark](docs/investigation-evaluation.md#public-trial-revie
 
 With R installed, run `Rscript --vanilla benchmarks/cohort.R` to [compare the cohort chart and CSV with independent R calculations](docs/chat-analysis.md#check-cohort-results-against-r) on public longitudinal data. This optional check runs offline.
 
-**[Research computing and HPC](docs/hpc-testing.md).** Developers can run a synthetic fatigue analysis through Nextflow in Podman. The test interrupts plotting and checks that the resumed workflow produces the same summary and figure as the local runner. A [single-node Slurm test](docs/hpc-testing.md#run-a-disposable-test-cluster) checks job cancellation and recovery of a lost submission receipt without duplicate jobs. Submitting institutional pipelines from chat is planned.
+**[Research computing and HPC](docs/hpc-testing.md).** Developers can run a synthetic fatigue analysis through Nextflow in Podman. The test interrupts plotting and checks that the resumed workflow produces the same summary and figure as the local runner. A [single-node Slurm test](docs/hpc-testing.md#run-a-disposable-test-cluster) checks job cancellation and recovery of a lost submission receipt without duplicate jobs. In a local development checkout, use [`/pipeline` in chat](docs/hpc-testing.md#review-a-nextflow-plan-in-chat) to review the plan. An [opt-in runner](docs/hpc-testing.md#launch-the-synthetic-workflow-from-chat) lets one designated account launch the example and inspect the verified histogram in the same chat. Institutional submission remains planned.
 
 For the reproducible SciFact benchmark and instructions for scoring a lab reading list, see [Evaluating library search](docs/retrieval.md).
 

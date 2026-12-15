@@ -35,6 +35,11 @@ def verify_scheduler(report):
         or scheduler["receipts"][0]["recovered"] != "PENDING"
     ):
         raise ValueError("Missing host recovery record")
+    verify_tasks(report)
+
+
+def verify_tasks(report):
+    scheduler = report["scheduler"]
     for key in ("first", "resume"):
         trace = report[key]
         if (

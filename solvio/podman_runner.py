@@ -20,37 +20,11 @@ from .bootstrap_contract import (
     FigureResult,
 )
 from .docker_runtime import ENTRY, EXTRA_LIMITS, Docker
+from .podman_limits import COMMON_LIMITS, LIMITS
 from .scatter_contract import SCATTER_SOCKET, ScatterJob, ScatterResult
 from .visit_contract import SOCKET, Result, Submission, digest
 from .visit_jobs import HISTOGRAM_PIPELINE, service
 
-COMMON_LIMITS = [
-    "--rm",
-    "--interactive",
-    "--pull=never",
-    "--network=none",
-    "--read-only",
-    "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777",
-    "--user=65532:65532",
-    "--cap-drop=ALL",
-    "--security-opt=no-new-privileges",
-    "--pids-limit=64",
-    "--cpus=1",
-    "--memory=512m",
-    "--memory-swap=512m",
-    "--log-driver=none",
-    "--ulimit=core=0:0",
-    "--ulimit=nofile=256:256",
-    "--shm-size=8m",
-]
-
-LIMITS = [
-    *COMMON_LIMITS,
-    "--read-only-tmpfs=false",
-    "--http-proxy=false",
-    "--timeout=20",
-    "--image-volume=ignore",
-]
 DOCKER_LIMITS = [*COMMON_LIMITS, *EXTRA_LIMITS]
 
 

@@ -142,3 +142,10 @@
     margin-left: 0;
   }
 }
+
+.pipeline-decision + .pipeline-card {
+  margin-top: 12px;
+}
+.pipeline-card .bootstrap-histogram {
+  margin: 12px 0;
+}

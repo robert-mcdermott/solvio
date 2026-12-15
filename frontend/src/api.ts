@@ -87,9 +87,32 @@ export type ChartSummary = {
   rows: { label: string; value: number }[]
 }
 export type PipelineDecision = { action: 'approve' | 'decline'; proposal: string; digest: string }
-export type PipelineRequest = { action: 'preview' } | PipelineDecision
+type PipelineRunner = {
+  image: string
+  workflow: string
+  reference: string
+  architecture: string
+  limits: string[]
+}
+export type PipelineLaunch = { action: 'launch'; digest: string; profile: string; approval: string }
+export type PipelineResult = {
+  estimate: number
+  interval95: [number, number]
+  included: number
+  excluded: number
+  histogram: string
+  sha256: string
+  session: string
+  jobs: string[]
+}
+export function pipelineSummary(result: PipelineResult) {
+  return `Synthetic Week 8 fatigue scores (one per participant). ${result.included} observed, ${result.excluded} missing. Mean ${result.estimate.toFixed(3)} points, 95% percentile bootstrap interval ${result.interval95.map((v) => v.toFixed(3)).join(' to ')} (2,000 resamples, seed 42). The histogram of observed scores has four equal-width bins with counts 3, 6, 4 and 1.`
+}
+
+export type PipelineRequest = { action: 'preview' } | PipelineDecision | PipelineLaunch
 export type PipelineReview =
-  | PipelineDecision
+  | (PipelineDecision & { runner?: PipelineRunner; profile?: string; expires?: string })
+  | (PipelineLaunch & { runner: PipelineRunner; proposal: string; result?: PipelineResult })
   | {
       action: 'preview'
       digest: string
@@ -634,10 +657,18 @@ export function exportChat(title: string, turns: Turn[]) {
             ].join('\n\n')
           : '',
         t.plan.pipelineReview
-          ? 'Workflow plan · ' +
-            t.plan.pipelineReview.action +
-            ' · Review only · No job submitted · SHA-256 ' +
-            t.plan.pipelineReview.digest
+          ? t.plan.pipelineReview.action === 'launch'
+            ? 'Synthetic Nextflow run · ' +
+              t.status +
+              ' · SHA-256 ' +
+              t.plan.pipelineReview.digest +
+              (t.plan.pipelineReview.result
+                ? '\n\n' + pipelineSummary(t.plan.pipelineReview.result)
+                : '')
+            : 'Workflow plan · ' +
+              t.plan.pipelineReview.action +
+              ' · Review only · No job submitted · SHA-256 ' +
+              t.plan.pipelineReview.digest
           : t.plan.savedAnalysis
             ? t.plan.recoveredRef
               ? 'Project figure linked · No model call'

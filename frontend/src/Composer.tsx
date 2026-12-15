@@ -49,6 +49,7 @@ export function Composer({
   busy,
   send,
   stop,
+  stoppingPipeline,
   report,
   tools,
   selectedSources,
@@ -115,6 +116,7 @@ export function Composer({
   busy: boolean
   send: () => void
   stop: () => void
+  stoppingPipeline?: boolean
   report: (s: string) => void
 }) {
   const skillFile = useRef<HTMLInputElement>(null)
@@ -584,7 +586,13 @@ export function Composer({
           </button>
         )}
         {busy ? (
-          <button key="stop" className="send" type="button" title="Stop generating" onClick={stop}>
+          <button
+            key="stop"
+            className="send"
+            type="button"
+            title={stoppingPipeline ? 'Stop workflow' : 'Stop generating'}
+            onClick={stop}
+          >
             <Square size={15} fill="currentColor" />
           </button>
         ) : (

@@ -16,7 +16,7 @@ from django.db import DatabaseError, connection, transaction
 from django.test import Client, override_settings
 from django.utils import timezone
 
-from solvio import recovered, watches, worker
+from solvio import pipeline_review, recovered, watches, worker
 from solvio.accounting import record_calls
 from solvio.catalog import make_route, routes
 from solvio.db_scope import bind_workspace
@@ -44,6 +44,7 @@ from solvio.models import (
     WatchRead,
 )
 from solvio.outbound import before_inference
+from solvio.podman_limits import SLURM_LIMITS
 from solvio.runtime import snapshot
 from solvio.study_passages import FIELDS
 
@@ -407,7 +408,8 @@ def trial_review(guest):
 def workflow_review():
     """Check the same preview and single decision with the restricted web and worker roles."""
     connect("solvio_web")
-    browser = Client()
+    # Use a distinct loopback client so earlier probes do not consume this test's request budget.
+    browser = Client(REMOTE_ADDR="::1")
     request(
         browser,
         "account/register",
@@ -438,6 +440,56 @@ def workflow_review():
     assert all(t["status"] == "complete" and not t["usage"] for t in turns)
     assert browser.post("/api/chat", data, content_type="application/json").status_code == 409
     print("Workflow approval stayed in the original lab chat and rejected a duplicate decision")
+
+    browser.defaults.pop("HTTP_X_SOLVIO_LAB")
+    browser.defaults["HTTP_HOST"] = "localhost"
+    account = User.objects.get(username="workflow-editor")
+    profile = pipeline_review.Profile(
+        instance=uuid4().hex,
+        digest=pipeline_review.fingerprint(pipeline_review.manifest()),
+        architecture="aarch64",
+        image="1" * 64,
+        workflow="2" * 64,
+        reference="3" * 64,
+        limits=SLURM_LIMITS,
+    )
+
+    def step(action, **kwargs):
+        response = request(
+            browser, "chat", mode="chat", question="/pipeline", pipeline=action, **kwargs
+        )
+        connect("solvio_worker")
+        async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+        connect("solvio_web")
+        return response
+
+    with (
+        override_settings(NEXTFLOW_PILOT_USER_ID=str(account.pk), ALLOWED_HOSTS=["localhost"]),
+        patch.object(pipeline_review, "offer", return_value=profile),
+        patch.object(pipeline_review, "dispatch", side_effect=ValueError) as dispatch,
+    ):
+        preview = step({"action": "preview"})
+        thread = preview["thread"]
+        approval = step(
+            {"action": "approve", "proposal": preview["id"], "digest": profile.digest},
+            thread=thread,
+        )
+        step(
+            {
+                "action": "launch",
+                "approval": approval["id"],
+                "digest": profile.digest,
+                "profile": approval["pipelineReview"]["profile"],
+            },
+            thread=thread,
+        )
+        dispatch.assert_awaited_once()
+        turns = browser.get("/api/conversations/" + thread).json()["turns"]
+        assert [t["status"] for t in turns] == ["complete", "complete", "failed"]
+        assert "result" not in turns[-1]["plan"]["pipelineReview"]
+    print(
+        "Personal launch checked the account ID under the worker lease and recorded runner failure"
+    )
 
 
 def linked_figure():

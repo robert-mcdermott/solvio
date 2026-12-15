@@ -4,14 +4,16 @@ import asyncio
 import logging
 from contextlib import aclosing, contextmanager
 from datetime import timedelta
+from functools import partial
 from time import monotonic
 
+import httpx
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import DatabaseError, close_old_connections, connection, transaction
 from django.utils import timezone
 
-from . import recovered, watches
+from . import pipeline_review, recovered, watches
 from .access import role_for, visible_threads
 from .accounting import record_calls
 from .agent import REVIEW_WINDOW, run
@@ -201,6 +203,13 @@ def job_services(turn, route, expected):
             or (lab and (not thread.project_id or role not in ("owner", "editor")))
         ):
             return None
+        if turn.plan.get("pipelineReview", {}).get("action") == "launch" and (
+            lab
+            or thread.project_id
+            or not settings.NEXTFLOW_PILOT_USER_ID
+            or str(thread.owner_id) != settings.NEXTFLOW_PILOT_USER_ID
+        ):
+            return None
         if "recoveredRef" in turn.plan:
             if (
                 not thread.project_id
@@ -376,6 +385,29 @@ async def execute(turn):
             else "Workspace access changed."
         )
         await update_job(turn, status="stopped", notice=notice)
+        return
+
+    review = turn.plan.get("pipelineReview", {})
+    if review.get("action") == "launch":
+        try:
+            result = await pipeline_review.dispatch(review, partial(update_job, turn))
+        except (httpx.HTTPError, ValueError, KeyError, OSError, ImportError, TimeoutError) as exc:
+            log.warning("Synthetic workflow unavailable (%s)", type(exc).__name__)
+            await update_job(
+                turn,
+                status="failed",
+                notice="Could not verify the workflow. Check the local runner before reviewing a new plan. No automatic retry.",
+            )
+            return
+        if await job_services(turn, route, expected) is None:
+            await update_job(turn, status="stopped", notice="Workspace access changed.")
+            return
+        await update_job(
+            turn,
+            status="complete",
+            stage="Synthetic result verified",
+            plan={**turn.plan, "pipelineReview": {**review, "result": result}},
+        )
         return
 
     if turn.plan.get("savedAnalysis"):

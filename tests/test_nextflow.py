@@ -1,5 +1,6 @@
 """Offline checks for the synthetic Nextflow harness. No container engine required."""
 
+import asyncio
 import base64
 import io
 import json
@@ -9,7 +10,7 @@ import pytest
 from PIL import Image
 
 from deploy.analysis.bootstrap import analyze
-from deploy.nextflow import check, rehearse, runtime
+from deploy.nextflow import check, rehearse, runner, runtime
 from deploy.nextflow.project import project
 from solvio.bootstrap_contract import FigureResult, digest
 
@@ -104,3 +105,47 @@ def test_release_download_is_opt_in_and_pinned(tmp_path, monkeypatch):
     (tmp_path / checksum).write_bytes(b"bad!")
     with pytest.raises(ValueError):
         runtime.retrieve(url, checksum, 4, download=True)
+
+
+@pytest.mark.parametrize("outcome", ["success", "cancel", "limit"])
+async def test_chat_workflow_isolated_and_cleaned_up(monkeypatch, outcome):
+    calls = []
+
+    async def command(args, **options):
+        calls.append(args)
+        if args[1] == "run":
+            assert options == {"timeout": 135, "limit": 250000}
+            if outcome == "cancel":
+                raise asyncio.CancelledError
+            if outcome == "limit":
+                raise ValueError("Output limit exceeded")
+            return b'{"synthetic":true}'
+
+    monkeypatch.setattr(runner, "command", command)
+    image = "a" * 64
+    if outcome == "success":
+        assert await runner.workflow(["podman"], image) == {"synthetic": True}
+    else:
+        with pytest.raises(asyncio.CancelledError if outcome == "cancel" else ValueError):
+            await runner.workflow(["podman"], image)
+    create, run, remove, delete = calls
+    name = create[-1]
+    assert name.startswith("solvio-pipeline-")
+    assert create == ["podman", "network", "create", "--internal", "--disable-dns", name]
+    assert run[:2] == ["podman", "run"] and run[-3:] == ["--name", name, image]
+    assert {
+        "--read-only",
+        "--cap-drop=ALL",
+        "--memory=512m",
+        "--cpus=1",
+        "--timeout=120",
+        "--pids-limit=256",
+        "--pull=never",
+        "--user=65532:65532",
+        "--network=" + name,
+    } <= set(run)
+    assert not any(
+        arg.startswith(("--mount", "--volume", "--privileged", "--publish", "--env")) for arg in run
+    )
+    assert remove == ["podman", "rm", "--force", "--ignore", name]
+    assert delete == ["podman", "network", "rm", name]

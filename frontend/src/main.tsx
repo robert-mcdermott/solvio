@@ -1454,6 +1454,7 @@ function App() {
         setPublicationScreen={setPublicationScreen}
         reviewSearch={reviewSearch}
         setReviewSearch={setReviewSearch}
+        stoppingPipeline={active?.plan.pipelineReview?.action === 'launch'}
         stop={stop}
         tools={ws.tools}
         selectedSources={tools}
@@ -1924,6 +1925,15 @@ function App() {
                           : undefined
                       }
                       openRun={(source, run) => openReplay(t, source, run)}
+                      draftPipeline={
+                        canReviewPipeline && !text.trim()
+                          ? (question) => {
+                              setText(question)
+                              setMode('chat')
+                              focus()
+                            }
+                          : undefined
+                      }
                       reviewPipeline={
                         canReviewPipeline &&
                         turns.at(-1) === t &&

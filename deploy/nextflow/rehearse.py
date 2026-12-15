@@ -13,7 +13,8 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from solvio.bootstrap_contract import digest
-from solvio.podman_runner import LIMITS, BootstrapRunner
+from solvio.podman_limits import LIMITS, SLURM_LIMITS
+from solvio.podman_runner import BootstrapRunner
 
 from . import handoff
 from .runtime import JAVA, VERSION, artifacts, retrieve
@@ -165,10 +166,15 @@ def execute(engine, image, *, slurm=False, reconnect=False, pause=None):
     reconnect = reconnect or pause is not None
     if reconnect and not slurm:
         raise ValueError("--reconnect requires --slurm")
-    limits = [item for item in LIMITS if not item.startswith(("--timeout=", "--network="))]
-    if slurm:
-        limits = [item for item in limits if not item.startswith("--pids-limit=")]
-        limits.extend(["--pids-limit=256", "--hostname=solvio", "--init"])
+    limits = (
+        list(SLURM_LIMITS)
+        if slurm
+        else [
+            *(item for item in LIMITS if not item.startswith(("--timeout=", "--network="))),
+            "--timeout=120",
+            "--tmpfs=/work:rw,nosuid,nodev,exec,size=96m,mode=1777",
+        ]
+    )
     if reconnect:
         limits.remove("--interactive")
         limits.append("--detach")
@@ -181,8 +187,6 @@ def execute(engine, image, *, slurm=False, reconnect=False, pause=None):
             "run",
             *limits,
             "--network=" + name,
-            "--timeout=120",
-            "--tmpfs=/work:rw,nosuid,nodev,exec,size=96m,mode=1777",
             image,
         ]
         if not reconnect:

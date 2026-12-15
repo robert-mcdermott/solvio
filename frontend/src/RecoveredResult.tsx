@@ -131,23 +131,7 @@ export function RecoveredResult({
   const { summary, manifest: digest, sha256 } = data.result
   return (
     <section className="recovered-result" aria-label="Recovered workflow result">
-      <p>
-        <strong>Mean {summary.estimate.toFixed(3)} points</strong> · 95% bootstrap interval{' '}
-        {summary.interval95.map((v) => v.toFixed(3)).join(' to ')}
-      </p>
-      <figure className="bootstrap-histogram">
-        <HistogramCanvas
-          png={data.png}
-          description="Week 8 fatigue scores for 14 synthetic participants. Four bins contain 3, 6, 4 and 1 observations."
-        />
-        <figcaption>
-          Week 8 fatigue · {summary.included} observed · {summary.excluded} missing
-        </figcaption>
-      </figure>
-      <p>
-        Synthetic Nextflow and Slurm test. After recovery, the summary and PNG matched the reference
-        run. The histogram shows observed scores. The interval uses 2,000 bootstrap resamples.
-      </p>
+      <Week8Figure png={data.png} summary={summary} />
       <div className="row">
         {link && (
           <button
@@ -190,5 +174,30 @@ export function RecoveredResult({
         </p>
       </details>
     </section>
+  )
+}
+
+export function Week8Figure({ png, summary }: { png: Blob; summary: Result['summary'] }) {
+  return (
+    <>
+      {' '}
+      <p>
+        <strong>Mean {summary.estimate.toFixed(3)} points</strong> · 95% bootstrap interval{' '}
+        {summary.interval95.map((v) => v.toFixed(3)).join(' to ')}
+      </p>
+      <figure className="bootstrap-histogram">
+        <HistogramCanvas
+          png={png}
+          description="Week 8 fatigue scores for 14 synthetic participants. Four bins contain 3, 6, 4 and 1 observations."
+        />
+        <figcaption>
+          Week 8 fatigue · {summary.included} observed · {summary.excluded} missing
+        </figcaption>
+      </figure>
+      <p>
+        Synthetic Nextflow and Slurm test. After recovery, the summary and PNG matched the reference
+        run. The histogram shows observed scores. The interval uses 2,000 bootstrap resamples.
+      </p>
+    </>
   )
 }

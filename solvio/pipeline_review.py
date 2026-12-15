@@ -1,21 +1,24 @@
-"""Record a review of the bundled synthetic Nextflow plan. No execution authority."""
+"""Review a fixed synthetic workflow and authorize a separate one-time pilot launch."""
 
-import hashlib
+import asyncio
 import json
-import tomllib
 from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
+import httpx
 from django.conf import settings
 from django.utils import timezone
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import analysis_packages
 from .access import is_guest
+from .pipeline_contract import ENDPOINT, Profile, Result, Ticket, fingerprint, manifest
+from .visit_contract import Hex
+from .visit_pilot import local_access
 
 WINDOW = timedelta(minutes=30)
 QUESTIONS = {
+    "launch": "Run the synthetic Week 8 workflow",
     "preview": "Review the Week 8 fatigue workflow",
     "approve": "Approve the synthetic workflow plan",
     "decline": "Decline the synthetic workflow plan",
@@ -45,95 +48,36 @@ def available(user, lab):
     )
 
 
-def fingerprint(value):
-    return hashlib.sha256(
-        json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
+class Launch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["launch"]
+    approval: UUID
+    digest: Hex
+    profile: Hex
 
 
-def manifest():
-    # The site demo and minimal deployments can omit the developer fixtures.
-    from deploy.nextflow import runtime, spec
-
-    workflow = spec.workflow_sources()
-    scheduler = spec.scheduler_sources()
-    bundle = analysis_packages.BUNDLE
-    analysis = {
-        name: (bundle / name).read_bytes()
-        for name in (
-            "Containerfile",
-            "pyproject.toml",
-            "uv.lock",
-            "entry.py",
-            "bootstrap.py",
-            "histogram.py",
-        )
-    }
-    packages = {
-        p["name"]: p["version"] for p in tomllib.loads(analysis["uv.lock"].decode())["package"]
-    }
-    sources = {
-        f"{group}/{name}": spec.sha(raw)
-        for group, files in (("nextflow", workflow), ("slurm", scheduler), ("analysis", analysis))
-        for name, raw in files.items()
-    }
-    # Bind runtime pins on both supported platforms. No host inspection, downloads or builds.
-    pins = {
-        arch: {name: pin[1] for name, pin in runtime.artifacts(arch).items()}
-        for arch in sorted(runtime.JRE)
-    }
-    selection = spec.selection()
-    rows = spec.rows(workflow["fatigue.csv"])
-    count = sum(row[0] is not None for row in rows)
-    if (count, len(rows) - count) != (selection.included, selection.excluded):
-        raise ValueError("Input coverage changed")
-    return {
-        "format": "solvio.workflow-review.v1",
-        "workflow": "week8-fatigue",
-        "title": "Week 8 fatigue",
-        "synthetic": True,
-        "execution": "review-only",
-        "input": {
-            "file": "fatigue.csv",
-            "sha256": spec.TABLE,
-            "column": "Week 8 fatigue",
-            "included": count,
-            "missing": selection.excluded,
-        },
-        "method": {
-            "statistic": "Mean",
-            "interval": "95% percentile bootstrap",
-            "resamples": 2000,
-            "seed": selection.seed,
-            "unit": selection.unit,
-        },
-        "steps": [
-            {"name": "Select Week 8 scores", "output": "rows.json"},
-            {"name": "Estimate the mean and interval", "output": "estimate.json"},
-            {"name": "Plot the observed scores", "output": "figure.png"},
-        ],
-        "target": "Single-node Slurm test in Podman",
-        "outputs": ["manifest.json", "figure.png"],
-        "verification": "Interrupt plotting once, reuse the first two steps and compare the summary and PNG with the reference run.",
-        "software": {
-            "Nextflow": runtime.VERSION,
-            "Java": runtime.JAVA,
-            "Slurm": spec.SLURM_VERSION,
-            "Python": "3.12",
-            "Matplotlib": packages["matplotlib"],
-            "Seaborn": analysis_packages.SEABORN.version,
-        },
-        "sources": sources,
-        "runtimePins": pins
-        | {
-            "slurm": spec.SLURM_SOURCE[1],
-            "seaborn": analysis_packages.SEABORN.sha256,
-            "recipe": spec.sha(analysis_packages.RECIPE.encode()),
-        },
-    }
+def pilot(request):
+    return bool(
+        settings.NEXTFLOW_PILOT_USER_ID
+        and str(request.user.pk) == settings.NEXTFLOW_PILOT_USER_ID
+        and local_access(request)
+    )
 
 
-def prepare(action, thread, project, lab):
+def offer():
+    # Probe outside the conversation lock. No chat or account data leaves Django.
+    try:
+        with httpx.Client(
+            transport=httpx.HTTPTransport(uds=str(ENDPOINT)), timeout=2, trust_env=False
+        ) as client:
+            response = client.get("http://runner/")
+            response.raise_for_status()
+            return Profile.model_validate_json(response.content)
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
+def prepare(action, thread, project, lab, runner=None):
     """Called under the workspace and conversation locks. Only the latest plan is actionable."""
     scope = {
         "labRevision": lab.revision if lab else None,
@@ -151,6 +95,29 @@ def prepare(action, thread, project, lab):
         }
     latest = thread.turns.order_by("-created", "-id").first() if thread else None
     prior = latest.plan.get("pipelineReview", {}) if latest else {}
+    if isinstance(action, Launch):
+        if (
+            not latest
+            or latest.pk != action.approval
+            or latest.status != "complete"
+            or lab
+            or project
+            or latest.project_origin
+            or not runner
+            or prior.get("action") != "approve"
+            or prior.get("digest") != action.digest
+            or prior.get("runner") != runner.model_dump()
+            or runner.verify(action.digest) != action.profile
+            or datetime.fromisoformat(prior["expires"]) <= now
+            or fingerprint(manifest()) != action.digest
+        ):
+            raise ValueError
+        return {
+            **action.model_dump(mode="json"),
+            "expires": prior["expires"],
+            "runner": prior["runner"],
+            "proposal": prior["proposal"],
+        }
     if (
         not latest
         or latest.pk != action.proposal
@@ -165,4 +132,53 @@ def prepare(action, thread, project, lab):
         raise ValueError
     if action.action == "approve" and fingerprint(manifest()) != action.digest:
         raise ValueError
-    return action.model_dump(mode="json")
+    saved = action.model_dump(mode="json")
+    if runner and not lab and not project and action.action == "approve":
+        saved.update(
+            runner=runner.model_dump(),
+            profile=runner.verify(action.digest),
+            expires=prior["expires"],
+        )
+    return saved
+
+
+STAGES = {
+    "checking": "Checking the pinned Podman environment",
+    "workflow": "Running Nextflow on the disposable Slurm node and resuming the plot",
+    "reference": "Comparing the estimate and histogram with the reference run",
+}
+
+
+async def dispatch(review, update):
+    profile = Profile.model_validate(review["runner"])
+    ticket = Ticket(digest=review["digest"], profile=review["profile"])
+    if (
+        settings.PRODUCTION
+        or not settings.NEXTFLOW_PILOT_USER_ID
+        or datetime.fromisoformat(review["expires"]) <= timezone.now()
+        or profile.verify(ticket.digest) != ticket.profile
+        or fingerprint(manifest()) != ticket.digest
+        or not await update(stage="Requesting the local workflow runner")
+    ):
+        raise ValueError
+    result = None
+    stages = iter(STAGES)
+    async with (
+        asyncio.timeout(210),
+        httpx.AsyncClient(
+            transport=httpx.AsyncHTTPTransport(uds=str(ENDPOINT)), timeout=155, trust_env=False
+        ) as client,
+        client.stream("POST", "http://runner/", json=ticket.model_dump()) as response,
+    ):
+        response.raise_for_status()
+        async for line in response.aiter_lines():
+            if result or len(line) > 190000:
+                raise ValueError
+            if stage := next(stages, None):
+                if json.loads(line) != {"stage": stage} or not await update(stage=STAGES[stage]):
+                    raise ValueError
+            else:
+                result = Result.model_validate_json(line).checked(ticket.profile)
+    if not result:
+        raise ValueError
+    return result.model_dump(mode="json")

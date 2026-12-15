@@ -1,48 +1,134 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { ArrowRight, ChartColumn, Check, Download, GitBranch, Sigma, Table2, X } from 'lucide-react'
-import { download, type PipelineDecision, type PipelineReview, type Turn } from './api'
+import { Week8Figure } from './RecoveredResult'
+import { histogramPNG } from './bootstrap'
+import {
+  download,
+  pipelineSummary,
+  type PipelineLaunch,
+  type PipelineResult,
+  type PipelineDecision,
+  type PipelineReview,
+  type Turn,
+} from './api'
 import './pipeline.css'
 
 export function PipelineCard({
   turn,
   review,
   decide,
+  progress,
+  draft,
   jump,
 }: {
   turn: Turn
   review: PipelineReview
-  decide?: (choice: PipelineDecision) => void
+  decide?: (choice: PipelineDecision | PipelineLaunch) => void
+  progress: string
+  draft?: (question: string) => void
   jump: (id: string) => void
 }) {
-  const expiry = review.action === 'preview' ? Date.parse(review.expires) : 0
+  const expiry = 'expires' in review && review.expires ? Date.parse(review.expires) : 0
   const [expired, setExpired] = useState(expiry <= Date.now())
   useEffect(() => {
     if (!expiry || !decide) return
     const timer = window.setTimeout(() => setExpired(true), Math.max(0, expiry - Date.now()))
     return () => window.clearTimeout(timer)
   }, [expiry, !!decide])
-  if (turn.status === 'running') return <p role="status">Saving workflow review…</p>
+  if (turn.status === 'running')
+    return (
+      <p role="status">
+        {review.action === 'launch'
+          ? progress || 'Queuing synthetic workflow…'
+          : 'Saving workflow review…'}
+      </p>
+    )
   if (turn.status !== 'complete')
     return (
       <p role="alert" className="notice">
         {turn.notice || 'Could not save the review.'}
       </p>
     )
+  if (review.action === 'launch') {
+    if (!review.result) return <p role="alert">No verified result available.</p>
+    return <PipelineOutput review={review} result={review.result} jump={jump} draft={draft} />
+  }
   if (review.action !== 'preview') {
     const approved = review.action === 'approve'
+    const { runner, profile, digest } = review
     return (
-      <div className="pipeline-decision">
-        {approved ? <Check size={19} /> : <X size={19} />}
-        <div>
-          <strong>Plan {approved ? 'approved' : 'declined'} · No job submitted</strong>
-          <p>
-            Recorded {new Date(turn.created).toLocaleString()} ·{' '}
-            <button className="link" onClick={() => jump(review.proposal)}>
-              View original plan
-            </button>
-          </p>
+      <>
+        <div className="pipeline-decision">
+          {approved ? <Check size={19} /> : <X size={19} />}
+          <div>
+            <strong>
+              Plan {approved ? 'approved' : 'declined'}
+              {runner ? ' · Review recorded' : ' · No job submitted'}
+            </strong>
+            <p>
+              Recorded {new Date(turn.created).toLocaleString()} ·{' '}
+              <button className="link" onClick={() => jump(review.proposal)}>
+                View original plan
+              </button>
+            </p>
+          </div>
         </div>
-      </div>
+        {approved &&
+          runner &&
+          profile &&
+          decide &&
+          (expired ? (
+            <p>Launch window closed. Request a new /pipeline plan.</p>
+          ) : (
+            <section className="pipeline-card" aria-label="Confirm local launch">
+              <header>
+                <GitBranch size={17} /> Local pilot · Podman <span>One run</span>
+              </header>
+              <h3>Run the synthetic workflow?</h3>
+              <p>
+                Start a disposable Slurm node for the Week 8 example, then check the result against
+                a separate calculation. No chat messages or uploads go to the runner.
+              </p>
+              <div className="pipeline-input">
+                <strong>1 CPU</strong>
+                <span>512 MiB per container</span>
+                <span>120 s Slurm limit</span>
+                <span>Private network</span>
+              </div>
+              <details>
+                <summary>Image IDs and limits · {runner.architecture}</summary>
+                <p>
+                  Slurm <code>{runner.image}</code>
+                </p>
+                <p>
+                  Nextflow <code>{runner.workflow}</code>
+                </p>
+                <p>
+                  Reference <code>{runner.reference}</code>
+                </p>
+                <p>Slurm options</p>
+                <code>{runner.limits.join(' ')}</code>
+              </details>
+              <footer>
+                <div>
+                  <button
+                    className="primary"
+                    onClick={() => decide({ action: 'launch', approval: turn.id, profile, digest })}
+                  >
+                    Run synthetic workflow
+                  </button>
+                  <small>
+                    Launch by{' '}
+                    {new Date(expiry).toLocaleTimeString([], {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}
+                  </small>
+                </div>
+              </footer>
+            </section>
+          ))}
+      </>
     )
   }
   const { spec, digest } = review
@@ -142,9 +228,94 @@ export function PipelineCard({
         <small>
           {decide && expired
             ? 'Review expired. Use /pipeline for a fresh plan.'
-            : 'Saved workflow preview · No job submitted'}
+            : 'Saved workflow preview'}
         </small>
       )}
+    </section>
+  )
+}
+
+function PipelineOutput({
+  review,
+  result,
+  jump,
+  draft,
+}: {
+  review: Extract<PipelineReview, { action: 'launch' }>
+  result: PipelineResult
+  jump: (id: string) => void
+  draft?: (question: string) => void
+}) {
+  const { histogram, ...metrics } = result
+  const png = useMemo(() => histogramPNG(histogram), [histogram])
+  return (
+    <section className="pipeline-card" aria-label="Verified synthetic workflow result">
+      <header>
+        <Check size={17} /> Nextflow · Slurm <span>Verified</span>
+      </header>
+      <h3>Week 8 fatigue</h3>
+      <Week8Figure png={png} summary={result} />
+      <details>
+        <summary>Run details and checksums</summary>
+        <p>
+          Slurm jobs {result.jobs.join(', ')}. After the planned plot interruption, Nextflow reused
+          the selected scores and estimate.
+        </p>
+        <p>
+          Session <code>{result.session}</code>
+        </p>
+        <p>
+          Figure SHA-256 <code>{result.sha256}</code>
+        </p>
+        <button className="link" onClick={() => jump(review.proposal)}>
+          View original plan
+        </button>
+      </details>
+      <footer>
+        <div>
+          {draft && (
+            <button
+              className="primary"
+              onClick={() =>
+                draft(
+                  pipelineSummary(result) +
+                    '\n\nHow should I interpret the interval, and how could missing scores affect the estimate?',
+                )
+              }
+            >
+              Draft follow-up
+            </button>
+          )}
+          <button className="subtle" onClick={() => download('week-8-fatigue.png', png)}>
+            <Download />
+            Save PNG
+          </button>
+          <button
+            className="subtle"
+            onClick={() =>
+              download(
+                'manifest.json',
+                JSON.stringify(
+                  {
+                    format: 'solvio.synthetic-run.v1',
+                    synthetic: true,
+                    plan: review.digest,
+                    runner: review.runner,
+                    profile: review.profile,
+                    result: metrics,
+                  },
+                  null,
+                  2,
+                ) + '\n',
+                'application/json',
+              )
+            }
+          >
+            <Download />
+            Run JSON
+          </button>
+        </div>
+      </footer>
     </section>
   )
 }

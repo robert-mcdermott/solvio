@@ -1,16 +1,23 @@
+import base64
+import io
 import json
+import uuid
 from datetime import timedelta
 
+import httpx
 import pytest
 from asgiref.sync import async_to_sync
 from django.contrib.auth.models import User
 from django.test import Client
 from django.utils import timezone
+from PIL import Image
 
-from deploy.nextflow import spec
+from deploy.nextflow import check, runner, spec
 from solvio import pipeline_review, worker
 from solvio.labs import policy_for
 from solvio.models import Lab, Membership, Project, ProjectRestriction, Turn
+from solvio.pipeline_contract import Profile, fingerprint, manifest
+from solvio.podman_limits import SLURM_LIMITS
 
 pytestmark = pytest.mark.django_db
 
@@ -165,3 +172,154 @@ def test_scope_rechecked_for_new_reviews_and_at_decision(client, team, settings)
     client.defaults.clear()
     assert post(client, {"action": "preview"}).status_code == 403
     assert not client.get("/api/workspace").json()["pipelineReview"]
+
+
+@pytest.fixture
+def pilot(client, settings, monkeypatch):
+    client.defaults["HTTP_HOST"] = "localhost"
+    user = User.objects.create_user("pilot")
+    client.force_login(user)
+    settings.NEXTFLOW_PILOT_USER_ID = str(user.pk)
+    profile = Profile(
+        instance="1" * 32,
+        digest=fingerprint(manifest()),
+        architecture="aarch64",
+        image="a" * 64,
+        workflow="b" * 64,
+        reference="c" * 64,
+        limits=SLURM_LIMITS,
+    )
+    monkeypatch.setattr(pipeline_review, "offer", lambda: profile)
+    return profile
+
+
+def approved(client, profile):
+    item = complete(post(client, {"action": "preview"}))
+    where = {"thread": str(item.thread_id)}
+    approval = complete(post(client, decide(item), **where))
+    identity = profile.verify(profile.digest)
+    assert approval.plan["pipelineReview"]["profile"] == identity
+    return {
+        "action": "launch",
+        "digest": profile.digest,
+        "approval": str(approval.pk),
+        "profile": identity,
+    }, where
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "account",
+        "host",
+        "profile",
+        "image",
+        "limits",
+        "approval",
+        "unavailable",
+        "expired",
+        "newer",
+        "source",
+    ],
+)
+def test_reject_changed_launch(client, pilot, settings, monkeypatch, change):
+    action, where = approved(client, pilot)
+    if change == "account":
+        settings.NEXTFLOW_PILOT_USER_ID = "different"
+    elif change == "host":
+        client.defaults["REMOTE_ADDR"] = "192.0.2.1"
+    elif change in ("profile", "approval"):
+        action[change] = "f" * 64 if change == "profile" else str(uuid.uuid4())
+    elif change == "image":
+        pilot.image = "f" * 64
+    elif change == "limits":
+        pilot.limits = ["--cpus=2"]
+    elif change == "unavailable":
+        monkeypatch.setattr(pipeline_review, "offer", lambda: None)
+    elif change == "expired":
+        now = timezone.now() + timedelta(minutes=31)
+        monkeypatch.setattr(timezone, "now", lambda: now)
+    elif change == "newer":
+        complete(post(client, {"action": "preview"}, **where))
+    elif change == "source":
+        monkeypatch.setattr(pipeline_review, "manifest", lambda: {"changed": True})
+    assert post(client, action, **where).status_code == 409
+    assert not Turn.objects.filter(plan__pipelineReview__action="launch").exists()
+
+
+@pytest.mark.parametrize("change", ["disabled", "expired", "stopped"])
+def test_worker_rechecks_before_contacting_runner(client, pilot, settings, monkeypatch, change):
+    action, where = approved(client, pilot)
+    turn = Turn.objects.get(pk=post(client, action, **where).json()["id"])
+    if change == "disabled":
+        settings.NEXTFLOW_PILOT_USER_ID = ""
+    elif change == "expired":
+        now = timezone.now() + timedelta(minutes=31)
+        monkeypatch.setattr(timezone, "now", lambda: now)
+    elif change == "stopped":
+        Turn.objects.filter(pk=turn.pk).update(status="stopped")
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: pytest.fail("Runner contacted"))
+    async_to_sync(worker.execute)(turn)
+    turn.refresh_from_db()
+    assert turn.status in ("stopped", "failed")
+    assert "result" not in turn.plan["pipelineReview"]
+
+
+def fixture_output(profile):
+    stream = io.BytesIO()
+    Image.new("RGB", (1800, 900)).save(stream, "PNG")
+    return {
+        **check.EXPECTED,
+        "histogram": base64.b64encode(stream.getvalue()).decode(),
+        "sha256": spec.sha(stream.getvalue()),
+        "jobs": ["2", "3", "4", "5"],
+        "session": str(uuid.uuid4()),
+        "profile": fingerprint(profile.model_dump()),
+    }
+
+
+@pytest.mark.parametrize("change", ["none", "sha256", "jobs", "estimate", "profile", "truncated"])
+def test_launch_once_and_verify_stream(client, pilot, monkeypatch, change):
+    action, where = approved(client, pilot)
+    output = fixture_output(pilot)
+    calls = []
+
+    async def simulated(profile, engine):
+        calls.append(profile.image)
+        for stage in pipeline_review.STAGES:
+            yield (json.dumps({"stage": stage}) + "\n").encode()
+        if change == "truncated":
+            return
+        if change != "none":
+            output[change] = {"jobs": ["1"] * 4, "estimate": 42.0}.get(change, "f" * 64)
+        yield (json.dumps(output) + "\n").encode()
+
+    app = runner.service(pilot, None)
+    monkeypatch.setattr(runner, "run", simulated)
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", lambda **kwargs: httpx.ASGITransport(app=app))
+    assert post(client, action | {"command": "unapproved"}, **where).status_code == 400
+    launch = post(client, action, **where)
+    assert launch.status_code == 202 and not calls
+    turn = Turn.objects.get(pk=launch.json()["id"])
+    async_to_sync(worker.execute)(turn)
+    turn.refresh_from_db()
+    assert not turn.usage and calls == [pilot.image]
+    assert post(client, action, **where).status_code == 409
+    if change == "none":
+        assert turn.status == "complete"
+        assert turn.plan["pipelineReview"]["result"] == output
+        assert async_to_sync(worker.previous_turns)(turn) == []
+    else:
+        assert turn.status == "failed" and "result" not in turn.plan["pipelineReview"]
+
+    async def replay():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://runner"
+        ) as api:
+            assert (await api.get("/")).status_code == 409
+            assert (
+                await api.post("/", json={"profile": action["profile"], "digest": action["digest"]})
+            ).status_code == 409
+
+    async_to_sync(replay)()
+    assert len(calls) == 1

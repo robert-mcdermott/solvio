@@ -101,7 +101,7 @@ For the [optional histogram environment](analysis-environments.md#build-once), r
 
 ## Testing pipelines before cluster access
 
-Solvio requires no cluster account. To evaluate pipeline recovery, follow the [Nextflow and Slurm developer guide](hpc-testing.md). It uses the optional Seaborn image and a disposable single-node scheduler in Podman. These tests run from the command line with synthetic data. Enabling a Python runner does not enable cluster submission from chat.
+Solvio requires no cluster account. To evaluate pipeline recovery, follow the [Nextflow and Slurm developer guide](hpc-testing.md). It uses the optional Seaborn image and a disposable single-node scheduler in Podman. The command-line tests use synthetic data. An [optional chat pilot](hpc-testing.md#launch-the-synthetic-workflow-from-chat) also supports one synthetic launch per runner startup in a personal chat. It requires the separate `deploy.nextflow.runner` process. Set `SOLVIO_NEXTFLOW_PILOT_USER_ID` to the designated local account’s numeric ID on the web service and worker. Leave it unset on shared systems. No institutional scheduler is connected.
 
 ## Back up and upgrade
 

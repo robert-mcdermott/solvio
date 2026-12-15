@@ -1,12 +1,13 @@
 # Research computing and HPC with Nextflow and Slurm
 
-**Can I submit an analysis to my cluster from chat?** Solvio does not yet connect chat to an institutional high-performance computing (HPC) cluster. Researchers can run supported analyses in the browser. Developers can test how a fixed Nextflow pipeline recovers from interruptions on a single Slurm node without needing a cluster account.
+**Can I submit an analysis to my cluster from chat?** Solvio does not yet connect chat to an institutional high-performance computing (HPC) cluster. Researchers can run supported analyses in the browser. An opt-in development pilot can launch one synthetic Nextflow workflow from chat on a disposable Slurm node in Podman. This requires no cluster account.
 
 | Where it runs | Status | What you can do |
 | --- | --- | --- |
 | [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
 | [Local Podman runner](bootstrap-pilot.md#try-the-sample) | Optional single-user pilot | Run a reviewed calculation in the background. With the Seaborn image, [retry a failed histogram](bootstrap-pilot.md#resume-a-histogram) using the saved estimate. |
 | [Review a Nextflow plan in chat](#review-a-nextflow-plan-in-chat) | Developer test | Inspect the synthetic workflow, download its plan and record a decision in the transcript. No job runs. |
+| [Run the example from chat](#launch-the-synthetic-workflow-from-chat) | Optional local pilot | Confirm a separate launch, follow progress and download the verified histogram and run record from your chat. |
 | [Local Nextflow pipeline](#start-with-a-reproducible-comparison) | Developer test | Run a fixed synthetic example from the command line. Interrupt plotting, resume and compare the result with the Podman runner. |
 | [Slurm in Podman](#run-a-disposable-test-cluster) | Developer test | Submit real batch jobs on a disposable node. Cancel a job and recover a lost job ID without submitting twice. |
 | [Discuss a recovered figure](#ask-about-a-recovered-figure-in-chat) | Developer test | Link the verified synthetic result to a new or existing project chat. Ask about the estimate, missing scores and histogram. |
@@ -20,7 +21,26 @@ In a [local development checkout](system.md#run-locally), sign in and start a ne
 2. Check which scores are missing and how the workflow calculates the estimate. Open **Software, inputs and expected files** to see versions, the resampling seed and checksums. Choose **Download plan JSON** to keep the specification.
 3. Choose **Approve plan** or **Decline** within 30 minutes while the preview is the latest turn. The decision stays in your private transcript. Use **View original plan** to revisit the exact proposal. Request a fresh preview after another turn, a project change or an expired review.
 
-**Approval records your review only.** It gives no permission to launch a job. The separate developer commands below run independently of chat. The review does not send the plan to a model or include it in a shared chat copy.
+**Approval records your review only.** It gives no permission to launch a job. The optional launch pilot requires a second confirmation. The review does not send the plan to a model or include it in a shared chat copy.
+
+## Launch the synthetic workflow from chat
+
+**Development only, after alpha.3.** This pilot accepts one fixed Week 8 example per runner startup. It requires a local checkout, a named account, a loopback-only web server and a private operating system account. Leave the setting unset on shared systems. Lab workspaces, projects, guest sessions and production deployments cannot launch it.
+
+1. Run the [disposable cluster test](#run-a-disposable-test-cluster) once with `--download` to prepare the archives and Podman layers. Repeat without `--download` to check the offline cache. Keep the same local figure image ID.
+2. Set `SOLVIO_NEXTFLOW_PILOT_USER_ID` to the numeric ID of your existing Solvio account in the web and worker environments. To look it up, substitute your username for `reviewer` in `uv run manage.py shell -c "from django.contrib.auth.models import User; print(User.objects.get(username='reviewer').pk)"`. Restart those processes. Leave model and cluster credentials out of the runner environment.
+3. In a separate terminal at the repository root, replace `FIGURE_IMAGE_ID` below with the full 64-character image ID. Omit `--connection podman-machine` for the default local engine.
+
+   ```sh
+   env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.runner --connection podman-machine --image FIGURE_IMAGE_ID
+   ```
+
+4. Wait for the runner to finish startup. In **Personal workspace**, open a chat outside a project. Use `/pipeline` and **Approve plan**. Check **Image IDs and limits** against the runner’s Slurm image. Choose **Run synthetic workflow** while the approval is the latest turn and within 30 minutes of the preview. If you only see a recorded decision, check the account, workspace and runner and request a fresh preview.
+5. Follow progress in chat. You can reload the page while the worker is running. **Stop workflow** requests cancellation and discards the result. On success, check the estimate and histogram. **Save PNG** downloads the figure and **Run JSON** downloads the plan digest, runner details, Nextflow session, four Slurm job IDs, summary and figure checksum. **Draft follow-up** puts the summary and an editable question in the composer. Only sending the draft requests a model response.
+
+The worker sends two fingerprints over a private Unix socket. The runner receives no uploaded data, chat messages, commands or user-selected paths. It verifies the fixed plan and uses the exact reviewed image IDs. The Slurm container has one CPU, 512 MiB of memory, a private network and a 120-second lifetime. The runner then checks the estimate and PNG bytes against a separate offline reference calculation. The scheduler job IDs include the planned plotting failure and its successful retry.
+
+**After a launch**, stop the runner with Ctrl+C. Each startup allows a single launch, including failed or stopped attempts. A new process has a new identity and needs a fresh review. A browser reload can reconnect to the worker. Worker or runner failure does not trigger automatic resubmission. The transcript holds the verified result in the private chat. The [project import](#review-a-recovered-figure-in-a-project) requires the separate host restart test.
 
 ## What happens when a plot fails?
 
