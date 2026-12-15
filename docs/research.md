@@ -30,6 +30,8 @@ In a new or existing chat, try “Create a volcano plot comparing basal-like and
 
 Type `/` at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use `/expression`, `/survival`, `/forest`, `/paired` or `/compare`. The last one opens the project publication picker. You can also open **Skills** for an optional model suggestion.
 
+Use [`/nfcore` to browse pipelines](hpc-testing.md#browse-nf-core-pipelines). Try `/nfcore differential expression` to find a published workflow for an abundance matrix. Search and comparison stay local. The catalog is read-only.
+
 Type `@` on its own or after a space at the end of a question. Choose `@file` for a document, `@data` to analyze a table in this chat, [`@result`](#find-a-saved-result) to choose a saved analysis or, in a project, `@project` to choose notes, instructions and up to five library records. The picker removes the shortcut and keeps your question. Review the selection before sending. Project material applies to one question and disables public search.
 
 ### Bring a result to chat

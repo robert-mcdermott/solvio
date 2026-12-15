@@ -79,6 +79,7 @@ FEATURES = {
     ),
     "workflow": Feature("Multi-step analysis", "plan-a-table-workflow", "Data Chat"),
     "python": Feature("Review Python", "python-drafts", "Data Chat"),
+    "nfcore": Feature("Compare nf-core releases", "browse-nf-core-pipelines", "Data Chat"),
     "rerun": Feature("Compare workflow runs", "reuse-a-workflow-across-tables", "Data Chat"),
     "library": Feature("Project library", "keep-a-project-record", "Workspace"),
     "models": Feature("Models and reasoning", "configure-multiple-providers", "Workspace"),

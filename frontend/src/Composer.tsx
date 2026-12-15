@@ -31,6 +31,7 @@ export function Composer({
   setFile,
   startData,
   previewPipeline,
+  browsePipelines,
   anndataPilot,
   openSkills,
   skill,
@@ -90,6 +91,7 @@ export function Composer({
   mode: Mode
   setMode: (m: Mode) => void
   anndataPilot?: boolean
+  browsePipelines?: (query: string) => void
   previewPipeline?: () => void
   startData: (file?: File) => void
   openSkills: () => void
@@ -133,10 +135,12 @@ export function Composer({
           shortcuts && !skill,
           !!chooseResult && !parsing,
           !!previewPipeline && !parsing,
+          !!browsePipelines && !parsing,
         )
   const selected = item < choices.length ? item : 0
   function choose(cmd: string) {
     input.current?.focus()
+    if (cmd === '/nfcore') return browsePipelines?.('')
     if (cmd === '/pipeline') return previewPipeline?.()
     if (cmd.startsWith('@')) setText(text.slice(0, text.lastIndexOf('@')))
     else if (cmd === '/context' || cmd === '/compact') setText('')
@@ -150,6 +154,15 @@ export function Composer({
   function submit() {
     if (busy || parsing || !text.trim()) return
     if (choices.length) return choose(choices[selected][0])
+    if (/^\/nf-?core\b/i.test(text.trim())) {
+      if (!browsePipelines) return report('Finish the current request before browsing pipelines.')
+      return browsePipelines(
+        text
+          .trim()
+          .replace(/^\/nf-?core\b/i, '')
+          .trim(),
+      )
+    }
     if (/^\/pipeline\b/i.test(text.trim())) {
       if (previewPipeline && text.trim().toLowerCase() === '/pipeline') return previewPipeline()
       return report(

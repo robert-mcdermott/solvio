@@ -41,6 +41,11 @@ SCENES = {
         "Visit coverage bars and a baseline characteristics table for 16 synthetic participants.",
         "Nine people had scores at all three visits. Although 38 of 48 scores were recorded, four people missed week 8. Compare the baseline groups below.",
     ),
+    "nfcore": (
+        "hpc-testing",
+        "A local shortlist compares two nf-core releases by research task, reviewed inputs, release date and source revision.",
+        "Use /nfcore to compare candidate workflows in chat. The shortlist contains public metadata. No pipeline runs.",
+    ),
     "workflow": (
         "chat-analysis",
         "Three reviewed analyses show week 8 fatigue, a site comparison and a scatter plot of 13 complete pairs.",
@@ -306,7 +311,7 @@ def sources():
         and (
             name.startswith(("frontend/", "solvio/templates/"))
             or name.endswith(".py")
-            or name in ("LICENSE", "deploy/analysis/uv.lock")
+            or name in ("LICENSE", "deploy/analysis/uv.lock", "solvio/nfcore.json")
         )
     ]
 
@@ -437,6 +442,22 @@ def scene(page, name):
         assert editor.locator(".identity-preview output").filter(has_text="Pass").count() == 2
         return editor
     page.locator("button.cite").first.wait_for()
+    if name == "nfcore":
+        draft = page.get_by_label("Ask Solvio")
+        draft.fill("/nfcore differential expression")
+        draft.press("Enter")
+        button("Shortlist differentialabundance").click()
+        page.get_by_role("searchbox", name="Search pipelines").fill("rnaseq")
+        button("Shortlist rnaseq").click()
+        button("Shortlist (2/3)").click()
+        page.get_by_role("region", name="Compare pipeline releases").wait_for()
+        with page.expect_download() as download:
+            button("Save JSON").click()
+        items = json.loads(download.value.path().read_text())["pipelines"]
+        assert [item["name"] for item in items] == ["differentialabundance", "rnaseq"]
+        assert all(item["execution"] == "disabled" for item in items)
+        start(".nf-catalog")
+        return
     if name == "donorchat":
         button("Paired fluorescence changes").click()
         button("Cohort B 7 of 7 pairs -3").click()

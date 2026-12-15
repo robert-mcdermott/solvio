@@ -1,0 +1,345 @@
+import { useEffect, useState } from 'react'
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  Download,
+  ExternalLink,
+  GitBranch,
+  Search,
+  X,
+} from 'lucide-react'
+import { request, download } from './api'
+import { searchInventory, shortlist, type Inventory, type Pipeline } from './nfcore'
+import './nfcore.css'
+
+const date = (value: string) =>
+  new Date(value).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+const pageSize = 8
+
+function ReleaseLink({ row }: { row: Pipeline }) {
+  return (
+    <a target="_blank" rel="noreferrer" href={`https://nf-co.re/${row.name}/${row.version}`}>
+      View release <ExternalLink size={13} />
+    </a>
+  )
+}
+function Catalog({ catalog, initial }: { catalog: Inventory; initial: string }) {
+  const [query, setQuery] = useState(initial)
+  const [input, setInput] = useState('')
+  const [sort, setSort] = useState<'recent' | 'name'>('recent')
+  const [limit, setLimit] = useState(pageSize)
+  const [chosen, setChosen] = useState<Pipeline[]>([])
+  const [comparing, setComparing] = useState(false)
+  const mapped = catalog.pipelines.filter((p) => p.inputs.length)
+  const formats = [...new Set(mapped.flatMap((p) => p.inputs))].sort()
+  const days = Math.max(0, Math.floor((Date.now() - Date.parse(catalog.recorded)) / 86400000))
+  const rows = comparing ? chosen : searchInventory(catalog.pipelines, query, input, sort)
+  function toggle(row: Pipeline) {
+    if (chosen.includes(row)) {
+      setChosen(chosen.filter((p) => p !== row))
+      if (chosen.length === 1) setComparing(false)
+    } else if (chosen.length < 3) setChosen([...chosen, row])
+  }
+  function filter(text: string, format = '') {
+    setQuery(text)
+    setInput(format)
+    setLimit(pageSize)
+    setComparing(false)
+  }
+  return (
+    <>
+      <div className="nf-meta">
+        <span>{catalog.pipelines.length} pipelines</span>
+        <details>
+          <summary>
+            {{ bundled: 'Bundled', file: 'Imported', download: 'Downloaded' }[catalog.source]} ·{' '}
+            {date(catalog.recorded)} ·{' '}
+            {days === 0 ? 'Today' : days === 1 ? '1 day ago' : days + ' days ago'}
+          </summary>
+          <p>
+            Latest published numeric tag per active pipeline in this snapshot. An import date may be
+            newer than the source data.
+          </p>
+          <p>
+            Source SHA-256 <code>{catalog.sha256}</code>
+          </p>
+          <a target="_blank" rel="noreferrer" href="https://nf-co.re/pipelines">
+            nf-core directory <ExternalLink size={13} />
+          </a>
+        </details>
+      </div>
+      <p className="nf-note">
+        Browse locally. These releases are untested in Solvio and cannot run from chat.
+      </p>
+      {!comparing && (
+        <>
+          <div className="nf-filters">
+            <label>
+              <Search size={17} />
+              <input
+                autoFocus
+                type="search"
+                value={query}
+                aria-label="Search pipelines"
+                placeholder="Search names, tasks or topics"
+                onChange={(e) => filter(e.target.value, input)}
+              />
+            </label>
+            <select
+              value={input}
+              aria-label="Input type"
+              onChange={(e) => filter(query, e.target.value)}
+            >
+              <option value="">All inputs</option>
+              {formats.map((f) => (
+                <option key={f}>{f}</option>
+              ))}
+            </select>
+            <select
+              value={sort}
+              aria-label="Sort pipelines"
+              onChange={(e) => {
+                setSort(e.target.value === 'name' ? 'name' : 'recent')
+                setLimit(pageSize)
+              }}
+            >
+              <option value="recent">Latest release</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </div>
+          <p className="nf-help">
+            Input types reviewed for {mapped.length} of {catalog.pipelines.length} releases.{' '}
+            {input
+              ? 'This filter hides unreviewed releases.'
+              : 'Choose an input to see reviewed matches.'}
+          </p>
+          <div className="nf-topics">
+            {['Differential expression', 'RNA-seq', 'Single cell', 'Imaging'].map((t) => (
+              <button
+                key={t}
+                aria-pressed={query === t}
+                onClick={() => filter(query === t ? '' : t, input)}
+              >
+                {t}
+              </button>
+            ))}
+            {(query || input) && (
+              <button className="link" onClick={() => filter('')}>
+                Clear filters
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      <div className="nf-controls">
+        <strong role="status">
+          {comparing ? 'Shortlist' : rows.length + ' ' + (rows.length === 1 ? 'match' : 'matches')}
+        </strong>
+        {chosen.length > 0 ? (
+          <>
+            <button className="link" onClick={() => setComparing(!comparing)}>
+              {comparing ? 'All results' : `Shortlist (${chosen.length}/3)`}
+            </button>
+            <button
+              className="subtle"
+              onClick={() =>
+                download(
+                  'nf-core-shortlist.json',
+                  JSON.stringify(shortlist(catalog, chosen), null, 2) + '\n',
+                  'application/json',
+                )
+              }
+            >
+              <Download size={14} />
+              Save JSON
+            </button>
+          </>
+        ) : (
+          <span>Select up to three releases to compare</span>
+        )}
+      </div>
+      {comparing && (
+        <>
+          <p className="nf-note">
+            Save the shortlist before leaving. These selections stay in this tab.
+          </p>
+          <div
+            className="nf-comparison"
+            role="region"
+            aria-label="Compare pipeline releases"
+            tabIndex={0}
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Pipeline</th>
+                  {chosen.map((p) => (
+                    <th key={p.name} scope="col">
+                      {p.name}
+                      <button
+                        className="link"
+                        aria-label={`Remove ${p.name}`}
+                        onClick={() => toggle(p)}
+                      >
+                        <X size={15} />
+                      </button>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(
+                  [
+                    ['Task', (p: Pipeline) => p.summary || 'See release'],
+                    [
+                      'Release',
+                      (p: Pipeline) => (
+                        <>
+                          <strong>{p.version}</strong>
+                          <br />
+                          {date(p.published)}
+                        </>
+                      ),
+                    ],
+                    ['Inputs', (p: Pipeline) => p.inputs.join(', ') || 'Unreviewed'],
+                    ['Schema', (p: Pipeline) => (p.schemaAvailable ? 'Listed' : 'Unlisted')],
+                    ['Revision', (p: Pipeline) => <code>{p.revision}</code>],
+                    ['Source', (p: Pipeline) => <ReleaseLink row={p} />],
+                  ] as const
+                ).map(([label, field]) => (
+                  <tr key={label}>
+                    <th scope="row">{label}</th>
+                    {chosen.map((p) => (
+                      <td key={p.name}>{field(p)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {rows.length === 0 && (
+        <p className="nf-empty">
+          No matching releases. Try another topic or clear the input filter.
+        </p>
+      )}
+      {!comparing &&
+        rows.slice(0, limit).map((p) => {
+          const selected = chosen.includes(p)
+          return (
+            <article className="nf-row" key={p.name}>
+              <div className="nf-title">
+                <h3>
+                  <span>nf-core/</span>
+                  {p.name}
+                </h3>
+                <code>{p.version}</code>
+                <button
+                  className="nf-pick"
+                  aria-pressed={selected}
+                  aria-label={`Shortlist ${p.name}`}
+                  disabled={!selected && chosen.length >= 3}
+                  onClick={() => toggle(p)}
+                >
+                  {selected ? <Check size={15} /> : null}
+                  {selected ? 'Selected' : 'Select'}
+                </button>
+              </div>
+              {p.summary && <p>{p.summary}</p>}
+              <div className="nf-info">
+                <span>{date(p.published)}</span>
+                <span>
+                  {p.inputs.length ? 'Inputs · ' + p.inputs.join(', ') : 'Inputs unreviewed'}
+                </span>
+                <span>{p.schemaAvailable ? 'Schema listed' : 'No schema listed'}</span>
+              </div>
+              {p.topics.length > 0 && (
+                <div className="nf-tags">
+                  {p.topics.slice(0, 4).map((t) => (
+                    <button key={t} onClick={() => filter(t)}>
+                      {t}
+                    </button>
+                  ))}
+                  {p.topics.length > 4 && <span>+{p.topics.length - 4}</span>}
+                </div>
+              )}
+              <details>
+                <summary>
+                  Release details <ChevronDown size={14} />
+                </summary>
+                <p>
+                  Revision <code>{p.revision}</code>
+                </p>
+                <p>Solvio validation · Untested · Execution disabled</p>
+                {p.topics.length > 4 && <p>Other topics · {p.topics.slice(4).join(', ')}</p>}
+                <ReleaseLink row={p} />
+              </details>
+            </article>
+          )
+        })}
+      {rows.length > limit && (
+        <button className="subtle nf-more" onClick={() => setLimit(limit + pageSize)}>
+          Show more · {rows.length - limit} remaining
+        </button>
+      )}
+    </>
+  )
+}
+
+export function NfCoreInventory({ initial, close }: { initial: string; close: () => void }) {
+  const [catalog, setCatalog] = useState<Inventory>()
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    request('nfcore', 'GET', undefined, controller.signal)
+      .then((r) => r.json())
+      .then(setCatalog)
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message)
+      })
+    return () => controller.abort()
+  }, [])
+  return (
+    <section
+      className="nf-catalog"
+      aria-label="nf-core pipeline inventory"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !e.defaultPrevented) {
+          e.stopPropagation()
+          close()
+        }
+      }}
+    >
+      <div className="nf-header">
+        <GitBranch size={22} />
+        <h2>nf-core pipelines</h2>
+        <button className="link" onClick={close}>
+          <ArrowLeft size={16} />
+          Back to chat
+        </button>
+      </div>
+      {catalog ? (
+        <Catalog initial={initial} catalog={catalog} />
+      ) : error ? (
+        <p role="alert" className="notice">
+          {error}
+        </p>
+      ) : (
+        <p role="status">Opening local catalog…</p>
+      )}
+      {catalog && (
+        <button className="link nf-close" onClick={close}>
+          <X size={16} />
+          Close catalog
+        </button>
+      )}
+    </section>
+  )
+}

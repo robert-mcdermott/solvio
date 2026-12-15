@@ -1,0 +1,54 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { searchInventory, shortlist } from '../src/nfcore.ts'
+import { chatMenu } from '../src/skillCatalog.ts'
+
+const rows = [
+  {
+    name: 'example',
+    version: '2.0.0',
+    summary: 'Contrast gene expression',
+    topics: ['single-cell', 'rna-seq'],
+    published: '2025-01-02',
+    inputs: ['Matrix'],
+  },
+  {
+    name: 'rnaseq',
+    version: '3.0.0',
+    summary: 'Bulk RNA measurements',
+    topics: ['rna-seq'],
+    published: '2025-01-01',
+    inputs: [],
+  },
+]
+test('inventory is independent of developer review access', () => {
+  const menu = (q) => chatMenu(q, false, false, true, false, false, true).map(([cmd]) => cmd)
+  assert.deepEqual(menu('/nf'), ['/nfcore'])
+  assert.deepEqual(menu('/pi'), [])
+  assert.deepEqual(menu('see /nfcore'), [])
+})
+
+test('filter by task, normalized topic or reviewed input without changing snapshot order', () => {
+  const matches = (query, format = '', sort = 'recent') =>
+    searchInventory(rows, query, format, sort).map((p) => p.name)
+  assert.deepEqual(matches('single cell expression'), ['example'])
+  assert.deepEqual(matches('NF-CORE/rnaseq'), ['rnaseq', 'example'])
+  assert.deepEqual(matches('rna', 'Matrix'), ['example'])
+  assert.deepEqual(matches('rna', 'FASTQ'), [])
+  assert.deepEqual(matches('', '', 'name'), ['example', 'rnaseq'])
+  assert.deepEqual(matches(''), ['example', 'rnaseq'])
+  assert.deepEqual(matches('???'), [])
+  assert.equal(rows[0].name, 'example')
+})
+test('save only the shortlist and its provenance, without enabling execution', () => {
+  const result = shortlist(
+    { pipelines: rows, source: 'bundled', sha256: 'a'.repeat(64), recorded: '2025-04-05' },
+    [rows[1]],
+  )
+  assert.equal(result.pipelines.length, 1)
+  assert.equal(result.pipelines[0].name, 'rnaseq')
+  assert.equal(result.pipelines[0].execution, 'disabled')
+  assert.equal(result.pipelines[0].validation, 'untested')
+  assert.equal(result.sha256, 'a'.repeat(64))
+  assert.equal(rows[1].execution, undefined)
+})

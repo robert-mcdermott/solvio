@@ -1,3 +1,4 @@
+import { NfCoreInventory } from './NfCoreInventory'
 import { cohortFile } from './cohort'
 import { ChartRecall } from './RestorePlot'
 import { ResultsButton, ResultList } from './ResultList'
@@ -207,6 +208,7 @@ function App() {
   const [showArtifacts, setShowArtifacts] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
   const [startSkill, setStartSkill] = useState<Skill>()
+  const [inventoryQuery, setInventoryQuery] = useState<string>()
   const [choosingData, setChoosingData] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [memory, changeMemory] = useState<MemoryChange>()
@@ -691,6 +693,7 @@ function App() {
     setDataset(undefined)
     setSkipDataset('')
     setChoosingData(false)
+    setInventoryQuery(undefined)
     setDragging(false)
     setJump('')
     setChartLinks({})
@@ -1390,6 +1393,14 @@ function App() {
               }
             : undefined
         }
+        browsePipelines={
+          !pending && !busy
+            ? (query) => {
+                setText('')
+                setInventoryQuery(query)
+              }
+            : undefined
+        }
         previewPipeline={
           canReviewPipeline ? () => void recordPlan({ action: 'preview' }) : undefined
         }
@@ -1516,12 +1527,14 @@ function App() {
     !busy &&
     !pending &&
     !dataset
-  const workingInChat = !!dataset || !!restoring || !!choosingData || revising
+  const browsing = inventoryQuery !== undefined
+  const workingInChat = browsing || !!dataset || !!restoring || !!choosingData || revising
   const showResults = !!saved.length && !workingInChat && !busy && !pending
   useEffect(() => {
     if (!showResults) setResultList(undefined)
   }, [showResults])
   const blockTable =
+    browsing ||
     !!dataset ||
     !!restoring ||
     revising ||
@@ -2068,6 +2081,16 @@ function App() {
                 </div>
                 {workingInChat && (
                   <div ref={draftStart} className="analysis-draft">
+                    {browsing && (
+                      <NfCoreInventory
+                        initial={inventoryQuery}
+                        close={() => {
+                          setInventoryQuery(undefined)
+                          atEnd.current = true
+                          focus()
+                        }}
+                      />
+                    )}
                     {revising &&
                       proposal &&
                       'settings' in proposal &&

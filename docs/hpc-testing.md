@@ -4,6 +4,7 @@
 
 | Where it runs | Status | What you can do |
 | --- | --- | --- |
+| [nf-core inventory](#browse-nf-core-pipelines) | Read-only | Find released pipelines by research task, compare versions and save a shortlist without a runner or model. |
 | [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
 | [Local Podman runner](bootstrap-pilot.md#try-the-sample) | Optional single-user pilot | Run a reviewed calculation in the background. With the Seaborn image, [retry a failed histogram](bootstrap-pilot.md#resume-a-histogram) using the saved estimate. |
 | [Review a Nextflow plan in chat](#review-a-nextflow-plan-in-chat) | Developer test | Inspect the synthetic workflow, download its plan and record a decision in the transcript. No job runs. |
@@ -12,6 +13,35 @@
 | [Slurm in Podman](#run-a-disposable-test-cluster) | Developer test | Submit real batch jobs on a disposable node. Cancel a job and recover a lost job ID without submitting twice. |
 | [Discuss a recovered figure](#ask-about-a-recovered-figure-in-chat) | Developer test | Link the verified synthetic result to a new or existing project chat. Ask about the estimate, missing scores and histogram. |
 | [Institutional HPC](#validate-at-a-participating-institution) | Planned | The goal is to launch approved pipelines from chat, follow progress and reopen verified results under the institution’s access rules. |
+
+## Browse nf-core pipelines
+
+In any chat, type `/nfcore` or try `/nfcore differential expression`. The catalog opens in the conversation. It uses a local snapshot of the [nf-core directory](https://nf-co.re/pipelines). You can browse without a model, Nextflow installation or network access to nf-core.
+
+1. Search by name, topic or task. Try “RNA-seq” and sort by name or most recent release. The date at the top shows when Solvio recorded the snapshot. An imported file may contain older data.
+2. Use **All inputs** to narrow the results to entries with a reviewed input type. The bundled snapshot covers 109 pipelines with four input reviews. The [differentialabundance guide](https://nf-co.re/differentialabundance/2.0.0/docs/usage) describes a feature matrix. The [rnaseq](https://nf-co.re/rnaseq/3.28.0), [scrnaseq](https://nf-co.re/scrnaseq/4.2.0) and [molkart](https://nf-co.re/molkart/1.2.0) guides describe different starting materials. Labels are specific to a release and revision. They cannot establish that a particular file is suitable.
+3. Choose **Select** on up to three releases, then **Shortlist**. Compare tasks, input types, publication dates and exact revisions. **Schema listed** means the directory reports a parameter schema. Solvio has not tested these releases or validated their parameters.
+4. **Save JSON** downloads the selected metadata, snapshot date and source checksum. **Back to chat** closes the catalog. Closing or reloading clears the shortlist. Browsing creates no chat messages and sends no query to a model or external service. **View release** opens the public nf-core site.
+
+The catalog cannot launch jobs or grant permission to a workflow. The separate `/pipeline` developer pilot below uses a fixed synthetic example.
+
+### Refresh the local inventory
+
+The bundled snapshot works out of the box. From the repository root, an administrator can check and replace it using the [public catalog feed](https://nf-co.re/pipelines.json). The first command checks the incoming count and checksum without changing the installed snapshot.
+
+```sh
+uv run manage.py refresh_nfcore --fetch --dry-run
+uv run manage.py refresh_nfcore --fetch
+```
+
+For an offline installation, transfer a trusted copy of the feed or an unfiltered [nf-core CLI export](https://nf-co.re/docs/nf-core-tools/cli/pipelines/list) from `nf-core pipelines list --json`. The CLI file can contain local paths. Protect the original file. Solvio uses only selected fields from `remote_workflows`.
+
+```sh
+uv run manage.py refresh_nfcore --file pipelines.json --dry-run
+uv run manage.py refresh_nfcore --file pipelines.json
+```
+
+Each refresh replaces the whole catalog for this deployment. A partial file produces a partial inventory. Solvio retains the latest published numeric tag per active pipeline by publication date, excluding archived repositories, development tags, drafts and prereleases. Releases require a revision hash. New revisions lose any prior input review. The command validates the snapshot before replacing `.solvio/nfcore.json`. Make that file available to every web instance. Reopen the inventory to see changes. Refreshing the catalog does not install code, alter approved plans or change runner images.
 
 ## Review a Nextflow plan in chat
 
