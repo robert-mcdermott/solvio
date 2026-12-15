@@ -1,3 +1,4 @@
+import { ManifestReport, verifyManifestRun } from './WorkflowManifest'
 import { NextCheck } from './NextCheck'
 import type { ResearchModel } from './api'
 import { checkNotes, type Diagnostic } from './adaptiveAnalysis'
@@ -174,6 +175,7 @@ export function WorkflowPanel({
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState(false)
   const base = projectWorkflow?.base
+  const locked = !!base || !!draft.manifest
   const [checked, confirm] = useState(false)
   const plan = { steps, focus }
   const active = steps[focus]
@@ -208,6 +210,7 @@ export function WorkflowPanel({
     setBusy(true)
     try {
       const next = runWorkflow(table, plan)
+      if (draft.manifest) await verifyManifestRun(draft.manifest, table, plan, next)
       if (base) {
         const current = await workflowRecord(table, plan, next)
         await verifyRepeat(base.snapshot, current)
@@ -284,7 +287,7 @@ export function WorkflowPanel({
                 <h3>
                   Step {focus + 1} of {steps.length}
                 </h3>
-                {!base && steps.length > 2 && (
+                {!locked && !busy && steps.length > 2 && (
                   <button
                     className="link"
                     onClick={() =>
@@ -299,13 +302,13 @@ export function WorkflowPanel({
                   </button>
                 )}
               </div>
-              {base && (
+              {locked && (
                 <p>
                   Using saved methods and units. Verify each mapping against the new data before
                   running.
                 </p>
               )}
-              <fieldset className="workflow-controls" disabled={!!base || busy}>
+              <fieldset className="workflow-controls" disabled={locked || busy}>
                 <PlanControls fields={fields} plan={active} change={change} workflow />
               </fieldset>
               {checks[focus].error && (
@@ -331,7 +334,7 @@ export function WorkflowPanel({
                 </p>
               )}
               <div className="analysis-actions">
-                {!base && (
+                {!locked && !busy && (
                   <button
                     className="subtle"
                     disabled={steps.length >= 4}
@@ -353,7 +356,7 @@ export function WorkflowPanel({
                   {note}
                 </p>
               ))}
-              {!base && !busy && !saving && (
+              {!locked && !busy && !saving && (
                 <NextCheck
                   key={steps.length + '-' + model?.version + '-' + reasoning}
                   table={table}
@@ -406,6 +409,7 @@ export function WorkflowPanel({
                   {error}
                 </p>
               )}
+              <ManifestReport table={table} plan={plan} results={results} source={draft.manifest} />
               {saved && (
                 <p role="status">
                   Saved · {saved.title} · v{saved.version} · Project artifacts
@@ -439,7 +443,7 @@ export function WorkflowPanel({
                     key={focus}
                     table={table}
                     analysis={results[focus]}
-                    backLabel={base ? 'Review workflow' : undefined}
+                    backLabel={locked ? 'Review workflow' : undefined}
                     back={() => edit(steps)}
                   />
                 </ResultBridge.Provider>

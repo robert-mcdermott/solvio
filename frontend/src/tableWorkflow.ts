@@ -1,3 +1,4 @@
+import type { TableManifest } from './tableManifest.ts'
 import { checkNotes, type Diagnostic } from './adaptiveAnalysis.ts'
 import { calculate, checkPlan, modelPlan, paired, type Field, type Plan } from './dataPlans.ts'
 import { profile } from './descriptive.ts'
@@ -10,6 +11,7 @@ export type WorkflowDraft = {
   question: string
   source: string
   plan: WorkflowPlan
+  manifest?: TableManifest
   completed?: { results: WorkflowResults; checks: Diagnostic[] }
 }
 export const exampleQuestion =

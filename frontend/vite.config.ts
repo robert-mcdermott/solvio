@@ -61,7 +61,22 @@ function browserPython(): Plugin {
   }
 }
 
+// Pin the parser, method dispatch and numerical implementations independently of UI builds.
+const tableEngine = createHash('sha256')
+for (const module of [
+  'dataset',
+  'dataPlans',
+  'descriptive',
+  'comparison',
+  'correlation',
+  'tableWorkflow',
+]) {
+  const source = readFileSync(new URL('./src/' + module + '.ts', import.meta.url), 'utf8')
+  tableEngine.update(module + '\0' + source.replaceAll('\r\n', '\n') + '\0')
+}
+
 export default defineConfig({
+  define: { __TABLE_ENGINE__: JSON.stringify(tableEngine.digest('hex')) },
   build: { assetsInlineLimit: 0 },
   plugins: [react(), browserPython()],
   server: { proxy: { '/api': 'http://127.0.0.1:8430' } },

@@ -1,3 +1,4 @@
+import { ImportWorkflow } from './WorkflowManifest'
 import { ReplayAnalysis, ReviewTable } from './DataAnalysis'
 import { CohortPanel } from './CohortPanel'
 import { wantsCohort, isCohortExample } from './cohort'
@@ -703,6 +704,7 @@ function Conversation({
                 )}
               </div>
               <div className="table-replays">
+                <ImportWorkflow table={table} open={setWorkflow} />
                 <ReplayAnalysis table={table} open={setManual} />
                 <button className="link" onClick={() => setPanel('replay')}>
                   Replay a bootstrap run

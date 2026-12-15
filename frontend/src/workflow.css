@@ -208,3 +208,27 @@ dialog:has(.workflow-estimates) {
   width: auto;
   accent-color: var(--accent);
 }
+
+.table-replays .manifest-mapping {
+  flex-basis: 100%;
+  min-width: 0;
+  order: 1;
+  font-size: 14px;
+}
+.manifest-mapping .workflow-field select {
+  min-width: 0;
+}
+.manifest-results > summary {
+  font-weight: 600;
+}
+.manifest-results th,
+.manifest-results td {
+  padding: 6px clamp(3px, 1vw, 10px);
+}
+.manifest-results th:first-child {
+  width: 38%;
+}
+.manifest-results th small {
+  display: block;
+  color: var(--muted);
+}

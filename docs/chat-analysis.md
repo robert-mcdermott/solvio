@@ -128,6 +128,21 @@ Suppose a second site sends a table with a different column order and calls the 
 
 Keep the source files. Workflow saves omit table rows, plotted pairs, unused headers, filenames and chat messages. Reusing the workflow makes no model request. Save a chart or summary in the transcript separately to discuss a run.
 
+### Verify or reuse a workflow file
+
+For a colleague who has their own copy of a table, you can share a small JSON file called a **run manifest**. No project membership or model call is needed. Use public, non-sensitive data and review the file before sharing it.
+
+1. In chat, choose **Data → Try sample data → Build workflow**. Check the three steps, approve them and choose **Run 3 steps**.
+2. Expand **Reuse this workflow · Run manifest** below the summaries. Review the counts and choose **Download workflow manifest**. Keep the original CSV or TSV separately.
+3. Open a table in chat. For the example, choose **Data → Try sample data** again. Select **Reuse workflow** and choose the JSON file. **Replay analysis** accepts a different format for individual analyses.
+4. Select **Review mapped steps**. Check each measurement, unit, missing-value rule and denominator. Approve the steps to calculate in the browser. Saving a chart or summary to chat remains a separate choice.
+
+**Same table.** Solvio locks the column mapping, recalculates every step and checks each report against its fingerprint. With the example, both week 8 summaries use 14 of 16 rows, while the scatter plot has 13 complete pairs. A mismatch stops the comparison and identifies the step. Successful verification confirms the calculations agree with the file. It cannot establish whether the study design or interpretation is sound.
+
+**Different table.** Even a change in line endings changes the input fingerprint. Solvio matches exact header names and requires a distinct column for each field. Check that a renamed score refers to the same instrument and visit. A new run shows coverage alongside the original counts, which remain unverified. Downloading the new manifest records the previous manifest's checksum as its parent. Keep both files to trace the change. For side-by-side estimates, use [project workflows](#reuse-a-workflow-across-tables).
+
+The manifest includes selected headers and column positions, units, the final two to four steps, chart selection, counts, calculation versions and SHA-256 fingerprints. It omits source rows, category values, plotted pairs, filenames, prompts and the reasoning behind follow-up checks. Headers and counts can still reveal sensitive information. The checksum detects edits but does not identify who made the file. The importer accepts only built-in table methods and requires a matching fingerprint of the table calculation source files. If the software differs, use the matching build or review a fresh workflow. Report hashes follow chat replay conventions, rounding noninteger results to ten significant digits. Use HTTPS or localhost.
+
 ### Reuse a research skill
 
 After a differential expression or survival analysis, choose **Save workflow to project** to keep the reviewed settings and aggregate results. Check labels and small groups before saving. Project members with access can see these records.

@@ -57,12 +57,20 @@ function canonical(data: unknown, derived = false) {
     )
   })
 }
+async function fingerprint(text: string) {
+  if (!globalThis.crypto?.subtle) throw Error('Use HTTPS or localhost to create fingerprints.')
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('')
+}
+
+export function jsonFingerprint(value: unknown) {
+  return fingerprint(canonical(value))
+}
+
 export async function makeRecord({ input, settings, report }: RunSource): Promise<AnalysisRecord> {
   if (!input || !globalThis.crypto?.subtle)
     throw Error('Use HTTPS or localhost to create fingerprints.')
-  const bytes = new TextEncoder().encode(canonical(settings) + '\n' + canonical(report, true))
-  const digest = await crypto.subtle.digest('SHA-256', bytes)
-  const output = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('')
+  const output = await fingerprint(canonical(settings) + '\n' + canonical(report, true))
   return { version: 'solvio.chat-run.v1', input, output, settings }
 }
 

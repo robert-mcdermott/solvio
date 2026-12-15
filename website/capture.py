@@ -314,6 +314,65 @@ def stamp():
     return digest.hexdigest()
 
 
+def followup_table():
+    return {
+        "name": "synthetic-followup.csv",
+        "mimeType": "text/csv",
+        "buffer": (
+            b"Site,Follow-up score,Baseline fatigue,Unused\n"
+            b"North,30,48,X\nWest,21,32,Y\nNorth,19,25,Z\nWest,NA,55,Z\nWest,37,48,W\n"
+        ),
+    }
+
+
+def check_table_manifest(page):
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    page.locator(".manifest-results summary").click()
+    with page.expect_download() as downloaded:
+        button("Download workflow manifest").click()
+    original = downloaded.value.path().read_bytes()
+    receipt = json.loads(original)
+    assert [step["observed"] for step in receipt["reports"]] == [14, 14, 13]
+    assert b"North" not in original and b"South" not in original
+    for same in (True, False):
+        page.reload()
+        button("Data").click()
+        if same:
+            page.get_by_role("button", name="Try sample data").click()
+        else:
+            page.get_by_label("Choose file", exact=True).set_input_files(followup_table())
+        with page.expect_file_chooser() as upload:
+            button("Reuse workflow").click()
+        upload.value.set_files(
+            {"name": "workflow.json", "mimeType": "application/json", "buffer": original}
+        )
+        review = button("Review mapped steps")
+        review.wait_for()
+        field = page.get_by_role("combobox", name="Week 8 fatigue")
+        if same:
+            assert field.is_disabled()
+        else:
+            assert review.is_disabled()
+            field.select_option(label="Follow-up score")
+        review.click()
+        assert button("Run 3 steps").is_disabled()
+        page.get_by_role("checkbox", name="I reviewed all steps").check()
+        button("Run 3 steps").click()
+        panel = page.locator(".manifest-results")
+        panel.get_by_text(
+            "All 3 steps verified" if same else "New table · compare coverage"
+        ).wait_for()
+        if not same:
+            assert "13 / 16" in panel.inner_text() and "4 / 5" in panel.inner_text()
+        with page.expect_download() as saved:
+            button("Download workflow manifest").click()
+        child = json.loads(saved.value.path().read_bytes())
+        assert child["parent"] == receipt["checksum"]
+        assert (child["input"] == receipt["input"]) == same
+
+
 def compare_workflow_runs(page, button, start):
     title = "Eight-week fatigue"
     button("Save workflow to project").click()
@@ -330,16 +389,7 @@ def compare_workflow_runs(page, button, start):
     page.reload()
     button("Artifacts").click()
     page.get_by_role("button", name=title + " v1").click()
-    page.get_by_label("Original or new table").set_input_files(
-        {
-            "name": "synthetic-followup.csv",
-            "mimeType": "text/csv",
-            "buffer": (
-                b"Site,Follow-up score,Baseline fatigue,Unused\n"
-                b"North,30,48,X\nWest,21,32,Y\nNorth,19,25,Z\nWest,NA,55,Z\nWest,37,48,W\n"
-            ),
-        }
-    )
+    page.get_by_label("Original or new table").set_input_files(followup_table())
     review = button("Review mapped steps")
     review.wait_for()
     assert review.is_disabled()
@@ -1655,6 +1705,8 @@ def capture(names):
                                 "Enrollment count at baseline." in html
                                 and "Analysis count for paired change." in html
                             )
+                        if name == "workflow":
+                            check_table_manifest(page)
                         if name == "expression":
                             check_expression(page)
                         if name == "cox":

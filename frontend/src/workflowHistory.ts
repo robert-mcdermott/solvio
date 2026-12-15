@@ -127,7 +127,7 @@ export function validateMapping(
 }
 
 export function remapWorkflow(
-  saved: WorkflowRecord,
+  saved: Pick<WorkflowRecord, 'labels' | 'input' | 'plan'>,
   table: Dataset,
   bindings: Mapping,
 ): WorkflowPlan {

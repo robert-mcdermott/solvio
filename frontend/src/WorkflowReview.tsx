@@ -23,7 +23,7 @@ import {
 } from './workflowHistory'
 import './workflow.css'
 
-function description(step: Plan, labels: Mapping) {
+export function description(step: Plan, labels: Mapping) {
   const x = labels[step.x] + (step.unit ? ' (' + step.unit + ')' : '')
   const y = step.y ? labels[step.y] + (step.yUnit ? ' (' + step.yUnit + ')' : '') : ''
   return step.operation === 'followup'
@@ -118,6 +118,42 @@ export function WorkflowEstimates({
         </pre>
       </details>
     </div>
+  )
+}
+
+export function ColumnMapping({
+  table,
+  labels,
+  mapping,
+  disabled,
+  setMapping,
+}: {
+  table: Dataset
+  labels: Mapping
+  mapping: Mapping
+  disabled: boolean
+  setMapping: (next: Mapping) => void
+}) {
+  return (
+    <>
+      {Object.entries(labels).map(([key, name]) => (
+        <label className="workflow-field" key={key}>
+          {name}
+          <select
+            disabled={disabled}
+            value={mapping[key]}
+            onChange={(e) => setMapping({ ...mapping, [key]: e.target.value })}
+          >
+            <option value="">Choose a column</option>
+            {table.columns.map((label, i) => (
+              <option key={id(i)} value={id(i)}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+    </>
   )
 }
 
@@ -233,23 +269,13 @@ export function WorkflowReview({
                 : 'New input · check column meanings and units'}{' '}
               · {data.table.rows.length} rows
             </p>
-            {Object.entries(snapshot.labels).map(([key, name]) => (
-              <label className="workflow-field" key={key}>
-                {name}
-                <select
-                  disabled={same || busy}
-                  value={mapping[key]}
-                  onChange={(e) => setMapping({ ...mapping, [key]: e.target.value })}
-                >
-                  <option value="">Choose a column</option>
-                  {data.table.columns.map((label, i) => (
-                    <option key={id(i)} value={id(i)}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
+            <ColumnMapping
+              table={data.table}
+              labels={snapshot.labels}
+              mapping={mapping}
+              disabled={same || busy}
+              setMapping={setMapping}
+            />
             {!same && 'tested' in snapshot && snapshot.plan.method !== 'import' && (
               <p>
                 Assign samples to the two groups again on the next screen. Sample names are never
