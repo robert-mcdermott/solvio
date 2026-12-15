@@ -5,6 +5,22 @@ from solvio import evidence
 from solvio.agent import check_markers
 
 
+@pytest.mark.parametrize("comparison", ["P<0.001", "P < 0.05", "P&lt;0.05", "age <18"])
+def test_abstract_comparisons_preserve_results_and_registration(comparison):
+    from html import unescape
+
+    abstract = (
+        f'<h4 class="section">Results</h4>{comparison}. Scores >10 were recorded. '
+        "NCT12345678. <br/><h4>Conclusions</h4>More research is needed."
+    )
+    paper = evidence.publication({"pmid": "42", "title": "Example", "abstractText": abstract})
+    assert paper["excerpt"] == (
+        f"Results {unescape(comparison)}. Scores >10 were recorded. "
+        "NCT12345678. Conclusions More research is needed."
+    )
+    assert evidence.trial_link([paper])[0]["id"] == "NCT12345678"
+
+
 def test_identifiers_and_untrusted_text():
     paper = {"pmid": "123", "title": "Title", "abstractText": "<b>Statement</b> &amp; more."}
     assert evidence.publication(paper)["excerpt"] == "Statement & more."

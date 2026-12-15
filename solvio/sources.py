@@ -71,8 +71,13 @@ TOOLS = {
 }
 
 
+# Provider excerpts mix markup and literal comparisons. A P<0.05 must never
+# consume the rest of a results paragraph up to the next heading.
+_MARKUP = re.compile(r"</?[a-zA-Z][\w:.-]*(?:\s[^<>]*)?/?>|<!--.*?-->", re.S)
+
+
 def plain(value, limit=3500):
-    clean = unescape(re.sub(r"<[^>]*>", " ", str(value or ""))).replace("\0", "")
+    clean = unescape(_MARKUP.sub(" ", str(value or ""))).replace("\0", "")
     clean = " ".join(clean.split())
     return clean if len(clean) <= limit else clean[:limit] + "…"
 

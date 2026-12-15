@@ -6,8 +6,8 @@ Updated December 14, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.7.0-alpha.2](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.2) adds [interactive analysis, evidence screening and multi-step research](#released-in-alpha2). [Alpha.1](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.1) introduced the research workspace. |
 | **Done on main** | After alpha.2, [cohort review](chat-analysis.md#compare-baseline-characteristics-and-visit-coverage) adds Table 1, standardized differences, visit patterns, CSV export, saved charts and replay. [Manual analysis and replay](analysis.md) now start from **Data** in the current chat. The chart separates measurement coverage from participant counts. [Reference checks against R](chat-analysis.md#check-cohort-results-against-r) pass on two public datasets and a modified case. |
-| **In progress** | Prepare public study cases for independent evaluation of registry comparisons and scientific claim review. |
-| **Next** | Score missed errors and false alarms against independent judgments, then extend reusable analysis pipelines. |
+| **In progress** | [Public trial review](investigation-evaluation.md#public-trial-review) now covers four study pairs and 16 test claims in development. Two-reviewer scoring is ready for independent assessments. |
+| **Next** | Extend reusable analysis pipelines. Collect independent judgments and measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -38,7 +38,7 @@ The next tag and publication date are open. Repeat these checks on the revision 
 
 | Priority | Deliverable | How to check it |
 | --- | --- | --- |
-| In progress | [Independent evaluation](investigation-evaluation.md#multi-step-trial-benchmark) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
+| In progress | [Independent evaluation](investigation-evaluation.md#public-trial-review) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
 | Planned | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |
 | Planned | [Private and lab-approved skills](product.md#research-skills), shared chart snapshots, project knowledge, batch and MCP integrations. | Test versioning, restricted inputs and revoked access across every entry point. |
 | Evaluation | External figure interpretation, additional public evidence sources, managed compute and interactive scientific illustrations. | Evaluate each pilot separately for scientific accuracy, permissions and resource costs. |

@@ -80,3 +80,54 @@ SOLVIO_CLOUD_ONLY=1 uv run manage.py benchmark_investigations --suite trials --r
 ```
 
 Compare reports using the same fixture digest. These cases exercise specific failure modes and inform prompt development. They do not establish clinical accuracy, judge a free-form synthesis, test live search coverage or determine whether a protocol changed. Study identity and any apparent discrepancy still require [researcher review](search.md#review-registered-and-published-outcomes).
+
+## Public trial review
+
+This small benchmark asks whether Solvio links an abstract to the exact registration, suggests useful passages and questions unsupported claims. The [case file](../benchmarks/public_trials.json) contains identifiers, evidence fingerprints, development labels and **deliberately incorrect test statements**. Use the linked records to inspect the evidence.
+
+| Trial | Publication | Registered outcomes | Registry last update in this snapshot |
+| --- | --- | --- | --- |
+| KEYNOTE-189 | [PMID 29658856](https://pubmed.ncbi.nlm.nih.gov/29658856/) | [NCT02578680](https://clinicaltrials.gov/study/NCT02578680) | 2024-09-20 |
+| POINT | [PMID 29766750](https://pubmed.ncbi.nlm.nih.gov/29766750/) | [NCT00991029](https://clinicaltrials.gov/study/NCT00991029) | 2018-12-04 |
+| TAILORx | [PMID 29860917](https://pubmed.ncbi.nlm.nih.gov/29860917/) | [NCT00310180](https://clinicaltrials.gov/study/NCT00310180) | 2026-11-24 |
+| DAPA-HF | [PMID 31535829](https://pubmed.ncbi.nlm.nih.gov/31535829/) | [NCT03036124](https://clinicaltrials.gov/study/NCT03036124) | 2020-09-01 |
+
+### Reproduce the checks
+
+From a checkout, populate the cache once, then run offline.
+
+```sh
+uv run manage.py benchmark_public_trials --fetch
+uv run manage.py benchmark_public_trials --json
+```
+
+Only `--fetch` makes external requests. This operator command sends the fixed PMIDs to Europe PMC for MED records and the fixed NCT identifiers to ClinicalTrials.gov. It saves the required fields under `output/public-trials/`. No model calls, account, chat or lab data are involved. A partial fetch can resume by repeating the command. Each run checks the normalized abstract, identifiers, registry update date, primary outcome count and retained measures and time frames against the pinned digest. A changed source stops scoring. Preserve the original cache for reproducibility and review the new record before preparing a separate benchmark version.
+
+The comparison uses the application's exact registration matching and passage suggestions on these records. **Linked** means the application produced a comparison for the expected registration. Reviewers still need to assess whether the study populations, outcomes and time definitions align. A saved record alone cannot establish an amendment. Check registry history before describing changes.
+
+For each test statement the benchmark submits a proposed support verdict and a single source passage to the citation checks. **Missed** counts unsupported statements that kept that verdict. **False alarms** counts supported statements held for review. The report scores local checks only. It does not measure model accuracy, the quality of a generated answer or live search recall.
+
+### Independent scoring
+
+Generate a blank packet and have two researchers complete separate copies independently. Give each only the packet and its instructions. Keep source material, answers and reviewer codes out of version control.
+
+```sh
+uv run manage.py benchmark_public_trials --packet > output/review-blank.json
+uv run manage.py benchmark_public_trials --reviews output/review-a.json output/review-b.json --json
+```
+
+Use distinct pseudonymous reviewer codes. Edit only `reviewer` and `answers`. For each paper, enter a passage number for the primary outcome definition and the timing passage. Prefer the endpoint assessment time, then an explicit duration of follow-up. Enter `0` if there is no unambiguous passage. For each statement select `support` or `flag` based on the cited passage alone. A registry claim uses the first listed measure and time frame. Enter `skip` for a judgment you cannot make.
+
+The scorer rejects changed evidence, repeated codes and incomplete or invalid responses. It cannot verify reviewer independence. Agreement is the fraction of judgments with matching answers among items both reviewers rated. Only matching answers enter the corresponding scores. The JSON lists disagreements and skipped items separately. Empty denominators yield a null rate. The report omits reviewer codes and excerpts.
+
+### Development results
+
+| Check | First replay after preserving numeric comparisons | After refining review rules |
+| --- | ---: | ---: |
+| Registrations linked | 4/4 | 4/4 |
+| Primary passage or correct abstention | 3/4 | 4/4 |
+| Timing passage or correct abstention | 3/4 | 4/4 |
+| Missed seeded errors | 2/8 | 0/8 |
+| False alarms on controls | 0/8 | 0/8 |
+
+The initial misses involved a duration assigned to another study arm and a count of eligible patients presented as the randomized population. The passage checks confused an event count with a second definition and a median survival time with follow-up. These four cases guided development. **Independent review is pending.** Use additional held-out trials and independent judgments before drawing conclusions about performance on other studies.

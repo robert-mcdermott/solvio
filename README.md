@@ -187,6 +187,8 @@ The offline suite tests authorization, evidence handling, provider request forma
 
 Run `uv run manage.py benchmark_investigations` to [compare Fixed and Adaptive investigations](docs/investigation-evaluation.md) on eight synthetic cases offline. Add `--suite trials` to check [multi-step trial selection and passage suggestions](docs/investigation-evaluation.md#multi-step-trial-benchmark) on 12 synthetic scenarios. Use `--json` for per-case traces. Adding `--route` sends synthetic content to the chosen model and may incur charges.
 
+The [public trial benchmark](docs/investigation-evaluation.md#public-trial-review) checks registry links, passage suggestions and citation warnings on four published studies. It supports separate reviewer packets and offline replay after the first download.
+
 With R installed, run `Rscript --vanilla benchmarks/cohort.R` to [compare the cohort chart and CSV with independent R calculations](docs/chat-analysis.md#check-cohort-results-against-r) on public longitudinal data. This optional check runs offline.
 
 For the reproducible SciFact benchmark and instructions for scoring a lab reading list, see [Evaluating library search](docs/retrieval.md).

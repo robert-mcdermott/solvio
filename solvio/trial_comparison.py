@@ -59,12 +59,35 @@ NEXT_VISIT = re.compile(
 )
 
 
+EVENT_COUNT = re.compile(r"^\s+occurred in\s+\d", re.I)
+OBSERVATION_TIME = re.compile(
+    r"\b(?:follow[ -]?up|followed for|observation period|over a median of)\b", re.I
+)
+
+
+def suggested_fields(passages):
+    """Separate endpoint definitions and observation time from reported event counts."""
+    definitions, follow = [], []
+    for i, sentence in enumerate(passages, 1):
+        labels = list(PRIMARY.finditer(sentence))
+        if labels and not (len(labels) == 1 and EVENT_COUNT.match(sentence[labels[0].end() :])):
+            definitions.append(i)
+        if TIME.search(sentence) and OBSERVATION_TIME.search(sentence):
+            follow.append(i)
+    primary = definitions[0] if len(definitions) == 1 else None
+    window = follow[0] if len(follow) == 1 else None
+    if primary and TIME.search(passages[primary - 1]):
+        window = primary
+    return primary, window
+
+
 def suggest(paper):
     """Refine defaults without changing the version of previously reviewed evidence."""
-    primary = paper["primary"]
+    passages = paper["passages"]
+    primary, window = suggested_fields(passages)
+    paper = {**paper, "primary": primary, "window": window}
     if not primary:
         return paper
-    passages = paper["passages"]
     sentence = passages[primary - 1]
     label = PRIMARY.search(sentence)
     if re.search(r"\bno (?:single )?$", sentence[: label.start()], re.I) or MISSING_MEASURE.match(

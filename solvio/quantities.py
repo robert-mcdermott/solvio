@@ -126,6 +126,69 @@ def outcome_checks(claim, quote):
     return questions
 
 
+# Require explicit arm labels on both values. Never pair by order or by
+# inference from unlabeled intervals, ranges or "respectively".
+ARM = r"in (?:the )?(?P<arm>[a-z][a-z0-9-]*(?: [a-z0-9-]+){0,2}) (?:arm|group)"
+DURATION = r"(?<![\w.+-])(?P<value>\d+(?:\.\d+)?) (?P<unit>day|week|month|year)s?\b"
+ARM_DURATIONS = (
+    re.compile(rf"{DURATION}(?: \(\d+% ci, [^()]{{1,80}}\))? {ARM}\b"),
+    re.compile(rf"\b{ARM} (?:was|is) {DURATION}"),
+)
+
+
+def arm_durations(text):
+    found = defaultdict(set)
+    text = " ".join(clean(text).split())
+    for pattern in ARM_DURATIONS:
+        for match in pattern.finditer(text):
+            arm = match["arm"].replace("-", " ")
+            found[arm].add((match["value"], match["unit"]))
+    return found
+
+
+RANDOMIZED = r"(?:randomi[sz]ed|randomly (?:assigned|allocated))"
+ELIGIBLE_SUBSET = re.compile(
+    r"\bof (?:the )?(?P<eligible>\d+) eligible (?:patients|participants|subjects)\b"
+    r"[^,.;]{0,70}, (?P<assigned>\d+)\b(?: \([\d.]+%\))?"
+    rf"(?: had [^,.;]{{1,80}} and)? were {RANDOMIZED}\b"
+)
+ALLOCATION = re.compile(
+    rf"\b(?:random allocation involved |(?:we |the trial ){RANDOMIZED} )(?P<count>\d+)\b"
+    rf"|\b(?P<people>\d+) (?:patients|participants|subjects) were {RANDOMIZED}\b"
+)
+
+
+def attribution_checks(claim, quote):
+    questions = []
+    observed = arm_durations(quote)
+    if len(observed) > 1:
+        for label, values in arm_durations(claim).items():
+            original = observed.get(label)
+            if len(values) != 1 or not original or len(original) != 1 or values == original:
+                continue
+            ((value, unit),) = values
+            ((expected, original_unit),) = original
+            if unit == original_unit and values in observed.values():
+                questions.append(
+                    f"Check the group. For {label}, the claim gives {value} {unit}s "
+                    f"and the quotation gives {expected} {unit}s."
+                )
+    subsets = list(ELIGIBLE_SUBSET.finditer(" ".join(clean(quote).split())))
+    if len(subsets) == 1:
+        eligible, assigned = subsets[0].groups()
+        counts = {m["count"] or m["people"] for m in ALLOCATION.finditer(clean(claim))}
+        if (
+            counts == {eligible}
+            and int(assigned) < int(eligible)
+            and not re.search(r"\b(?:not|whether|if|only some)\b", clean(claim))
+        ):
+            questions.append(
+                f"Check the denominator. The quotation lists {eligible} eligible and "
+                f"{assigned} randomly assigned. Which count does the claim describe?"
+            )
+    return questions
+
+
 def reported_numbers(text):
     return {
         value + ("%" if role == "percent" else "")
@@ -176,6 +239,7 @@ def quantity_checks(claim, quote):
                 f"Check the denominator. The claim gives {part} of {total} and the quotation gives {total} of {part}."
             )
     questions.extend(outcome_checks(claim, quote))
+    questions.extend(attribution_checks(claim, quote))
     observed_changes = changes(quote)
     for value, directions in changes(claim).items():
         if (

@@ -257,3 +257,31 @@ def test_new_suggestions_preserve_prior_review_version_and_selected_quotes(clien
     assert data["papers"][0]["window"] == 2
     assert data["reviews"][0]["window"] == 3
     assert review(client, study, version=version, revision=1, window=2).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "text,primary,window",
+    [
+        ("The primary endpoint was pain. The primary endpoint occurred in 14 people.", 1, None),
+        ("The primary outcome occurred in 41 participants.", None, None),
+        (
+            "The primary outcome was relapse. Over a median of 14 months, the primary outcome occurred in 9 people.",
+            1,
+            2,
+        ),
+        ("Median survival was 8 months. Median follow-up was 12 months.", None, 2),
+        ("Median progression-free survival was 9 months.", None, None),
+        ("Median follow-up was 8 weeks. Follow-up continued for 3 months.", None, None),
+        (
+            "The primary outcome was pain. The other primary outcome was sleep. The primary outcome occurred in 3 participants.",
+            None,
+            None,
+        ),
+    ],
+)
+def test_separate_definitions_and_followup_from_event_statistics(text, primary, window):
+    original = paper_snapshot(1, {"excerpt": text})
+    before = original.copy()
+    proposal = suggest(original)
+    assert (proposal["primary"], proposal["window"]) == (primary, window)
+    assert original == before

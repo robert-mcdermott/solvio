@@ -149,6 +149,51 @@ async def test_reviewer_rejects_invented_text(monkeypatch):
             None,
         ),
         ("The estimate was −2.5 points.", "The mean estimate was -2.5 points.", None),
+        (
+            "Median duration in the control group was 6.5 weeks.",
+            "Median duration was 6.5 weeks (95% CI, 4 to 7) in the study arm and 4 weeks in the control group.",
+            "Check the group",
+        ),
+        (
+            "Duration was 4 weeks in the high dose arm.",
+            "Duration was 6 weeks in the high-dose arm and 4 weeks in the control arm.",
+            "Check the group",
+        ),
+        (
+            "Duration was 6 weeks in the control group.",
+            "Duration was 4 weeks in the control group and 6 weeks in the control group at a later visit.",
+            None,
+        ),
+        (
+            "Duration was 6 weeks in the control group.",
+            "Duration was 6 weeks in the control group and 4 weeks in the other group.",
+            None,
+        ),
+        (
+            "Duration was 6 weeks in the control group.",
+            "Duration was 6 weeks and 4 weeks in the two groups, respectively.",
+            None,
+        ),
+        (
+            "We randomized 200 participants.",
+            "Of 200 eligible participants, 145 were randomly assigned to a study arm.",
+            "denominator",
+        ),
+        (
+            "Random allocation involved 200 participants.",
+            "Of the 200 eligible participants, 145 (72.5%) had complete data and were randomised.",
+            "denominator",
+        ),
+        (
+            "Random allocation involved 145 participants.",
+            "Of the 200 eligible participants, 145 were randomly allocated.",
+            None,
+        ),
+        (
+            "Not all 200 participants were randomized.",
+            "Of the 200 eligible participants, 145 were randomized.",
+            None,
+        ),
         ("Record 1 reports a change.", "The study reports a change.", None),
     ],
 )

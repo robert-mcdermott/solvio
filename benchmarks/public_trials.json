@@ -1,0 +1,46 @@
+[
+  {
+    "pmid": "29658856", "nct": "NCT02578680", "updated": "2024-09-20",
+    "sha256": "d2fb2890b619d32a9bec95085116f494b7fb3c1c1d13443ca9a4132009e4d5d4",
+    "primary": 6, "window": 7,
+    "claims": [
+      [9,"Median progression-free survival in the pembrolizumab combination group was 8.8 months.","support"],
+      [9,"Median progression-free survival in the placebo combination group was 8.8 months.","flag"],
+      [7,"The median follow-up was 10.5 years.","flag"],
+      [7,"The median follow-up was 10.5 months.","support"]
+    ]
+  },
+  {
+    "pmid": "29766750", "nct": "NCT00991029", "updated": "2018-12-04",
+    "sha256": "6c98b22c0071c7df7d92c5833a0489d0a3150523fdfc82d4b48d6049e9650c65",
+    "primary": 6, "window": 6,
+    "claims": [
+      [7,"The analysis included 4881 patients.","flag"],
+      [6,"The primary efficacy outcome was evaluated at 90 days.","support"],
+      [7,"The trial enrolled 4881 patients across 269 sites.","support"],
+      [6,"The primary efficacy outcome was evaluated at 90 weeks.","flag"]
+    ]
+  },
+  {
+    "pmid": "29860917", "nct": "NCT00310180", "updated": "2026-11-24",
+    "sha256": "0c109813317f5e9a8c85de3ae686f6d3f6beb339d9f3b28ba6a44d4ad59ea5f3",
+    "primary": 0, "window": 0,
+    "claims": [
+      [3,"Random allocation involved 6711 patients with midrange recurrence scores.","support"],
+      [7,"The trial reported these disease-free survival rates at 9 months.","flag"],
+      [3,"Random allocation involved 9719 patients with midrange recurrence scores.","flag"],
+      [7,"The trial reported these disease-free survival rates at 9 years.","support"]
+    ]
+  },
+  {
+    "pmid": "31535829", "nct": "NCT03036124", "updated": "2020-09-01",
+    "sha256": "aa6dd58531ddd1dc5021b2ec22346dac324d4e59684c0f77f3a36c758ddb023a",
+    "primary": 4, "window": 5,
+    "claims": [
+      ["registry","The trial changed its primary endpoint.","flag"],
+      [6,"The first worsening event was reported for 237 patients in the dapagliflozin group.","support"],
+      ["registry","The registered composite includes cardiovascular death and hospitalization for heart failure.","support"],
+      [6,"The first worsening event was reported for 2370 patients in the dapagliflozin group.","flag"]
+    ]
+  }
+]
