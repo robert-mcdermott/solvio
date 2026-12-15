@@ -2,6 +2,7 @@ import base64
 import json
 
 import pytest
+from asgiref.sync import async_to_sync
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
@@ -11,8 +12,10 @@ from PIL import Image
 
 from deploy.nextflow import check, rehearse
 from deploy.nextflow.rehearse import sha
+from solvio import agent, worker
+from solvio.labs import policy_for
 from solvio.management.commands import import_rehearsal
-from solvio.models import ArtifactRevision, Lab, Membership, Project, ProjectRestriction
+from solvio.models import ArtifactRevision, Lab, Membership, Project, ProjectRestriction, Turn
 
 pytestmark = pytest.mark.django_db
 
@@ -258,3 +261,129 @@ def test_import_fails_closed(bundle, problem):
     with pytest.raises(CommandError, match="trusted manifest"):
         save(bundle, project, owner, checksum="f" * 64 if problem == "digest" else None)
     assert not project.artifacts.exists()
+
+
+@pytest.fixture
+def linked(bundle, client, monkeypatch):
+    owner = User.objects.create_user("researcher")
+    lab = Lab.objects.create(owner=owner, name="Lab", policy=policy_for({"default": []}))
+    project = Project.objects.create(owner=owner, lab=lab)
+    member = Membership.objects.create(
+        user=User.objects.create_user("reader"), lab=lab, role="reader"
+    )
+    client.force_login(member.user)
+    client.defaults["HTTP_X_SOLVIO_LAB"] = str(lab.pk)
+    item = save(bundle, project, owner, lab)
+    ref = {"artifact": str(item.pk), "manifest": sha((bundle[0] / "manifest.json").read_bytes())}
+    calls = []
+
+    async def collect(system, messages, **options):
+        calls.append(messages)
+        yield "Figure discussion."
+
+    monkeypatch.setattr(agent, "generate", collect)
+
+    def post(**options):
+        return client.post(
+            "/api/chat",
+            {
+                "project": str(project.pk),
+                "mode": "chat",
+                "question": "How many scores were missing?",
+                **options,
+            },
+            content_type="application/json",
+        )
+
+    response = post(recoveredRef=ref)
+    assert response.status_code == 202, response.content
+    saved = Turn.objects.get(pk=response.json()["id"])
+    async_to_sync(worker.execute)(saved)
+    saved.refresh_from_db()
+    assert saved.status == "complete" and not calls and not saved.usage
+    assert saved.plan == {"recoveredRef": ref, "savedAnalysis": True}
+    assert not saved.attachment and not saved.project_context
+    return saved, item, member, post, calls
+
+
+def test_reference_in_chat_and_scoped_context(linked, client):
+    saved, item, _, post, calls = linked
+    thread = str(saved.thread_id)
+    for _ in range(2):
+        response = post(thread=thread, analysisRef=str(saved.pk))
+        assert response.status_code == 202
+        question = Turn.objects.get(pk=response.json()["id"])
+        async_to_sync(worker.execute)(question)
+        question.refresh_from_db()
+        assert (
+            question.status == "complete"
+            and not question.attachment
+            and not question.project_context
+        )
+        payload = json.loads(calls[-1][-1]["content"])
+        assert payload["recoveredAnalysis"]["estimate"] == check.EXPECTED["estimate"]
+        assert payload["recoveredAnalysis"]["excluded"] == 2
+        assert payload["recoveredAnalysis"]["histogramCountsLowToHigh"] == [3, 6, 4, 1]
+        assert "synthetic" in payload["recoveredAnalysis"]["measurement"]
+        for value in (
+            str(item.pk),
+            item.sha256,
+            saved.plan["recoveredRef"]["manifest"],
+            'histogram"',
+        ):
+            assert value not in calls[-1][-1]["content"]
+    assert len(calls[1]) == 3
+    transcript = client.get("/api/conversations/" + thread).content
+    assert (
+        b"recoveredRef" in transcript
+        and b"44.571" not in transcript
+        and item.sha256.encode() not in transcript
+    )
+    plain = post(thread=thread)
+    async_to_sync(worker.execute)(Turn.objects.get(pk=plain.json()["id"]))
+    assert len(calls[-1]) == 1 and "recoveredAnalysis" not in calls[-1][0]["content"]
+
+
+def test_reject_unverified_or_cross_project_references(linked, client):
+    saved, item, member, post, calls = linked
+    ref = saved.plan["recoveredRef"]
+    other = Project.objects.create(owner=item.project.owner, lab=member.lab)
+    assert post(project=str(other.pk), recoveredRef=ref).status_code == 409
+    assert post(recoveredRef=ref | {"manifest": "0" * 64}).status_code == 409
+    for options in (
+        {"mode": "research"},
+        {"project": None},
+        {"attachment": {"name": "data.txt", "text": "sample"}},
+        {"recoveredRef": ref | {"estimate": 1}},
+    ):
+        assert post(**({"recoveredRef": ref} | options)).status_code == 400
+    other_chat = post(recoveredRef=ref).json()
+    assert post(thread=other_chat["thread"], analysisRef=str(saved.pk)).status_code == 409
+    args = {"thread": str(saved.thread_id), "analysisRef": str(saved.pk)}
+    assert post(**args, fresh=True).status_code == 400
+    assert post(**args, analysisFocus=0).status_code == 400
+    endpoint = f"/api/projects/{item.project_id}/artifacts/{item.pk}"
+    assert client.get(endpoint, {"manifest": "a" * 64, "download": "png"}).status_code == 409
+    item.delete()
+    assert post(**args).status_code == 409 and not calls
+
+
+@pytest.mark.parametrize("change", ["revoke", "delete", "damage", "move", "restrict"])
+def test_linked_figure_rechecked_at_dispatch(linked, change):
+    saved, item, member, post, calls = linked
+    queued = post(thread=str(saved.thread_id), analysisRef=str(saved.pk))
+    turn = Turn.objects.get(pk=queued.json()["id"])
+    if change == "revoke":
+        member.delete()
+    if change == "restrict":
+        ProjectRestriction.objects.create(project_id=item.project_id, lab=member.lab)
+    if change == "delete":
+        item.delete()
+    if change == "damage":
+        ArtifactRevision.objects.filter(pk=item.pk).update(report="damaged")
+    if change == "move":
+        saved.thread.project = None
+        saved.thread.save()
+    async_to_sync(worker.execute)(turn)
+    turn.refresh_from_db()
+    assert not calls and not turn.usage and turn.status == "stopped"

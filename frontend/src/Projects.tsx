@@ -1,3 +1,4 @@
+import { RecoveredChoices, type LinkRecovered } from './RecoveredResult'
 import { SharedChats } from './SharedChats'
 import type { Accepted } from './api'
 import { IndependentScreening } from './IndependentScreening'
@@ -117,12 +118,14 @@ export function useProject(id: string, withLibrary = true, sync = 0) {
 }
 
 function ContextPicker({
+  linkRecovered,
   id,
   selection,
   apply,
   close,
 }: {
   id: string
+  linkRecovered?: LinkRecovered
   selection?: Selection
   apply: (s?: Selection) => void
   close: () => void
@@ -145,9 +148,10 @@ function ContextPicker({
         <p>{error || 'Loading project…'}</p>
       ) : (
         <>
+          {linkRecovered && !count && <RecoveredChoices project={id} link={linkRecovered} />}
           <p>
-            Send only the materials you select with your next question. Solvio keeps a copy in this
-            chat and skips public searches.
+            Selected notes, instructions and papers are copied into this chat for your next
+            question. Solvio skips public searches.
           </p>
           {(['instructions', 'notes'] as const).map(
             (key) =>
@@ -202,6 +206,7 @@ function ContextPicker({
 }
 
 export function ContextBar({
+  linkRecovered,
   project,
   selection,
   apply,
@@ -211,6 +216,7 @@ export function ContextBar({
   busy,
 }: {
   project: Project
+  linkRecovered?: LinkRecovered
   selection?: Selection
   apply: (s?: Selection) => void
   open?: () => void
@@ -250,6 +256,7 @@ export function ContextBar({
       )}
       {show && (
         <ContextPicker
+          linkRecovered={linkRecovered}
           id={project.id}
           selection={selection}
           apply={(s) => {
@@ -433,6 +440,7 @@ export function ProjectPage({
   watchSync,
   onWatchChange,
   openArtifact,
+  linkRecovered,
   showArtifacts,
   id,
   searchRoute,
@@ -447,6 +455,7 @@ export function ProjectPage({
   id: string
   ws: Workspace
   openArtifact: OpenArtifact
+  linkRecovered?: LinkRecovered
   watchTarget?: string
   watchSync: number
   onWatchChange: () => void
@@ -620,6 +629,7 @@ export function ProjectPage({
             id={id}
             canDelete={!ws.lab || ws.lab.role === 'owner'}
             open={openArtifact}
+            linkRecovered={linkRecovered}
           />
         ) : tab === 'Library' ? (
           <ProjectLibrary

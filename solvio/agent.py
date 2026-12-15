@@ -209,6 +209,8 @@ def dialogue(turn, history):
                 "stop": turn.plan.get("stopReason"),
                 "limitations": turn.notice,
             }
+    if turn.plan.get("recoveredRef"):
+        payload["recoveredAnalysis"] = turn._recovered_summary
     if turn.project_context:
         payload["project"] = turn.project_context
     messages.append({"role": "user", "content": json.dumps(payload, ensure_ascii=False)})

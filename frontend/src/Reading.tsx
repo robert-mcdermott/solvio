@@ -6,6 +6,7 @@ import { screeningScope, screeningHistory } from './screeningDecisions'
 import { SharedOrigin } from './SharedChats'
 import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
+import { RecoveredResult } from './RecoveredResult'
 import { ResultCard } from './ChatResult'
 import { CitationReview, type RecheckOptions, type InvestigateOptions } from './CitationReview'
 import { reviewFields } from './reviewTable'
@@ -158,6 +159,7 @@ const ScatterLab = lazy(() => import('./ScatterLab'))
 export function Exchange({
   trialSaved,
   askAbout,
+  currentProject,
   restoreChart,
   openRun,
   chartLink,
@@ -187,6 +189,7 @@ export function Exchange({
   trialSaved: (review: TrialReview) => void
   openRun?: OpenRun
   restoreChart?: () => void
+  currentProject?: string
   askAbout?: (point?: import('./chatFigures').Focus) => void
   inventoryTurns?: Turn[]
   decisions?: import('./publicationInventoryData').Decisions
@@ -238,6 +241,32 @@ export function Exchange({
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
   }
+  if (turn.plan.savedAnalysis && turn.plan.recoveredRef) {
+    return (
+      <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
+        <h3>{turn.question}</h3>
+        {running ? (
+          <p role="status">Checking project figure…</p>
+        ) : turn.status !== 'complete' ? (
+          <p>{turn.notice || 'Could not link this result.'}</p>
+        ) : !currentProject || currentProject !== turn.project_origin ? (
+          <p>Figure unavailable outside the original project.</p>
+        ) : (
+          <>
+            <RecoveredResult
+              project={currentProject}
+              {...turn.plan.recoveredRef}
+              ask={busy ? undefined : askAbout}
+            />
+            <small>
+              Linked from project Artifacts · No model call. Questions send the summary and bin
+              counts to your selected model.
+            </small>
+          </>
+        )}
+      </article>
+    )
+  }
   if (turn.plan.savedAnalysis && turn.attachment?.chart) {
     return (
       <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
@@ -278,7 +307,10 @@ export function Exchange({
             className="link"
             onClick={() => jump(turn.plan.analysisRef!, turn.attachment?.selection?.index)}
           >
-            ↗ {turn.attachment?.chart?.title || 'Saved analysis'}
+            ↗{' '}
+            {turn.plan.recoveredRef
+              ? 'Week 8 fatigue · Project figure'
+              : turn.attachment?.chart?.title || 'Saved analysis'}
             {turn.attachment?.selection ? ' · ' + turn.attachment.selection.label : ''}
           </button>
         ) : (

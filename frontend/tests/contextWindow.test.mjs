@@ -122,3 +122,18 @@ test('survival and forest snapshots retain time and intervals without source rec
   for (const result of [survival, forest])
     assert.doesNotMatch(JSON.stringify(result), /private-file|dont-include/)
 })
+
+test('recovered answers stay with the selected figure and out of compact briefs', () => {
+  const ref = { artifact: 'result', manifest: 'original' }
+  const rows = [
+    turn(1),
+    turn(2, { plan: { savedAnalysis: true, recoveredRef: ref } }),
+    turn(3, { plan: { analysisRef: '2', recoveredRef: ref } }),
+  ]
+  const linked = historyFor(rows, undefined, model, ref)
+  assert.deepEqual(linked.recent, [rows[2]])
+  assert.deepEqual(linked.basis, [])
+  assert.deepEqual(history(...rows).recent, [])
+  assert.deepEqual(history(...rows).basis, [])
+  assert.deepEqual(historyFor(rows, undefined, model, { ...ref, manifest: 'changed' }).recent, [])
+})

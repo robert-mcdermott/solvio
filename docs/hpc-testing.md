@@ -8,6 +8,7 @@
 | [Local Podman runner](bootstrap-pilot.md#try-the-sample) | Optional single-user pilot | Run a reviewed calculation in the background. With the Seaborn image, [retry a failed histogram](bootstrap-pilot.md#resume-a-histogram) using the saved estimate. |
 | [Local Nextflow pipeline](#start-with-a-reproducible-comparison) | Developer test | Run a fixed synthetic example from the command line. Interrupt plotting, resume and compare the result with the Podman runner. |
 | [Slurm in Podman](#run-a-disposable-test-cluster) | Developer test | Submit real batch jobs on a disposable node. Cancel a job and recover a lost job ID without submitting twice. |
+| [Discuss a recovered figure](#ask-about-a-recovered-figure-in-chat) | Developer test | Link the verified synthetic result to a new or existing project chat. Ask about the estimate, missing scores and histogram. |
 | [Institutional HPC](#validate-at-a-participating-institution) | Planned | The goal is to launch approved pipelines from chat, follow progress and reopen verified results under the institution’s access rules. |
 
 ## What happens when a plot fails?
@@ -126,7 +127,20 @@ The command checks permissions before reading files and again before saving. It 
 
 Refresh the project and open **Artifacts → Week 8 fatigue · Synthetic cohort**. Check the mean of 44.571 points for 14 participants and the two missing scores. Use **Verification details** to compare digests or **Download PNG** to save the figure. Each preview and download checks project permissions and the saved signature. Removing access prevents future reads. Previously downloaded files remain with their recipients.
 
-This test ends in the project. Referencing the figure from chat and submitting work to an institutional cluster are planned.
+### Ask about a recovered figure in chat
+
+This development test requires a signed-in project member, an enabled model and the [imported synthetic result](#review-a-recovered-figure-in-a-project). SQLite and standard PostgreSQL need no extra setup. For the restricted PostgreSQL profile, first enable the [optional figure policy](postgres.md#optional-development-check-for-recovered-figures).
+
+- **Start a new project chat.** Expand the verified result in **Artifacts** and choose **Open in chat**.
+- **Keep the current project chat.** Choose **Add project context → Recovered figures**, expand the result and select **Link to this chat**. Clear any other selection or attachment first.
+
+The histogram appears in the transcript without calling a model. Try asking *How many scores contributed to the estimate, and what would we need to know about the missing scores before interpreting the mean?*
+
+While the figure is selected, each Fast chat question sends the verified summary and bin counts to your selected model. The model can also see recent discussion of that same result. The PNG, individual scores and run files stay out of the prompt. Remove the selection with **×** to ask an unrelated question. After reopening the thread, choose **Ask about this figure** to select it again.
+
+The chat stores a link to the project artifact and its manifest digest. Solvio checks access and integrity again when loading the figure, downloading it or preparing an answer. Moving the chat to another project or deleting the artifact prevents further use of the link. Previous answers may quote values and remain in the private transcript. Solvio excludes these exchanges from automatic history for unrelated questions, compact briefs and shared chat previews.
+
+Submitting work from chat to an institutional cluster remains planned.
 
 ## Acceptance checks
 

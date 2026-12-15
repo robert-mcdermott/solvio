@@ -23,6 +23,7 @@ from . import (
     datasets,
     project_papers,
     pubmed_inventory,
+    recovered,
     scatter_pilot,
     screening_synthesis,
     shared_chats,
@@ -390,6 +391,7 @@ class Question(BaseModel):
     analysis_focus: int | None = Field(
         default=None, alias="analysisFocus", ge=0, lt=3000, strict=True
     )
+    recovered_ref: recovered.Reference | None = Field(default=None, alias="recoveredRef")
     analysis_ref: uuid.UUID | None = Field(default=None, alias="analysisRef")
     brief: Brief | None = None
     brief_ref: uuid.UUID | None = Field(default=None, alias="briefRef")
@@ -513,7 +515,11 @@ def chat(request):
         return error("Select a chart in this conversation first.")
     if data.analysis_ref and (not data.thread or data.attachment):
         return error("Select a saved result from this chat without another attachment.")
-    if context_actions or chart or data.analysis_ref:
+    if data.recovered_ref and (
+        not data.project or data.attachment or data.analysis_ref or context_actions
+    ):
+        return error("Link one recovered figure in its project without other context.")
+    if context_actions or chart or data.analysis_ref or data.recovered_ref:
         if (
             context_actions > 1
             or (context_actions and not data.thread)
@@ -712,6 +718,7 @@ def chat(request):
                     return error(
                         "Use the original chat, input and analysis type for revisions.", 409
                     )
+            link_result = data.recovered_ref.model_dump(mode="json") if data.recovered_ref else None
             if data.analysis_ref:
                 saved = thread.turns.filter(
                     pk=data.analysis_ref,
@@ -719,12 +726,32 @@ def chat(request):
                     status="complete",
                     plan__savedAnalysis=True,
                 ).first()
-                if not saved or not saved.attachment or "chart" not in saved.attachment:
+                if saved and "recoveredRef" in saved.plan:
+                    if data.analysis_focus is not None or context_actions or not project:
+                        return error("Ask about the linked figure without other context.")
+                    link_result = saved.plan["recoveredRef"]
+                elif saved and saved.attachment and "chart" in saved.attachment:
+                    try:
+                        attachment = question_attachment(saved.attachment, data.analysis_focus)
+                    except (ValueError, IndexError):
+                        return error("Choose a valid selection from this chart.", 400)
+                else:
                     return error("Choose a completed result from this chat.", 409)
+            if link_result:
+                if is_guest(request.user):
+                    return error("Sign in to use a project result.", 403)
+                if not recovered.worker_available():
+                    return error(
+                        "The PostgreSQL worker needs the optional recovered figure policy. See the HPC guide.",
+                        409,
+                    )
                 try:
-                    attachment = question_attachment(saved.attachment, data.analysis_focus)
-                except (ValueError, IndexError):
-                    return error("Choose a valid selection from this chart.", 400)
+                    recovered.resolve(project.pk, link_result)
+                except ValueError:
+                    return error(
+                        "The recovered result is unavailable or changed. Check project Artifacts.",
+                        409,
+                    )
             memory = {}
             if data.shared_ref:
                 if not lab:
@@ -816,12 +843,15 @@ def chat(request):
                     )
                 statement, claim_link = selected_claim
                 question += "\n\nStatement to check (unverified) — " + statement
-            if not chart and (failure := reserve_request(lab, target, reviewer=reviewer)):
+            if data.recovered_ref:
+                question = recovered.TITLE
+            saving = bool(chart or data.recovered_ref)
+            if not saving and (failure := reserve_request(lab, target, reviewer=reviewer)):
                 return failure
             if data.thread:
                 thread.save(update_fields=["updated"])
             else:
-                title = " ".join(data.question.split())
+                title = " ".join((question if data.recovered_ref else data.question).split())
                 thread = Conversation.objects.create(
                     owner=request.user,
                     lab=lab,
@@ -829,7 +859,9 @@ def chat(request):
                     title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
             plan = {"policy": signature(lab)} if search else memory
-            if chart:
+            if link_result:
+                plan["recoveredRef"] = link_result
+            if saving:
                 plan["savedAnalysis"] = True
                 if data.replay_of:
                     plan["replayOf"] = str(data.replay_of)
@@ -901,6 +933,10 @@ def chat(request):
                 plan=plan,
             )
             shared = {}
+            if lab and link_result:
+                shared.update(
+                    project=str(project.pk), artifact=link_result["artifact"], role=lab.role
+                )
             if lab and (context or records) and not combined:
                 shared = dict(
                     project=str(project.pk),
@@ -922,7 +958,7 @@ def chat(request):
             record(
                 lab,
                 request.user,
-                "Analysis snapshot queued" if chart else "Run queued",
+                "Analysis snapshot queued" if saving else "Run queued",
                 route=target.id,
                 reasoning=data.reasoning,
                 run=str(turn.pk),

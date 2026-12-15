@@ -11,7 +11,7 @@ from django.conf import settings
 from django.db import DatabaseError, close_old_connections, connection, transaction
 from django.utils import timezone
 
-from . import watches
+from . import recovered, watches
 from .access import role_for, visible_threads
 from .accounting import record_calls
 from .agent import REVIEW_WINDOW, run
@@ -169,7 +169,14 @@ def job_services(turn, route, expected):
     with job_scope(turn):
         thread = (
             Conversation.objects.select_related("lab", "owner")
-            .only("id", "owner__is_active", "lab__owner_id", "lab__policy", "lab__search_policy")
+            .only(
+                "id",
+                "project_id",
+                "owner__is_active",
+                "lab__owner_id",
+                "lab__policy",
+                "lab__search_policy",
+            )
             .filter(pk=turn.thread_id)
             .order_by("pk")
             .first()
@@ -188,6 +195,21 @@ def job_services(turn, route, expected):
             and visible_threads(thread.owner, lab).filter(pk=thread.pk).exists()
         ):
             return None
+        if "recoveredRef" in turn.plan:
+            if (
+                not thread.project_id
+                or thread.project_id != turn.project_origin
+                or turn.mode != "chat"
+            ):
+                return None
+            if not recovered.worker_available():
+                return None
+            try:
+                turn._recovered_summary = recovered.resolve(
+                    thread.project_id, turn.plan["recoveredRef"]
+                )
+            except ValueError:
+                return None
         if expected is not None and signature(lab) != expected:
             raise SearchChanged
         if "reviewOf" not in turn.plan and not permitted_search(turn.mode, turn.tools, lab):
@@ -342,7 +364,12 @@ async def execute(turn):
         )
         return
     if access is None:
-        await update_job(turn, status="stopped", notice="Workspace access changed.")
+        notice = (
+            "The linked figure or project access changed. Check project Artifacts."
+            if "recoveredRef" in turn.plan
+            else "Workspace access changed."
+        )
+        await update_job(turn, status="stopped", notice=notice)
         return
 
     if turn.plan.get("savedAnalysis"):
@@ -373,7 +400,8 @@ async def stream_job(turn, route, holds):
     if not rechecking and turn.mode != "collection" and not turn.project_context:
         for item in await previous_turns(turn):
             if (
-                (turn.mode != "chat" and item.plan.get("analysisRef"))
+                item.plan.get("recoveredRef") != turn.plan.get("recoveredRef")
+                or (turn.mode != "chat" and item.plan.get("analysisRef"))
                 or item.project_origin != turn.project_origin
                 or item.project_context
                 or item.mode == "collection"

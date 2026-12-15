@@ -1,4 +1,4 @@
-import type { Turn, Brief, ResearchModel, Attachment } from './api'
+import type { Turn, Brief, ResearchModel, Attachment, RecoveredRef } from './api'
 export type MemoryChange = { brief: Brief } | { fresh: true }
 export const tokenEstimate = (s: string) => Math.ceil(new TextEncoder().encode(s).length / 3)
 const clipped = (s: string, limit: number) => {
@@ -13,7 +13,12 @@ const clipped = (s: string, limit: number) => {
     : text
 }
 const web = (t: Turn) => t.sources.some((s) => s.kind === 'Web search')
-export function historyFor(turns: Turn[], project: string | undefined, model?: ResearchModel) {
+export function historyFor(
+  turns: Turn[],
+  project: string | undefined,
+  model?: ResearchModel,
+  ref?: RecoveredRef,
+) {
   const complete = turns
     .filter((t) => t.status === 'complete' && !t.plan.reviewOf && !t.plan.savedAnalysis)
     .reverse()
@@ -25,12 +30,25 @@ export function historyFor(turns: Turn[], project: string | undefined, model?: R
   const recent: Turn[] = [],
     basis: Turn[] = []
   for (const t of complete.filter(matches).slice(0, 5)) {
-    if (boundary(t)) break
+    if (
+      boundary(t) ||
+      t.plan.recoveredRef?.artifact !== ref?.artifact ||
+      t.plan.recoveredRef?.manifest !== ref?.manifest
+    )
+      break
     if (!web(t)) recent.push(t)
     if (t.plan.brief || t.plan.fresh) break
   }
   for (const t of complete.slice(0, 20)) {
-    if (!matches(t) || boundary(t) || web(t) || t.tools.includes('Web search') || t.plan.scatter)
+    if (
+      ref ||
+      t.plan.recoveredRef ||
+      !matches(t) ||
+      boundary(t) ||
+      web(t) ||
+      t.tools.includes('Web search') ||
+      t.plan.scatter
+    )
       break
     basis.push(t)
     if (t.plan.brief || t.plan.fresh) break
@@ -86,7 +104,7 @@ export function estimateInput(
   const json = JSON.stringify(payload)
   const spaces =
     json.match(/"(?:[^"\\]|\\.)*"|[:,]/g)?.filter((token) => token.length === 1).length ?? 0
-  const base = system + 44 + tokenEstimate(json + ' '.repeat(spaces))
+  const base = system + 44 + (file?.recovered ? 120 : 0) + tokenEstimate(json + ' '.repeat(spaces))
   const costs = history.recent.map(
     (t) =>
       24 +

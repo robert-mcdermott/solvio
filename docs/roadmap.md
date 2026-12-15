@@ -1,12 +1,12 @@
 # Solvio roadmap
 
-Updated December 14, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.3...main) · [Design and verification criteria](product.md)
+Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.3...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
 | **In progress** | [Recover interrupted workflows](#development-since-alpha3) and evaluate trial comparisons against independent judgments. |
-| **Next** | Reference a recovered project figure in the main chat. Check access when opening the figure or using its summary for follow-up questions. Measure missed errors and false alarms on held-out studies. |
+| **Next** | Preview the fixed Nextflow workflow in chat with its inputs, software versions and expected outputs. Require explicit approval before a future runner can accept the job. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -15,7 +15,7 @@ All current builds are research previews for public, non-sensitive data. Some fe
 
 The [Slurm observer restart test](hpc-testing.md#restart-the-job-observer) checks the task script and scheduler identity before releasing the original job once. The [host restart test](hpc-testing.md#restart-the-host-command) goes further by reconnecting from a fresh command using a single-use checkpoint. The disposable cluster must stay running. Institutional submission and recovery from chat are still planned.
 
-In development, an operator can [save the verified synthetic result to a project](hpc-testing.md#review-a-recovered-figure-in-a-project). Project members can inspect the estimate, interval and histogram in **Artifacts**. Each preview and PNG download checks current access and the integrity of the saved result.
+In development, an operator can [save the verified synthetic result to a project](hpc-testing.md#review-a-recovered-figure-in-a-project). Project members can inspect the estimate, interval and histogram in **Artifacts**. Members can [link the figure in a project chat](hpc-testing.md#ask-about-a-recovered-figure-in-chat) and ask follow-up questions about its statistics. Each preview, download and follow-up checks access and verifies the result.
 
 ## Released in alpha.3
 

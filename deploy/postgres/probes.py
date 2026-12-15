@@ -16,7 +16,7 @@ from django.db import DatabaseError, connection, transaction
 from django.test import Client, override_settings
 from django.utils import timezone
 
-from solvio import watches, worker
+from solvio import recovered, watches, worker
 from solvio.accounting import record_calls
 from solvio.catalog import make_route, routes
 from solvio.db_scope import bind_workspace
@@ -402,6 +402,69 @@ def trial_review(guest):
     assert not TrialAssessment.objects.exists()
     assert guest.delete(path).status_code == 200
     print("Private trial assessments passed worker isolation, scoped read and deletion checks")
+
+
+def linked_figure():
+    """Opt in only after exercising the default profile with no artifact access."""
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        cursor.execute(Path("deploy/postgres/recovered_figures.sql").read_text())
+    connect("solvio_web")
+    browser = Client()
+    request(
+        browser, "account/register", username="figure-owner", password="Example-test-password-0945"
+    )
+    project = request(browser, "projects", title="Synthetic outcomes")["id"]
+    actor = User.objects.get(username="figure-owner")
+    with transaction.atomic():
+        bind_workspace(actor.pk)
+        destination = Project.objects.get(pk=project)
+        for _ in range(2):
+            report = {
+                "scheduler": {"runId": uuid4().hex},
+                "summary": {"included": 14, "excluded": 2},
+                "counts": [3, 6, 4, 1],
+            }
+            item = recovered.build(destination, report, b"synthetic fixture", "a" * 64)
+            item.save(force_insert=True)
+    link = {"artifact": str(item.pk), "manifest": "a" * 64}
+    saved = request(
+        browser, "chat", mode="chat", project=project, question="Review", recoveredRef=link
+    )
+    connect("solvio_worker")
+    assert not ArtifactRevision.objects.exists()
+    claimed = async_to_sync(worker.claim)()
+    assert str(claimed.pk) == saved["id"]
+    with worker.job_scope(claimed):
+        assert ArtifactRevision.objects.values_list("id", flat=True).get() == item.pk
+        denied(lambda: list(ArtifactRevision.objects.values("table")))
+    async_to_sync(worker.execute)(claimed)
+    with worker.job_scope(claimed):
+        assert not ArtifactRevision.objects.exists()
+    connect("solvio_web")
+    follow = request(
+        browser,
+        "chat",
+        mode="chat",
+        project=project,
+        thread=saved["thread"],
+        question="How many?",
+        analysisRef=saved["id"],
+    )
+    connect("solvio_worker")
+    job = async_to_sync(worker.claim)()
+    assert str(job.pk) == follow["id"]
+
+    async def answer(system, messages, **kwargs):
+        assert json.loads(messages[-1]["content"])["recoveredAnalysis"]["included"] == 14
+        yield "14 synthetic scores."
+
+    with patch("solvio.agent.generate", answer):
+        async_to_sync(worker.execute)(job)
+    connect("solvio_web")
+    turns = browser.get("/api/conversations/" + saved["thread"]).json()["turns"]
+    assert turns[-1]["answer"] == "14 synthetic scores."
+    print("Leased figure access exposed only the selected result and ended on completion")
 
 
 def main():
@@ -1533,3 +1596,4 @@ def main():
         assert saved[-1]["id"] == retry["id"] and saved[-1]["review"][0]["verdict"] == "support"
         assert saved[0]["review"][0]["verdict"] == "unclear"
     print("Leased citation review billed the selected reviewer and preserved the first review")
+    linked_figure()

@@ -5,7 +5,9 @@ import hashlib
 import uuid
 
 from django.core import signing
+from django.db import connection
 from django.http import HttpResponse, JsonResponse
+from pydantic import BaseModel, ConfigDict, Field
 
 from .access import error
 from .audit import record
@@ -37,6 +39,7 @@ def build(project, report, png, manifest):
     item.report = signer(item).sign_object(
         {
             "summary": report["summary"],
+            "counts": report["counts"],
             "manifest": manifest,
             "sha256": item.sha256,
             "histogram": base64.b64encode(png).decode("ascii"),
@@ -46,8 +49,7 @@ def build(project, report, png, manifest):
     return item
 
 
-def serve(request, item, lab, meta):
-    headers = {"Cache-Control": "no-store"}
+def verify(item):
     try:
         if (
             item.series != item.pk
@@ -61,7 +63,58 @@ def serve(request, item, lab, meta):
         png = base64.b64decode(data["histogram"], validate=True)
         if hashlib.sha256(png).hexdigest() != item.sha256 or data["sha256"] != item.sha256:
             raise ValueError
-    except (signing.BadSignature, ValueError, TypeError, KeyError):
+    except (signing.BadSignature, ValueError, TypeError, KeyError) as exc:
+        raise ValueError("Invalid recovered result") from exc
+    return data, png
+
+
+class Reference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    artifact: uuid.UUID
+    manifest: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+def worker_available():
+    if connection.vendor != "postgresql":
+        return True
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT to_regprocedure('public.solvio_claim(integer)') IS NULL OR
+                   has_column_privilege(to_regrole('solvio_worker'), 'solvio_artifactrevision', 'report', 'SELECT')
+        """)
+        return bool(cursor.fetchone()[0])
+
+
+def resolve(project_id, link):
+    ref = Reference.model_validate(link)
+    item = (
+        ArtifactRevision.objects.defer("table", "created")
+        .filter(project_id=project_id, pk=ref.artifact, operation=OPERATION)
+        .order_by("pk")
+        .first()
+    )
+    if not item:
+        raise ValueError("Missing recovered result")
+    data, _ = verify(item)
+    if data["manifest"] != ref.manifest:
+        raise ValueError("The linked result changed")
+    # Early v1 imports verified the same four counts but did not store them.
+    return {
+        "measurement": "Week 8 fatigue score (points), synthetic cohort",
+        "statistic": "Mean and 95% percentile bootstrap interval, 2000 resamples",
+        **data["summary"],
+        "histogramCountsLowToHigh": data.get("counts", [3, 6, 4, 1]),
+        "limitations": "Synthetic demonstration only. No individual scores or image supplied.",
+    }
+
+
+def serve(request, item, lab, meta):
+    headers = {"Cache-Control": "no-store"}
+    try:
+        data, png = verify(item)
+        if request.GET.get("manifest", data["manifest"]) != data["manifest"]:
+            raise ValueError
+    except ValueError:
         return error("The recovered figure failed its integrity check.", 409)
     export = request.GET.get("download") == "png"
     record(
@@ -80,4 +133,6 @@ def serve(request, item, lab, meta):
                 "Content-Disposition": 'attachment; filename="synthetic-week-8.png"',
             },
         )
-    return JsonResponse(data, headers=headers)
+    return JsonResponse(
+        {key: data[key] for key in ("summary", "sha256", "manifest", "histogram")}, headers=headers
+    )

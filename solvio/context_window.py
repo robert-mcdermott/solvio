@@ -24,6 +24,7 @@ def eligible(turn, project, route):
         and WEB not in turn.tools
         and not any(source.get("kind") == WEB for source in turn.sources)
         and not turn.plan.get("scatter")
+        and not turn.plan.get("recoveredRef")
     )
 
 

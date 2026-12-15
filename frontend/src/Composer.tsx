@@ -346,7 +346,11 @@ export function Composer({
               {file.text.length.toLocaleString()} characters
             </small>
           )}
-          <button type="button" title="Remove file" onClick={() => setFile(null)}>
+          <button
+            type="button"
+            title={file.recovered ? 'Remove project figure' : 'Remove file'}
+            onClick={() => setFile(null)}
+          >
             <X />
           </button>
         </div>
@@ -432,7 +436,7 @@ export function Composer({
               ? 'Attach a public document, table or AnnData file'
               : 'Attach a public PDF, text, Markdown, CSV or TSV'
           }
-          disabled={parsing || !!file?.chart}
+          disabled={parsing || !!file?.chart || !!file?.recovered}
           onClick={() => picker.current?.click()}
         >
           <Plus size={20} />

@@ -98,6 +98,16 @@ For the restricted profile, pause submissions and let running jobs finish. Stop 
 
 Apply Django migration `0020_paper_evidence` before starting the updated services. For the restricted profile, apply [evidence.sql](../deploy/postgres/evidence.sql) as the migration owner after `artifacts.sql` and repeat both role checks. The web role can update only the review data and version on papers in editable projects. It can record model extraction usage for the active lab. The worker receives no new privileges.
 
+## Optional development check for recovered figures
+
+Only the restricted PostgreSQL profile needs this step to [discuss a recovered synthetic figure in chat](hpc-testing.md#ask-about-a-recovered-figure-in-chat). The default profile keeps all project artifacts inaccessible to the worker. To test the feature in a development database, drain jobs, stop the services and apply [recovered_figures.sql](../deploy/postgres/recovered_figures.sql) once as migration owner after `trial_assessments.sql`. Repeat the web and worker role checks before restarting services.
+
+```sh
+PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/recovered_figures.sql
+```
+
+The policy lets the worker verify the signed result, including the PNG, for the one synthetic artifact named by its active chat job in the original project. The lease ends on completion. The worker has no access to the table column and cannot write artifacts. The model receives the numeric summary and bin counts. The disposable PostgreSQL checks exercise the default profile first and then verify the optional policy.
+
 ## Upgrade for saved analyses
 
 Apply Django migration `0019_project_artifacts`. For the restricted profile, apply [artifacts.sql](../deploy/postgres/artifacts.sql) as the migration owner after `datasets.sql` and run both role checks. The web role inherits project access for reads, requires edit access for inserts and owner access for deletion. Neither service can update a saved row. Include artifact tables in protected backups.

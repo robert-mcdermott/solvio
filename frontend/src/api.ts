@@ -86,7 +86,9 @@ export type ChartSummary = {
   synthetic: boolean
   rows: { label: string; value: number }[]
 }
+export type RecoveredRef = { artifact: string; manifest: string }
 export type Attachment = {
+  recovered?: RecoveredRef // Composer only. Follow-ups send the saved turn ID.
   name: string
   text: string
   chart?: ChartSummary
@@ -315,6 +317,7 @@ export type Turn = {
       source: number | null
     }
     savedAnalysis?: boolean
+    recoveredRef?: RecoveredRef
     analysisRef?: string
     replayOf?: string
     brief?: Brief
@@ -604,7 +607,11 @@ export function exportChat(title: string, turns: Turn[]) {
               ).map((line) => '- ' + line),
             ].join('\n\n')
           : '',
-        t.plan.savedAnalysis ? 'Saved analysis snapshot · No model call' : '',
+        t.plan.savedAnalysis
+          ? t.plan.recoveredRef
+            ? 'Project figure linked · No model call'
+            : 'Saved analysis snapshot · No model call'
+          : '',
         t.plan.replayOf ? 'Revision of saved result ' + t.plan.replayOf : '',
         t.plan.analysisRef ? 'Follow-up on saved result ' + t.plan.analysisRef : '',
         t.plan.brief

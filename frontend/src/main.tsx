@@ -7,6 +7,8 @@ import { RevisionDialog } from './RevisionDialog'
 import { proposeRevision, exampleRevision, revisionSource } from './chatRevisions'
 import { changes, type ReopenedRun } from './chatReplay'
 import { modelSummary, type Focus } from './chatFigures'
+import { recoveredDraft } from './RecoveredResult'
+import type { RecoveredRef } from './api'
 import { ResultBridge, ResultDock } from './ChatResult'
 import type { Snapshot as ChartSnapshot } from './resultSummary'
 import { ContextPanel } from './ContextPanel'
@@ -248,7 +250,8 @@ function App() {
   const selection = project && draft?.project === project.id ? draft : undefined
   const [reviewing, reviewChange] = useState<string>()
   const [bypass, skipChange] = useState<string>()
-  const info = historyFor(turns, project?.id, target)
+  const hasResult = !!(file?.chart || file?.recovered)
+  const info = historyFor(turns, project?.id, target, file?.recovered)
   const estimate = estimateInput(ws.systemEstimate ?? 1600, text, file, info, memory)
   const limit = target?.contextWindow
   const reserve = Math.min(
@@ -345,7 +348,7 @@ function App() {
   const proposal =
     savedRun && bypass !== revisionKey ? proposeRevision(text, savedRun.settings) : undefined
   const requestMode =
-    file?.chart || memory
+    hasResult || memory
       ? 'chat'
       : scatter
         ? 'chat'
@@ -668,7 +671,7 @@ function App() {
     setDraft(undefined)
     changeMemory(undefined)
     selectResult(undefined)
-    setFile((f) => (f?.chart ? null : f))
+    setFile((f) => (f?.chart || f?.recovered ? null : f))
   }
 
   function navigate(id: string, projectId = '') {
@@ -872,15 +875,16 @@ function App() {
     }
   }
   function askAbout(turn: Turn, point?: Focus) {
-    if (!turn.attachment?.chart || turn.status !== 'complete') return
-    if ((file && !file.chart) || selection || memory)
+    if (turn.status !== 'complete') return
+    if ((file && !hasResult) || selection || memory)
       return report('Clear the current file or project selection before asking about this result.')
     if ((turn.project_origin ?? null) !== (project?.id ?? null))
       return report('Open this result in its original project.')
     skipChange(undefined)
     setResultList(undefined)
     selectResult(turn.id)
-    setFile(modelSummary(turn.attachment, point))
+    if (turn.plan.recoveredRef) setFile(recoveredDraft(turn.plan.recoveredRef))
+    else if (turn.attachment?.chart) setFile(modelSummary(turn.attachment, point))
     setMode('chat')
     focus()
   }
@@ -934,7 +938,7 @@ function App() {
     return persistResult(result, result.chart.title, draftText, replayOf)
   }
   async function persistResult(
-    result: ChartSnapshot,
+    result: ChartSnapshot | RecoveredRef,
     question: string,
     draftText: string,
     replayOf?: string,
@@ -943,9 +947,12 @@ function App() {
       throw Error('Choose a model and finish active requests before saving.')
     if (!ws.name && !ws.guests) throw Error('Sign in before saving a result.')
     const serial = generation.current
+    const ref = 'artifact' in result ? result : undefined
+    const attachment = 'chart' in result ? result : undefined
     const saved = await api<Accepted>('chat', 'POST', {
       question,
-      attachment: result,
+      recoveredRef: ref,
+      attachment,
       replayOf,
       mode: 'chat',
       route,
@@ -972,13 +979,13 @@ function App() {
         ...saved,
         question,
         mode: 'chat',
-        attachment: result,
+        attachment: attachment ?? null,
         route,
         reasoning,
         contextVersion: target.version,
         project_origin: project?.id,
         tools: [],
-        plan: { savedAnalysis: true, replayOf },
+        plan: { savedAnalysis: true, replayOf, recoveredRef: ref },
         status: 'running',
         answer: '',
         notice: '',
@@ -995,7 +1002,7 @@ function App() {
     setReading(null)
     setMode('chat')
     setError('')
-    setFile(modelSummary(result))
+    setFile('artifact' in result ? recoveredDraft(result) : modelSummary(result))
     selectResult(saved.id)
     reviewChange(undefined)
     skipChange(undefined)
@@ -1087,8 +1094,9 @@ function App() {
         'Wait for the previous 3D plot to load, or finish editing it before revising in chat.',
       )
     const fast = submissionMode === 'chat' && !scatter && !selection
-    const context = fast ? (memory ?? (info.active ? { briefRef: info.active.id } : {})) : {}
-    if (file?.chart && !turns.some((t) => t.id === resultId && t.status === 'complete'))
+    const context =
+      fast && !file?.recovered ? (memory ?? (info.active ? { briefRef: info.active.id } : {})) : {}
+    if (hasResult && !turns.some((t) => t.id === resultId && t.status === 'complete'))
       return report('Wait for the result to finish saving before asking a question.')
     if (fast && limit && estimate.base + reserve > limit)
       return report(
@@ -1105,12 +1113,12 @@ function App() {
       route,
       reasoning,
       tools: requestedTools,
-      plan: {},
+      plan: file?.recovered ? { recoveredRef: file.recovered, analysisRef: resultId } : {},
       review: [],
       question,
       answer: '',
       status: 'running',
-      attachment: file,
+      attachment: file?.recovered ? null : file,
       mode: submissionMode,
       project_context: selection?.context,
       searches: [],
@@ -1129,9 +1137,9 @@ function App() {
       const accepted = await api<Accepted>('chat', 'POST', {
         question,
         ...context,
-        analysisRef: file?.chart ? resultId : undefined,
+        analysisRef: hasResult ? resultId : undefined,
         analysisFocus: file?.selection?.index,
-        attachment: file?.chart ? undefined : file,
+        attachment: hasResult ? undefined : file,
         thread: thread || null,
         route,
         reasoning,
@@ -1198,7 +1206,8 @@ function App() {
       }))
       if (serial !== generation.current) return
       changeMemory(undefined)
-      selectResult(undefined)
+      if (file?.recovered) setFile(file)
+      else selectResult(undefined)
       setReviewer(undefined)
       setSources(withoutWeb(chosenSources))
       setPublicationScreen(undefined)
@@ -1295,11 +1304,19 @@ function App() {
       : undefined
   const composer = (
     <>
-      {project && !file?.chart && !memory && (
+      {project && !hasResult && !memory && (
         <ContextBar
           key={project.id}
           project={project}
           selection={selection}
+          linkRecovered={
+            thread && ws.name && !file && !selection && !busy && !pending
+              ? async (ref, title) => {
+                  await persistResult(ref, title, text)
+                  setContextOpen(false)
+                }
+              : undefined
+          }
           show={contextOpen}
           setShow={setContextOpen}
           apply={chooseContext}
@@ -1343,7 +1360,7 @@ function App() {
         openSkills={() => show('skills')}
         skill={matchedSkill}
         shortcuts={allowSkill}
-        chooseProject={project && !file?.chart && !memory ? () => setContextOpen(true) : undefined}
+        chooseProject={project && !hasResult && !memory ? () => setContextOpen(true) : undefined}
         historyLabel={historyLabel}
         warning={warning && requestMode === 'chat'}
         inspect={(compact) => show(compact ? 'compact' : 'context')}
@@ -1370,7 +1387,7 @@ function App() {
         }
         dismissScatter={scatter ? () => setSkipScatter(true) : undefined}
         privateMode={
-          file?.chart || memory
+          hasResult || memory
             ? 'Fast chat'
             : matchedSkill
               ? 'Skill review'
@@ -1751,6 +1768,9 @@ function App() {
           >
             <ProjectPage
               showArtifacts={showArtifacts}
+              linkRecovered={
+                blockTable || file ? undefined : (ref, title) => persistResult(ref, title, text)
+              }
               openArtifact={({ file: source, reopened, projectWorkflow, projectSkill }) => {
                 if (blockTable)
                   return report(
@@ -1868,6 +1888,7 @@ function App() {
                           : undefined
                       }
                       openRun={(source, run) => openReplay(t, source, run)}
+                      currentProject={project?.id}
                       askAbout={(point) => askAbout(t, point)}
                       jump={jumpToResult}
                       chartLink={chartLinks[t.id]}
@@ -1976,7 +1997,9 @@ function App() {
                         setText(t.question)
                         changeMemory(undefined)
                         selectResult(t.plan.analysisRef)
-                        setFile(t.attachment)
+                        setFile(
+                          t.plan.recoveredRef ? recoveredDraft(t.plan.recoveredRef) : t.attachment,
+                        )
                         setRoute(t.route)
                         setReasoning(t.reasoning)
                         setReviewer(t.reviewer ?? undefined)

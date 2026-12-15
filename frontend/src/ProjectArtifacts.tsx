@@ -3,7 +3,7 @@ import { WorkflowReview, WorkflowEstimates } from './WorkflowReview'
 import type { WorkflowItem, SavedWorkflow, ReusedWorkflow } from './workflowHistory'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronDown, ChevronUp, FolderPlus, Layers, Trash2 } from 'lucide-react'
-import { RecoveredResult, type RecoveredItem } from './RecoveredResult'
+import { RecoveredResult, type LinkRecovered, type RecoveredItem } from './RecoveredResult'
 import { api, type Workspace, type Project } from './api'
 import { reopen, snapshot, type Artifact, type Saved, type Reopened } from './artifacts'
 import { AnnDataHistory, loadSummary } from './SavedAnnData'
@@ -243,10 +243,12 @@ function isAnnData(item: Item): item is AnnDataItem {
 export function ProjectArtifacts({
   id,
   canDelete,
+  linkRecovered,
   open,
 }: {
   id: string
   canDelete: boolean
+  linkRecovered?: LinkRecovered
   open: OpenArtifact
 }) {
   const [items, setItems] = useState<Item[]>()
@@ -414,7 +416,7 @@ export function ProjectArtifacts({
             )}
           </div>
           {latest.operation === 'slurm-bootstrap' && expanded === latest.id && (
-            <RecoveredResult endpoint={path(id) + '/' + latest.id} />
+            <RecoveredResult project={id} artifact={latest.id} link={linkRecovered} />
           )}
           {!!earlier.length && (
             <details>
