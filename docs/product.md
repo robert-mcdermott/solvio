@@ -217,9 +217,9 @@ A skill describes how to complete a recurring research task. The prompt library 
 
 ### Tool calling and scientific review
 
-**Current preview.** [Multi-step research](search.md#multi-step-research) in Adaptive Investigation can assess the results of two searches and propose up to three approved reads in total. It can trace a registration from a selected PubMed abstract and request an outcome comparison against the current registry excerpt. [Table workflows](chat-analysis.md#plan-a-table-workflow) can propose two to four calculations together. The table planner cannot yet use a calculation result to choose a new analysis.
+**Current preview.** [Multi-step research](search.md#multi-step-research) in Adaptive Investigation can assess the results of two searches and propose up to three approved reads in total. It can trace a registration from a selected PubMed abstract. [Compare the saved outcomes and time frames](search.md#review-registered-and-published-outcomes) in chat and record an assessment supported by selected passages. [Table workflows](chat-analysis.md#plan-a-table-workflow) can propose two to four calculations together. The table planner cannot yet use a calculation result to choose a new analysis.
 
-**Next research milestone for v0.7–0.8.** Evaluate the multi-step planner on frozen tasks with different studies in the same result set. Show registered and reported outcomes side by side with exact supporting passages, time frames and a researcher assessment of the study match. Separate missing excerpt information from actual discrepancies and add registry history checks before assessing changes over time.
+**Next research milestone for v0.7–0.8.** Evaluate the multi-step planner on frozen tasks with different studies in the same result set. Evaluate passage selection and distinguish missing evidence from confirmed differences. Add registry history checks before assessing changes over time.
 
 **Planned analysis milestone for v0.8.** Apply the same approach to [approved analysis pipelines](#automated-analysis-and-bioinformatics-workflows). Inspect the input, propose checks, run reviewed steps and verify outputs. Use diagnostics to propose a revision. Preserve figures, logs and a reproducible record in the chat and project. These are release targets without calendar dates.
 

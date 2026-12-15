@@ -25,6 +25,7 @@ from . import (
     scatter_pilot,
     screening_synthesis,
     shared_chats,
+    trial_comparison,
     visit_pilot,
     watch_reads,
 )
@@ -249,6 +250,7 @@ def conversation_detail(request, pk):
         version = item.pop("route_fingerprint")
         if route and route.fingerprint == version:
             item["contextVersion"] = version
+    trial_comparison.attach(turns)
     return JsonResponse({"turns": turns}, headers={"Cache-Control": "no-store"})
 
 

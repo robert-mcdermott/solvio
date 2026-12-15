@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 
 POLICIES = {
+    "solvio_trialassessment": {"trial_read", "trial_add", "trial_remove"},
     "solvio_screeningconflictreview": {"conflict_read", "conflict_add", "conflict_remove"},
     "solvio_cohortassessment": {"cohort_read", "cohort_add", "cohort_remove"},
     "solvio_screeningresolution": {"resolution_read", "resolution_add", "resolution_remove"},
@@ -182,6 +183,17 @@ class Command(BaseCommand):
             """)
             if cursor.fetchone() != (service == "web", service == "web", False, False):
                 raise CommandError("Unexpected review privileges. Check screening_conflicts.sql.")
+            cursor.execute("""
+                SELECT has_table_privilege('solvio_trialassessment','INSERT'),
+                       has_table_privilege('solvio_trialassessment','DELETE'),
+                       has_any_column_privilege('solvio_trialassessment','UPDATE'),
+                       EXISTS (SELECT FROM pg_constraint WHERE conrelid='solvio_trialassessment'::regclass
+                         AND confrelid='solvio_turn'::regclass AND confdeltype='c')
+            """)
+            if cursor.fetchone() != (service == "web", service == "web", False, True):
+                raise CommandError(
+                    "Unexpected trial review privileges. Check trial_assessments.sql."
+                )
             for table, policies in POLICIES.items():
                 cursor.execute(
                     """

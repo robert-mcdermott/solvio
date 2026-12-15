@@ -1,3 +1,4 @@
+import { trialMarkdown, type TrialEvidence, type TrialEndpoint } from './trialComparison.ts'
 import { flowLines, screeningFlow } from './screeningCounts.ts'
 import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory, type ScreeningOrigin } from './screeningDecisions.ts'
@@ -109,6 +110,8 @@ export type Award = {
   subproject: boolean
 }
 export type Source = {
+  primaryOutcomes?: TrialEndpoint[]
+  primaryOutcomeCount?: number
   award?: Award
   publicationAlerts?: PublicationAlert[]
   publicationYear?: number | null
@@ -283,6 +286,7 @@ export type Thread = {
   project_id: string | null
 }
 export type Turn = {
+  trialComparison?: TrialEvidence
   project_origin?: string | null
   contextVersion?: string
   reviewer?: Reviewer | null
@@ -640,6 +644,7 @@ export function exportChat(title: string, turns: Turn[]) {
         t.review.length ? '### Model-assisted citation review' : '',
         ...t.review.map(claimMarkdown),
         ...investigationLog(t.plan),
+        trialMarkdown(t),
         t.plan && revisionLabel(t.plan),
         t.plan.projectLink
           ? 'NIH RePORTER application ' +

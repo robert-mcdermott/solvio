@@ -62,7 +62,14 @@ class Award(Contract):
     subproject: bool
 
 
+class PrimaryOutcome(Contract):
+    measure: str = Field(max_length=451)
+    timeFrame: str = Field(max_length=181)
+
+
 class EvidenceRecord(Contract):
+    primaryOutcomes: list[PrimaryOutcome] | None = Field(default=None, max_length=4)
+    primaryOutcomeCount: int | None = Field(default=None, ge=0)
     award: Award | None = None
     publicationAlerts: list[PublicationAlert] = Field(default_factory=list, max_length=9)
     kind: str

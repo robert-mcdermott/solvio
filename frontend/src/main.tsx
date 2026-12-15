@@ -54,6 +54,7 @@ import {
 import { ShareChat } from './SharedChats'
 import { Labs, WorkspaceButton } from './Labs'
 import { api, exportChat, labQuery, investigationType, type Investigation } from './api'
+import { addReview } from './trialComparison'
 import type {
   Accepted,
   Reviewer,
@@ -1832,6 +1833,15 @@ function App() {
                     <Exchange
                       key={t.id}
                       turn={t}
+                      trialSaved={(review) =>
+                        setTurns((list) =>
+                          list.map((item) =>
+                            item.id === t.id && item.trialComparison
+                              ? { ...item, trialComparison: addReview(item.trialComparison, review) }
+                              : item,
+                          ),
+                        )
+                      }
                       restoreChart={
                         !busy &&
                         !pending &&

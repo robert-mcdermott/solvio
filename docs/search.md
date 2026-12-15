@@ -509,6 +509,19 @@ This is a bounded, evidence-driven follow-up. The model proposes the initial que
 
 For API use, send `"mode": "investigation"` with `"traceTrial": true`. On **each** pause, read the latest `plan.reviewId` and include it as `reviewId` alongside `decision` in the decision request. When `plan.registration` appears, its `citations` identify the papers that mention the ID and only the last query needs approval. Reconnect after each approval. The open-runs response includes a `reviews` map keyed by thread for pending trial decisions. A superseded review ID returns HTTP 409.
 
+### Review registered and published outcomes
+
+After a completed exact lookup in **Trace a trial** or **Adaptive → Multi-step research**, the chat shows **Registered and published outcomes**. A topic search or a failed lookup cannot establish this link. The comparison uses saved evidence without another model call or public request.
+
+1. Open the publication and registry headings to inspect the source records. Check the participants, trial arms and intervention. Choose the publication and registered primary outcome when more than one is available. Solvio retains up to four primary measures and time frames and shows the total if more were listed. Older records may only have a registry excerpt. Run a fresh lookup for separate fields.
+2. Review the suggested passages. Solvio looks for a single sentence naming a primary outcome or endpoint and a sentence describing timing or follow-up. These suggestions use wording alone. The same sentence may apply to both fields. Solvio does not establish which registered measure an abstract describes.
+3. Choose **Review study match**. Select **Same study**, **Different study** or **Study match uncertain** for the selected comparison. Select the supporting abstract passages or leave them unselected. To mark a field consistent or different, you must select the same study, a saved registration field must be present and you must select a passage. Leave ambiguous evidence **Unclear**.
+4. Add a private rationale and save. Use **Revise assessment** to add a revision. The chat shows the latest five revisions per paper and registered outcome. Concurrent edits require a reload. Each save updates the chat's activity date. The assessment and note are private to the chat owner and are excluded from shared chats and model calls. Markdown exports include the latest judgments and passages, omitting the private rationale. Deleting the chat removes its reviews.
+
+For example, an abstract that names week 8 and a registration that names week 12 warrant checking the visit definitions. A median follow-up duration and a planned assessment window may describe different things. A difference alone cannot establish a protocol change. Review the historical registration, protocol and full text.
+
+API clients receive `trialComparison` on completed turns with exact matches. Post the current version, revision (zero initially), one-based paper record and endpoint numbers, study judgment, outcome and timing judgments, one-based passage numbers or null, and rationale to `/api/runs/<id>/trial-review`. The server validates the choices against the saved evidence and returns HTTP 409 for a stale version or revision. Install the [trial assessment migration](postgres.md#upgrade-for-trial-assessments) before using this feature.
+
 ## Publication timeline
 
 Open **Publication timeline** below an answer with saved literature results. Select a year to filter the table. Select the same year again or choose **All years** to clear the filter. **Unknown** includes papers without a usable year. Use Tab and Enter or Space to operate the filters. Select a title to open the original numbered source. Filtering leaves the saved answer and citations unchanged.

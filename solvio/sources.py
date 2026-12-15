@@ -47,7 +47,7 @@ TOOLS = {
             TRIALS,
             "Trial registrations, endpoints and registry counts",
             5,
-            version=2,
+            version=3,
         ),
         Tool("search_pmc", PMC, "Open-access results and discussion excerpts", 2, version=2),
         Tool("search_web", WEB, "Current web snippets", 5, timeout=15),

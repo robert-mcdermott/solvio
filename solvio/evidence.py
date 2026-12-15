@@ -197,16 +197,19 @@ def trial(row):
     updated = status.get("lastUpdatePostDateStruct", {}).get("date")
     outcomes = record.get("outcomesModule", {}).get("primaryOutcomes", [])
     excerpt = record.get("descriptionModule", {}).get("briefSummary", "")
-    if outcomes:
+    endpoints = [
+        {"measure": plain(o.get("measure"), 450), "timeFrame": plain(o.get("timeFrame"), 180)}
+        for o in outcomes[:4]
+    ]
+    if endpoints:
         # Keep registered endpoints visible even when a long summary is truncated.
-        primary = "; ".join(
-            f"{plain(o.get('measure'), 450)} ({plain(o.get('timeFrame'), 180)})"
-            for o in outcomes[:4]
-        )
+        primary = "; ".join(f"{o['measure']} ({o['timeFrame']})" for o in endpoints)
         more = f" (first 4 of {len(outcomes)})" if len(outcomes) > 4 else ""
         excerpt = f"Primary outcomes{more}: {primary}. {excerpt}"
     return {
         "key": nct,
+        "primaryOutcomes": endpoints,
+        "primaryOutcomeCount": len(outcomes),
         "kind": TRIALS,
         "url": f"https://clinicaltrials.gov/study/{nct}",
         "title": plain(identity["briefTitle"], 500),

@@ -82,6 +82,9 @@ def trace(client, monkeypatch, europe_pubmed):
                 "protocolSection": {
                     "identificationModule": {"nctId": key, "briefTitle": "Registry"},
                     "descriptionModule": {"briefSummary": "Example."},
+                    "outcomesModule": {
+                        "primaryOutcomes": [{"measure": "Fatigue", "timeFrame": "Week 8"}]
+                    },
                 }
             }
             for key in ids
@@ -139,6 +142,12 @@ def test_follow_up_requires_distinct_approval_and_exact_record(client, trace, ou
     )
     assert s["answer"]["trialTrace"]["registryRecord"] == (2 if outcome == "ok" else None)
     assert ("incomplete" in turn.notice) == (outcome != "ok")
+    detail = client.get(f"/api/conversations/{turn.thread_id}").json()["turns"][0]
+    assert ("trialComparison" in detail) == (outcome == "ok")
+    if outcome == "ok":
+        assert detail["sources"][1]["primaryOutcomes"] == [
+            {"measure": "Fatigue", "timeFrame": "Week 8"}
+        ]
 
 
 @pytest.mark.parametrize(

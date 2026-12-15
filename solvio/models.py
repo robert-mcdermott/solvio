@@ -397,6 +397,26 @@ class Turn(models.Model):
         ]
 
 
+class TrialAssessment(models.Model):
+    """Private, revisioned assessment of a publication and a registered endpoint."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    turn = models.ForeignKey(Turn, related_name="trial_assessments", on_delete=models.CASCADE)
+    version = models.CharField(max_length=64)
+    paper = models.PositiveSmallIntegerField()
+    endpoint = models.PositiveSmallIntegerField()
+    revision = models.PositiveIntegerField()
+    created = models.DateTimeField(auto_now_add=True)
+    assessment = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["turn", "paper", "endpoint", "revision"], name="unique_trial_assessment"
+            )
+        ]
+
+
 class LabUsage(models.Model):
     """Content-free lab accounting survives deletion of the originating conversation."""
 

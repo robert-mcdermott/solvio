@@ -1,3 +1,5 @@
+import { TrialComparison } from './TrialOutcomeCard'
+import type { TrialReview } from './trialComparison'
 import { ScreeningFlow } from './ScreeningFlow'
 import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory } from './screeningDecisions'
@@ -154,6 +156,7 @@ function InvestigationStages({ turn }: { turn: Turn }) {
 const ScatterLab = lazy(() => import('./ScatterLab'))
 
 export function Exchange({
+  trialSaved,
   askAbout,
   restoreChart,
   openRun,
@@ -180,6 +183,7 @@ export function Exchange({
   decide,
   deciding,
 }: {
+  trialSaved: (review: TrialReview) => void
   openRun?: OpenRun
   restoreChart?: () => void
   askAbout?: (point?: import('./chatFigures').Focus) => void
@@ -827,6 +831,14 @@ export function Exchange({
           screen={turn.plan.screening}
           sources={turn.sources}
           suggestions={turn.plan.suggestions}
+        />
+      )}
+      {turn.trialComparison && (
+        <TrialComparison
+          turn={turn}
+          data={turn.trialComparison}
+          inspect={inspect}
+          saved={trialSaved}
         />
       )}
       {turn.plan.studyTable && (

@@ -39,6 +39,7 @@ from solvio.models import (
     ScreeningResolution,
     ScreeningRound,
     SharedChat,
+    TrialAssessment,
     Turn,
     WatchRead,
 )
@@ -347,6 +348,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/cohort_assessments.sql").read_text())
         cursor.execute(Path("deploy/postgres/screening_conflicts.sql").read_text())
         cursor.execute(Path("deploy/postgres/multi_step.sql").read_text())
+        cursor.execute(Path("deploy/postgres/trial_assessments.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -354,6 +356,52 @@ def upgrade():
     )
     request(guest, "account/logout")
     print("Upgrade refused an active queue and preserved an existing chat")
+
+
+def trial_review(guest):
+    item = request(
+        guest, "chat", mode="investigation", traceTrial=True, question="Compare endpoints"
+    )
+    connect("solvio_worker")
+    denied(lambda: TrialAssessment.objects.exists())
+
+    async def fixture(turn, *args, **kwargs):
+        turn.status = "complete"
+        turn.plan.update(
+            checkpoint="approved", registration={"id": "NCT12345678", "citations": [1]}
+        )
+        turn.sources = [
+            dict(
+                kind="PubMed", key="PMID 1", excerpt="The primary outcome was fatigue. NCT12345678"
+            ),
+            dict(kind="ClinicalTrials.gov", key="NCT12345678", excerpt="Fatigue"),
+        ]
+        turn.searches = [dict(focus="Trial registration", citations=[2])]
+        yield turn
+
+    with patch.object(worker, "run", fixture):
+        async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+    connect("solvio_web")
+    path = "/api/conversations/" + item["thread"]
+    saved = guest.get(path).json()["turns"][0]["trialComparison"]
+    request(
+        guest,
+        "runs/" + item["id"] + "/trial-review",
+        version=saved["version"],
+        paper=1,
+        endpoint=1,
+        revision=0,
+        study="uncertain",
+        measure="unclear",
+        timing="unclear",
+        primary=1,
+        window=None,
+        rationale="No structured time frame",
+    )
+    assert guest.get(path).json()["turns"][0]["trialComparison"]["reviews"][0]["revision"] == 1
+    assert not TrialAssessment.objects.exists()
+    assert guest.delete(path).status_code == 200
+    print("Private trial assessments passed worker isolation, scoped read and deletion checks")
 
 
 def main():
@@ -377,6 +425,7 @@ def main():
     connect("solvio_web")
     rejected_login("worker")
     guest = Client()
+    trial_review(guest)
     dataset_approval(guest)
     request(guest, "projects", title="Transient")
     assert len(workspace(guest)["projects"]) == 1
