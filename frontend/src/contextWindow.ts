@@ -18,6 +18,7 @@ export function historyFor(
   project: string | undefined,
   model?: ResearchModel,
   ref?: RecoveredRef,
+  focus?: number,
 ) {
   const complete = turns
     .filter((t) => t.status === 'complete' && !t.plan.reviewOf && !t.plan.savedAnalysis)
@@ -32,7 +33,9 @@ export function historyFor(
   for (const t of complete.filter(matches).slice(0, 5)) {
     if (
       boundary(t) ||
+      t.plan.recoveredRef?.kind !== ref?.kind ||
       t.plan.recoveredRef?.artifact !== ref?.artifact ||
+      (ref?.kind === 'expression' && t.plan.analysisFocus !== focus) ||
       t.plan.recoveredRef?.manifest !== ref?.manifest
     )
       break
@@ -104,7 +107,11 @@ export function estimateInput(
   const json = JSON.stringify(payload)
   const spaces =
     json.match(/"(?:[^"\\]|\\.)*"|[:,]/g)?.filter((token) => token.length === 1).length ?? 0
-  const base = system + 44 + (file?.recovered ? 120 : 0) + tokenEstimate(json + ' '.repeat(spaces))
+  const base =
+    system +
+    44 +
+    (file?.recovered?.kind === 'expression' ? 300 : file?.recovered ? 120 : 0) +
+    tokenEstimate(json + ' '.repeat(spaces))
   const costs = history.recent.map(
     (t) =>
       24 +

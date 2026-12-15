@@ -133,7 +133,7 @@ export type PipelineReview =
         software: Record<string, string>
       }
     }
-export type RecoveredRef = { artifact: string; manifest: string }
+export type RecoveredRef = { artifact: string; manifest: string; kind?: 'expression' }
 export type Attachment = {
   pipelineResult?: import('./nfcore').ExpressionSelection & { record: string }
   recovered?: RecoveredRef // Composer only. Follow-ups send the saved turn ID.
@@ -367,6 +367,7 @@ export type Turn = {
     savedAnalysis?: boolean
     pipelineReview?: PipelineReview
     recoveredRef?: RecoveredRef
+    analysisFocus?: number
     analysisRef?: string
     replayOf?: string
     brief?: Brief

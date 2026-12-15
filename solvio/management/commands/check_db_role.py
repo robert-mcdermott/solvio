@@ -203,7 +203,7 @@ class Command(BaseCommand):
                         array_agg(p.polname),
                         bool_and(p.polroles = ARRAY[CASE
                             WHEN p.polname IN ('conversation_internal','turn_internal','watch_internal') THEN c.relowner
-                            WHEN p.polname IN ('artifact_job','conversation_job','turn_job_read','turn_job_write','usage_job','usage_reviewer','usage_followup','usage_multi_step','usage_study_review','usage_screening_batches','budget_job','watch_due','watch_run') THEN 'solvio_worker'::regrole::oid
+                            WHEN p.polname IN ('artifact_job','expression_job','conversation_job','turn_job_read','turn_job_write','usage_job','usage_reviewer','usage_followup','usage_multi_step','usage_study_review','usage_screening_batches','budget_job','watch_due','watch_run') THEN 'solvio_worker'::regrole::oid
                             ELSE 'solvio_web'::regrole::oid END])
                     FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
                     WHERE c.relnamespace = 'public'::regnamespace AND c.relname = %s
@@ -219,8 +219,9 @@ class Command(BaseCommand):
                     "solvio_conversation",
                     "solvio_labbudget",
                 )
-                if table == "solvio_artifactrevision" and row and "artifact_job" in row[3]:
-                    policies = policies | {"artifact_job"}
+                optional = {"artifact_job", "expression_job"}
+                if table == "solvio_artifactrevision" and row and optional.intersection(row[3]):
+                    policies = policies | optional.intersection(row[3])
                     readable = True
                     cursor.execute("""
                         SELECT has_column_privilege('solvio_worker', 'solvio_artifactrevision', 'report', 'SELECT'),
@@ -229,7 +230,7 @@ class Command(BaseCommand):
                                has_table_privilege('solvio_worker', 'solvio_artifactrevision', 'DELETE,TRUNCATE')
                     """)
                     if cursor.fetchone() != (True, False, False, False):
-                        raise CommandError("Unexpected recovered figure privileges.")
+                        raise CommandError("Unexpected project result privileges.")
                 if (
                     not row
                     or row[:3] != (True, readable, False)

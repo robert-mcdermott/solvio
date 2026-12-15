@@ -217,11 +217,13 @@ def job_services(turn, route, expected):
                 or turn.mode != "chat"
             ):
                 return None
-            if not recovered.worker_available():
+            if not recovered.worker_available(
+                turn.plan["recoveredRef"].get("kind") == "expression"
+            ):
                 return None
             try:
                 turn._recovered_summary = recovered.resolve(
-                    thread.project_id, turn.plan["recoveredRef"]
+                    thread.project_id, turn.plan["recoveredRef"], turn.plan.get("analysisFocus")
                 )
             except ValueError:
                 return None
@@ -439,6 +441,10 @@ async def stream_job(turn, route, holds):
         for item in await previous_turns(turn):
             if (
                 item.plan.get("recoveredRef") != turn.plan.get("recoveredRef")
+                or (
+                    turn.plan.get("recoveredRef")
+                    and item.plan.get("analysisFocus") != turn.plan.get("analysisFocus")
+                )
                 or (turn.mode != "chat" and item.plan.get("analysisRef"))
                 or item.project_origin != turn.project_origin
                 or item.project_context

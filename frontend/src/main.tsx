@@ -263,7 +263,7 @@ function App() {
     !busy &&
     !pending
   const hasResult = !!(file?.chart || file?.recovered)
-  const info = historyFor(turns, project?.id, target, file?.recovered)
+  const info = historyFor(turns, project?.id, target, file?.recovered, file?.selection?.index)
   const estimate = estimateInput(ws.systemEstimate ?? 1600, text, file, info, memory)
   const limit = target?.contextWindow
   const reserve = Math.min(
@@ -896,7 +896,7 @@ function App() {
     skipChange(undefined)
     setResultList(undefined)
     selectResult(turn.id)
-    if (turn.plan.recoveredRef) setFile(recoveredDraft(turn.plan.recoveredRef))
+    if (turn.plan.recoveredRef) setFile(recoveredDraft(turn.plan.recoveredRef, point))
     else if (turn.attachment?.chart) setFile(modelSummary(turn.attachment, point))
     setMode('chat')
     focus()
@@ -995,7 +995,7 @@ function App() {
     })
     if (serial !== generation.current) return
     const attachment = 'chart' in result ? result : saved.attachment
-    if (expressionResult) {
+    if (expressionResult || ref?.kind === 'expression') {
       setInventoryQuery(undefined)
       setJump(saved.id)
     }
@@ -1158,7 +1158,13 @@ function App() {
       route,
       reasoning,
       tools: requestedTools,
-      plan: file?.recovered ? { recoveredRef: file.recovered, analysisRef: resultId } : {},
+      plan: file?.recovered
+        ? {
+            recoveredRef: file.recovered,
+            analysisRef: resultId,
+            analysisFocus: file.selection?.index,
+          }
+        : {},
       review: [],
       question,
       answer: '',
@@ -2073,7 +2079,18 @@ function App() {
                         changeMemory(undefined)
                         selectResult(t.plan.analysisRef)
                         setFile(
-                          t.plan.recoveredRef ? recoveredDraft(t.plan.recoveredRef) : t.attachment,
+                          t.plan.recoveredRef
+                            ? recoveredDraft(
+                                t.plan.recoveredRef,
+                                t.plan.analysisFocus === undefined
+                                  ? undefined
+                                  : {
+                                      index: t.plan.analysisFocus,
+                                      label: 'Selected gene',
+                                      detail: '',
+                                    },
+                              )
+                            : t.attachment,
                         )
                         setRoute(t.route)
                         setReasoning(t.reasoning)

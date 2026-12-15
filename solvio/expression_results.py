@@ -48,36 +48,39 @@ def manifest():
     raw = checked(root / "verified.json", digest)
     report = json.loads(raw)
     if root != ROOT:
-        # A fresh run changes trace names and hashes of timestamped outputs.
-        # It must still reproduce the reviewed inputs, software, checks and tables.
-        reference = json.loads(checked(ROOT / "verified.json", DIGEST))
-
-        def stable(data):
-            return {k: v for k, v in data.items() if k != "outputs"}
-
-        def outputs(data):
-            return sorted(
-                re.sub(r"_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.", "_DATE.", path)
-                for path in data["outputs"]
-            )
-
-        if (
-            not isinstance(report, dict)
-            or not isinstance(report.get("outputs"), dict)
-            or stable(report) != stable(reference)
-            or outputs(report) != outputs(reference)
-            or any(
-                not isinstance(v, str) or not re.fullmatch("[a-f0-9]{64}", v)
-                for v in report["outputs"].values()
-            )
-            or any(
-                report["outputs"].get(c["table"]) != reference["outputs"][c["table"]]
-                for c in reference["comparisons"].values()
-            )
-        ):
-            raise ValueError("Results differ from the reviewed example")
+        check_equivalent(report)
         root = root / "out/tables/differential/generic_matrix"
     return raw, report, root, digest
+
+
+def check_equivalent(report):
+    # A fresh run changes trace names and hashes of timestamped outputs.
+    # It must still reproduce the reviewed inputs, software, checks and tables.
+    reference = json.loads(checked(ROOT / "verified.json", DIGEST))
+
+    def stable(data):
+        return {k: v for k, v in data.items() if k != "outputs"}
+
+    def outputs(data):
+        return sorted(
+            re.sub(r"_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.", "_DATE.", path) for path in data["outputs"]
+        )
+
+    if (
+        not isinstance(report, dict)
+        or not isinstance(report.get("outputs"), dict)
+        or stable(report) != stable(reference)
+        or outputs(report) != outputs(reference)
+        or any(
+            not isinstance(v, str) or not re.fullmatch("[a-f0-9]{64}", v)
+            for v in report["outputs"].values()
+        )
+        or any(
+            report["outputs"].get(c["table"]) != reference["outputs"][c["table"]]
+            for c in reference["comparisons"].values()
+        )
+    ):
+        raise ValueError("Results differ from the reviewed example")
 
 
 def preview():
@@ -97,6 +100,22 @@ def resolve(selection):
     raw, report, root, digest = manifest()
     if selection.digest != digest:
         raise ValueError("Stale example")
+    snapshot, _ = comparison(selection, raw, report, root)
+    return snapshot
+
+
+def archived(proof):
+    """Rebuild an earlier chat result even after a catalog or development pin change."""
+    raw = proof["record"]
+    selection = Selection(digest=proof["digest"], comparison=proof["comparison"])
+    if not isinstance(raw, str) or hashlib.sha256(raw.encode()).hexdigest() != selection.digest:
+        raise ValueError("Changed verification record")
+    report = json.loads(raw)
+    check_equivalent(report)
+    return comparison(selection, raw, report, ROOT)
+
+
+def comparison(selection, raw, report, root):
     key = selection.comparison
     item = report["comparisons"][key]
     name = f"{key}_study.limma.results.tsv"
@@ -158,6 +177,7 @@ def resolve(selection):
             initial=0,
         ),
     )
-    return snapshot.model_dump(mode="json", exclude_none=True) | {
+    result = snapshot.model_dump(mode="json", exclude_none=True) | {
         "pipelineResult": {**selection.model_dump(), "record": raw}
     }
+    return result, table.encode()

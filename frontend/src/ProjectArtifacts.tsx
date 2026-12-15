@@ -3,7 +3,13 @@ import { WorkflowReview, WorkflowEstimates } from './WorkflowReview'
 import type { WorkflowItem, SavedWorkflow, ReusedWorkflow } from './workflowHistory'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronDown, ChevronUp, FolderPlus, Layers, Trash2 } from 'lucide-react'
-import { RecoveredResult, type LinkRecovered, type RecoveredItem } from './RecoveredResult'
+import {
+  RecoveredResult,
+  isProjectFigure,
+  type LinkRecovered,
+  type RecoveredItem,
+} from './RecoveredResult'
+import { ProjectComparison } from './ProjectComparison'
 import { api, type Workspace, type Project } from './api'
 import { reopen, snapshot, type Artifact, type Saved, type Reopened } from './artifacts'
 import { AnnDataHistory, loadSummary } from './SavedAnnData'
@@ -281,7 +287,7 @@ export function ProjectArtifacts({
       if (deleting) {
         await api(endpoint, 'DELETE')
         setItems((list) => list?.filter((a) => a.series !== item.series))
-      } else if (item.operation === 'slurm-bootstrap') {
+      } else if (isProjectFigure(item)) {
         setExpanded((current) => (current === item.id ? '' : item.id))
       } else if (isWorkflow(item)) {
         const data = await api<ProjectRecord>(endpoint)
@@ -309,7 +315,7 @@ export function ProjectArtifacts({
     grouped.set(item.series, group)
   }
   function entry(item: Item) {
-    const recovered = item.operation === 'slurm-bootstrap'
+    const recovered = isProjectFigure(item)
     const showing = expanded === item.id
     return (
       <button
@@ -322,7 +328,12 @@ export function ProjectArtifacts({
         <span>
           <strong>{item.title}</strong>
           <small>
-            {recovered ? (
+            {item.operation === 'nfcore-limma' ? (
+              <>
+                Verified synthetic comparison · {item.rows} genes ·{' '}
+                {new Date(item.created).toLocaleDateString()}
+              </>
+            ) : recovered ? (
               <>
                 Recovered Slurm test · {item.rows} participants ·{' '}
                 {new Date(item.created).toLocaleDateString()}
@@ -393,9 +404,9 @@ export function ProjectArtifacts({
               'Open a workflow to compare saved runs or reuse its steps on another table. '}
             {items.some((a) => a.operation === 'slurm-bootstrap') &&
               'Open a recovered result to verify and download its figure. '}
-            {items.some(
-              (a) => !isWorkflow(a) && !isAnnData(a) && a.operation !== 'slurm-bootstrap',
-            ) &&
+            {items.some((a) => a.operation === 'nfcore-limma') &&
+              'Open a comparison to explore the plot, download the results or link it to a private chat. '}
+            {items.some((a) => !isWorkflow(a) && !isAnnData(a) && !isProjectFigure(a)) &&
               'Open a table version to verify the input and recalculate the results in your browser.'}
           </p>
         )
@@ -417,6 +428,9 @@ export function ProjectArtifacts({
           </div>
           {latest.operation === 'slurm-bootstrap' && expanded === latest.id && (
             <RecoveredResult project={id} artifact={latest.id} link={linkRecovered} />
+          )}
+          {latest.operation === 'nfcore-limma' && expanded === latest.id && (
+            <ProjectComparison project={id} artifact={latest.id} link={linkRecovered} />
           )}
           {!!earlier.length && (
             <details>
@@ -452,7 +466,12 @@ export function ProjectArtifacts({
           }}
         >
           <div className="stack">
-            {remove.operation === 'slurm-bootstrap' ? (
+            {remove.operation === 'nfcore-limma' ? (
+              <p>
+                Delete this project comparison for everyone? Linked charts and new follow-ups will
+                stop working. Previous answers, private originals and downloaded files will remain.
+              </p>
+            ) : remove.operation === 'slurm-bootstrap' ? (
               <p>
                 Delete the recovered summary and figure for everyone with project access? This
                 cannot be undone.

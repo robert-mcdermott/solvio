@@ -6,6 +6,7 @@ import { MessagesSquare, ArrowUpRight } from 'lucide-react'
 import { ChatFigureView } from './ChatFigureView'
 import { download } from './api'
 import { VolcanoPlot } from './VolcanoPlot'
+import type { ComparisonExport } from './ProjectComparison'
 import {
   disclosure,
   fitsChat,
@@ -25,7 +26,9 @@ function PipelineRecord({
   proof,
   figure,
   index,
+  authorize,
 }: {
+  authorize?: ComparisonExport
   proof: NonNullable<Snapshot['pipelineResult']>
   figure: Extract<ChatFigure, { kind: 'volcano' }>
   index: number
@@ -34,23 +37,39 @@ function PipelineRecord({
   const run = JSON.parse(proof.record)
   const item = run.comparisons[proof.comparison]
   const { higher, lower } = item.counts
-  async function svg() {
+  async function save(format: 'svg' | 'json' | 'tsv') {
+    fail('')
     try {
+      const response = await authorize?.(format)
+      if (format === 'json') {
+        download(
+          'verified.json',
+          response ? await response.blob() : proof.record,
+          'application/json',
+        )
+        return
+      }
+      if (format === 'tsv' && response) {
+        download(proof.comparison + '_study.limma.results.tsv', await response.blob())
+        return
+      }
+      const current = response ? ((await response.json()).snapshot as Snapshot).figure : figure
+      if (current?.kind !== 'volcano') throw Error()
       const { renderToStaticMarkup } = await import('react-dom/server')
-      const genes = figure.genes.map((g, row) => ({ ...g, row }))
+      const genes = current.genes.map((g, row) => ({ ...g, row }))
       download(
         proof.comparison + '-volcano.svg',
         renderToStaticMarkup(
           <VolcanoPlot
-            report={{ plan: figure, genes, synthetic: true }}
-            filters={figure}
+            report={{ plan: current, genes, synthetic: true }}
+            filters={current}
             selected={genes[index]}
           />,
         ),
         'image/svg+xml',
       )
     } catch {
-      fail('Could not export the volcano plot.')
+      fail('Could not export the comparison.')
     }
   }
   return (
@@ -78,14 +97,15 @@ function PipelineRecord({
       <p>
         Record SHA-256 <code>{proof.digest}</code>
       </p>
-      <button
-        type="button"
-        className="subtle"
-        onClick={() => download('verified.json', proof.record, 'application/json')}
-      >
+      <button type="button" className="subtle" onClick={() => save('json')}>
         Run record JSON
       </button>{' '}
-      <button type="button" className="subtle" onClick={svg}>
+      {authorize && (
+        <button type="button" className="subtle" onClick={() => save('tsv')}>
+          Results TSV
+        </button>
+      )}{' '}
+      <button type="button" className="subtle" onClick={() => save('svg')}>
         Volcano SVG
       </button>
       {error && <p role="alert">{error}</p>}
@@ -100,7 +120,11 @@ export function ResultCard({
   restore,
   open,
   initial,
+  authorize,
+  children,
 }: {
+  authorize?: ComparisonExport
+  children?: React.ReactNode
   result: Snapshot
   ask?: (focus?: Focus) => void
   preview?: boolean
@@ -125,7 +149,12 @@ export function ResultCard({
         </small>
         <h3>{chart.title}</h3>
         {result.pipelineResult && figure?.kind === 'volcano' && (
-          <PipelineRecord proof={result.pipelineResult} figure={figure} index={index} />
+          <PipelineRecord
+            proof={result.pipelineResult}
+            figure={figure}
+            index={index}
+            authorize={authorize}
+          />
         )}
         {figure ? (
           <div className="chat-figure">
@@ -201,6 +230,7 @@ export function ResultCard({
         </button>
       )}
       {result.run && open && <RunReplay snapshot={result} open={open} />}
+      {children}
     </section>
   )
 }

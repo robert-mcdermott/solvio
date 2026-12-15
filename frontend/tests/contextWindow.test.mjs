@@ -137,3 +137,16 @@ test('recovered answers stay with the selected figure and out of compact briefs'
   assert.deepEqual(history(...rows).basis, [])
   assert.deepEqual(historyFor(rows, undefined, model, { ...ref, manifest: 'changed' }).recent, [])
 })
+
+test('project comparisons keep follow-up history within one selection, including index zero', () => {
+  const ref = { kind: 'expression', artifact: 'comparison', manifest: 'signed' }
+  const replies = [1, 0, 0].map((analysisFocus, i) =>
+    turn(i, { project_origin: 'study', plan: { recoveredRef: ref, analysisFocus } }),
+  )
+  const selected = historyFor(replies, 'study', model, ref, 0)
+  assert.deepEqual(selected.recent, [replies[2], replies[1]])
+  assert.deepEqual(selected.basis, [])
+  assert.deepEqual(historyFor(replies, 'study', model, ref).recent, [])
+  assert.deepEqual(historyFor(replies, 'study', model, ref, 1).recent, [])
+  assert.deepEqual(historyFor(replies, 'other', model, ref, 0).recent, [])
+})

@@ -9,6 +9,7 @@ import { RevisionLink, type OpenRun } from './RunReplay'
 import { PipelineCard } from './PipelineCard'
 import type { PipelineDecision, PipelineLaunch } from './api'
 import { RecoveredResult } from './RecoveredResult'
+import { ProjectComparison, ShareComparison } from './ProjectComparison'
 import { ResultCard } from './ChatResult'
 import { CitationReview, type RecheckOptions, type InvestigateOptions } from './CitationReview'
 import { reviewFields } from './reviewTable'
@@ -264,13 +265,21 @@ export function Exchange({
   if (turn.plan.savedAnalysis && turn.plan.recoveredRef) {
     return (
       <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
-        <h3>{turn.question}</h3>
+        {(!turn.plan.recoveredRef.kind || running) && <h3>{turn.question}</h3>}
         {running ? (
           <p role="status">Checking project figure…</p>
         ) : turn.status !== 'complete' ? (
           <p>{turn.notice || 'Could not link this result.'}</p>
         ) : !currentProject || currentProject !== turn.project_origin ? (
           <p>Figure unavailable outside the original project.</p>
+        ) : turn.plan.recoveredRef.kind === 'expression' ? (
+          <ProjectComparison
+            key={chartLink?.revision}
+            project={currentProject}
+            {...turn.plan.recoveredRef}
+            initial={chartLink?.index}
+            ask={busy ? undefined : askAbout}
+          />
         ) : (
           <>
             <RecoveredResult
@@ -307,7 +316,19 @@ export function Exchange({
           initial={chartLink?.index}
           result={{ ...turn.attachment, chart: turn.attachment.chart }}
           ask={turn.status === 'complete' && !busy ? askAbout : undefined}
-        />
+        >
+          {turn.status === 'complete' &&
+            turn.attachment.pipelineResult &&
+            evidenceProjects &&
+            (turn.project_origin ?? undefined) === currentProject && (
+              <ShareComparison
+                turn={turn.id}
+                projects={evidenceProjects.filter(
+                  (p) => !currentProject || p.id === currentProject,
+                )}
+              />
+            )}
+        </ResultCard>
         <small>
           {running
             ? 'Saving…'
@@ -325,12 +346,19 @@ export function Exchange({
           <button
             type="button"
             className="link"
-            onClick={() => jump(turn.plan.analysisRef!, turn.attachment?.selection?.index)}
+            onClick={() =>
+              jump(
+                turn.plan.analysisRef!,
+                turn.plan.analysisFocus ?? turn.attachment?.selection?.index,
+              )
+            }
           >
             ↗{' '}
-            {turn.plan.recoveredRef
-              ? 'Week 8 fatigue · Project figure'
-              : turn.attachment?.chart?.title || 'Saved analysis'}
+            {turn.plan.recoveredRef?.kind === 'expression'
+              ? 'Project comparison'
+              : turn.plan.recoveredRef
+                ? 'Week 8 fatigue · Project figure'
+                : turn.attachment?.chart?.title || 'Saved analysis'}
             {turn.attachment?.selection ? ' · ' + turn.attachment.selection.label : ''}
           </button>
         ) : (

@@ -4,8 +4,15 @@ import { api, download, request, type RecoveredRef } from './api'
 import { histogramPNG } from './bootstrap'
 import { HistogramCanvas } from './HistogramCanvas'
 import type { Artifact } from './artifacts'
+import { ProjectComparison } from './ProjectComparison'
+import type { Focus } from './chatFigures'
 
-export type RecoveredItem = Omit<Artifact, 'operation'> & { operation: 'slurm-bootstrap' }
+export type RecoveredItem = Omit<Artifact, 'operation'> & {
+  operation: 'slurm-bootstrap' | 'nfcore-limma'
+}
+export function isProjectFigure(item: { operation: string }): item is RecoveredItem {
+  return item.operation === 'slurm-bootstrap' || item.operation === 'nfcore-limma'
+}
 type Result = {
   summary: { included: number; excluded: number; estimate: number; interval95: [number, number] }
   manifest: string
@@ -15,7 +22,14 @@ type Result = {
 
 export type LinkRecovered = (ref: RecoveredRef, title: string) => Promise<void>
 
-export function recoveredDraft(ref: RecoveredRef) {
+export function recoveredDraft(ref: RecoveredRef, point?: Focus) {
+  if (ref.kind === 'expression')
+    return {
+      name: 'Project comparison' + (point ? ' · ' + point.label : ' · Summary'),
+      text: '',
+      recovered: ref,
+      selection: point,
+    }
   return { name: 'Week 8 fatigue · Send summary with each question', text: '', recovered: ref }
 }
 
@@ -27,10 +41,7 @@ export function RecoveredChoices({ project, link }: { project: string; link: Lin
     let live = true
     api<{ items: { operation: string }[] }>('projects/' + project + '/artifacts')
       .then(({ items }) => {
-        if (live)
-          setItems(
-            items.filter((item): item is RecoveredItem => item.operation === 'slurm-bootstrap'),
-          )
+        if (live) setItems(items.filter(isProjectFigure))
       })
       .catch(() => {
         if (live) setFailed(true)
@@ -43,9 +54,10 @@ export function RecoveredChoices({ project, link }: { project: string; link: Lin
   if (!items.length) return null
   return (
     <>
-      <h3 className="context-heading">Recovered figures</h3>
+      <h3 className="context-heading">Project figures</h3>
       <p>
-        Link a figure to this chat. The model receives its summary only when you ask a question.
+        Link a figure to this chat. Ask a question to send its summary and any selected gene to your
+        model.
       </p>
       {items.map((item) => (
         <div key={item.id}>
@@ -56,9 +68,12 @@ export function RecoveredChoices({ project, link }: { project: string; link: Lin
           >
             {item.title} · {new Date(item.created).toLocaleString()}
           </button>
-          {item.id === expanded && (
-            <RecoveredResult project={project} artifact={item.id} link={link} inChat />
-          )}
+          {item.id === expanded &&
+            (item.operation === 'nfcore-limma' ? (
+              <ProjectComparison project={project} artifact={item.id} link={link} inChat />
+            ) : (
+              <RecoveredResult project={project} artifact={item.id} link={link} inChat />
+            ))}
         </div>
       ))}
     </>

@@ -422,3 +422,30 @@ dialog:has(.result-card) {
   text-align: left;
   overflow-wrap: anywhere;
 }
+
+.share-comparison {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.share-comparison label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+.share-comparison select {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--outline);
+  border-radius: 9px;
+}
+.share-comparison p {
+  margin: 10px 0;
+  line-height: 1.5;
+}

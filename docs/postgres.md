@@ -108,6 +108,16 @@ PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/recove
 
 The policy lets the worker verify the signed result, including the PNG, for the one synthetic artifact named by its active chat job in the original project. The lease ends on completion. The worker has no access to the table column and cannot write artifacts. The model receives the numeric summary and bin counts. The disposable PostgreSQL checks exercise the default profile first and then verify the optional policy.
 
+## Optional project comparisons in chat
+
+Only the restricted PostgreSQL profile needs this step. Project previews and downloads work with the web role. To [link a verified comparison in chat](hpc-testing.md#share-a-verified-comparison-with-a-project) and ask questions, drain jobs, stop the services and back up the database. Apply [expression_results.sql](../deploy/postgres/expression_results.sql) once as the migration owner after `trial_assessments.sql`. This policy is independent of the recovered figure policy.
+
+```sh
+PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/expression_results.sql
+```
+
+Run both role checks before restarting. The worker can read the signed comparison for the artifact, project and verification digest named by its leased chat job. It cannot read the TSV column or write artifacts. Preserve the signing key when restoring a backup so existing project links can be verified.
+
 ## Upgrade for saved analyses
 
 Apply Django migration `0019_project_artifacts`. For the restricted profile, apply [artifacts.sql](../deploy/postgres/artifacts.sql) as the migration owner after `datasets.sql` and run both role checks. The web role inherits project access for reads, requires edit access for inserts and owner access for deletion. Neither service can update a saved row. Include artifact tables in protected backups.

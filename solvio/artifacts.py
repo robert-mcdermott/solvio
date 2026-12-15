@@ -16,7 +16,7 @@ from django.views.decorators.http import require_http_methods
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from . import anndata_history as history
-from . import recovered, workflow_history
+from . import project_expression, recovered, workflow_history
 from .access import body, error, is_guest, limited, projects, scope, valid_text, writable
 from .audit import record
 from .db_scope import bind_workspace
@@ -254,6 +254,8 @@ def collection(request, pk):
         return error("This project holds up to 50 saved analysis versions.", 409)
     if request.content_type == "application/json":
         payload = body(request)
+        if payload.get("kind") == "pipelineResult":
+            return project_expression.save(request, lab, project, payload)
         if payload.get("kind") == "workflow":
             return save_workflow(request, lab, project, payload)
         if lab or not settings.ANNDATA_PILOT or not local_access(request):
@@ -272,6 +274,7 @@ def collection(request, pk):
                         *history.OPERATIONS,
                         *workflow_history.OPERATIONS,
                         recovered.OPERATION,
+                        project_expression.OPERATION,
                     ]
                 ).defer("table", "report"),
                 pk=uuid.UUID(form["parent"]),
@@ -434,6 +437,8 @@ def detail(request, pk, revision):
         return JsonResponse({"ok": True})
     if item.operation == recovered.OPERATION:
         return recovered.serve(request, item, lab, meta)
+    if item.operation == project_expression.OPERATION:
+        return project_expression.serve(request, item, lab, meta)
     if item.operation in workflow_history.OPERATIONS:
         try:
             snapshot = workflow_snapshot(item)

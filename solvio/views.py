@@ -777,7 +777,11 @@ def chat(request):
                     return error(
                         "Use the original chat, input and analysis type for revisions.", 409
                     )
-            link_result = data.recovered_ref.model_dump(mode="json") if data.recovered_ref else None
+            link_result = (
+                data.recovered_ref.model_dump(mode="json", exclude_none=True)
+                if data.recovered_ref
+                else None
+            )
             if data.analysis_ref:
                 saved = thread.turns.filter(
                     pk=data.analysis_ref,
@@ -786,7 +790,14 @@ def chat(request):
                     plan__savedAnalysis=True,
                 ).first()
                 if saved and "recoveredRef" in saved.plan:
-                    if data.analysis_focus is not None or context_actions or not project:
+                    if (
+                        context_actions
+                        or not project
+                        or (
+                            data.analysis_focus is not None
+                            and saved.plan["recoveredRef"].get("kind") != "expression"
+                        )
+                    ):
                         return error("Ask about the linked figure without other context.")
                     link_result = saved.plan["recoveredRef"]
                 elif saved and saved.attachment and "chart" in saved.attachment:
@@ -799,16 +810,16 @@ def chat(request):
             if link_result:
                 if is_guest(request.user):
                     return error("Sign in to use a project result.", 403)
-                if not recovered.worker_available():
+                if not recovered.worker_available(link_result.get("kind") == "expression"):
                     return error(
-                        "The PostgreSQL worker needs the optional recovered figure policy. See the HPC guide.",
+                        "The PostgreSQL worker needs the corresponding project result policy. See the HPC guide.",
                         409,
                     )
                 try:
-                    recovered.resolve(project.pk, link_result)
+                    linked_summary = recovered.resolve(project.pk, link_result, data.analysis_focus)
                 except ValueError:
                     return error(
-                        "The recovered result is unavailable or changed. Check project Artifacts.",
+                        "The result or selection is unavailable or changed. Check project Artifacts.",
                         409,
                     )
             memory = {}
@@ -903,7 +914,9 @@ def chat(request):
                 statement, claim_link = selected_claim
                 question += "\n\nStatement to check (unverified) — " + statement
             if data.recovered_ref:
-                question = recovered.TITLE
+                question = (
+                    linked_summary["chart"]["title"] if data.recovered_ref.kind else recovered.TITLE
+                )
             if pipeline:
                 question = pipeline_review.QUESTIONS[pipeline["action"]]
             if data.expression_result:
@@ -926,6 +939,8 @@ def chat(request):
                 plan["pipelineReview"] = pipeline
             if link_result:
                 plan["recoveredRef"] = link_result
+                if data.analysis_focus is not None:
+                    plan["analysisFocus"] = data.analysis_focus
             if saving:
                 plan["savedAnalysis"] = True
                 if data.replay_of:

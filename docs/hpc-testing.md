@@ -56,6 +56,19 @@ Type `/nfcore differentialabundance` in a new or existing chat. The bundled exam
 
 The example uses simulated measurements. The verification applies to this specific run and its tables. A catalog update that replaces the reviewed revision removes the option to add new copies. Saved plots remain available in their original chats. For other results, use [manual table import](research.md#open-a-limma-table-in-chat).
 
+## Share a verified comparison with a project
+
+A project can keep a copy of either [verified synthetic comparison](#open-a-verified-result-in-chat). This feature accepts only the reviewed differentialabundance example. It does not run a pipeline or accept uploaded tables.
+
+1. In a lab chat, add the volcano plot. As a lab editor or owner, choose **Share with project** beneath the plot. Check the destination and choose **Share comparison**. A chat already in a project can share only with that project. In a personal workspace, **Save to project** keeps the copy private to your account.
+2. Open the project’s **Artifacts** tab and select the comparison. Everyone with project access, including readers, can explore all 600 genes. Under **Verified run**, download the full limma table with **Results TSV**, the original verification record with **Run record JSON** or a plot highlighting the current selection with **Volcano SVG**.
+3. Choose **Open in chat** to discuss the result privately. To keep working in an existing project thread, choose **Add project context → Project figures**, select the comparison and choose **Link to this chat**. Linking stores a reference without calling a model. It gives colleagues no access to your original conversation or notes.
+4. Choose **Ask about this result** for a summary or find a gene and choose **Ask about selection**. Try “How should I interpret the sign and adjusted p-value for this gene?” Solvio sends the summary and optional selected estimate with the question. Changing the selection starts a fresh discussion context for that estimate. The full table and run record stay out of the model request.
+
+Solvio checks access and verifies the signed result on opening, downloading and asking a question. The worker checks again before processing a queued question. A lab owner can delete the project copy in **Artifacts**. Deleting the original chat leaves that copy intact. Deleting the copy retires its links, even if someone shares the same comparison later. Revocation cannot recall previously displayed data, downloaded files or answers already delivered.
+
+The [restricted PostgreSQL profile](postgres.md#optional-project-comparisons-in-chat) needs an extra worker policy for chat links and questions. SQLite and standard PostgreSQL need no additional setup.
+
 ## Check the differential expression module
 
 In chat, enter `/nfcore differentialabundance` and open **Release details**. The check applies only to version 2.0.0 at revision `30ed7741fc392127156c2fb10cfa3d69d216b54b`. The comparison and JSON shortlist identify the adapted workflow for this revision. A new version or revision loses the check. Execution from the catalog remains disabled.

@@ -1,14 +1,16 @@
-"""Read-only, project-bound snapshots from the synthetic Slurm host restart test."""
+"""Project links to verified synthetic workflow results."""
 
 import base64
 import hashlib
 import uuid
+from typing import Literal
 
 from django.core import signing
 from django.db import connection
 from django.http import HttpResponse, JsonResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import project_expression
 from .access import error
 from .audit import record
 from .labs import PROJECT_EXPORT, PROJECT_READ
@@ -72,21 +74,31 @@ class Reference(BaseModel):
     model_config = ConfigDict(extra="forbid")
     artifact: uuid.UUID
     manifest: str = Field(pattern=r"^[a-f0-9]{64}$")
+    kind: Literal["expression"] | None = None
 
 
-def worker_available():
+def worker_available(expression=False):
     if connection.vendor != "postgresql":
         return True
     with connection.cursor() as cursor:
-        cursor.execute("""
-            SELECT to_regprocedure('public.solvio_claim(integer)') IS NULL OR
+        cursor.execute(
+            """
+            SELECT to_regprocedure('public.solvio_claim(integer)') IS NULL OR (
                    has_column_privilege(to_regrole('solvio_worker'), 'solvio_artifactrevision', 'report', 'SELECT')
-        """)
+                   AND EXISTS (SELECT FROM pg_policy
+                     WHERE polrelid = 'public.solvio_artifactrevision'::regclass AND polname = %s))
+        """,
+            ["expression_job" if expression else "artifact_job"],
+        )
         return bool(cursor.fetchone()[0])
 
 
-def resolve(project_id, link):
+def resolve(project_id, link, focus=None):
     ref = Reference.model_validate(link)
+    if ref.kind == "expression":
+        return project_expression.resolve(project_id, ref, focus)
+    if focus is not None:
+        raise ValueError("Unexpected selection")
     item = (
         ArtifactRevision.objects.defer("table", "created")
         .filter(project_id=project_id, pk=ref.artifact, operation=OPERATION)

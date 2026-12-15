@@ -498,7 +498,7 @@ def linked_figure():
     with connection.cursor() as cursor:
         cursor.execute(Path("deploy/postgres/recovered_figures.sql").read_text())
     connect("solvio_web")
-    browser = Client()
+    browser = Client(REMOTE_ADDR="192.0.2.17")
     request(
         browser, "account/register", username="figure-owner", password="Example-test-password-0945"
     )
@@ -553,6 +553,68 @@ def linked_figure():
     turns = browser.get("/api/conversations/" + saved["thread"]).json()["turns"]
     assert turns[-1]["answer"] == "14 synthetic scores."
     print("Leased figure access exposed only the selected result and ended on completion")
+    from solvio import expression_results
+
+    def complete_job(response):
+        connect("solvio_worker")
+        claimed = async_to_sync(worker.claim)()
+        assert str(claimed.pk) == response["id"]
+        async_to_sync(worker.execute)(claimed)
+        connect("solvio_web")
+
+    source = request(
+        browser,
+        "chat",
+        mode="chat",
+        project=project,
+        question="Example",
+        expressionResult={"comparison": "forward", "digest": expression_results.DIGEST},
+    )
+    complete_job(source)
+    path = f"projects/{project}/artifacts"
+    artifact = request(browser, path, kind="pipelineResult", turn=source["id"])["id"]
+    result = request(browser, path + "/" + artifact, method="get")
+    link = {"kind": "expression", "artifact": artifact, "manifest": result["manifest"]}
+    payload = dict(question="Link", mode="chat", project=project, recoveredRef=link)
+    assert browser.post("/api/chat", payload, content_type="application/json").status_code == 409
+    connect("solvio_migrator")
+    with connection.cursor() as cursor:
+        cursor.execute(Path("deploy/postgres/expression_results.sql").read_text())
+    connect("solvio_web")
+    saved = request(browser, "chat", **payload)
+    complete_job(saved)
+    follow = request(
+        browser,
+        "chat",
+        mode="chat",
+        project=project,
+        thread=saved["thread"],
+        question="Which gene?",
+        analysisRef=saved["id"],
+        analysisFocus=0,
+    )
+    connect("solvio_worker")
+    assert not ArtifactRevision.objects.exists()
+    claimed = async_to_sync(worker.claim)()
+    assert str(claimed.pk) == follow["id"]
+    with worker.job_scope(claimed):
+        assert str(ArtifactRevision.objects.values_list("id", flat=True).get()) == artifact
+        denied(lambda: list(ArtifactRevision.objects.values("table")))
+
+    async def discuss(system, messages, **kwargs):
+        data = json.loads(messages[-1]["content"])["recoveredAnalysis"]
+        assert set(data) == {"name", "text", "chart", "selection"}
+        assert data["selection"]["index"] == 0
+        yield "One synthetic estimate."
+
+    with patch("solvio.agent.generate", discuss):
+        async_to_sync(worker.execute)(claimed)
+    with worker.job_scope(claimed):
+        assert not ArtifactRevision.objects.exists()
+    connect("solvio_web")
+    turns = browser.get("/api/conversations/" + saved["thread"]).json()["turns"]
+    assert turns[-1]["answer"] == "One synthetic estimate."
+    print("Project comparison isolated to the assigned worker with one selected gene")
 
 
 def main():
