@@ -69,14 +69,14 @@ API clients send a new investigation question with `studyReview`, the current `s
 
 ### Independent screening in a lab project
 
-1. In a lab project chat, expand **Study screening** on a saved inventory review. Choose **Request independent review** and read the sharing notice. Check that your review question describes the eligibility criteria and does not disclose your decisions. Select **Share with project reviewers**.
+1. In a lab project chat, expand **Study screening** on a saved inventory review. Choose **Request independent review** and read the sharing notice. Check that the review question does not disclose your decisions. Optionally type **Shared eligibility criteria** (up to 1,000 characters) for the second reviewer. This field starts empty. Solvio never fills it from private screening notes. Select **Share with project reviewers**.
 2. A different editor or the lab owner opens **Screening** in that project. They read the same eligible excerpts, then include, exclude with a reason or defer each paper. **Submit independent review** records their decision for every paper at once. Only one second submission is accepted. Both votes are final.
 3. Open **View agreement** to compare votes. Raw agreement is the fraction of jointly decided papers where reviewers both included or both excluded. Cohen’s κ adjusts for agreement expected from the reviewers’ marginal inclusion rates. Solvio shows a dash when the denominator is zero. A deferral by either reviewer removes the pair from both calculations. Different exclusion reasons count as agreement on exclusion and are shown separately. Small batches can yield unstable estimates. Agreement does not establish correctness.
 4. Discuss every inclusion disagreement, difference in exclusion reason and deferral. An editor with access or the lab owner can select **Include** or an exclusion category and record a rationale of up to 500 characters per disputed paper. Do not enter private notes or identifiers. Matching decisions carry over automatically.
 5. Review the whole batch, confirm and choose **Save final decisions**. Only the first submission is accepted. Solvio keeps the resolver, time and reasons alongside the original votes. If both votes already match on every paper and neither reviewer deferred, the batch is final immediately.
 6. Choose **Download decisions CSV** for the PMID, title, both reviewers’ decisions, AI assistance indicator, final disposition and rationale. Store it with the review materials. Original agreement statistics and private screenings remain unchanged. [Synthesize the final inclusions](#synthesize-final-inclusions) directly from the project. The original inventory’s cross-batch synthesis still uses the original researcher’s submitted decisions.
 
-Sharing creates a project copy of the question, eligible titles, PMIDs, excerpts and decisions. Before submission the second reviewer receives no first vote, AI proposal, free-text screening notes or chat history. After submission, authorized project editors and the owner can see both names, decisions and whether Solvio supplied AI suggestions to the first reviewer. The second review uses no model. The app cannot prevent reviewers from learning each other’s decisions elsewhere.
+Sharing creates a project copy of the question, any explicitly shared criteria, eligible titles, PMIDs, excerpts and decisions. Before submission the second reviewer receives no first vote, AI proposal, free-text screening notes or chat history. After submission, authorized project editors and the owner can see both names, decisions and whether Solvio supplied AI suggestions to the first reviewer. The second review uses no model. The app cannot prevent reviewers from learning each other’s decisions elsewhere.
 
 Project permissions apply on every request. Lab readers cannot participate. Deleting the original chat leaves the project copy available. The lab owner can remove that copy from **Screening** without changing the original chat. A second copy cannot be created from the same screening while the first one exists.
 
@@ -109,6 +109,22 @@ Choose **Check reference PMIDs against screenings** in the preview to trace know
 Coverage refers to the chosen screenings. It cannot establish recall across the original searches. Different PMIDs may describe the same cohort. Check for overlapping participants before interpreting results. Solvio uses saved excerpts without refreshing publication status or searching again.
 
 API clients first send an ordered `ids` array of screening UUIDs to `POST /api/projects/<project>/screenings/preview`. Follow the single-screening request above, replacing `screeningReview.id` with the same `screeningReview.ids` array. Use the preview's `version` and 2–15 distinct `pmids` in preview order. The server recomputes eligibility before accepting the request.
+
+### Review conflicts across screenings
+
+When the same PMID has different inclusion decisions or saved text, open **Screening → Combine screenings → Preview coverage**. Expand the paper under **Held out of this synthesis**. The lab owner or a project editor can compare the question, shared eligibility criteria, final decision, title and excerpt side by side. For three or more copies, use the left and right screening selectors to check all versions. The comparison highlights wording changes. Very long passages may show the whole changed region. Check the source before interpreting a difference.
+
+For example, one screening might require a week 8 assessment and another a week 12 assessment. Both decisions could be valid. A blank criteria field means no criteria were shared. Ask the reviewers to clarify the scope if the question alone is insufficient.
+
+1. Choose **Record follow-up** and explain the reason for your decision. The action applies to all copies of this PMID in the preview.
+2. **Keep screenings separate** when the questions are incompatible. Use **Change screenings** to select compatible batches for separate syntheses.
+3. **Screen again under common criteria** when a shared question is feasible. Start a new inventory review, apply the agreed criteria, request independent review and use the finalized replacement screening in a new combination.
+4. **Verify the published record** when the title or excerpt differs. Check the linked PubMed record for updates and corrections. If evidence changed, retrieve a fresh copy and screen it again. Choose **Leave unresolved** if the evidence does not settle the question.
+5. **Save conflict review** records a project note. It never triggers a search, creates a screening, changes final decisions or admits a held-out paper. **Revise conflict review** adds a revision. The preview shows the latest five. Reopen the preview if a colleague saved a newer review.
+
+Notes follow the same contributing screening copies regardless of order. A changed question, criterion, decision, title, excerpt or set of contributing screening IDs requires a new review. Removing a screening makes that comparison unavailable. Revisions remain until project deletion. Reviewer names, reasons and shared criteria stay out of the synthesis, model requests and audit CSV.
+
+API clients can supply `sharedCriteria` alongside `run` when sharing a screening. For a held-out record, send `POST /api/projects/<project>/screenings/conflicts` with preview `ids`, `pmid`, `fingerprint`, latest `revision` (zero initially), `action` (`separate`, `rescreen`, `verify`, or `open`) and a `rationale` of 1–500 characters. A stale comparison or revision returns HTTP 409.
 
 ### Trace screening flow
 

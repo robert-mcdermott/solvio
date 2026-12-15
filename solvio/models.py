@@ -110,6 +110,7 @@ class ScreeningRound(models.Model):
     origin = models.UUIDField(unique=True)
     author = models.PositiveBigIntegerField()
     question = models.TextField()
+    shared_criteria = models.CharField(max_length=1000, blank=True, default="")
     papers = models.JSONField()
     first = models.JSONField()
     second = models.JSONField(null=True)
@@ -129,6 +130,30 @@ class ScreeningResolution(models.Model):
     resolver = models.CharField(max_length=150)
     created = models.DateTimeField(auto_now_add=True)
     decisions = models.JSONField()
+
+
+class ScreeningConflictReview(models.Model):
+    """Project-only follow-up for an exact set of conflicting screening copies."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, related_name="conflict_reviews", on_delete=models.CASCADE)
+    fingerprint = models.CharField(max_length=64)
+    revision = models.PositiveIntegerField()
+    reviewer = models.CharField(max_length=150)
+    created = models.DateTimeField(auto_now_add=True)
+    action = models.CharField(max_length=12)
+    rationale = models.CharField(max_length=500)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "fingerprint", "revision"], name="unique_conflict_revision"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(action__in=["separate", "rescreen", "verify", "open"]),
+                name="screening_conflict_action",
+            ),
+        ]
 
 
 class CohortAssessment(models.Model):

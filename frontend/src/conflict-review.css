@@ -1,0 +1,122 @@
+.screen-share textarea,
+.screen-conflicts select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  padding: 9px;
+  margin: 6px 0 12px;
+}
+.screen-conflicts {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  margin: 12px 0;
+  color: var(--ink);
+  background: var(--panel);
+}
+.screen-conflicts > strong,
+.screen-conflicts [role='alert'] {
+  color: var(--warning);
+}
+.screen-conflicts details {
+  margin-top: 10px;
+}
+.screen-conflicts details[open] > summary {
+  margin-bottom: 12px;
+}
+.screen-conflicts .comparison-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.screen-conflicts .copy-scroll {
+  overflow: auto;
+  max-height: min(520px, 60vh);
+  margin: 10px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.screen-conflicts .copy-scroll table {
+  width: 100%;
+  min-width: 446px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.screen-conflicts .copy-scroll :is(th, td) {
+  padding: 10px 12px;
+  vertical-align: top;
+  text-align: left;
+  color: var(--ink);
+  border: 0;
+  background: var(--panel);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.screen-conflicts .copy-scroll th {
+  position: sticky;
+  top: 0;
+  background: var(--soft);
+  box-shadow: 0 1px var(--line);
+}
+.screen-conflicts .copy-scroll td {
+  border-top: 1px solid var(--line);
+}
+.screen-conflicts .copy-scroll :is(th, td) + :is(th, td) {
+  border-left: 1px solid var(--line);
+}
+.screen-conflicts .copy-scroll td strong,
+.screen-conflicts small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.screen-conflicts td div,
+.conflict-note div {
+  white-space: pre-wrap;
+}
+.screen-conflicts mark,
+.screen-conflicts .copy-out {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.screen-conflicts .copy-in {
+  background: var(--selected);
+  color: var(--strong-accent);
+}
+.screen-conflicts .copy-in,
+.screen-conflicts .copy-out {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.conflict-note {
+  padding: 10px 12px;
+  background: var(--soft);
+  border-radius: 9px;
+  margin: 10px 0;
+}
+.conflict-note small {
+  margin: 6px 0 0;
+}
+.conflict-form label {
+  display: block;
+  margin-top: 12px;
+}
+.screen-conflicts .conflict-form p {
+  font-size: 13px;
+}

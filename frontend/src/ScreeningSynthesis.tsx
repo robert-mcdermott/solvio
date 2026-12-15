@@ -1,3 +1,5 @@
+import { ConflictReviews } from './ConflictReview'
+import type { ScreeningConflict, ScreeningInfo } from './conflictComparison'
 import type { ScreeningAudit } from './screeningTrace'
 import { ScreeningFlow } from './ScreeningFlow'
 import type { Breakdown, ScreeningCounts } from './screeningCounts'
@@ -15,24 +17,16 @@ type Pool = CohortData & {
   flow?: Breakdown
   audit?: ScreeningAudit
   excludedPmids: string[]
-  rounds: {
-    id: string
-    question: string
-    finalized: string
+  rounds: (ScreeningInfo & {
     total: number
     included: number
     resolved: number
-  }[]
+  })[]
   records: number
   unique: number
   excluded: number
   papers: Paper[]
-  conflicts: {
-    pmid: string
-    decisions: boolean
-    texts: boolean
-    copies: { round: number; included: boolean; title: string; excerpt: string }[]
-  }[]
+  conflicts: ScreeningConflict[]
 }
 
 function pooledCounts(pool: Pool): ScreeningCounts {
@@ -364,30 +358,7 @@ export function CombineScreenings({
             ))}
           </ol>
           {pool.conflicts.length > 0 && (
-            <div className="notice">
-              <strong>Held out of this synthesis</strong>
-              <p>
-                Inspect the differences below. These papers cannot be selected in this combination.
-              </p>
-              {pool.conflicts.map((c) => (
-                <details key={c.pmid}>
-                  <summary>
-                    PMID {c.pmid}
-                    {c.decisions ? ' · Different decisions' : ''}
-                    {c.texts ? ' · Different titles or excerpts' : ''}
-                  </summary>
-                  {c.copies.map((row) => (
-                    <div key={row.round}>
-                      <strong>
-                        Screening {row.round} · {row.included ? 'Included' : 'Excluded'}
-                      </strong>
-                      <p>{row.title}</p>
-                      <p>{row.excerpt}</p>
-                    </div>
-                  ))}
-                </details>
-              ))}
-            </div>
+            <ConflictReviews conflicts={pool.conflicts} path={path} rounds={pool.rounds} />
           )}
           {pool.papers.length < 2 ? (
             <>

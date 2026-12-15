@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 
 POLICIES = {
+    "solvio_screeningconflictreview": {"conflict_read", "conflict_add", "conflict_remove"},
     "solvio_cohortassessment": {"cohort_read", "cohort_add", "cohort_remove"},
     "solvio_screeningresolution": {"resolution_read", "resolution_add", "resolution_remove"},
     "solvio_sharedchat": {"shared_read", "shared_add", "shared_remove"},
@@ -172,6 +173,14 @@ class Command(BaseCommand):
             """)
             if cursor.fetchone() != (service == "web", service == "web", False):
                 raise CommandError("Unexpected cohort privileges. Check cohort_assessments.sql.")
+            cursor.execute("""
+                SELECT has_table_privilege('solvio_screeningconflictreview','INSERT'),
+                       has_table_privilege('solvio_screeningconflictreview','DELETE'),
+                       has_any_column_privilege('solvio_screeningconflictreview','UPDATE'),
+                       has_column_privilege('solvio_screeninground','shared_criteria','UPDATE')
+            """)
+            if cursor.fetchone() != (service == "web", service == "web", False, False):
+                raise CommandError("Unexpected review privileges. Check screening_conflicts.sql.")
             for table, policies in POLICIES.items():
                 cursor.execute(
                     """

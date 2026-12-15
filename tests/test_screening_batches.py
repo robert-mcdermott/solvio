@@ -139,6 +139,89 @@ def test_preview_separates_repetition_conflict_and_exclusion(pool):
     assert not Turn.objects.exists()
 
 
+def test_conflict_review_is_scoped_to_exact_copies_and_never_admits_papers(pool):
+    client, project, path, preview, payload = pool
+    ids = payload["screeningReview"]["ids"]
+    url = path.removesuffix("preview") + "conflicts"
+    first, second = preview["conflicts"]
+    assert [p["choice"] for p in first["copies"]] == ["Include", "Outcome"]
+    assert all(not r["sharedCriteria"] for r in preview["rounds"])
+    data = dict(
+        ids=ids,
+        pmid="3",
+        fingerprint=first["fingerprint"],
+        revision=0,
+        action="rescreen",
+        rationale="Revisit eligibility at week eight.",
+    )
+    for bad in [
+        {"rationale": " "},
+        {"rationale": "x" * 501},
+        {"action": "include"},
+        {"revision": True},
+        {"reviewer": "other"},
+        {"ids": ids[:1]},
+    ]:
+        assert post(client, url, data | bad).status_code == 400
+    for bad in [{"fingerprint": second["fingerprint"]}, {"pmid": "2"}, {"ids": ids[1:]}]:
+        assert post(client, url, data | bad).status_code == 409
+    assert not project.conflict_reviews.exists()
+    response = post(client, url, data)
+    assert response.status_code == 200 and response["Cache-Control"] == "no-store"
+    saved = response.json()
+    assert saved["reviewer"] == "reviewer" and saved["revision"] == 1
+    assert post(client, url, data).status_code == 409
+    assert data["rationale"] not in str(list(project.lab.events.values_list("detail", flat=True)))
+    for subset in [ids, ids[::-1], ids[:2]]:
+        result = post(client, path, {"ids": subset}).json()
+        match = next(c for c in result["conflicts"] if c["pmid"] == "3")
+        assert match["reviews"] == [saved]
+        assert all(p["pmid"] != "3" for p in result["papers"])
+    revision = post(client, url, data | {"revision": 1, "action": "open"}).json()
+    updated = post(client, path, {"ids": ids}).json()
+    assert updated["conflicts"][0]["reviews"] == [revision, saved]
+    assert not updated["conflicts"][1]["reviews"]
+    assert updated["version"] == preview["version"] and updated["flow"] == preview["flow"]
+    assert "reviews" not in json.dumps(updated["audit"])
+    item = project.screenings.get(pk=ids[0])
+    item.shared_criteria = "Require a week eight assessment"
+    item.save()
+    changed = post(client, path, {"ids": ids}).json()
+    assert not changed["conflicts"][0]["reviews"]
+    assert post(client, url, data | {"revision": 2}).status_code == 409
+    Membership.objects.update(role="reader")
+    assert post(client, url, data).status_code == 403
+
+
+def test_conflict_notes_and_shared_criteria_stay_out_of_chat(pool, extraction):
+    client, project, path, _, payload = pool
+    ids = payload["screeningReview"]["ids"]
+    project.screenings.filter(pk=ids[0]).update(shared_criteria="Private project criteria")
+    preview = post(client, path, {"ids": ids}).json()
+    conflict = preview["conflicts"][1]
+    response = post(
+        client,
+        path.removesuffix("preview") + "conflicts",
+        dict(
+            ids=ids,
+            pmid="4",
+            fingerprint=conflict["fingerprint"],
+            revision=0,
+            action="verify",
+            rationale="Private follow-up note",
+        ),
+    )
+    assert response.status_code == 200
+    payload["screeningReview"]["version"] = preview["version"]
+    turn = begin(pool)
+    assert "Private" not in json.dumps(turn.plan)
+    assert "sharedCriteria" not in json.dumps(turn.plan)
+    assert all(s["pmid"] not in {"3", "4"} for s in turn.sources)
+    changed = screening(project, "49", changed="4")
+    expanded = post(client, path, {"ids": ids + [str(changed.pk)]}).json()
+    assert not next(c for c in expanded["conflicts"] if c["pmid"] == "4")["reviews"]
+
+
 def test_flow_assigns_one_outcome_per_pmid_even_with_multiple_differences(pool):
     client, project, path, *_ = pool
     a = screening(project, "123", exclude="12")

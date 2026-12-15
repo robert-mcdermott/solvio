@@ -35,6 +35,7 @@ from solvio.models import (
     OIDCIdentity,
     Paper,
     Project,
+    ScreeningConflictReview,
     ScreeningResolution,
     ScreeningRound,
     SharedChat,
@@ -344,6 +345,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/project_collaboration.sql").read_text())
         cursor.execute(Path("deploy/postgres/screening_batches.sql").read_text())
         cursor.execute(Path("deploy/postgres/cohort_assessments.sql").read_text())
+        cursor.execute(Path("deploy/postgres/screening_conflicts.sql").read_text())
     connect("solvio_web")
     assert workspace(guest)["threads"][0]["id"] == prior["thread"]
     assert (
@@ -1089,6 +1091,39 @@ def main():
         )
     path = f"projects/{destination}/screenings/{submitted.pk}"
     final = request(editor, path, choices={"123": "Include"})
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        other = ScreeningRound.objects.create(
+            project_id=destination,
+            origin=uuid4(),
+            author=people["owner"],
+            question="Follow-up",
+            shared_criteria="Week eight",
+            papers=submitted.papers,
+            first={"name": "owner", "choices": {"123": "Outcome"}},
+        )
+    root = f"projects/{destination}/screenings"
+    request(editor, f"{root}/{other.pk}", choices={"123": "Outcome"})
+    conflict_ids = [final["id"], str(other.pk)]
+    result = request(owner, root + "/preview", ids=conflict_ids)
+    (conflict,) = result["conflicts"]
+    assert result["rounds"][1]["sharedCriteria"] == "Week eight"
+    note = request(
+        editor,
+        root + "/conflicts",
+        ids=conflict_ids,
+        pmid="123",
+        revision=0,
+        fingerprint=conflict["fingerprint"],
+        action="separate",
+        rationale="Different outcomes",
+    )
+    result = request(owner, root + "/preview", ids=conflict_ids)
+    assert result["conflicts"][0]["reviews"] == [note] and not result["papers"]
+    with transaction.atomic():
+        bind_workspace(people["reader"], lab)
+        assert not ScreeningConflictReview.objects.exists()
+    print("Only authorized project reviewers can read the held-out screening review")
     queued = request(
         owner,
         "chat",
@@ -1117,6 +1152,7 @@ def main():
             assert job and str(job.pk) == queued["id"] and job.plan.get("resumeAt") == stage
             with worker.job_scope(job):
                 denied(lambda: ScreeningRound.objects.exists())
+                denied(lambda: ScreeningConflictReview.objects.exists())
             async_to_sync(worker.execute)(job)
         lookup.assert_not_called()
     connect("solvio_web")

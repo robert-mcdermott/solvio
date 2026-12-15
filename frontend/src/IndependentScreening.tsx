@@ -34,6 +34,7 @@ type Results = Votes &
     }
   }
 type Detail = Round & {
+  sharedCriteria?: string
   options: string[]
   papers: { pmid: string; title: string; excerpt: string }[]
 } & (Results | { first?: never })
@@ -41,13 +42,14 @@ type Detail = Round & {
 const endpoint = (project: string) => 'projects/' + project + '/screenings'
 
 export function ShareScreening({ project, run }: { project: string; run: string }) {
+  const [criteria, setCriteria] = useState('')
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle')
   const [error, setError] = useState('')
   async function share() {
     setError('')
     setState('sending')
     try {
-      await api(endpoint(project), 'POST', { run })
+      await api(endpoint(project), 'POST', { run, sharedCriteria: criteria.trim() })
       setState('sent')
     } catch (e) {
       setError((e as Error).message)
@@ -63,6 +65,19 @@ export function ShareScreening({ project, run }: { project: string; run: string 
         whether AI suggestions were shown become visible. Your private notes, chat and AI passages
         stay private. Deleting the chat leaves this copy in the project.
       </p>
+      {state !== 'sent' && (
+        <label>
+          Shared eligibility criteria (optional)
+          <textarea
+            disabled={state === 'sending'}
+            rows={3}
+            maxLength={1000}
+            value={criteria}
+            placeholder="Describe the criteria both reviewers should apply. Leave out votes and private notes."
+            onChange={(e) => setCriteria(e.target.value)}
+          />
+        </label>
+      )}
       {state === 'sent' ? (
         <strong role="status">Shared. Open Screening in the project to follow the review.</strong>
       ) : (
@@ -142,6 +157,13 @@ function Review({
   return (
     <section className="review-sample screening" aria-label="Independent screening">
       <h3>{item.question}</h3>
+      {item.sharedCriteria && (
+        <p className="screen-criteria">
+          <strong>Shared eligibility criteria</strong>
+          <br />
+          {item.sharedCriteria}
+        </p>
+      )}
       {'agreement' in item ? (
         <>
           <Agreement result={item} />

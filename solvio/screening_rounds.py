@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
-from . import cohort_reviews, study_review
+from . import cohort_reviews, screening_conflicts, study_review
 from .access import body, error, projects, workspace_transaction, writable
 from .audit import record
 from .models import ScreeningResolution
@@ -96,6 +96,7 @@ def summary(item, actor):
 
 def detail(item, actor):
     result = {**summary(item, actor), "papers": item.papers, "options": EXCLUSIONS}
+    result["sharedCriteria"] = item.shared_criteria
     if item.submitted:
         result.update(
             disputed=disputed(item),
@@ -132,7 +133,10 @@ def share(request, project, data):
         plan__has_key="inventoryReview",
         plan__screening__has_key="choices",
     )
-    if set(data) != {"run"} or project.screenings.filter(origin=origin).exists():
+    criteria = data.get("sharedCriteria", "")
+    if not isinstance(criteria, str) or len(criteria) > 1000:
+        return error("Shared eligibility criteria must be at most 1,000 characters.")
+    if set(data) - {"run", "sharedCriteria"} or project.screenings.filter(origin=origin).exists():
         return error("This screening is already in the project. Open Screening to review it.", 409)
     if project.screenings.count() >= 100:
         return error("This project already has 100 shared screenings.")
@@ -156,6 +160,7 @@ def share(request, project, data):
         origin=origin,
         author=request.user.pk,
         question=run.question,
+        shared_criteria=criteria.strip(),
         papers=papers,
         first={
             "name": request.user.username,
@@ -176,6 +181,7 @@ def preview(request, pk):
     try:
         selection = RoundSet.model_validate(body(request))
         data = combine(project, selection.ids, include_audit=True)
+        screening_conflicts.annotate(project, data)
     except (KeyError, TypeError, ValueError, AttributeError):
         return error("Choose two to ten different finalized screenings from this project.", 409)
     record(
@@ -187,6 +193,46 @@ def preview(request, pk):
         records=data["unique"],
     )
     return JsonResponse(data, headers={"Cache-Control": "no-store"})
+
+
+@require_http_methods(["POST"])
+@workspace_transaction
+@transaction.atomic
+def review_conflict(request, pk):
+    lab = writable(request)
+    if not lab:
+        raise Http404
+    project = get_object_or_404(projects(request), pk=pk)
+    try:
+        data = screening_conflicts.Review.model_validate(body(request))
+    except ValueError:
+        return error("Choose a review action and enter a reason of 1–500 characters.")
+    try:
+        pool = combine(project, data.ids, include_audit=True)
+        conflict = screening_conflicts.annotate(project, pool)[data.fingerprint]
+        reviews = conflict["reviews"]
+        revision = reviews[0]["revision"] if reviews else 0
+        if conflict["pmid"] != data.pmid or data.revision != revision:
+            raise ValueError
+        with transaction.atomic():
+            saved = project.conflict_reviews.create(
+                fingerprint=data.fingerprint,
+                revision=revision + 1,
+                reviewer=request.user.username,
+                action=data.action,
+                rationale=data.rationale,
+            )
+    except (IntegrityError, KeyError, TypeError, ValueError, AttributeError):
+        return error("The screenings or review changed. Reopen the preview before saving.", 409)
+    record(
+        lab,
+        request.user,
+        "Screening conflict reviewed",
+        project=str(pk),
+        review=str(saved.pk),
+        revision=saved.revision,
+    )
+    return JsonResponse(screening_conflicts.serialize(saved), headers={"Cache-Control": "no-store"})
 
 
 def assessment_pool(project, ids):

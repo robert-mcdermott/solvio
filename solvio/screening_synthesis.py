@@ -117,6 +117,9 @@ def combine(project, ids, *, include_audit=False):
                         {
                             "round": n,
                             "included": choice == "Include",
+                            "choice": "Include"
+                            if choice == "Include"
+                            else screening_flow.exclusion_label({choice}),
                             "title": p["title"],
                             "excerpt": p["excerpt"],
                         }
@@ -138,6 +141,8 @@ def combine(project, ids, *, include_audit=False):
         "flow": screening_flow.summary(items.values(), excluded.values(), conflicts),
     }
     if include_audit:
+        for info, key in zip(rounds, ids, strict=True):
+            info["sharedCriteria"] = items[key].shared_criteria
         result["audit"] = screening_flow.audit(
             [items[key] for key in ids], rounds, groups, excluded, conflicts
         )

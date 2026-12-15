@@ -1412,10 +1412,12 @@ def test_lab_screening_seals_first_vote_and_keeps_chat_private(team):
     )
     path = f"projects/{project}/screenings"
     assert post(editor, path, run=str(run.pk)).status_code == 404
-    shared = post(owner, path, run=str(run.pk))
+    assert post(owner, path, run=str(run.pk), sharedCriteria="x" * 1001).status_code == 400
+    shared = post(owner, path, run=str(run.pk), sharedCriteria="  Include week 8 outcomes.  ")
     assert shared.status_code == 200
     assert post(owner, path, run=str(run.pk)).status_code == 409
     key = shared.json()["id"]
+    assert editor.get(f"/api/{path}/{key}").json()["sharedCriteria"] == "Include week 8 outcomes."
     url = path + "/" + key
     for endpoint in [path, url]:
         for c, status in [(reader, 403), (outsider, 404)]:
