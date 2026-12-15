@@ -2,6 +2,7 @@ import {
   BookOpen,
   ChartNoAxesCombined,
   Dna,
+  GitBranch,
   ListTree,
   FlaskConical,
   Microscope,
@@ -133,6 +134,24 @@ export const prompts: {
       'For a relapse analysis with death as a competing event, compare the questions answered by cumulative incidence and cause-specific hazards.',
   },
 ]
+
+export const pipelinePrompts: Record<'personal' | 'project', (typeof prompts)[number]> = {
+  personal: {
+    label: 'Nextflow sample',
+    icon: GitBranch,
+    topic: 'blue',
+    mode: 'chat',
+    question: 'Run the Week 8 fatigue workflow on synthetic data and plot the observed scores.',
+  },
+  project: {
+    label: 'Project pipeline',
+    icon: GitBranch,
+    topic: 'purple',
+    mode: 'chat',
+    question:
+      'Propose a differential abundance pipeline run on synthetic data to compare Basal and Luminal expression.',
+  },
+}
 
 export function searchOptions(tools: Tool[]) {
   const pubmed = tools.find((t) => t.name === 'PubMed')?.service

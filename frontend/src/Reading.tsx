@@ -258,6 +258,9 @@ export function Exchange({
   ) {
     return (
       <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
+        {(turn.plan.pipelineReview.action === 'preview' ||
+          turn.plan.pipelineReview.action === 'propose') &&
+          turn.plan.pipelineReview.requested && <div className="question">{turn.question}</div>}
         <PipelineCard
           turn={turn}
           review={turn.plan.pipelineReview}

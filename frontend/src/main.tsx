@@ -1,5 +1,10 @@
 import { NfCoreInventory } from './NfCoreInventory'
-import { pipelineExampleIntent, type ExpressionSelection } from './nfcore'
+import {
+  pipelineExampleIntent,
+  workflowFollowup,
+  type Inventory,
+  type ExpressionSelection,
+} from './nfcore'
 import { cohortFile } from './cohort'
 import { ChartRecall } from './RestorePlot'
 import { ResultsButton, ResultList } from './ResultList'
@@ -254,7 +259,8 @@ function App() {
   const selection = project && draft?.project === project.id ? draft : undefined
   const [reviewing, reviewChange] = useState<string>()
   const [bypass, skipChange] = useState<string>()
-  const planReady = !file && !memory && !selection && !busy && !pending
+  const planReady =
+    (!file || (file.chart && resultId)) && !memory && !selection && !busy && !pending
   const canReviewPipeline = ws.pipelineReview && (!ws.lab || !!project) && planReady
   const canPropose = ws.lab && editable && project && planReady
   const lastReview = turns.at(-1)?.plan.pipelineReview
@@ -339,23 +345,38 @@ function App() {
     (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length))
       ? datasetIntent(text, ws.datasets ?? [])
       : undefined
-  const pipelineIntent =
+  const pipelineChat =
     planReady &&
     !recall &&
     !scatter &&
     skipDataset !== text &&
-    (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length)) &&
-    pipelineExampleIntent(text)
+    (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length))
+  const nextStep =
+    pipelineChat && !file && turns.at(-1)?.status === 'complete'
+      ? workflowFollowup(text, lastReview)
+      : undefined
+  const pipelineIntent = pipelineChat && !nextStep ? pipelineExampleIntent(text) : undefined
+  const personalSample = pipelineIntent === 'week8' || (pipelineIntent === 'sample' && !ws.lab)
+  const pipelineHint = nextStep
+    ? 'Show the current workflow controls'
+    : pipelineIntent
+      ? personalSample
+        ? 'Review the Week 8 sample · No job starts'
+        : canPropose
+          ? 'Review the lab’s synthetic comparison · No job starts'
+          : 'Check differential abundance options'
+      : undefined
   const allowSkill =
     !busy && !pending && !file && !selection && !scatter && !intent && skipDataset !== text
   const matchedSkill =
-    allowSkill && !recall && !pipelineIntent
+    allowSkill && !recall && !pipelineHint
       ? chatSkill(
           text,
           mode !== 'chat' && (mode !== 'research' || !!sources.length || reviewSearch),
         )
       : undefined
   const implicit =
+    !pipelineHint &&
     !file &&
     !resultId &&
     !selection &&
@@ -966,7 +987,33 @@ function App() {
         : dataset.initial
     return persistResult(result, result.chart.title, draftText, replayOf)
   }
-  async function recordPlan(pipeline: PipelineRequest) {
+  async function requestWorkflow() {
+    if (personalSample) {
+      if (!ws.name) return show('account')
+      if (!canReviewPipeline)
+        return report(
+          'The Week 8 sample requires a signed-in development account. Open Personal workspace to try it.',
+        )
+      return recordPlan({ action: 'preview' }, text.trim())
+    }
+    if (!canPropose) return setInventoryQuery('differentialabundance')
+    // Resolve the current lab pin locally. The server rechecks it under the
+    // workspace lock when accepting the proposal. No launch data comes from chat.
+    const serial = generation.current
+    setRecordingPlan(true)
+    try {
+      const catalog = await api<Inventory>('nfcore')
+      if (serial !== generation.current) return
+      const pin = catalog.pipelines.find((p) => p.name === 'differentialabundance')?.labReview
+      if (!pin?.approved) return setInventoryQuery('differentialabundance')
+      await recordPlan({ action: 'propose', fingerprint: pin.fingerprint }, text.trim())
+    } catch (error) {
+      if (serial === generation.current) report(error)
+    } finally {
+      setRecordingPlan(false)
+    }
+  }
+  async function recordPlan(pipeline: PipelineRequest, prompt?: string) {
     const projectReview = [
       'propose',
       'confirm',
@@ -980,7 +1027,7 @@ function App() {
     try {
       await persistResult(
         { pipeline },
-        projectReview ? '/nfcore' : '/pipeline',
+        prompt ?? (projectReview ? '/nfcore' : '/pipeline'),
         pipeline.action === 'preview' || (pipeline.action === 'propose' && pipelineIntent)
           ? ''
           : text,
@@ -1082,6 +1129,7 @@ function App() {
     setReading(null)
     setMode('chat')
     setError('')
+    if (pipeline?.action === 'preview' || pipeline?.action === 'propose') clearSelection()
     if (attachment || ref) {
       setFile(ref ? recoveredDraft(ref) : modelSummary(attachment!))
       selectResult(saved.id)
@@ -1103,10 +1151,15 @@ function App() {
         'Finish or clear your draft, attachment or project selection before reviewing papers.',
       )
     setResultList(undefined)
+    if (!link && nextStep && turns.length) {
+      setText('')
+      setJump(turns[turns.length - 1].id)
+      report(nextStep)
+      return
+    }
     if (!link && pipelineIntent) {
       setError('')
-      setInventoryQuery('differentialabundance')
-      return
+      return requestWorkflow()
     }
     if (!link && recall) {
       setError('')
@@ -1429,8 +1482,9 @@ function App() {
               }
             : undefined
         }
-        recall={
-          recall
+        localAction={
+          pipelineHint ??
+          (recall
             ? 'choices' in recall
               ? 'Choose a saved result'
               : (recall.source.figure ? 'Show ' : 'Restore ') +
@@ -1438,10 +1492,10 @@ function App() {
                 (recall.index !== undefined && recall.source.figure?.kind === 'volcano'
                   ? ' · ' + recall.source.figure.genes[recall.index].name
                   : '')
-            : undefined
+            : undefined)
         }
         revision={
-          !recall && savedRun && attached?.attachment?.chart
+          !pipelineHint && !recall && savedRun && attached?.attachment?.chart
             ? {
                 title: attached.attachment.chart.title,
                 example: exampleRevision(savedRun.settings),
@@ -1493,8 +1547,8 @@ function App() {
         privateMode={
           hasResult || memory
             ? 'Fast chat'
-            : pipelineIntent
-              ? 'Pipeline options'
+            : pipelineHint
+              ? 'Workflow review'
               : matchedSkill
                 ? 'Skill review'
                 : intent
@@ -2593,7 +2647,17 @@ function App() {
               </>
             )
           ) : ['prompts', 'search', 'library'].includes(panel) ? (
-            <Catalog {...{ ws, panel, pick, toggle }} open={loadChat} />
+            <Catalog
+              {...{ ws, panel, pick, toggle }}
+              open={loadChat}
+              pipeline={
+                canPropose
+                  ? 'project'
+                  : canReviewPipeline && !ws.lab && !project
+                    ? 'personal'
+                    : undefined
+              }
+            />
           ) : (
             <Info panel={panel} ws={target ? { ...ws, ...target } : ws} />
           )}

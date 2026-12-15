@@ -184,6 +184,12 @@ export function RunnerReadiness({
         Checked {new Date(result.checked).toLocaleString()} · {link}
       </small>
       <Findings result={result} />
+      {result.status === 'passed' && !review.launchUntil && (
+        <p>
+          These checks passed in read-only mode. Launch requires both an enabled account and a
+          launch-capable runner.
+        </p>
+      )}
       {check && !expired && result.status === 'passed' && review.launchUntil && (
         <Launch
           until={review.launchUntil}

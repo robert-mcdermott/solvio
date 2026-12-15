@@ -323,3 +323,31 @@ def test_launch_once_and_verify_stream(client, pilot, monkeypatch, change):
 
     async_to_sync(replay)()
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("state", ["ready", "offline", "disabled", "changed"])
+def test_chat_request_previews_only_and_rechecks_availability(
+    client, pilot, state, settings, monkeypatch
+):
+    prompt = "Run a Nextflow demo on synthetic data"
+    if state == "disabled":
+        settings.NEXTFLOW_PILOT_USER_ID = ""
+        monkeypatch.setattr(pipeline_review, "offer", lambda: pytest.fail("Unscoped probe"))
+    elif state == "offline":
+        monkeypatch.setattr(pipeline_review, "offer", lambda: None)
+    elif state == "changed":
+        pilot.digest = "f" * 64
+    item = complete(post(client, {"action": "preview"}, question=prompt))
+    review = item.plan["pipelineReview"]
+    assert item.question == prompt and review["requested"]
+    assert review["availability"] == state
+    assert "runner" not in review and "profile" not in review
+    assert prompt not in json.dumps(review)
+    assert Turn.objects.count() == 1
+    if state == "ready":
+        monkeypatch.setattr(pipeline_review, "offer", lambda: None)
+        approval = complete(
+            post(client, decide(item), thread=str(item.thread_id), question="Run it")
+        )
+        assert approval.question == pipeline_review.QUESTIONS["approve"]
+        assert "runner" not in approval.plan["pipelineReview"]

@@ -6,7 +6,7 @@ Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
 | **In progress** | [Recover interrupted workflows](#development-since-alpha3), [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and compare trial assessments with independent judgments. |
-| **Next** | Test recovery on a native AMD64 host during a complete workflow and make runner setup easier to verify from chat. Measure missed errors and false alarms on held-out studies. |
+| **Next** | Test recovery on a native AMD64 host during a complete workflow and simplify setup for repeated authorized examples. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -33,7 +33,7 @@ Use [`/nfcore differentialabundance`](hpc-testing.md#open-a-verified-result-in-c
 
 [Project run proposals](hpc-testing.md#propose-a-run-in-project-chat) let a lab owner or editor review both synthetic comparisons, inspect measured stage timings and resource limits, download the plan and confirm or decline it in chat. Solvio rechecks lab approval before accepting a decision. After confirmation, [check runner readiness](hpc-testing.md#check-runner-readiness) with the optional local service. Each timestamped result compares the plan with cached software, image digests, Podman isolation and host resources. An [opt-in local execution pilot](hpc-testing.md#run-a-confirmed-proposal) adds separate one-time authorization, repeat checks at dispatch, live task counts and a verified volcano plot. The pilot supports the fixed synthetic comparison only.
 
-[Try sample data](hpc-testing.md#try-a-sample-in-chat) from the catalog or ask to try the differential abundance pipeline in chat. [Reconnect to run](hpc-testing.md#recover-an-interrupted-run) follows an existing project job after a connection or worker failure and retrieves its verified result without resubmission. Recovery across a service restart has been tested with simulated computation.
+[Request a sample workflow in chat](hpc-testing.md#try-a-sample-in-chat) using ordinary language or the prompt library. The personal example checks the runner at preview time. An eligible lab project opens the approved proposal directly. Both require a separate launch decision. [Reconnect to run](hpc-testing.md#recover-an-interrupted-run) follows an existing project job after a connection or worker failure and retrieves its verified result without resubmission. Recovery across a service restart has been tested with simulated computation.
 
 ## Released in alpha.3
 

@@ -1,3 +1,5 @@
+import type { PipelineReview } from './api'
+
 export type ExpressionSelection = { digest: string; comparison: 'forward' | 'reverse' }
 export type ExpressionExample = {
   digest: string
@@ -75,22 +77,77 @@ export function shortlist(catalog: Inventory, selected: Pipeline[]) {
   }
 }
 
-// A request to try the supported workflow opens a local choice. Never authorize
-// a run, infer a dataset or redirect a methods/literature question.
+// Only route requests to review fixed examples. The prompt is never a command,
+// a file name, a workflow argument or consent to submit a job.
 export function pipelineExampleIntent(text: string) {
-  const request = text.trim().toLowerCase()
-  return (
-    request.length <= 400 &&
-    (/\bdifferential[\s_-]*abundance\b/.test(request) ||
-      /\b(?:a |the )?(?:sample |test |demo )?nextflow (?:workflow|pipeline)(?: with| on| using)? (?:some )?(?:random[ /]|synthetic |test |example |sample )+(?:data|dataset)\b/.test(
-        request,
-      )) &&
-    /\b(nextflow|nf[\s-]?core|pipeline|workflow)\b/.test(request) &&
-    /^(?:(?:can|could|would|will) you |let['’]s |i (?:want|would like) to )?(?:please )?(?:run|execute|launch|try|test|demo|demonstrate|start|show me)\b/.test(
-      request,
-    ) &&
-    !/\b(?:papers?|literature|publications?|citations?|pubmed|protocol|tutorial|instructions?|command|how (?:do|can|to)|my data|our data|uploaded|attached|instead of|don['’]t|do not)\b/.test(
-      request,
+  if (text.length > 400) return
+  const q = text.toLowerCase().trim().replace(/\s+/g, ' ')
+  const verb =
+    /^(?:please[ ,]+)?(?:(?:can|could|would|will) you |let['’]s |i (?:want|would like) to |i['’]d like to )?(?:please )?(?:run|execute|launch|try|test|demo|demonstrate|start|show me|prepare|propose)\b/.exec(
+      q,
+    )
+  if (
+    !verb ||
+    /\b(?:papers?|literature|publications?|citations?|pubmed|protocol|tutorial|instructions?|commands?|scripts?|explain|how (?:do|can|to)|(?:my|our|this|these) (?:own )?(?:data\w*|samples?|files?|tables?|matrix|counts?)|upload\w*|attach\w*|instead of|don['’]t|do not|without|not|never)\b/.test(
+      q,
+    ) ||
+    /(?:https?:\/\/|--\w|\.(?:csv|tsv|fastq|h5ad)\b)/.test(q)
+  )
+    return
+  const engine = /\b(?:nextflow|nf[ -]?core)\b/.test(q)
+  const workflow = /\b(?:pipeline|workflow)\b/.test(q)
+  if (!engine && !workflow) return
+
+  const named = q.match(/\bnf[ -]?core\/([\w-]+)/)?.[1]
+  if (named && named !== 'differentialabundance') return
+  if (/\bv?\d+\.\d+/.test(q) && !/\bv?2\.0\.0\b/.test(q)) return
+  if (/\bdifferential[ _-]*abundance\b/.test(q)) return 'differentialabundance'
+  if (/\bnf[ -]?core\b/.test(q)) return
+  if (/\b(?:week[ -]?8|fatigue)\b/.test(q) && (engine || /\bfatigue\b/.test(q))) return 'week8'
+
+  // A generic demo can use a fixed example. Extra names, e.g. RNA-seq,
+  // must never silently select an unrelated workflow.
+  const subject = q.slice(verb[0].length).replace(/ so (?:i|we) can see how it works[.?!]*$/, '')
+  if (/^\s*(?:(?:a|the) )?(?:simple |small )?nextflow (?:pipeline|workflow)[.?!]*$/.test(subject))
+    return 'sample'
+  if (
+    !/\bnextflow\b/.test(subject) ||
+    !/\b(sample|synthetic|example|random|test|demo|toy|mock|dummy)\b/.test(subject)
+  )
+    return
+  const remaining = subject
+    .replace(
+      /\b(?:a|an|the|some|small|quick|simple|nextflow|pipeline|workflow|sample|synthetic|example|random|test|demo|toy|mock|dummy|data|dataset|on|using|with|for|me|please)\b/g,
+      '',
+    )
+    .replace(/[\s/.,!?-]/g, '')
+  if (!remaining) return 'sample'
+}
+
+// Text can navigate to an existing decision, never make it. A chat turn
+// between review and confirmation would invalidate the pending plan.
+export function workflowFollowup(text: string, review?: PipelineReview) {
+  if (
+    !review ||
+    !/^(?:please )?(?:(?:can|could|would) you )?(?:(?:run|start|launch|execute|approve|confirm)(?: (?:it|that|this|the (?:plan|proposal|pipeline|workflow)))?(?: now)?|go ahead|proceed|yes,? (?:run it|go ahead))[.!?]*$/i.test(
+      text.trim(),
     )
   )
+    return
+  switch (review.action) {
+    case 'preview':
+      return 'Choose Approve plan on the workflow card. Launch requires a separate confirmation.'
+    case 'approve':
+      return review.runner
+        ? 'Choose Run synthetic workflow on the approved plan.'
+        : 'No runner was available at approval. Prepare a fresh runner and request the sample again.'
+    case 'propose':
+      return 'Choose Confirm proposal on the project card to review runner readiness.'
+    case 'confirm':
+      return 'Choose Check runner readiness on the confirmed proposal.'
+    case 'readiness':
+      return review.launchUntil
+        ? 'Review the launch on the readiness card and authorize it there.'
+        : 'Launch is unavailable. Review the runner checks in this chat.'
+  }
 }

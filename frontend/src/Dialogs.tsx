@@ -14,7 +14,7 @@ import {
 import { api, download } from './api'
 import type { Workspace, Source } from './api'
 import { references } from './references'
-import { prompts, searchOptions } from './prompts'
+import { prompts, pipelinePrompts, searchOptions } from './prompts'
 
 export type Panel =
   | 'skills'
@@ -216,6 +216,7 @@ export function Account({ ws, failed }: { ws: Workspace; failed: boolean }) {
 }
 
 export function Catalog({
+  pipeline,
   ws,
   panel,
   pick,
@@ -224,6 +225,7 @@ export function Catalog({
 }: {
   ws: Workspace
   panel: Panel
+  pipeline?: keyof typeof pipelinePrompts
   pick: (p: (typeof prompts)[number]) => void
   open: (id: string) => void
   toggle: (s: Source) => void
@@ -232,10 +234,12 @@ export function Catalog({
   const has = (s: string) => s.toLowerCase().includes(q.toLowerCase())
   const matches = ws.threads.filter((t) => has(t.title))
   const saved = ws.bookmarks.filter((s) => has([s.key, s.authors, s.title].join(' ')))
-  if (panel === 'prompts')
+  if (panel === 'prompts') {
+    const { suggestions } = searchOptions(ws.tools)
+    if (pipeline) suggestions.unshift(pipelinePrompts[pipeline])
     return (
       <div className="catalog">
-        {searchOptions(ws.tools).suggestions.map((p) => (
+        {suggestions.map((p) => (
           <button key={p.question} onClick={() => pick(p)}>
             <p.icon className={p.topic} />
             <span>
@@ -247,6 +251,7 @@ export function Catalog({
         ))}
       </div>
     )
+  }
   return (
     <div className="stack">
       <label className="search">

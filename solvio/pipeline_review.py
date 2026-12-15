@@ -77,6 +77,21 @@ def offer():
         return None
 
 
+def availability(digest, runner, enabled, in_project):
+    """An advisory snapshot for the review card, never a launch credential."""
+    if in_project:
+        return "personal-only"
+    if not enabled:
+        return "disabled"
+    if runner is None:
+        return "offline"
+    try:
+        runner.verify(digest)
+    except ValueError:
+        return "changed"
+    return "ready"
+
+
 def prepare(action, thread, project, lab, runner=None):
     """Called under the workspace and conversation locks. Only the latest plan is actionable."""
     scope = {

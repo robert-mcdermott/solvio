@@ -33,11 +33,21 @@ export function ProjectProposalCard({
   return (
     <section className="pipeline-card" aria-label="Proposed project run">
       <header>
-        <GitBranch size={17} /> Project proposal <span>Review only</span>
+        <GitBranch size={17} /> Project proposal{' '}
+        <span>
+          {review.launchEnabled && decide && !expired ? 'Runner check required' : 'Review only'}
+        </span>
       </header>
       <h3>
         {c.pipeline} {c.version}
       </h3>
+      {decide && !expired && review.launchEnabled !== undefined && (
+        <p>
+          {review.launchEnabled
+            ? 'Confirm the proposal and check runner readiness. You will authorize the launch separately.'
+            : 'Launch is disabled for this account or lab. You can review the plan and check the runner without starting a job.'}
+        </p>
+      )}
       <p>
         Compare synthetic expression in both directions. A positive log₂ fold change means higher
         expression in the first group.

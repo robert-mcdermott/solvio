@@ -153,6 +153,8 @@ export type PipelineRequest =
   { action: 'preview' } | PipelineChoice | { action: 'propose'; fingerprint: string }
 export type ProjectProposal = {
   action: 'propose'
+  requested?: boolean
+  launchEnabled?: boolean
   digest: string
   spec: {
     labRevision: number
@@ -208,6 +210,8 @@ export type PipelineReview =
   | (PipelineLaunch & { runner: PipelineRunner; proposal: string; result?: PipelineResult })
   | {
       action: 'preview'
+      requested?: boolean
+      availability?: 'personal-only' | 'disabled' | 'offline' | 'changed' | 'ready'
       digest: string
       expires: string
       spec: {

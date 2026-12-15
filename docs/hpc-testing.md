@@ -22,13 +22,19 @@
 
 ## Try a sample in chat
 
-Open **New chat** and use **Fast chat** or **Research**. Leave the composer empty of files and other context. The slash commands work in either mode without a model call.
+Use **Fast chat** or **Research** with automatic sources. Clear file attachments and project selections. Look for **Workflow review** as you type. You can choose **Use regular chat** if you meant to ask a question about a method.
 
-- **See the output immediately.** Enter `/nfcore differentialabundance` and choose **Add volcano plot to chat**. You can also open `/nfcore` and choose **Try sample data**. The interactive plot comes from a completed run on 12 synthetic samples. No software setup or new computation is needed.
-- **Run the small example yourself.** With the [personal runner enabled](#launch-the-synthetic-workflow-from-chat), open **Personal workspace** outside a project. Enter `/pipeline`, choose **Approve plan**, then **Run synthetic workflow**. This runs Nextflow on 16 synthetic fatigue scores and returns a histogram. If the second button is missing, the review is saved and no run has started.
-- **Run the full differential abundance example again.** This requires a [configured lab project and compatible runner](#run-a-confirmed-proposal). In that project, enter `/nfcore differentialabundance` and choose **Propose run in chat**. Confirm the proposal, check readiness and review the launch before authorizing it.
+| What you want | What to type | What happens |
+| --- | --- | --- |
+| A small live test | “Run a Nextflow demo with sample data.” | In Personal workspace outside a project, review the Week 8 plan. With the [personal runner enabled](#launch-the-synthetic-workflow-from-chat), choose **Approve plan**, then **Run synthetic workflow** to get a histogram. |
+| A new differential abundance run | “Run the Nextflow differential abundance pipeline on synthetic data.” | In a lab project you can edit, confirm the approved proposal, [check readiness and authorize the run](#run-a-confirmed-proposal). Otherwise Solvio shows how to get approval or explore a completed run. |
+| The existing interactive plot | `/nfcore differentialabundance` | Choose **Add volcano plot to chat** to save a [verified example](#open-a-verified-result-in-chat) from 12 synthetic samples without a new job. |
 
-In Fast chat or Research with automatic sources you can also ask “Run the Nextflow differential abundance pipeline with sample data.” Solvio opens the options for review. The question alone never starts a job.
+The **Prompt library** also has a sample request for eligible personal chats and a project pipeline request for lab editors. You can edit it before sending. In a lab, a generic sample request opens the differential abundance example. Name the Week 8 workflow to review that plan specifically.
+
+Solvio recognizes these requests locally. The original prompt stays in the review turn. Only the fixed sample inputs can run. The request makes no model call, sends nothing to public search and grants no launch permission. Typing “run it” while a decision is pending points back to the controls. Use the buttons to confirm.
+
+Prefer shortcuts? Use `/pipeline` for the personal sample plan. Use `/nfcore` and choose **Try sample data** to see the differential abundance options.
 
 ## Browse nf-core pipelines
 
@@ -241,7 +247,7 @@ The inputs, configuration, comparison statistics and full table digests must mat
 
 In a [local development checkout](system.md#run-locally), sign in and start a new chat or open an existing one. For a lab project you need the owner or editor role. Keep the worker running and a model route configured as for regular chat. This review uses no model calls or model quota.
 
-1. In an empty composer, type `/pipeline` and select the workflow review. The only input is the bundled synthetic fatigue table. The review accepts no uploads or custom code.
+1. Ask “Run the Week 8 fatigue workflow on synthetic data” or type `/pipeline` and select the workflow review. Check the status on the card. **Runner available** means the private runner matched the plan when requested. **Review only** explains any missing setup. A status check reserves no resources. The only input is the bundled synthetic fatigue table. The review accepts no uploads or custom code.
 2. Check which scores are missing and how the workflow calculates the estimate. Open **Software, inputs and expected files** to see versions, the resampling seed and checksums. Choose **Download plan JSON** to keep the specification.
 3. Choose **Approve plan** or **Decline** within 30 minutes while the preview is the latest turn. The decision stays in your private transcript. Use **View original plan** to revisit the exact proposal. Request a fresh preview after another turn, a project change or an expired review.
 

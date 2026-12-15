@@ -36,7 +36,7 @@ export function Composer({
   openSkills,
   skill,
   revision,
-  recall,
+  localAction,
   shortcuts,
   inspect,
   historyLabel,
@@ -95,7 +95,7 @@ export function Composer({
   previewPipeline?: () => void
   startData: (file?: File) => void
   openSkills: () => void
-  recall?: string
+  localAction?: string
   revision?: {
     title: string
     example: string
@@ -169,7 +169,7 @@ export function Composer({
         'Use /pipeline on its own in a signed-in development chat. Clear other context first. In a lab, open a project you can edit.',
       )
     }
-    if (recall) return send()
+    if (localAction) return send()
     if (!chooseResult && dismissed !== text && /(?:^|\s)@result$/i.test(text))
       return report(
         'Choose a chat with a saved result and clear any document or project selection first.',
@@ -332,9 +332,9 @@ export function Composer({
           )}
         </div>
       )}
-      {recall && (
+      {localAction && (
         <div className="plot-hint" role="status">
-          {recall} · No model call{' '}
+          {localAction} · No model call{' '}
           <button type="button" className="link" onClick={regular}>
             Use regular chat
           </button>
@@ -614,7 +614,7 @@ export function Composer({
             className="send"
             type="submit"
             title={
-              recall ??
+              localAction ??
               (skill
                 ? 'Start ' + skills[skill].title
                 : choices.length

@@ -562,3 +562,20 @@ def test_follow_original_run_only(executable, study, monkeypatch, client, failur
     assert len(item.attachment["figure"]["genes"]) == 600
     assert lookups and set(lookups) == set(submitted)
     assert launch(item, action="reconnect").status_code == 409
+
+
+def test_chat_request_uses_approved_pin_without_leaking_prompt(client, study, settings):
+    project, member, proposal, change = study
+    prompt = "Please run the Nextflow differential abundance pipeline with sample data"
+    settings.PROJECT_PIPELINE_LAB_ID = str(project.lab_id)
+    settings.PROJECT_PIPELINE_USER_ID = str(member.user_id)
+    item = finish(send(client, project, proposal, question=prompt))
+    review = item.plan["pipelineReview"]
+    assert review["requested"] and review["launchEnabled"]
+    assert item.question == prompt and review["action"] == "propose"
+    assert review["spec"]["fingerprint"] == proposal["fingerprint"]
+    assert prompt not in str(review)
+    assert prompt not in str(project.lab.events.first().detail)
+    change("revoke", 2)
+    assert send(client, project, proposal, question=prompt).status_code == 409
+    assert not Turn.objects.filter(plan__pipelineReview__action="execute").exists()

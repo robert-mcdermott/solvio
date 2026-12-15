@@ -661,14 +661,15 @@ def chat(request):
     scope(request)
     if not ensure_user(request, not data.thread and not data.project and not data.pipeline):
         return error("Please sign in to continue.", 401)
-    runner = None
-    if (
-        data.pipeline
-        and data.pipeline.action in ("approve", "launch")
+    # A preview can check a local runner without reserving its one launch.
+    # Approval and launch each read the profile again.
+    personal_pilot = (
+        data.pipeline is not None
+        and data.pipeline.action in ("preview", "approve", "launch")
         and not data.project
         and pipeline_review.pilot(request)
-    ):
-        runner = pipeline_review.offer()
+    )
+    runner = pipeline_review.offer() if personal_pilot else None
     try:
         with transaction.atomic():
             lab = scope(request, lock=True)
@@ -749,6 +750,10 @@ def chat(request):
                     pipeline = pipeline_proposals.prepare(
                         data.pipeline, thread if data.thread else None, project, lab
                     )
+                    if isinstance(data.pipeline, pipeline_proposals.Propose):
+                        pipeline["launchEnabled"] = pipeline_proposals.enabled(
+                            lab.pk, request.user.pk
+                        )
                 except (ValueError, KeyError, OSError, TypeError):
                     if isinstance(data.pipeline, pipeline_proposals.Reconnect):
                         return error(
@@ -769,6 +774,10 @@ def chat(request):
                     pipeline = pipeline_review.prepare(
                         data.pipeline, thread if data.thread else None, project, lab, runner
                     )
+                    if isinstance(data.pipeline, pipeline_review.Preview):
+                        pipeline["availability"] = pipeline_review.availability(
+                            pipeline["digest"], runner, personal_pilot, bool(lab or project)
+                        )
                 except (ValueError, OSError, KeyError, ImportError):
                     if data.pipeline.action == "launch":
                         return error(
@@ -958,9 +967,14 @@ def chat(request):
                     linked_summary["chart"]["title"] if data.recovered_ref.kind else recovered.TITLE
                 )
             if pipeline:
-                question = (pipeline_review.QUESTIONS | pipeline_proposals.QUESTIONS)[
-                    data.pipeline.action
-                ]
+                # The original request belongs only in the private transcript. All
+                # decision labels, runner inputs and audit fields are server-defined.
+                if pipeline["action"] in ("preview", "propose") and not question.startswith("/"):
+                    pipeline["requested"] = True
+                else:
+                    question = (pipeline_review.QUESTIONS | pipeline_proposals.QUESTIONS)[
+                        data.pipeline.action
+                    ]
             if data.expression_result:
                 question = attachment["chart"]["title"]
             saving = bool(chart or data.recovered_ref or pipeline or data.expression_result)

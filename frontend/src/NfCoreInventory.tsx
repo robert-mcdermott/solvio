@@ -58,7 +58,7 @@ function Example({ example, save }: { example: ExpressionExample; save?: SaveExa
   }
   return (
     <section className="nf-example" aria-label="Verified synthetic result">
-      <strong>Explore a completed run · Synthetic data</strong>
+      <strong>Explore a completed run · Precomputed synthetic data</strong>
       <div>
         <select
           aria-label="Comparison direction"
@@ -127,9 +127,8 @@ function Catalog({
     return (
       <>
         <h3>nf-core/differentialabundance · {demo.version}</h3>
-        <Example example={demo.example} save={save} />
         <section className="nf-example" aria-label="Propose a project run">
-          <strong>Start a new differential abundance run · Lab project</strong>
+          <strong>New run · Lab project required</strong>
           {!demo.labReview ? (
             <p>
               Open a lab project to propose a run. The lab owner can approve the tested
@@ -156,6 +155,7 @@ function Catalog({
             </>
           )}
         </section>
+        <Example example={demo.example} save={save} />
         {preview && (
           <section className="nf-example" aria-label="Personal Nextflow demo">
             <strong>Try a small Nextflow workflow</strong>

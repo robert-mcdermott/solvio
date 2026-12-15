@@ -15,6 +15,19 @@ import { ProjectProposalCard } from './ProjectProposalCard'
 import { RunnerReadiness } from './RunnerReadiness'
 import './pipeline.css'
 
+const nextStep = {
+  ready:
+    'Approve the plan, then choose Run synthetic workflow. Solvio checks the runner again before launch.',
+  'personal-only':
+    'This sample runs in Personal workspace outside a project. You can review the plan here.',
+  disabled:
+    'Launch is disabled for this account. Ask the operator to enable the personal Nextflow runner. You can still save a review.',
+  offline:
+    'The one-time runner is offline or already used. Ask the operator to start a fresh runner, then request the sample again.',
+  changed:
+    'The runner does not match this plan. Ask the operator to check the installed workflow and restart the runner.',
+}
+
 export function PipelineCard({
   turn,
   review,
@@ -213,6 +226,7 @@ export function PipelineCard({
   }
   const { spec, digest } = review
   const { input, method } = spec
+  const availability = review.availability
   const icons = [Table2, Sigma, ChartColumn]
   function choose(action: PipelineDecision['action']) {
     decide?.({ action, proposal: turn.id, digest })
@@ -221,9 +235,17 @@ export function PipelineCard({
     <section className="pipeline-card" aria-label="Nextflow workflow review">
       <header>
         <GitBranch size={17} />
-        Nextflow · Synthetic workflow <span>Review only</span>
+        Nextflow · Synthetic workflow{' '}
+        <span>
+          {!decide || expired
+            ? 'Saved plan'
+            : availability === 'ready'
+              ? 'Runner available'
+              : 'Review only'}
+        </span>
       </header>
       <h3>{spec.title}</h3>
+      {availability && decide && !expired && <p>{nextStep[availability]}</p>}
       <p>
         Estimate the mean fatigue score and its {method.interval} interval using{' '}
         {method.resamples.toLocaleString()} resamples.
@@ -290,7 +312,7 @@ export function PipelineCard({
       </details>
       {decide && !expired ? (
         <footer>
-          <p>Save your decision in chat. No code will run and no job will be submitted.</p>
+          <p>Approval saves your decision in chat. It does not start the workflow.</p>
           <div>
             <button className="primary" onClick={() => choose('approve')}>
               <Check /> Approve plan

@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { searchInventory, shortlist, pipelineExampleIntent } from '../src/nfcore.ts'
+import {
+  searchInventory,
+  shortlist,
+  pipelineExampleIntent,
+  workflowFollowup,
+} from '../src/nfcore.ts'
 import { chatMenu } from '../src/skillCatalog.ts'
 
 const rows = [
@@ -102,4 +107,52 @@ test('try the synthetic pipeline without diverting research or manual instructio
     'Run a Nextflow pipeline on my data',
   ])
     assert.ok(!pipelineExampleIntent(text), text)
+})
+
+test('requests identify the intended sample without substituting an unknown pipeline', () => {
+  for (const prompt of [
+    'Can you run a Nextflow pipeline with some sample data?',
+    'Please run a small Nextflow demo.',
+    'Run a Nextflow pipeline',
+    'I’d like to test Nextflow with synthetic data',
+    'Try a Nextflow workflow on random/sample data so I can see how it works',
+  ])
+    assert.equal(pipelineExampleIntent(prompt), 'sample', prompt)
+
+  assert.equal(pipelineExampleIntent('Run the week 8 fatigue workflow'), 'week8')
+  assert.equal(pipelineExampleIntent('Can you please run the Nextflow fatigue sample?'), 'week8')
+  assert.equal(
+    pipelineExampleIntent('Run nf-core/differentialabundance with synthetic data'),
+    'differentialabundance',
+  )
+  for (const prompt of [
+    'Run my RNA-seq Nextflow pipeline with sample data',
+    'Run nf-core/rnaseq with differential abundance as a follow-up',
+    'Run a Nextflow demo on our samples',
+    'Run the differential abundance pipeline using the attached table',
+    'Show me papers about the Nextflow fatigue workflow',
+    'Run the Nextflow workflow on sample data.csv',
+    'Run nf-core/differentialabundance v1.0.0',
+    'Show me how to run nf-core/differentialabundance',
+    'Do not start a Nextflow demo',
+    'Run it',
+  ])
+    assert.equal(pipelineExampleIntent(prompt), undefined, prompt)
+})
+
+test('text follow-ups only point to the current decision controls', () => {
+  assert.match(workflowFollowup('Run it', { action: 'preview' }), /Approve plan/)
+  assert.match(
+    workflowFollowup('Go ahead', { action: 'approve', runner: {} }),
+    /Run synthetic workflow/,
+  )
+  assert.match(workflowFollowup('Run it now', { action: 'propose' }), /Confirm proposal/)
+  assert.match(workflowFollowup('Proceed', { action: 'confirm' }), /Check runner readiness/)
+  assert.match(workflowFollowup('Launch', { action: 'readiness' }), /unavailable/)
+  assert.equal(workflowFollowup('Launch', { action: 'launch' }), undefined)
+  assert.equal(
+    workflowFollowup('Run it again with a larger dataset', { action: 'preview' }),
+    undefined,
+  )
+  assert.equal(workflowFollowup('Run it'), undefined)
 })
