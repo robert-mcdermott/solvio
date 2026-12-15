@@ -1,5 +1,8 @@
 """Integration probes for the private cluster created by verify.py."""
 
+import base64
+import hashlib
+import io
 import json
 import os
 from datetime import timedelta
@@ -15,6 +18,7 @@ from django.core.management.base import CommandError
 from django.db import DatabaseError, connection, transaction
 from django.test import Client, override_settings
 from django.utils import timezone
+from PIL import Image
 
 from solvio import pipeline_review, recovered, watches, worker
 from solvio.accounting import record_calls
@@ -639,8 +643,21 @@ def linked_figure():
             denied(lambda: list(ArtifactRevision.objects.values("table")))
 
         async def estimate(review, data, update):
-            assert data.values == [1, 3]
-            return {"tasks": 2, "estimate": 2}
+            png = io.BytesIO()
+            Image.new("RGB", (1800, 900)).save(png, format="PNG")
+            assert data.values in ([1, 3], [1, 2])
+            return {
+                "tasks": 2,
+                "estimate": sum(data.values) / 2,
+                "interval95": data.values,
+                "included": 2,
+                "excluded": 0,
+                "session": str(uuid4()),
+                "input": review["spec"]["input"],
+                "profile": offer.verify(offer.digest),
+                "sha256": hashlib.sha256(png.getvalue()).hexdigest(),
+                "histogram": base64.b64encode(png.getvalue()).decode(),
+            }
 
         with patch.object(measurements, "dispatch", estimate):
             async_to_sync(worker.execute)(job)
@@ -651,6 +668,56 @@ def linked_figure():
         assert observed["status"] == "complete", observed["notice"]
         assert observed["plan"]["pipelineReview"]["result"]["estimate"] == 2
         print("Project measurements exposed only the approved column for one leased run")
+        with (
+            patch.object(measurements, "offer", return_value=offer),
+            patch.object(measurements, "dispatch", estimate),
+        ):
+            next_plan = request(
+                local,
+                "chat",
+                question="/workflow",
+                mode="chat",
+                project=project,
+                pipeline={"action": "measure", "artifact": keys[0]},
+            )
+            complete_job(next_plan)
+            complete_job(
+                request(
+                    local,
+                    "chat",
+                    question="Approve",
+                    mode="chat",
+                    project=project,
+                    thread=next_plan["thread"],
+                    pipeline={
+                        "action": "runMean",
+                        "after": next_plan["id"],
+                        "digest": next_plan["pipelineReview"]["digest"],
+                    },
+                )
+            )
+        summaries = request(local, f"projects/{project}/measurements", method="get")["rows"]
+        assert len(summaries) == 2 and all("histogram" not in row for row in summaries)
+        comparison = request(
+            local,
+            "chat",
+            mode="chat",
+            project=project,
+            question="Compare",
+            pipeline={
+                "action": "compareMeans",
+                "confirmed": True,
+                "missingReviewed": False,
+                "selections": [
+                    {"label": str(i), "checksum": row["checksum"], "run": row["run"]}
+                    for i, row in enumerate(summaries)
+                ],
+            },
+        )
+        complete_job(comparison)
+        turn = request(local, "conversations/" + comparison["thread"], method="get")["turns"][-1]
+        assert turn["status"] == "complete" and len(turn["plan"]["pipelineReview"]["rows"]) == 2
+        print("Verified comparison across private project chats without broadening worker access")
     saved = request(browser, "chat", **payload)
     complete_job(saved)
     follow = request(

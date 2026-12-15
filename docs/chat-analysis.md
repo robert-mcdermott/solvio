@@ -6,6 +6,8 @@ For a public or synthetic `.h5ad` file, [inspect AnnData in Data Chat](anndata.m
 
 In local development, open a project chat and type `/workflow` to [reuse a project measurement](hpc-testing.md#reuse-a-project-measurement). Choose one numeric column from a public CSV or TSV, confirm missing values and units and save the input for the project. With the optional Nextflow runner, approve each calculation in chat and download the verified histogram and run record there.
 
+Use **Compare cohorts** on a verified measurement to [compare results across project chats](hpc-testing.md#compare-verified-cohorts). Check missing rates, change the reference and export a figure without launching another job.
+
 ## Design goal
 
 A researcher drops a synthetic oncology outcomes table into a chat and asks “How did fatigue change at week 8? Show the missing assessments and make a figure I can take to lab meeting.”

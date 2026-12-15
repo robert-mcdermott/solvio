@@ -165,6 +165,7 @@ export function Exchange({
   reviewPipeline,
   reviewDeadline,
   draftPipeline,
+  compareMeasurements,
   currentProject,
   restoreChart,
   openRun,
@@ -197,6 +198,7 @@ export function Exchange({
   restoreChart?: () => void
   reviewDeadline?: string
   reviewPipeline?: (action: PipelineChoice) => void
+  compareMeasurements?: (artifact: string) => void
   draftPipeline?: (question: string) => void
   currentProject?: string
   askAbout?: (point?: import('./chatFigures').Focus) => void
@@ -267,6 +269,7 @@ export function Exchange({
           decide={reviewPipeline}
           deadline={reviewDeadline}
           draft={draftPipeline}
+          compare={compareMeasurements}
           progress={progress}
           jump={jump}
         />

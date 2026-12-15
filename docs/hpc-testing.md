@@ -259,6 +259,18 @@ Use a header and 2–2,000 data rows with at least two observations, at most 100
 
 The [fixed Nextflow workflow](../deploy/nextflow/measurement.nf) uses 2,000 resamples with seed 42. When the percentile limits coincide the interval is unavailable. Intervals can be unstable in small samples. A separate container repeats the same calculation. The runner verifies the two completed tasks and matches the summary and PNG exactly. This checks reproducibility. It does not validate the scientific design or test for a difference between cohorts.
 
+### Compare verified cohorts
+
+Suppose three sites used the same fatigue scale at week 8. In the project chat, choose **Compare cohorts** on a verified result, type “Compare my verified results”, or open **`/workflow` → Compare verified results**. The comparison uses existing results. The runner can be offline.
+
+1. Select two to eight inputs from your own chats in this project. The first selection sets the reference. You see the latest verified run per retained input version, including runs from separate workflows. The picker excludes results from other members’ chats, deleted inputs and runs that fail verification.
+2. Give each group a distinct label, such as “North” or “Central”. Solvio requires an exact match on column name, units and calculation method. It performs no unit conversion. Check that the labels describe the same endpoint, visit, instrument, scale direction and unit of observation. If columns differ, verify their definitions before preparing comparable inputs.
+3. Review the number and fraction of missing observations in each cohort. If there are missing rows, confirm the review before choosing **Add comparison to chat**. Solvio flags differences in missing rates, identical input values and unavailable intervals. An identical input can indicate a duplicated cohort.
+4. Choose **Mean and interval** or **Missing data**. Select a row or use **Reference** to change the baseline for the differences table. Each difference is the row value minus the reference value. Missing rates use all input rows as the denominator and their differences are in percentage points. **Save SVG** exports the current figure. **Comparison JSON** includes unrounded summaries, selected view, reference, versions and source checksums.
+5. **Draft follow-up** puts the summaries and interpretation limits in the composer. Review the contents before sending them to a model. Saving a comparison copies the summaries to the private chat. It does not copy input values or launch another calculation. A saved snapshot remains after you remove a source input.
+
+The intervals describe individual means. Their overlap cannot establish a between-group effect. A newer input version could include some of the same participants. Solvio has no participant identifiers in this workflow and cannot determine overlap, pairing or independence. Check whether missingness or different eligibility criteria could explain the pattern before interpreting the differences.
+
 ### Enable the measurement runner
 
 Use a private local checkout, loopback-only web server and rootless Podman. Complete [the offline rehearsal](#start-with-a-reproducible-comparison) first to prepare the pinned Nextflow archives and Seaborn image. Restricted PostgreSQL users also need the [measurement input policy](postgres.md#project-measurement-inputs).

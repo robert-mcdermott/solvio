@@ -1,11 +1,17 @@
 import asyncio
+import base64
+import hashlib
+import io
 import json
+from statistics import fmean
+from uuid import uuid4
 
 import httpx
 import pytest
 from asgiref.sync import async_to_sync, sync_to_async
 from django.contrib.auth.models import User
 from django.test import Client
+from PIL import Image
 
 from deploy.nextflow.runner import serial_service
 from solvio import project_measurements as workflow
@@ -228,3 +234,150 @@ def test_ticket_rejected_before_consumption_and_cannot_be_replayed():
             assert (await service.get("/")).json()["attempt"] == 2
 
     asyncio.run(attempt())
+
+
+@pytest.fixture
+def completed_run(client, project, monkeypatch):
+    output = io.BytesIO()
+    Image.new("RGB", (1800, 900)).save(output, format="PNG")
+    png = output.getvalue()
+
+    async def dispatch(plan, data, update):
+        observed = [v for v in data.values if v is not None]
+        return {
+            "tasks": 2,
+            "estimate": fmean(observed),
+            "interval95": [min(observed), max(observed)]
+            if min(observed) != max(observed)
+            else None,
+            "included": len(observed),
+            "excluded": len(data.values) - len(observed),
+            "input": plan["spec"]["input"],
+            "session": str(uuid4()),
+            "profile": profile().verify(method()),
+            "sha256": hashlib.sha256(png).hexdigest(),
+            "histogram": base64.b64encode(png).decode(),
+        }
+
+    monkeypatch.setattr(workflow, "dispatch", dispatch)
+
+    def run(values=(1, 2, None), column="Score", unit="points", parent=None, key=None):
+        if not key:
+            key = save(
+                client,
+                project,
+                data={"column": column, "values": values, "unit": unit},
+                parent=parent,
+            ).json()["id"]
+        preview = finish(chat(client, project, {"action": "measure", "artifact": key}))
+        return finish(
+            chat(
+                client,
+                project,
+                {
+                    "action": "runMean",
+                    "after": str(preview.pk),
+                    "digest": preview.plan["pipelineReview"]["digest"],
+                },
+                str(preview.thread_id),
+            )
+        )
+
+    return run
+
+
+def results(client, project):
+    response = client.get(f"/api/projects/{project.pk}/measurements")
+    assert response.status_code == 200, response.content
+    return response.json()["rows"]
+
+
+def comparison(rows):
+    return {
+        "action": "compareMeans",
+        "confirmed": True,
+        "missingReviewed": True,
+        "selections": [
+            {"label": f"Group {index}", "run": row["run"], "checksum": row["checksum"]}
+            for index, row in enumerate(rows)
+        ],
+    }
+
+
+def test_compare_across_project_threads_and_versions(client, project, completed_run, monkeypatch):
+    first = completed_run()
+    key = first.plan["pipelineReview"]["spec"]["artifact"]
+    rerun = completed_run(key=key)
+    completed_run([3, 3, 3], parent=key)
+    completed_run([-2, 0, 4, None])
+    monkeypatch.setattr(
+        workflow, "offer", lambda: pytest.fail("Comparisons must never probe the runner")
+    )
+    rows = results(client, project)
+    assert len(rows) == 3 and rows[-1]["run"] == str(rerun.pk)
+    assert rows[1]["spec"]["version"] == 2 and rows[1]["interval95"] is None
+    assert "histogram" not in json.dumps(rows) and "values" not in json.dumps(rows)
+    action = comparison(rows[::-1])
+    saved = finish(chat(client, project, action))
+    review = saved.plan["pipelineReview"]
+    assert [r["estimate"] for r in review["rows"]] == [1.5, 3, pytest.approx(2 / 3)]
+    assert [r["spec"]["excluded"] for r in review["rows"]] == [1, 0, 1]
+    assert (
+        client.get(f"/api/conversations/{saved.thread_id}").json()["turns"][0]["plan"][
+            "pipelineReview"
+        ]
+        == review
+    )
+    assert RunnerEvent.objects.filter(outcome="verified").count() == 4
+
+
+@pytest.mark.parametrize(
+    "field,value,reason", [("unit", "Points", "Units"), ("column", "Week 4", "Endpoint")]
+)
+def test_incompatible_labels(client, project, completed_run, field, value, reason):
+    completed_run()
+    completed_run([4, 5], **{field: value})
+    response = chat(client, project, comparison(results(client, project)))
+    assert response.status_code == 409 and reason in response.content.decode()
+
+
+def test_reject_unreviewed_or_stale_comparison(client, project, completed_run):
+    first = completed_run()
+    completed_run([5, 6])
+    rows = results(client, project)
+    action = comparison(rows)
+    assert chat(client, project, {**action, "confirmed": False}).status_code == 409
+    assert chat(client, project, {**action, "missingReviewed": False}).status_code == 409
+    assert chat(client, project, comparison(rows[:1])).status_code == 400
+    assert chat(client, project, comparison([rows[0], rows[0]])).status_code == 409
+    assert chat(client, project, {**action, "estimate": 0}).status_code == 400
+    assert (
+        chat(client, project, comparison([{**rows[0], "checksum": "f" * 64}, rows[1]])).status_code
+        == 409
+    )
+    other = Project.objects.create(owner=project.owner, title="Other")
+    assert not results(client, other)
+    assert chat(client, other, action).status_code == 409
+    first.plan["pipelineReview"]["result"]["estimate"] = 999
+    first.save(update_fields=["plan"])
+    assert len(results(client, project)) == 1
+    assert chat(client, project, action).status_code == 409
+    project.artifacts.all().delete()
+    assert not results(client, project)
+
+
+def test_measurement_inventory_private_in_lab(client, project, settings, completed_run):
+    lead = project.owner
+    lab = Lab.objects.create(owner=lead, name="Study", policy=policy_for({"default": []}))
+    project.lab = lab
+    project.save()
+    settings.MEASUREMENT_LAB_ID = str(lab.pk)
+    client.defaults["HTTP_X_SOLVIO_LAB"] = str(lab.pk)
+    completed_run()
+    completed_run([3, 5])
+    action = comparison(results(client, project))
+    colleague = User.objects.create_user("colleague")
+    Membership.objects.create(lab=lab, user=colleague, role="editor")
+    client.force_login(colleague)
+    assert not results(client, project)
+    assert chat(client, project, action).status_code == 409

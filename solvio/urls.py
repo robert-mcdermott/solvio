@@ -18,6 +18,7 @@ from . import (
     datasets,
     evidence_templates,
     labs,
+    measurement_comparisons,
     nfcore,
     oidc,
     projects,
@@ -114,6 +115,7 @@ urlpatterns = [
     path("api/projects/<uuid:pk>/screenings/preview", screening_rounds.preview),
     path("api/projects/<uuid:pk>/screenings", screening_rounds.screenings),
     path("api/projects/<uuid:pk>/screenings/<uuid:key>", screening_rounds.screenings),
+    path("api/projects/<uuid:pk>/measurements", measurement_comparisons.inventory),
     path("api/projects/<uuid:pk>/artifacts", artifacts.collection),
     path("api/projects/<uuid:pk>/artifacts/<uuid:revision>", artifacts.detail),
     path(

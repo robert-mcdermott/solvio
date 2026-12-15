@@ -1,3 +1,5 @@
+import { ComparisonPicker } from './CohortComparison'
+import { comparisonRequest } from './measurementComparison'
 import { measurementRequest } from './measurementData'
 import { MeasurementPicker } from './Measurement'
 import { NfCoreInventory } from './NfCoreInventory'
@@ -217,7 +219,7 @@ function App() {
   const [showArtifacts, setShowArtifacts] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
   const [startSkill, setStartSkill] = useState<Skill>()
-  const [measuring, setMeasuring] = useState(false)
+  const [measuring, setMeasuring] = useState<boolean | { artifact?: string }>(false)
   const [inventoryQuery, setInventoryQuery] = useState<string>()
   const [choosingData, setChoosingData] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -376,18 +378,21 @@ function App() {
         : pipelineExampleIntent(text)
       : undefined
   const personalSample = pipelineIntent === 'week8' || (pipelineIntent === 'sample' && !ws.lab)
+  const wantsComparison = pipelineChat && canMeasure && comparisonRequest(text)
   const wantsMeasurement = pipelineChat && canMeasure && measurementRequest(text)
-  const pipelineHint = wantsMeasurement
-    ? 'Choose a project measurement · No job starts'
-    : nextStep
-      ? 'Show the current workflow controls'
-      : pipelineIntent
-        ? personalSample
-          ? 'Review the Week 8 sample · No job starts'
-          : canPropose
-            ? 'Review the lab’s synthetic comparison · No job starts'
-            : 'Check differential abundance options'
-        : undefined
+  const pipelineHint = wantsComparison
+    ? 'Compare verified project results'
+    : wantsMeasurement
+      ? 'Choose a project measurement · No job starts'
+      : nextStep
+        ? 'Show the current workflow controls'
+        : pipelineIntent
+          ? personalSample
+            ? 'Review the Week 8 sample · No job starts'
+            : canPropose
+              ? 'Review the lab’s synthetic comparison · No job starts'
+              : 'Check differential abundance options'
+          : undefined
   const allowSkill =
     !busy && !pending && !file && !selection && !scatter && !intent && skipDataset !== text
   const matchedSkill =
@@ -1099,6 +1104,7 @@ function App() {
     if (pipeline?.action === 'execute') setProgress('Queued for runner checks…')
     if (
       pipeline?.action === 'measure' ||
+      pipeline?.action === 'compareMeans' ||
       expressionResult ||
       ref?.kind === 'expression' ||
       pipeline?.action === 'propose' ||
@@ -1156,6 +1162,7 @@ function App() {
     setError('')
     if (
       pipeline?.action === 'measure' ||
+      pipeline?.action === 'compareMeans' ||
       pipeline?.action === 'preview' ||
       pipeline?.action === 'propose'
     )
@@ -1181,6 +1188,11 @@ function App() {
         'Finish or clear your draft, attachment or project selection before reviewing papers.',
       )
     setResultList(undefined)
+    if (!link && wantsComparison) {
+      setText('')
+      setMeasuring({})
+      return
+    }
     if (!link && wantsMeasurement) return openMeasurement()
     if (!link && nextStep && turns.length) {
       setText('')
@@ -1678,13 +1690,13 @@ function App() {
     !dataset
   const browsing = inventoryQuery !== undefined
   const workingInChat =
-    measuring || browsing || !!dataset || !!restoring || !!choosingData || revising
+    !!measuring || browsing || !!dataset || !!restoring || !!choosingData || revising
   const showResults = !!saved.length && !workingInChat && !busy && !pending
   useEffect(() => {
     if (!showResults) setResultList(undefined)
   }, [showResults])
   const blockTable =
-    measuring ||
+    !!measuring ||
     browsing ||
     !!dataset ||
     !!restoring ||
@@ -2089,6 +2101,11 @@ function App() {
                           : undefined
                       }
                       openRun={(source, run) => openReplay(t, source, run)}
+                      compareMeasurements={
+                        canMeasure && t.project_origin === project?.id
+                          ? (artifact) => setMeasuring({ artifact })
+                          : undefined
+                      }
                       draftPipeline={
                         canReviewPipeline && !text.trim()
                           ? (question) => {
@@ -2246,13 +2263,34 @@ function App() {
                 </div>
                 {workingInChat && (
                   <div ref={draftStart} className="analysis-draft">
-                    {measuring && project && (
+                    {typeof measuring === 'object' && project && (
+                      <ComparisonPicker
+                        key={project.id}
+                        project={project.id}
+                        initial={measuring.artifact}
+                        workflow={() => setMeasuring(true)}
+                        close={() => {
+                          setMeasuring(false)
+                          focus()
+                        }}
+                        save={async (pipeline) => {
+                          setRecordingPlan(true)
+                          try {
+                            await persistResult({ pipeline }, '/workflow', text)
+                          } finally {
+                            setRecordingPlan(false)
+                          }
+                        }}
+                      />
+                    )}
+                    {measuring === true && project && (
                       <MeasurementPicker
                         key={project.id}
                         project={project.id}
                         lab={!!ws.lab}
                         owner={!ws.lab || ws.lab.role === 'owner'}
                         enabled={!!ws.measurementEnabled}
+                        compare={() => setMeasuring({})}
                         review={async (artifact) => {
                           setRecordingPlan(true)
                           try {

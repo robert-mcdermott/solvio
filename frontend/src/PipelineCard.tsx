@@ -1,3 +1,4 @@
+import { ComparisonCard } from './CohortComparison'
 import { MeasurementCard } from './Measurement'
 import { useEffect, useState, useMemo } from 'react'
 import { ArrowRight, ChartColumn, Check, Download, GitBranch, Sigma, Table2, X } from 'lucide-react'
@@ -41,6 +42,7 @@ export function PipelineCard({
   deadline,
   progress,
   draft,
+  compare,
   jump,
 }: {
   turn: Turn
@@ -49,6 +51,7 @@ export function PipelineCard({
   decide?: (choice: PipelineChoice) => void
   progress: string
   draft?: (question: string) => void
+  compare?: (artifact: string) => void
   jump: (id: string) => void
 }) {
   const expiry =
@@ -128,6 +131,7 @@ export function PipelineCard({
         {turn.notice || 'Could not save the review.'}
       </p>
     )
+  if (review.action === 'compareMeans') return <ComparisonCard review={review} draft={draft} />
   if (review.action === 'measure' || review.action === 'runMean')
     return (
       <MeasurementCard
@@ -135,6 +139,7 @@ export function PipelineCard({
         id={turn.id}
         decide={decide}
         draft={draft}
+        compare={compare}
         expired={expired}
       />
     )

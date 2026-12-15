@@ -19,6 +19,7 @@ export function MeasurementPicker({
   owner,
   enabled,
   review,
+  compare,
   close,
 }: {
   project: string
@@ -26,6 +27,7 @@ export function MeasurementPicker({
   owner: boolean
   enabled: boolean
   review: (id: string) => Promise<void>
+  compare: () => void
   close: () => void
 }) {
   const path = 'projects/' + project + '/artifacts'
@@ -144,6 +146,11 @@ export function MeasurementPicker({
         Use one measurement per independent observation. Review the mean, a 95% bootstrap interval
         and a histogram in this chat.
       </p>
+      {!table && (
+        <button className="subtle" disabled={busy} onClick={compare}>
+          Compare verified results
+        </button>
+      )}
       {!enabled && (
         <p className="notice">
           Review only. A local operator must enable measurement runs for this account and workspace.
@@ -301,12 +308,14 @@ export function MeasurementCard({
   id,
   decide,
   draft,
+  compare,
   expired,
 }: {
   review: MeasurementReview
   id: string
   decide?: (c: PipelineChoice) => void
   draft?: (s: string) => void
+  compare?: (artifact: string) => void
   expired: boolean
 }) {
   const { spec, runner, result } = review
@@ -406,6 +415,11 @@ export function MeasurementCard({
           )}
           {result && png && (
             <>
+              {compare && (
+                <button className="subtle" onClick={() => compare(spec.artifact)}>
+                  Compare cohorts
+                </button>
+              )}
               {draft && summary && (
                 <button
                   className="primary"

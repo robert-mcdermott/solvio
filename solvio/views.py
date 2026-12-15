@@ -22,6 +22,7 @@ from . import (
     claim_audit,
     datasets,
     expression_results,
+    measurement_comparisons,
     nfcore,
     pipeline_execution,
     pipeline_proposals,
@@ -403,6 +404,7 @@ class Question(BaseModel):
         pipeline_review.Preview
         | pipeline_review.Decision
         | pipeline_review.Launch
+        | measurement_comparisons.Compare
         | project_measurements.Preview
         | project_measurements.Run
         | pipeline_proposals.Propose
@@ -680,13 +682,17 @@ def chat(request):
         and pipeline_review.pilot(request)
     )
     runner = pipeline_review.offer() if personal_pilot else None
-    measurement = isinstance(data.pipeline, project_measurements.Preview | project_measurements.Run)
+    measurement = isinstance(
+        data.pipeline,
+        project_measurements.Preview | project_measurements.Run | measurement_comparisons.Compare,
+    )
     if measurement:
         if not data.project or not project_measurements.local(request):
             return error("Choose a local project for this workflow.", 403)
         runner = "disabled"
         if (
-            str(request.user.pk) == settings.MEASUREMENT_USER_ID
+            not isinstance(data.pipeline, measurement_comparisons.Compare)
+            and str(request.user.pk) == settings.MEASUREMENT_USER_ID
             and request.headers.get("X-Solvio-Lab", "") == settings.MEASUREMENT_LAB_ID
         ):
             runner = project_measurements.offer()
@@ -754,15 +760,21 @@ def chat(request):
                 if not project or (lab and lab.role not in ("owner", "editor")):
                     return error("Project editing access is required.", 403)
                 try:
-                    pipeline = project_measurements.prepare(
-                        data.pipeline,
-                        thread if data.thread else None,
-                        project,
-                        lab,
-                        runner
-                        if project_measurements.enabled(request.user.pk, lab)
-                        else "disabled",
+                    pipeline = (
+                        measurement_comparisons.compare(request, project, data.pipeline)
+                        if isinstance(data.pipeline, measurement_comparisons.Compare)
+                        else project_measurements.prepare(
+                            data.pipeline,
+                            thread if data.thread else None,
+                            project,
+                            lab,
+                            runner
+                            if project_measurements.enabled(request.user.pk, lab)
+                            else "disabled",
+                        )
                     )
+                except measurement_comparisons.Incompatible as exc:
+                    return error(str(exc), 409)
                 except (
                     KeyError,
                     TypeError,
