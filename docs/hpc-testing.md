@@ -79,6 +79,23 @@ env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync 
 
 This exercises two separate observer processes in the same disposable container. The host command, Nextflow process, scheduler and journal stay alive during the handoff. The test does not cover a host restart, application permissions or a production cluster.
 
+### Restart the host command
+
+**Development check after alpha.3.** Start a workflow and exit while the first projection job is on hold. A fresh command can recover that task while Nextflow, Slurm and the submission journal survive inside the detached Podman container.
+
+Prepare the [single-node test](#run-a-disposable-test-cluster) first. Replace `FIGURE_IMAGE_ID` in both commands. The container expires **120 seconds after launch**, including scheduler startup. Run the second command immediately with the checkpoint ID printed by the first.
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.rehearse --connection podman-machine --image FIGURE_IMAGE_ID --slurm --pause-host
+env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.rehearse --connection podman-machine --image FIGURE_IMAGE_ID --slurm --resume-host CHECKPOINT_ID
+```
+
+The first command writes a private file under `.solvio/nextflow/handoffs/`. Its ID is a SHA-256 digest of the checkpoint. Use the same trusted checkout, Podman connection and figure image. The second command checks the file, runner profile, workflow sources, runtime versions, container identity and network. It reconnects without rebuilding images or submitting a replacement workflow.
+
+Only one process can claim the checkpoint. After that claim a failure ends the test. If the container has already expired, run the resume command once to remove the matching labeled network and checkpoint. Abandoning the test without resuming can leave those two resources behind.
+
+This covers a host process exit **after** the checkpoint is written. A machine reboot, loss of the Podman VM or a second interruption during collection is outside this test. The checkpoint grants no access to Solvio projects.
+
 ### Check the scheduler report
 
 Open the printed output directory. In `manifest.json`, confirm `executor` is `slurm` and inspect `scheduler` alongside the two Nextflow traces.
@@ -88,6 +105,7 @@ Open the printed output directory. In `manifest.json`, confirm `executor` is `sl
 | Cancellation | A separate held job moves from pending to running, creates a marker, then reaches cancelled after `scancel`. The queue drains. |
 | Lost receipt | The first entry in `scheduler.receipts` shows `PENDING` under `recovered`. Its job ID matches the first projection task. |
 | Observer restart (with `--reconnect`) | `scheduler.reconnect.observerExit` is 75. The recorded job matches `first.PROJECT.native_id`. The manifest retains the SHA-256 digest of the temporary checkpoint. |
+| Host command restart (with `--resume-host`) | The same observer checks pass. `scheduler.reconnect.hostCheckpoint` matches the ID printed by the first command. Reusing that ID fails. |
 | First attempt | Projection and estimation complete. The histogram fails with exit code 42. No figure is published. |
 | Resume | The two cached steps keep their original scheduler IDs. The histogram gets a new ID and completes. |
 | Reconciliation | All four workflow jobs and the cancellation probe are accounted for. No extra jobs remain. Task exit codes agree with Slurm. The summary and PNG match the reference runner. |

@@ -5,15 +5,15 @@ Updated December 14, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | Status | Scope |
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
-| **In progress** | [Recover a queued job after its observer exits](#development-since-alpha3) and evaluate trial comparisons against independent judgments. |
-| **Next** | Retain run identity across a host process restart, recheck project access and verify artifacts before making results available in chat. Measure missed errors and false alarms on held-out studies. |
+| **In progress** | [Recover interrupted workflows](#development-since-alpha3) and evaluate trial comparisons against independent judgments. |
+| **Next** | Recheck project access and verify recovered artifacts before making results available in chat. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
 
 ## Development since alpha.3
 
-The [Slurm observer restart test](hpc-testing.md#restart-the-job-observer) reconnects to the same held job after a monitoring process exits. It checks the task script and scheduler identity before releasing the job once. The host command and disposable cluster must remain running. Institutional submission and recovery from chat are still planned.
+The [Slurm observer restart test](hpc-testing.md#restart-the-job-observer) checks the task script and scheduler identity before releasing the original job once. The [host restart test](hpc-testing.md#restart-the-host-command) goes further by reconnecting from a fresh command using a single-use checkpoint. The disposable cluster must stay running. Institutional submission and recovery from chat are still planned.
 
 ## Released in alpha.3
 
