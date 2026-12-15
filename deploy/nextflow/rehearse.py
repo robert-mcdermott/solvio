@@ -359,8 +359,11 @@ async def main(args):
     root.mkdir(parents=True, exist_ok=True)
     folder = Path(tempfile.mkdtemp(prefix="run-", dir=root))
     (folder / "figure.png").write_bytes(png)
-    (folder / "manifest.json").write_text(json.dumps(report, indent=2) + "\n")
+    manifest = (json.dumps(report, indent=2) + "\n").encode()
+    (folder / "manifest.json").write_bytes(manifest)
     print("Verified Nextflow resume and exact runner match", folder)
+    if args.resume_host:
+        print("Recovered manifest SHA-256", sha(manifest))
     print(report["summary"], counts)
     if args.slurm:
         print(

@@ -110,7 +110,23 @@ Open the printed output directory. In `manifest.json`, confirm `executor` is `sl
 | Resume | The two cached steps keep their original scheduler IDs. The histogram gets a new ID and completes. |
 | Reconciliation | All four workflow jobs and the cancellation probe are accounted for. No extra jobs remain. Task exit codes agree with Slurm. The summary and PNG match the reference runner. |
 
-Run `uv run pytest -q tests/test_nextflow.py tests/test_slurm.py` for offline checks. These tests use simulated scheduler responses. The developer command above is the live integration check.
+Run `uv run pytest -q tests/test_nextflow.py tests/test_slurm.py tests/test_recovered.py` for offline checks. These tests use simulated scheduler responses. The developer command above is the live integration check.
+
+### Review a recovered figure in a project
+
+**Development only, after alpha.3.** A trusted operator can import the synthetic Week 8 fatigue result from a successful `--resume-host` run. Keep the **Recovered manifest SHA-256** value printed by that command separately from the output files. A checksum calculated from a copy of the files cannot establish their origin. If you lost the trusted value, repeat the test.
+
+Open the destination project. Copy the project UUID after `#project/` and, for a lab project, the lab UUID after `?lab=`. Replace the placeholders below. Use the directory name beginning with `run-` under `output/nextflow/`. Use an active lab owner or editor account with access to the project. For a personal project, use its owner and omit `--lab LAB_UUID`.
+
+```sh
+uv run manage.py import_rehearsal RUN_DIRECTORY --manifest-sha256 MANIFEST_DIGEST --user USERNAME --project PROJECT_UUID --lab LAB_UUID
+```
+
+The command checks permissions before reading files and again before saving. It checks the manifest, scheduler receipts, task traces, reference statistics and figure bytes. The project stores a signed summary and PNG with their verification details. Logs, host paths and checkpoints stay outside the project. The command records the named account in lab activity and accepts a run only once per project while it remains saved.
+
+Refresh the project and open **Artifacts → Week 8 fatigue · Synthetic cohort**. Check the mean of 44.571 points for 14 participants and the two missing scores. Use **Verification details** to compare digests or **Download PNG** to save the figure. Each preview and download checks project permissions and the saved signature. Removing access prevents future reads. Previously downloaded files remain with their recipients.
+
+This test ends in the project. Referencing the figure from chat and submitting work to an institutional cluster are planned.
 
 ## Acceptance checks
 

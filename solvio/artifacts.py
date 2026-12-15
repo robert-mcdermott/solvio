@@ -16,7 +16,7 @@ from django.views.decorators.http import require_http_methods
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from . import anndata_history as history
-from . import workflow_history
+from . import recovered, workflow_history
 from .access import body, error, is_guest, limited, projects, scope, valid_text, writable
 from .audit import record
 from .db_scope import bind_workspace
@@ -268,7 +268,11 @@ def collection(request, pk):
         if set(form) == {"parent"} and set(files) == {"report"}:
             parent = get_object_or_404(
                 project.artifacts.exclude(
-                    operation__in=[*history.OPERATIONS, *workflow_history.OPERATIONS]
+                    operation__in=[
+                        *history.OPERATIONS,
+                        *workflow_history.OPERATIONS,
+                        recovered.OPERATION,
+                    ]
                 ).defer("table", "report"),
                 pk=uuid.UUID(form["parent"]),
             )
@@ -428,6 +432,8 @@ def detail(request, pk, revision):
         project.artifacts.filter(series=item.series).delete()
         record(lab, request.user, "Analysis deleted", **meta)
         return JsonResponse({"ok": True})
+    if item.operation == recovered.OPERATION:
+        return recovered.serve(request, item, lab, meta)
     if item.operation in workflow_history.OPERATIONS:
         try:
             snapshot = workflow_snapshot(item)

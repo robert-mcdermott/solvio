@@ -163,13 +163,17 @@ def owned(request):
 def projects(request):
     if not allowed(request.user):
         return Project.objects.none()
-    lab = scope(request)
+    return projects_for(request.user, scope(request))
+
+
+def projects_for(user, lab):
+    """Filter projects after the caller has checked membership in this workspace."""
     if lab:
         shared = Project.objects.filter(lab=lab)
-        if lab.owner_id != request.user.pk:
-            shared = shared.exclude(pk__in=denied_projects(lab, request.user.pk))
+        if lab.owner_id != user.pk:
+            shared = shared.exclude(pk__in=denied_projects(lab, user.pk))
         return shared
-    return Project.objects.filter(owner=request.user, lab=None)
+    return Project.objects.filter(owner=user, lab=None)
 
 
 class ChartRow(BaseModel):

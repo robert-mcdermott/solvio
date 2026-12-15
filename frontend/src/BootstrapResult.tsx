@@ -1,3 +1,4 @@
+import { HistogramCanvas } from './HistogramCanvas'
 import { BringToChat } from './ChatResult'
 import { snapshot, isSample } from './resultSummary'
 import { PairedFigure, pairedFormat } from './PairedFigure'
@@ -472,36 +473,12 @@ function Histogram({
   lo: number
   hi: number
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let live = true
-    setFailed(false)
-    async function draw() {
-      const image = await createImageBitmap(png)
-      if (live) canvas.current?.getContext('2d')?.drawImage(image, 0, 0)
-      image.close()
-    }
-    draw().catch(() => {
-      if (live) setFailed(true)
-    })
-    return () => {
-      live = false
-    }
-  }, [png])
   return (
     <figure className="bootstrap-histogram">
-      {failed ? (
-        <p>Preview unavailable. Download the PNG to view the distribution.</p>
-      ) : (
-        <canvas
-          ref={canvas}
-          role="img"
-          width="1800"
-          height="900"
-          aria-label={`Histogram of ${label}, ${count} complete values from ${format(lo)} to ${format(hi)}`}
-        />
-      )}
+      <HistogramCanvas
+        png={png}
+        description={`Histogram of ${label}, ${count} complete values from ${format(lo)} to ${format(hi)}`}
+      />
       <figcaption>
         {label} · {count} complete values ·{' '}
         {lo === hi ? 1 : Math.min(30, Math.ceil(Math.sqrt(count)))} {lo === hi ? 'bin' : 'bins'}

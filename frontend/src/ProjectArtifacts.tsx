@@ -2,7 +2,8 @@ import { workflowTitle, type ProjectRecord, type ReusedSkill } from './skillHist
 import { WorkflowReview, WorkflowEstimates } from './WorkflowReview'
 import type { WorkflowItem, SavedWorkflow, ReusedWorkflow } from './workflowHistory'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, FolderPlus, Layers, Trash2 } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, ChevronUp, FolderPlus, Layers, Trash2 } from 'lucide-react'
+import { RecoveredResult, type RecoveredItem } from './RecoveredResult'
 import { api, type Workspace, type Project } from './api'
 import { reopen, snapshot, type Artifact, type Saved, type Reopened } from './artifacts'
 import { AnnDataHistory, loadSummary } from './SavedAnnData'
@@ -223,7 +224,7 @@ export type OpenArtifact = (data: {
   projectSkill?: ReusedSkill
 }) => void
 
-type Item = Artifact | AnnDataItem | WorkflowItem
+type Item = Artifact | AnnDataItem | WorkflowItem | RecoveredItem
 function isWorkflow(item: Item): item is WorkflowItem {
   return (
     item.operation === 'workflow' ||
@@ -249,6 +250,7 @@ export function ProjectArtifacts({
   open: OpenArtifact
 }) {
   const [items, setItems] = useState<Item[]>()
+  const [expanded, setExpanded] = useState('')
   const [workflow, setWorkflow] = useState<SavedWorkflow<ProjectRecord>>()
   const [review, setReview] = useState<{ item: AnnDataItem; data: Summary }>()
   const [error, setError] = useState('')
@@ -277,6 +279,8 @@ export function ProjectArtifacts({
       if (deleting) {
         await api(endpoint, 'DELETE')
         setItems((list) => list?.filter((a) => a.series !== item.series))
+      } else if (item.operation === 'slurm-bootstrap') {
+        setExpanded((current) => (current === item.id ? '' : item.id))
       } else if (isWorkflow(item)) {
         const data = await api<ProjectRecord>(endpoint)
         if (live.current) setWorkflow({ project: id, item, snapshot: data })
@@ -303,12 +307,25 @@ export function ProjectArtifacts({
     grouped.set(item.series, group)
   }
   function entry(item: Item) {
+    const recovered = item.operation === 'slurm-bootstrap'
+    const showing = expanded === item.id
     return (
-      <button className="artifact-open" disabled={!!busy} onClick={() => act(item)} key={item.id}>
+      <button
+        className="artifact-open"
+        disabled={!!busy}
+        onClick={() => act(item)}
+        key={item.id}
+        aria-expanded={recovered ? showing : undefined}
+      >
         <span>
           <strong>{item.title}</strong>
           <small>
-            {isAnnData(item) ? (
+            {recovered ? (
+              <>
+                Recovered Slurm test · {item.rows} participants ·{' '}
+                {new Date(item.created).toLocaleDateString()}
+              </>
+            ) : isAnnData(item) ? (
               <>
                 AnnData ·{' '}
                 {item.operation === 'ad-summary'
@@ -334,7 +351,21 @@ export function ProjectArtifacts({
             )}
           </small>
         </span>
-        {busy === item.id ? remove ? 'Deleting…' : 'Opening…' : <ArrowUpRight size={18} />}
+        {busy === item.id ? (
+          remove ? (
+            'Deleting…'
+          ) : (
+            'Opening…'
+          )
+        ) : recovered ? (
+          showing ? (
+            <ChevronUp size={18} />
+          ) : (
+            <ChevronDown size={18} />
+          )
+        ) : (
+          <ArrowUpRight size={18} />
+        )}
       </button>
     )
   }
@@ -358,7 +389,11 @@ export function ProjectArtifacts({
             {reviews.length > 0 && 'Open an AnnData review to see saved results or compare runs. '}
             {items.some(isWorkflow) &&
               'Open a workflow to compare saved runs or reuse its steps on another table. '}
-            {items.some((a) => !isWorkflow(a) && !isAnnData(a)) &&
+            {items.some((a) => a.operation === 'slurm-bootstrap') &&
+              'Open a recovered result to verify and download its figure. '}
+            {items.some(
+              (a) => !isWorkflow(a) && !isAnnData(a) && a.operation !== 'slurm-bootstrap',
+            ) &&
               'Open a table version to verify the input and recalculate the results in your browser.'}
           </p>
         )
@@ -378,6 +413,9 @@ export function ProjectArtifacts({
               </button>
             )}
           </div>
+          {latest.operation === 'slurm-bootstrap' && expanded === latest.id && (
+            <RecoveredResult endpoint={path(id) + '/' + latest.id} />
+          )}
           {!!earlier.length && (
             <details>
               <summary>Earlier versions ({earlier.length})</summary>
@@ -412,7 +450,12 @@ export function ProjectArtifacts({
           }}
         >
           <div className="stack">
-            {isWorkflow(remove) ? (
+            {remove.operation === 'slurm-bootstrap' ? (
+              <p>
+                Delete the recovered summary and figure for everyone with project access? This
+                cannot be undone.
+              </p>
+            ) : isWorkflow(remove) ? (
               <p>
                 Delete “{remove.title}” and all {remove.version} saved workflow versions for
                 everyone with access? This cannot be undone.
