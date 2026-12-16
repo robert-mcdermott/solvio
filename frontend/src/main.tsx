@@ -1,3 +1,4 @@
+import type { PaperRequest } from './projectLinks'
 import { composerOrigin, evidenceLink, type GrantChoice, type PaperChoice } from './evidenceLinks'
 import { inventoryRoute } from './inventoryRouting'
 import { investigationOrigins } from './investigationPlan'
@@ -441,12 +442,14 @@ function App() {
   const [discussion, setDiscussion] = useState<{ id: string; topic: string }>()
   const discussionParent =
     pipelineChat && canMeasure && target && pubmed && ws.searchPolicy && thread
-      ? [...turns].reverse().find(
-          (t) =>
-            t.project_origin === project.id &&
-            t.status === 'complete' &&
-            t.plan.pipelineReview?.action === 'compareMeans',
-        )
+      ? [...turns]
+          .reverse()
+          .find(
+            (t) =>
+              t.project_origin === project.id &&
+              t.status === 'complete' &&
+              t.plan.pipelineReview?.action === 'compareMeans',
+          )
       : undefined
   const wantsDiscussion = discussionParent && discussionRequest(text)
   const wantsVisits = pipelineChat && canMeasure && visitComparisonRequest(text)
@@ -539,11 +542,15 @@ function App() {
       ? evidenceLink(text, lastResult)
       : undefined
   const linkPreview =
-    lastResult && linkIntent && (linkIntent.paper ? canCheckTrial(lastResult) : canFindPapers(lastResult))
+    lastResult &&
+    linkIntent &&
+    (linkIntent.paper ? canCheckTrial(lastResult) : canFindPapers(lastResult))
       ? linkIntent
       : undefined
   const inventoryPreview =
-    canSuggest && !linkPreview ? inventoryRoute(text, ws.tools, mode, sources, info.basis[0]) : undefined
+    canSuggest && !linkPreview
+      ? inventoryRoute(text, ws.tools, mode, sources, info.basis[0])
+      : undefined
   const requestMode = inventoryPreview
     ? inventoryPreview.mode
     : autoQuestion
@@ -1013,7 +1020,7 @@ function App() {
         setMode(
           origin?.mode === 'collection' || Object.keys(origin?.project_context || {}).length
             ? 'chat'
-            : origin?.plan.inventoryFrom ?? origin?.mode ?? 'research',
+            : (origin?.plan.inventoryFrom ?? origin?.mode ?? 'research'),
         )
         if (origin && last) {
           setInvestigation(investigationType(origin.plan))
@@ -1337,39 +1344,59 @@ function App() {
     if (!suggestion) return
     return {
       source: suggestion.source,
-      review: () => void queueRelated('chat', {
-        question: t.question,
-        mode: suggestion.mode,
-        tools: suggestion.tools,
-        inventoryFrom: t.mode === 'chat' ? 'chat' : 'research',
-        reviewSearch: true,
-        project: project?.id || null,
-        thread,
-        route,
-        reasoning,
-        searchPolicy: ws.searchPolicy,
-      }),
+      review: () =>
+        void queueRelated('chat', {
+          question: t.question,
+          mode: suggestion.mode,
+          tools: suggestion.tools,
+          inventoryFrom: t.mode === 'chat' ? 'chat' : 'research',
+          reviewSearch: true,
+          project: project?.id || null,
+          thread,
+          route,
+          reasoning,
+          searchPolicy: ws.searchPolicy,
+        }),
     }
   }
 
-  async function followEvidence(parent: Turn, choice: PaperChoice | GrantChoice, draft = '') {
+  async function followEvidence(
+    parent: Turn,
+    choice: PaperChoice | GrantChoice[] | PaperRequest,
+    draft = '',
+  ) {
     if ((!draft && text.trim()) || !planReady || file || info.active)
       return report('Finish your draft or clear the selected context before starting a lookup.')
-    const request = 'source' in choice
-      ? {
-          mode: 'investigation',
-          traceTrial: true,
-          paperTrial: { turn: parent.id, source: choice.source },
-          question: draft || 'Compare the reported outcomes of PMID ' + choice.pmid +
-            ' with the registration ' + choice.registration + '. Check whether the studies match.',
-        }
-      : {
-          mode: 'research',
-          tools: ['NIH RePORTER', 'PubMed'],
-          projectPapers: { turn: parent.id, applicationId: choice.applicationId },
-          question: draft || 'What do the publications linked to core project ' +
-            choice.coreProject + ' report? Summarize findings and limitations with citations.',
-        }
+    const grants = Array.isArray(choice) ? choice : []
+    const request =
+      'source' in choice
+        ? {
+            mode: 'investigation',
+            traceTrial: true,
+            paperTrial: { turn: parent.id, source: choice.source },
+            question:
+              draft ||
+              'Compare the reported outcomes of PMID ' +
+                choice.pmid +
+                ' with the registration ' +
+                choice.registration +
+                '. Check whether the studies match.',
+          }
+        : {
+            mode: 'research',
+            tools: ['NIH RePORTER', 'PubMed'],
+            projectPapers:
+              'pmids' in choice
+                ? { turn: parent.id, pmids: choice.pmids }
+                : { turn: parent.id, applicationIds: grants.map((p) => p.applicationId) },
+            question:
+              'pmids' in choice
+                ? choice.question
+                : draft ||
+                  'Find publications linked to ' +
+                    grants.map((g) => g.coreProject).join(', ') +
+                    '.',
+          }
     const sent = await queueRelated('chat', {
       ...request,
       thread,
@@ -1378,12 +1405,12 @@ function App() {
       reasoning,
       searchPolicy: ws.searchPolicy,
     })
-    if (sent && draft) setText((current) => current === draft ? '' : current)
+    if (sent && draft) setText((current) => (current === draft ? '' : current))
   }
 
   async function send(batch?: ReviewSelection) {
     if (!batch && linkPreview && lastResult)
-      return followEvidence(lastResult, linkPreview.paper ?? linkPreview.grant, text)
+      return followEvidence(lastResult, linkPreview.paper ?? linkPreview.grants, text)
     if (batch && (text || file || selection || memory))
       return report(
         'Finish or clear your draft, attachment or project selection before reviewing papers.',
@@ -2526,13 +2553,17 @@ function App() {
                       }
                       findPapers={
                         canFindPapers(t)
-                          ? (a) => {
-                              if (a.coreProject)
-                                void followEvidence(t, { applicationId: a.applicationId, coreProject: a.coreProject })
-                            }
+                          ? (projects) => void followEvidence(t, projects)
                           : undefined
                       }
-                      checkTrial={canCheckTrial(t) ? (paper) => void followEvidence(t, paper) : undefined}
+                      reportPapers={
+                        canFindPapers(t) && t.plan.policy === ws.searchPolicy
+                          ? (selection) => void followEvidence(t, selection)
+                          : undefined
+                      }
+                      checkTrial={
+                        canCheckTrial(t) ? (paper) => void followEvidence(t, paper) : undefined
+                      }
                       scatterPilot={ws.scatterPilot}
                       plotSource={t.id === latestPlot ? setPlotSource : undefined}
                       acknowledge={acknowledge}

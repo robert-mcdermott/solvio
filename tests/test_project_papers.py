@@ -376,3 +376,180 @@ def test_registration_requires_a_retained_paper_in_the_current_scope(client, pro
     step(turn)
     assert turn.status == "awaiting" and "coreProject" not in turn.plan["paperTrial"]
     assert not project["calls"]
+
+
+@pytest.mark.parametrize("case", ["report", "failed_project", "failed_batch", "cancel"])
+def test_linked_inventory_and_report(client, project, monkeypatch, case):
+    from solvio.search_policy import signature
+
+    parent = Turn.objects.get()
+    other = "R01XX000002"
+    parent.sources = []
+    parent.plan = {"portfolio": {"recipient": "Example University", "years": []}}
+    parent.searches = [
+        {
+            "kind": REPORTER,
+            "service": REPORTER,
+            "kept": 3,
+            "portfolio": {
+                "recipient": "Example University",
+                "rows": [
+                    {"id": 123, "core": CORE},
+                    {"id": 234, "core": other},
+                    {"id": 345, "core": CORE},
+                ],
+            },
+        }
+    ]
+    parent.save()
+    calls = []
+
+    async def respond(self, request):
+        if request.url.host == "api.reporter.nih.gov":
+            body = json.loads(request.content)
+            (core,) = body["criteria"]["core_project_nums"]
+            calls.append(core)
+            assert body["limit"] == 500 and body["offset"] == 0
+            if case == "failed_project" and core == other:
+                return httpx.Response(503)
+            start = 1 if core == CORE else 6
+            rows = [{"coreproject": core, "pmid": i} for i in range(start, start + 7)]
+            rows.reverse()
+            rows.extend([rows[-1], {"coreproject": "R01XX987654", "pmid": 50}])
+            return httpx.Response(
+                200, json={"meta": {"total": len(rows), "offset": 0}, "results": rows}
+            )
+        assert request.url.host == "eutils.ncbi.nlm.nih.gov"
+        ids = request.url.params["id"].split(",")
+        calls.append(ids)
+        if case == "failed_batch" and "8" in ids:
+            return httpx.Response(429)
+        articles = ""
+        for uid in ids:
+            kind = "Retracted Publication" if uid == "10" else "Article"
+            articles += f"""<PubmedArticle><MedlineCitation><PMID>{uid}</PMID><Article>
+                <ArticleTitle>Study {uid}</ArticleTitle><Abstract><AbstractText>Trial NCT01234567.</AbstractText></Abstract>
+                <PublicationTypeList><PublicationType>{kind}</PublicationType></PublicationTypeList>
+                </Article></MedlineCitation></PubmedArticle>"""
+        return httpx.Response(200, content=f"<PubmedArticleSet>{articles}</PubmedArticleSet>")
+
+    async def answer(system, messages, **kwargs):
+        calls.append("model")
+        assert len(messages) == 1 and "Count a shared paper once" in system
+        payload = json.loads(messages[0]["content"])
+        assert [r["key"] for r in payload["records"]] == [f"PMID {i}" for i in range(1, 10)]
+        assert payload["linkedProjects"] == [
+            {"coreProject": CORE, "linkedIds": 7, "citations": [1, 2, 3, 4, 5, 6, 7]},
+            {"coreProject": other, "linkedIds": 7, "citations": [6, 7, 8, 9]},
+        ]
+        assert "applicationId" not in messages[0]["content"]
+        yield "A shared paper [6]."
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+    monkeypatch.setattr(agent, "generate", answer)
+
+    def queue(source, **params):
+        return post(
+            client,
+            "chat",
+            project["data"]
+            | {"searchPolicy": signature(), "projectPapers": {"turn": str(source.pk), **params}},
+        )
+
+    for ids in ([123, 123], [123, 345], [123, 222], [True], [], [123] * 6):
+        assert queue(parent, applicationIds=ids).status_code in (400, 409)
+    response = queue(parent, applicationIds=[123, 234])
+    assert response.status_code == 202, response.content
+    inventory = Turn.objects.get(pk=response.json()["id"])
+    step(inventory)
+    assert inventory.status == "awaiting" and not calls
+    assert [q["query"] for q in inventory.plan["queries"]] == [CORE, other]
+    assert decide(client, inventory).status_code == 200
+    step(inventory)
+    assert calls == [CORE, other]
+    if case == "failed_project":
+        assert inventory.status == "failed" and not inventory.answer
+        assert queue(inventory, pmids=["1"]).status_code == 409
+        return
+    assert inventory.status == "complete" and not inventory.sources
+    assert (
+        "12 distinct" in inventory.answer
+        and "2 IDs" in inventory.answer
+        and "unmatched" in inventory.answer
+    )
+    assert [s["kept"] for s in inventory.searches] == [7, 7]
+    for ids in (["1", "1"], ["50"], ["2", "999"], [], [str(i) for i in range(1, 12)]):
+        assert queue(inventory, pmids=ids).status_code in (400, 409)
+    selected = [str(i) for i in range(1, 11)]
+    response = queue(inventory, pmids=selected)
+    assert response.status_code == 202, response.content
+    report = Turn.objects.get(pk=response.json()["id"])
+    step(report)
+    assert report.status == "awaiting" and calls == [CORE, other]
+    assert [q["query"] for q in report.plan["queries"]] == ["1,2,3,4,5", "6,7,8,9,10"]
+    assert decide(client, report, review=inventory.plan["reviewId"]).status_code == 409
+    if case == "cancel":
+        assert decide(client, report, "cancel").status_code == 200
+        assert claim() is None and calls == [CORE, other]
+        return
+    assert decide(client, report).status_code == 200
+    step(report)
+    assert calls[:4] == [CORE, other, selected[:5], selected[5:]]
+    if case == "failed_batch":
+        assert report.status == "failed" and not report.sources and "model" not in calls
+        return
+    assert report.status == "complete" and calls[-1] == "model"
+    assert report.searches[1]["citations"] == [6, 7, 8, 9]
+    assert report.searches[1]["excludedPmids"] == ["10"]
+    origin, _ = evidence.saved_trial(report, 6, signature(), evidence.services())
+    assert [p["coreProject"] for p in origin["projects"]] == [CORE, other]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["pages", "offset", "total", "order", "overlap", "short", "cap"])
+async def test_project_publication_pages(monkeypatch, case):
+    offsets = []
+
+    async def no_wait():
+        pass
+
+    async def respond(self, request):
+        body = json.loads(request.content)
+        assert body["sort_field"] == "pmid" and body["sort_order"] == "desc"
+        start = body["offset"]
+        offsets.append(start)
+        total = 2001 if case == "cap" else 632
+        rows = [
+            {"pmid": 3000 - i, "coreproject": CORE} for i in range(start, min(start + 500, total))
+        ]
+        if start:
+            if case == "total":
+                total += 1
+            if case == "offset":
+                start = 0
+            if case == "order":
+                rows.reverse()
+            if case == "overlap":
+                rows[0]["pmid"] = 2501
+            if case == "short":
+                rows.pop()
+        return httpx.Response(
+            200, json={"meta": {"total": total, "offset": start}, "results": rows}
+        )
+
+    monkeypatch.setattr(reporter, "pace", no_wait)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+    trace, rows = await evidence.retrieve_link(REPORTER, [CORE], project_inventory=True)
+    assert not rows
+    if case == "cap":
+        assert offsets == [0, 500, 1000, 1500] and trace["checked"] == 2000
+        from solvio.project_papers import coverage
+
+        assert "partial" in coverage([trace])
+    else:
+        assert offsets == [0, 500]
+        if case == "pages":
+            assert trace["count"] == trace["checked"] == trace["kept"] == 632
+            assert trace["linkedPmids"][-1] == "2369"
+        else:
+            assert trace["failure"] == "invalid_response" and "linkedPmids" not in trace

@@ -39,9 +39,10 @@ export function paperChoices(turn: Turn) {
 // A linked lookup is a one-off action, not a new default for future questions.
 export function composerOrigin(turns: Turn[]) {
   let origin = turns.at(-1)
-  for (const field of ['paperTrial', 'projectLink'] as const) {
-    const id = origin?.plan[field]?.turn
-    if (id) origin = turns.find((t) => t.id === id) ?? origin
+  for (let i = turns.length - 2; i >= 0; i--) {
+    const id = origin?.plan.paperTrial?.turn ?? origin?.plan.projectLink?.turn
+    if (!id) break
+    if (turns[i].id === id) origin = turns[i]
   }
   return origin
 }
@@ -61,10 +62,14 @@ export function evidenceLink(question: string, turn: Turn) {
       }
   }
   const grant = q.match(
-    /^(?:please )?(?:(?:can|could) you )?(?:find|show|list|get|look up) (?:me )?(?:the )?(?:linked )?(?:papers|publications) (?:linked to|for|from) (?:(?:application|project|grant|award) )?#?([A-Z0-9]+)[?.!]?$/i,
+    /^(?:please )?(?:(?:can|could) you )?(?:find|show|list|get|compare|look up) (?:me )?(?:the )?(?:linked )?(?:papers|publications) (?:linked to|for|from) (?:(?:application|project|grant|award)s? )?([#A-Z0-9, &]+)[?.!]?$/i,
   )
   if (!grant || turn.status !== 'complete' || !turn.tools.includes('NIH RePORTER')) return
-  const key = grant[1].toUpperCase()
+  const keys = grant[1]
+    .toUpperCase()
+    .split(/, ?(?:AND )?| (?:AND|&) /)
+    .map((key) => key.replace(/^#/, ''))
+  if (keys.length > 5 || keys.some((k) => !validCore(k) && !/^\d{1,11}$/.test(k))) return
   const rows =
     turn.searches[0]?.portfolio?.rows.map((r) => ({ applicationId: r.id, coreProject: r.core })) ??
     turn.sources.flatMap((s) =>
@@ -72,13 +77,17 @@ export function evidenceLink(question: string, turn: Turn) {
         ? [{ applicationId: s.award.applicationId, coreProject: s.award.coreProject }]
         : [],
     )
-  const matches = rows.filter(
-    (r) => validCore(r.coreProject) && (String(r.applicationId) === key || r.coreProject === key),
-  )
-  if (matches.length === 1)
-    return {
-      source: 'NIH RePORTER',
-      purpose: 'Linked publications · ' + matches[0].coreProject,
-      grant: matches[0],
-    }
+  const matches: GrantChoice[] = []
+  for (const key of keys) {
+    const found = rows.filter(
+      (r) => validCore(r.coreProject) && (String(r.applicationId) === key || r.coreProject === key),
+    )
+    if (found.length !== 1 || matches.some((m) => m.coreProject === found[0].coreProject)) return
+    matches.push(found[0])
+  }
+  return {
+    source: 'NIH RePORTER',
+    purpose: 'Linked publications · ' + matches.map((r) => r.coreProject).join(', '),
+    grants: matches,
+  }
 }

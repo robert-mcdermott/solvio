@@ -409,7 +409,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
           {ws.tools.some((t) => t.toolId === 'search_nih_reporter') &&
             'For active grants or annual funding, name one institution. Review the suggested NIH RePORTER search or choose it in Sources. '}
           {pubmed === 'NCBI' && ws.tools.some((t) => t.toolId === 'search_nih_reporter') &&
-            'Use Find papers on an award to review linked publications. '}
+            'Use Find papers on an award or Compare projects to check shared papers and build a cited report. '}
           {pubmed && trials &&
             'If a saved abstract mentions one trial ID, choose Review next to that ID to compare registered and published outcomes. '}
           {ws.tools.some((t) => t.toolId === 'search_web') &&

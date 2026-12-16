@@ -31,6 +31,7 @@ from .search_http import (
     PublicSearch,
     bibliography_disclosure,
     portfolio_disclosure,
+    project_publication_disclosure,
     registry_disclosure,
     route_for,
 )
@@ -239,6 +240,7 @@ async def search(
     terms,
     *,
     linked=False,
+    project_inventory=False,
     strict_ids=False,
     created=None,
     portfolio=None,
@@ -294,6 +296,13 @@ async def search(
     started = monotonic()
     previous_ms = 0
     lookup = PublicSearch(client, kind, service, query, linked=linked, watch=created is not None)
+    if project_inventory:
+        if not linked or kind != REPORTER:
+            raise ValueError
+        policy = project_publication_disclosure()
+        trace.update(
+            limit=policy["limit"], requestLimit=policy["requestLimit"], sort=policy["sort"]
+        )
     if lookup.watch:
         trace["limit"] = lookup.limit
     trace["destination"] = lookup.route.disclosure(kind)["destination"]
@@ -341,8 +350,12 @@ async def search(
             trace[key] = summary
             trace.update(count=count, kept=sum(not row.get("excluded") for row in summary["rows"]))
             return trace, []
-        async with asyncio.timeout(lookup.policy["timeoutSeconds"]):
-            count, records = await (lookup.run(strict_ids=True) if strict_ids else lookup.run())
+        if project_inventory:
+            async with asyncio.timeout(policy["timeoutSeconds"]):
+                count, records = await lookup.project_publications()
+        else:
+            async with asyncio.timeout(lookup.policy["timeoutSeconds"]):
+                count, records = await (lookup.run(strict_ids=True) if strict_ids else lookup.run())
         if kind == PUBMED:
             records = [publication(row) for row in records]
         elif kind == TRIALS:
@@ -367,6 +380,8 @@ async def search(
         trace.update(count=result.count, kept=len(result.records))
         if linked and kind == REPORTER:
             trace.update(linkedPmids=lookup.linked_pmids, kept=len(lookup.linked_pmids))
+            if project_inventory:
+                trace["checked"] = lookup.checked
         return trace, [r.model_dump(exclude_unset=True) for r in result.records]
     except (funding.Incomplete, trial_registry.Incomplete, pubmed_inventory.Incomplete) as exc:
         trace.update(failure="invalid_response", error=str(exc))
@@ -465,7 +480,17 @@ def saved_trial(parent, number, policy, available):
     if link := parent.plan.get("projectLink"):
         if REPORTER not in available or uid not in link.get("pmids", []):
             return None
-        origin.update(coreProject=link["coreProject"], applicationId=link["applicationId"])
+        if "projects" in link:
+            matches = [
+                {"coreProject": p["coreProject"], "applicationId": p["applicationId"]}
+                for p in link["projects"]
+                if uid in p["pmids"]
+            ]
+            if not matches:
+                return None
+            origin["projects"] = matches
+        else:
+            origin.update(coreProject=link["coreProject"], applicationId=link["applicationId"])
     return {**origin, "digest": digest([origin, paper])}, paper
 
 
@@ -510,7 +535,7 @@ def matches_saved_trial(turn, available):
         and plan.get("reviewId")
         and plan.get("policy")
         and available.get(PUBMED) == paper["service"]
-        and ("coreProject" not in origin or REPORTER in available)
+        and (not {"coreProject", "projects"}.intersection(origin) or REPORTER in available)
         and pmid(paper) == origin["pmid"]
         and digest([origin, paper]) == fingerprint
         and link
@@ -699,9 +724,16 @@ def preview_search(plan, available):
     return queries
 
 
-async def retrieve_link(kind, terms, *, strict_ids=False):
+async def retrieve_link(kind, terms, *, strict_ids=False, project_inventory=False):
     async with httpx.AsyncClient(timeout=TOOLS[kind].timeout) as client:
-        return await search(client, kind, terms, linked=True, strict_ids=strict_ids)
+        return await search(
+            client,
+            kind,
+            terms,
+            linked=True,
+            strict_ids=strict_ids,
+            project_inventory=project_inventory,
+        )
 
 
 async def retrieve(kind, terms):

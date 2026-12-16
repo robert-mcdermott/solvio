@@ -24,11 +24,11 @@ const results = {
 }
 
 test('follow an award only when the application is unambiguous', () => {
-  assert.equal(evidenceLink('Find papers for R01XX123456', awards).grant.applicationId, 1234)
+  assert.equal(evidenceLink('Find papers for R01XX123456', awards).grants[0].applicationId, 1234)
   const more = { ...awards, searches: [{ portfolio: { rows: [award, { ...award, id: 9876 }] } }] }
   assert.equal(evidenceLink('Find papers for R01XX123456', more), undefined)
   assert.equal(
-    evidenceLink('Show publications linked to application 9876?', more).grant.applicationId,
+    evidenceLink('Show publications linked to application 9876?', more).grants[0].applicationId,
     9876,
   )
   assert.equal(evidenceLink('Find papers for R01XX123456 in 2025', awards), undefined)
@@ -79,4 +79,18 @@ test('reopening a linked comparison restores the original source choices', () =>
   assert.equal(composerOrigin([awards, results]), awards)
   assert.equal(composerOrigin([results, check]), results)
   assert.equal(composerOrigin([]), undefined)
+})
+
+test('a multi-project request resolves every distinct core in the same inventory or none', () => {
+  const pair = {
+    ...awards,
+    searches: [{ portfolio: { rows: [award, { id: 2345, core: 'R01XX987654' }] } }],
+  }
+  const request = evidenceLink('Compare papers for projects R01XX123456 and R01XX987654.', pair)
+  assert.deepEqual(
+    request.grants.map((g) => g.applicationId),
+    [1234, 2345],
+  )
+  assert.equal(evidenceLink('Find papers for 1234, R01XX123456', pair), undefined)
+  assert.equal(evidenceLink('Find papers for 1234 and 3456', pair), undefined)
 })

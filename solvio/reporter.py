@@ -7,6 +7,9 @@ from time import monotonic
 
 from .sources import REPORTER, plain, record
 
+PUBLICATION_PAGE = 500
+PUBLICATION_REQUESTS = 4
+PUBLICATION_LIMIT = PUBLICATION_PAGE * PUBLICATION_REQUESTS
 _next_request = 0.0
 CORE = r"[A-Z0-9]{3}[A-Z]{2}[0-9]{6}"
 

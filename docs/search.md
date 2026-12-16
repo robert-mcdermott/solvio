@@ -244,15 +244,17 @@ Open **NIH RePORTER awards** below the answer. Select a title to inspect the sou
 
 ### Find papers linked to a project
 
-Open a completed recipient inventory or funding topic search. Choose **Find papers** beside an award to start a new question in the same chat. The original funding table stays available. In Fast chat or Research with automatic sources, you can also ask “Find papers for UM1AI069481” after a search that returned that core project. If several applications share the same core number, use a row button or specify one application ID.
+Open a completed recipient inventory or funding topic search. Choose **Find papers** beside one award or **Compare projects** to select up to five distinct core projects. In Fast chat or Research with automatic sources, try “Find papers for UM1AI069481” or “Compare publications for UM1AI069481 and UM1AI068617” after a search that returned those projects. If several applications share a core, choose a row or use the application ID.
 
-Solvio checks both services against your workspace permissions. The button requires NIH RePORTER, direct NCBI PubMed and a supported core project number supplied by RePORTER. Older saved records without this field require a new funding search.
+1. Review the core numbers and choose **Approve and search**. Only the core project numbers go to the [RePORTER publication search](https://api.reporter.nih.gov/). Solvio checks up to 2,000 links per project in descending PMID order, across award years. It checks offsets, totals and ordering across pages and stops on inconsistent results. **Partial** means the reported total exceeds the checked rows. Duplicate or unmatched rows can further reduce the number of distinct IDs.
+2. **Linked publications** groups records by exact PMID. Filter by project or **Shared** to inspect overlap. **All links (CSV)** exports every retained ID with all matching core projects, regardless of the filter. Choose **PubMed** beside an ID to open the paper on the external site.
+3. Choose up to ten IDs. The starting selection alternates across projects, highest PMID first. PMID order does not measure publication date, relevance or quality. **Clear all** lets you start fresh. Filtering the display preserves your selections. Choose **Shared** and **Replace selection** to focus the report on matching papers. Add an optional focus such as “Compare populations, primary outcomes and follow-up periods.”
+4. Choose **Review abstract search**. Check the batches and choose **Fetch abstracts** to send the selected IDs to NCBI. The model receives your question, the core numbers, link counts, citation mapping and eligible records. An unavailable batch stops synthesis. Missing, flagged or excluded abstracts can reduce coverage.
+5. Inspect **Evidence by project** beneath the answer. A shared paper keeps the same citation number for every matching project. Choose **Report** to save the Markdown report with the selection, retrieval details and cited excerpts. Choose **Back to linked publications** to investigate another selection in the same chat.
 
-1. Check the application ID and core project number, then choose **Approve and search**. Only the core number goes to the [RePORTER publication search](https://api.reporter.nih.gov/). Solvio checks up to five returned links, keeps only exact core matches and removes duplicate PubMed IDs. The model does not choose the IDs.
-2. Inspect the proposed PMIDs. **Cancel search** keeps the IDs in history without contacting PubMed. **Fetch abstracts** sends those IDs directly to NCBI. The ordinary publication checks still apply. Solvio never substitutes similar papers if an ID is missing.
-3. If abstracts are available, the selected model receives the question, core project number and retained records for a cited summary. Open citations and **Search history** to check the IDs, retained abstracts and exclusions. A Markdown transcript includes the review decisions and identifiers.
+These lookups require NIH RePORTER, direct NCBI PubMed and a supported core project number. Solvio checks access and the selected records again before proceeding. Older awards without core numbers require a new funding search.
 
-The link applies to the core project across funding years. A publication can acknowledge multiple grants. Check the paper’s funding statement before attributing it to a particular award. This small sample cannot establish a complete publication list. An empty response or outage cannot establish that the project produced no papers.
+A paper can acknowledge several grants. Check the funding statement before attributing a finding to a particular award. Distinct papers can describe the same participants. The abstract report covers the selected records only. An empty lookup cannot establish that a project produced no papers.
 
 ### Check a registration from a saved paper
 
@@ -729,7 +731,7 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | ClinicalTrials.gov topic | One keyword query for up to five trial records and the matching registry count |
 | ClinicalTrials.gov inventory | Study type, optional condition, organization role and status. Up to 15 requests for 200 studies each, with registry page tokens for continuation |
 | Saved paper registration | One separately approved ClinicalTrials.gov lookup for the ID in the selected PubMed excerpt |
-| Find papers | Separately approved lookups. One core project number to RePORTER, then up to five exact PMIDs in one NCBI fetch with at most one transient retry |
+| Find papers | Separately approved lookups. Up to five core projects with four pages of 500 links each. Up to ten selected PubMed IDs in two NCBI batches with at most one transient retry per batch |
 | PubMed Central | One query and up to two open-access article requests by PMC ID |
 | NCBI Gene and GEO | One query per source and up to one summary request per source with up to three record IDs |
 | Web search | One query to the selected provider, up to five retained snippets, no automatic visits to results |

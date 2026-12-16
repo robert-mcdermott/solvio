@@ -149,6 +149,16 @@ def portfolio_disclosure():
     }
 
 
+def project_publication_disclosure():
+    return {
+        **linked_route(REPORTER, REPORTER).disclosure(REPORTER),
+        "limit": reporter.PUBLICATION_LIMIT,
+        "requestLimit": reporter.PUBLICATION_REQUESTS,
+        "timeoutSeconds": 40,
+        "sort": "PMID descending",
+    }
+
+
 def watch_disclosure():
     return {
         **route_for(PUBMED, NCBI).disclosure(PUBMED),
@@ -438,6 +448,54 @@ class PublicSearch:
                 return inventory.count, inventory.result()
             params = {**params, "pageToken": token}
             await asyncio.sleep(0.5)
+
+    async def project_publications(self):
+        if (
+            self.kind != REPORTER
+            or self.service != REPORTER
+            or not self.linked
+            or self.requests
+            or not re.fullmatch(reporter.CORE, self.query)
+        ):
+            raise AccessChanged
+        policy = project_publication_disclosure()
+        total = None
+        size = reporter.PUBLICATION_PAGE
+        previous = None
+        ids = []
+        while total is None or self.checked < min(total, policy["limit"]):
+            await reporter.pace()
+            body = {
+                "criteria": {"core_project_nums": [self.query]},
+                "offset": self.checked,
+                "limit": size,
+                "sort_field": "pmid",
+                "sort_order": "desc",
+            }
+            data = await self._exchange(self.route.url, None, None, body, False, policy)
+            count, page = reporter.linked_pmids(data, self.query, size)
+            meta = data["meta"]
+            rows = data["results"]
+            if (
+                type(meta["offset"]) is not int
+                or meta["offset"] != self.checked
+                or (total is not None and total != count)
+                or len(rows) != min(size, count - self.checked)
+            ):
+                raise ValueError("Inconsistent RePORTER publication page")
+            # Unsorted pages can overlap even when offsets and totals agree.
+            order = [int(uid) for uid in page]
+            if order != sorted(order, reverse=True) or (
+                previous is not None and order and order[0] >= previous
+            ):
+                raise ValueError("Overlapping or unordered RePORTER publication pages")
+            if order:
+                previous = order[-1]
+            ids.extend(page)
+            self.checked += len(rows)
+            total = count
+        self.linked_pmids = ids
+        return total, []
 
     async def portfolio(self, spec):
         if self.kind != REPORTER or self.linked or self.requests or self.service != REPORTER:

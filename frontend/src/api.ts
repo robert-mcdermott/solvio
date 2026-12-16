@@ -1,3 +1,4 @@
+import { projectMethods, type ProjectLink } from './projectLinks.ts'
 import { visitComparisonSummary } from './visitComparison.ts'
 import { coverageSummary, type Coverage } from './longitudinal.ts'
 import {
@@ -612,6 +613,8 @@ export type Search = ToolVersion & {
   error?: string
   duplicates?: number
   linkedPmids?: string[]
+  alertPmids?: string[]
+  excludedPmids?: string[]
   excludedPublications?: number
   excludedMatches?: number
   kind: string
@@ -698,10 +701,11 @@ export type Turn = {
       turn: string
       source: number
       pmid: string
+      projects?: import('./evidenceLinks').GrantChoice[]
       coreProject?: string
       applicationId?: number
     }
-    projectLink?: { turn: string; applicationId: number; coreProject: string; pmids?: string[] }
+    projectLink?: ProjectLink
     traceTrial?: boolean
     orchestrated?: boolean
     discovery?: Discovery
@@ -958,6 +962,10 @@ export function recoveryLabel(plan: Turn['plan']) {
 }
 
 export function exportChat(title: string, turns: Turn[]) {
+  download('solvio-research.md', chatMarkdown(title, turns))
+}
+
+export function chatMarkdown(title: string, turns: Turn[]) {
   const content = turns
     .map((t) =>
       [
@@ -1118,20 +1126,33 @@ export function exportChat(title: string, turns: Turn[]) {
         ),
         trialMarkdown(t),
         t.plan && revisionLabel(t.plan),
-        t.plan.projectLink
-          ? 'NIH RePORTER application ' +
-            t.plan.projectLink.applicationId +
-            ' · Core project ' +
-            t.plan.projectLink.coreProject +
-            '. Publication links can span multiple awards and years.'
-          : '',
+        t.plan.projectLink?.projects
+          ? projectMethods(t)
+          : t.plan.projectLink
+            ? 'NIH RePORTER application ' +
+              t.plan.projectLink.applicationId +
+              ' · Core project ' +
+              t.plan.projectLink.coreProject +
+              '. Publication links can span multiple awards and years.'
+            : '',
         t.plan.paperTrial
-          ? 'Saved PMID ' + t.plan.paperTrial.pmid + ' · original source ' + t.plan.paperTrial.source +
+          ? 'Saved PMID ' +
+            t.plan.paperTrial.pmid +
+            ' · original source ' +
+            t.plan.paperTrial.source +
+            (t.plan.paperTrial.projects
+              ? ' · Linked projects ' +
+                t.plan.paperTrial.projects.map((p) => p.coreProject).join(', ') +
+                '. This does not establish trial funding.'
+              : '') +
             (t.plan.paperTrial.coreProject
-              ? ' · NIH RePORTER application ' + t.plan.paperTrial.applicationId +
-                ' · Core project ' + t.plan.paperTrial.coreProject +
+              ? ' · NIH RePORTER application ' +
+                t.plan.paperTrial.applicationId +
+                ' · Core project ' +
+                t.plan.paperTrial.coreProject +
                 '. The publication link and trial mention do not establish trial funding.'
-              : '') + ' Publication metadata was not refreshed.'
+              : '') +
+            ' Publication metadata was not refreshed.'
           : '',
         t.plan?.registration
           ? 'Trial ID ' +
@@ -1219,5 +1240,5 @@ export function exportChat(title: string, turns: Turn[]) {
         .join('\n\n'),
     )
     .join('\n\n---\n\n')
-  download('solvio-research.md', '# ' + title + '\n\n' + content)
+  return '# ' + title + '\n\n' + content
 }

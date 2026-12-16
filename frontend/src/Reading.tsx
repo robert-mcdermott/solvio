@@ -1,3 +1,6 @@
+import { ProjectPublications } from './ProjectPublications'
+import type { FindPapers } from './GrantPicker'
+import type { PaperRequest } from './projectLinks'
 import { paperChoices, type PaperChoice } from './evidenceLinks'
 import { TrialComparison } from './TrialOutcomeCard'
 import type { TrialReview } from './trialComparison'
@@ -40,7 +43,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react'
-import type { Source, Turn, Award, EvidenceDecision } from './api'
+import type { Source, Turn, EvidenceDecision } from './api'
 import { providerNames, effortName } from './ResearchOptions'
 import { Mark } from './Art'
 import { turnCallLabel } from './usage'
@@ -208,6 +211,7 @@ export function Exchange({
   openRun,
   chartLink,
   findPapers,
+  reportPapers,
   checkTrial,
   decisions,
   inventoryTurns,
@@ -253,7 +257,8 @@ export function Exchange({
   decisions?: import('./publicationInventoryData').Decisions
   screeningProject?: string
   reviewInventory?: (request: import('./publicationInventoryData').ReviewSelection) => void
-  findPapers?: (award: Pick<Award, 'applicationId' | 'coreProject'>) => void
+  findPapers?: FindPapers
+  reportPapers?: (request: PaperRequest) => void
   checkTrial?: (paper: PaperChoice) => void
   scatterPilot?: boolean
   plotSource?: (source?: import('./xyz').PlotSource) => void
@@ -297,10 +302,14 @@ export function Exchange({
   const projectLink = turn.plan.projectLink
   const savedPaper = turn.plan.paperTrial
   const links = projectLink && turn.searches[0]
-  const sample = links && links.count != null && links.count > links.limit
-    ? 'Solvio checked up to ' + links.limit + ' of ' + links.count.toLocaleString() +
-      ' publication links reported by RePORTER.'
-    : ''
+  const sample =
+    links && links.count != null && links.count > links.limit
+      ? 'Solvio checked up to ' +
+        links.limit +
+        ' of ' +
+        links.count.toLocaleString() +
+        ' publication links reported by RePORTER.'
+      : ''
   const candidates = checkTrial ? paperChoices(turn) : []
   const portfolio = turn.searches[0]?.portfolio
   const registry = turn.searches[0]?.registry
@@ -693,6 +702,16 @@ export function Exchange({
                 : 'You will screen the abstracts manually before any model call.'}{' '}
               You decide which papers advance to extraction, synthesis and citation review.
             </p>
+          ) : projectLink?.projects ? (
+            <>
+              <p>{projectLink.projects.map((p) => p.coreProject).join(' · ')}</p>
+              <p>
+                {projectLink.pmids
+                  ? 'Only the selected PubMed IDs go to NCBI. The model receives your question, core project numbers, link counts and eligible excerpts for a cited report.'
+                  : 'Only core project numbers go to NIH RePORTER. Solvio checks up to 2,000 links per project in descending PMID order and groups shared PubMed IDs. You choose which abstracts to retrieve afterward.'}
+              </p>
+              <p>Links can span award years. They cannot establish which award funded a finding.</p>
+            </>
           ) : projectLink ? (
             <>
               <p>
@@ -705,8 +724,8 @@ export function Exchange({
                   : 'Approval sends the core project number to NIH RePORTER. Review any linked PubMed IDs before fetching abstracts. This step uses no model.'}
               </p>
               <p>
-                {sample && sample + ' '}Links may span multiple years and awards. They cannot establish which award funded a
-                finding.
+                {sample && sample + ' '}Links may span multiple years and awards. They cannot
+                establish which award funded a finding.
               </p>
             </>
           ) : proposal && basis ? (
@@ -766,10 +785,13 @@ export function Exchange({
               })}
               {savedPaper && (
                 <p>
-                  Reusing the saved abstract for PMID {savedPaper.pmid}. Publication status has
-                  not been refreshed. If a record matches, {turn.model} will receive the question,
-                  both excerpts{savedPaper.coreProject ? ' and the core project number' : ''} for
-                  comparison. Solvio will check the citations.
+                  Reusing the saved abstract for PMID {savedPaper.pmid}. Publication status has not
+                  been refreshed. If a record matches, {turn.model} will receive the question, both
+                  excerpts
+                  {savedPaper.projects || savedPaper.coreProject
+                    ? ' and linked core project numbers'
+                    : ''}{' '}
+                  for comparison. Solvio will check the citations.
                 </p>
               )}
               <p>Only the ID will be searched. Your papers stay available if you stop here.</p>
@@ -858,14 +880,16 @@ export function Exchange({
             </p>
           ) : turn.plan.bibliography ? (
             <p>
-              Check the affiliation, title or abstract phrases and publication dates before searching
-              PubMed. Solvio can retrieve up to 2,000 records. Larger searches return a count only.
+              Check the affiliation, title or abstract phrases and publication dates before
+              searching PubMed. Solvio can retrieve up to 2,000 records. Larger searches return a
+              count only.
             </p>
           ) : turn.plan.registry ? (
             <p>
               Check the filters below before sending them to ClinicalTrials.gov. Solvio will count
               distinct studies and show a searchable list with registry links.
-              {turn.plan.registry.role === 'site' && turn.plan.registry.status === 'RECRUITING' &&
+              {turn.plan.registry.role === 'site' &&
+                turn.plan.registry.status === 'RECRUITING' &&
                 (turn.plan.registry.overallRecruiting
                   ? ' Both the matching site and the study must be marked recruiting.'
                   : ' The matching site must be marked recruiting. Overall study status can differ.')}
@@ -902,9 +926,13 @@ export function Exchange({
             </p>
           )}
           {turn.plan.queries
-            ?.slice(discovery || registration || proposal || projectLink?.pmids ? -1 : 0)
+            ?.slice(
+              discovery || registration || proposal || (projectLink?.pmids && !projectLink.projects)
+                ? -1
+                : 0,
+            )
             .map((q, i) => (
-              <div className="proposal" key={q.focus ?? q.kind}>
+              <div className="proposal" key={q.focus ?? q.kind + i}>
                 <strong>
                   {turn.plan.orchestrated &&
                     !discovery &&
@@ -917,7 +945,7 @@ export function Exchange({
                 )}
                 {projectLink?.pmids ? (
                   <ul className="project-pmids" aria-label="PubMed IDs to retrieve">
-                    {projectLink.pmids.map((id) => (
+                    {q.query.split(',').map((id) => (
                       <li key={id}>PMID {id}</li>
                     ))}
                   </ul>
@@ -1066,18 +1094,38 @@ export function Exchange({
             decision && decision.action !== 'unavailable' && <p>{decisionLabel(decision)}</p>
           )}
           {turn.plan.modelTerms && <p className="revision-summary">{revisionLabel(turn.plan)}</p>}
-          {projectLink && (
-            <p>
-              NIH RePORTER · Application {projectLink.applicationId} · Core project{' '}
-              {projectLink.coreProject}. {sample && sample + ' '}Links can span awards and fiscal years.{' '}
-              <button className="link" onClick={() => jump(projectLink.turn)}>Back to awards</button>
-            </p>
+          {projectLink?.projects ? (
+            <button className="link" onClick={() => jump(projectLink.turn)}>
+              {projectLink.pmids ? 'Back to linked publications' : 'Back to awards'}
+            </button>
+          ) : (
+            projectLink && (
+              <p>
+                NIH RePORTER · Application {projectLink.applicationId} · Core project{' '}
+                {projectLink.coreProject}. {sample && sample + ' '}Links can span awards and fiscal
+                years.{' '}
+                <button className="link" onClick={() => jump(projectLink.turn)}>
+                  Back to awards
+                </button>
+              </p>
+            )
           )}
           {savedPaper && (
             <p>
               Saved PMID {savedPaper.pmid}
+              {savedPaper.projects && (
+                <>
+                  {' '}
+                  · {savedPaper.projects.map((p) => p.coreProject).join(' · ')}. The links do not
+                  establish trial funding.
+                </>
+              )}
               {savedPaper.coreProject && (
-                <> · Core project {savedPaper.coreProject}. The link does not establish trial funding.</>
+                <>
+                  {' '}
+                  · Core project {savedPaper.coreProject}. The link does not establish trial
+                  funding.
+                </>
               )}{' '}
               <button className="link" onClick={() => jump(savedPaper.turn)}>
                 Back to publication [{savedPaper.source}]
@@ -1193,10 +1241,14 @@ export function Exchange({
                 (turn.searches[0]?.citations?.includes(2)
                   ? '1 exact trial registration'
                   : 'No verified registration')
-              : projectLink
-                ? linkedCounts(turn.searches, turn.sources.length)
-                : (searchCoverage(turn.searches, turn.sources.length) ??
-                  turn.sources.length + (turn.sources.length === 1 ? ' record' : ' records'))}
+              : projectLink?.projects
+                ? projectLink.pmids
+                  ? turn.sources.length + ' abstracts retained'
+                  : turn.searches.length + ' project lookups'
+                : projectLink
+                  ? linkedCounts(turn.searches, turn.sources.length)
+                  : (searchCoverage(turn.searches, turn.sources.length) ??
+                    turn.sources.length + (turn.sources.length === 1 ? ' record' : ' records'))}
           </summary>
           {turn.searches.map((s, i) => (
             <p key={i}>
@@ -1332,8 +1384,20 @@ export function Exchange({
           busy={busy}
         />
       )}
+      {projectLink?.projects && turn.status === 'complete' && !turn.plan.reviewOf && (
+        <ProjectPublications
+          key={turn.id}
+          turn={turn}
+          report={reportPapers}
+          inspect={inspect}
+          busy={busy}
+        />
+      )}
       {checkTrial && candidates.length > 0 && (
-        <section className="paper-registrations" aria-label="Trial registrations in saved abstracts">
+        <section
+          className="paper-registrations"
+          aria-label="Trial registrations in saved abstracts"
+        >
           <strong>Check a trial registration</strong>
           <p>Review the ID before comparing the saved abstract with ClinicalTrials.gov.</p>
           {candidates.map((c) => (
@@ -1350,8 +1414,8 @@ export function Exchange({
       )}
       {checkTrial && projectLink && turn.sources.length > 0 && !candidates.length && (
         <p className="muted">
-          No eligible trial ID found. Solvio checks excerpts with one distinct registration ID
-          and no publication alerts. No registry search was sent.
+          No eligible trial ID found. Solvio checks excerpts with one distinct registration ID and
+          no publication alerts. No registry search was sent.
         </p>
       )}
       {suggestedSearch && !running && (
@@ -1363,7 +1427,13 @@ export function Exchange({
         <TrialInventory key={turn.id} turn={turn} registry={registry} />
       )}
       {portfolio && !running && !turn.plan.reviewOf && portfolio.rows.length > 0 && (
-        <RecipientFunding key={turn.id} turn={turn} portfolio={portfolio} findPapers={findPapers} busy={busy} />
+        <RecipientFunding
+          key={turn.id}
+          turn={turn}
+          portfolio={portfolio}
+          findPapers={findPapers}
+          busy={busy}
+        />
       )}
       {(turn.review.length > 0 || turn.claimAudit) && (
         <CitationReview

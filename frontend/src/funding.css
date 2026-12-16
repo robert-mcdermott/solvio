@@ -151,3 +151,35 @@
 .funding-charts figure:last-child i {
   background: #6589cd;
 }
+
+.grant-picker, .grant-check, .project-publications :is(header, footer, .link-filters, .project-row > div, .publication-links > div) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.grant-picker, .grant-check { margin: 8px 0; }
+.grant-check {cursor: pointer; font-size: 13px; gap: 6px; font-weight: 600;}
+.project-publications {
+  padding: 16px 18px;
+  margin: 16px 0;
+  background: var(--panel);
+  border: 1px solid var(--outline);
+  border-radius: 14px;
+  font-size: 14px;
+}
+.project-publications :is(header,footer,.publication-links > div) { justify-content: space-between; }
+.project-publications header strong {font-size: 16px;}
+.project-publications small {color: var(--muted); font-size: 13px;}
+.project-publications header small {display: block;}
+.project-publications .project-row { border-top: 1px solid var(--line); padding-top: 10px; margin-top:10px; }
+.project-row strong {margin-right: 12px;}
+.project-publications p {margin: 10px 0; color: var(--muted);}
+.project-publications .publication-links {max-height: 248px; overflow: auto; margin: 10px 0;}
+.project-publications .publication-links > div {padding: 3px 8px; border-bottom: 1px solid var(--line);}
+.project-publications .publication-links > div:has(:checked) {background: var(--soft);}
+.project-publications .publication-links small {flex: 1; min-width: 100px;}
+.project-publications select {font: inherit; padding: 9px 10px; color: inherit; background: var(--panel); border: 1px solid var(--outline); border-radius: 8px;}
+.project-publications .link-filters input {flex:1; min-width: 120px;}
+.project-publications :is(input,select) {max-width: 100%;}
+.project-publications .project-focus {width: 100%;margin: 4px 0 14px;}

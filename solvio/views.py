@@ -13,7 +13,7 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 from pydantic import ValidationError as InputError
 
 from . import (
@@ -321,6 +321,20 @@ class ProjectPapers(BaseModel):
     application: int = Field(strict=True, gt=0, le=99999999999, alias="applicationId")
 
 
+class ProjectSet(BaseModel):
+    model_config = {"extra": "forbid"}
+    turn: uuid.UUID
+    applications: list[StrictInt] = Field(
+        alias="applicationIds", min_length=1, max_length=project_papers.MAX_PROJECTS
+    )
+
+
+class ProjectReport(BaseModel):
+    model_config = {"extra": "forbid"}
+    turn: uuid.UUID
+    pmids: list[str] = Field(min_length=1, max_length=project_papers.MAX_ABSTRACTS)
+
+
 class Reviewer(BaseModel):
     model_config = {"extra": "forbid"}
     route: str = Field(min_length=1, max_length=64)
@@ -444,7 +458,9 @@ class Question(BaseModel):
     combined_review: CombinedReview | None = Field(default=None, alias="combinedReview")
     inventory_review: InventorySelection | None = Field(default=None, alias="inventoryReview")
     paper_trial: PaperTrial | None = Field(default=None, alias="paperTrial")
-    project_papers: ProjectPapers | None = Field(default=None, alias="projectPapers")
+    project_papers: ProjectPapers | ProjectSet | ProjectReport | None = Field(
+        default=None, alias="projectPapers"
+    )
     model_config = {"extra": "forbid"}
     question: str = Field(min_length=1, max_length=6000)
     route: str = "default"
@@ -695,6 +711,22 @@ def chat(request):
     ):
         return error("Choose one saved PubMed abstract to review in its original chat.")
     papers = data.project_papers
+    if isinstance(papers, (ProjectSet, ProjectReport)) and (
+        not data.search_policy
+        or data.model_fields_set
+        - {
+            "thread",
+            "project",
+            "question",
+            "mode",
+            "route",
+            "reasoning",
+            "tools",
+            "project_papers",
+            "search_policy",
+        }
+    ):
+        return error("Select public records from the current search without additional context.")
     if papers and (
         not data.thread
         or data.mode != "research"
@@ -1175,7 +1207,22 @@ def chat(request):
                 if enabled_services(lab).get(PUBMED) != NCBI:
                     return error("Linked abstracts require direct NCBI PubMed.", 403)
                 parent = thread.turns.filter(pk=papers.turn, project_origin=data.project).first()
-                link = project_papers.selected(parent, papers.application)
+                if isinstance(papers, ProjectSet):
+                    link = project_papers.inventory(parent, papers.applications)
+                    if not link:
+                        return error(
+                            "Select one application per core project from the same funding search.",
+                            409,
+                        )
+                elif isinstance(papers, ProjectReport):
+                    link = project_papers.report(parent, papers.pmids, signature(lab))
+                    if not link:
+                        return error(
+                            "Choose distinct PubMed IDs from this project's saved publication links.",
+                            409,
+                        )
+                else:
+                    link = project_papers.selected(parent, papers.application)
                 if not link:
                     return error(
                         "Reopen a completed funding search with a core project number.", 409
@@ -1266,7 +1313,11 @@ def chat(request):
             if data.analysis_ref:
                 plan["analysisRef"] = str(data.analysis_ref)
             if papers:
-                plan.update(projectLink=link, sources=[REPORTER], checkpoint="requested")
+                plan.update(
+                    projectLink=link,
+                    sources=[PUBMED if isinstance(papers, ProjectReport) else REPORTER],
+                    checkpoint="requested",
+                )
             if data.scatter:
                 plan["scatter"] = True
                 if revision:

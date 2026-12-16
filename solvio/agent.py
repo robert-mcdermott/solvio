@@ -18,6 +18,7 @@ from . import (
     funding,
     inventory_review,
     orchestrator,
+    project_papers,
     pubmed_inventory,
     scatter_repair,
     study_review,
@@ -83,7 +84,7 @@ For NIH RePORTER, cite the application, recipient, fiscal year and reported amou
 Distinguish administering agencies from funders. Do not assume NIH funded every record. Project
 descriptions state aims and cannot establish outcomes. Never total awards or extrapolate lifetime
 funding from this limited sample, which can include related subprojects and supplements.
-When linkedProject is present, the abstracts have an exact core project association in
+When linkedProject or linkedProjects is present, the abstracts have an exact core project association in
 NIH RePORTER. This link can span applications and fiscal years. Never attribute a finding
 to a specific award, recipient or funding year based on that association. A trial ID
 in a linked abstract does not establish that the grant funded the trial. Distinguish
@@ -172,14 +173,33 @@ def dialogue(turn, history):
             payload["reviewedBrief"] = brief
     if "projectLink" in turn.plan:
         messages = []
-        payload["linkedProject"] = turn.plan["projectLink"]["coreProject"]
-        if turn.searches:
+        link = turn.plan["projectLink"]
+        if "projects" in link:
+            payload["linkedProjects"] = [
+                {
+                    "coreProject": project["coreProject"],
+                    "linkedIds": project["linked"],
+                    "citations": [
+                        i
+                        for i, r in enumerate(turn.sources, 1)
+                        if r["key"].removeprefix("PMID ") in project["pmids"]
+                    ],
+                }
+                for project in link["projects"]
+            ]
+        else:
+            payload["linkedProject"] = link["coreProject"]
+        if "projects" not in link and turn.searches:
             payload["publicationLinks"] = {
                 "reported": turn.searches[0].get("count"),
                 "lookupLimit": turn.searches[0].get("limit"),
             }
     if origin := turn.plan.get("paperTrial"):
         messages = []
+        if "projects" in origin:
+            payload["linkedProjects"] = [
+                {"coreProject": p["coreProject"], "citations": [1]} for p in origin["projects"]
+            ]
         if "coreProject" in origin:
             payload["linkedProject"] = origin["coreProject"]
     if turn.mode == "investigation":
@@ -340,6 +360,61 @@ def queue_stage(turn, stage, label):
     turn.stage = f"Queued for {label}"
 
 
+async def project_collection(turn, link):
+    """A link inventory or a separate, explicitly selected abstract report."""
+    inventory = "pmids" not in link
+    groups = (
+        [[p["coreProject"]] for p in link["projects"]]
+        if inventory
+        else project_papers.batches(link)
+    )
+    batches = []
+    turn.retrieval = {}
+    for i, terms in enumerate(groups, 1):
+        stage = "Looking up project" if inventory else "Retrieving abstract batch"
+        turn.stage = f"{stage} {i} of {len(groups)}"
+        yield turn
+        trace, rows = await retrieve_link(
+            REPORTER if inventory else PUBMED, terms, project_inventory=inventory
+        )
+        if trace.get("failure"):
+            turn.searches.append(trace)
+            turn.retrieval = None
+            turn.status = "failed"
+            turn.notice = f"{stage} {i} failed ({trace['error']}). No report was generated."
+            yield turn
+            return
+        if not inventory:
+            flagged = [r["key"][5:] for r in rows if r.get("publicationAlerts")]
+            if flagged:
+                trace["alertPmids"] = flagged
+                rows = [r for r in rows if not r.get("publicationAlerts")]
+                trace["kept"] = len(rows)
+            batches.append(([trace], rows))
+        turn.searches.append(trace)
+    turn.retrieval = None
+    if inventory:
+        turn.answer = project_papers.coverage(turn.searches)
+        turn.status = "complete"
+        yield turn
+        return
+    turn.searches, turn.sources, turn.notice = combine(batches)
+    expected = set(link["pmids"])
+    retained = {r["key"].removeprefix("PMID ") for r in turn.sources}
+    if not retained <= expected:
+        raise AccessChanged
+    missing = expected - retained
+    if missing:
+        turn.notice = (
+            turn.notice + f" {len(missing)} selected ID(s) had no separate eligible abstract. "
+            "Check the publication table for coverage."
+        ).strip()
+    if not turn.sources:
+        turn.status = "complete"
+        turn.answer = "No eligible abstracts were retained. No report was generated."
+        yield turn
+
+
 async def project_search(turn):
     """Each transfer has a distinct approval. There is no model-generated query."""
     plan = turn.plan
@@ -351,6 +426,10 @@ async def project_search(turn):
     if plan.get("checkpoint") != "approved" or turn.retrieval not in (None, {}):
         raise AccessChanged
     verify_approval(turn)
+    if "projects" in link:
+        async for snapshot in project_collection(turn, link):
+            yield snapshot
+        return
     kind = plan["sources"][-1]
     terms = [link["coreProject"]] if kind == REPORTER else link["pmids"]
     turn.stage = (
@@ -970,6 +1049,15 @@ async def synthesize(turn, history, route):
         turn.stage = "Comparing findings across searches"
     yield turn
     system = SYSTEM + study_review.GUIDANCE if turn.plan.get("studyReview") else SYSTEM
+    if turn.plan.get("projectLink", {}).get("projects"):
+        system += """
+Write a concise research report using only the selected abstracts. linkedProjects gives
+exact NIH RePORTER core project associations for the numbered records. Organize the
+report by project, shared evidence and limitations. Cite every finding with [n].
+Describe gaps for projects without eligible records. Count a shared paper once. Never
+assume independent populations or attribute a finding, study or trial to a specific
+award, institution or funding year. This selection cannot establish project productivity
+or a complete review. Distinguish differences in design from conflicting findings."""
     if turn.plan.get("registration"):
         system += """
 Check the study match first. For each supported primary outcome compare the

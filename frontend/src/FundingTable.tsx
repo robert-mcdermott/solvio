@@ -1,5 +1,6 @@
+import { useGrantPicker, type FindPapers } from './GrantPicker'
 import { ChevronDown, Download, Landmark } from 'lucide-react'
-import type { Turn, Award } from './api'
+import type { Turn } from './api'
 import { searchCoverage } from './publications'
 import { awards, fundingCsv } from './funding'
 import { useEvidenceDownload } from './useEvidenceDownload'
@@ -13,10 +14,11 @@ export function Funding({
 }: {
   turn: Turn
   inspect: (i: number) => void
-  findPapers?: (award: Pick<Award, 'applicationId' | 'coreProject'>) => void
+  findPapers?: FindPapers
   busy: boolean
 }) {
   const rows = awards(turn.sources)
+  const picker = useGrantPicker(findPapers, busy)
   const { save, error, exporting } = useEvidenceDownload(turn)
   if (!rows.length) return null
   return (
@@ -24,7 +26,9 @@ export function Funding({
       <summary>
         <Landmark aria-hidden="true" size={19} />
         <span>NIH RePORTER awards</span>
-        <small>{searchCoverage(turn.searches, rows.length) ?? rows.length + ' topic records'}</small>
+        <small>
+          {searchCoverage(turn.searches, rows.length) ?? rows.length + ' topic records'}
+        </small>
         <ChevronDown aria-hidden="true" size={17} />
       </summary>
       <div className="timeline-body">
@@ -38,6 +42,7 @@ export function Funding({
             <Download aria-hidden="true" /> Award CSV
           </button>
         </div>
+        {rows.some(({ award }) => award.coreProject) && picker.controls}
         {findPapers && !rows.some(({ award }) => award.coreProject) && (
           <p>
             Publication lookup requires a core project number. Earlier searches may lack this field.
@@ -70,16 +75,7 @@ export function Funding({
                       {a.subproject && 'Subproject · '}
                       {a.projectNumber}
                     </small>
-                    {findPapers && a.coreProject && (
-                      <button
-                        className="link find-papers"
-                        disabled={busy}
-                        aria-label={'Find papers for ' + a.coreProject}
-                        onClick={() => findPapers(a)}
-                      >
-                        Find papers
-                      </button>
-                    )}
+                    {picker.action(a.applicationId, a.coreProject)}
                   </th>
                   <td>
                     {a.institution || 'Recipient unavailable'}

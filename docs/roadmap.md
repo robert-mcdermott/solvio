@@ -79,7 +79,7 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 [Suggested database searches](search.md#suggested-database-searches) offer a reviewed PubMed, ClinicalTrials.gov or NIH RePORTER lookup in chat. A grant follow-up can reuse the last recipient for a new fiscal-year comparison.
 
-[Follow an award to a trial](search.md#find-papers-linked-to-a-project) in the same chat. Select an award in a recipient inventory or topic search, review up to five RePORTER publication links and fetch the eligible PubMed abstracts. A saved abstract with one distinct trial ID can start a [registered outcome comparison](search.md#check-a-registration-from-a-saved-paper). Each database transfer needs approval. The links preserve the original records without implying trial funding.
+[Follow an award to a trial](search.md#find-papers-linked-to-a-project) in the same chat. Choose up to five projects from a recipient inventory or topic search. Review up to 2,000 RePORTER links per core project, export distinct PubMed IDs with shared associations and select up to ten abstracts for a cited Markdown report. A saved abstract with one distinct trial ID can start a [registered outcome comparison](search.md#check-a-registration-from-a-saved-paper). Each database transfer needs approval. The links preserve the original records without implying trial funding.
 
 [Facility recruitment searches](search.md#clinical-trial-inventories) recognize plain-language questions in Research and Clinical trials. Fast chat offers a reviewed registry lookup in the same conversation.
 
@@ -127,7 +127,7 @@ The next tag and publication date are open. Repeat these checks on the revision 
 
 | Priority | Deliverable | How to check it |
 | --- | --- | --- |
-| In progress | Extend [cross-database follow-ups](search.md#check-a-registration-from-a-saved-paper) beyond individual awards and papers. | Review larger linked publication sets with explicit coverage, deduplicate across projects and compare verified links in a cited report. Check missed routes and unwanted suggestions. Preserve manual selections and require approval before changing destinations. |
+| In progress | Extend [project publication reports](search.md#find-papers-linked-to-a-project) across screened batches. | Add a title and year preview for selection, track papers already reviewed across batches and consolidate reports with citation checks. Check missed routes and unwanted suggestions. Preserve manual selections and require approval before changing destinations. |
 | In progress | Independently evaluate [multi-round investigation reports](investigation-evaluation.md#multi-round-public-reports) on unseen public questions. | Compare a public research question against independent review. Trace each finding to its passages, deduplicate overlapping records and retain contradictory findings, unanswered questions and failed searches. |
 | In progress | [Independent evaluation](investigation-evaluation.md#public-trial-review) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
 | In progress | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |
