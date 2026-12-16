@@ -776,3 +776,136 @@ def test_unclear_text_matches_are_manual_and_source_bound(monkeypatch, failure):
     assert all(row["verdict"] == "unclear" and not row["quote"] for row in rows)
     assert rows[0]["relatedPassages"] == [first]
     assert all("relatedPassages" not in row for row in rows[1:])
+
+
+def report_url(turn):
+    return f"/api/runs/{turn.pk}/report"
+
+
+def reviewed_answer(turn, text, parts):
+    turn.answer = text + " [1]\nWhat happens at later visits?"
+    turn.review = [
+        {
+            "source": 1,
+            "claim": text + " [1]",
+            "quote": " […] ".join(parts),
+            "verdict": "support",
+            **({"passages": parts} if len(parts) > 1 else {}),
+        }
+    ]
+    turn.save(update_fields=["answer", "review"])
+
+
+@pytest.fixture
+def linked_rounds(start, client):
+    design = "Researchers enrolled 84 participants in this study."
+    rise = "Mobility increased by 2 points at week 8."
+    fall = "Mobility declined by 3 points at week 8."
+    first, state = explore(
+        start, batches=[[article(1, design + " " + rise)]], followup={"action": "finish"}
+    )
+    assert approve(client, first).status_code == 200
+    finish(first)
+    reviewed_answer(first, "Mobility increased by 2 points at week 8", [design, rise])
+    state.update(
+        planning={"terms": ["stroke", "balance"]},
+        batches=[[article(2, fall), article(1, design + " " + rise)]],
+    )
+    result = continue_plan(client, first)
+    last = Turn.objects.get(pk=result.json()["id"])
+    advance(last)
+    assert approve(client, last).status_code == 200
+    finish(last)
+    reviewed_answer(last, "Mobility declined by 3 points at week 8", [fall])
+    return first, last
+
+
+def test_reproducible_branch_report_and_offline_replay(client, linked_rounds, tmp_path):
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    first, last = linked_rounds
+    Turn.objects.create(
+        thread=first.thread,
+        question="PRIVATE OTHER BRANCH",
+        mode="investigation",
+        status="complete",
+        plan={"orchestrated": True},
+    )
+    response = client.get(report_url(last))
+    assert response.status_code == 200, response.content
+    assert "no-store" in response.headers["Cache-Control"]
+    report = response.json()
+    assert report == client.get(report_url(last)).json()
+    assert "PRIVATE OTHER BRANCH" not in str(report)
+    assert "reviewId" not in str(report) and "fingerprint" not in str(report)
+    assert report["counts"] == {"rounds": 2, "records": 2, "repeats": 1, "review": 0}
+    text = report["markdown"]
+    assert "Opposite directions" in text
+    assert "Round 2, record 2" in text and "Round 1, record 1" in text
+    assert "What happens at later visits?" in text
+    assert "Researchers enrolled 84" in text
+    assert "Round 2 · Check 1 · [E2](#e2)" in text
+    assert client.get(report_url(first)).json()["counts"]["rounds"] == 1
+    file = tmp_path / "snapshot.json"
+    output = tmp_path / "report.md"
+    file.write_text(json.dumps(report["replay"]))
+    call_command("replay_investigation", str(file), "--output", str(output))
+    assert output.read_bytes() == text.encode()
+    with pytest.raises(CommandError):
+        call_command("replay_investigation", str(file), "--output", str(output))
+    file.write_text(file.read_text().replace("stroke", "altered"))
+    with pytest.raises(CommandError):
+        call_command("replay_investigation", str(file))
+
+
+def test_report_does_not_promote_disputed_or_unchecked_claims(client, linked_rounds):
+    first, last = linked_rounds
+    before = client.get(report_url(last)).json()
+    retry = Turn.objects.create(
+        thread=first.thread,
+        question="Recheck citations",
+        mode="deep",
+        status="complete",
+        sources=first.sources,
+        searches=first.searches,
+        plan={"reviewOf": str(first.pk)},
+        review=[dict(first.review[0], verdict="conflict")],
+    )
+    response = client.get(report_url(last)).json()
+    assert response["replay"]["sha256"] != before["replay"]["sha256"]
+    assert "reviewers disagree" in response["markdown"].split("## Needs review")[1]
+    assert response["counts"]["review"] == 1
+    Turn.objects.filter(pk=retry.pk).update(sources=last.sources)
+    assert client.get(report_url(last)).status_code == 409
+
+
+def test_report_verifies_ownership_lineage_and_saved_passages(client, linked_rounds):
+    first, last = linked_rounds
+    user = User.objects.create_user("other_reader")
+    original = first.thread.owner
+    client.force_login(user)
+    assert client.get(report_url(last)).status_code in (403, 404)
+    client.force_login(original)
+    first.review[0]["passages"][0] = "A fabricated sentence."
+    Turn.objects.filter(pk=first.pk).update(review=first.review)
+    assert client.get(report_url(last)).status_code == 409
+    Turn.objects.filter(pk=first.pk).update(review=[], status="stopped")
+    assert client.get(report_url(last)).status_code == 409
+    assert client.get(report_url(first)).status_code == 404
+
+
+def test_fixed_plan_report_in_execution_order_with_missing_checks(start, client):
+    turn, state = start()
+    assert client.get(report_url(turn)).status_code == 404
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    before = list(state["calls"])
+    response = client.get(report_url(turn))
+    assert response.status_code == 200, response.content
+    assert state["calls"] == before
+    report = response.json()
+    assert report["counts"]["review"] == 1
+    searches = report["replay"]["snapshot"]["rounds"][0]["searches"]
+    assert [s["kind"] for s in searches] == [PUBMED, PMC, TRIALS]
+    assert "unchecked" in report["markdown"]

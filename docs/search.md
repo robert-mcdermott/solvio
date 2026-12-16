@@ -399,9 +399,32 @@ API clients add `"discovery": {"priority": "conflicts", "limit": 3, "review": fa
 
 Open **Research activity**, check **Research plans** and select a completed Auto investigation to return to its chat. Clear the composer and choose **Continue plan** or **Refine question and plan again** if Solvio requested clarification. Edit the question, check the databases and search limit, then review and approve the new round. For example, narrow a walking-distance question to longer follow-up. **Previous round** returns to the earlier evidence. Turn off **Follow evidence** to start fresh.
 
-Each round has its own sources, citation numbers, spending checks and approval. Solvio carries forward up to 12 completed public searches for planning and tracks up to 72 record identifiers to flag repeats. An identical normalized search in the same database is rejected. Previously seen records can appear in the answer but cannot drive another lookup. Different wording can still retrieve overlapping evidence. Prior answers and private notes stay out of the new plan. Each synthesis covers the current round only.
+Each round has its own sources, citation numbers, spending checks and approval. Solvio carries forward up to 12 completed public searches for planning and tracks up to 72 record identifiers to flag repeats. An identical normalized search in the same database is rejected. Previously seen records can appear in the answer but cannot drive another lookup. Different wording can still retrieve overlapping evidence. Prior answers and private notes stay out of the new plan. The chat answer covers the current round. For the whole branch, open the [investigation report](#investigation-report).
 
 API clients include `planFrom` with the completed Auto turn ID plus `thread`, `discovery` and the current Auto request settings. The chat, project and search policy must still match. A changed policy requires a new investigation.
+
+### Investigation report
+
+After an **Auto** investigation finishes, choose **Investigation report** beneath the answer in the main chat. To combine rounds, use **Continue plan**, refine the question and approve the next round. Open the report under that new answer. Solvio follows the links back to the original question. It leaves separate branches and unrelated turns out. Opening a report makes no new database searches or model calls.
+
+For example, start with “Investigate walking distance after pulmonary rehabilitation for COPD.” Allow ClinicalTrials.gov under **Follow evidence**. Continue with “Which studies report six-month follow-up?” Check the report for differences in follow-up and whether the retrieved publications mention any retained trial identifiers.
+
+- **Evidence synthesis** groups the original statements by evidence type. A statement needs provisional support from all its citations across the saved checks. Select **Passages** to see the quotations. Follow **E1**, **E2** and other record links to the evidence index, which maps each appearance back to its round and original citation number.
+- **Differences and possible overlap** highlights up to ten pairs of simple, opposing changes from the retained publication excerpts. Inspect timing, units, populations and possible shared participants. A trial identifier in a paper is a lead to verify.
+- **Needs review** keeps uncertain, disputed, flagged and unchecked statements separate. Inspect the open questions, search failures and skipped evidence. Reports are limited to the saved sample. They cannot establish comprehensive coverage, independence of cohorts or a pooled estimate.
+- **Methods and search history** records queries, providers, model settings, available dates and stop reasons. Changes to saved reviews can change the report. Solvio checks access and compares the preview with the current version before downloading.
+
+Download **HTML** to read offline or print to PDF, **Markdown** to edit, and **Replay JSON** to reproduce the Markdown. The replay file contains the linked questions, model answers, retained excerpts, searches and checks. Handle it under your organization's data and publication policies.
+
+From the same Solvio checkout with dependencies installed, run the following command with your downloaded filename. Choose a new path for the output file.
+
+```sh
+uv run --locked --offline manage.py replay_investigation solvio-investigation-XXXXXXXX.json --output reproduced.md
+```
+
+The command rebuilds the report from saved inputs and checks its SHA-256 digest. It makes no external requests and does not repeat model inference. Keep the original files to compare against. The checksum detects changes to the snapshot or rendering, and does not authenticate the author or validate scientific conclusions.
+
+API clients can request `GET /api/runs/<turn-id>/report` for a completed approved Auto round. The response contains `markdown`, `counts` and `replay`. Save the complete `replay` object as JSON for the command above.
 
 ### Study review
 

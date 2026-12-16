@@ -936,7 +936,7 @@ its own source tag. Cite each time frame. Keep the comparison concise."""
     if turn.plan.get("orchestrated"):
         system += """
 Select up to FOUR findings total, prioritizing distinct parts of the question and contrary
-evidence. For each write one short bullet supported by up to three sentences in ONE record, ending
+evidence. For each write ONE self-contained sentence per bullet, supported by up to three sentences in ONE record, ending
 with one {{source N}}. Never bundle multiple results, studies or visits into a bullet.
 Keep each measured value, outcome and visit together in the same source sentence.
 Preserve exact reported values, populations and assessment windows. Distinguish published

@@ -1,0 +1,628 @@
+"""Assemble one private Auto branch, retaining each round's local evidence and reviews."""
+
+import hashlib
+import re
+from collections import defaultdict
+from itertools import combinations
+from uuid import UUID
+
+from django.http import Http404, JsonResponse
+from django.views.decorators.http import require_GET
+
+from . import claim_audit, discovery, orchestrator, study_comparison
+from .access import error, workspace_transaction
+from .evidence import lookups
+from .pipeline_contract import fingerprint
+from .publications import conflicting_ids, doi, pmid
+from .review import normalize
+from .runs import visible_runs
+from .sources import GEO, PMC, PUBMED, REPORTER, TRIALS
+from .study_passages import split_passages
+from .synthesis import project_fields
+
+SCHEMA = "solvio.investigation.v1"
+PAPERS = (PUBMED, PMC)
+KINDS = (*PAPERS, TRIALS, REPORTER, GEO)
+MODEL = ("provider", "model", "reasoning", "route")
+SOURCE = (
+    "kind",
+    "key",
+    "title",
+    "url",
+    "excerpt",
+    "authors",
+    "detail",
+    "doi",
+    "pmid",
+    "publicationAlerts",
+)
+SEARCH = (
+    "focus",
+    "kind",
+    "service",
+    "query",
+    "time",
+    "count",
+    "kept",
+    "duplicates",
+    "citations",
+    "error",
+    "failure",
+    "excludedPmids",
+    "excludedPublications",
+    "requests",
+    "retries",
+    "toolId",
+    "toolVersion",
+    "destination",
+)
+STOP = {
+    "budget": "Search limit reached",
+    "exhausted": "All options searched",
+    "noLead": "No new eligible lead",
+    "noGain": "No new records",
+    "finish": "Planner chose to finish",
+    "clarify": "Clarification requested",
+    "unavailable": "No usable follow-up proposal",
+}
+
+
+def lineage(runs, last):
+    """Use explicit parents only. A chat can contain several unrelated branches."""
+    chain = []
+    seen = set()
+    turn = last
+    while True:
+        plan = turn.plan
+        if (
+            turn.pk in seen
+            or not plan.get("multiStep")
+            or plan.get("checkpoint") != "approved"
+            or plan.get("reviewId") != orchestrator.approval_id(turn)
+            or plan.get("policy") != last.plan.get("policy")
+            or not plan.get("finished")
+            or plan["finished"] != [focus for focus, _, _ in lookups(plan)]
+        ):
+            raise ValueError
+        seen.add(turn.pk)
+        chain.append(turn)
+        if "continuation" not in plan:
+            return chain[::-1]
+        parent = plan["continuation"]
+        turn = runs.filter(pk=UUID(parent["turn"])).first()
+        if not turn or parent != discovery.continuation(turn):
+            raise ValueError
+
+
+def assessment(run):
+    return {
+        "id": str(run.pk),
+        "created": run.created.isoformat(),
+        "reviewer": project_fields(run.reviewer or {}, MODEL),
+        "checks": run.review,
+        "notice": run.notice,
+    }
+
+
+def snapshot(chain, repeats):
+    rounds = []
+    for turn in chain:
+        plan = turn.plan
+        reviews = [assessment(turn)]
+        for retry in repeats[str(turn.pk)]:
+            if retry.sources != turn.sources or retry.searches != turn.searches:
+                raise ValueError
+            reviews.append(assessment(retry))
+        rounds.append(
+            {
+                "id": str(turn.pk),
+                "parent": plan.get("continuation", {}).get("turn"),
+                "question": turn.question,
+                "answer": turn.answer,
+                "model": project_fields(vars(turn), MODEL),
+                "plan": project_fields(
+                    plan,
+                    (
+                        "discovery",
+                        "steps",
+                        "sources",
+                        "searchOrder",
+                        "stopReason",
+                        "decision",
+                        "nextDecision",
+                    ),
+                ),
+                "searches": [project_fields(s, SEARCH) for s in turn.searches],
+                "sources": [project_fields(s, SOURCE) for s in turn.sources],
+                "assessments": reviews,
+            }
+        )
+    return {"schema": SCHEMA, "rounds": rounds}
+
+
+def index_sources(rounds):
+    """Merge literal identities without treating a trial mention as a study identity."""
+    sources = [s for r in rounds for s in r["sources"]]
+    papers = [s for s in sources if s["kind"] in PAPERS]
+    bad_doi, bad_pmid = conflicting_ids(papers)
+    excluded = {uid for r in rounds for s in r["searches"] for uid in s.get("excludedPmids", [])}
+    # A later record may bridge an earlier DOI-only and PMID-only pair.
+    pmids = {doi(s): pmid(s) for s in papers if doi(s) and pmid(s)}
+    numbers, entries, mapping = {}, [], []
+    for i, r in enumerate(rounds, 1):
+        local = {}
+        for n, s in enumerate(r["sources"], 1):
+            kind, key = s["kind"], s["key"]
+            if kind not in KINDS or not key:
+                raise ValueError
+            identity = (kind, key)
+            flags = {a["kind"] for a in s.get("publicationAlerts", [])}
+            if kind in PAPERS:
+                identifier, uid = doi(s), pmid(s)
+                if identifier in bad_doi or uid in bad_pmid:
+                    flags.add("identifier conflict")
+                else:
+                    uid = uid or pmids.get(identifier)
+                    if uid:
+                        identity = ("pmid", uid)
+                    elif identifier:
+                        identity = ("doi", identifier)
+                if uid in excluded:
+                    flags.add("excluded in a linked search")
+            if identity not in numbers:
+                numbers[identity] = len(entries) + 1
+                entries.append({"occurrences": [], "flags": set()})
+            ref = local[n] = numbers[identity]
+            entry = entries[ref - 1]
+            entry["occurrences"].append((i, n, s))
+            entry["flags"].update(flags)
+        mapping.append(local)
+    return entries, mapping
+
+
+def audit_round(r):
+    """Rebind all assessments to the original statements and local source numbers."""
+    audits = []
+    for assessment in r["assessments"]:
+        checks = assessment["checks"]
+        saved = dict(
+            status="complete",
+            plan={"multiStep": True},
+            answer=r["answer"],
+            sources=r["sources"],
+            review=checks,
+        )
+        claim_audit.attach(saved)
+        if checks and "claimAudit" not in saved:
+            raise ValueError
+        for check in checks:
+            n = check["source"]
+            if type(n) is not int or not 1 <= n <= len(r["sources"]):
+                if check["verdict"] != "unclear" or any(
+                    check.get(key)
+                    for key in (
+                        "quote",
+                        "candidateQuote",
+                        "passages",
+                        "relatedPassages",
+                        "siteContext",
+                    )
+                ):
+                    raise ValueError
+                continue
+            source = r["sources"][n - 1]
+            quote = check.get("quote") or check.get("candidateQuote")
+            parts = check.get("passages") or ([quote] if quote else [])
+            if check["verdict"] in ("support", "conflict") and (
+                not check.get("quote") or claim_audit.manual_reason(source)
+            ):
+                raise ValueError
+            if parts and (
+                " […] ".join(parts) != quote or len(parts) > 3 or len(set(parts)) != len(parts)
+            ):
+                raise ValueError
+            excerpt = normalize(source.get("excerpt", ""))
+            for text in [*parts, *check.get("relatedPassages", []), check.get("siteContext", "")]:
+                if normalize(text) not in excerpt:
+                    raise ValueError
+        audits.append(saved.get("claimAudit", {"rows": [], "omitted": 0}))
+    return audits
+
+
+def comparisons(entries):
+    # Look across all retained paper excerpts, even ones the model didn't cite.
+    observations = defaultdict(list)
+    for ref, entry in enumerate(entries, 1):
+        if entry["flags"]:
+            continue
+        seen = set()
+        for i, _, s in entry["occurrences"]:
+            if s["kind"] not in PAPERS:
+                continue
+            for text in split_passages(s.get("excerpt", "")):
+                row = {"quotes": {"1": text}, "fields": {"outcomes": 1}}
+                change = study_comparison.change(row)
+                if change and text not in seen:
+                    seen.add(text)
+                    observations[change.outcome].append((ref, i, s, row, change.direction))
+    signals = []
+    for outcome, items in observations.items():
+        for (a, i, s, left, x), (b, j, t, right, y) in combinations(items, 2):
+            if a == b or x == y:
+                continue
+            result = study_comparison.compare(
+                dict(left, source=1), dict(right, source=2), [s, t], version=3
+            )
+            signals.append(
+                (
+                    i == j,
+                    outcome,
+                    a,
+                    b,
+                    i,
+                    j,
+                    result["reason"],
+                    left["quotes"]["1"],
+                    right["quotes"]["1"],
+                )
+            )
+            if len(signals) > 20:
+                signals = sorted(signals)[:11]
+    return sorted(signals)
+
+
+def md(value):
+    """Keep saved model and provider text inert, including embedded Markdown."""
+    return re.sub(r"([\\`*_{}\[\]<>()#!|~&])", r"\\\1", normalize(str(value)))
+
+
+def link(ref):
+    return f"[E{ref}](#e{ref})"
+
+
+def clean_claim(text):
+    text = re.sub(r"^[-*+]\s+", "", text.replace("**", ""))
+    return re.sub(r"\s+([.,;!?])", r"\1", claim_audit.CITATION.sub("", text)).strip()
+
+
+def findings(rounds, entries, mapping):
+    groups = defaultdict(dict)
+    questions = {}
+    for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
+        audits = audit_round(r)
+        for k, row in enumerate(audits[0]["rows"]):
+            text = clean_claim(row["claim"])
+            refs = [local.get(c["source"]) for c in row["citations"]]
+            labels = ", ".join(link(n) if n else "Missing record" for n in refs)
+            statuses = {a["rows"][k]["status"] for a in audits}
+            evidence = []
+            for j, audit in enumerate(audits):
+                for c in audit["rows"][k]["citations"]:
+                    if "review" not in c:
+                        continue
+                    check = r["assessments"][j]["checks"][c["review"]]
+                    ref = local.get(c["source"])
+                    source = link(ref) if ref else "Missing record"
+                    label = f"Round {i} · Check {j + 1} · {source} · {md(c['result'])}"
+                    if check.get("candidateQuote"):
+                        label += " · Candidate only"
+                    evidence.append(label)
+                    parts = check.get("passages") or [
+                        check.get("quote") or check.get("candidateQuote")
+                    ]
+                    evidence.extend("> " + md(part) for part in parts if part)
+                    evidence.extend(
+                        "> Text match only · " + md(p) for p in check.get("relatedPassages", [])
+                    )
+                    if check.get("siteContext"):
+                        evidence.append("> Adjacent context · " + md(check["siteContext"]))
+                    evidence.extend(
+                        md(note)
+                        for note in check.get("quantityChecks", [])
+                        + check.get("interpretationChecks", [])
+                    )
+            status = next(iter(statuses)) if len(statuses) == 1 else "reviewers disagree"
+            if any(n and entries[n - 1]["flags"] for n in refs):
+                status = "record flagged"
+            group = "Needs review"
+            if status == "support":
+                group = (
+                    "Published evidence"
+                    if all(
+                        r["sources"][c["source"] - 1]["kind"] in PAPERS for c in row["citations"]
+                    )
+                    else "Registry, grant and dataset descriptions"
+                )
+            title = f"**{md(text)}** {labels}".rstrip()
+            if group == "Needs review":
+                title += " · " + md(status)
+            else:
+                # A supported sentence can refer back to an intervention named
+                # only in an earlier, unverified sentence. Restore source context.
+                titles = [md(r["sources"][c["source"] - 1]["title"]) for c in row["citations"]]
+                title = " · ".join(titles) + "\n\n" + title
+            detail = groups[group].setdefault(title, [])
+            if not evidence:
+                detail.append(f"Round {i} · Statement {k + 1} · No citation check available")
+            detail.extend(evidence)
+            if row["guidance"]:
+                detail.append(md(row["guidance"]))
+        if audits[0]["omitted"]:
+            questions[
+                f"{audits[0]['omitted']} additional statements require manual review in round {i}."
+            ] = i
+        for line in claim_audit.prose_lines(r["answer"]):
+            if re.match(r"^\s*(?:\*\*)?search limitations?\b", line, re.I):
+                questions[clean_claim(line)] = i
+            elif line.rstrip().endswith("?"):
+                questions[clean_claim(re.split(r"(?<=[.!?])\s+", line.strip())[-1])] = i
+        for field in ("decision", "nextDecision"):
+            decision = r["plan"].get(field, {})
+            if decision.get("question"):
+                questions[decision["question"]] = i
+    return groups, questions
+
+
+def history(rounds, mapping):
+    lines = ["## Methods and search history"]
+    prior = set()
+    for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
+        plan = r["plan"]
+        model = r["model"]
+        new = set(local.values()) - prior
+        prior.update(new)
+        lines.extend(
+            [
+                f"### Round {i} · {md(r['question'])}",
+                " · ".join(md(model.get(k, "")) for k in MODEL),
+            ]
+        )
+        lines.append(f"New records · {len(new)}   /   Repeat appearances · {len(local) - len(new)}")
+        settings = plan.get("discovery")
+        if settings:
+            lines.append(
+                f"Follow evidence · {md(settings['priority'])} · Up to {settings['limit']} searches · "
+                + ("Review each query" if settings["review"] else "Automatic follow-ups")
+                + " · "
+                + md(", ".join(discovery.destinations(settings)))
+            )
+        else:
+            lines.append("Fixed plan · " + str(len(plan["steps"])) + " approved options")
+        for field in ("decision", "nextDecision"):
+            decision = plan.get(field, {})
+            if decision.get("action") == "search":
+                basis = decision.get("basisKey")
+                lines.append(
+                    f"Option {decision['option']} · {md(decision['gap'])}"
+                    + (f" · Term source {md(basis)}" if basis else "")
+                )
+        for search in r["searches"]:
+            citations = " ".join(link(local[n]) for n in search.get("citations", []))
+            summary = search.get("error") or search.get("failure")
+            if not summary:
+                count = search.get("count")
+                summary = f"Matches · {count}" if count is not None else "Count unavailable"
+            lines.append(
+                " · ".join(
+                    filter(
+                        None,
+                        [
+                            "**" + md(search["kind"]) + "**",
+                            md(search.get("service", "")),
+                            md(search.get("time", "")),
+                            md(search.get("focus", "")),
+                            md(search.get("query", "")),
+                            md(summary),
+                            citations,
+                        ],
+                    )
+                )
+            )
+        reason = plan.get("stopReason", "")
+        lines.append(md(STOP.get(reason, reason or "No stop reason saved")))
+        for j, check in enumerate(r["assessments"], 1):
+            settings = check["reviewer"]
+            reviewer = " · ".join(md(settings[k]) for k in MODEL if k in settings)
+            lines.append(
+                f"Check {j} · {md(check['created'])} · {md(check['id'])} · "
+                + (reviewer or "Reviewer unavailable")
+            )
+            if check["notice"]:
+                lines.append(md(check["notice"]))
+    return lines
+
+
+def references(entries):
+    lines = ["## Evidence index"]
+    for ref, entry in enumerate(entries, 1):
+        lines.append(f"### E{ref}")
+        if entry["flags"]:
+            lines.append("**Manual review required** · " + md(", ".join(sorted(entry["flags"]))))
+        for i, n, source in entry["occurrences"]:
+            key = md(source["key"])
+            url = source.get("url", "")
+            if re.fullmatch(
+                r"https://(?:pubmed\.ncbi\.nlm\.nih\.gov|pmc\.ncbi\.nlm\.nih\.gov|clinicaltrials\.gov|"
+                r"reporter\.nih\.gov|www\.ncbi\.nlm\.nih\.gov)/[a-zA-Z0-9/_.?=-]+",
+                url,
+            ):
+                key = f"[{key}]({url})"
+            lines.append(
+                " · ".join(
+                    filter(
+                        None,
+                        [
+                            f"Round {i}, record {n}",
+                            md(source["kind"]),
+                            key,
+                            md(source["title"]),
+                            md(source.get("authors", "")),
+                            md(source.get("detail", "")),
+                            md(source.get("doi", "")),
+                        ],
+                    )
+                )
+            )
+    return lines
+
+
+def trial_links(entries):
+    """Require an exact mention. Related studies can cite each other's registrations."""
+    trials, mentions = {}, defaultdict(set)
+    for ref, entry in enumerate(entries, 1):
+        if entry["flags"]:
+            continue
+        for _, _, source in entry["occurrences"]:
+            if source["kind"] == TRIALS:
+                trials[source["key"]] = ref
+            elif source["kind"] in PAPERS:
+                for field in ("title", "excerpt"):
+                    for match in study_comparison.REGISTRATION.finditer(source.get(field, "")):
+                        mentions[match.group().upper()].add(ref)
+    if not trials:
+        return []
+    lines = ["### Publication and registration links"]
+    for key in sorted((trials.keys() & mentions.keys()) - {"NCT00000000"}):
+        papers = ", ".join(link(ref) for ref in sorted(mentions[key]))
+        lines.append(
+            f"Publication mentions · {papers} · {md(key)} · Registry entry {link(trials[key])}"
+        )
+    if len(lines) == 1:
+        lines.append(
+            "No retained publication explicitly names a retained registration in its title or excerpt."
+        )
+    else:
+        lines.append(
+            "An identifier can refer to another study. Verify the cohort and endpoints before comparing planned and reported results."
+        )
+    return lines
+
+
+def render(data):
+    rounds = data["rounds"]
+    if data["schema"] != SCHEMA or not rounds:
+        raise ValueError
+    previous = None
+    for r in rounds:
+        if r["parent"] != previous or r["assessments"][0]["id"] != r["id"]:
+            raise ValueError
+        previous = r["id"]
+    entries, mapping = index_sources(rounds)
+    groups, questions = findings(rounds, entries, mapping)
+    pairs = comparisons(entries)
+    failures = sum(bool(s.get("error") or s.get("failure")) for r in rounds for s in r["searches"])
+    repeated = sum(len(e["occurrences"]) - 1 for e in entries)
+    counts = {
+        "rounds": len(rounds),
+        "records": len(entries),
+        "repeats": repeated,
+        "review": len(groups["Needs review"]),
+    }
+    lines = ["# " + md(rounds[0]["question"])]
+    if len(rounds) > 1 and rounds[-1]["question"] != rounds[0]["question"]:
+        lines.append("**Latest focus** · " + md(rounds[-1]["question"]))
+    lines.append("## Evidence synthesis")
+    if failures:
+        lines.append(
+            f"**Search attempts with errors · {failures}**. Coverage may be incomplete. See search history."
+        )
+    lines.append(
+        "Findings below have provisional support across all saved checks. Review the original studies before drawing conclusions."
+    )
+    appendix = []
+    for group in ("Published evidence", "Registry, grant and dataset descriptions"):
+        if group != "Published evidence" and not groups[group]:
+            continue
+        lines.append("### " + group)
+        if group != "Published evidence":
+            lines.append(
+                "These records describe plans, funding or available data. They cannot establish treatment effects."
+            )
+        if not groups[group]:
+            lines.append(
+                "No published finding met all citation checks. See the statements awaiting review and search history."
+            )
+        for n, (title, evidence) in enumerate(groups[group].items(), 1):
+            key = ("P" if group == "Published evidence" else "M") + str(n)
+            lines.append(title + f" · [Passages](#{key.lower()})")
+            appendix.extend(["### " + key, title, *evidence])
+    lines.extend(trial_links(entries))
+    lines.append("## Differences and possible overlap")
+    lines.append(
+        "Solvio compares simple, explicitly named changes in saved paper excerpts. These leads can miss complex results. Check populations, endpoints and time windows before inferring disagreement."
+    )
+    if not pairs:
+        lines.append("No comparable opposing changes detected. Agreement remains uncertain.")
+    for _, outcome, a, b, i, j, reason, x, y in pairs[:10]:
+        lines.extend(
+            [
+                f"**{md(outcome)}** · {md(reason)}",
+                f"> Round {i} · {link(a)} · {md(x)}",
+                f"> Round {j} · {link(b)} · {md(y)}",
+            ]
+        )
+    if len(pairs) > 10:
+        lines.append("Only the first ten comparisons are shown, prioritizing different rounds.")
+    lines.append("## Open questions and limitations")
+    if questions:
+        lines.append(
+            "Questions and search limitations raised by the model in each round. Later rounds may address some of them."
+        )
+    lines.extend(f"Round {i} · {md(q)}" for q, i in questions.items())
+    lines.append(
+        "The search covers a limited sample. Missing results or failed searches cannot establish absence of evidence. Records may share participants. No effect sizes were pooled. Publication status has not been refreshed."
+    )
+    lines.append(
+        "Records are grouped by database key or unambiguous publication identifiers. Repeated appearances do not establish independent replication. Citation assessments are provisional and can miss errors."
+    )
+    if groups["Needs review"]:
+        lines.append("## Needs review")
+        lines.append(
+            "These statements are withheld from the findings. A text match alone cannot establish support."
+        )
+        for title, evidence in groups["Needs review"].items():
+            lines.extend([title, *evidence])
+    if appendix:
+        lines.extend(["## Supporting passages", *appendix])
+    lines.extend(history(rounds, mapping))
+    lines.extend(references(entries))
+    lines.extend(
+        ["---", f"Solvio investigation report v1 · Snapshot SHA-256 · {fingerprint(data)}"]
+    )
+    return "\n\n".join(lines) + "\n", counts
+
+
+def package(data):
+    markdown, counts = render(data)
+    return {
+        "markdown": markdown,
+        "counts": counts,
+        "replay": {"snapshot": data, "sha256": hashlib.sha256(markdown.encode()).hexdigest()},
+    }
+
+
+@require_GET
+@workspace_transaction
+def report(request, pk):
+    runs = visible_runs(request).filter(status="complete")
+    approved = runs.filter(
+        mode="investigation", plan__orchestrated=True, plan__checkpoint="approved"
+    )
+    last = approved.filter(pk=pk).first()
+    if not last:
+        raise Http404
+    same = {"thread_id": last.thread_id, "project_origin": last.project_origin}
+    try:
+        chain = lineage(approved.filter(**same), last)
+        repeats = defaultdict(list)
+        for retry in runs.filter(
+            **same, mode="deep", plan__reviewOf__in=[str(t.pk) for t in chain]
+        ).order_by("created", "pk"):
+            repeats[retry.plan["reviewOf"]].append(retry)
+        data = package(snapshot(chain, repeats))
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):
+        return error(
+            "The saved investigation rounds or passages could not be verified. Check the original chat.",
+            409,
+        )
+    return JsonResponse(data, headers={"Cache-Control": "private, no-store"})

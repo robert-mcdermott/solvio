@@ -235,3 +235,24 @@
     widows: 3;
   }
 }
+.investigation-paper blockquote {
+  margin: 10px 0;
+  border-left: 3px solid #178378;
+  background: #eff7f5;
+  color: #19323f;
+  padding: 4px 14px;
+  break-inside: avoid;
+}
+.investigation-paper h3[id] {
+  border-top: 1px solid #cbdadb;
+  padding-top: 12px;
+}
+.investigation-paper hr {
+  border: 0;
+  border-top: 2px solid #0c7068;
+  margin-top: 24px;
+}
+.investigation-paper hr + p {
+  color: #506572;
+  font-size: 12px;
+}

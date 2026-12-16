@@ -62,6 +62,8 @@ import { linkedCounts } from './funding'
 import { Timeline } from './PublicationTimeline'
 import { modes, trialMention } from './prompts'
 
+const InvestigationReport = lazy(() => import('./InvestigationReport'))
+
 function LeadPapers({
   decision,
   sources,
@@ -263,6 +265,7 @@ export function Exchange({
 }) {
   useVisibleRead(turn, visible && !!turn.unread, acknowledge)
   const [copied, setCopied] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const running = turn.status === 'running'
   const claim = turn.plan.claimRef
   const repeated = repeatedSources(turn)
@@ -1260,6 +1263,22 @@ export function Exchange({
         <Timeline turn={turn} inspect={inspect} />
       )}
       <div className="tools">
+        {turn.status === 'complete' &&
+          turn.plan.orchestrated &&
+          turn.plan.checkpoint === 'approved' && (
+            <>
+              <button className="subtle" onClick={() => setReportOpen(true)}>
+                <FileText />
+                Investigation report
+                {turn.plan.continuation && ' · ' + turn.plan.continuation.round + ' rounds'}
+              </button>
+              {reportOpen && (
+                <Suspense fallback={<span role="status">Opening report…</span>}>
+                  <InvestigationReport run={turn.id} close={() => setReportOpen(false)} />
+                </Suspense>
+              )}
+            </>
+          )}
         {turn.sources.length > 0 && (
           <button className="subtle" onClick={() => inspect(-1)}>
             <Library />

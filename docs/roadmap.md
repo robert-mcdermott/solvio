@@ -69,6 +69,8 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 [Continue a research plan](search.md#continue-a-research-plan) from Research activity. Each round requires approval, marks repeated records and links back to the earlier evidence. Auto citation review can check up to three passages per record. Unverified text matches remain available for manual inspection when possible.
 
+[Investigation reports](search.md#investigation-report) combine approved Auto rounds in one evidence index. Follow claims to their saved passages, inspect unresolved statements and opposing findings, and export HTML, Markdown or a replay file for offline reproduction.
+
 ## Released in alpha.3
 
 [Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) · [Changes since alpha.2](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.2...v0.7.0-alpha.3) · [Upgrade guide](system.md#back-up-and-upgrade)
@@ -111,7 +113,7 @@ The next tag and publication date are open. Repeat these checks on the revision 
 
 | Priority | Deliverable | How to check it |
 | --- | --- | --- |
-| Planned | Produce a single evidence report across approved investigation rounds. | Compare a public research question against independent review. Trace each finding to its passages, deduplicate overlapping records and retain contradictory findings, unanswered questions and failed searches. |
+| Planned | Independently evaluate [multi-round investigation reports](search.md#investigation-report) on unseen public questions. | Compare a public research question against independent review. Trace each finding to its passages, deduplicate overlapping records and retain contradictory findings, unanswered questions and failed searches. |
 | In progress | [Independent evaluation](investigation-evaluation.md#public-trial-review) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
 | In progress | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |
 | In progress | [Qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and check proposed runs against lab approvals. | Test each complete workflow, reject unapproved revisions and keep catalog refreshes independent of active runs. |

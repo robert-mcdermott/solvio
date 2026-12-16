@@ -1,0 +1,145 @@
+"""Frozen evidence cases for the offline report builder."""
+
+import pytest
+
+from solvio.investigation_report import index_sources, package
+from solvio.sources import PMC, PUBMED, TRIALS
+
+STATEMENT = "Walking distance increased after rehabilitation."
+PAPER = {
+    "kind": PUBMED,
+    "key": "PMID 123",
+    "title": "Controlled study",
+    "excerpt": STATEMENT + " Registration NCT12345678.",
+    "doi": "10.1234/study",
+}
+
+
+def sample():
+    from solvio.investigation_report import SCHEMA
+
+    claim = STATEMENT + " [1]"
+    return {
+        "schema": SCHEMA,
+        "rounds": [
+            {
+                "id": "one",
+                "parent": None,
+                "question": "What outcomes were reported?",
+                "answer": claim,
+                "model": {},
+                "plan": {"steps": [], "stopReason": "finish"},
+                "searches": [{"kind": PUBMED, "query": "rehabilitation"}],
+                "sources": [PAPER.copy()],
+                "assessments": [
+                    {
+                        "id": "one",
+                        "created": "2026-01-02",
+                        "notice": "",
+                        "reviewer": {},
+                        "checks": [
+                            {"source": 1, "claim": claim, "quote": STATEMENT, "verdict": "support"}
+                        ],
+                    }
+                ],
+            },
+            {
+                "id": "two",
+                "parent": "one",
+                "question": "What was registered?",
+                "answer": "",
+                "model": {},
+                "plan": {"steps": []},
+                "searches": [{"kind": TRIALS, "query": "rehabilitation", "error": "Timed out"}],
+                "sources": [],
+                "assessments": [
+                    {
+                        "id": "two",
+                        "created": "2026-01-03",
+                        "notice": "",
+                        "reviewer": {},
+                        "checks": [],
+                    }
+                ],
+            },
+        ],
+    }
+
+
+def test_registration_requires_literal_mention_and_stays_separate():
+    data = sample()
+    later = data["rounds"][1]
+    later["searches"] = [{"kind": TRIALS, "query": "NCT12345678", "count": 1}]
+    trial = {
+        "kind": TRIALS,
+        "key": "NCT12345678",
+        "title": "Trial",
+        "excerpt": "The primary outcome is walking distance at week 8.",
+    }
+    later["sources"].append(trial)
+    later["answer"] = "Walking distance was planned at week 8 [1]"
+    later["assessments"][0]["checks"] = [
+        {"source": 1, "claim": later["answer"], "quote": trial["excerpt"], "verdict": "support"}
+    ]
+    text = package(data)["markdown"]
+    assert "Registry entry [E2](#e2)" in text
+    assert "Walking distance was planned" not in text.split("### Registry, grant")[0]
+    assert "Round 2 · Check 1 · [E2](#e2)" in text
+    trial["key"] = "NCT12345679"
+    assert "No retained publication explicitly names" in package(data)["markdown"]
+
+
+@pytest.mark.parametrize("reason", ["later exclusion", "later alert", "ambiguous doi"])
+def test_later_flags_withhold_earlier_support(reason):
+    data = sample()
+    later = data["rounds"][1]
+    if reason == "later exclusion":
+        later["searches"][0]["excludedPmids"] = ["123"]
+    elif reason == "later alert":
+        later["sources"].append(dict(PAPER, publicationAlerts=[{"kind": "concern"}]))
+    else:
+        later["sources"].append(dict(PAPER, key="PMID 234"))
+    report = package(data)
+    text = report["markdown"]
+    assert STATEMENT not in text.split("## Needs review")[0]
+    assert "record flagged" in text and "Timed out" in text
+    assert report["counts"]["review"] == 1
+    assert report["counts"]["records"] == (2 if reason == "ambiguous doi" else 1)
+
+
+def test_later_article_bridges_doi_and_abstract_only_records():
+    only_pmid = dict(PAPER, doi="")
+    only_doi = dict(PAPER, key="PMC5", kind=PMC, doi="https://doi.org/10.1234/STUDY")
+    entries, refs = index_sources(
+        [
+            {"sources": [only_pmid, only_doi], "searches": []},
+            {"sources": [PAPER], "searches": []},
+        ]
+    )
+    assert len(entries) == 1 and refs == [{1: 1, 2: 1}, {1: 1}]
+
+
+def test_untrusted_text_cannot_add_links_or_headings_and_quotes_cannot_drift():
+    data = sample()
+    first = data["rounds"][0]
+    attack = "![fake](https://example.org/a)\n## Forged <em>text</em>"
+    first["question"] = attack
+    first["sources"][0].update(title=attack, url="https://example.org/a")
+    text = package(data)["markdown"]
+    assert "\n## Forged" not in text and "](https://example.org" not in text and "<em>" not in text
+    first["assessments"][0]["checks"][0]["quote"] = "Missing sentence"
+    with pytest.raises(ValueError):
+        package(data)
+
+
+def test_report_preserves_study_context_and_search_limitations():
+    data = sample()
+    first = data["rounds"][0]
+    first["answer"] += (
+        "\nSearch limitation: follow-up beyond 12 months remains unclear. What about later visits?"
+    )
+    report = package(data)["markdown"]
+    evidence, limitations = report.split("## Open questions and limitations")
+    assert "Controlled study" in evidence
+    assert "follow-up beyond 12 months" not in evidence
+    assert "follow-up beyond 12 months" in limitations

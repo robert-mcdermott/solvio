@@ -580,3 +580,9 @@ dialog:has(.synthesis-tools) .dialog-body header {
   color: var(--muted);
   margin-top: 4px;
 }
+.investigation-tools > div:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 6px;
+}
