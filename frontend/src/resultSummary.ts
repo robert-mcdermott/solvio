@@ -6,14 +6,15 @@ import { runRecord } from './expression.ts'
 import { included, type ForestReport } from './forest.ts'
 import { atTime, type SurvivalReport } from './survival.ts'
 
-import { parseTable, sampleTable, type Dataset } from './dataset.ts'
+import { parseTable, sampleTable, walkingTable, type Dataset } from './dataset.ts'
 
-const sample = parseTable(sampleTable, ',')
+const samples = [sampleTable, walkingTable].map((text) => parseTable(text, ','))
 export function isSample(table: Dataset) {
-  return (
-    table.rows.length === sample.rows.length &&
-    JSON.stringify(table.columns) === JSON.stringify(sample.columns) &&
-    JSON.stringify(table.rows) === JSON.stringify(sample.rows)
+  return samples.some(
+    (sample) =>
+      table.rows.length === sample.rows.length &&
+      JSON.stringify(table.columns) === JSON.stringify(sample.columns) &&
+      JSON.stringify(table.rows) === JSON.stringify(sample.rows),
   )
 }
 

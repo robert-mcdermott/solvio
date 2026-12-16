@@ -1,3 +1,4 @@
+import { InvestigationAnalysis } from './InvestigationAnalysis'
 import { measurementIntent } from './measurementPlan'
 import { ImportWorkflow } from './WorkflowManifest'
 import { ReplayAnalysis, ReviewTable } from './DataAnalysis'
@@ -77,6 +78,7 @@ import { tools, pythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
+  investigation?: { id: string; question: string }
   fromChat?: ReopenedRun
   tableSkill?: TableSkill
   sample?: boolean
@@ -101,7 +103,8 @@ export function DatasetChat(props: Props) {
   const expression =
     props.projectSkill?.kind === 'expression' ||
     props.tableSkill === 'differential_expression' ||
-    (!props.fromChat &&
+    (!props.investigation &&
+      !props.fromChat &&
       !props.tableSkill &&
       !props.sample &&
       !props.reopened &&
@@ -137,6 +140,17 @@ export function DatasetChat(props: Props) {
           </button>
         )}
       </div>
+    )
+  if (props.investigation)
+    return (
+      <InvestigationAnalysis
+        table={table}
+        question={props.investigation.question}
+        example={!!props.sample}
+        model={props.model}
+        reasoning={props.reasoning}
+        exit={props.exit}
+      />
     )
   const restored = props.fromChat?.calculation
   if (props.projectSkill?.kind === 'survival')

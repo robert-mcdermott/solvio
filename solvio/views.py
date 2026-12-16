@@ -423,6 +423,7 @@ class Question(BaseModel):
         screening_synthesis.Selection | screening_synthesis.CombinedSelection | None
     ) = Field(default=None, alias="screeningReview")
     shared_ref: shared_chats.SharedRef | None = Field(default=None, alias="sharedRef")
+    investigation_ref: uuid.UUID | None = Field(default=None, alias="investigationRef")
     replay_of: uuid.UUID | None = Field(default=None, alias="replayOf")
     analysis_focus: int | None = Field(
         default=None, alias="analysisFocus", ge=0, lt=3000, strict=True
@@ -581,6 +582,23 @@ def chat(request):
     context_actions = sum(map(bool, (data.brief, data.brief_ref, data.fresh)))
     chart = data.attachment and data.attachment.chart
     run_record = data.attachment and data.attachment.run
+    if data.investigation_ref and (
+        not chart
+        or not data.thread
+        or data.mode != "chat"
+        or data.model_fields_set
+        - {
+            "question",
+            "thread",
+            "project",
+            "mode",
+            "attachment",
+            "investigation_ref",
+            "route",
+            "reasoning",
+        }
+    ):
+        return error("Link a new analysis to a completed investigation in this chat.")
     if run_record and not chart:
         return error("Save run settings with an analysis summary.")
     if data.replay_of and (not run_record or not data.thread):
@@ -808,6 +826,16 @@ def chat(request):
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
                     )
+            if data.investigation_ref:
+                get_object_or_404(
+                    thread.turns.only("id"),
+                    pk=data.investigation_ref,
+                    project_origin=data.project,
+                    mode="investigation",
+                    status="complete",
+                    plan__orchestrated=True,
+                    plan__checkpoint="approved",
+                )
             if data.plan_from:
                 previous = get_object_or_404(
                     Turn,
@@ -1168,6 +1196,8 @@ def chat(request):
                     plan["analysisFocus"] = data.analysis_focus
             if saving:
                 plan["savedAnalysis"] = True
+                if data.investigation_ref:
+                    plan["investigationRef"] = str(data.investigation_ref)
                 if data.replay_of:
                     plan["replayOf"] = str(data.replay_of)
             if data.claim_ref:

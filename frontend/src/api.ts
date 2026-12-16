@@ -669,6 +669,7 @@ export type Turn = {
     recoveredRef?: RecoveredRef
     analysisFocus?: number
     analysisRef?: string
+    investigationRef?: string
     replayOf?: string
     brief?: Brief
     briefRef?: string

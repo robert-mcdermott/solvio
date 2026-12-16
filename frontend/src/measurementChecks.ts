@@ -13,6 +13,10 @@ const otherTime =
 const units = /(?:\s*[(\[]\s*([^()[\]]+)\s*[)\]])$/
 const timepoint = /\b(?:week|day|month|year|visit)\s*(\d+)\b/i
 
+export function headerUnit(label: string) {
+  return label.match(units)?.[1].trim()
+}
+
 function endpoint(label: string) {
   return normalize(label.replace(units, ''))
     .replace(/\b(?:day|week|month|year|visit)\s*\d+\b/g, '')
@@ -80,8 +84,8 @@ export function checkMapping(mapping: Mapping, table: Dataset, question: string)
       throw Error(
         'A later visit was selected despite an available baseline. Check the visit order.',
       )
-    const u = first.match(units)?.[1].trim(),
-      v = second.match(units)?.[1].trim()
+    const u = headerUnit(first),
+      v = headerUnit(second)
     if (u && v && u !== v)
       throw Error(
         'The two headers indicate different units or annotations. Confirm compatible measurements manually.',

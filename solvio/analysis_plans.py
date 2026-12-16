@@ -185,6 +185,7 @@ class RouteSelection(Contract):
 
 
 class Request(RouteSelection, PlanningInput):
+    modelVersion: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     target: Literal["browser", "python", "fit", "workflow"] = "browser"
 
 
@@ -339,7 +340,8 @@ async def plan(request):
         or (route.provider, route.model) != (data.provider, data.model)
         or not route.accepts(data.reasoning)
         or (
-            isinstance(data, (CheckRequest, MeasurementRequest))
+            isinstance(data, (CheckRequest, MeasurementRequest, Request))
+            and data.modelVersion is not None
             and data.modelVersion != route.fingerprint
         )
     ):

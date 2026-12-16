@@ -56,7 +56,7 @@ export function requestedSchedule(question: string) {
 }
 
 // Check the original labels independently of any edits sent to the model.
-function visitTimes(text: string) {
+export function visitTimes(text: string) {
   return (
     text
       .toLowerCase()

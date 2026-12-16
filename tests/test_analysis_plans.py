@@ -777,3 +777,18 @@ def test_measurement_planner_only_for_new_workflow_owners(client, monkeypatch):
     audit = LabEvent.objects.get(action="Analysis plan requested")
     assert audit.detail["tool"] == "plan_measurement"
     assert payload["question"] not in str(audit.detail)
+
+
+def test_browser_plan_pins_destination_without_exposing_fingerprint(client, monkeypatch):
+    calls = []
+
+    async def fake(system, messages, **options):
+        calls.append(json.loads(messages[0]["content"]))
+        yield json.dumps(PLAN)
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+    assert send(client, modelVersion="0" * 64).status_code == 409
+    assert not calls
+    current = analysis_plans.routes()["default"].fingerprint
+    assert send(client, modelVersion=current).json()["plan"] == PLAN
+    assert calls == [{key: DATA[key] for key in ("question", "columns")}]

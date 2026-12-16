@@ -73,6 +73,8 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 [Include analyses from this chat](search.md#include-analyses-from-this-chat) in an investigation report. Choose up to four summaries, opt into figures separately and link each result to a published finding and its supporting passages. Offline replay uses the saved estimates and selected figure data.
 
+[Plan analysis with my data](search.md#plan-analysis-with-my-data) starts from a completed Auto round. Review a browser or model proposal against a CSV or TSV, approve the method and columns, and keep the result linked to that round. Try the synthetic walking-distance example.
+
 ## Released in alpha.3
 
 [Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) · [Changes since alpha.2](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.2...v0.7.0-alpha.3) · [Upgrade guide](system.md#back-up-and-upgrade)
@@ -115,7 +117,7 @@ The next tag and publication date are open. Repeat these checks on the revision 
 
 | Priority | Deliverable | How to check it |
 | --- | --- | --- |
-| Planned | Propose an analysis from an investigation question and a researcher-selected table. | Review column mappings, endpoint, units and missing-data rules in chat before calculation. Check the resulting figure against the input and carry it into the report with researcher approval. |
+| Planned | Extend investigation analyses to multi-step workflows and diagnostic checks. | Review each step and its inputs, flag changes in denominators, and keep approved results and limitations together in the originating report. |
 | Planned | Independently evaluate [multi-round investigation reports](search.md#investigation-report) on unseen public questions. | Compare a public research question against independent review. Trace each finding to its passages, deduplicate overlapping records and retain contradictory findings, unanswered questions and failed searches. |
 | In progress | [Independent evaluation](investigation-evaluation.md#public-trial-review) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
 | In progress | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |

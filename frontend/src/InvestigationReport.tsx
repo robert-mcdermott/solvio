@@ -101,9 +101,17 @@ type Options = {
   initial?: string
   close: () => void
   analyze?: () => void
+  plan?: () => void
 }
 
-export default function InvestigationReport({ run, choices, initial, analyze, close }: Options) {
+export default function InvestigationReport({
+  run,
+  choices,
+  initial,
+  analyze,
+  plan,
+  close,
+}: Options) {
   type Selection = { level: 'summary' | 'figure'; compare?: string }
   const [selected, choose] = useState<Record<string, Selection>>(
     initial ? { [initial]: { level: 'summary' } } : {},
@@ -276,6 +284,18 @@ export default function InvestigationReport({ run, choices, initial, analyze, cl
               ) : null}
             </div>
           ))}
+          {plan && (
+            <button
+              className="subtle"
+              disabled={busy}
+              onClick={() => {
+                close()
+                plan()
+              }}
+            >
+              Plan analysis with my data
+            </button>
+          )}
           {analyze && (
             <p>
               <button

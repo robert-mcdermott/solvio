@@ -25,6 +25,7 @@ class Result(BaseModel):
     chart: ChartSummary
     figure: Figure | None = None
     run: AnalysisRecord | None = None
+    round_id: UUID | None = None
     compare: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
@@ -55,7 +56,7 @@ def selections(params):
     return {pk: (pk in figures, comparisons.get(pk)) for pk in ids}
 
 
-def collect(runs, selected):
+def collect(runs, selected, rounds):
     """The caller has scoped runs to the visible conversation and project of origin."""
     turns = runs.filter(pk__in=selected, mode="chat", plan__savedAnalysis=True).in_bulk()
     results = []
@@ -80,6 +81,9 @@ def collect(runs, selected):
             **({"figure": saved["figure"]} if include_figure else {}),
             **({"compare": comparison} if comparison else {}),
         )
+        origin = turn.plan.get("investigationRef")
+        if origin and any(r["id"] == origin for r in rounds):
+            item.round_id = UUID(origin)
         results.append(item.model_dump(mode="json", exclude_unset=True))
     return results
 
@@ -167,7 +171,7 @@ def calculations(item):
     raise ValueError
 
 
-def section(raw, escape, comparisons):
+def section(raw, escape, comparisons, rounds):
     items = [Result.model_validate(r) for r in raw]
     if not 1 <= len(items) <= LIMIT or len({item.id for item in items}) != len(items):
         raise ValueError
@@ -181,6 +185,11 @@ def section(raw, escape, comparisons):
             [
                 f"### A{i}",
                 f"**{label} · {escape(item.chart.title)}** · {escape(item.created)}",
+                *(
+                    [f"Started from investigation round {rounds.index(str(item.round_id)) + 1}."]
+                    if item.round_id
+                    else []
+                ),
                 "**Saved summary**",
                 "\n".join(
                     "> " + escape(line) + "  " for line in item.text.splitlines() if line.strip()

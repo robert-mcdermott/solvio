@@ -1,5 +1,6 @@
+import { investigationOrigins } from './investigationPlan'
 import { measurementIntent } from './measurementPlan'
-import type { Dataset } from './dataset'
+import { walkingFile, type Dataset } from './dataset'
 import { longitudinalRequest } from './longitudinal'
 import { ComparisonPicker } from './CohortComparison'
 import {
@@ -219,6 +220,7 @@ function App() {
   const editable = ws.lab?.role !== 'reader'
   const target = ws.models.find((m) => m.id === route)
   const [dataset, setDataset] = useState<{
+    investigation?: Pick<Turn, 'id' | 'question'>
     fromChat?: ReopenedRun
     file: File
     initial: string
@@ -239,7 +241,7 @@ function App() {
     | { artifact?: string; visits?: boolean }
   >(false)
   const [inventoryQuery, setInventoryQuery] = useState<string>()
-  const [choosingData, setChoosingData] = useState(false)
+  const [choosingData, setChoosingData] = useState<boolean | Pick<Turn, 'id' | 'question'>>(false)
   const [dragging, setDragging] = useState(false)
   const [memory, changeMemory] = useState<MemoryChange>()
   const [resultId, selectResult] = useState<string>()
@@ -365,16 +367,10 @@ function App() {
       ),
     [saved],
   )
-  const latestInvestigation = [...turns]
-    .reverse()
-    .find(
-      (t) =>
-        t.status === 'complete' &&
-        t.mode === 'investigation' &&
-        t.plan.orchestrated &&
-        t.plan.checkpoint === 'approved' &&
-        (t.project_origin ?? undefined) === project?.id,
-    )
+  const reportOrigins = useMemo(
+    () => investigationOrigins(turns, reportChoices, project?.id),
+    [turns, reportChoices, project?.id],
+  )
   const [resultList, setResultList] = useState<{
     query: string
     choices?: string[]
@@ -1079,6 +1075,14 @@ function App() {
   }
   async function saveResult(result: ChartSnapshot) {
     if (!dataset) throw Error('Reopen the analysis before saving.')
+    if (dataset.investigation)
+      return persistResult(
+        result,
+        result.chart.title,
+        dataset.initial,
+        undefined,
+        dataset.investigation.id,
+      )
     const prior = dataset.fromChat
     const replayOf =
       prior &&
@@ -1160,6 +1164,7 @@ function App() {
     question: string,
     draftText: string,
     replayOf?: string,
+    investigationRef?: string,
   ) {
     if (!target || busy || pending)
       throw Error('Choose a model and finish active requests before saving.')
@@ -1177,6 +1182,7 @@ function App() {
       recoveredRef: ref,
       attachment: 'chart' in result ? result : undefined,
       replayOf,
+      investigationRef,
       mode: 'chat',
       route,
       reasoning,
@@ -1226,6 +1232,7 @@ function App() {
         plan: {
           savedAnalysis: true,
           replayOf,
+          investigationRef,
           recoveredRef: ref,
           pipelineReview: saved.pipelineReview,
         },
@@ -1551,6 +1558,15 @@ function App() {
       setChoosingData(true)
       return
     }
+    if (typeof choosingData === 'object') {
+      if (!/\.(csv|tsv)$/i.test(source.name))
+        return report('Choose a CSV or TSV table for this investigation.')
+      setDataset({ file: source, initial: text, sample, investigation: choosingData })
+      setChoosingData(false)
+      setText('')
+      setError('')
+      return
+    }
     if (isAnnData(source)) {
       const issue = fileIssue(source, ws.anndataPilot)
       if (issue) {
@@ -1818,7 +1834,7 @@ function App() {
           model={target}
           reasoning={reasoning}
           exit={closeAnalysis}
-          attachText={dataset.sample ? undefined : useText}
+          attachText={dataset.sample || dataset.investigation ? undefined : useText}
         />
       )}
     </ResultBridge.Provider>
@@ -1849,6 +1865,16 @@ function App() {
     (!!file && !file.chart) ||
     !!selection ||
     !!memory
+  function reportOptions(turn: Turn) {
+    const origin = reportOrigins.get(turn.id)
+    const ready = origin && !blockTable && !choosingData
+    return {
+      choices: origin ? reportChoices : [],
+      analyze: ready ? () => startData() : undefined,
+      plan: ready ? () => setChoosingData({ id: origin.id, question: origin.question }) : undefined,
+      destination: turn.plan.savedAnalysis ? origin?.id : undefined,
+    }
+  }
   const draftStart = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!workingInChat) return
@@ -2221,20 +2247,7 @@ function App() {
                     <Exchange
                       key={t.id}
                       turn={t}
-                      reportOptions={{
-                        choices:
-                          (t.project_origin ?? undefined) === project?.id ? reportChoices : [],
-                        analyze:
-                          !blockTable &&
-                          !choosingData &&
-                          (t.project_origin ?? undefined) === project?.id
-                            ? () => startData()
-                            : undefined,
-                        latest:
-                          t.plan.savedAnalysis && reportChoices.some(({ turn }) => turn.id === t.id)
-                            ? latestInvestigation?.id
-                            : undefined,
-                      }}
+                      reportOptions={reportOptions(t)}
                       trialSaved={(review) =>
                         setTurns((list) =>
                           list.map((item) =>
@@ -2606,7 +2619,58 @@ function App() {
                         </span>
                       </div>
                     )}
-                    {choosingData && (
+                    {typeof choosingData === 'object' && (
+                      <section className="analysis-start data-analysis">
+                        <div className="study-actions">
+                          <h2>Plan an analysis</h2>
+                          <button
+                            className="subtle"
+                            onClick={() => {
+                              setChoosingData(false)
+                              focus()
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                        <p>{choosingData.question}</p>
+                        <p>
+                          Choose a public, non-sensitive table. Review the analysis question and
+                          columns before sending anything to a model. Calculations run in this
+                          browser.
+                        </p>
+                        <div className="analysis-picker">
+                          <ChartNoAxesColumn size={32} />
+                          <label className="primary">
+                            Choose table
+                            <input
+                              type="file"
+                              accept=".csv,.tsv"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0]
+                                if (file) startData(file)
+                              }}
+                            />
+                          </label>
+                          <small>
+                            Or drop a CSV or TSV with a header · Up to 1 MiB and 10,000 rows
+                          </small>
+                        </div>
+                        <div className="analysis-examples">
+                          <button
+                            className="sample-data"
+                            onClick={() => startData(walkingFile(), true)}
+                          >
+                            Try walking distance
+                            <small>
+                              Synthetic rehabilitation cohort · 12 participants · Baseline and week
+                              8
+                            </small>
+                          </button>
+                        </div>
+                      </section>
+                    )}
+                    {choosingData === true && (
                       <section className="analysis-start">
                         <div className="study-actions">
                           <h2>{thread ? 'Add data to this chat' : 'Start an analysis'}</h2>

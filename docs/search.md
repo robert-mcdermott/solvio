@@ -414,6 +414,21 @@ For example, start with “Investigate walking distance after pulmonary rehabili
 - **Needs review** keeps uncertain, disputed, flagged and unchecked statements separate. Inspect the open questions, search failures and skipped evidence. Reports are limited to the saved sample. They cannot establish comprehensive coverage, independence of cohorts or a pooled estimate.
 - **Methods and search history** records queries, providers, model settings, available dates and stop reasons. Changes to saved reviews can change the report. Solvio checks access and compares the preview with the current version before downloading.
 
+#### Plan analysis with my data
+
+Under a completed **Auto** answer, choose **Plan analysis with my data**. This starts a calculation in the chat and keeps its link to that investigation round. The same action is available under **Analyses from this chat** in the report.
+
+1. Drop a public, non-sensitive CSV or TSV with a header, or choose **Try walking distance**. The example contains 12 synthetic participants measured at baseline and week 8.
+2. For your own table, the analysis question starts with the investigation question. Narrow it to one descriptive calculation. Supported choices are a numeric summary, category counts, a comparison by group, baseline measurements by follow-up availability, or a scatter plot with correlations.
+3. Review the column list. Solvio omits empty fields and likely identifiers by header. Check for others, clear labels to omit columns and remove sensitive text from the question. **Plan in browser** uses local matching. **Ask model to plan** sends the displayed analysis question and selected column IDs, labels and types to the chosen model. The request excludes data rows, the filename, prior answers and publication excerpts.
+4. Check the proposed method and original column names, visit timing, units, missing-value rule and coverage. Confirm the plan and choose **Run analysis**. Editing settings clears confirmation. Each row counts once. Use a paired or longitudinal workflow for changes within participants.
+5. Inspect the result. **Save summary only** retains the summary with its original labels and estimates. **Save chart to chat** also retains plot data for correlations and follow-up comparisons within the chart size limits. Review the settings and disclosure before saving. Closing without saving discards the calculation.
+6. Choose **Include summary in original investigation report** on the saved result. Switch to **Summary and figure** if appropriate. You can also select the result from a later round’s report in the same chat.
+
+The walking example has ten complete pairs and two missing follow-up distances. Correlation describes how baseline and week 8 measurements vary together. It cannot tell you whether walking distance improved. Check the design and endpoint before comparing a result with a publication.
+
+API clients can send `investigationRef` with the original Auto turn ID when saving a new chart in Fast chat. The server checks the chat, project of origin and approved, completed round. When the round belongs to the exported branch, the report records its number. Selecting results for export is always explicit.
+
 #### Include analyses from this chat
 
 Open **Analyses from this chat** in the report. For example, after investigating walking distance, check how many participants in a public example table have a measurement at each follow-up visit.

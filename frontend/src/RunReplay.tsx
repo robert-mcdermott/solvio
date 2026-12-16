@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { RotateCcw, CheckCircle2 } from 'lucide-react'
 import { Modal } from './Dialogs'
 import { matchInput, reproduce, changes, type Settings, type ReopenedRun } from './chatReplay'
-import type { Dataset } from './dataset'
+import { readDataset, walkingFile, type Dataset } from './dataset'
 import type { Snapshot } from './resultSummary'
 import type { Attachment } from './api'
 import { skillExample } from './ResearchSkills'
@@ -164,6 +164,17 @@ export function useReplayInput(snapshot: Snapshot) {
     }
   }
 
+  async function chooseExample() {
+    if (!run) return
+    const kind = run.settings.kind
+    if (kind === 'cohort') return choose(cohortFile())
+    if (kind === 'table' || kind === 'workflow') {
+      const file = walkingFile()
+      if ((await readDataset(file)).sha256 === run.input) return choose(file)
+    }
+    return choose(skillExample(examples[kind]))
+  }
+
   const fields = run && (
     <>
       <p>
@@ -171,18 +182,7 @@ export function useReplayInput(snapshot: Snapshot) {
         the calculation in this tab. No file upload or model call.
       </p>
       {snapshot.chart.synthetic && (
-        <button
-          type="button"
-          className="subtle"
-          disabled={pending}
-          onClick={() =>
-            void choose(
-              run.settings.kind === 'cohort'
-                ? cohortFile()
-                : skillExample(examples[run.settings.kind]),
-            )
-          }
-        >
+        <button type="button" className="subtle" disabled={pending} onClick={chooseExample}>
           Use built-in example
         </button>
       )}

@@ -28,7 +28,7 @@ export type Candidate = {
   reason: string
 }
 
-function identifier(label: string) {
+export function identifier(label: string) {
   return /\b(?:id|identifier|mrn|email|name|phone|address|dob|subject|participant|patient|accession)\b/i.test(
     label.replaceAll('_', ' '),
   )

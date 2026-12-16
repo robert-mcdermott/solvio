@@ -561,7 +561,11 @@ def render(data):
             appendix.extend(["### " + key, title, *evidence])
     lines.extend(trial_links(entries))
     if combined:
-        lines.extend(report_analysis.section(data["analyses"], md, comparisons_by_id))
+        lines.extend(
+            report_analysis.section(
+                data["analyses"], md, comparisons_by_id, [r["id"] for r in rounds]
+            )
+        )
     lines.append("## Differences and possible overlap")
     lines.append(
         "Solvio compares simple, explicitly named changes in saved paper excerpts. These leads can miss complex results. Check populations, endpoints and time windows before inferring disagreement."
@@ -650,7 +654,7 @@ def report(request, pk):
         if selected:
             frozen.update(
                 schema=report_analysis.SCHEMA,
-                analyses=report_analysis.collect(runs.filter(**same), selected),
+                analyses=report_analysis.collect(runs.filter(**same), selected, frozen["rounds"]),
             )
         data = package(frozen)
     except (ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):

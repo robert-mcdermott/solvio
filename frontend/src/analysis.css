@@ -550,3 +550,24 @@
   margin: 10px 0 0;
   line-height: 1.5;
 }
+.investigation-analysis {
+  scroll-margin-top: 1rem;
+}
+.investigation-analysis textarea {
+  display: block;
+  width: 100%;
+  color: var(--text);
+  background: var(--soft);
+  resize: vertical;
+  line-height: 1.5;
+}
+.investigation-analysis .investigation-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.5;
+}
+.investigation-confirm input {
+  flex: none;
+  margin-top: 4px;
+}

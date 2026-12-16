@@ -123,3 +123,23 @@ export const sampleTable = `ID,Baseline fatigue,Week 8 fatigue,Site
 15,27,39,North
 16,58,56,South
 `
+
+// Synthetic, one row per participant. Two missing follow-up distances.
+export const walkingTable = `Participant ID,Baseline walking distance (m),Week 8 walking distance (m),Site
+P01,255,295,North
+P02,315,344,South
+P03,290,,North
+P04,384,370,South
+P05,271,287,South
+P06,222,268,North
+P07,340,325,North
+P08,260,,South
+P09,317,358,North
+P10,300,315,South
+P11,273,322,North
+P12,405,430,South
+`
+
+export function walkingFile() {
+  return new File([walkingTable], 'synthetic-walking-distance.csv', { type: 'text/csv' })
+}

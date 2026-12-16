@@ -1053,3 +1053,63 @@ def test_report_never_reassigns_a_comparison_after_review(client, linked_rounds,
     assert client.get(url, {**params, "compare": comparison}).status_code == 409
     remaining = client.get(url, params).json()["findings"]
     assert len(remaining) == 1 and remaining[0]["id"] == options[1]["id"]
+
+
+def test_saved_calculation_keeps_original_investigation(client, linked_rounds, saved_scatter):
+    first, last = linked_rounds
+    body = {
+        "thread": str(first.thread_id),
+        "mode": "chat",
+        "question": "Correlation",
+        "attachment": saved_scatter.attachment,
+        "investigationRef": str(first.pk),
+    }
+    invalid = (
+        {"thread": None},
+        {"mode": "research"},
+        {"attachment": None},
+        {"attachment": {"name": "review.csv", "text": "raw,content"}},
+        {"tools": []},
+        {"replayOf": str(saved_scatter.pk)},
+    )
+    for patch in invalid:
+        assert post(client, "chat", **(body | patch)).status_code == 400
+    assert (
+        post(client, "chat", **(body | {"investigationRef": str(saved_scatter.pk)})).status_code
+        == 404
+    )
+    response = post(client, "chat", **body)
+    assert response.status_code == 202, response.content
+    turn = Turn.objects.get(pk=response.json()["id"])
+    finish(turn)
+    assert turn.plan["investigationRef"] == str(first.pk)
+    assert not turn.usage and not turn.sources
+    assert "analyses" not in client.get(report_url(first)).json()["replay"]["snapshot"]
+    for round_ in (first, last):
+        report = client.get(report_url(round_), {"analysis": str(turn.pk)}).json()
+        assert "Started from investigation round 1." in report["markdown"]
+        assert "figure" not in report["replay"]["snapshot"]["analyses"][0]
+
+
+def test_investigation_result_must_stay_in_original_scope(client, linked_rounds, saved_scatter):
+    from uuid import uuid4
+
+    from solvio.models import Conversation
+
+    first, last = linked_rounds
+    other = Conversation.objects.create(owner=last.thread.owner, lab=last.thread.lab, title="Other")
+    body = dict(
+        thread=str(last.thread_id),
+        mode="chat",
+        question="Correlation",
+        attachment=saved_scatter.attachment,
+        investigationRef=str(first.pk),
+    )
+    for change in (
+        {"thread": other},
+        {"thread": first.thread, "project_origin": uuid4()},
+        {"project_origin": None, "status": "failed"},
+        {"status": "complete", "plan": {"orchestrated": True, "checkpoint": "requested"}},
+    ):
+        Turn.objects.filter(pk=first.pk).update(**change)
+        assert post(client, "chat", **body).status_code == 404

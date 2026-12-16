@@ -232,7 +232,8 @@ export function Exchange({
   reportOptions: {
     choices: import('./chartRecall').SavedResult[]
     analyze?: () => void
-    latest?: string
+    plan?: () => void
+    destination?: string
   }
   trialSaved: (review: TrialReview) => void
   openRun?: OpenRun
@@ -275,11 +276,12 @@ export function Exchange({
   const investigationReport = reportOpen && (
     <Suspense fallback={<span role="status">Opening report…</span>}>
       <InvestigationReport
-        key={reportOptions.latest ?? turn.id}
-        run={reportOptions.latest ?? turn.id}
+        key={reportOptions.destination ?? turn.id}
+        run={reportOptions.destination ?? turn.id}
         choices={reportOptions.choices}
         analyze={reportOptions.analyze}
-        initial={reportOptions.latest ? turn.id : undefined}
+        plan={reportOptions.plan}
+        initial={reportOptions.destination ? turn.id : undefined}
         close={() => setReportOpen(false)}
       />
     </Suspense>
@@ -443,11 +445,19 @@ export function Exchange({
               />
             )}
         </ResultCard>
-        {reportOptions.latest && (
+        {reportOptions.destination && (
           <>
             <button className="subtle" onClick={() => setReportOpen(true)}>
-              <FileText size={16} /> Include summary in latest investigation report
+              <FileText size={16} />{' '}
+              {turn.plan.investigationRef
+                ? 'Include summary in original investigation report'
+                : 'Include summary in latest investigation report'}
             </button>
+            {turn.plan.investigationRef && (
+              <button className="link" onClick={() => jump(turn.plan.investigationRef!)}>
+                View investigation
+              </button>
+            )}
             {investigationReport}
           </>
         )}
@@ -1298,6 +1308,11 @@ export function Exchange({
                 Investigation report
                 {turn.plan.continuation && ' · ' + turn.plan.continuation.round + ' rounds'}
               </button>
+              {reportOptions.plan && (
+                <button className="subtle" onClick={reportOptions.plan}>
+                  <ArrowUpRight /> Plan analysis with my data
+                </button>
+              )}
               {investigationReport}
             </>
           )}
