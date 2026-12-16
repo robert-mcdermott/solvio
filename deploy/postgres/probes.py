@@ -750,6 +750,35 @@ def linked_figure():
             and "pairs" not in str(summaries)
         )
         print("Approved paired workflow dispatched only within-participant changes")
+        grid = request(
+            local,
+            path,
+            kind="measurement",
+            title="Visit series",
+            data={
+                "confirmed": True,
+                "unit": "points",
+                "outside": 0,
+                "schedule": {"endpoint": "Score", "days": [0, 7, 14], "target": 14, "tolerance": 1},
+                "tracks": [
+                    [{"day": 0, "score": 2}, None, {"day": 14, "score": 3}],
+                    [{"day": 0, "score": 4}, {"day": 8, "score": 4}, {"day": 15, "score": 6}],
+                ],
+            },
+        )
+        with (
+            patch.object(measurements, "offer", return_value=offer),
+            patch.object(measurements, "dispatch", estimate),
+        ):
+            approval = approve_input(grid["id"])
+        assert approval["pipelineReview"]["spec"]["paired"]["longitudinal"]["complete"] == 1
+        summaries = request(local, f"projects/{project}/measurements", method="get")["rows"]
+        assert (
+            len(summaries) == 4
+            and summaries[0]["estimate"] == 1.5
+            and "tracks" not in str(summaries)
+        )
+        print("Longitudinal summaries retained visit coverage without including participant tracks")
     saved = request(browser, "chat", **payload)
     complete_job(saved)
     follow = request(

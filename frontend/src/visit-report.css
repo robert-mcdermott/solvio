@@ -1,0 +1,52 @@
+.visit-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 0.8rem;
+}
+.visit-report {
+  min-width: 0;
+}
+.visit-report h4 {
+  font-size: 1rem;
+  margin-bottom: 0.3rem;
+}
+.visit-scroll {
+  overflow: auto;
+  margin: 0.8rem 0;
+  max-width: 100%;
+}
+.visit-scroll svg {
+  display: block;
+  width: 100%;
+  min-width: 610px;
+  border-radius: 10px;
+}
+.visit-scroll [data-track] {
+  cursor: crosshair;
+}
+.visit-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.visit-scroll :is(th, td) {
+  padding: 0.5rem;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.visit-scroll caption {
+  text-align: left;
+  font-weight: 600;
+  margin-bottom: 0.3rem;
+}
+.visit-scroll th {
+  color: var(--body-text);
+  background: var(--selected);
+}
+.visit-report button {
+  margin: 0.2rem 0.4rem 0.2rem 0;
+}
+.visit-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+}

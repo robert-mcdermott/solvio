@@ -1,7 +1,9 @@
+import { longitudinalRequest, type LongitudinalData } from './longitudinal.ts'
 import { id } from './dataPlans.ts'
 import { checkParticipants } from './skillCatalog.ts'
 import type { Dataset } from './dataset.ts'
-import { isMissing, measurement } from './descriptive.ts'
+import { missingVisit, numericColumn } from './measurementColumns.ts'
+export { missingVisit } from './measurementColumns.ts'
 
 export type MeasurementItem = {
   id: string
@@ -22,26 +24,7 @@ export type PairedData = {
   pairs: Pair[]
   pairDigest?: string
 }
-export type MeasurementData = SingleData | PairedData
-
-function numericColumn(table: Dataset, column: string) {
-  const index = table.columns.indexOf(column)
-  if (index < 0) throw Error('Select one measurement column.')
-  if (table.rows.length > 2000) throw Error('Use at most 2,000 rows.')
-  const values = table.rows.map((row, i) => {
-    const text = row[index]
-    if (isMissing(text, 'common')) return null
-    const n = measurement(text)
-    if (n === null || Math.abs(n) > 1e12 || (n !== 0 && Math.abs(n) < 1e-12))
-      throw Error(
-        'Check the measurement in data row ' +
-          (i + 1) +
-          '. Use a finite decimal, zero or a missing value.',
-      )
-    return n
-  })
-  return values
-}
+export type MeasurementData = SingleData | PairedData | LongitudinalData
 
 export function selectedValues(table: Dataset, column: string) {
   const values = numericColumn(table, column)
@@ -77,11 +60,6 @@ export function selectedPairs(
   })
 }
 
-export function missingVisit(before: boolean, after: boolean) {
-  if (before) return after ? 'missingBoth' : 'missingBaseline'
-  return after ? 'missingFollowup' : null
-}
-
 export function pairCounts(pairs: (Pair | null)[]) {
   return {
     included: pairs.filter((p) => typeof p !== 'string').length,
@@ -92,13 +70,14 @@ export function pairCounts(pairs: (Pair | null)[]) {
 }
 
 export function pairedRequest(text: string) {
-  return /^(?:please )?(?:(?:can|could|would) you )?(?:open|run|start|review|analyze|analyse|plot|estimate|calculate|compare) (?:a |my |our |the )?(?:paired (?:change|changes|outcomes|measurements|longitudinal analysis)|within[- ]participant changes?|longitudinal analysis)(?: workflow)?(?: (?:with|on) (?:my |a |our )?(?:data|table|csv|tsv))?[.!?]*$/i.test(
+  return /^(?:please )?(?:(?:can|could|would) you )?(?:open|run|start|review|analyze|analyse|plot|estimate|calculate|compare) (?:a |my |our |the )?(?:paired (?:change|changes|outcomes|measurements|longitudinal analysis)|within[- ]participant changes?)(?: workflow)?(?: (?:with|on) (?:my |a |our )?(?:data|table|csv|tsv))?[.!?]*$/i.test(
     text.trim(),
   )
 }
 
 export function measurementRequest(text: string) {
   return (
+    longitudinalRequest(text) ||
     pairedRequest(text) ||
     /^(?:please )?(?:(?:can|could|would) you )?(?:open|run|start|reuse|review) (?:a |my |our |the )?(?:project measurement|cohort mean|measurement|project) workflow(?: (?:with|on) (?:my |a |our )?(?:data|table|csv|tsv))?[.!?]*$/i.test(
       text.trim(),

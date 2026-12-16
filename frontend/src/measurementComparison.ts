@@ -1,3 +1,4 @@
+import { sameSchedule } from './longitudinal.ts'
 import type { MeasurementSpec } from './api'
 
 export type VerifiedMean = {
@@ -50,6 +51,13 @@ export function incompatible(base: VerifiedMean, other: VerifiedMean) {
     base.spec.paired?.followup !== other.spec.paired?.followup
   )
     reasons.push('Different pairing or visit order')
+  if (
+    !sameSchedule(
+      base.spec.paired?.longitudinal?.schedule,
+      other.spec.paired?.longitudinal?.schedule,
+    )
+  )
+    reasons.push('Different visit schedule or windows')
   if (base.spec.column !== other.spec.column) reasons.push('Different endpoint column')
   if (base.spec.method !== other.spec.method) reasons.push('Different method')
   if (base.spec.artifact === other.spec.artifact || base.session === other.session)

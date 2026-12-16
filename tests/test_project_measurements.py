@@ -479,3 +479,94 @@ def test_paired_projection_resamples_participants():
     runner_rows = json.loads(data.projection().data())
     assert runner_rows == [[-6], [None], [5], [0], [None], [None], [3]]
     assert analyze(runner_rows, "bootstrap_mean", 42) == analyze(rows, "paired_change", 42)
+
+
+SERIES = {
+    "schedule": {"endpoint": "Fatigue", "days": [0, 7, 14, 28], "tolerance": 2, "target": 28},
+    "unit": "points",
+    "confirmed": True,
+    "outside": 1,
+    "tracks": [
+        [{"day": -2, "score": 8}, None, None, {"day": 30, "score": 4}],
+        [{"day": 0, "score": 0}, {"day": 9, "score": 3}, None, {"day": 27, "score": 2}],
+        [{"day": 2, "score": 4}, {"day": 7, "score": None}, None, None],
+        [None, {"day": 5, "score": 7}, None, {"day": 26, "score": 3}],
+        [None, None, None, None],
+    ],
+}
+
+
+def test_longitudinal_workflow(client, project, completed_run):
+    key = save(client, project, data=SERIES).json()["id"]
+    saved = client.get(path(project) + "/" + key).json()
+    run = completed_run(key=key).plan["pipelineReview"]
+    assert "tracks" not in json.dumps(run)
+    assert run["result"]["estimate"] == -1
+    p = run["spec"]["paired"]
+    assert p["digest"] == saved.pop("pairDigest") and saved == SERIES
+    assert p["missingBaseline"] == p["missingFollowup"] == p["missingBoth"] == 1
+    summary = p["longitudinal"]
+    assert summary["participants"] == 5 and summary["complete"] == 0
+    assert summary["intermittent"] == 3 and summary["trailing"] == 1 and summary["unobserved"] == 1
+    assert summary["visits"][1] == {
+        "day": 7,
+        "observed": 2,
+        "absent": 2,
+        "missingScore": 1,
+        "retained": 1,
+        "mean": 5,
+        "change": 3,
+    }
+    assert summary["visits"][2]["mean"] is None and summary["visits"][2]["change"] is None
+    assert summary["visits"][3]["change"] == -1 and summary["visits"][3]["mean"] == 3
+    changed = {**SERIES, "schedule": {**SERIES["schedule"], "tolerance": 3}}
+    assert save(client, project, parent=key, data=changed).status_code == 409
+    completed_run(key=save(client, project, data=changed).json()["id"])
+    response = chat(client, project, comparison(results(client, project)))
+    assert response.status_code == 409 and "windows" in response.content.decode()
+    version = save(client, project, parent=key, data=SERIES).json()["id"]
+    completed_run(key=version)
+    rows = results(client, project)
+    finish(chat(client, project, comparison([rows[0], rows[-1]])))
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"days": [0, 4, 14, 28]},
+        {"days": [0, 7, 28, 14]},
+        {"days": [0, 28]},
+        {"target": 0},
+        {"target": 7},
+        {"days": [1, 7, 14, 28]},
+        {"tolerance": 1},
+        {"tolerance": -1},
+        {"endpoint": " Fatigue"},
+    ],
+)
+def test_invalid_schedule(client, project, invalid):
+    assert (
+        save(
+            client, project, data={**SERIES, "schedule": {**SERIES["schedule"], **invalid}}
+        ).status_code
+        == 400
+    )
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"outside": 0},
+        {"confirmed": False},
+        {"tracks": [*SERIES["tracks"], [None, None]]},
+        {"tracks": [*SERIES["tracks"], [None, None, None, {"day": 30, "score": "4"}]]},
+        {
+            "tracks": [
+                *SERIES["tracks"],
+                [None, None, None, {"day": 30, "score": 4, "id": "private"}],
+            ]
+        },
+    ],
+)
+def test_invalid_assessments(client, project, invalid):
+    assert save(client, project, data={**SERIES, **invalid}).status_code == 400

@@ -8,6 +8,8 @@ In local development, open a project chat and type `/workflow` to [reuse a proje
 
 For two visits per participant, choose **`/workflow` → Try paired example**. Check the mapping and exclusions, confirm and choose **Save to project and review → Calculate in browser**. [Explore paired visits](hpc-testing.md#analyze-paired-visits) with linked trajectories and ranked changes. The browser preview is temporary. For a persistent result, approve the optional Nextflow run. To keep your input entirely in the browser, use `/paired` instead.
 
+For three or more visits, open **`/workflow` → Try longitudinal example** in a local project. Confirm the mapping and choose **Save to project and review** to [explore individual trajectories and visit coverage](hpc-testing.md#explore-longitudinal-visits). Switch from scores to change from baseline, check who contributed at each visit and select a follow-up for a bootstrap interval.
+
 Use **Compare cohorts** on a verified measurement to [compare results across project chats](hpc-testing.md#compare-verified-cohorts). Check missing rates, change the reference and export a figure without launching another job.
 
 ## Design goal

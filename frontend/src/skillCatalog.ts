@@ -80,7 +80,7 @@ export function chatMenu(
   if (!/^\/[a-z]*$/i.test(text.trim())) return []
   return [
     ...(skillsEnabled ? Object.entries(commands).map(([cmd, id]) => [cmd, skills[id].title]) : []),
-    ...(workflow ? [['/workflow', 'Project workflow · Cohort mean or paired change']] : []),
+    ...(workflow ? [['/workflow', 'Project workflow · Cohort mean, paired or longitudinal']] : []),
     ...(inventory ? [['/nfcore', 'Browse nf-core pipeline releases']] : []),
     ...(pipeline ? [['/pipeline', 'Review a synthetic Nextflow workflow']] : []),
     ['/context', 'What the model can see'],

@@ -1,3 +1,4 @@
+import { longitudinalRequest } from './longitudinal'
 import { ComparisonPicker } from './CohortComparison'
 import { comparisonRequest } from './measurementComparison'
 import { measurementRequest, pairedRequest } from './measurementData'
@@ -269,9 +270,11 @@ function App() {
     (!file || (file.chart && resultId)) && !memory && !selection && !busy && !pending
   const canReviewPipeline = ws.pipelineReview && (!ws.lab || !!project) && planReady
   const canMeasure = ws.measurement && project && editable && planReady && !file
-  const [startPaired, setStartPaired] = useState(false)
+  const [initialAnalysis, setInitialAnalysis] = useState<'visits' | 'paired' | 'mean'>('mean')
   function openMeasurement() {
-    setStartPaired(pairedRequest(text))
+    setInitialAnalysis(
+      longitudinalRequest(text) ? 'visits' : pairedRequest(text) ? 'paired' : 'mean',
+    )
     if (!choosingData) setText('')
     setChoosingData(false)
     setMeasuring(true)
@@ -2287,7 +2290,7 @@ function App() {
                     )}
                     {measuring === true && project && (
                       <MeasurementPicker
-                        startPaired={startPaired}
+                        initialAnalysis={initialAnalysis}
                         key={project.id}
                         project={project.id}
                         lab={!!ws.lab}
@@ -2414,7 +2417,7 @@ function App() {
                           )}
                           {canMeasure && (
                             <button className="subtle" onClick={openMeasurement}>
-                              Project workflow · Cohort mean or paired change
+                              Project workflow · Cohort mean, paired or longitudinal
                             </button>
                           )}
                           {!!ws.datasets?.length && (

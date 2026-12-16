@@ -1,3 +1,4 @@
+import { coverageSummary, type Coverage } from './longitudinal.ts'
 import {
   comparisonSummary,
   type MeanComparison,
@@ -174,6 +175,7 @@ export function exclusions(p: PairCoverage) {
 export type MeasurementSpec = {
   project: string
   paired?: PairCoverage & {
+    longitudinal?: Coverage
     baseline: string
     followup: string
     baselineMean: number
@@ -205,6 +207,7 @@ export type MeasurementReview = ({ action: 'measure' } | { action: 'runMean' }) 
 export function measurementSummary(
   spec: MeasurementSpec,
   result: Pick<MeasurementResult, 'included' | 'excluded' | 'estimate' | 'interval95'>,
+  includeVisits = true,
 ) {
   const format = (value: number) => String(Number(value.toPrecision(6)))
   const limits = result.interval95?.map(format)
@@ -217,6 +220,7 @@ export function measurementSummary(
   if (p)
     return [
       spec.title + ' v' + spec.version + ' · ' + spec.column + '.',
+      ...(p.longitudinal && includeVisits ? [coverageSummary(p.longitudinal, spec.unit)] : []),
       result.included +
         ' complete pairs, ' +
         result.excluded +
@@ -895,40 +899,46 @@ export function exportChat(title: string, turns: Turn[]) {
             ? comparisonSummary(t.plan.pipelineReview.rows) +
               '\n\nComparison SHA-256 ' +
               t.plan.pipelineReview.digest
-            : t.plan.pipelineReview.action === 'runMean'
-              ? 'Project measurement · ' +
-                t.status +
-                ' · ' +
-                t.plan.pipelineReview.digest +
-                (t.plan.pipelineReview.result
-                  ? '\n\n' +
-                    measurementSummary(t.plan.pipelineReview.spec, t.plan.pipelineReview.result)
-                  : '')
-              : t.plan.pipelineReview.action === 'launch'
-                ? 'Synthetic Nextflow run · ' +
+            : t.plan.pipelineReview.action === 'measure' &&
+                t.plan.pipelineReview.spec.paired?.longitudinal
+              ? coverageSummary(
+                  t.plan.pipelineReview.spec.paired.longitudinal,
+                  t.plan.pipelineReview.spec.unit,
+                )
+              : t.plan.pipelineReview.action === 'runMean'
+                ? 'Project measurement · ' +
                   t.status +
-                  ' · SHA-256 ' +
+                  ' · ' +
                   t.plan.pipelineReview.digest +
                   (t.plan.pipelineReview.result
-                    ? '\n\n' + pipelineSummary(t.plan.pipelineReview.result)
+                    ? '\n\n' +
+                      measurementSummary(t.plan.pipelineReview.spec, t.plan.pipelineReview.result)
                     : '')
-                : t.plan.pipelineReview.action === 'execute'
-                  ? 'Synthetic differentialabundance run · ' +
+                : t.plan.pipelineReview.action === 'launch'
+                  ? 'Synthetic Nextflow run · ' +
                     t.status +
-                    ' · Proposal SHA-256 ' +
+                    ' · SHA-256 ' +
                     t.plan.pipelineReview.digest +
-                    (t.plan.pipelineReview.recordDigest
-                      ? ' · Run record SHA-256 ' + t.plan.pipelineReview.recordDigest
+                    (t.plan.pipelineReview.result
+                      ? '\n\n' + pipelineSummary(t.plan.pipelineReview.result)
                       : '')
-                  : t.plan.pipelineReview.action === 'readiness'
-                    ? 'Runner readiness · ' +
-                      (t.plan.pipelineReview.readiness?.status ?? t.status) +
-                      ' · No job submitted · Proposal SHA-256 ' +
-                      t.plan.pipelineReview.digest
-                    : 'Workflow plan · ' +
-                      t.plan.pipelineReview.action +
-                      ' · Review only · No job submitted · SHA-256 ' +
-                      t.plan.pipelineReview.digest
+                  : t.plan.pipelineReview.action === 'execute'
+                    ? 'Synthetic differentialabundance run · ' +
+                      t.status +
+                      ' · Proposal SHA-256 ' +
+                      t.plan.pipelineReview.digest +
+                      (t.plan.pipelineReview.recordDigest
+                        ? ' · Run record SHA-256 ' + t.plan.pipelineReview.recordDigest
+                        : '')
+                    : t.plan.pipelineReview.action === 'readiness'
+                      ? 'Runner readiness · ' +
+                        (t.plan.pipelineReview.readiness?.status ?? t.status) +
+                        ' · No job submitted · Proposal SHA-256 ' +
+                        t.plan.pipelineReview.digest
+                      : 'Workflow plan · ' +
+                        t.plan.pipelineReview.action +
+                        ' · Review only · No job submitted · SHA-256 ' +
+                        t.plan.pipelineReview.digest
           : t.plan.savedAnalysis
             ? t.plan.recoveredRef
               ? 'Project figure linked · No model call'

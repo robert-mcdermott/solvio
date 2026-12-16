@@ -184,6 +184,11 @@ def compare(request, project, action):
         != 1
     ):
         raise Incompatible("Choose the same paired visits in the same order for all cohorts.")
+    schedules = [r["spec"].get("paired", {}).get("longitudinal", {}).get("schedule") for r in rows]
+    if any(s != schedules[0] for s in schedules):
+        raise Incompatible(
+            "Visit schedules or windows differ. Choose matching longitudinal results."
+        )
     if len({r["spec"]["column"] for r in rows}) != 1:
         raise Incompatible(
             "Endpoint columns differ. Verify the endpoint and visit before comparing."

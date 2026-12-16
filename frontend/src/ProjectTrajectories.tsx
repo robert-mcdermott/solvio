@@ -17,8 +17,9 @@ import './python-draft.css'
 
 declare const __BROWSER_PYTHON__: Runtime
 
-async function loadPairs(spec: MeasurementSpec) {
-  const data = await api<PairedData>('projects/' + spec.project + '/artifacts/' + spec.artifact)
+async function loadPairs(spec: MeasurementSpec, supplied?: PairedData) {
+  const data =
+    supplied ?? (await api<PairedData>('projects/' + spec.project + '/artifacts/' + spec.artifact))
   const p = spec.paired!
   if (
     !data.pairs ||
@@ -68,7 +69,9 @@ async function preview(data: PairedData, signal: AbortSignal, progress: (message
 export function ProjectTrajectories({
   spec,
   result,
+  input,
 }: {
+  input?: PairedData
   spec: MeasurementSpec
   result?: MeasurementResult
 }) {
@@ -89,7 +92,7 @@ export function ProjectTrajectories({
       update('Checking saved pairs…')
       let data: PairedData | undefined
       try {
-        data = await loadPairs(spec)
+        data = await loadPairs(spec, input)
         signal.throwIfAborted()
         const output = result ?? (await preview(data, signal, update))
         if (!signal.aborted) setDisplay({ data, output })
@@ -105,7 +108,7 @@ export function ProjectTrajectories({
     }
     void load()
     return () => controller.abort()
-  }, [spec, result, requested])
+  }, [spec, result, requested, input])
   if (!display) {
     if (!result && !requested)
       return (
@@ -135,10 +138,11 @@ export function ProjectTrajectories({
       {!result && (
         <>
           <strong>Browser preview · Temporary</strong>
-          <p>{measurementSummary(spec, output)}</p>
+          <p>{measurementSummary(spec, output, false)}</p>
         </>
       )}
       <TrajectoryFigure
+        participantNumbers={!!input}
         pairs={pairs}
         before={data.baseline}
         after={data.followup}
@@ -148,7 +152,7 @@ export function ProjectTrajectories({
       />
       {output.excluded > 0 && (
         <details>
-          <summary>Missing visits by data row</summary>
+          <summary>Missing visits by {input ? 'participant number' : 'data row'}</summary>
           {Object.entries(missing).map(([key, label]) => (
             <p key={key}>
               {label} missing ·{' '}
@@ -171,8 +175,8 @@ export function ProjectTrajectories({
       </button>
       <small>
         {' '}
-        Includes individual measurements by row number. The interval describes the mean change
-        across participants.
+        Includes individual measurements by {input ? 'participant number' : 'row number'}. The
+        interval describes the mean change across participants.
       </small>
     </>
   )

@@ -445,7 +445,9 @@ def detail(request, pk, revision):
             return error("Workflow version or input changed. Review a new workflow.", 409)
         record(lab, request.user, PROJECT_READ, role=lab.role if lab else None, **meta)
         payload = data.model_dump()
-        if isinstance(data, project_measurements.PairedInput):
+        if isinstance(
+            data, (project_measurements.PairedInput, project_measurements.LongitudinalInput)
+        ):
             payload["pairDigest"] = item.report_sha256
         return JsonResponse(payload, headers=HEADERS)
     if item.operation == recovered.OPERATION:

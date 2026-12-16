@@ -13,7 +13,7 @@
 | [Synthetic differential expression workflow](#run-the-complete-expression-example) | Developer test | Follow a fixed log₂ matrix through validation, limma, plots and reporting in Podman. |
 | [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
 | [Local Podman runner](bootstrap-pilot.md#try-the-sample) | Optional single-user pilot | Run a reviewed calculation in the background. With the Seaborn image, [retry a failed histogram](bootstrap-pilot.md#resume-a-histogram) using the saved estimate. |
-| [Project measurements](#reuse-a-project-measurement) | Local development pilot | Estimate a cohort mean or [paired change](#analyze-paired-visits), then reuse the workflow with another cohort. |
+| [Project measurements](#reuse-a-project-measurement) | Local development pilot | Estimate a cohort mean or [paired change](#analyze-paired-visits), or [explore longitudinal visits](#explore-longitudinal-visits). |
 | [Review a Nextflow plan in chat](#review-a-nextflow-plan-in-chat) | Developer test | Inspect the synthetic workflow, download its plan and record a decision in the transcript. No job runs. |
 | [Run the example from chat](#launch-the-synthetic-workflow-from-chat) | Optional local pilot | Confirm a separate launch, follow progress and download the verified histogram and run record from your chat. |
 | [Local Nextflow pipeline](#start-with-a-reproducible-comparison) | Developer test | Run a fixed synthetic example from the command line. Interrupt plotting, resume and compare the result with the Podman runner. |
@@ -271,6 +271,36 @@ To try it without a runner, open a personal project chat and enter `/workflow`. 
 In the synthetic example, row 4 lacks a baseline score and rows 5 and 14 lack a week 8 score. Of the 13 complete pairs, nine scores decreased, one stayed the same and three increased. Mean change is −7.92 points (95% percentile bootstrap confidence interval approximately −14.00 to −2.00). The simulation illustrates the calculation and provides no evidence of treatment efficacy.
 
 Solvio computes follow-up minus baseline for each complete pair. It resamples participants with replacement 2,000 times using seed 42. The interval describes uncertainty in the **mean change**. Individual lines show observed scores. Review why visits are missing before generalizing to everyone enrolled. This two-visit workflow performs no imputation or adjustment for additional visits, clustering or confounders.
+
+### Explore longitudinal visits
+
+In a local project chat, enter `/workflow` and choose **Try longitudinal example**. The synthetic table tracks fatigue over 12 weeks. Check the schedule, tick the confirmation and choose **Save to project and review**. The trajectories and coverage table appear in chat even without a runner.
+
+For your own public CSV or TSV, ask “Run a longitudinal analysis” or select **Longitudinal visits** under **Analysis**. Use a separate row for each participant visit. For example, these are the first two participants from the synthetic table.
+
+```csv
+Participant,Study day,Fatigue
+P01,0,34
+P01,29,31
+P01,56,24
+P01,82,20
+P02,0,52
+P02,27,46
+P02,56,NA
+P02,84,39
+```
+
+1. Select the ID, integer study day relative to baseline and numeric score. Use the same day origin, instrument and scale for everyone. IDs are case-sensitive after trimming. A missing ID or invalid day blocks saving. Rows may be out of order.
+2. Enter 3–10 increasing target days beginning at 0, for example `0, 28, 56, 84`. A tolerance of 3 includes days 25 through 31 for day 28. Windows include both edges and cannot overlap. Resolve two records from the same participant in one window before saving, even if one score is blank. The browser counts out-of-window records and omits their days and scores.
+3. Choose one follow-up day to compare with day 0. This contrast requires at least two independent participants with both scores. Confirm the mapping, excluded counts and units. The workflow accepts up to 2,000 participants and 10,000 records within the table limits of 1 MiB and 100,000 cells. The saved visit grid is limited to 250,000 bytes.
+4. Switch between **Observed scores** and **Change from baseline**. Hover, use the arrow keys or choose **Inspect participant**. Numbers follow the order of first appearance. The axis spaces scheduled visits equally. Inspection shows recorded days. Lines break across missing scores. Diamonds show the mean for participants contributing to the displayed measure at each visit.
+5. Use **Calculate in browser** for a temporary interval or **Approve and run** with a configured Nextflow runner for a verified result. Only the chosen contrast goes to the runner. The other visits are descriptive. **Save visit SVG** contains individual trajectories. **Coverage JSON** contains aggregate visit summaries. Review **Draft coverage follow-up** before sending any summaries to a model.
+
+**Reading the table.** The denominator for coverage is everyone represented in the file, including participants with only out-of-window records. An absent visit means there was no record in that window. A missing score means a record was present with a blank, NA, N/A or null score. The retention denominator is everyone with a baseline score. In the full example, 12 of 16 participants had a day 84 score and 11 of 15 baseline participants also had a day 84 score. Only those 11 contribute to the mean paired change of −12.36 points. Eight participants had scores at every visit.
+
+An internal gap falls between observed scores. Missing assessments at the end can occur in the same participant. Neither establishes withdrawal. There is no imputation, repeated-measures model or inference about a treatment effect. Changing sample composition can shift visit means.
+
+**Project access.** IDs stay in the browser. Anyone with access to the project can download grouped in-window scores, relative days, missing positions, schedule, endpoint, units, confirmation and the excluded record count. These data can still be identifying. Use only public, non-sensitive inputs. Removing the input prevents future trajectory loads. Aggregate summaries remain in the private chat. New versions and verified comparisons must use the same endpoint, units, schedule, windows and selected follow-up.
 
 ### Compare verified cohorts
 

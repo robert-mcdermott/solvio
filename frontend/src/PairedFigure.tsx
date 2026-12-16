@@ -52,7 +52,9 @@ export function TrajectoryFigure({
   before,
   after,
   svg,
+  participantNumbers = false,
 }: {
+  participantNumbers?: boolean
   pairs: ReturnType<typeof pairedRows>
   output: Pick<Verified['run']['output'], 'estimate' | 'excluded' | 'interval95'>
   unit: string
@@ -86,7 +88,7 @@ export function TrajectoryFigure({
     setSelected(pairs[(next + pairs.length) % pairs.length].row)
   }
   const describe = (p: (typeof pairs)[number]) =>
-    'Row ' +
+    (participantNumbers ? 'Participant ' : 'Row ') +
     p.row +
     ' · ' +
     before +
@@ -106,7 +108,7 @@ export function TrajectoryFigure({
         className="paired-figure"
         tabIndex={0}
         role="group"
-        aria-label="Matched measurements and changes. Use the left and right arrows to inspect rows."
+        aria-label="Matched measurements and changes. Use the left and right arrows to inspect pairs."
         onKeyDown={inspect}
         onPointerLeave={() => setSelected(undefined)}
         onBlur={() => setSelected(undefined)}
@@ -250,7 +252,7 @@ export function TrajectoryFigure({
       <p role="status">
         {focus
           ? describe(focus)
-          : 'Each line connects a pair. Hover over a line or bar, or use the arrow keys to inspect the same row in both panels.'}
+          : 'Each line connects a pair. Hover over a line or bar, or use the arrow keys to inspect the same pair in both panels.'}
       </p>
     </>
   )

@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from .access import error, is_guest
 from .audit import record
+from .longitudinal import Score, VisitGrid
 from .measurement_contract import ENDPOINT, Measurements, Offer, Result, Submission, method
 from .models import ArtifactRevision, PipelineExecutionPolicy, Project, Turn
 from .pipeline_contract import fingerprint
@@ -40,7 +41,6 @@ class Input(Measurements):
         return self
 
 
-Score = Annotated[float, Field(ge=-1e12, le=1e12, allow_inf_nan=False)]
 Pair = Annotated[list[Score], Field(min_length=2, max_length=2)]
 Visit = Annotated[str, Field(min_length=1, max_length=120)]
 
@@ -77,15 +77,47 @@ class PairedInput(Contract):
         return self
 
 
-INPUT = TypeAdapter(Input | PairedInput)
+class LongitudinalInput(VisitGrid):
+    @property
+    def column(self):
+        return f"{self.schedule.endpoint} · Day {self.schedule.target} − day 0"
+
+    def contrast(self):
+        target = self.schedule.days.index(self.schedule.target)
+        pairs = []
+        for row in self.scores():
+            a, b = row[0], row[target]
+            if a is None:
+                pairs.append("missingBoth" if b is None else "missingBaseline")
+            else:
+                pairs.append("missingFollowup" if b is None else [a, b])
+        return PairedInput(
+            baseline="Day 0",
+            followup=f"Day {self.schedule.target}",
+            pairs=pairs,
+            unit=self.unit,
+            confirmed=self.confirmed,
+        )
+
+    def projection(self):
+        return self.contrast().projection()
+
+
+MeasurementInput = Input | PairedInput | LongitudinalInput
+INPUT = TypeAdapter(MeasurementInput)
 
 
 def pairing(data, item):
+    coverage = {}
+    if isinstance(data, LongitudinalInput):
+        coverage = {"longitudinal": data.coverage()}
+        data = data.contrast()
     if not isinstance(data, PairedInput):
         return {}
     complete = [p for p in data.pairs if isinstance(p, list)]
     return {
         "paired": {
+            **coverage,
             "baseline": data.baseline,
             "followup": data.followup,
             "digest": item.report_sha256,
@@ -103,7 +135,7 @@ class Save(BaseModel):
     kind: Literal["measurement"]
     title: str = Field(min_length=1, max_length=100)
     parent: uuid.UUID | None = None
-    data: Input | PairedInput
+    data: MeasurementInput
 
 
 class Preview(BaseModel):
@@ -170,6 +202,7 @@ def save(request, lab, project, payload):
                 or parent.title != spec.title
                 or prior.unit != spec.data.unit
                 or type(prior) is not type(spec.data)
+                or (isinstance(prior, LongitudinalInput) and prior.schedule != spec.data.schedule)
                 or (
                     isinstance(prior, PairedInput)
                     and (prior.baseline, prior.followup) != (spec.data.baseline, spec.data.followup)
