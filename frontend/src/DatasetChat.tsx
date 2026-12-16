@@ -1,3 +1,4 @@
+import { measurementIntent } from './measurementPlan'
 import { ImportWorkflow } from './WorkflowManifest'
 import { ReplayAnalysis, ReviewTable } from './DataAnalysis'
 import { CohortPanel } from './CohortPanel'
@@ -93,6 +94,7 @@ type Props = {
   reasoning: string
   exit: () => void
   attachText?: (question: string) => void
+  planMeasurement?: (table: Dataset, question: string) => void
 }
 
 export function DatasetChat(props: Props) {
@@ -234,6 +236,7 @@ function Conversation({
   initial,
   exit,
   attachText,
+  planMeasurement,
   visitPilot,
   bootstrapPilot,
   model,
@@ -402,6 +405,7 @@ function Conversation({
   function propose() {
     const text = question.trim()
     if (!text) return
+    if (planMeasurement && intro && measurementIntent(text)) return planMeasurement(table, text)
     if (example && text === exampleQuestion) return setWorkflow(startWorkflow(true))
     if (wantsCohort(text)) return showCohort(true)
     if (wantsExpression(text)) return showSkillView('differential_expression')
@@ -957,12 +961,25 @@ function Conversation({
                 <MonitorCheck size={16} />
                 In browser
               </span>
+              {planMeasurement && intro && (
+                <button
+                  type="button"
+                  className="source-button"
+                  onClick={() => planMeasurement(table, question.trim())}
+                >
+                  Project visits
+                </button>
+              )}
               {model && (
                 <button
                   className="source-button"
                   type="button"
                   disabled={!question.trim()}
-                  onClick={() => setPanel('model')}
+                  onClick={() =>
+                    planMeasurement && intro && measurementIntent(question)
+                      ? planMeasurement(table, question.trim())
+                      : setPanel('model')
+                  }
                 >
                   <Sparkles size={16} />
                   Ask model to plan

@@ -6,7 +6,7 @@ Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
 | **In progress** | [Recover interrupted workflows](#development-since-alpha3), [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and compare trial assessments with independent judgments. |
-| **Next** | Test recovery on a native AMD64 host during a complete workflow. Extend [workflow planning](chat-analysis.md#plan-a-table-workflow) to project chat so the agent can propose paired or longitudinal analyses, flag ambiguous visit mappings and request confirmation before a run. Measure missed errors and false alarms on held-out studies. |
+| **Next** | Test recovery on a native AMD64 host during a complete workflow. Evaluate visit planning against a set of ambiguous and incompatible tables. Add a reproducible methods summary for reviewed analyses. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -40,6 +40,8 @@ Use [`/nfcore differentialabundance`](hpc-testing.md#open-a-verified-result-in-c
 The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) shows service status, launch history, block reasons and verified task counts for local pilots. Week 8 runs also report measured container CPU time and peak memory where available. Local superusers can open it from their account menu.
 
 [Reusable project measurements](hpc-testing.md#reuse-a-project-measurement) are available in local development. Type `/workflow` in project chat to save a validated measurement from a public CSV or TSV. Review each input version and approve each run separately. The offline Nextflow runner returns the mean, bootstrap interval when available, missing counts, histogram and downloadable record to chat. General pipeline inputs remain planned.
+
+[Plan a visit analysis](hpc-testing.md#plan-a-visit-analysis) in local project chat. An optional model call proposes paired or longitudinal columns using a reviewed question and column metadata. The researcher resolves ambiguous fields, confirms the mapping and separately approves any run.
 
 [Paired visits](hpc-testing.md#analyze-paired-visits) are available in the local project workflow. Check participant IDs and missing visits, inspect individual trajectories and estimate mean within-participant change with a 95% bootstrap interval. Try the synthetic example in the browser or approve a verified Nextflow run.
 

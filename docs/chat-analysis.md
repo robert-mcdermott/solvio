@@ -6,6 +6,8 @@ For a public or synthetic `.h5ad` file, [inspect AnnData in Data Chat](anndata.m
 
 In local development, open a project chat and type `/workflow` to [reuse a project measurement](hpc-testing.md#reuse-a-project-measurement). Choose one numeric column from a public CSV or TSV, confirm missing values and units and save the input for the project. With the optional Nextflow runner, approve each calculation in chat and download the verified histogram and run record there.
 
+For optional help mapping a public table, [plan a visit analysis](hpc-testing.md#plan-a-visit-analysis) in a local project chat. Try “Track fatigue in points on days 0, 28, 56, 84 (±3 days). Compare day 84 with baseline.” Choose **Try longitudinal example** and review exactly which labels the model would see. You can edit or omit labels before sending. Only the reviewed question, column IDs, labels and types go to the planner.
+
 For two visits per participant, choose **`/workflow` → Try paired example**. Check the mapping and exclusions, confirm and choose **Save to project and review → Calculate in browser**. [Explore paired visits](hpc-testing.md#analyze-paired-visits) with linked trajectories and ranked changes. The browser preview is temporary. For a persistent result, approve the optional Nextflow run. To keep your input entirely in the browser, use `/paired` instead.
 
 For three or more visits, open **`/workflow` → Try longitudinal example** in a local project. Confirm the mapping and choose **Save to project and review** to [explore individual trajectories and visit coverage](hpc-testing.md#explore-longitudinal-visits). Switch from scores to change from baseline, check who contributed at each visit and select a follow-up for a bootstrap interval.

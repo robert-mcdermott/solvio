@@ -672,3 +672,108 @@ def test_baseline_check_selection_uses_only_the_reviewed_diagnostics(client, mon
     assert client.post(URL, body, content_type=JSON).json()["plan"] == {"choice": 1}
     option["group"] = None
     assert client.post(URL, body, content_type=JSON).status_code == 400
+
+
+def measurement_request():
+    return {
+        "target": "measurement",
+        "modelVersion": analysis_plans.routes()["default"].fingerprint,
+        "question": "Compare fatigue at day 56 with day 0.",
+        "columns": [
+            {"id": "c2", "label": "Participant", "kind": "label"},
+            {"id": "c3", "label": "Study day", "kind": "number"},
+            {"id": "c5", "label": "Fatigue", "kind": "number"},
+            {"id": "c6", "label": "Other", "kind": "empty"},
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "proposal",
+    [
+        dict(operation="paired", participant="c2", first="c3", second=None),
+        dict(operation="visits", participant="c2", first="c3", second="c5"),
+        dict(operation="unclear", participant=None, first=None, second=None),
+        dict(operation="unsupported", participant=None, first=None, second=None),
+    ],
+)
+def test_measurement_mapping_is_a_proposal_only(client, monkeypatch, proposal):
+    client.force_login(User.objects.create_user("researcher"))
+    client.defaults["HTTP_HOST"] = "localhost"
+    payload = measurement_request()
+
+    async def fake(system, messages, **kwargs):
+        assert system == analysis_plans.MEASUREMENT_PROMPT
+        assert len(messages) == 1 and kwargs["planning"]
+        assert json.loads(messages[0]["content"]) == {
+            k: payload[k] for k in ("question", "columns")
+        }
+        yield json.dumps(proposal)
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+    result = send(client, **payload)
+    assert result.status_code == 200
+    assert result.json()["toolId"] == "plan_measurement"
+    assert result.json()["plan"] == proposal
+    assert not Conversation.objects.exists() and not Turn.objects.exists()
+
+
+def test_measurement_plan_rejects_unknown_repeated_or_inapplicable_roles():
+    columns = analysis_plans.MeasurementRequest.model_validate(DATA | measurement_request()).columns
+    valid = dict(operation="visits", participant="c2", first="c3", second="c5")
+    for patch in [
+        {"operation": "unsupported"},
+        {"operation": "launch"},
+        {"participant": "c1"},
+        {"participant": "c6"},
+        {"first": "c2", "participant": None},
+        {"second": "c3"},
+        {"second": "c6"},
+        {"first": 3},
+        {"approved": True},
+        {"days": [0, 28, 56]},
+    ]:
+        with pytest.raises(ValueError):
+            analysis_plans.parse_proposal(json.dumps(valid | patch), columns, "measurement")
+
+
+def test_measurement_plan_requires_local_owner_and_current_route(client, monkeypatch, settings):
+    def forbidden(*args, **kwargs):
+        pytest.fail("Unexpected planning call")
+
+    monkeypatch.setattr(analysis_plans, "generate", forbidden)
+    payload = measurement_request()
+    client.defaults["HTTP_HOST"] = "localhost"
+    assert send(client, **payload).status_code == 403
+    client.force_login(User.objects.create_user("researcher"))
+    assert send(client, **payload, rows=[[1]]).status_code == 400
+    assert send(client, **(payload | {"modelVersion": "0" * 64})).status_code == 409
+    settings.PRODUCTION = True
+    assert send(client, **payload).status_code == 403
+
+
+def test_measurement_planner_only_for_new_workflow_owners(client, monkeypatch):
+    from solvio.models import Membership
+
+    owner = User.objects.create_user("owner")
+    editor = User.objects.create_user("editor")
+    client.force_login(owner)
+    lab = client.post("/api/labs", {"name": "Test lab"}, content_type=JSON).json()["id"]
+    Membership.objects.create(lab_id=lab, user=editor, role="editor")
+    client.defaults.update(HTTP_HOST="localhost", HTTP_X_SOLVIO_LAB=lab)
+    calls = []
+
+    async def fake(*args, **kwargs):
+        calls.append(kwargs["stage"])
+        yield json.dumps(dict(operation="visits", participant="c2", first="c3", second="c5"))
+
+    monkeypatch.setattr(analysis_plans, "generate", fake)
+    payload = measurement_request()
+    client.force_login(editor)
+    assert send(client, **payload, reasoning="default").status_code == 403
+    client.force_login(owner)
+    assert send(client, **payload, reasoning="default").status_code == 200
+    assert calls == ["analysis"]
+    audit = LabEvent.objects.get(action="Analysis plan requested")
+    assert audit.detail["tool"] == "plan_measurement"
+    assert payload["question"] not in str(audit.detail)

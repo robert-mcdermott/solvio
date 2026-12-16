@@ -251,3 +251,42 @@
   width: auto;
   margin-top: 0.25rem;
 }
+
+.measurement-planner {
+  background: var(--soft);
+  padding: 16px;
+  border-radius: 12px;
+}
+.measurement-planner textarea {
+  min-width: 0;
+  width: 100%;
+  font-weight: 400;
+  resize: vertical;
+}
+.measurement-labels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 10px;
+  max-height: 250px;
+  overflow: auto;
+}
+.measurement-labels label {
+  color: var(--muted);
+  font-size: 13px;
+}
+.mapping-summary {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.mapping-summary dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 18px;
+}
+.mapping-summary dt {
+  color: var(--muted);
+}
+.mapping-summary dd {
+  margin: 0;
+  font-weight: 600;
+}

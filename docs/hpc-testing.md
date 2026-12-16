@@ -259,6 +259,19 @@ Use a header and 2–2,000 data rows with at least two observations, at most 100
 
 The [fixed Nextflow workflow](../deploy/nextflow/measurement.nf) uses 2,000 resamples with seed 42. When the percentile limits coincide the interval is unavailable. Intervals can be unstable in small samples. A separate container repeats the same calculation. The runner verifies the two completed tasks and matches the summary and PNG exactly. This checks reproducibility. It does not validate the scientific design or test for a difference between cohorts.
 
+### Plan a visit analysis
+
+In a personal project or as the lab owner, start a new workflow from a question in **Fast chat** or **Research** with automatic sources. Try this request in a local development chat.
+
+> Track fatigue in points on days 0, 28, 56, 84 (±3 days). Compare day 84 with baseline.
+
+1. Choose **Try longitudinal example** or drop a public CSV or TSV into the card. If you already opened a table in project chat, choose **Project visits** before starting another analysis. You can also type `/workflow` followed by your question.
+2. Review the question, model and labels. Rename a label for planning or clear it to omit that column. **Send for planning** sends one request containing the question and the displayed nonempty column IDs, labels and inferred types. Solvio excludes the filename, data rows and chat history. Keep sensitive details out of the question and labels. **Map manually** skips the model.
+3. Check the proposed roles against the original headers. **Apply mapping** fills the editable fields. Supply missing or ambiguous roles yourself. The browser can read an explicit schedule like the one above from the question. Otherwise, enter the scheduled days, window and follow-up from your study protocol. A model can mistake an identifier for a score or reverse the visit order.
+4. Review the units, exclusions and complete pairs. Enter a name and units for your own table. Confirm the mapping and choose **Save to project and review**. The synthetic example has 11 complete pairs at day 84. You can review trajectories without a runner. Each Nextflow run requires its own **Approve and run** decision.
+
+For a table with one row per participant, try “Estimate paired fatigue change in points from baseline to week 8 for each participant.” Choose **Try paired example**. Check that week 8 is the follow-up and 13 pairs contribute. The planner supports the two visit layouts described below. It cannot choose new methods, execute code or approve a run. The question and proposal are temporary. The project stores the reviewed input when you save it.
+
 ### Analyze paired visits
 
 To try it without a runner, open a personal project chat and enter `/workflow`. Choose **Try paired example**. This loads synthetic fatigue scores from 16 participants. You can also ask “Run a paired change workflow” and supply your own public table.

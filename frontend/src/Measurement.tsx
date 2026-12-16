@@ -9,13 +9,15 @@ import {
 } from './longitudinal'
 import { VisitReport } from './VisitReport'
 import { useEffect, useMemo, useState } from 'react'
-import { GitBranch } from 'lucide-react'
+import { MeasurementPlanner } from './MeasurementPlanner'
+import { Sparkles, GitBranch } from 'lucide-react'
 import {
   api,
   download,
   exclusions,
   measurementSummary,
   type MeasurementReview,
+  type ResearchModel,
   type PipelineChoice,
 } from './api'
 import { HistogramCanvas } from './HistogramCanvas'
@@ -35,6 +37,10 @@ type Analysis = 'mean' | 'paired' | 'visits'
 
 export function MeasurementPicker({
   initialAnalysis,
+  initialTable,
+  question,
+  model,
+  reasoning,
   project,
   lab,
   owner,
@@ -44,6 +50,10 @@ export function MeasurementPicker({
   close,
 }: {
   initialAnalysis: Analysis
+  initialTable?: Dataset
+  question: string
+  model?: ResearchModel
+  reasoning: string
   project: string
   lab: boolean
   owner: boolean
@@ -58,7 +68,11 @@ export function MeasurementPicker({
   const [prior, setPrior] = useState<MeasurementData>()
   const [title, name] = useState('')
   const [unit, units] = useState('')
-  const [table, setTable] = useState<Dataset>()
+  const [table, setTable] = useState<Dataset | undefined>(initialTable)
+  const [planning, plan] = useState(!!question)
+  const [tableVersion, changeTable] = useState(0)
+  const planningNew = !!(planning && model && owner && !base)
+  const showPlanner = planningNew && !!table
   const [analysis, setAnalysis] = useState(initialAnalysis)
   const multi = analysis === 'visits'
   const paired = analysis !== 'mean'
@@ -131,6 +145,7 @@ export function MeasurementPicker({
     void act(async () => {
       const selected = items?.find((i) => i.id === id)
       const data = selected ? await api<MeasurementData>(path + '/' + id) : undefined
+      plan(false)
       setBase(selected)
       setPrior(data)
       setAnalysis(
@@ -160,7 +175,9 @@ export function MeasurementPicker({
       setParticipant('')
       setBaseline('')
       const data = await readDataset(file)
+      changeTable((v) => v + 1)
       setTable(data)
+      plan(!!question && !base)
       if (sample === 'visits' || sample === 'second') {
         setAnalysis('visits')
         setParticipant('Participant')
@@ -185,11 +202,7 @@ export function MeasurementPicker({
           if (data.columns.includes(prior.baseline)) setBaseline(prior.baseline)
           if (data.columns.includes(prior.followup)) map(prior.followup)
         } else if (data.columns.includes(prior.column)) map(prior.column)
-      } else if (
-        title === 'Synthetic fatigue change' ||
-        title === 'Synthetic fatigue over 12 weeks' ||
-        title === 'Synthetic fatigue · Site B'
-      ) {
+      } else if (table) {
         schedule()
         name('')
         units('')
@@ -231,7 +244,7 @@ export function MeasurementPicker({
   const observed = values?.filter((v) => v !== null).length ?? 0
   async function save() {
     if (!table && base) return review(base.id)
-    if (!valid || !latest) return
+    if (!valid || !latest || showPlanner) return
     const data: MeasurementData = grid
       ? { ...grid, unit: unit.trim(), confirmed }
       : pairs
@@ -278,13 +291,20 @@ export function MeasurementPicker({
         Project workflow<span>Nextflow · Local</span>
       </header>
       <h3>
-        {multi
-          ? 'Follow participants over time'
-          : paired
-            ? 'Estimate within-participant change'
-            : 'Estimate a cohort mean'}
+        {planningNew
+          ? 'Plan a visit analysis'
+          : multi
+            ? 'Follow participants over time'
+            : paired
+              ? 'Estimate within-participant change'
+              : 'Estimate a cohort mean'}
       </h3>
-      {multi ? (
+      {planningNew ? (
+        <p>
+          Use one row per participant for two measurements, or one row per visit for 3–10 scheduled
+          days. Review the proposed mapping before saving.
+        </p>
+      ) : multi ? (
         <p>
           Use one row per recorded visit. Review coverage and individual scores across 3–10 visits.
           Choose one follow-up day to estimate change from baseline.
@@ -301,6 +321,11 @@ export function MeasurementPicker({
           and a histogram in this chat.
         </p>
       )}
+      {question && !table && !base && owner && (
+        <p>
+          Choose a table to review your question and headers before sharing anything with a model.
+        </p>
+      )}
       {!table && (
         <div className="pipeline-input">
           <button className="subtle" disabled={busy} onClick={() => compare()}>
@@ -314,7 +339,7 @@ export function MeasurementPicker({
       {!enabled && (
         <p className="notice">
           Nextflow is disabled for this account or workspace.{' '}
-          {paired
+          {paired || planningNew
             ? 'You can still calculate a preview in the browser after saving.'
             : 'A local operator can enable runs.'}
         </p>
@@ -331,7 +356,7 @@ export function MeasurementPicker({
             ))}
           </select>
         </label>
-        {owner && !base && (
+        {owner && !base && !showPlanner && (
           <>
             <label>
               Analysis
@@ -419,6 +444,47 @@ export function MeasurementPicker({
                 <small>
                   {table.name} · {table.rows.length} rows
                 </small>
+                {model &&
+                  owner &&
+                  !base &&
+                  (showPlanner ? (
+                    <MeasurementPlanner
+                      key={tableVersion + model.version + reasoning}
+                      table={table}
+                      initial={question}
+                      model={model}
+                      reasoning={reasoning}
+                      visits={multi}
+                      close={() => plan(false)}
+                      apply={(proposal) => {
+                        setAnalysis(proposal.operation)
+                        setParticipant(proposal.participant)
+                        setBaseline(proposal.first)
+                        map(proposal.second)
+                        schedule(
+                          proposal.schedule
+                            ? { ...proposal.schedule, endpoint: proposal.second }
+                            : undefined,
+                        )
+                        if (proposal.operation === 'visits' && !proposal.schedule) setTolerance('')
+                        confirm(false)
+                      }}
+                    />
+                  ) : (
+                    <button
+                      className="subtle"
+                      onClick={() => {
+                        confirm(false)
+                        plan(true)
+                      }}
+                    >
+                      <Sparkles size={16} /> Plan paired or longitudinal analysis
+                    </button>
+                  ))}
+              </>
+            )}
+            {table && !showPlanner && (
+              <>
                 {paired && (
                   <>
                     {selectColumn('Participant ID', participant, setParticipant)}
@@ -533,84 +599,88 @@ export function MeasurementPicker({
             )}
           </>
         )}
-        {mapped?.error && (
-          <p role="alert" className="notice">
-            {mapped.error}
-          </p>
-        )}
-        {grid && (
-          <div className="pipeline-input">
-            <strong>{grid.tracks.length} participants</strong>
-            <span>{grid.schedule.days.length} visits</span>
-            <span>{grid.outside} rows outside windows</span>
-            <span>Day {grid.schedule.target} − day 0</span>
-          </div>
-        )}
-        {counts && (
+        {!showPlanner && (
           <>
-            <div className="pipeline-input">
-              <strong>{counts.included} complete pairs</strong>
-              <span>{exclusions(counts)}</span>
-            </div>
-            {counts.included < 2 ? (
-              <p className="notice" role="alert">
-                {multi
-                  ? 'Choose a follow-up with at least two complete baseline pairs.'
-                  : 'Include at least two complete pairs.'}
+            {mapped?.error && (
+              <p role="alert" className="notice">
+                {mapped.error}
               </p>
-            ) : (
-              table && (
-                <label className="pair-confirm">
-                  <input
-                    type="checkbox"
-                    checked={confirmed}
-                    onChange={(e) => confirm(e.target.checked)}
-                  />
-                  {multi
-                    ? 'I confirm the participant mapping, independent participants, consistent endpoint and units, visit windows, exclusions and selected comparison.'
-                    : 'I confirm one row per independent participant, the same endpoint and units at both visits, the visit order and the missing pairs.'}
-                </label>
-              )
             )}
+            {grid && (
+              <div className="pipeline-input">
+                <strong>{grid.tracks.length} participants</strong>
+                <span>{grid.schedule.days.length} visits</span>
+                <span>{grid.outside} rows outside windows</span>
+                <span>Day {grid.schedule.target} − day 0</span>
+              </div>
+            )}
+            {counts && (
+              <>
+                <div className="pipeline-input">
+                  <strong>{counts.included} complete pairs</strong>
+                  <span>{exclusions(counts)}</span>
+                </div>
+                {counts.included < 2 ? (
+                  <p className="notice" role="alert">
+                    {multi
+                      ? 'Choose a follow-up with at least two complete baseline pairs.'
+                      : 'Include at least two complete pairs.'}
+                  </p>
+                ) : (
+                  table && (
+                    <label className="pair-confirm">
+                      <input
+                        type="checkbox"
+                        checked={confirmed}
+                        onChange={(e) => confirm(e.target.checked)}
+                      />
+                      {multi
+                        ? 'I confirm the participant mapping, independent participants, consistent endpoint and units, visit windows, exclusions and selected comparison.'
+                        : 'I confirm one row per independent participant, the same endpoint and units at both visits, the visit order and the missing pairs.'}
+                    </label>
+                  )
+                )}
+              </>
+            )}
+            {values && (
+              <div className="pipeline-input">
+                <strong>{observed} observed</strong>
+                <span>{values.length - observed} missing</span>
+                <span>{unit}</span>
+              </div>
+            )}
+            <small>
+              UTF-8 CSV or TSV, up to 1 MiB and{' '}
+              {multi ? '10,000 rows for 2,000 participants' : '2,000 rows'}. Blank, NA, N/A and null
+              count as missing. Confirm the same units and endpoint when mapping a new cohort.
+            </small>
+            {table && (
+              <p>
+                {multi
+                  ? 'IDs stay in the browser. Save grouped in-window days and scores, missing visits, excluded row count, schedule, score header, units and workflow name to '
+                  : paired
+                    ? 'Participant IDs stay in this browser. Save complete score pairs in row order, missing visit flags, visit labels, units and workflow name to '
+                    : 'Save only the selected values, missing positions, header, units and workflow name to '}
+                {lab ? 'this project for everyone with access' : 'your personal project'}. Public,
+                non-sensitive data only. Other columns stay in your browser.
+              </p>
+            )}
+            <small>Saving opens a separate run approval. Saving does not call a model.</small>
+            <button
+              className="primary"
+              disabled={!valid || !unit.trim() || !title.trim()}
+              onClick={() => void act(save)}
+            >
+              {table
+                ? base
+                  ? 'Save new version and review'
+                  : 'Save to project and review'
+                : base
+                  ? 'Review saved input'
+                  : 'Save to project and review'}
+            </button>
           </>
         )}
-        {values && (
-          <div className="pipeline-input">
-            <strong>{observed} observed</strong>
-            <span>{values.length - observed} missing</span>
-            <span>{unit}</span>
-          </div>
-        )}
-        <small>
-          UTF-8 CSV or TSV, up to 1 MiB and{' '}
-          {multi ? '10,000 rows for 2,000 participants' : '2,000 rows'}. Blank, NA, N/A and null
-          count as missing. Confirm the same units and endpoint when mapping a new cohort.
-        </small>
-        {table && (
-          <p>
-            {multi
-              ? 'IDs stay in the browser. Save grouped in-window days and scores, missing visits, excluded row count, schedule, score header, units and workflow name to '
-              : paired
-                ? 'Participant IDs stay in this browser. Save complete score pairs in row order, missing visit flags, visit labels, units and workflow name to '
-                : 'Save only the selected values, missing positions, header, units and workflow name to '}
-            {lab ? 'this project for everyone with access' : 'your personal project'}. Public,
-            non-sensitive data only. Other columns stay in your browser.
-          </p>
-        )}
-        <small>Saving opens a separate run approval. No model call.</small>
-        <button
-          className="primary"
-          disabled={!valid || !unit.trim() || !title.trim()}
-          onClick={() => void act(save)}
-        >
-          {table
-            ? base
-              ? 'Save new version and review'
-              : 'Save to project and review'
-            : base
-              ? 'Review saved input'
-              : 'Save to project and review'}
-        </button>
       </fieldset>
       {error && (
         <p role="alert" className="notice">

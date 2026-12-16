@@ -159,10 +159,8 @@ export function Composer({
     if (busy || parsing || !text.trim()) return
     if (choices.length) return choose(choices[selected][0])
     if (/^\/workflow\b/i.test(text.trim())) {
-      if (measurement && text.trim().toLowerCase() === '/workflow') return measurement()
-      return report(
-        'Use /workflow by itself in an editable local project chat with no attachments.',
-      )
+      if (measurement) return measurement()
+      return report('Use /workflow in an editable local project chat with no attachments.')
     }
     if (/^\/nf-?core\b/i.test(text.trim())) {
       if (!browsePipelines) return report('Finish the current request before browsing pipelines.')

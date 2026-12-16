@@ -171,6 +171,25 @@ class PlanningInput(QuestionInput):
     columns: list[Column] = Field(min_length=1, max_length=100)
 
 
+class MeasurementProposal(Contract):
+    operation: Literal["paired", "visits", "unclear", "unsupported"]
+    participant: str | None
+    first: str | None
+    second: str | None
+
+    def check_columns(self, columns):
+        kinds = {c.id: c.kind for c in columns}
+        selected = [k for k in (self.participant, self.first, self.second) if k is not None]
+        if (
+            (self.operation in ("unclear", "unsupported") and selected)
+            or len(selected) != len(set(selected))
+            or any(kinds.get(k) not in ("number", "label") for k in selected)
+            or any(k is not None and kinds[k] != "number" for k in (self.first, self.second))
+        ):
+            raise ValueError
+        return self.model_dump()
+
+
 class Arguments(Contract):
     x: str
     y: str | None
@@ -308,6 +327,9 @@ PLANNERS = {
         inputs=NextCheckInput,
         version=2,
         transfer="Reviewed question, missing rule, step numbers, diagnostic flags, aggregate counts and selected column labels",
+    ),
+    "measurement": Planner(
+        "plan_measurement", "Map paired or longitudinal project measurements", MeasurementProposal
     ),
     "workflow": Planner(
         "plan_workflow", "Plan a descriptive table workflow", WorkflowProposal, version=2

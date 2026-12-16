@@ -1,3 +1,5 @@
+import { measurementIntent } from './measurementPlan'
+import type { Dataset } from './dataset'
 import { longitudinalRequest } from './longitudinal'
 import { ComparisonPicker } from './CohortComparison'
 import { comparisonRequest, visitComparisonRequest } from './measurementComparison'
@@ -220,9 +222,11 @@ function App() {
   const [showArtifacts, setShowArtifacts] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
   const [startSkill, setStartSkill] = useState<Skill>()
-  const [measuring, setMeasuring] = useState<boolean | { artifact?: string; visits?: boolean }>(
-    false,
-  )
+  const [measuring, setMeasuring] = useState<
+    | false
+    | { analysis: 'visits' | 'paired' | 'mean'; question: string; table?: Dataset }
+    | { artifact?: string; visits?: boolean }
+  >(false)
   const [inventoryQuery, setInventoryQuery] = useState<string>()
   const [choosingData, setChoosingData] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -272,14 +276,17 @@ function App() {
     (!file || (file.chart && resultId)) && !memory && !selection && !busy && !pending
   const canReviewPipeline = ws.pipelineReview && (!ws.lab || !!project) && planReady
   const canMeasure = ws.measurement && project && editable && planReady && !file
-  const [initialAnalysis, setInitialAnalysis] = useState<'visits' | 'paired' | 'mean'>('mean')
+  const canPlanMeasurement = canMeasure && (!ws.lab || ws.lab.role === 'owner')
   function openMeasurement() {
-    setInitialAnalysis(
-      longitudinalRequest(text) ? 'visits' : pairedRequest(text) ? 'paired' : 'mean',
-    )
+    const q = text.trim().startsWith('/') ? text.trim().replace(/^\/\w*\s*/, '') : text.trim()
+    const analysis = longitudinalRequest(q)
+      ? 'visits'
+      : pairedRequest(q)
+        ? 'paired'
+        : (measurementIntent(q) ?? (q && !measurementRequest(q) ? 'paired' : 'mean'))
+    setMeasuring({ analysis, question: canPlanMeasurement && !measurementRequest(q) ? q : '' })
     if (!choosingData) setText('')
     setChoosingData(false)
-    setMeasuring(true)
   }
   const canPropose = ws.lab && editable && project && planReady
   const lastReview = turns.at(-1)?.plan.pipelineReview
@@ -387,7 +394,10 @@ function App() {
   const personalSample = pipelineIntent === 'week8' || (pipelineIntent === 'sample' && !ws.lab)
   const wantsVisits = pipelineChat && canMeasure && visitComparisonRequest(text)
   const wantsComparison = wantsVisits || (pipelineChat && canMeasure && comparisonRequest(text))
-  const wantsMeasurement = pipelineChat && canMeasure && measurementRequest(text)
+  const wantsMeasurement =
+    pipelineChat &&
+    canMeasure &&
+    (measurementRequest(text) || (canPlanMeasurement && !!measurementIntent(text)))
   const pipelineHint = wantsComparison
     ? wantsVisits
       ? 'Compare longitudinal cohorts'
@@ -1679,6 +1689,25 @@ function App() {
       ) : (
         <DatasetChat
           {...dataset}
+          planMeasurement={
+            canPlanMeasurement &&
+            !dataset.fromChat &&
+            !dataset.reopened &&
+            !dataset.projectWorkflow &&
+            !dataset.projectSkill &&
+            !dataset.publicSession &&
+            !dataset.restored &&
+            !dataset.tableSkill
+              ? (table, question) => {
+                  setDataset(undefined)
+                  setMeasuring({
+                    analysis: measurementIntent(question) ?? 'paired',
+                    table,
+                    question,
+                  })
+                }
+              : undefined
+          }
           saveOptions={
             ws.name && editable ? { ws, current: project?.id, created: updateProject } : undefined
           }
@@ -2275,15 +2304,17 @@ function App() {
                 </div>
                 {workingInChat && (
                   <div ref={draftStart} className="analysis-draft">
-                    {typeof measuring === 'object' && project && (
+                    {measuring && !('analysis' in measuring) && project && (
                       <ComparisonPicker
                         key={project.id}
                         project={project.id}
                         initial={measuring.artifact}
                         visits={!!measuring.visits}
                         workflow={() => {
-                          setInitialAnalysis(measuring.visits ? 'visits' : 'mean')
-                          setMeasuring(true)
+                          setMeasuring({
+                            analysis: measuring.visits ? 'visits' : 'mean',
+                            question: '',
+                          })
                         }}
                         close={() => {
                           setMeasuring(false)
@@ -2299,9 +2330,13 @@ function App() {
                         }}
                       />
                     )}
-                    {measuring === true && project && (
+                    {measuring && 'analysis' in measuring && project && (
                       <MeasurementPicker
-                        initialAnalysis={initialAnalysis}
+                        initialAnalysis={measuring.analysis}
+                        initialTable={measuring.table}
+                        question={measuring.question}
+                        model={target}
+                        reasoning={reasoning}
                         key={project.id}
                         project={project.id}
                         lab={!!ws.lab}

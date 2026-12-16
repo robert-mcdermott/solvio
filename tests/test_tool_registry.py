@@ -32,7 +32,7 @@ def test_offline_contracts_match_access_and_strict_schemas(
         httpx.AsyncClient, "send", lambda *a, **kw: pytest.fail("unexpected network")
     )
     tools = inspect("--schemas")
-    assert len(tools) == len({t["toolId"] for t in tools}) == len(TOOLS) + 8
+    assert len(tools) == len({t["toolId"] for t in tools}) == len(TOOLS) + 9
     for t in tools:
         assert t["toolVersion"] > 0 and t["timeoutSeconds"] and t["requestLimit"]
         assert t["terms"] and t["transfer"] and t["failures"]
@@ -48,6 +48,7 @@ def test_offline_contracts_match_access_and_strict_schemas(
         "plan_fit",
         "plan_browser",
         "plan_workflow",
+        "plan_measurement",
         "plan_next_check",
         "plan_python",
         "plan_dataset",
@@ -61,6 +62,7 @@ def test_offline_contracts_match_access_and_strict_schemas(
         "plan_fit",
         "plan_browser",
         "plan_workflow",
+        "plan_measurement",
         "plan_next_check",
         "plan_python",
         "plan_dataset",
