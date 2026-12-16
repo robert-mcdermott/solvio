@@ -75,7 +75,14 @@ import {
 } from 'lucide-react'
 import { ShareChat } from './SharedChats'
 import { Labs, WorkspaceButton } from './Labs'
-import { api, exportChat, labQuery, investigationType, type Investigation } from './api'
+import {
+  api,
+  exportChat,
+  labQuery,
+  investigationType,
+  type Discovery,
+  type Investigation,
+} from './api'
 import { addReview } from './trialComparison'
 import type {
   Accepted,
@@ -261,6 +268,7 @@ function App() {
   const pending = turns.find((t) => t.status === 'awaiting')
   const [studyTemplate, setStudyTemplate] = useState<StudyTemplate>('general')
   const [investigation, setInvestigation] = useState<Investigation>('compare')
+  const [discovery, setDiscovery] = useState<Discovery>()
   const [publicationScreen, setPublicationScreen] = useState<PublicationScreen>()
   const [reviewSearch, setReviewSearch] = useState(false)
   const [deciding, setDeciding] = useState('')
@@ -827,6 +835,7 @@ function App() {
     setFile(null)
     setText('')
     setInvestigation('compare')
+    setDiscovery(undefined)
     setPublicationScreen(undefined)
     setStudyTemplate('general')
     setSkipScatter(false)
@@ -1437,6 +1446,10 @@ function App() {
         orchestrated:
           (!batch && submissionMode === 'investigation' && activeInvestigation === 'auto') ||
           undefined,
+        discovery:
+          !batch && submissionMode === 'investigation' && activeInvestigation === 'auto'
+            ? discovery
+            : undefined,
         adaptive:
           !batch &&
           submissionMode === 'investigation' &&
@@ -1470,6 +1483,7 @@ function App() {
       setReviewer(undefined)
       setSources(withoutWeb(chosenSources))
       setPublicationScreen(undefined)
+      setDiscovery(undefined)
       if (selection) setMode('chat')
       setDraft(undefined)
       setProjectHome('')
@@ -1688,6 +1702,8 @@ function App() {
         {...{ input, text, mode, setMode, file, busy, send, report }}
         investigation={!trials && investigation === 'trial' ? 'compare' : investigation}
         setInvestigation={setInvestigation}
+        discovery={discovery}
+        setDiscovery={setDiscovery}
         studyTemplate={studyTemplate}
         setStudyTemplate={setStudyTemplate}
         publicationScreen={publicationScreen}
@@ -2260,6 +2276,7 @@ function App() {
                           ? () => {
                               setMode('investigation')
                               setInvestigation('auto')
+                              setDiscovery(t.plan.discovery)
                               setText(t.question + '\n')
                               focus()
                             }
@@ -2368,6 +2385,7 @@ function App() {
                       retry={() => {
                         setPublicationScreen(t.plan.bibliography?.screen)
                         setInvestigation(investigationType(t.plan))
+                        setDiscovery(t.plan.discovery)
                         setStudyTemplate(t.plan.studyTemplate ?? 'general')
                         if (requestedReview(t)) setReviewSearch(true)
                         setText(t.question)

@@ -67,3 +67,23 @@ test('Auto investigation preserves order, decision basis and stopping reason', a
   const empty = { ...plan, decision: { ...plan.decision, basisKey: null } }
   assert.match(investigationLog(empty)[0], /no usable records/)
 })
+
+test('Follow evidence shows the actual scope, term provenance and stopping condition', async () => {
+  const { investigationLog, discoveryLabel } = await import('../src/api.ts')
+  const discovery = { priority: 'conflicts', limit: 2, review: true }
+  const log = investigationLog({
+    orchestrated: true,
+    discovery,
+    multiStep: true,
+    decision: {
+      action: 'search', gap: 'conflicting', option: 2, concept: 'walking speed',
+      basisKey: 'PMID 9', contrastKey: 'PMID 32',
+    },
+    stopReason: 'budget',
+  })
+  assert.match(log[0], /conflicting findings.*2 PubMed searches.*Approve each query/)
+  assert.match(log[1], /walking speed.*PMID 9.*counterevidence.*PMID 32/)
+  assert.match(log[2], /search limit/)
+  assert.match(discoveryLabel({ priority: 'gaps', limit: 3, review: false }), /open questions.*Automatic follow-ups/)
+  assert.match(investigationLog({ multiStep: true, stopReason: 'noLead' })[0], /No new eligible/)
+})

@@ -64,6 +64,7 @@ from .chat_figures import question_attachment
 from .combined_review import CombinedReview, assemble
 from .context_window import Brief, review_context, tokens
 from .db_scope import bind_workspace
+from .discovery import Limits as DiscoveryLimits
 from .inventory_review import Selection as InventorySelection
 from .labs import describe, permits, public_routes, reserve_request
 from .models import ArtifactRevision, Bookmark, Conversation, Turn
@@ -439,6 +440,7 @@ class Question(BaseModel):
     route: str = "default"
     reasoning: str = "default"
     orchestrated: bool = Field(default=False, strict=True)
+    discovery: DiscoveryLimits | None = None
     adaptive: bool = Field(default=False, strict=True)
     multi_step: bool = Field(default=False, alias="multiStep", strict=True)
     publication_screen: dict[str, str] | None = Field(default=None, alias="publicationScreen")
@@ -680,6 +682,8 @@ def chat(request):
         data.mode != "investigation" or data.adaptive or data.trace_trial or data.attachment
     ):
         return error("Choose Study review in Investigation mode without attachments.")
+    if data.discovery and not data.orchestrated:
+        return error("Follow evidence requires Auto investigation.")
     if data.orchestrated and (
         data.mode != "investigation"
         or not data.search_policy
@@ -1170,6 +1174,8 @@ def chat(request):
                     plan["screenStudies"] = True
             if data.orchestrated:
                 plan.update(orchestrated=True, adaptive=True, multiStep=True)
+                if data.discovery:
+                    plan["discovery"] = data.discovery.model_dump()
             if data.adaptive:
                 plan["adaptive"] = True
                 if data.multi_step:

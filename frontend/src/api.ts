@@ -32,12 +32,27 @@ import { alertText, exclusionText, type PublicationAlert } from './publications.
 import { turnCallLabel, type CallUsage } from './usage.ts'
 
 export type Investigation = 'auto' | 'compare' | 'trial' | 'adaptive' | 'multi' | 'study' | 'screen'
+export type Discovery = { limit: 2 | 3; priority: 'gaps' | 'conflicts'; review: boolean }
+export function discoveryLabel(d: Discovery) {
+  return [
+    d.priority === 'conflicts' ? 'Check conflicting findings' : 'Pursue open questions',
+    'Up to ' + d.limit + ' PubMed searches',
+    d.review ? 'Approve each query' : 'Automatic follow-ups',
+  ].join(' · ')
+}
 export type EvidenceDecision =
   | { action: 'finish' | 'unavailable' }
   | { action: 'trace'; basis?: number }
   | { action: 'clarify'; question: string; gap: string }
   | { action: 'search'; basis: number; gap: string; terms: string[]; tool: string; option?: never }
-  | { action: 'search'; option: number; gap: string; basisKey: string | null }
+  | {
+      action: 'search'
+      option: number
+      gap: string
+      basisKey: string | null
+      concept?: string
+      contrastKey?: string
+    }
 
 export function decisionLabel(d?: EvidenceDecision) {
   if (!d) return ''
@@ -53,6 +68,18 @@ export function decisionLabel(d?: EvidenceDecision) {
     case 'clarify':
       return d.question
     case 'search':
+      if (d.option !== undefined && d.concept)
+        return (
+          'Follow “' +
+          d.concept +
+          '” from ' +
+          d.basisKey +
+          (d.gap === 'conflicting'
+            ? ' to look for counterevidence'
+            : ' to check ' + d.gap.replaceAll('_', '-')) +
+          (d.contrastKey ? '. Compare with ' + d.contrastKey : '') +
+          '.'
+        )
       if (d.option !== undefined)
         return (
           'Selected option ' +
@@ -72,6 +99,8 @@ export function decisionLabel(d?: EvidenceDecision) {
 }
 
 const stopLabels = {
+  budget: 'Your PubMed search limit was reached.',
+  noLead: 'No new eligible abstract to guide another search.',
   exhausted: 'All approved options were searched.',
   limit: 'Three searches completed. The search limit was reached.',
   noGain: 'The follow-up added no new records. No further search was proposed.',
@@ -82,6 +111,7 @@ const stopLabels = {
 export function investigationLog(plan?: Turn['plan']) {
   if (!plan?.multiStep) return [decisionLabel(plan?.decision)].filter(Boolean)
   const log: string[] = []
+  if (plan.discovery) log.push(discoveryLabel(plan.discovery))
   for (const [index, d] of [plan.decision, plan.nextDecision].entries()) {
     if (d) log.push('After search ' + (index + 1) + ' · ' + decisionLabel(d))
   }
@@ -640,6 +670,9 @@ export type Turn = {
     projectLink?: { turn: string; applicationId: number; coreProject: string; pmids?: string[] }
     traceTrial?: boolean
     orchestrated?: boolean
+    discovery?: Discovery
+    steps?: { focus: string; terms: string[] }[]
+    evidenceChecks?: { left: number; right: number; reason: string; passages: string[] }[]
     searchOrder?: number[]
     adaptive?: boolean
     multiStep?: boolean
@@ -1032,13 +1065,20 @@ export function exportChat(title: string, turns: Turn[]) {
         t.claimAudit ? auditMarkdown(t.claimAudit) : '',
         t.review.length ? '### Model-assisted citation review' : '',
         ...t.review.map(claimMarkdown),
-        ...(t.plan.orchestrated
+        ...(t.plan.orchestrated && !t.plan.discovery
           ? [
               'Auto investigation · Completed options in order · ' +
                 (t.plan.searchOrder?.slice(0, t.plan.finished?.length ?? 0).join(' → ') || 'None'),
             ]
           : []),
         ...investigationLog(t.plan),
+        ...(t.plan.evidenceChecks ?? []).map(
+          (c) =>
+            'Comparison to check · ' +
+            c.reason +
+            '\n\n' +
+            c.passages.map((s, i) => '> [' + (i ? c.right : c.left) + '] ' + s).join('\n\n'),
+        ),
         trialMarkdown(t),
         t.plan && revisionLabel(t.plan),
         t.plan.projectLink

@@ -17,7 +17,7 @@ import {
   Square,
   X,
 } from 'lucide-react'
-import type { Attachment, Mode, Tool, Investigation, PublicationScreen } from './api'
+import type { Attachment, Mode, Tool, Investigation, Discovery, PublicationScreen } from './api'
 import { readDocument, fileTypes } from './documents'
 import { labReview, modes, searchOptions, WEB } from './prompts'
 
@@ -41,6 +41,8 @@ export function Composer({
   shortcuts,
   allowInvestigation,
   autoQuestion,
+  discovery,
+  setDiscovery,
   inspect,
   historyLabel,
   warning,
@@ -110,6 +112,8 @@ export function Composer({
   shortcuts: boolean
   allowInvestigation: boolean
   autoQuestion: boolean
+  discovery?: Discovery
+  setDiscovery: (value?: Discovery) => void
   inspect: (compact?: boolean) => void
   historyLabel?: string
   warning?: boolean
@@ -211,6 +215,8 @@ export function Composer({
   const web = tools.find((t) => t.name === WEB)
   const webOn = selectedSources.includes(WEB)
   const mandatory = mode === 'investigation' || required.length > 0
+  const reviewEach = tools.some((t) => t.name === 'PubMed' && t.reviewRequired)
+  const auto = autoQuestion || (mode === 'investigation' && investigation === 'auto')
   const Icon = modes[mode].icon
   useLayoutEffect(() => {
     const anchor = menu.current
@@ -353,7 +359,7 @@ export function Composer({
       )}
       {autoQuestion && (
         <div className="plot-hint" role="status">
-          Auto investigation · Plan from this question only. Review all searches before they run.{' '}
+          Auto investigation · Plan from this question only.{' '}
           {!text.trim().startsWith('/') && (
             <button type="button" className="link" onClick={regular}>
               Use regular chat
@@ -768,12 +774,73 @@ export function Composer({
           </small>
         </fieldset>
       )}
-      {(reviewSearch || mandatory || conditional) && !busy && !privateMode && mode !== 'chat' && (
-        <p className="review-hint">
-          {mode === 'investigation'
-            ? investigation === 'auto'
-              ? 'Plan from this question only. Approve 2–3 searches together. Solvio chooses which to run, compares evidence and checks citations. Up to five model calls.'
-              : investigation === 'screen'
+      {auto && !privateMode && !busy && allowInvestigation && (
+        <div className="discovery-controls" role="group" aria-label="Auto investigation limits">
+          <label>
+            <input
+              type="checkbox"
+              checked={!!discovery}
+              onChange={(e) =>
+                setDiscovery(
+                  e.target.checked ? { limit: 3, priority: 'gaps', review: reviewEach } : undefined,
+                )
+              }
+            />
+            Follow evidence
+          </label>
+          {discovery ? (
+            <>
+              <select
+                aria-label="Investigation priority"
+                value={discovery.priority}
+                onChange={(e) =>
+                  setDiscovery({
+                    ...discovery,
+                    priority: e.target.value === 'gaps' ? 'gaps' : 'conflicts',
+                  })
+                }
+              >
+                <option value="gaps">Pursue open questions</option>
+                <option value="conflicts">Check conflicting findings</option>
+              </select>
+              <select
+                aria-label="PubMed search limit"
+                value={discovery.limit}
+                onChange={(e) =>
+                  setDiscovery({ ...discovery, limit: e.target.value === '2' ? 2 : 3 })
+                }
+              >
+                <option value="2">2 searches max</option>
+                <option value="3">3 searches max</option>
+              </select>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={reviewEach || discovery.review}
+                  disabled={reviewEach}
+                  onChange={(e) => setDiscovery({ ...discovery, review: e.target.checked })}
+                />
+                Review each query{reviewEach && ' · Lab policy'}
+              </label>
+              <small>
+                Approve a PubMed topic first. Solvio{' '}
+                {reviewEach || discovery.review ? 'proposes' : 'automatically searches for'} new
+                terms from retrieved papers. Up to {discovery.limit + 2} model calls.
+              </small>
+            </>
+          ) : (
+            <span>Use only the searches you approve in the initial plan.</span>
+          )}
+        </div>
+      )}
+      {!auto &&
+        (reviewSearch || mandatory || conditional) &&
+        !busy &&
+        !privateMode &&
+        mode !== 'chat' && (
+          <p className="review-hint">
+            {mode === 'investigation'
+              ? investigation === 'screen'
                 ? 'Approve the searches, then choose up to five abstracts to compare. Up to four model calls.'
                 : study
                   ? 'Review 2–3 PubMed searches before extracting passages from up to five abstracts, comparing findings and checking citations. Up to four model calls.'

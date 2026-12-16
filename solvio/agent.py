@@ -14,6 +14,7 @@ from . import (
     cohort_discussion,
     cohort_evidence,
     cohort_reviews,
+    discovery,
     inventory_review,
     orchestrator,
     pubmed_inventory,
@@ -204,6 +205,9 @@ def dialogue(turn, history):
         }
     if turn.plan.get("adaptive"):
         payload["adaptiveDecision"] = turn.plan.get("decision")
+        if limits := turn.plan.get("discovery"):
+            payload["priority"] = limits["priority"]
+            payload["candidateDifferences"] = turn.plan.get("evidenceChecks", [])
         if turn.plan.get("claimRef"):
             payload["previouslyRetrieved"] = claim_audit.repeated(turn)
         if turn.plan.get("multiStep"):
@@ -434,7 +438,15 @@ async def assess_gap(turn, route, model):
 async def select_next_read(turn, route, model, completed):
     plan = turn.plan
     reads = len(plan["searchOrder"])
-    if reads == len(plan["steps"]):
+    limits = plan.get("discovery")
+    if limits:
+        if reads >= limits["limit"]:
+            plan["stopReason"] = "budget"
+            return
+        if not discovery.eligible(turn, plan["finished"][-1]):
+            plan["stopReason"] = "noLead"
+            return
+    elif reads == len(plan["steps"]):
         plan["stopReason"] = "exhausted"
         return
     if reads > 1 and not adaptive.new_records(turn.searches, plan["finished"][-1]) and turn.sources:
@@ -451,6 +463,13 @@ async def select_next_read(turn, route, model, completed):
     plan[field] = choice
     if choice["action"] == "search":
         plan["searchOrder"].append(choice["option"])
+        if limits:
+            if limits["review"]:
+                pause_for_review(turn)
+                turn.stage = "Review evidence-led search"
+                yield turn
+                return
+            plan["queries"] = preview_search(plan, services())
         verify_approval(turn)
         turn.retrieval = completed
         queue_stage(turn, "search", f"approved search {choice['option']}")
@@ -488,7 +507,10 @@ async def search(
             raise AccessChanged
         turn.stage = "Planning a research investigation"
         yield turn
-        proposed = await orchestrator.propose(turn.question, services(), route)
+        limits = turn.plan.get("discovery")
+        if limits and required_reviews([PUBMED]):
+            limits["review"] = True
+        proposed = await orchestrator.propose(turn.question, services(), route, limits)
         if not proposed:
             turn.status = "failed"
             turn.notice = "No valid investigation plan. Specify a population, outcome or comparison and try again."
@@ -606,7 +628,11 @@ async def search(
             raise AccessChanged
     if not saved:
         turn.retrieval = {}
-        if turn.plan.get("orchestrated") and len(order) != 1:
+        if (
+            turn.plan.get("orchestrated")
+            and len(order) != 1
+            and not turn.plan.get("discovery", {}).get("review")
+        ):
             raise AccessChanged
         if turn.plan.get("registration") or turn.plan.get("decision", {}).get("action") == "search":
             # Awaiting turns retain public evidence, never a private retrieval buffer.
@@ -678,6 +704,8 @@ async def search(
     if turn.plan.get("orchestrated"):
         async for snapshot in select_next_read(turn, route, followup_model, completed):
             yield snapshot
+        if turn.plan.get("discovery") and turn.plan.get("stopReason"):
+            turn.plan["evidenceChecks"] = discovery.comparisons(turn)
         if not turn.sources and not turn.plan.get("resumeAt"):
             turn.status = "complete"
             turn.answer = turn.plan.get("nextDecision", turn.plan.get("decision", {})).get(
@@ -900,6 +928,8 @@ Preserve exact reported values, populations and assessment windows. Distinguish 
 findings from registration plans, funding descriptions and dataset metadata. Use only completed
 searches. End with a short search limitation and one useful next question, without new findings.
 No introduction, tables or bibliography. Stay under 180 words."""
+        if turn.plan.get("discovery"):
+            system += discovery.GUIDANCE
     if "screeningReview" in turn.plan:
         system += """
 These saved abstract excerpts come from completed two-reviewer screening decisions.

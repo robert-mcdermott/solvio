@@ -1700,3 +1700,38 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
 @media (max-width: 680px) {
   .web-toggle span { display: inline; }
 }
+
+.discovery-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin: 10px 6px 0;
+  font-size: 13px;
+}
+.discovery-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.discovery-controls select {
+  color: inherit;
+  background: var(--soft);
+  padding: 5px 8px;
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+}
+.discovery-controls small, .discovery-controls span {
+  color: var(--strong-accent);
+  font-size: inherit;
+}
+.lead-papers {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-inline-start: 6px;
+}
+.lead-papers .link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -39,12 +39,13 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react'
-import type { Source, Turn, Award } from './api'
+import type { Source, Turn, Award, EvidenceDecision } from './api'
 import { providerNames, effortName } from './ResearchOptions'
 import { Mark } from './Art'
 import { turnCallLabel } from './usage'
 import {
   decisionLabel,
+  discoveryLabel,
   investigationLog,
   recoveryLabel,
   searchLabel,
@@ -60,6 +61,33 @@ import { RecipientFunding } from './RecipientFunding'
 import { linkedCounts } from './funding'
 import { Timeline } from './PublicationTimeline'
 import { modes, trialMention } from './prompts'
+
+function LeadPapers({
+  decision,
+  sources,
+  inspect,
+}: {
+  decision?: EvidenceDecision
+  sources: Source[]
+  inspect: (index: number) => void
+}) {
+  if (decision?.action !== 'search' || decision.option === undefined || !decision.concept)
+    return null
+  return (
+    <span className="lead-papers">
+      {[decision.basisKey, decision.contrastKey].map((key, index) => {
+        if (!key) return null
+        const n = sources.findIndex((s) => s.key === key)
+        if (n < 0) return <small key={key}>{key} is no longer in the retained records.</small>
+        return (
+          <button key={key} className="link" type="button" onClick={() => inspect(n)}>
+            {index ? 'Compare with' : 'View term source'} [{n + 1}]
+          </button>
+        )
+      })}
+    </span>
+  )
+}
 
 function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => void }) {
   const text = linkCitations(turn.answer)
@@ -244,6 +272,7 @@ export function Exchange({
   const bibliography = turn.searches[0]?.bibliography
   const registration = turn.plan.registration
   const decision = turn.plan.nextDecision ?? turn.plan.decision
+  const discovery = turn.plan.discovery
   const proposal =
     decision?.action === 'search' && decision.option === undefined ? decision : undefined
   const basis = proposal && turn.sources[proposal.basis - 1]
@@ -707,6 +736,32 @@ export function Exchange({
               {turn.plan.studyTemplate === 'outcomes' &&
                 ' Solvio adds rule-based methods questions to the comparison without an extra model call.'}
             </p>
+          ) : discovery ? (
+            <>
+              <p>
+                <strong>{discoveryLabel(discovery)}</strong>
+              </p>
+              {decision ? (
+                <p>
+                  {decisionLabel(decision)} Review the next query before sending it.{' '}
+                  <LeadPapers decision={decision} sources={turn.sources} inspect={inspect} />
+                </p>
+              ) : (
+                <p>
+                  Check the query for sensitive information. Each follow-up keeps the topic{' '}
+                  <strong>{turn.plan.steps?.[0].terms[0]}</strong> and adds a phrase from a newly
+                  retrieved title or abstract.{' '}
+                  {discovery.review
+                    ? 'You approve each query separately.'
+                    : 'Approval allows Solvio to send those new queries automatically to the same PubMed service.'}
+                </p>
+              )}
+              <p>
+                The model reads retrieved excerpts and checks citations. Up to {discovery.limit + 2}{' '}
+                model calls, including planning. Search {turn.plan.queries?.length} of{' '}
+                {discovery.limit}.
+              </p>
+            </>
           ) : turn.plan.orchestrated ? (
             <>
               <p>
@@ -755,11 +810,13 @@ export function Exchange({
             </p>
           )}
           {turn.plan.queries
-            ?.slice(registration || proposal || projectLink?.pmids ? -1 : 0)
+            ?.slice(discovery || registration || proposal || projectLink?.pmids ? -1 : 0)
             .map((q, i) => (
               <div className="proposal" key={q.focus ?? q.kind}>
                 <strong>
-                  {turn.plan.orchestrated && (i === 0 ? '1 · Start · ' : i + 1 + ' · Optional · ')}
+                  {turn.plan.orchestrated &&
+                    !discovery &&
+                    (i === 0 ? '1 · Start · ' : i + 1 + ' · Optional · ')}
                   {q.focus && !turn.plan.traceTrial && !turn.plan.adaptive && i + 1 + '. '}
                   {searchLabel(q)}
                 </strong>
@@ -884,6 +941,22 @@ export function Exchange({
               {investigationLog(turn.plan).map((entry) => (
                 <div key={entry}>{entry}</div>
               ))}
+              {turn.plan.evidenceChecks?.map((check, index) => (
+                <details key={index} className="trial-mention">
+                  <summary>
+                    Compare reported changes · [{check.left}] and [{check.right}]
+                  </summary>
+                  <p>{check.reason}</p>
+                  {[check.left, check.right].map((n, i) => (
+                    <p key={n}>
+                      <button className="cite" onClick={() => inspect(n - 1)}>
+                        {n}
+                      </button>{' '}
+                      {check.passages[i]}
+                    </p>
+                  ))}
+                </details>
+              ))}
               {turn.plan.orchestrated && decision?.action === 'clarify' && refineInvestigation && (
                 <button className="link" onClick={refineInvestigation}>
                   Refine question and plan again
@@ -917,19 +990,32 @@ export function Exchange({
                     ? order[turn.plan.finished?.length ?? 0] === i + 1
                     : turn.plan.finished?.length === i)
                 const position = order?.indexOf(i + 1)
+                const lead =
+                  i === 1 ? turn.plan.decision : i === 2 ? turn.plan.nextDecision : undefined
                 return (
                   <li key={q.focus}>
                     <span>
                       {q.focus}
-                      {position !== undefined &&
+                      {discovery && i > 0 && (
+                        <>
+                          {' '}
+                          <LeadPapers decision={lead} sources={turn.sources} inspect={inspect} />
+                        </>
+                      )}
+                      {!discovery &&
+                        position !== undefined &&
                         position >= 0 &&
                         turn.plan.finished?.includes(q.focus ?? '') &&
                         ' · Step ' + (position + 1)}
-                      {(order || i > 0) && (turn.plan.multiStep || proposal) && ' · ' + q.kind}
+                      {!discovery &&
+                        (order || i > 0) &&
+                        (turn.plan.multiStep || proposal) &&
+                        ' · ' + q.kind}
                       {registration &&
                         i === turn.plan.queries!.length - 1 &&
                         ' · ' + registration.id}
                     </span>
+                    {discovery && <div>{q.query}</div>}
                     {result?.citations?.length ? (
                       <span className="step-records">
                         {result.citations.map((n) => (

@@ -120,20 +120,24 @@ export function ReviewActions({
       <div className="decision-row">
         {deadline}
         <button className="subtle" disabled={deciding} onClick={() => decide('cancel')}>
-          {plan.registration || proposal ? 'Keep papers and stop' : 'Cancel search'}
+          {plan.registration || proposal || (plan.discovery && decision)
+            ? 'Keep papers and stop'
+            : 'Cancel search'}
         </button>
         <button
           className="primary"
           disabled={deciding || !plan.queries?.length}
           onClick={() => decide('approve')}
         >
-          {plan.orchestrated
-            ? 'Approve investigation'
-            : plan.projectLink?.pmids
-              ? 'Fetch abstracts'
-              : plan.registration
-                ? 'Look up trial'
-                : 'Approve and search'}
+          {plan.discovery?.review
+            ? 'Approve this search'
+            : plan.orchestrated
+              ? 'Approve investigation'
+              : plan.projectLink?.pmids
+                ? 'Fetch abstracts'
+                : plan.registration
+                  ? 'Look up trial'
+                  : 'Approve and search'}
         </button>
       </div>
     </>

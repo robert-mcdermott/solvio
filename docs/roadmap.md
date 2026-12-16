@@ -65,6 +65,8 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 [Auto investigation](search.md#auto-investigation) in the main chat turns a question into two or three proposed searches. After one approval, Solvio chooses among them using the retrieved evidence, explains which steps ran and checks citations. Start with `/investigate`.
 
+[Follow evidence](search.md#follow-evidence) lets researchers authorize one or two new PubMed searches based on the papers Solvio finds. Choose a priority, inspect the source of each new term and review possible differences in reported outcomes in the same thread. Lab review rules still apply.
+
 ## Released in alpha.3
 
 [Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) · [Changes since alpha.2](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.2...v0.7.0-alpha.3) · [Upgrade guide](system.md#back-up-and-upgrade)

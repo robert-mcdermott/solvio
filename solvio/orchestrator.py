@@ -1,4 +1,4 @@
-"""Choose among an immutable set of researcher-approved public evidence reads."""
+"""Plan and choose public reads inside a researcher-approved search scope."""
 
 import asyncio
 import json
@@ -8,7 +8,9 @@ from typing import Literal
 
 from pydantic import Field, TypeAdapter
 
+from . import discovery
 from .adaptive import QUESTIONS, Clarify, Finish, normalized
+from .outbound import required_reviews
 from .pipeline_contract import fingerprint
 from .providers import ProviderError, generate
 from .sources import GEO, PMC, PUBMED, REPORTER, TOOLS, TRIALS
@@ -102,13 +104,20 @@ def validated(raw, available):
     return {"steps": steps, "sources": sources}
 
 
-async def ask(prompt, payload, route, stage, model):
+async def ask(prompt, payload, route, stage, model, *, passages=False):
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
     raw = ""
     async with (
-        asyncio.timeout(45),
+        asyncio.timeout(75 if passages else 45),
         aclosing(
-            (model or generate)(prompt, messages, planning=True, route=route, stage=stage)
+            (model or generate)(
+                prompt,
+                messages,
+                planning=True,
+                route=route,
+                stage=stage,
+                **({"passages": True} if passages else {}),
+            )
         ) as chunks,
     ):
         async for chunk in chunks:
@@ -118,18 +127,30 @@ async def ask(prompt, payload, route, stage, model):
     return json.loads(raw, object_pairs_hook=unique_object)
 
 
-async def propose(question, available, route):
+async def propose(question, available, route, limits=None):
     payload = {
         "question": question,
         "tools": {key: TOOLS[kind].description for key, kind in tools(available).items()},
     }
     try:
+        if limits:
+            if PUBMED not in available:
+                return {}
+            return discovery.seed(
+                await ask(discovery.SEED, {"question": question}, route, "planning", None)
+            )
         return validated(await ask(PLAN, payload, route, "planning", None), available)
     except (ValueError, RecursionError):
         return {}
 
 
 def approval_id(turn):
+    p = turn.plan
+    if "discovery" in p:
+        # With delegated follow-ups, bind the immutable topic and limits. A
+        # review-first run instead rotates the ID for every exact query.
+        queries = p["queries"] if p["discovery"]["review"] else p["queries"][:1]
+        return fingerprint([str(turn.pk), turn.question, p["policy"], p["discovery"], queries])[:32]
     # Bind the single approval to every option, including queries never executed.
     return fingerprint([str(turn.pk), turn.question, turn.plan["policy"], turn.plan["queries"]])[
         :32
@@ -161,6 +182,10 @@ def matches(turn, available):
         & p.keys()
     ):
         return False
+    if "discovery" in p:
+        if required_reviews([PUBMED]) and not p["discovery"]["review"]:
+            return False
+        return discovery.matches(turn)
     options = [
         {"tool": TOOLS[kind].id, **step}
         for kind, step in zip(p["sources"], p["steps"], strict=True)
@@ -183,6 +208,24 @@ def matches(turn, available):
 
 async def decide(turn, route, stage, model):
     p = turn.plan
+    if "discovery" in p:
+        try:
+            raw = await ask(
+                discovery.FOLLOW, discovery.payload(turn), route, stage, model, passages=True
+            )
+            choice = discovery.CHOICE.validate_python(raw)
+            if isinstance(choice, Finish):
+                return choice.model_dump()
+            if choice.gap not in discovery.GAPS:
+                raise ValueError
+            if isinstance(choice, Clarify):
+                return {**choice.model_dump(), "question": GAPS[choice.gap]}
+            decision, query = discovery.derive(turn, choice, p["steps"])
+            p["steps"].append(query)
+            p["sources"].append(PUBMED)
+            return decision
+        except (ValueError, RecursionError, TimeoutError, ProviderError):
+            return {"action": "unavailable"}
     remaining = {
         i: {**s, "source": p["sources"][i - 1]}
         for i, s in enumerate(p["steps"], 1)

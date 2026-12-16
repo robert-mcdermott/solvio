@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 
 from solvio import agent, evidence, orchestrator, worker
 from solvio.meter import Meter
-from solvio.models import LabUsage, Turn
+from solvio.models import Lab, LabUsage, Turn
 from solvio.outbound import before_inference
 from solvio.search_policy import enabled_services, signature
 from solvio.sources import PMC, PUBMED, TRIALS
@@ -90,6 +90,8 @@ def start(client, monkeypatch):
                 }
             ]
         )
+        if "batches" in state:
+            rows = state["batches"].pop(0)
         return [{"kind": kind, "count": len(rows), "query": " AND ".join(terms)}], rows
 
     async def answer(system, messages, **kw):
@@ -115,7 +117,8 @@ def start(client, monkeypatch):
             question="Investigate mobility after stroke",
             mode="investigation",
             orchestrated=True,
-            searchPolicy=signature(),
+            searchPolicy=signature(Lab.objects.get(pk=lab)),
+            discovery=state.get("limits"),
         )
         assert response.status_code == 202, response.content
         turn = Turn.objects.get(pk=response.json()["id"])
@@ -369,3 +372,221 @@ def test_auto_audit_rejects_cross_source_or_invalid_passages(response):
     )
     with pytest.raises(ValueError):
         review.resolve_passages(response, [{"index": 0, "source": 1}], passages)
+
+
+LIMITS = {"priority": "conflicts", "limit": 3, "review": False}
+LEAD = {
+    "action": "search",
+    "basis": 1,
+    "concept": "walking speed",
+    "gap": "conflicting",
+    "contrast": 2,
+}
+
+
+def article(n, text):
+    return {"kind": PUBMED, "key": f"PMID {n}", "title": "Stroke study", "excerpt": text}
+
+
+def explore(start, limits=LIMITS, **changes):
+    return start(
+        **(
+            {
+                "limits": limits,
+                "planning": {"terms": ["stroke", "mobility"]},
+                "followup": LEAD,
+                "followup2": {
+                    "action": "search",
+                    "basis": 3,
+                    "concept": "usual care",
+                    "gap": "comparison",
+                },
+                "batches": [
+                    [
+                        article(
+                            1,
+                            "We measured walking speed. Mobility increased by 2 points at week 8.",
+                        ),
+                        article(2, "Mobility decreased by 1 point at week 8."),
+                    ],
+                    [article(3, "The control group received usual care.")],
+                    [article(4, "Mobility decreased by 4 points at week 12.")],
+                ],
+            }
+            | changes
+        )
+    )
+
+
+def test_discovery_branches_from_new_studies_and_tests_comparability(start, client):
+    turn, state = explore(start)
+    assert len(turn.plan["queries"]) == 1
+    original = turn.plan["reviewId"]
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.plan["reviewId"] == original
+    assert turn.plan["stopReason"] == "budget"
+    assert state["calls"] == [
+        "planning",
+        (PUBMED, ["stroke", "mobility"]),
+        "followup",
+        (PUBMED, ["stroke", "walking speed"]),
+        "followup2",
+        (PUBMED, ["stroke", "usual care"]),
+        "answer",
+        "review",
+    ]
+    assert state["followupInput"]["allowedBasis"] == [1, 2]
+    assert state["followup2Input"]["allowedBasis"] == [3]
+    assert state["answer"]["priority"] == "conflicts"
+    assert turn.plan["decision"]["contrastKey"] == "PMID 2"
+    assert turn.plan["nextDecision"]["basisKey"] == "PMID 3"
+    checks = state["answer"]["candidateDifferences"]
+    assert [check["signal"] for check in checks] == ["opposite", "context"]
+    assert checks[0]["passages"][0] == "Mobility increased by 2 points at week 8."
+    assert turn.plan["evidenceChecks"] == checks
+
+
+@pytest.mark.parametrize("lab_rule", [True, False])
+def test_new_query_requires_fresh_consent_when_requested_or_required(start, client, lab_rule):
+    if lab_rule:
+        Lab.objects.update(search_policy={PUBMED: {"review": "NCBI"}})
+    turn, state = explore(start, LIMITS | {"review": not lab_rule, "limit": 2})
+    assert turn.plan["discovery"]["review"] is True
+    original = turn.plan["reviewId"]
+    assert approve(client, turn).status_code == 200
+    advance(turn)
+    advance(turn)
+    assert turn.status == "awaiting" and turn.retrieval is None
+    assert turn.plan["reviewId"] != original and "walking speed" in turn.plan["queries"][1]["query"]
+    assert state["calls"][-1] == "followup"
+    assert approve(client, turn, reviewId=original).status_code == 409
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert "followup2" not in state["calls"] and len(turn.searches) == 2
+    assert len(turn.sources) == 3
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"concept": "fabricated"},
+        {"concept": "wAlKiNG"},
+        {"concept": "walking speed OR stroke"},
+        {"concept": "stroke"},
+        {"basis": 2},
+        {"contrast": 1},
+        {"contrast": 9},
+        {"tool": "search_web"},
+        {"concept": "walk"},
+        {"basis": True},
+    ],
+)
+def test_invalid_discovery_stops_without_new_query(start, client, patch):
+    # The first paper has a legitimate phrase, but a partial word, operator,
+    # unrelated term or unapproved destination must not produce a search.
+    turn, state = explore(
+        start,
+        followup=LEAD | patch,
+        batches=[
+            [
+                article(1, "We measured walking speed OR stroke."),
+                article(2, "This was a different population."),
+            ]
+        ],
+    )
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.plan["stopReason"] == "unavailable"
+    assert len(turn.searches) == 1
+
+
+def test_no_further_search_from_repeated_or_flagged_evidence(start, client):
+    flagged = article(2, "An abstract with an alert.") | {
+        "publicationAlerts": [{"kind": "correction"}]
+    }
+    turn, state = explore(start, batches=[[flagged]])
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.plan["stopReason"] == "noLead" and "followup" not in state["calls"]
+
+
+@pytest.mark.parametrize("tamper", ["terms", "origin", "limits"])
+def test_discovery_revalidates_before_new_request(start, client, tamper):
+    turn, state = explore(start)
+    assert approve(client, turn).status_code == 200
+    advance(turn)
+    advance(turn)
+    if tamper == "terms":
+        turn.plan["steps"][1]["terms"][1] = "unapproved"
+        turn.plan["queries"] = evidence.preview_search(turn.plan, enabled_services())
+    if tamper == "origin":
+        turn.sources[0]["excerpt"] = "Unavailable."
+    if tamper == "limits":
+        turn.plan["discovery"]["priority"] = "gaps"
+    turn.save()
+    advance(turn)
+    assert turn.status == "stopped" and state["calls"][-1] == "followup"
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"limit": 1},
+        {"limit": 4},
+        {"limit": "2"},
+        {"review": 0},
+        {"priority": "unrestricted"},
+        {"source": "Web"},
+    ],
+)
+def test_invalid_limits_rejected_before_planning(start, client, patch):
+    response = post(
+        client,
+        "chat",
+        question="Investigate mobility",
+        mode="investigation",
+        orchestrated=True,
+        discovery=LIMITS | patch,
+        searchPolicy=signature(),
+    )
+    assert response.status_code == 400 and not Turn.objects.exists()
+
+
+def test_discovery_never_reuses_an_earlier_record_for_another_query(start, client):
+    turn, state = explore(
+        start, followup2={"action": "search", "basis": 1, "gap": "outcomes", "concept": "Mobility"}
+    )
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.plan["stopReason"] == "unavailable"
+    assert len(turn.searches) == 2
+
+
+def test_discovery_cancellation_after_two_reads_preserves_records(start, client):
+    turn, state = explore(start, LIMITS | {"review": True})
+    for idx in range(2):
+        assert approve(client, turn).status_code == 200
+        advance(turn)
+        advance(turn)
+        assert turn.status == "awaiting" and len(turn.searches) == idx + 1
+    assert (
+        post(
+            client, f"runs/{turn.pk}/decision", decision="cancel", reviewId=turn.plan["reviewId"]
+        ).status_code
+        == 200
+    )
+    turn.refresh_from_db()
+    assert turn.status == "stopped" and len(turn.sources) == 3
+    assert state["calls"][-1] == "followup2"
+
+
+def test_discovery_handles_early_clarification(start, client):
+    turn, state = explore(
+        start, LIMITS | {"priority": "gaps"}, followup={"action": "clarify", "gap": "population"}
+    )
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.plan["stopReason"] == "clarify"
+    assert len(turn.searches) == 1 and "population" in turn.plan["decision"]["question"]
+    assert state["answer"]["priority"] == "gaps"
