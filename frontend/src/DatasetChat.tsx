@@ -18,7 +18,6 @@ import {
 import type { ReopenedRun } from './chatReplay'
 import { ExpressionPanel } from './ExpressionPanel'
 import { AssociationFilePanel } from './AssociationFilePanel'
-import { AssociationPanel } from './AssociationPanel'
 import { ProteinPanel } from './ProteinPanel'
 import { chatSkill } from './skillCatalog'
 import { wantsExpression } from './expression'
@@ -589,7 +588,7 @@ function Conversation({
       />
     )
   if (skillView === 'association')
-    return <AssociationPanel table={table} exit={exit} back={() => showSkillView(undefined)} />
+    return <AssociationFilePanel file={table} exit={exit} back={() => showSkillView(undefined)} />
   if (skillView === 'proteomics')
     return <ProteinPanel table={table} exit={exit} back={() => showSkillView(undefined)} />
   if (skillView === 'differential_expression')

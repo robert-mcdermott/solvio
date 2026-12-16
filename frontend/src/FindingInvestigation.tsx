@@ -12,6 +12,7 @@ export type FindingAction = {
     terms: string[],
     review: boolean,
     limit: number,
+    genomic: boolean,
   ) => Promise<boolean>
 }
 
@@ -25,6 +26,7 @@ export function FindingInvestigation({
   variant: boolean
 }) {
   const id = variant && /^rs[1-9]\d{0,11}$/i.test(point.label) ? point.label : ''
+  const [genomic, include] = useState(false)
   const [topic, setTopic] = useState(id)
   const [trait, setTrait] = useState('')
   const [context, setContext] = useState('')
@@ -32,6 +34,9 @@ export function FindingInvestigation({
   const [review, setReview] = useState(false)
   const terms = [topic.trim(), trait.trim()]
   const issue =
+    (genomic && terms[0] !== id
+      ? 'Keep the selected rsID as the fixed topic for a genomic report.'
+      : '') ||
     conceptError(terms, []) ||
     (terms.some(
       (t, i) =>
@@ -53,6 +58,19 @@ export function FindingInvestigation({
         conflicting evidence. After approval, {action.model} can use this selection and the analysis
         title to interpret the papers. The table stays out of the search.
       </p>
+      {id && (
+        <>
+          <label>
+            <input type="checkbox" checked={genomic} onChange={(e) => include(e.target.checked)} />{' '}
+            Build a genomic evidence report
+          </label>
+          <p className="fine">
+            Connect this position to installed GENCODE genes and Reactome pathways. The report
+            includes this observation. At synthesis the model also receives overlapping symbols and
+            up to eight pathway names. Searches stay focused on this rsID.
+          </p>
+        </>
+      )}
       <div className="finding-fields">
         <label>
           Fixed topic
@@ -120,6 +138,7 @@ export function FindingInvestigation({
             terms,
             review,
             limit,
+            genomic,
           )
         }
       >

@@ -74,6 +74,19 @@ export function analyzeAssociations(
   measure: AssociationFigure['measure'],
   regional = false,
 ) {
+  const analysis = associationBuilder(table, columns, build, measure, regional)
+  analysis.add(table)
+  return analysis.finish()
+}
+
+// Use the same validator and single global rank order for in-memory and streamed tables.
+export function associationBuilder(
+  table: Pick<Dataset, 'columns'>,
+  columns: Mapping,
+  build: Build,
+  measure: AssociationFigure['measure'],
+  regional = false,
+) {
   if (!Object.hasOwn(lengths, build)) throw Error('Choose the reference genome build.')
   const chosen = keys.map((k) => columns[k]).filter((i) => i !== -1)
   if (
@@ -97,97 +110,124 @@ export function analyzeAssociations(
     throw Error('The estimate scale disagrees with the column label.')
   if (/adjusted|padj|p_adj|fdr|log|bonferroni|q_value/i.test(table.columns[columns.p]))
     throw Error('Select the raw p-value column, without adjustment or transformation.')
-  if (!regional && regionalExtract(table))
-    throw Error('This file is marked as a regional extract. Change Test scope before plotting.')
   const builds = table.columns.flatMap((c, i) =>
     /^(?:genome[ _-]?)?(?:build|assembly|reference_genome)$/i.test(c) ? [i] : [],
   )
   const names = new Set<string>(),
-    loci = new Set<string>()
+    loci = new Set<number | string>()
   const variants: Variant[] = []
   const missing: string[] = []
-  for (const [index, row] of table.rows.entries()) {
-    function problem(reason: string): never {
-      throw Error('Data row ' + (index + 1) + ' · ' + reason)
-    }
-    for (const i of builds)
+  let total = 0
+  function add(batch: Dataset) {
+    if (!regional && regionalExtract(batch))
+      throw Error('This file is marked as a regional extract. Change Test scope before plotting.')
+    for (const row of batch.rows) {
+      const index = total++
+      function problem(reason: string): never {
+        throw Error('Data row ' + (index + 1) + ' · ' + reason)
+      }
+      for (const i of builds)
+        if (
+          ![build.toLowerCase(), build === 'GRCh37' ? 'hg19' : 'hg38'].includes(
+            row[i].toLowerCase(),
+          )
+        )
+          problem('Check the genome build. Every row must match ' + build + '.')
+      const label = row[columns.chr].toUpperCase().replace(/^CHR/, '')
+      const chr = label === 'X' ? 23 : label === 'Y' ? 24 : integer(label)
+      const bp = integer(row[columns.bp])
+      if (!chr || chr > 24 || !bp || bp > lengths[build][chr - 1])
+        problem('Use chromosomes 1–22, X or Y and a valid 1-based position for ' + build + '.')
+      const ea = row[columns.ea]?.toUpperCase() ?? ''
+      const other = row[columns.other]?.toUpperCase() ?? ''
       if (
-        ![build.toLowerCase(), build === 'GRCh37' ? 'hg19' : 'hg38'].includes(row[i].toLowerCase())
+        columns.ea !== -1 &&
+        (ea === other || ![ea, other].every((s) => /^[ACGT]{1,20}$/.test(s)))
       )
-        problem('Check the genome build. Every row must match ' + build + '.')
-    const label = row[columns.chr].toUpperCase().replace(/^CHR/, '')
-    const chr = label === 'X' ? 23 : label === 'Y' ? 24 : integer(label)
-    const bp = integer(row[columns.bp])
-    if (!chr || chr > 24 || !bp || bp > lengths[build][chr - 1])
-      problem('Use chromosomes 1–22, X or Y and a valid 1-based position for ' + build + '.')
-    const ea = row[columns.ea]?.toUpperCase() ?? ''
-    const other = row[columns.other]?.toUpperCase() ?? ''
-    if (columns.ea !== -1 && (ea === other || ![ea, other].every((s) => /^[ACGT]{1,20}$/.test(s))))
-      problem('Check the two distinct allele labels (A, C, G or T, up to 20 letters).')
-    const locus = chrLabel(chr) + ':' + bp + (ea ? ':' + [ea, other].sort().join(':') : '')
-    const name = columns.id === -1 ? locus : row[columns.id]
-    if (
-      !/^[a-zA-Z0-9_.:-]{1,80}$/.test(name) ||
-      isMissing(name, 'common') ||
-      name === '.' ||
-      names.has(name.toLowerCase()) ||
-      loci.has(locus)
-    )
-      problem('Provide unique variant IDs and loci. Check duplicates and reversed alleles.')
-    names.add(name.toLowerCase())
-    loci.add(locus)
-    const raw = row[columns.p]
-    if (isMissing(raw, 'common')) {
-      missing.push(name)
-      continue
+        problem('Check the two distinct allele labels (A, C, G or T, up to 20 letters).')
+      const pair = ea < other ? [ea, other] : [other, ea]
+      const location = () => chrLabel(chr) + ':' + bp + (ea ? ':' + pair.join(':') : '')
+      // Pack the common SNP key without retaining one more string per row.
+      const bases = ' ACGT'
+      const locus =
+        ea.length <= 1 && other.length <= 1
+          ? (chr * 250000000 + bp) * 25 + bases.indexOf(pair[0]) * 5 + bases.indexOf(pair[1])
+          : location()
+      const name = columns.id === -1 ? location() : row[columns.id]
+      if (
+        !/^[a-zA-Z0-9_.:-]{1,80}$/.test(name) ||
+        isMissing(name, 'common') ||
+        name === '.' ||
+        names.has(name.toLowerCase()) ||
+        loci.has(locus)
+      )
+        problem('Provide unique variant IDs and loci. Check duplicates and reversed alleles.')
+      names.add(name.toLowerCase())
+      loci.add(locus)
+      const raw = row[columns.p]
+      if (isMissing(raw, 'common')) {
+        missing.push(name)
+        continue
+      }
+      const p = Number(raw)
+      if (!decimal.test(raw) || p < 1e-300 || p > 1)
+        problem(
+          'Use untransformed p-values from 1e-300 to 1. Zero or rounded bounds cannot be plotted.',
+        )
+      const n =
+        columns.n === -1 || isMissing(row[columns.n], 'common') ? null : integer(row[columns.n])
+      if (n === 0) problem('Sample sizes must be positive integers.')
+      const effect =
+        columns.effect === -1 || isMissing(row[columns.effect], 'common')
+          ? null
+          : measurement(row[columns.effect])
+      if (
+        columns.effect !== -1 &&
+        !isMissing(row[columns.effect], 'common') &&
+        (effect === null || (measure === 'OR' && effect <= 0))
+      )
+        problem('Check the effect estimate. Odds ratios must be positive.')
+      variants.push({ name, chr, bp, p, ea, other, effect, n, rank: 0 })
     }
-    const p = Number(raw)
-    if (!decimal.test(raw) || p < 1e-300 || p > 1)
-      problem(
-        'Use untransformed p-values from 1e-300 to 1. Zero or rounded bounds cannot be plotted.',
-      )
-    const n =
-      columns.n === -1 || isMissing(row[columns.n], 'common') ? null : integer(row[columns.n])
-    if (n === 0) problem('Sample sizes must be positive integers.')
-    const effect =
-      columns.effect === -1 || isMissing(row[columns.effect], 'common')
-        ? null
-        : measurement(row[columns.effect])
-    if (
-      columns.effect !== -1 &&
-      !isMissing(row[columns.effect], 'common') &&
-      (effect === null || (measure === 'OR' && effect <= 0))
-    )
-      problem('Check the effect estimate. Odds ratios must be positive.')
-    variants.push({ name, chr, bp, p, ea, other, effect, n, rank: 0 })
   }
-  if (variants.length < 2) throw Error('At least two observed association tests are required.')
-  variants.sort((a, b) => a.p - b.p)
-  variants.forEach((v, i) => {
-    v.rank = i + 1
-  })
-  const figure: AssociationFigure = {
-    kind: 'association',
-    ...(regional ? { regional: true as const } : {}),
-    build,
-    measure: columns.effect === -1 ? 'none' : measure,
-    variants,
-    total: table.rows.length,
-    tested: variants.length,
-    initial: 0,
+  function finish() {
+    names.clear()
+    loci.clear()
+    if (variants.length < 2) throw Error('At least two observed association tests are required.')
+    variants.sort((a, b) => a.p - b.p)
+    variants.forEach((v, i) => {
+      v.rank = i + 1
+    })
+    const figure: AssociationFigure = {
+      kind: 'association',
+      ...(regional ? { regional: true as const } : {}),
+      build,
+      measure: columns.effect === -1 ? 'none' : measure,
+      variants,
+      total,
+      tested: variants.length,
+      initial: 0,
+    }
+    return { figure, missing }
   }
-  return { figure, missing }
+  return { add, finish }
 }
 
 // Keep the strongest ranks and an evenly spaced view of remaining ranks.
 // Q–Q coordinates always refer to the *original* observed distribution.
 export function associationSnapshot(f: AssociationFigure, index: number): AssociationFigure {
   if (f.tested <= 600) return { ...f, initial: index }
-  const indices = new Set(Array.from({ length: 50 }, (_, i) => i))
-  for (let i = 0; i < 549; i++) indices.add(50 + Math.round((i * (f.tested - 51)) / 548))
-  indices.add(index)
-  const sorted = [...indices].sort((a, b) => a - b)
-  return { ...f, initial: sorted.indexOf(index), variants: sorted.map((i) => f.variants[i]) }
+  const ranks = snapshotRanks(f.tested)
+  ranks.add(f.variants[index].rank)
+  const variants = f.variants.filter((v) => ranks.has(v.rank)).sort((a, b) => a.rank - b.rank)
+  if (variants.length !== ranks.size)
+    throw Error('Reopen the original table to save all required ranks.')
+  return { ...f, initial: variants.indexOf(f.variants[index]), variants }
+}
+export function snapshotRanks(tested: number) {
+  const ranks = new Set(Array.from({ length: 50 }, (_, i) => i + 1))
+  for (let i = 0; i < 549; i++) ranks.add(51 + Math.round((i * (tested - 51)) / 548))
+  return ranks
 }
 export function variantDetail(f: AssociationFigure, v: Variant) {
   return [

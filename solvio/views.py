@@ -946,8 +946,15 @@ def chat(request):
             if finding:
                 try:
                     finding_link = finding_evidence.resolve(
-                        thread, data.project, finding.turn, finding.index
+                        thread, data.project, finding.turn, finding.index, genomic=finding.genomic
                     )
+                    if (
+                        finding.genomic
+                        and finding_link["observation"]["label"] != data.initial_terms[0]
+                    ):
+                        return error("Keep the selected rsID as the genomic report topic.")
+                except (OSError, EOFError, KeyError):
+                    return error("Check the installed genome and pathway references.", 409)
                 except (ValueError, IndexError):
                     return error("Select a completed, non-synthetic analysis in this chat.", 409)
             if data.investigation_ref:

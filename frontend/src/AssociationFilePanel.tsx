@@ -1,44 +1,65 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { AssociationPanel } from './AssociationPanel'
-import type { ImportEvent, Output, Settings } from './associationFile'
+import type { Preview } from './associationFile'
+import type { Study } from './association.worker'
+import type { Dataset } from './dataset'
 
-export function AssociationFilePanel({ file, exit }: { file: File; exit: () => void }) {
-  const [data, ready] = useState<Extract<ImportEvent, { total: number }>>()
-  const [status, update] = useState('Reading GWAS summary statistics…')
+export function AssociationFilePanel({
+  file,
+  exit,
+  back,
+}: {
+  file: File | Dataset
+  exit: () => void
+  back?: () => void
+}) {
+  const [data, ready] = useState<Preview & { study: Study }>()
+  const [status, update] = useState('')
   const [error, fail] = useState('')
-  const task = useRef<{ resolve: (r: Output) => void; reject: (e: Error) => void } | null>(null)
-  const worker = useRef<Worker | null>(null)
   useEffect(() => {
-    const w = new Worker(new URL('./association.worker.ts', import.meta.url), { type: 'module' })
-    worker.current = w
-    w.onmessage = ({ data }: MessageEvent<ImportEvent>) => {
-      if ('progress' in data)
-        update('Reading associations · ' + data.progress.toLocaleString('en-US') + ' rows')
-      else if ('preview' in data) ready(data)
-      else {
-        if ('result' in data) task.current?.resolve(data.result)
-        else if (task.current) task.current.reject(Error(data.error))
-        else fail(data.error)
-        task.current = null
+    ready(undefined)
+    fail('')
+    const worker = new Worker(new URL('./association.worker.ts', import.meta.url), {
+      type: 'module',
+    })
+    let sequence = 0
+    const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
+    const study: Study = (method, ...args) =>
+      new Promise((resolve, reject) => {
+        const id = ++sequence
+        pending.set(id, { resolve: resolve as (v: unknown) => void, reject })
+        worker.postMessage({ id, method, args })
+      })
+    worker.onmessage = ({ data }) => {
+      if ('count' in data) {
+        update(data.count.toLocaleString('en-US') + ' rows read')
+        return
       }
+      const task = pending.get(data.id)
+      pending.delete(data.id)
+      if (!pending.size) update('')
+      if (data.error) task?.reject(Error(data.error))
+      else task?.resolve(data.value)
     }
-    w.onerror = () => fail('Could not start or complete the browser analysis. Reopen the file.')
-    w.postMessage(file)
+    worker.onerror = () =>
+      fail(
+        'Could not complete the browser analysis. Close other large analyses and reopen the file.',
+      )
+    study('open', file).then(
+      (preview) => ready({ ...preview, study }),
+      (e) => fail(e.message),
+    )
     return () => {
-      w.terminate()
-      worker.current = null
+      worker.terminate()
+      pending.clear()
     }
   }, [file])
-  function analyze(...options: Settings) {
-    return new Promise<Output>((resolve, reject) => {
-      task.current = { resolve, reject }
-      worker.current!.postMessage(options)
-    })
-  }
   if (error || !data)
     return (
       <div className="line-length dataset-loading">
-        <p role={error ? 'alert' : 'status'}>{error || status}</p>
+        <p role={error ? 'alert' : 'status'}>
+          {error || status || 'Reading GWAS summary statistics…'}
+        </p>
         <button className="link" onClick={exit}>
           Close analysis
         </button>
@@ -49,8 +70,10 @@ export function AssociationFilePanel({ file, exit }: { file: File; exit: () => v
       table={data.preview}
       total={data.total}
       regionalFile={data.regional}
-      execute={analyze}
+      study={data.study}
+      status={status}
       exit={exit}
+      back={back}
     />
   )
 }

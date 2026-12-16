@@ -76,7 +76,7 @@ class Variant(Data):
     chr: int = Field(strict=True, ge=1, le=24)
     bp: int = Field(strict=True, ge=1, le=250_000_000)
     p: Probability = Field(ge=1e-300)
-    rank: int = Field(strict=True, ge=1, le=500_000)
+    rank: int = Field(strict=True, ge=1, le=2_000_000)
     ea: str = Field(pattern=r"^[ACGT]{0,20}$")
     other: str = Field(pattern=r"^[ACGT]{0,20}$")
     effect: Number | None
@@ -88,8 +88,8 @@ class Association(Data):
     regional: bool = Field(default=False, strict=True)
     build: Literal["GRCh37", "GRCh38"]
     measure: Literal["beta", "OR", "none"]
-    total: int = Field(strict=True, ge=2, le=500_000)
-    tested: int = Field(strict=True, ge=2, le=500_000)
+    total: int = Field(strict=True, ge=2, le=2_000_000)
+    tested: int = Field(strict=True, ge=2, le=2_000_000)
     initial: Count
     variants: list[Variant] = Field(min_length=2, max_length=600)
 

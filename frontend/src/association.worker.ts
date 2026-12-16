@@ -1,24 +1,100 @@
-import { analyzeAssociations, regionalExtract } from './association'
-import { readAssociations, type ImportEvent, type Settings } from './associationFile'
+import {
+  analyzeAssociations,
+  regionalExtract,
+  associationExport,
+  type Variant,
+} from './association'
+import {
+  scanAssociations,
+  rankFile,
+  displayStudy,
+  type Output,
+  type Preview,
+  type Settings,
+} from './associationFile'
+import { annotate, geneExport, type Annotation } from './locus'
+import { harmonize, type Comparison } from './harmonization'
 import type { Dataset } from './dataset'
 
-let table: Dataset | undefined
-const emit = (event: ImportEvent) => self.postMessage(event)
-self.onmessage = async (event: MessageEvent<File | Settings>) => {
+let input: File | Dataset
+let preview: Preview
+let result: Output
+let map: Annotation | undefined
+let comparison: Comparison | undefined
+const progress = (count: number) => self.postMessage({ count })
+
+const commands = {
+  async open(source: File | Dataset) {
+    input = source
+    preview =
+      source instanceof File
+        ? await scanAssociations(source, progress)
+        : { preview: source, total: source.rows.length, regional: regionalExtract(source) }
+    return preview
+  },
+  async plot(settings: Settings) {
+    map = undefined
+    comparison = undefined
+    result =
+      input instanceof File
+        ? await rankFile(input, preview, settings, progress)
+        : analyzeAssociations(input, ...settings)
+    return displayStudy(result.figure)
+  },
+  exportTests() {
+    return associationExport(result.figure, result.missing)
+  },
+  annotate({ genes, ranks }: { genes: Annotation['genes']; ranks?: number[] }) {
+    map = annotate(result.figure, genes)
+    return ranks ? { ...map, names: ranks.map((r) => map!.names[r - 1]) } : map
+  },
+  exportGenes() {
+    if (!map) throw Error('Reopen the gene map.')
+    return geneExport(result.figure, map)
+  },
+  locate(query: { id: string } | { gene: string }) {
+    const key = 'id' in query ? query.id.trim().toLowerCase() : ''
+    const index =
+      'gene' in query
+        ? (map?.names.findIndex((row) => row.includes(query.gene)) ?? -1)
+        : result.figure.variants.findIndex((v) => v.name.toLowerCase() === key)
+    if (index < 0) throw Error('No observed test matched that identifier.')
+    return { variant: result.figure.variants[index], genes: map?.names[index] ?? [] }
+  },
+  previewB(file: File) {
+    comparison = undefined
+    return scanAssociations(file, progress)
+  },
+  async compare({ file, source, settings }: { file: File; source: Preview; settings: Settings }) {
+    comparison = undefined
+    const b = await rankFile(file, source, settings, progress)
+    comparison = harmonize(result.figure, b.figure, b.missing)
+    return comparison.summary
+  },
+  match(v: Variant) {
+    return comparison?.match(v)
+  },
+  exportPairs() {
+    if (!comparison) throw Error('Compare the studies first.')
+    return comparison.exportPairs()
+  },
+  clearComparison() {
+    comparison = undefined
+  },
+}
+
+type Commands = typeof commands
+export type Study = <K extends keyof Commands>(
+  method: K,
+  ...args: Parameters<Commands[K]>
+) => Promise<Awaited<ReturnType<Commands[K]>>>
+self.onmessage = async ({
+  data: { id, method, args },
+}: MessageEvent<{ id: number; method: keyof Commands; args: unknown[] }>) => {
   try {
-    if (event.data instanceof File) {
-      table = await readAssociations(event.data, (progress) => emit({ progress }))
-      // Preview only needs the header and enough rows to recognize the demo.
-      emit({
-        preview: { ...table, rows: table.rows.length === 600 ? table.rows : [] },
-        total: table.rows.length,
-        regional: regionalExtract(table),
-      })
-    } else if (table) {
-      const result = analyzeAssociations(table, ...event.data)
-      emit({ result })
-    }
+    const value = await Reflect.apply(commands[method], null, args)
+    self.postMessage({ id, value })
   } catch (e) {
-    emit({ error: (e as Error).message })
+    self.postMessage({ id, error: (e as Error).message })
   }
 }

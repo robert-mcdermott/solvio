@@ -347,7 +347,7 @@ export function Composer({
             {skill === 'compare_studies'
               ? 'Choose project publications to review.'
               : skill === 'association'
-                ? 'Public or synthetic CSV or TSV, optionally gzip compressed. Up to 500,000 rows, 6 million cells and 64 MiB expanded. Reviewed in this browser.'
+                ? 'Public or synthetic CSV or TSV, optionally gzip compressed. Up to 2 million rows, 24 million cells and 256 MiB expanded. Reviewed in this browser.'
                 : 'Choose or drop a public or synthetic CSV or TSV. Review in this browser before running.'}{' '}
             No model call.
           </small>

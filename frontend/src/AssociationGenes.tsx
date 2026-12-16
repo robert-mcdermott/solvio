@@ -1,3 +1,4 @@
+import type { Study } from './association.worker'
 import { useState } from 'react'
 import { download } from './api'
 import { catalog, referenceText } from './referenceBundle'
@@ -90,6 +91,9 @@ export function annotationNotes(report: GeneResult, index: number) {
 }
 
 export function AssociationGenes({
+  study,
+  perform,
+  locateGene,
   f,
   index,
   report,
@@ -99,6 +103,9 @@ export function AssociationGenes({
   busy,
   wait,
 }: {
+  study: Study
+  perform: (fn: () => Promise<void>) => Promise<void>
+  locateGene: (gene: string) => void
   busy: boolean
   wait: (v: boolean) => void
   f: AssociationFigure
@@ -116,6 +123,12 @@ export function AssociationGenes({
   const matches = rows?.filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()))
   const installed = catalog[f.build]
   const memberships = selectedPathways(report, index)
+  function mapGenes(genes: Annotation['genes']) {
+    return study('annotate', {
+      genes,
+      ranks: f.variants.length < f.tested ? f.variants.map((v) => v.rank) : undefined,
+    })
+  }
   async function install() {
     fail('')
     wait(true)
@@ -124,7 +137,7 @@ export function AssociationGenes({
     show(undefined)
     try {
       const [text, gmt] = await Promise.all([referenceText(f.build), referenceText('pathways')])
-      const map = annotate(f, readGenes(parseTable(text, '	', true), f.build))
+      const map = await mapGenes(readGenes(parseTable(text, '\t', true), f.build))
       const reactome = readSets(gmt)
       const installedMap = {
         map,
@@ -166,7 +179,7 @@ export function AssociationGenes({
       } else {
         show(undefined)
         const table = await readDataset(file, true)
-        show({ map: annotate(f, readGenes(table, f.build)), genesHash: table.sha256 })
+        show({ map: await mapGenes(readGenes(table, f.build)), genesHash: table.sha256 })
       }
     } catch (e) {
       fail((e as Error).message)
@@ -240,7 +253,16 @@ export function AssociationGenes({
           <>
             <button
               className="subtle"
-              onClick={() => download('gene-overlaps.csv', geneExport(f, a), 'text/csv')}
+              disabled={busy}
+              onClick={() =>
+                perform(async () =>
+                  download(
+                    'gene-overlaps.csv',
+                    synthetic ? geneExport(f, a) : await study('exportGenes'),
+                    'text/csv',
+                  ),
+                )
+              }
             >
               Export overlaps
             </button>
@@ -367,7 +389,9 @@ export function AssociationGenes({
                                   className="link"
                                   key={g}
                                   onClick={() =>
-                                    select(a.names.findIndex((names) => names.includes(g)))
+                                    f.tested > f.variants.length
+                                      ? locateGene(g)
+                                      : select(a.names.findIndex((names) => names.includes(g)))
                                   }
                                 >
                                   {g}

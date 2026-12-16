@@ -3,14 +3,9 @@ import assert from 'node:assert/strict'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { readAssociations, maxRows } from '../src/associationFile.ts'
+import { scanAssociations, maxRows, rankFile, displayStudy } from '../src/associationFile.ts'
 import { parseTable } from '../src/dataset.ts'
-import {
-  analyzeAssociations,
-  suggestColumns,
-  associationExport,
-  associationCSV,
-} from '../src/association.ts'
+import { suggestColumns, associationExport, associationCSV } from '../src/association.ts'
 import { annotate, readGenes, readSets, geneCSV, geneExport } from '../src/locus.ts'
 
 const asset = (name) => readFileSync(new URL('../src/references/' + name, import.meta.url))
@@ -54,7 +49,7 @@ test('one-byte chunks preserve UTF-8, CRLF, embedded delimiters, escaped quotes 
         },
       }),
   }
-  const result = await readAssociations(file)
+  const result = (await scanAssociations(file)).preview
   assert.deepEqual(result.rows, parseTable(text, ',').rows)
 })
 test('gzip import and exports retain rows, exclusions and gene positions across batches', async () => {
@@ -65,11 +60,15 @@ test('gzip import and exports retain rows, exclusions and gene positions across 
       (_, i) => 'v' + i + '\t1\t' + (i + 1) + '\t' + (i % 2 ? 'NA' : '0.7'),
     ).join('\n')
   const progress = []
-  const data = await readAssociations(new File([gzipSync(text)], 'large.tsv.gz'), (n) =>
-    progress.push(n),
-  )
+  const file = new File([gzipSync(text)], 'large.tsv.gz')
+  const data = await scanAssociations(file, (n) => progress.push(n))
   assert.deepEqual(progress, [4096, 8192, 8200])
-  const { figure: f, missing } = analyzeAssociations(data, suggestColumns(data), 'GRCh38', 'none')
+  const { figure: f, missing } = await rankFile(file, data, [
+    suggestColumns(data.preview),
+    'GRCh38',
+    'none',
+  ])
+  assert.equal(displayStudy(f).significant, 0)
   assert.equal(f.tested, 4100)
   assert.equal(await associationExport(f, missing).text(), associationCSV(f, missing))
   const map = annotate(f, [{ symbol: 'Test', chr: 1, start: 8193, end: 8199 }])
@@ -77,17 +76,17 @@ test('gzip import and exports retain rows, exclusions and gene positions across 
 })
 test('compressed inputs cannot bypass row, cell, byte, encoding or format checks', async () => {
   const gz = (text) => new File([gzipSync(text)], 'large.csv.gz')
-  await assert.rejects(readAssociations(gz('A\n' + 'x\n'.repeat(maxRows + 1))), /500,000/)
+  await assert.rejects(scanAssociations(gz('A\n' + 'x\n'.repeat(maxRows + 1))), /2,000,000/)
   const header = Array.from({ length: 100 }, (_, i) => 'c' + i).join(',')
   await assert.rejects(
-    readAssociations(gz(header + '\n' + (','.repeat(99) + '\n').repeat(60001))),
-    /6 million/,
+    scanAssociations(gz(header + '\n' + (','.repeat(99) + '\n').repeat(240001))),
+    /24 million/,
   )
   await assert.rejects(
-    readAssociations({ name: 'test.csv.gz', size: 64 * 1024 ** 2 + 1 }),
-    /64 MiB/,
+    scanAssociations({ name: 'test.csv.gz', size: 256 * 1024 ** 2 + 1 }),
+    /256 MiB/,
   )
-  await assert.rejects(readAssociations(gz('x\n"oops')), /quotation|quoted/)
-  await assert.rejects(readAssociations(new File(['a\nb'], 'test.tsv.gz')))
-  await assert.rejects(readAssociations(gz(Uint8Array.of(255))), /UTF-8/)
+  await assert.rejects(scanAssociations(gz('x\n"oops')), /quotation|quoted/)
+  await assert.rejects(scanAssociations(new File(['a\nb'], 'test.tsv.gz')))
+  await assert.rejects(scanAssociations(gz(Uint8Array.of(255))), /UTF-8/)
 })

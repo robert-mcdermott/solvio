@@ -5,21 +5,20 @@ import { BringToChat } from './ChatResult'
 import { snapshot } from './resultSummary'
 import { parseTable, type Dataset } from './dataset'
 import {
-  analyzeAssociations,
-  regionalExtract,
   associationExample,
   associationSnapshot,
-  associationExport,
   variantDetail,
-  fields,
-  keys,
   suggestColumns,
-  threshold,
   score,
   type AssociationFigure,
   type Build,
 } from './association'
-import type { Settings, Output } from './associationFile'
+import type { displayStudy } from './associationFile'
+import type { Study } from './association.worker'
+import { AssociationFields } from './AssociationFields'
+import { StudyComparison } from './StudyComparison'
+import type { Comparison } from './harmonization'
+import { comparisonSummary } from './harmonization'
 import { AssociationPlots } from './AssociationPlots'
 
 import { AssociationGenes, annotationNotes, type GeneResult } from './AssociationGenes'
@@ -28,14 +27,16 @@ export function AssociationPanel({
   table,
   total = table.rows.length,
   regionalFile,
-  execute,
+  study,
+  status,
   exit,
   back,
 }: {
   table: Dataset
   total?: number
-  regionalFile?: boolean
-  execute?: (...options: Settings) => Promise<Output>
+  regionalFile: boolean
+  study: Study
+  status: string
   exit: () => void
   back?: () => void
 }) {
@@ -52,23 +53,33 @@ export function AssociationPanel({
   const [measure, setMeasure] = useState<AssociationFigure['measure']>(synthetic ? 'beta' : 'none')
   const [annotation, setAnnotation] = useState<GeneResult>()
   const [loadingGenes, setLoadingGenes] = useState(false)
-  const [regional, setRegional] = useState(() => regionalFile ?? regionalExtract(table))
+  const [regional, setRegional] = useState(regionalFile)
   const [confirmed, confirm] = useState(synthetic)
   const [error, fail] = useState('')
-  const [result, show] = useState<ReturnType<typeof analyzeAssociations>>()
+  const [result, show] = useState<ReturnType<typeof displayStudy>>()
   const [index, select] = useState(0)
   const [processing, working] = useState(false)
+  const [comparison, compare] = useState<Comparison['summary']>()
+  const [busy, wait] = useState(false)
+  async function perform(fn: () => Promise<void>) {
+    fail('')
+    wait(true)
+    try {
+      await fn()
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
   async function run() {
     try {
       if (!build || !confirmed)
         throw Error('Choose the genome build and confirm the test set first.')
       setAnnotation(undefined)
       working(true)
-      show(
-        execute
-          ? await execute(columns, build, measure, regional)
-          : analyzeAssociations(table, columns, build, measure, regional),
-      )
+      compare(undefined)
+      show(await study('plot', [columns, build, measure, regional]))
       fail('')
       select(0)
     } catch (e) {
@@ -78,23 +89,40 @@ export function AssociationPanel({
     }
   }
   const f = result?.figure
+  const sampled = f && f.tested > f.variants.length
+  function locate(query: { id: string } | { gene: string }) {
+    if (!result || busy || loadingGenes) return
+    void perform(async () => {
+      const { variant, genes } = await study('locate', query)
+      const { figure } = result
+      const index = figure.variants.findIndex((v) => v.rank === variant.rank)
+      if (index >= 0) select(index)
+      else {
+        show({ ...result, figure: { ...figure, variants: [...figure.variants, variant] } })
+        if (annotation)
+          setAnnotation({
+            ...annotation,
+            map: { ...annotation.map, names: [...annotation.map.names, genes] },
+          })
+        select(figure.variants.length)
+      }
+      plots.current?.scrollIntoView({ block: 'start' })
+    })
+  }
   const counts = useMemo(
     () =>
       f
         ? f.build +
           ' · ' +
-          f.tested +
+          f.tested.toLocaleString('en-US') +
           ' observed tests · ' +
           (f.total - f.tested) +
           ' missing p-values · ' +
           (f.regional
             ? 'regional extract.'
-            : f.variants.filter((v) => v.p <= threshold(f.total)).length +
-              ' at p ≤ 0.05 / ' +
-              f.total +
-              '.')
+            : result.significant + ' at p ≤ 0.05 / ' + f.total + '.')
         : '',
-    [f],
+    [f, result],
   )
   const limits =
     'Association does not establish causality. Population structure, relatedness and filtering may affect the plots. Check the underlying analysis and replication.'
@@ -130,17 +158,24 @@ export function AssociationPanel({
               </button>
             )}
             {f && (
-              <button className="subtle" disabled={loadingGenes} onClick={() => show(undefined)}>
+              <button
+                className="subtle"
+                disabled={busy || loadingGenes}
+                onClick={() => {
+                  show(undefined)
+                  fail('')
+                }}
+              >
                 Edit columns
               </button>
             )}
           </div>
           <p>
             {synthetic ? 'Synthetic example · ' : ''}
-            {total} rows {f && ' · ' + counts}
+            {total.toLocaleString('en-US')} rows {f && ' · ' + counts}
           </p>
           {processing ? (
-            <p role="status">Checking variants and ranking p-values…</p>
+            <p role="status">Checking variants and ranking p-values… {status}</p>
           ) : f && result ? (
             <>
               <div ref={plots}>
@@ -150,11 +185,24 @@ export function AssociationPanel({
                   select={select}
                   local
                   annotation={annotation?.map}
+                  requestId={sampled ? (id) => locate({ id }) : undefined}
                 />
               </div>
+              {error && <p role="alert">{error}</p>}
+              {busy && <p role="status">Processing in this browser… {status}</p>}
+              {!synthetic && (
+                <StudyComparison
+                  hasIDs={columns.id !== -1}
+                  {...{ study, f, index, comparison, compare, perform }}
+                  busy={busy || loadingGenes}
+                />
+              )}
               <AssociationGenes
+                study={study}
+                perform={perform}
+                locateGene={(gene) => locate({ gene })}
                 index={index}
-                busy={loadingGenes}
+                busy={loadingGenes || busy}
                 wait={setLoadingGenes}
                 f={f}
                 report={annotation}
@@ -167,18 +215,17 @@ export function AssociationPanel({
               />
               <button
                 className="subtle"
+                disabled={busy || loadingGenes}
                 onClick={() =>
-                  download(
-                    'association-results.csv',
-                    associationExport(f, result.missing),
-                    'text/csv',
+                  perform(async () =>
+                    download('association-results.csv', await study('exportTests'), 'text/csv'),
                   )
                 }
               >
                 Export all tests and exclusions
               </button>
               <p>{limits}</p>
-              {!loadingGenes && (
+              {!loadingGenes && !busy && (
                 <BringToChat
                   allowSynthetic={!synthetic}
                   note={
@@ -196,6 +243,19 @@ export function AssociationPanel({
                         .map((v) => ({ label: v.name, value: score(v.p) })),
                       [
                         counts,
+                        ...(comparison
+                          ? [
+                              'Study B · ' +
+                                comparison.totalB +
+                                ' tests · ' +
+                                comparison.missingB +
+                                ' missing p-values · ' +
+                                (comparison.regionalB ? 'regional' : 'full') +
+                                '. ' +
+                                comparisonSummary(comparison) +
+                                '. Matched by rsID, position and non-palindromic alleles on the same build. Direction alone cannot establish replication.',
+                            ]
+                          : []),
                         ...(annotation ? annotationNotes(annotation, index) : []),
                         f.regional
                           ? 'Regional extract only. Ranks and Q–Q coordinates describe this subset. No genome-wide inference.'
@@ -219,50 +279,9 @@ export function AssociationPanel({
                 Use public summary statistics for a single trait. Choose chromosome, position and
                 raw p-value. Optional fields help interpret the selected variant.
               </p>
-              <div className="association-map">
-                <label>
-                  Genome build
-                  <select value={build} onChange={(e) => setBuild(e.target.value as Build)}>
-                    <option value="">Choose build</option>
-                    <option>GRCh37</option>
-                    <option>GRCh38</option>
-                  </select>
-                </label>
-                {keys.map((key) => (
-                  <label key={key}>
-                    {fields[key][0]}
-                    <select
-                      value={columns[key]}
-                      onChange={(e) => {
-                        map({ ...columns, [key]: +e.target.value })
-                        if (key === 'effect') setMeasure('none')
-                      }}
-                    >
-                      <option value="-1">
-                        {['chr', 'bp', 'p'].includes(key) ? 'Choose column' : 'Ignore'}
-                      </option>
-                      {table.columns.map((name, i) => (
-                        <option key={i} value={i}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
-                {columns.effect !== -1 && (
-                  <label>
-                    Estimate scale
-                    <select
-                      value={measure}
-                      onChange={(e) => setMeasure(e.target.value as AssociationFigure['measure'])}
-                    >
-                      <option value="none">Choose scale</option>
-                      <option value="beta">Beta</option>
-                      <option value="OR">Odds ratio</option>
-                    </select>
-                  </label>
-                )}
-              </div>
+              <AssociationFields
+                {...{ columns, map, build, setBuild, measure, setMeasure, table }}
+              />
               <p>
                 One-based positions on chromosomes 1–22, X or Y. Blank, NA, N/A and null p-values
                 are excluded from plots and count toward the full-table Bonferroni denominator.

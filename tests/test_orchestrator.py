@@ -1396,3 +1396,77 @@ def test_finding_boundaries(saved_finding, client):
     saved.save()
     advance(turn)
     assert turn.status != "complete" and not turn.searches and not turn.usage
+
+
+def test_genomic_report_is_opt_in_approved_and_bound_to_single_position(
+    saved_finding, client, monkeypatch, tmp_path
+):
+    from solvio import genomic_evidence
+    from solvio.management.commands.replay_investigation import verified_replay
+
+    saved, params = saved_finding
+    params["findingRef"]["genomic"] = True
+    assert (
+        post(client, "chat", **(params | dict(initialTerms=["STAT4", "lupus"]))).status_code == 400
+    )
+    assert (
+        post(
+            client,
+            "chat",
+            **(
+                params
+                | dict(findingRef=params["findingRef"] | dict(genomic={"genes": ["invented"]}))
+            ),
+        ).status_code
+        == 400
+    )
+    calls = []
+
+    async def fetch(kind, terms):
+        calls.append(terms)
+        return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
+            article(
+                1,
+                "The study mentions STAT4 rs4274624 and Interleukin-12 signaling in the abstract.",
+            )
+        ]
+
+    async def plan(system, messages, **kw):
+        assert "191958656" not in str(messages)
+        yield '{"action":"finish"}'
+
+    async def answer(system, messages, **kw):
+        payload = json.loads(messages[0]["content"])
+        assert payload["annotationContext"]["positionalGenes"] == ["STAT4"]
+        assert len(payload["annotationContext"]["pathwayNames"]) == 8
+        assert "hiddenRow" not in str(payload)
+        yield "Study context {{source 1}}"
+
+    monkeypatch.setattr(evidence, "retrieve", fetch)
+    monkeypatch.setattr(orchestrator, "generate", plan)
+    monkeypatch.setattr(agent, "generate", answer)
+    response = post(client, "chat", **params)
+    assert response.status_code == 202, response.content
+    turn = Turn.objects.get(pk=response.json()["id"])
+    advance(turn)
+    assert turn.status == "awaiting" and not calls and not turn.usage
+    original = turn.plan["reviewId"]
+    turn.plan["findingRef"]["genomic"]["genes"].append("forged")
+    assert original != orchestrator.approval_id(turn)
+    turn.refresh_from_db()
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert calls == [["rs4274624", "lupus"]]
+    result = client.get(report_url(turn)).json()
+    assert "hiddenRow" not in str(result) and "private summary" not in str(result)
+    assert (
+        "Genomic evidence" in result["markdown"]
+        and "1 of 14 displayed pathways" in result["markdown"]
+    )
+    assert "R-HSA-9020591" in result["markdown"]
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps(result["replay"]))
+    monkeypatch.setattr(
+        genomic_evidence, "reference", lambda *_: pytest.fail("Replay read a live reference")
+    )
+    assert verified_replay(path) == result

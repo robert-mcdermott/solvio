@@ -16,12 +16,14 @@ export function AssociationPlots({
   index,
   select,
   local = false,
+  requestId,
   annotation,
 }: {
   data: AssociationFigure
   index: number
   select: (i: number) => void
   local?: boolean
+  requestId?: (id: string) => void
   annotation?: Annotation
 }) {
   const [search, find] = useState({ text: '', index })
@@ -202,8 +204,11 @@ export function AssociationPlots({
     <div className="association-plots">
       {f.tested > variants.length && (
         <p className="warning">
-          Saved view · {variants.length} of {f.tested} tests. Includes the first 50 ranks, evenly
-          spaced ranks and the saved selection. Both plots use original ranks.
+          {local ? 'Large table' : 'Saved view'} · {variants.length} of {f.tested} tests.{' '}
+          {local
+            ? 'Includes the strongest 20,000 tests, peaks per 100 kb and a spread of ranks. Search by exact ID to add any observed variant. Counts and exports cover the full input.'
+            : 'Includes the first 50 ranks, evenly spaced ranks and the saved selection.'}{' '}
+          Both plots use original ranks.
         </p>
       )}
       {f.regional && (
@@ -243,7 +248,7 @@ export function AssociationPlots({
           {annotation.names[index].join(', ') || 'None in this annotation'}
           {locus && (
             <details>
-              <summary>Genes with observed variants in this window</summary>
+              <summary>Genes with displayed variants in this window</summary>
               <p>
                 {[...new Set(locus.indices.flatMap((i) => annotation.names[i]))]
                   .sort()
@@ -278,6 +283,11 @@ export function AssociationPlots({
               if (i >= 0) select(i)
             }}
           />
+          {requestId && query.trim() && (
+            <button type="button" className="subtle" onClick={() => requestId(query)}>
+              Find exact ID in all tests
+            </button>
+          )}
           <select
             aria-label="Select variant"
             value={matches.slice(0, 200).some((m) => m.i === index) ? index : ''}

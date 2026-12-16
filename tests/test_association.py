@@ -102,14 +102,15 @@ def test_regional_scope_survives_report_without_genome_wide_threshold():
     assert "regional extract only" in lines[1] and "Bonferroni" not in lines[0]
 
 
-def test_half_million_tests_still_require_correct_bounded_saved_ranks():
+@pytest.mark.parametrize("size", [500_000, 2_000_000])
+def test_large_studies_still_require_correct_bounded_saved_ranks(size):
     f = figure()
     ranks = sorted(
-        {*range(1, 51), *(51 + int(i * (500000 - 51) / 548 + 0.5) for i in range(549)), 52}
+        {*range(1, 51), *(51 + int(i * (size - 51) / 548 + 0.5) for i in range(549)), 52}
     )
-    f.update(total=500000, tested=500000, initial=51)
+    f.update(total=size, tested=size, initial=51)
     f["variants"] = [dict(f["variants"][0], rank=i, bp=i, name=f"v{i}") for i in ranks]
     assert len(ranks) == 600
     assert FIGURE.validate_python(f).select(51)[0] == "v52"
     with pytest.raises(ValueError):
-        FIGURE.validate_python(f | dict(total=500001))
+        FIGURE.validate_python(f | dict(total=2_000_001))

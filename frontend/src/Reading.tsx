@@ -43,6 +43,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react'
+import { GenomicEvidence } from './GenomicEvidence'
 import type { Source, Turn, EvidenceDecision } from './api'
 import { providerNames, effortName } from './ResearchOptions'
 import { Mark } from './Art'
@@ -540,6 +541,9 @@ export function Exchange({
               observation at synthesis.
             </small>
           </div>
+        )}
+        {turn.plan.findingRef?.genomic && turn.status !== 'complete' && (
+          <GenomicEvidence context={turn.plan.findingRef.genomic} />
         )}
         {turn.question}
         {turn.attachment?.selection && (
@@ -1373,6 +1377,13 @@ export function Exchange({
           inspect={inspect}
         />
       )}
+      {turn.status === 'complete' && turn.plan.findingRef?.genomic && (
+        <GenomicEvidence
+          context={turn.plan.findingRef.genomic}
+          links={turn.genomicLinks ?? []}
+          inspect={inspect}
+        />
+      )}
       {turn.status === 'complete' &&
         turn.plan.findingRef &&
         (turn.exactVariantMentions || !!turn.findingChecks?.length) &&
@@ -1562,7 +1573,7 @@ export function Exchange({
             <>
               <button className="subtle" onClick={() => setReportOpen(true)}>
                 <FileText />
-                Investigation report
+                {turn.plan.findingRef?.genomic ? 'Genomic evidence report' : 'Investigation report'}
                 {turn.plan.continuation && ' · ' + turn.plan.continuation.round + ' rounds'}
               </button>
               {reportOptions.plan && (

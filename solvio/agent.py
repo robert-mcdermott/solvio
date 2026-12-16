@@ -17,6 +17,7 @@ from . import (
     discovery,
     finding_evidence,
     funding,
+    genomic_evidence,
     inventory_review,
     orchestrator,
     project_papers,
@@ -197,6 +198,11 @@ def dialogue(turn, history):
     if turn.mode == "investigation":
         if finding := turn.plan.get("findingRef"):
             payload["savedObservation"] = finding["observation"]
+            if context := finding.get("genomic"):
+                payload["annotationContext"] = {
+                    "positionalGenes": context["genes"],
+                    "pathwayNames": [p["name"] for p in context["pathways"][:8]],
+                }
             if (mentions := finding_evidence.mentions(finding, turn.sources)) is not None:
                 payload["exactVariantMentions"] = mentions
         payload["searches"] = [
@@ -1120,6 +1126,8 @@ No introduction, tables or bibliography. Stay under 180 words."""
             system += discovery.GUIDANCE
             if "findingRef" in turn.plan:
                 system += finding_evidence.GUIDANCE
+                if "genomic" in turn.plan["findingRef"]:
+                    system += genomic_evidence.GUIDANCE
             if "continuation" in turn.plan:
                 system += """
 This is a continuation. previouslyRetrieved contains record numbers

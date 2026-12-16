@@ -271,7 +271,7 @@ export function ResearchSkills({
               <p>
                 Choose a public or synthetic CSV or TSV up to{' '}
                 {chosen === 'association'
-                  ? '64 MiB (also .csv.gz or .tsv.gz, 64 MiB expanded, 500,000 rows and 6 million cells)'
+                  ? '256 MiB (also .csv.gz or .tsv.gz, 256 MiB expanded, 2 million rows and 24 million cells)'
                   : chosen === 'differential_expression' || chosen === 'proteomics'
                     ? '16 MiB'
                     : '1 MiB'}

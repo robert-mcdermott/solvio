@@ -666,6 +666,7 @@ export type Turn = {
   reasoning: string
   tools: string[]
   findingChecks?: { source: number; reason: string; passage: string }[]
+  genomicLinks?: { source: number; variant: boolean; genes: string[]; pathways: string[] }[]
   exactVariantMentions?: number[] | null
   plan: {
     sharedContext?: {
@@ -684,6 +685,14 @@ export type Turn = {
     analysisRef?: string
     investigationRef?: string
     findingRef?: {
+      genomic?: {
+        build: string
+        map: { source: string }
+        library: { source: string }
+        genes: string[]
+        total: number
+        pathways: { id: string; name: string; genes: string[] }[]
+      }
       turn: string
       index: number
       kind: string

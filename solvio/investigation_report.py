@@ -9,7 +9,16 @@ from uuid import UUID
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET
 
-from . import claim_audit, discovery, orchestrator, ratio_signals, report_analysis, study_comparison
+from . import (
+    claim_audit,
+    discovery,
+    finding_checks,
+    genomic_evidence,
+    orchestrator,
+    ratio_signals,
+    report_analysis,
+    study_comparison,
+)
 from .access import error, workspace_transaction
 from .evidence import lookups
 from .pipeline_contract import fingerprint
@@ -120,6 +129,15 @@ def snapshot(chain, repeats):
                 **(
                     {"analysisOrigin": project_fields(plan["findingRef"], ("turn", "index"))}
                     if "findingRef" in plan
+                    else {}
+                ),
+                **(
+                    {
+                        "genomicEvidence": project_fields(
+                            plan["findingRef"], ("kind", "observation", "genomic")
+                        )
+                    }
+                    if "genomic" in plan.get("findingRef", {})
                     else {}
                 ),
                 "question": turn.question,
@@ -535,6 +553,83 @@ def trial_links(entries):
     return lines
 
 
+def genomic_report(ref, entries):
+    context = ref["genomic"]
+    obs = ref["observation"]
+    genes = context["genes"]
+    pathways = context["pathways"]
+    genome, library = context["map"], context["library"]
+    lines = [
+        "## Genomic evidence",
+        "**Selected result** · " + md(obs["label"]) + " · " + md(obs["detail"]),
+        "The researcher supplied this rsID and position. Their correspondence has not been independently verified.",
+        "### Gene overlap and pathway membership",
+        f"{md(genome['source'])} · {md(context['build'])} · one-based inclusive protein-coding spans.",
+        "**Overlapping symbols** · "
+        + (md(", ".join(genes)) or "None in this map. No nearest gene inferred."),
+        f"{md(library['source'])} · {context['total']} pathway memberships. Showing {len(pathways)} in stable ID order.",
+        "Positional overlap and membership alone cannot establish a causal gene, pathway activity or enrichment.",
+    ]
+    # Number only the final, deduplicated, unflagged papers. A record may have
+    # different excerpt lengths in different rounds. Keep each occurrence intact.
+    mentions = defaultdict(set)
+    direct = []
+    variant_records = set()
+    paired_records = set()
+    for number, entry in enumerate(entries, 1):
+        if entry["flags"]:
+            continue
+        checks = []
+        for _, _, paper in entry["occurrences"]:
+            for hit in genomic_evidence.links(ref, [paper]):
+                for key in hit["genes"] + hit["pathways"]:
+                    mentions[key].add(number)
+                if hit["variant"]:
+                    variant_records.add(number)
+                    if hit["genes"]:
+                        paired_records.add(number)
+                    checks.extend(finding_checks.comparisons(ref, [paper]))
+        if checks:
+            check = checks[0]
+            direct.append(f"**{link(number)}** · {md(check['reason'])}")
+            if check["passage"]:
+                direct.append("> " + md(check["passage"]))
+
+    def citations(label):
+        return " ".join(link(n) for n in sorted(mentions[label])) or "No literal excerpt match"
+
+    matched = sum(bool(mentions[p["id"]]) for p in pathways)
+    lines.append(
+        f"**PubMed coverage** · Distinct records naming the rsID in excerpts · {len(variant_records)}. Records also naming an overlapping gene · {len(paired_records)}. Literal pathway name or ID matches · {matched} of {len(pathways)} displayed pathways. A shared label alone does not demonstrate a mechanism."
+    )
+    appendix = ["## Genomic evidence details", "### Connections to publication excerpts"]
+    appendix.append(
+        "Links mark literal symbols or pathway names and IDs in retained PubMed excerpts. They can reflect unrelated contexts. Records with alerts or identity conflicts are excluded."
+    )
+    for gene in genes:
+        appendix.append(f"**{md(gene)}** · {citations(gene)}")
+    for pathway in pathways:
+        code = pathway["id"]
+        appendix.append(
+            f"**{md(pathway['name'])}** · {md(code)} · {md(', '.join(pathway['genes']))} · {citations(code)}"
+        )
+    appendix.extend(
+        [
+            "### Variant passages and comparability",
+            "One passage per eligible paper when available. These are leads for review. Check effect coding, phenotype, ancestry, uncertainty and cohort independence.",
+        ]
+    )
+    appendix.extend(direct)
+    appendix.extend(
+        [
+            "### Installed reference fingerprints",
+            "Gene spans · SHA-256 " + md(genome["sha256"]),
+            "Pathway sets · SHA-256 " + md(library["sha256"]),
+        ]
+    )
+    return lines, appendix
+
+
 def render(data):
     rounds = data["rounds"]
     combined = data["schema"] == report_analysis.SCHEMA
@@ -564,6 +659,10 @@ def render(data):
     lines = ["# " + md(rounds[0]["question"])]
     if len(rounds) > 1 and rounds[-1]["question"] != rounds[0]["question"]:
         lines.append("**Latest focus** · " + md(rounds[-1]["question"]))
+    genomic_details = []
+    if genomic := rounds[0].get("genomicEvidence"):
+        overview, genomic_details = genomic_report(genomic, entries)
+        lines.extend(overview)
     lines.append("## Evidence synthesis")
     if failures:
         lines.append(
@@ -638,6 +737,7 @@ def render(data):
             lines.extend([title, *evidence])
     if appendix:
         lines.extend(["## Supporting passages", *appendix])
+    lines.extend(genomic_details)
     lines.extend(history(rounds, mapping))
     lines.extend(references(entries))
     lines.extend(

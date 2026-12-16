@@ -237,3 +237,42 @@ def test_report_volcano_recounts_display_thresholds():
         [2],
     )
     assert "4 displayed genes · 1 higher and 1 lower" in package(data)["markdown"]
+
+
+def test_genomic_evidence_separates_literal_mentions_from_findings():
+    from solvio import genomic_evidence
+
+    f = dict(
+        kind="association", build="GRCh37", variants=[dict(chr=2, bp=191964633, name="rs7574865")]
+    )
+    context = genomic_evidence.annotate(f, 0)
+    assert context["genes"] == ["STAT4"] and context["total"] == 14
+    ref = dict(
+        kind="association",
+        observation=dict(label="rs7574865", detail="alleles unavailable"),
+        genomic=context,
+    )
+    paper = PAPER | dict(excerpt="STAT4 rs7574865 and R-HSA-1280215 were discussed.")
+    others = [
+        PAPER | dict(excerpt="STAT4B rs75748650 R-HSA-12802150"),
+        paper | dict(kind=TRIALS),
+        paper | dict(publicationAlerts=[{"kind": "alert"}]),
+    ]
+    assert list(genomic_evidence.links(ref, [*others, paper])) == [
+        dict(source=4, variant=True, genes=["STAT4"], pathways=["R-HSA-1280215"])
+    ]
+    snapshot = sample()
+    first, later = snapshot["rounds"]
+    first["genomicEvidence"] = ref
+    first["sources"][0]["excerpt"] += " " + paper["excerpt"]
+    later["sources"] = [paper]
+    text = package(snapshot)["markdown"]
+    assert "naming the rsID in excerpts · 1." in text and "1 of 14 displayed pathways" in text
+    assert text.count("Gene spans · SHA-256") == 1
+    later["sources"][0] = others[-1]
+    text = package(snapshot)["markdown"]
+    assert "naming the rsID in excerpts · 0." in text
+    f["variants"][0]["bp"] = 1
+    assert not genomic_evidence.annotate(f, 0)["genes"]
+    with pytest.raises(ValueError):
+        genomic_evidence.annotate(f | {"kind": "volcano"}, 0)

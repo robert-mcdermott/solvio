@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import genomic_evidence
 from .chat_figures import question_attachment
 
 GUIDANCE = """
@@ -40,12 +41,13 @@ def mentions(ref, records):
 
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    genomic: bool = Field(default=False, strict=True)
     turn: UUID
     index: int = Field(strict=True, ge=0, lt=10000)
     version: str = Field(min_length=64, max_length=64)
 
 
-def resolve(thread, project, pk, index):
+def resolve(thread, project, pk, index, *, genomic=False):
     if type(index) is not int or index < 0:
         raise ValueError
     saved = thread.turns.filter(
@@ -61,6 +63,11 @@ def resolve(thread, project, pk, index):
         raise ValueError
     selected = question_attachment(saved.attachment, index)["selection"]
     return {
+        **(
+            {"genomic": genomic_evidence.annotate(saved.attachment.get("figure", {}), index)}
+            if genomic
+            else {}
+        ),
         "turn": str(saved.pk),
         "index": index,
         "kind": saved.attachment.get("figure", {}).get("kind", "summary"),
@@ -80,7 +87,14 @@ def current(thread, turn):
             and turn.plan.get("orchestrated")
             and turn.plan.get("discovery")
             and thread.project_id == turn.project_origin
-            and resolve(thread, turn.project_origin, UUID(ref["turn"]), ref["index"]) == ref
+            and resolve(
+                thread,
+                turn.project_origin,
+                UUID(ref["turn"]),
+                ref["index"],
+                genomic="genomic" in ref,
+            )
+            == ref
         )
-    except (IndexError, KeyError, TypeError, ValueError):
+    except (IndexError, KeyError, TypeError, ValueError, OSError, EOFError):
         return False
