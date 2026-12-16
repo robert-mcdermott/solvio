@@ -152,6 +152,11 @@ def calculations(item):
                 f"{curve.name} · {curve.events} events among {curve.n} participants · Kaplan–Meier median {estimate}."
             )
         return ["Recalculated from saved risk sets and event counts.", *rows]
+    if f.kind == "proteomics":
+        return [
+            f"Saved {len(f.proteins)} of {f.tested} tests across {len(f.qc)} samples. {f.total - f.tested} proteins were excluded. Raw intensities are unavailable for recomputation.",
+            " · ".join(f.select(f.initial)),
+        ]
     if f.kind == "volcano":
         selected = [
             g.effect for g in f.genes if g.adjusted <= f.alpha and abs(g.effect) >= f.minimum

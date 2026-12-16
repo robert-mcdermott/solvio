@@ -9,7 +9,7 @@ from uuid import UUID
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET
 
-from . import claim_audit, discovery, orchestrator, report_analysis, study_comparison
+from . import claim_audit, discovery, orchestrator, ratio_signals, report_analysis, study_comparison
 from .access import error, workspace_transaction
 from .evidence import lookups
 from .pipeline_contract import fingerprint
@@ -137,7 +137,7 @@ def snapshot(chain, repeats):
                 "assessments": reviews,
             }
         )
-    return {"schema": SCHEMA, "rounds": rounds}
+    return {"schema": SCHEMA, "rounds": rounds, "comparisonVersion": 2}
 
 
 def index_sources(rounds):
@@ -229,7 +229,7 @@ def audit_round(r):
     return audits
 
 
-def comparisons(entries):
+def comparisons(entries, *, ratios=False):
     # Look across all retained paper excerpts, even ones the model didn't cite.
     observations = defaultdict(list)
     for ref, entry in enumerate(entries, 1):
@@ -266,6 +266,26 @@ def comparisons(entries):
                     right["quotes"]["1"],
                 )
             )
+            if len(signals) > 20:
+                signals = sorted(signals)[:11]
+    if ratios:
+        papers = (
+            (ref, i, s)
+            for ref, entry in enumerate(entries, 1)
+            if entry["flags"] <= {"correction"}
+            for i, _, s in entry["occurrences"][:1]
+            if s["kind"] in PAPERS
+        )
+        for pair in ratio_signals.pairs(papers):
+            # Corrections can prompt manual checks, never promote a claim.
+            if any(entries[ref - 1]["flags"] for ref in pair[2:4]):
+                pair = (
+                    *pair[:6],
+                    "Correction notice · Check the corrected record before interpreting either estimate. "
+                    + pair[6],
+                    *pair[7:],
+                )
+            signals.append(pair)
             if len(signals) > 20:
                 signals = sorted(signals)[:11]
     return sorted(signals)
@@ -511,6 +531,7 @@ def render(data):
     combined = data["schema"] == report_analysis.SCHEMA
     if (
         (not combined and data["schema"] != SCHEMA)
+        or data.get("comparisonVersion", 1) not in (1, 2)
         or not rounds
         or combined != ("analyses" in data)
     ):
@@ -522,7 +543,7 @@ def render(data):
         previous = r["id"]
     entries, mapping = index_sources(rounds)
     groups, questions, published = findings(rounds, entries, mapping)
-    pairs = comparisons(entries)
+    pairs = comparisons(entries, ratios=data.get("comparisonVersion") == 2)
     failures = sum(bool(s.get("error") or s.get("failure")) for r in rounds for s in r["searches"])
     repeated = sum(len(e["occurrences"]) - 1 for e in entries)
     counts = {

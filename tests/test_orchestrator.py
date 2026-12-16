@@ -1234,3 +1234,32 @@ def test_explicit_seed_skips_planning_but_still_needs_approval(start, client):
     assert approve(client, turn).status_code == 200
     finish(turn)
     assert turn.searches[0]["query"] == "stroke AND mobility"
+
+
+def test_named_study_year_is_reviewed_and_cannot_change_after_approval(start, client, monkeypatch):
+    lab = Lab.objects.get(pk=client.defaults["HTTP_X_SOLVIO_LAB"])
+    response = post(
+        client,
+        "chat",
+        question="Summarize the 2018 SAMPLE trial of stroke rehabilitation.",
+        mode="investigation",
+        orchestrated=True,
+        searchPolicy=signature(lab),
+        discovery=LIMITS,
+    )
+    assert response.status_code == 202
+    turn = Turn.objects.get(pk=response.json()["id"])
+    advance(turn)
+    assert turn.status == "awaiting" and not turn.usage and not turn.searches
+    assert "2018[dp]" in turn.plan["queries"][0]["query"]
+    assert approve(client, turn).status_code == 200
+    turn.refresh_from_db()
+    turn.plan["namedStudy"]["year"] = "2019"
+    turn.save()
+
+    async def forbidden(*args, **kwargs):
+        pytest.fail("Unexpected external search")
+
+    monkeypatch.setattr(evidence, "retrieve", forbidden)
+    advance(turn)
+    assert turn.status == "stopped" and not turn.searches

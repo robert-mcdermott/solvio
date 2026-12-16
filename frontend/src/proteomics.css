@@ -1,0 +1,89 @@
+.protein-plots {
+  margin: 1rem 0;
+  overflow-wrap: anywhere;
+}
+.protein-plots svg {
+  display: block;
+  width: 100%;
+  max-width: 800px;
+  margin: auto;
+}
+.protein-plots circle {
+  cursor: pointer;
+}
+.protein-plots circle:hover {
+  stroke: currentColor;
+  stroke-width: 3;
+}
+.protein-scroll {
+  max-height: 16rem;
+  overflow: auto;
+}
+.protein-plots .protein-row {
+  display: grid;
+  grid-template-columns: 23% 34% 1fr;
+  gap: 0.6rem;
+  align-items: center;
+  font-size: 0.85rem;
+  padding: 0.35rem;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+}
+.protein-row > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.protein-row > span:nth-child(2) {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.protein-plots button.protein-row[aria-pressed='true'],
+.protein-plots button.protein-row:hover {
+  background: var(--soft);
+  color: var(--strong-accent);
+}
+.protein-track {
+  position: relative;
+  display: block;
+  flex: 1;
+  height: 0.65rem;
+  background: var(--line);
+  border-radius: 3px;
+}
+.protein-track i,
+.protein-track b {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background: var(--strong-accent);
+  border-radius: 3px;
+}
+.protein-track b {
+  width: 3px;
+  top: -25%;
+  height: 150%;
+  background: var(--body-text);
+  box-shadow: 0 0 0 1px var(--panel);
+}
+.protein-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.55rem;
+  margin: 1rem 0;
+}
+.protein-map label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.protein-map select,
+.protein-plots select {
+  max-width: 60%;
+}

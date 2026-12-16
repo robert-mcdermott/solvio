@@ -1,3 +1,4 @@
+import { ProteinPlots } from './ProteinPlots'
 import { CohortChart } from './CohortChart'
 import { distribution, type AnnDataFigure } from './anndataChart'
 import { memo, useMemo, useState } from 'react'
@@ -28,6 +29,8 @@ export const ChatFigureView = memo(function ChatFigureView({
     () => (figure.kind === 'volcano' ? figure.genes.map((gene, row) => ({ ...gene, row })) : []),
     [figure],
   )
+  if (figure.kind === 'proteomics')
+    return <ProteinPlots data={figure} index={index} select={select} />
   if (figure.kind === 'cohort') return <CohortChart data={figure} index={index} select={select} />
   if (figure.kind === 'volcano') {
     const matches = genes.filter((g) =>

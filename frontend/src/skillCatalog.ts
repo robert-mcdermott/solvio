@@ -21,6 +21,14 @@ export const skills = {
     output: 'Interactive figure, SVG, row review and replay JSON',
     reason: 'This question calls for plotting reported study estimates and their intervals.',
   },
+  proteomics: {
+    version: 1,
+    title: 'Protein abundance',
+    description:
+      'Review sample coverage and compare normalized log₂ protein intensities between two independent groups.',
+    output: 'Sample QC, interactive MA plot, adjusted p-values and CSV exports',
+    reason: 'This question asks for protein abundance comparisons or sample quality checks.',
+  },
   differential_expression: {
     version: 1,
     title: 'Differential expression',
@@ -50,6 +58,7 @@ export const skills = {
 export type Skill = keyof typeof skills
 export type TableSkill = Exclude<Skill, 'compare_studies'>
 export const commands = {
+  '/proteomics': 'proteomics',
   '/expression': 'differential_expression',
   '/survival': 'kaplan_meier',
   '/forest': 'forest_plot',
@@ -109,6 +118,13 @@ export function chatSkill(text: string, explicitOnly = false): Skill | undefined
   )
     return
   const matches: Skill[] = []
+  if (
+    /\b(proteomics|protein (?:group )?(?:intensit(?:y|ies)|abundances?|qc)|differential protein abundance)\b/.test(
+      q,
+    ) &&
+    !/\b(paired|raw spectra|peptides?|mass spectra|counts|longitudinal)\b/.test(q)
+  )
+    matches.push('proteomics')
   if (
     /\b(volcano[ -]?plots?|differential (?:gene )?expression|differentially expressed(?: genes)?)\b/.test(
       q,

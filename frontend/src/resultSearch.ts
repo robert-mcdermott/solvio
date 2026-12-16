@@ -9,6 +9,16 @@ export function resultDescription({ source, kind }: SavedResult) {
   switch (f.kind) {
     case 'cohort':
       return 'Cohort review · ' + f.total + ' participants · ' + f.visits.length + ' visits'
+    case 'proteomics':
+      return (
+        'Protein abundance · ' +
+        f.proteins.length +
+        ' shown of ' +
+        f.tested +
+        ' tested · ' +
+        f.qc.length +
+        ' samples'
+      )
     case 'volcano':
       return (
         'Volcano plot · ' +
@@ -40,6 +50,8 @@ function pointLabels({ figure: f, chart }: Snapshot) {
   switch (f.kind) {
     case 'cohort':
       return [...f.visits, ...f.balance.map(rowName)]
+    case 'proteomics':
+      return f.proteins.map((p) => p.name)
     case 'volcano':
       return f.genes.map((g) => g.name)
     case 'forest':

@@ -1833,7 +1833,9 @@ function App() {
                 plotNames[recall.kind] +
                 (recall.index !== undefined && recall.source.figure?.kind === 'volcano'
                   ? ' · ' + recall.source.figure.genes[recall.index].name
-                  : '')
+                  : recall.index !== undefined && recall.source.figure?.kind === 'proteomics'
+                    ? ' · ' + recall.source.figure.proteins[recall.index].name
+                    : '')
             : undefined)
         }
         revision={
@@ -3010,6 +3012,7 @@ function App() {
                             const tableSkill = (
                               {
                                 anndata: undefined,
+                                proteomics: 'proteomics',
                                 volcano: 'differential_expression',
                                 survival: 'kaplan_meier',
                                 forest: 'forest_plot',

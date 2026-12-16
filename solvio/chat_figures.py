@@ -53,6 +53,77 @@ class Volcano(Data):
         )
 
 
+class Protein(Data):
+    name: Label
+    a: Count
+    b: Count
+    mean: Number
+    effect: Number
+    p: Probability
+    adjusted: Probability
+
+
+ProteinCount = Annotated[int, Field(strict=True, ge=0, le=50000)]
+
+
+class SampleQC(Data):
+    group: Literal["A", "B"]
+    observed: ProteinCount
+    quartiles: tuple[Number, Number, Number] | None
+
+
+class Proteomics(Data):
+    kind: Literal["proteomics"]
+    total: ProteinCount
+    tested: ProteinCount
+    initial: Count
+    qc: list[SampleQC] = Field(min_length=4, max_length=99)
+    proteins: list[Protein] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_plot(self):
+        if (
+            self.initial >= len(self.proteins)
+            or len(self.proteins) != min(self.tested, 500)
+            or self.tested > self.total
+            or len({p.name for p in self.proteins}) != len(self.proteins)
+        ):
+            raise ValueError("Invalid protein selection.")
+        for q in self.qc:
+            if (
+                q.observed > self.total
+                or bool(q.observed) != bool(q.quartiles)
+                or (q.quartiles and list(q.quartiles) != sorted(q.quartiles))
+            ):
+                raise ValueError("Check sample coverage and quartiles.")
+        a = sum(q.group == "A" for q in self.qc)
+        b = len(self.qc) - a
+        raw = adjusted = 0
+        for p in self.proteins:
+            if (
+                not (2 <= p.a <= a and 2 <= p.b <= b)
+                or p.p < raw
+                or p.adjusted < adjusted
+                or p.adjusted + 1e-14 < p.p
+            ):
+                raise ValueError("Invalid protein counts or probabilities.")
+            raw, adjusted = p.p, p.adjusted
+        for group, observed in (
+            ("A", sum(p.a for p in self.proteins)),
+            ("B", sum(p.b for p in self.proteins)),
+        ):
+            if observed > sum(q.observed for q in self.qc if q.group == group):
+                raise ValueError("Sample totals cannot support observed protein counts.")
+        return self
+
+    def select(self, index):
+        p = self.proteins[index]
+        return p.name, (
+            f"Mean log2 intensity B minus A {p.effect}, mean of group means {p.mean}, "
+            f"observed A/B {p.a}/{p.b}, Welch p {p.p}, BH adjusted p {p.adjusted}"
+        )
+
+
 class Study(Data):
     study: Label
     size: int | None = Field(strict=True, gt=0, le=2**53 - 1)
@@ -421,7 +492,14 @@ class CohortFigure(Data):
 
 
 Figure = Annotated[
-    Volcano | Forest | Survival | Scatter | AnnDataFigure | FollowupFigure | CohortFigure,
+    Proteomics
+    | Volcano
+    | Forest
+    | Survival
+    | Scatter
+    | AnnDataFigure
+    | FollowupFigure
+    | CohortFigure,
     Field(discriminator="kind"),
 ]
 

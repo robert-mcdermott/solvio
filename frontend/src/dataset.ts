@@ -74,7 +74,7 @@ export function parseTable(input: string, delimiter: Dataset['delimiter'], expre
         )
       if (expression) {
         if (rows.length > 50000 || rows.length * row.length > 1000000)
-          throw Error('Use at most 50,000 genes and 1,000,000 data cells.')
+          throw Error('Use at most 50,000 rows and 1,000,000 data cells.')
       } else if (rows.length > 10000 || rows.length * row.length > 100000)
         throw Error('Use at most 10,000 data rows and 100,000 data cells.')
     }

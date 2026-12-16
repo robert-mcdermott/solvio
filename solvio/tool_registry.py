@@ -120,6 +120,7 @@ class SkillProposal(Contract):
             "forest_plot",
             "kaplan_meier",
             "differential_expression",
+            "proteomics",
         ]
         | None
     )

@@ -17,6 +17,8 @@ export function plotKind(source: Snapshot) {
     case 'AnnData · Observations':
     case 'AnnData · Donor medians':
       return 'anndata'
+    case 'Protein abundance':
+      return 'proteomics'
     case 'Differential expression':
       return 'volcano'
     case 'Reported study estimates':
@@ -33,6 +35,7 @@ export function plotKind(source: Snapshot) {
 export const plotNames = {
   cohort: 'cohort review',
   anndata: 'AnnData chart',
+  proteomics: 'protein abundance plot',
   volcano: 'volcano plot',
   forest: 'forest plot',
   survival: 'survival curves',
@@ -57,6 +60,7 @@ export function plotRequest(text: string) {
   )
   if (!match) return
   const noun = match[1]
+  if (/^(?:protein abundance|proteomics|ma) (?:plot|chart|figure)$/.test(noun)) return 'proteomics'
   if (/^(?:table 1|cohort review|visit coverage|baseline characteristics)$/.test(noun))
     return 'cohort'
   if (/^(?:differential (?:gene )?expression )?volcano(?:[ -]?plot| chart)?$/.test(noun))
@@ -121,12 +125,17 @@ export function recallSource(
   question: string,
   selected?: string,
 ): Recall | undefined {
-  const gene = question
+  const target = question
     .trim()
     .match(
-      /^(?:(?:can|could|would) you )?(?:please )?(?:show|find|locate|highlight|select)(?: me)? ([a-z0-9][a-z0-9_.-]{0,79}) (?:on|in) (?:the |my |this |that )?volcano plot(?: again)?[.!?]?$/i,
-    )?.[1]
-  const kind = gene ? 'volcano' : plotRequest(question)
+      /^(?:(?:can|could|would) you )?(?:please )?(?:show|find|locate|highlight|select)(?: me)? ([a-z0-9][a-z0-9_.-]{0,79}) (?:on|in) (?:the |my |this |that )?(volcano|ma|protein abundance) plot(?: again)?[.!?]?$/i,
+    )
+  const marker = target?.[1]
+  const kind = target
+    ? target[2].toLowerCase() === 'volcano'
+      ? 'volcano'
+      : 'proteomics'
+    : plotRequest(question)
   if (!kind) return
   const last = turns.at(-1)
   if (!selected && last?.status !== 'complete') return
@@ -144,7 +153,7 @@ export function recallSource(
   // Require an explicit choice before switching results.
   if (selected && !current) {
     if (kind === 'latest') return
-    return { choices: matches.map((m) => m.turn.id), query: gene ?? '' }
+    return { choices: matches.map((m) => m.turn.id), query: marker ?? '' }
   }
   if (kind === 'latest' && !current) {
     if (
@@ -155,17 +164,18 @@ export function recallSource(
       return
     return matches.at(-1)
   }
-  if (gene) {
+  if (marker) {
     const hits = matches.flatMap((m) => {
       const fig = m.source.figure
-      if (fig?.kind !== 'volcano') return []
-      const index = fig.genes.findIndex((g) => g.name.toLowerCase() === gene.toLowerCase())
+      if (fig?.kind !== 'volcano' && fig?.kind !== 'proteomics') return []
+      const items = fig.kind === 'volcano' ? fig.genes : fig.proteins
+      const index = items.findIndex((g) => g.name.toLowerCase() === marker.toLowerCase())
       return index < 0 ? [] : [{ ...m, index }]
     })
     const focused = hits.find((m) => m.turn.id === active)
     if (focused) return focused
     if (!current && hits.length === 1) return hits[0]
-    return { choices: matches.map((m) => m.turn.id), query: gene }
+    return { choices: matches.map((m) => m.turn.id), query: marker }
   }
   if (!current && matches.length > 1) return { choices: matches.map((m) => m.turn.id), query: '' }
   return current ?? matches[0]

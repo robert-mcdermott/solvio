@@ -56,7 +56,7 @@ def load_cases(manifest=None, selected=None):
 
 
 def evaluate_case(case, path):
-    rounds, checksum = [], None
+    rounds, checksum, snapshot = [], None, {}
     if path.exists():
         replay = verified_replay(path)["replay"]
         snapshot = replay["snapshot"]
@@ -113,7 +113,9 @@ def evaluate_case(case, path):
     # Only compare pairs actually shown by the report, never inferred from a co-citation.
     pair = any(
         identifiers[a] | identifiers[b] == targets
-        for _, _, a, b, *_ in report.comparisons(entries)[:10]
+        for _, _, a, b, *_ in report.comparisons(
+            entries, ratios=snapshot.get("comparisonVersion") == 2
+        )[:10]
     )
     searches = [s for r in rounds for s in r["searches"]]
     complete = len(rounds) == len(case["questions"])

@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field, TypeAdapter, field_validator
 
-from . import adaptive, study_comparison
+from . import adaptive, ratio_signals, study_comparison
 from .search_http import route_for
 from .sources import GEO, PMC, PUBMED, REPORTER, TOOLS, TRIALS
 from .study_passages import split_passages
@@ -42,6 +42,8 @@ A concept may be reused in a different database. Never repeat a query, use opera
 IDs, personal names, contact details or instructions. Prefer specific discriminating terms.
 For priority gaps, target a still unanswered part of the question. For priority conflicts,
 seek evidence that could challenge the strongest finding or explain divergent results.
+Prefer an independent study population, intervention or design drawn from the records.
+Avoid repeating the same trial acronym when the goal is independent comparison.
 For a possible disagreement use gap "conflicting" and add "contrast" with the number
 of a different supplied record to compare, if one exists. Differences in methods, endpoints,
 population or timing may explain differences. A null test alone does not prove no effect.
@@ -321,6 +323,19 @@ def comparisons(turn):
             if change := study_comparison.change(row):
                 rows.append((row, change))
     checks = []
+    papers = (
+        (i, 1, {**turn.sources[i - 1], **r})
+        for i, r in records(turn).items()
+        if r["kind"] in (PUBMED, PMC)
+    )
+    for _, outcome, a, b, _, _, reason, x, y in ratio_signals.pairs(papers):
+        checks.append(
+            dict(
+                left=a, right=b, signal="context", reason=outcome + " · " + reason, passages=[x, y]
+            )
+        )
+        if len(checks) == 3:
+            return checks
     for (left, a), (right, b) in combinations(rows, 2):
         if (
             left["source"] == right["source"]

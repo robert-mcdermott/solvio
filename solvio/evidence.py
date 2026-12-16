@@ -16,6 +16,7 @@ from . import (
     combined_review,
     funding,
     inventory_review,
+    named_studies,
     orchestrator,
     project_papers,
     pubmed_inventory,
@@ -241,6 +242,7 @@ async def search(
     *,
     linked=False,
     project_inventory=False,
+    named_study=None,
     strict_ids=False,
     created=None,
     portfolio=None,
@@ -256,6 +258,8 @@ async def search(
     query = ""
     if terms:
         query = ",".join(terms) if linked else query_for(kind, terms, service=service)
+    if named_study is not None:
+        query = named_studies.query(kind, service, terms, named_study)
     if created and query:
         if linked or kind != PUBMED or service != NCBI:
             raise ValueError("Date windows require direct PubMed search.")
@@ -724,7 +728,7 @@ def preview_search(plan, available):
     if "projectLink" in plan:
         return project_papers.preview(plan, available)
     queries = []
-    for name, kind, terms in lookups(plan, preview=True):
+    for index, (name, kind, terms) in enumerate(lookups(plan, preview=True)):
         service = available[kind]
         preview = {
             "kind": kind,
@@ -732,6 +736,8 @@ def preview_search(plan, available):
             "query": query_for(kind, terms, service=service),
             **route_for(kind, service).disclosure(kind),
         }
+        if not index and "namedStudy" in plan:
+            preview["query"] = named_studies.query(kind, service, terms, plan["namedStudy"])
         if "steps" in plan:
             preview["focus"] = name
         if can_relax(kind, terms):
@@ -752,9 +758,11 @@ async def retrieve_link(kind, terms, *, strict_ids=False, project_inventory=Fals
         )
 
 
-async def retrieve(kind, terms):
+async def retrieve(kind, terms, *, named_study=None):
     async with httpx.AsyncClient(timeout=TOOLS[kind].timeout) as client:
-        trace, records = await search(client, kind, terms)
+        trace, records = await search(
+            client, kind, terms, **({"named_study": named_study} if named_study else {})
+        )
         attempts = [trace]
         if trace["count"] == 0 and can_relax(kind, terms):
             relaxed, records = await search(client, kind, terms[:2])
@@ -942,12 +950,14 @@ async def collect(plan, completed, *, fetch=None, save_batch=None):
         return
     fetch = fetch or retrieve
     if "steps" in plan:
-        for name, kind, terms in lookups(plan):
+        for index, (name, kind, terms) in enumerate(lookups(plan)):
             if name in completed:
                 continue
             if "inventoryReview" in plan:
                 trace, records = await retrieve_link(kind, terms, strict_ids=True)
                 attempts = [trace]
+            elif not index and "namedStudy" in plan:
+                attempts, records = await fetch(kind, terms, named_study=plan["namedStudy"])
             else:
                 attempts, records = await fetch(kind, terms)
             if kind == TRIALS and name == TRIAL_FOCUS and plan.get("registration"):

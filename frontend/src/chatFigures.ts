@@ -1,3 +1,4 @@
+import { proteinDetail, type ProteinFigure } from './proteomics.ts'
 import { cohortPoint, type CohortFigure } from './cohort.ts'
 import { recorded, absent, type BoxGroup, type GroupReport } from './comparison.ts'
 import type { Result } from './replay.ts'
@@ -37,7 +38,14 @@ export type FollowupFigure = {
 }
 export const followupLabels = [recorded, absent]
 export type ChatFigure =
-  Volcano | Forest | Survival | Scatter | AnnDataFigure | FollowupFigure | CohortFigure
+  | ProteinFigure
+  | Volcano
+  | Forest
+  | Survival
+  | Scatter
+  | AnnDataFigure
+  | FollowupFigure
+  | CohortFigure
 export type Focus = { index: number; label: string; detail: string }
 
 // Project only fields needed for display. No source columns, sample IDs or filenames.
@@ -98,6 +106,13 @@ export function tableFigure(result: Result): Scatter | FollowupFigure | undefine
 }
 export function disclosure(fig: ChatFigure) {
   switch (fig.kind) {
+    case 'proteomics':
+      return (
+        fig.proteins.length +
+        ' of ' +
+        fig.tested +
+        ' tested protein labels, counts, means, differences and p-values, plus per-sample counts and quartiles in input order. Small groups may identify individuals.'
+      )
     case 'cohort':
       return 'Group and variable labels, baseline statistics and visit pattern counts. Small groups, rare patterns and categories may identify individuals.'
     case 'followup':
@@ -146,7 +161,7 @@ export function followupTimes(fig: Survival) {
   ].sort((a, b) => a - b)
 }
 export function initialIndex(fig: ChatFigure) {
-  return fig.kind === 'volcano'
+  return fig.kind === 'volcano' || fig.kind === 'proteomics'
     ? fig.initial
     : fig.kind === 'survival'
       ? followupTimes(fig).indexOf(fig.initial)
@@ -167,6 +182,8 @@ export function selectedValue(
   switch (fig.kind) {
     case 'cohort':
       return cohortPoint(fig, index)
+    case 'proteomics':
+      return { index, label: fig.proteins[index].name, detail: proteinDetail(fig.proteins[index]) }
     case 'followup': {
       const { count, observed, statistics: s } = fig.groups[index]
       return {

@@ -8,8 +8,9 @@ from typing import Literal
 
 from pydantic import Field, TypeAdapter
 
-from . import discovery
+from . import discovery, named_studies
 from .adaptive import QUESTIONS, Clarify, Finish, normalized
+from .ncbi import NCBI
 from .outbound import required_reviews
 from .pipeline_contract import fingerprint
 from .providers import ProviderError, generate
@@ -136,6 +137,14 @@ async def propose(question, available, route, limits=None, continuation=None):
         if limits:
             if PUBMED not in available:
                 return {}
+            if available[PUBMED] == NCBI and (study := named_studies.identify(question)):
+                try:
+                    seed = discovery.seed(
+                        {"terms": [study["topic"], study["name"]]}, continuation or {}
+                    )
+                    return {**seed, "namedStudy": study}
+                except ValueError:
+                    pass
             seed_prompt = discovery.SEED
             request = {"question": question}
             if continuation:
@@ -195,6 +204,13 @@ def matches(turn, available):
             "screeningReview",
         }
         & p.keys()
+    ):
+        return False
+    if "namedStudy" in p and (
+        "discovery" not in p
+        or available.get(PUBMED) != NCBI
+        or not p["namedStudy"]
+        or p["namedStudy"] != named_studies.identify(turn.question)
     ):
         return False
     if "discovery" in p:

@@ -17,6 +17,8 @@ import {
 } from './tableWorkflow'
 import type { ReopenedRun } from './chatReplay'
 import { ExpressionPanel } from './ExpressionPanel'
+import { ProteinPanel } from './ProteinPanel'
+import { chatSkill } from './skillCatalog'
 import { wantsExpression } from './expression'
 import type { TableSkill } from './skillCatalog'
 import { Survival } from './SurvivalPanel'
@@ -100,6 +102,17 @@ type Props = {
 }
 
 export function DatasetChat(props: Props) {
+  const proteomics =
+    props.tableSkill === 'proteomics' ||
+    (!props.tableSkill &&
+      !props.projectSkill &&
+      !props.investigation &&
+      !props.restored &&
+      !props.reopened &&
+      !props.publicSession &&
+      !props.fromChat &&
+      !props.sample &&
+      chatSkill(props.initial) === 'proteomics')
   const expression =
     props.projectSkill?.kind === 'expression' ||
     props.tableSkill === 'differential_expression' ||
@@ -116,7 +129,7 @@ export function DatasetChat(props: Props) {
   useEffect(() => {
     if (props.fromChat) return
     let live = true
-    readDataset(props.file, expression)
+    readDataset(props.file, expression || proteomics)
       .then((data) => {
         if (live) setTable(data)
       })
@@ -126,7 +139,7 @@ export function DatasetChat(props: Props) {
     return () => {
       live = false
     }
-  }, [props.file, expression, props.fromChat])
+  }, [props.file, expression, proteomics, props.fromChat])
   if (!table)
     return (
       <div className="line-length dataset-loading">
@@ -134,7 +147,7 @@ export function DatasetChat(props: Props) {
         <button className="link" onClick={props.exit}>
           Close analysis
         </button>
-        {error && !expression && props.attachText && (
+        {error && !expression && !proteomics && props.attachText && (
           <button className="subtle" onClick={() => props.attachText?.(props.initial)}>
             Attach as text to send with a question
           </button>
@@ -163,6 +176,7 @@ export function DatasetChat(props: Props) {
         back={props.exit}
       />
     )
+  if (proteomics) return <ProteinPanel table={table} exit={props.exit} />
   if (expression)
     return (
       <ExpressionPanel
@@ -422,6 +436,7 @@ function Conversation({
     if (planMeasurement && intro && measurementIntent(text)) return planMeasurement(table, text)
     if (example && text === exampleQuestion) return setWorkflow(startWorkflow(true))
     if (wantsCohort(text)) return showCohort(true)
+    if (chatSkill(text) === 'proteomics') return showSkillView('proteomics')
     if (wantsExpression(text)) return showSkillView('differential_expression')
     if (wantsSurvival(text)) return showSkillView('kaplan_meier')
     if (wantsForest(text)) return showSkillView('forest_plot')
@@ -568,6 +583,8 @@ function Conversation({
         back={projectWorkflow ? exit : () => setWorkflow(undefined)}
       />
     )
+  if (skillView === 'proteomics')
+    return <ProteinPanel table={table} exit={exit} back={() => showSkillView(undefined)} />
   if (skillView === 'differential_expression')
     return (
       <ExpressionPanel
@@ -685,6 +702,11 @@ function Conversation({
                     onClick={() => showSkillView('differential_expression')}
                   >
                     Differential expression
+                  </button>
+                )}
+                {!example && fields.length >= 5 && (
+                  <button className="subtle" onClick={() => showSkillView('proteomics')}>
+                    Protein abundance
                   </button>
                 )}
                 {!example && fields.length >= 3 && (
