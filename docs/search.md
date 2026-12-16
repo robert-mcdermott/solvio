@@ -414,6 +414,19 @@ For example, start with “Investigate walking distance after pulmonary rehabili
 - **Needs review** keeps uncertain, disputed, flagged and unchecked statements separate. Inspect the open questions, search failures and skipped evidence. Reports are limited to the saved sample. They cannot establish comprehensive coverage, independence of cohorts or a pooled estimate.
 - **Methods and search history** records queries, providers, model settings, available dates and stop reasons. Changes to saved reviews can change the report. Solvio checks access and compares the preview with the current version before downloading.
 
+#### Include analyses from this chat
+
+Open **Analyses from this chat** in the report. For example, after investigating walking distance, check how many participants in a public example table have a measurement at each follow-up visit.
+
+1. Choose **Analyze data in chat** to start a calculation in the same thread. To practice without a file, select **Try cohort review**, check the settings and choose **Run cohort review**. The example uses synthetic data. Review the result and choose **Save chart to chat**.
+2. Choose **Include summary in latest investigation report** beneath the saved result. To work with a different investigation branch, open the report under that round and select the result there.
+3. Choose up to four saved results from the same chat and project of origin. **Summary only** includes the saved text, labels and estimates. If a full figure was saved, **Summary and figure** also embeds a static plot or table in HTML. Choose **Leave out** to remove a result. Closing the report clears these choices.
+4. When available, use **Compare with a published finding** to put a statement and its **Passages** link beside the analysis. Only publication findings with provisional support across the saved checks are offered. If a review changes, check the selection again. Compare populations, endpoints, time windows and units yourself. A selected comparison is neither a test of agreement nor evidence of replication.
+
+The report builder makes no model call and sends no measurements to public search. Use only public, non-sensitive data. Check labels, small groups and outliers before exporting. The replay file includes available calculation settings and fingerprints. Selecting a figure also includes its saved data, which can contain individual coordinate pairs, gene statistics or small risk sets. The report builder does not attach the original table. Linked pipeline results and recovered project artifacts stay outside this selector.
+
+#### Export and replay
+
 Download **HTML** to read offline or print to PDF, **Markdown** to edit, and **Replay JSON** to reproduce the Markdown. The replay file contains the linked questions, model answers, retained excerpts, searches and checks. Handle it under your organization's data and publication policies.
 
 From the same Solvio checkout with dependencies installed, run the following command with your downloaded filename. Choose a new path for the output file.
@@ -424,7 +437,9 @@ uv run --locked --offline manage.py replay_investigation solvio-investigation-XX
 
 The command rebuilds the report from saved inputs and checks its SHA-256 digest. It makes no external requests and does not repeat model inference. Keep the original files to compare against. The checksum detects changes to the snapshot or rendering, and does not authenticate the author or validate scientific conclusions.
 
-API clients can request `GET /api/runs/<turn-id>/report` for a completed approved Auto round. The response contains `markdown`, `counts` and `replay`. Save the complete `replay` object as JSON for the command above.
+Evidence-only snapshots use version 1. Version 2 includes selected results. Markdown retains summaries and numerical details. During replay, Solvio recomputes correlations from complete pairs and survival medians from risk sets, and recounts displayed genes at the saved thresholds when those figures are included. Other charts use saved estimates. To repeat a supported calculation against the original file, choose **Reproduce analysis** on the chat result.
+
+API clients can request `GET /api/runs/<turn-id>/report` for a completed approved Auto round. The response contains `markdown`, `counts` and `replay`. Repeat `analysis=<result-id>` for each selected result and add `figure=<result-id>` for each full figure. With analyses selected, the response also lists eligible `findings`. Use `compare=<result-id>.<finding-id>` to link one finding per result. Add `replay=1` to download the replay object directly. Save the response bytes unchanged to preserve numeric precision and the digest.
 
 ### Study review
 

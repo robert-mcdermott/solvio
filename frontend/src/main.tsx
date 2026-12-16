@@ -353,6 +353,28 @@ function App() {
   const latestPlot = [...turns].reverse().find((t) => t.plan.scatterCode)?.id
   const [restore, setRestore] = useState<{ id: string; question?: string }>()
   const saved = useMemo(() => savedResults(turns, project?.id), [turns, project?.id])
+  const reportChoices = useMemo(
+    () =>
+      saved.filter(
+        ({ turn, source }) =>
+          turn.mode === 'chat' &&
+          !source.pipelineResult &&
+          !turn.plan.pipelineReview &&
+          !turn.plan.recoveredRef &&
+          !turn.plan.analysisRef,
+      ),
+    [saved],
+  )
+  const latestInvestigation = [...turns]
+    .reverse()
+    .find(
+      (t) =>
+        t.status === 'complete' &&
+        t.mode === 'investigation' &&
+        t.plan.orchestrated &&
+        t.plan.checkpoint === 'approved' &&
+        (t.project_origin ?? undefined) === project?.id,
+    )
   const [resultList, setResultList] = useState<{
     query: string
     choices?: string[]
@@ -2199,6 +2221,20 @@ function App() {
                     <Exchange
                       key={t.id}
                       turn={t}
+                      reportOptions={{
+                        choices:
+                          (t.project_origin ?? undefined) === project?.id ? reportChoices : [],
+                        analyze:
+                          !blockTable &&
+                          !choosingData &&
+                          (t.project_origin ?? undefined) === project?.id
+                            ? () => startData()
+                            : undefined,
+                        latest:
+                          t.plan.savedAnalysis && reportChoices.some(({ turn }) => turn.id === t.id)
+                            ? latestInvestigation?.id
+                            : undefined,
+                      }}
                       trialSaved={(review) =>
                         setTurns((list) =>
                           list.map((item) =>

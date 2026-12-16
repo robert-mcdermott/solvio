@@ -9,7 +9,7 @@ from uuid import UUID
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET
 
-from . import claim_audit, discovery, orchestrator, study_comparison
+from . import claim_audit, discovery, orchestrator, report_analysis, study_comparison
 from .access import error, workspace_transaction
 from .evidence import lookups
 from .pipeline_contract import fingerprint
@@ -287,6 +287,7 @@ def clean_claim(text):
 
 def findings(rounds, entries, mapping):
     groups = defaultdict(dict)
+    published = {}
     questions = {}
     for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
         audits = audit_round(r)
@@ -341,6 +342,8 @@ def findings(rounds, entries, mapping):
                 # only in an earlier, unverified sentence. Restore source context.
                 titles = [md(r["sources"][c["source"] - 1]["title"]) for c in row["citations"]]
                 title = " · ".join(titles) + "\n\n" + title
+            if group == "Published evidence":
+                published[title] = text + " · " + ", ".join(f"E{n}" for n in refs)
             detail = groups[group].setdefault(title, [])
             if not evidence:
                 detail.append(f"Round {i} · Statement {k + 1} · No citation check available")
@@ -360,7 +363,7 @@ def findings(rounds, entries, mapping):
             decision = r["plan"].get(field, {})
             if decision.get("question"):
                 questions[decision["question"]] = i
-    return groups, questions
+    return groups, questions, published
 
 
 def history(rounds, mapping):
@@ -500,7 +503,12 @@ def trial_links(entries):
 
 def render(data):
     rounds = data["rounds"]
-    if data["schema"] != SCHEMA or not rounds:
+    combined = data["schema"] == report_analysis.SCHEMA
+    if (
+        (not combined and data["schema"] != SCHEMA)
+        or not rounds
+        or combined != ("analyses" in data)
+    ):
         raise ValueError
     previous = None
     for r in rounds:
@@ -508,7 +516,7 @@ def render(data):
             raise ValueError
         previous = r["id"]
     entries, mapping = index_sources(rounds)
-    groups, questions = findings(rounds, entries, mapping)
+    groups, questions, published = findings(rounds, entries, mapping)
     pairs = comparisons(entries)
     failures = sum(bool(s.get("error") or s.get("failure")) for r in rounds for s in r["searches"])
     repeated = sum(len(e["occurrences"]) - 1 for e in entries)
@@ -530,6 +538,7 @@ def render(data):
         "Findings below have provisional support across all saved checks. Review the original studies before drawing conclusions."
     )
     appendix = []
+    comparisons_by_id = {}
     for group in ("Published evidence", "Registry, grant and dataset descriptions"):
         if group != "Published evidence" and not groups[group]:
             continue
@@ -545,8 +554,14 @@ def render(data):
         for n, (title, evidence) in enumerate(groups[group].items(), 1):
             key = ("P" if group == "Published evidence" else "M") + str(n)
             lines.append(title + f" · [Passages](#{key.lower()})")
+            if combined and group == "Published evidence":
+                # Bind the selection to the exact statement and review trail, never a mutable position.
+                digest = fingerprint([title, evidence])
+                comparisons_by_id[digest] = (key, title)
             appendix.extend(["### " + key, title, *evidence])
     lines.extend(trial_links(entries))
+    if combined:
+        lines.extend(report_analysis.section(data["analyses"], md, comparisons_by_id))
     lines.append("## Differences and possible overlap")
     lines.append(
         "Solvio compares simple, explicitly named changes in saved paper excerpts. These leads can miss complex results. Check populations, endpoints and time windows before inferring disagreement."
@@ -587,15 +602,23 @@ def render(data):
     lines.extend(history(rounds, mapping))
     lines.extend(references(entries))
     lines.extend(
-        ["---", f"Solvio investigation report v1 · Snapshot SHA-256 · {fingerprint(data)}"]
+        [
+            "---",
+            f"Solvio investigation report v{2 if combined else 1} · Snapshot SHA-256 · {fingerprint(data)}",
+        ]
     )
-    return "\n\n".join(lines) + "\n", counts
+    choices = [
+        {"id": digest, "label": key + " · " + published[title]}
+        for digest, (key, title) in comparisons_by_id.items()
+    ]
+    return "\n\n".join(lines) + "\n", counts, choices
 
 
 def package(data):
-    markdown, counts = render(data)
+    markdown, counts, choices = render(data)
     return {
         "markdown": markdown,
+        **({"findings": choices} if "analyses" in data else {}),
         "counts": counts,
         "replay": {"snapshot": data, "sha256": hashlib.sha256(markdown.encode()).hexdigest()},
     }
@@ -604,6 +627,10 @@ def package(data):
 @require_GET
 @workspace_transaction
 def report(request, pk):
+    try:
+        selected = report_analysis.selections(request.GET)
+    except ValueError:
+        return error("Select up to four different chat analyses and their optional figures.")
     runs = visible_runs(request).filter(status="complete")
     approved = runs.filter(
         mode="investigation", plan__orchestrated=True, plan__checkpoint="approved"
@@ -619,10 +646,21 @@ def report(request, pk):
             **same, mode="deep", plan__reviewOf__in=[str(t.pk) for t in chain]
         ).order_by("created", "pk"):
             repeats[retry.plan["reviewOf"]].append(retry)
-        data = package(snapshot(chain, repeats))
+        frozen = snapshot(chain, repeats)
+        if selected:
+            frozen.update(
+                schema=report_analysis.SCHEMA,
+                analyses=report_analysis.collect(runs.filter(**same), selected),
+            )
+        data = package(frozen)
     except (ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):
         return error(
-            "The saved investigation rounds or passages could not be verified. Check the original chat.",
+            "The saved rounds, passages or selected analyses could not be verified. Check the original chat.",
             409,
         )
-    return JsonResponse(data, headers={"Cache-Control": "private, no-store"})
+    # Keep JSON numbers intact for offline replay, including integral floats
+    # which would lose their decimal part on a browser stringify round trip.
+    return JsonResponse(
+        data["replay"] if "replay" in request.GET else data,
+        headers={"Cache-Control": "private, no-store"},
+    )

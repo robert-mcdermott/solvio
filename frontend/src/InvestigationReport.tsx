@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { ReportFigure } from './ReportFigure'
+import { disclosure, type ChatFigure } from './chatFigures'
+import type { SavedResult } from './chartRecall'
 import { Download } from 'lucide-react'
 import Markdown from 'react-markdown'
 import { download, request } from './api'
@@ -7,9 +10,13 @@ import './synthesis.css'
 import styles from './synthesis.css?inline'
 
 type Report = {
+  findings?: { id: string; label: string }[]
   markdown: string
   counts: { rounds: number; records: number; repeats: number; review: number }
-  replay: { sha256: string; snapshot: unknown }
+  replay: {
+    sha256: string
+    snapshot: { analyses?: { chart: { synthetic: boolean; title: string }; figure?: ChatFigure }[] }
+  }
 }
 
 function Paper({ report }: { report: Report }) {
@@ -45,6 +52,25 @@ function Paper({ report }: { report: Report }) {
             </>
           ),
           h3: ({ children }) => {
+            const index =
+              typeof children === 'string' && /^A[1-4]$/.test(children)
+                ? Number(children.slice(1)) - 1
+                : -1
+            const result = report.replay.snapshot.analyses?.[index]
+            if (result)
+              return (
+                <>
+                  <h3 id={'a' + (index + 1)}>
+                    {children} · {result.chart.synthetic && 'Synthetic example · '}
+                    {result.chart.title}
+                  </h3>
+                  {result.figure && (
+                    <div className="investigation-plot">
+                      <ReportFigure figure={result.figure} synthetic={result.chart.synthetic} />
+                    </div>
+                  )}
+                </>
+              )
             const id =
               typeof children === 'string' && /^[EPM]\d+$/.test(children)
                 ? children.toLowerCase()
@@ -69,12 +95,41 @@ function Paper({ report }: { report: Report }) {
   )
 }
 
-export default function InvestigationReport({ run, close }: { run: string; close: () => void }) {
+type Options = {
+  run: string
+  choices: SavedResult[]
+  initial?: string
+  close: () => void
+  analyze?: () => void
+}
+
+export default function InvestigationReport({ run, choices, initial, analyze, close }: Options) {
+  type Selection = { level: 'summary' | 'figure'; compare?: string }
+  const [selected, choose] = useState<Record<string, Selection>>(
+    initial ? { [initial]: { level: 'summary' } } : {},
+  )
+  const ids = Object.keys(selected)
+  const params = new URLSearchParams()
+  for (const id of ids) {
+    params.append('analysis', id)
+    if (selected[id].level === 'figure') params.append('figure', id)
+    if (selected[id].compare) params.append('compare', id + '.' + selected[id].compare)
+  }
   const [data, setData] = useState<Report>()
   const [message, warn] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef<AbortController | null>(null)
-  const path = 'runs/' + run + '/report'
+  const path = 'runs/' + run + '/report' + (ids.length ? '?' + params.toString() : '')
+  const focus = useRef(initial)
+  function change(id: string, level: string, compare = selected[id]?.compare) {
+    focus.current = id
+    const next = { ...selected }
+    if (level === 'summary' || level === 'figure') next[id] = { level, compare }
+    else delete next[id]
+    setData(undefined)
+    warn('')
+    choose(next)
+  }
   useEffect(() => {
     const controller = new AbortController()
     request(path, 'GET', undefined, controller.signal)
@@ -91,6 +146,15 @@ export default function InvestigationReport({ run, close }: { run: string; close
     }
   }, [path])
 
+  const preview = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = preview.current
+    const index = focus.current ? ids.indexOf(focus.current) : -1
+    const anchor = el?.querySelector<HTMLElement>('#a' + (index < 0 ? ids.length : index + 1))
+    if (el && anchor)
+      el.scrollTop += anchor.getBoundingClientRect().top - el.getBoundingClientRect().top - 70
+  }, [data, ids.length])
+
   async function save(format: 'html' | 'md' | 'json') {
     if (!data || pending.current) return
     const controller = new AbortController()
@@ -100,21 +164,35 @@ export default function InvestigationReport({ run, close }: { run: string; close
     try {
       const render =
         format === 'html' ? (await import('react-dom/server')).renderToStaticMarkup : null
+      if (format === 'json') {
+        const response = await request(
+          path + (ids.length ? '&' : '?') + 'replay=1',
+          'GET',
+          undefined,
+          controller.signal,
+        )
+        const raw = await response.text()
+        if (controller.signal.aborted) return
+        if (JSON.parse(raw).sha256 !== data.replay.sha256) {
+          warn('The report inputs changed. Reopen the report before downloading.')
+          return
+        }
+        download('solvio-investigation-' + run.slice(0, 8) + '.json', raw, 'application/json')
+        return
+      }
       const current: Report = await (
         await request(path, 'GET', undefined, controller.signal)
       ).json()
       if (controller.signal.aborted) return
       if (current.replay.sha256 !== data.replay.sha256) {
         setData(current)
-        warn('The evidence or reviews changed. Check the updated report before downloading.')
+        warn('The report inputs changed. Check the updated report before downloading.')
         return
       }
       const name = 'solvio-investigation-' + run.slice(0, 8) + '.' + format
       if (render) {
         const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Solvio · Investigation report</title><style>body{margin:0;background:#f3f6f6}${styles}</style></head><body>${render(<Paper report={current} />)}</body></html>`
         download(name, html, 'text/html')
-      } else if (format === 'json') {
-        download(name, JSON.stringify(current.replay, null, 2), 'application/json')
       } else {
         download(name, current.markdown, 'text/markdown')
       }
@@ -147,10 +225,79 @@ export default function InvestigationReport({ run, close }: { run: string; close
           </button>
         </div>
       </div>
+      {(choices.length > 0 || analyze) && (
+        <details className="investigation-data" open={initial ? true : undefined}>
+          <summary>Analyses from this chat · {ids.length} included</summary>
+          <p>
+            Choose up to four results. Selections clear when you close this report. The summary
+            includes saved labels and estimates. Replay JSON also includes saved settings and any
+            figure data you select. No model call.
+          </p>
+          {[...choices].reverse().map(({ turn, source }) => (
+            <div key={turn.id}>
+              <label>
+                <span>
+                  {source.chart.synthetic && 'Synthetic · '}
+                  {source.chart.title}
+                  <small>
+                    {source.chart.axis} · {new Date(turn.created).toLocaleString()}
+                  </small>
+                </span>
+                <select
+                  value={selected[turn.id]?.level ?? ''}
+                  disabled={busy || (ids.length >= 4 && !selected[turn.id])}
+                  onChange={(e) => change(turn.id, e.target.value)}
+                >
+                  <option value="">Leave out</option>
+                  <option value="summary">Summary only</option>
+                  {source.figure && <option value="figure">Summary and figure</option>}
+                </select>
+              </label>
+              {source.figure && <small>{disclosure(source.figure)}</small>}
+              {selected[turn.id] && (data?.findings?.length || selected[turn.id].compare) ? (
+                <label className="investigation-comparison">
+                  Compare with a published finding
+                  <select
+                    disabled={busy}
+                    value={selected[turn.id].compare ?? ''}
+                    onChange={(e) => change(turn.id, selected[turn.id].level, e.target.value)}
+                  >
+                    <option value="">No comparison</option>
+                    {!data && selected[turn.id].compare && (
+                      <option value={selected[turn.id].compare}>Checking selected finding…</option>
+                    )}
+                    {data?.findings?.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
+          ))}
+          {analyze && (
+            <p>
+              <button
+                className="subtle"
+                disabled={busy}
+                onClick={() => {
+                  close()
+                  analyze()
+                }}
+              >
+                Analyze data in chat
+              </button>{' '}
+              Save a result, then reopen this report to choose it.
+            </p>
+          )}
+        </details>
+      )}
       {message && <p role="alert">{message}</p>}
       {!data && !message && <p role="status">Checking saved citations and linked rounds…</p>}
       {data && (
         <div
+          ref={preview}
           className="synthesis-preview"
           onClick={(e) => {
             const href = (e.target as HTMLElement).closest('a')?.getAttribute('href')

@@ -143,3 +143,97 @@ def test_report_preserves_study_context_and_search_limitations():
     assert "Controlled study" in evidence
     assert "follow-up beyond 12 months" not in evidence
     assert "follow-up beyond 12 months" in limitations
+
+
+def with_plot(figure, values):
+    from solvio.report_analysis import SCHEMA
+
+    return dict(
+        sample(),
+        schema=SCHEMA,
+        analyses=[
+            {
+                "id": "7a2288bc-7cf9-4140-9a33-a2da49654100",
+                "created": "2026-01-01",
+                "text": "[Link](https://example.org)\n### P2",
+                "chart": {
+                    "title": "Summary",
+                    "axis": "Estimate",
+                    "synthetic": True,
+                    "rows": [{"label": str(i), "value": v} for i, v in enumerate(values)],
+                },
+                "figure": figure,
+            }
+        ],
+    )
+
+
+def test_report_tied_ranks_and_inert_labels():
+    figure = {
+        "kind": "scatter",
+        "x": "Walking speed",
+        "y": "Distance",
+        "pairs": [[1, 2], [1, 3], [2, 4]],
+    }
+    data = with_plot(figure, [0.8660254037844386] * 2)
+    text = package(data)["markdown"]
+    assert "Pearson r 0.866025 · Spearman ρ 0.866025" in text
+    assert "[Link](" not in text and "### P2" not in text
+    figure["pairs"][-1][0] = 1
+    with pytest.raises(ValueError, match="Constant axis"):
+        package(data)
+
+
+def test_report_survival_recomputes_risk_sets_and_checks_median():
+    step = {
+        "time": 2,
+        "risk": 4,
+        "events": 2,
+        "censored": 2,
+        "survival": 0.5,
+        "lower": None,
+        "upper": None,
+    }
+    curve = {"name": "Group A", "n": 4, "events": 2, "median": 2, "steps": [step]}
+    data = with_plot(
+        {
+            "kind": "survival",
+            "endpoint": "Event",
+            "origin": "Baseline",
+            "unit": "weeks",
+            "initial": 2,
+            "curves": [curve],
+        },
+        [50],
+    )
+    assert "median 2 weeks" in package(data)["markdown"]
+    curve["median"] = None
+    with pytest.raises(ValueError, match="Median"):
+        package(data)
+    step["survival"] = 0.6
+    with pytest.raises(ValueError, match="Survival"):
+        package(data)
+    step.update(events=1, censored=3, survival=0.75)
+    curve["events"] = 1
+    assert "median not reached" in package(data)["markdown"]
+
+
+def test_report_volcano_recounts_display_thresholds():
+    genes = [
+        {"name": str(i), "effect": effect, "p": p, "adjusted": p}
+        for i, (effect, p) in enumerate([(2, 0.01), (-1, 0.05), (0.6, 0.05), (-1, 0.051)])
+    ]
+    data = with_plot(
+        {
+            "kind": "volcano",
+            "contrast": "B",
+            "baseline": "A",
+            "correction": "BH",
+            "alpha": 0.05,
+            "minimum": 1,
+            "genes": genes,
+            "initial": 0,
+        },
+        [2],
+    )
+    assert "4 displayed genes · 1 higher and 1 lower" in package(data)["markdown"]

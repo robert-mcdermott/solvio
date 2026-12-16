@@ -586,3 +586,49 @@ dialog:has(.synthesis-tools) .dialog-body header {
   flex-shrink: 0;
   gap: 6px;
 }
+.investigation-data {
+  border-block: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 14px;
+  padding: 8px 0;
+  max-height: 29vh;
+  overflow: auto;
+  flex: none;
+}
+.investigation-data summary {
+  color: var(--strong-accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+.investigation-data label {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.investigation-data > div {
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.investigation-data small {
+  display: block;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.investigation-data select {
+  background: var(--soft);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+  max-width: 100%;
+}
+.investigation-comparison {
+  margin-top: 8px;
+}
+.investigation-comparison select {
+  flex: 1 1 280px;
+  min-width: 0;
+}

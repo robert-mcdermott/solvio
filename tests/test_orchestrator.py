@@ -909,3 +909,147 @@ def test_fixed_plan_report_in_execution_order_with_missing_checks(start, client)
     searches = report["replay"]["snapshot"]["rounds"][0]["searches"]
     assert [s["kind"] for s in searches] == [PUBMED, PMC, TRIALS]
     assert "unchecked" in report["markdown"]
+
+
+@pytest.fixture
+def saved_scatter(linked_rounds):
+    _, last = linked_rounds
+    return Turn.objects.create(
+        thread=last.thread,
+        project_origin=last.project_origin,
+        mode="chat",
+        status="complete",
+        question="DO NOT INCLUDE",
+        plan={"savedAnalysis": True},
+        attachment={
+            "name": "private.csv",
+            "text": "Synthetic baseline and follow-up measurements.",
+            "chart": {
+                "title": "Correlation",
+                "axis": "Correlation coefficient",
+                "rows": [
+                    {"label": "Pearson r", "value": 1.0},
+                    {"label": "Spearman ρ", "value": 1.0},
+                ],
+                "synthetic": True,
+            },
+            "figure": {
+                "kind": "scatter",
+                "x": "Private horizontal label",
+                "y": "Follow-up",
+                "pairs": [[1, 2], [2, 4], [3, 6]],
+            },
+        },
+    )
+
+
+def test_report_analysis_requires_separate_figure_opt_in_and_replays(
+    client, linked_rounds, saved_scatter, tmp_path
+):
+    from django.core.management import call_command
+
+    _, last = linked_rounds
+    url = report_url(last)
+    pk = str(saved_scatter.pk)
+    before = client.get(url).json()
+    assert "analyses" not in before["replay"]["snapshot"]
+    params = {"analysis": pk}
+    summary = client.get(url, params).json()
+    assert "Synthetic baseline" in summary["markdown"]
+    assert summary["counts"] == before["counts"]
+    assert "figure" not in summary["replay"]["snapshot"]["analyses"][0]
+    assert "Private horizontal label" not in str(summary)
+    params["figure"] = pk
+    finding = summary["findings"][0]
+    assert "Mobility increased" in finding["label"]
+    params["compare"] = pk + "." + finding["id"]
+    combined = client.get(url, params).json()
+    linked = (
+        combined["markdown"]
+        .split("Published finding selected for comparison")[1]
+        .split("Chat result")[0]
+    )
+    assert "Mobility increased" in linked and "[Passages](#p1)" in linked
+    assert "Private horizontal label" in combined["markdown"]
+    assert "Synthetic example" in combined["markdown"]
+    assert "Recalculated from 3 complete pairs" in combined["markdown"]
+    assert "private.csv" not in str(combined) and "DO NOT INCLUDE" not in str(combined)
+    replay = client.get(url, {**params, "replay": "1"})
+    assert replay.json() == combined["replay"]
+    assert "no-store" in replay.headers["Cache-Control"]
+    saved = tmp_path / "combined.json"
+    output = tmp_path / "combined.md"
+    saved.write_bytes(replay.content)
+    call_command("replay_investigation", str(saved), "--output", str(output))
+    assert output.read_bytes() == combined["markdown"].encode()
+    assert client.get(url).json() == before
+    saved_scatter.attachment["figure"]["pairs"][1][1] = 8
+    saved_scatter.save()
+    assert client.get(url, params).status_code == 409
+    del saved_scatter.attachment["figure"]
+    saved_scatter.save()
+    assert client.get(url, params).status_code == 404
+    assert client.get(url, {"analysis": pk}).status_code == 200
+
+
+def test_report_denies_unrelated_or_unavailable_results(client, linked_rounds, saved_scatter):
+    from uuid import uuid4
+
+    from solvio.models import Conversation
+
+    _, last = linked_rounds
+    url = report_url(last)
+    pk = str(saved_scatter.pk)
+    for params in [
+        {"analysis": "invalid"},
+        {"figure": pk},
+        {"analysis": [pk, pk]},
+        {"analysis": pk, "figure": [pk, pk]},
+        {"analysis": pk, "figure": str(uuid4())},
+        {"analysis": [str(uuid4()) for _ in range(5)]},
+        {"replay": "0"},
+    ]:
+        assert client.get(url, params).status_code == 400
+    chat = Conversation.objects.create(
+        owner=last.thread.owner, lab=last.thread.lab, title="Separate"
+    )
+    for changes in [
+        {"thread": chat},
+        {"project_origin": uuid4()},
+        {"status": "failed"},
+        {"plan": {}},
+        {"plan": {"savedAnalysis": True, "recoveredRef": pk}},
+        {"plan": {"savedAnalysis": True, "analysisRef": pk}},
+        {"attachment": {**saved_scatter.attachment, "pipelineResult": {"id": pk}}},
+    ]:
+        original = {k: getattr(saved_scatter, k) for k in changes}
+        Turn.objects.filter(pk=pk).update(**changes)
+        assert client.get(url, {"analysis": pk, "replay": "1"}).status_code == 404
+        Turn.objects.filter(pk=pk).update(**original)
+    saved_scatter.delete()
+    assert client.get(url, {"analysis": pk}).status_code == 404
+
+
+def test_report_never_reassigns_a_comparison_after_review(client, linked_rounds, saved_scatter):
+    first, last = linked_rounds
+    pk = str(saved_scatter.pk)
+    url = report_url(last)
+    params = {"analysis": pk}
+    options = client.get(url, params).json()["findings"]
+    assert len(options) == 2
+    comparison = pk + "." + options[0]["id"]
+    assert client.get(url, {"compare": comparison}).status_code == 400
+    assert client.get(url, {**params, "compare": [comparison, comparison]}).status_code == 400
+    Turn.objects.create(
+        thread=first.thread,
+        question="Recheck citations",
+        mode="deep",
+        status="complete",
+        sources=first.sources,
+        searches=first.searches,
+        plan={"reviewOf": str(first.pk)},
+        review=[dict(first.review[0], verdict="conflict")],
+    )
+    assert client.get(url, {**params, "compare": comparison}).status_code == 409
+    remaining = client.get(url, params).json()["findings"]
+    assert len(remaining) == 1 and remaining[0]["id"] == options[1]["id"]

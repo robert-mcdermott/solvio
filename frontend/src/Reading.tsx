@@ -193,6 +193,7 @@ function InvestigationStages({ turn }: { turn: Turn }) {
 const ScatterLab = lazy(() => import('./ScatterLab'))
 
 export function Exchange({
+  reportOptions,
   trialSaved,
   askAbout,
   reviewPipeline,
@@ -228,6 +229,11 @@ export function Exchange({
   decide,
   deciding,
 }: {
+  reportOptions: {
+    choices: import('./chartRecall').SavedResult[]
+    analyze?: () => void
+    latest?: string
+  }
   trialSaved: (review: TrialReview) => void
   openRun?: OpenRun
   restoreChart?: () => void
@@ -266,6 +272,18 @@ export function Exchange({
   useVisibleRead(turn, visible && !!turn.unread, acknowledge)
   const [copied, setCopied] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
+  const investigationReport = reportOpen && (
+    <Suspense fallback={<span role="status">Opening report…</span>}>
+      <InvestigationReport
+        key={reportOptions.latest ?? turn.id}
+        run={reportOptions.latest ?? turn.id}
+        choices={reportOptions.choices}
+        analyze={reportOptions.analyze}
+        initial={reportOptions.latest ? turn.id : undefined}
+        close={() => setReportOpen(false)}
+      />
+    </Suspense>
+  )
   const running = turn.status === 'running'
   const claim = turn.plan.claimRef
   const repeated = repeatedSources(turn)
@@ -425,6 +443,14 @@ export function Exchange({
               />
             )}
         </ResultCard>
+        {reportOptions.latest && (
+          <>
+            <button className="subtle" onClick={() => setReportOpen(true)}>
+              <FileText size={16} /> Include summary in latest investigation report
+            </button>
+            {investigationReport}
+          </>
+        )}
         <small>
           {running
             ? 'Saving…'
@@ -1272,11 +1298,7 @@ export function Exchange({
                 Investigation report
                 {turn.plan.continuation && ' · ' + turn.plan.continuation.round + ' rounds'}
               </button>
-              {reportOpen && (
-                <Suspense fallback={<span role="status">Opening report…</span>}>
-                  <InvestigationReport run={turn.id} close={() => setReportOpen(false)} />
-                </Suspense>
-              )}
+              {investigationReport}
             </>
           )}
         {turn.sources.length > 0 && (

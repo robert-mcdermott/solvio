@@ -3,7 +3,11 @@ import { PlotTools, fit, type FigureProps } from './PlotTools'
 import { boxPlot, displayNumber } from './boxPlot'
 import { followupStats, type BoxReport, type Comparison, type GroupReport } from './comparison'
 
-export function BoxFigure({ report, figure, onFigure }: { report: BoxReport } & FigureProps) {
+export function BoxFigure({
+  report,
+  figure,
+  onFigure,
+}: { report: BoxReport; onFigure?: FigureProps['onFigure'] } & Pick<FigureProps, 'figure'>) {
   const mm = figure.width
   const mono = figure.palette === 'mono'
   const ref = useRef<SVGSVGElement>(null)
@@ -123,7 +127,9 @@ export function BoxFigure({ report, figure, onFigure }: { report: BoxReport } & 
           </text>
         </svg>
       </div>
-      <PlotTools svgRef={ref} figure={figure} onFigure={onFigure} filename="solvio-box-plot" />
+      {onFigure && (
+        <PlotTools svgRef={ref} figure={figure} onFigure={onFigure} filename="solvio-box-plot" />
+      )}
       {(title !== heading || subtitle !== subheading || names.some((n) => n.endsWith('…'))) && (
         <small>
           Some labels are shortened in the figure. Review the full labels below before sharing.

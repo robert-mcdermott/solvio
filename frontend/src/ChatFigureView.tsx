@@ -127,12 +127,13 @@ export const ChatFigureView = memo(function ChatFigureView({
   return <PairPlot figure={figure} synthetic={synthetic} index={index} select={select} />
 })
 
-function PairPlot({
+export function PairPlot({
   figure,
   synthetic,
-  index,
+  index = 0,
   select,
-}: Props & { figure: Extract<ChatFigure, { kind: 'scatter' }> }) {
+}: Pick<Props, 'synthetic'> &
+  Partial<Pick<Props, 'select' | 'index'>> & { figure: Extract<ChatFigure, { kind: 'scatter' }> }) {
   const plot = useMemo(
     () => scatterPlot({ points: figure.pairs.map(([x, y], row) => ({ x, y, row })) }, 175),
     [figure],
@@ -149,13 +150,16 @@ function PairPlot({
         fontFamily="Arial, sans-serif"
         fontSize="9"
         fill="#1b3649"
-        onClick={(e) => {
-          const matrix = e.currentTarget.getScreenCTM()
-          if (!matrix) return
-          const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
-          const next = nearestPoint(marks, p.x, p.y, 10)
-          if (next >= 0) select(next)
-        }}
+        onClick={
+          select &&
+          ((e) => {
+            const matrix = e.currentTarget.getScreenCTM()
+            if (!matrix) return
+            const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
+            const next = nearestPoint(marks, p.x, p.y, 10)
+            if (next >= 0) select(next)
+          })
+        }
       >
         <rect width={width} height={height} fill="white" />
         <text x={left} y="18" fill="#086e68" fontSize="9" fontWeight="bold" letterSpacing="1">
@@ -194,21 +198,25 @@ function PairPlot({
         {marks.map((m, i) => (
           <circle key={i} {...m} r={marks.length > 500 ? 1.7 : 3} fill="#087971" fillOpacity=".7" />
         ))}
-        <circle cx={cx} cy={cy} r="5.5" fill="none" stroke="#253c75" strokeWidth="1.6" />
+        {select && (
+          <circle cx={cx} cy={cy} r="5.5" fill="none" stroke="#253c75" strokeWidth="1.6" />
+        )}
       </svg>
-      <div className="chart-controls">
-        <input
-          type="range"
-          min="0"
-          max={marks.length - 1}
-          value={index}
-          aria-label="Select complete pair"
-          onChange={(e) => select(Number(e.target.value))}
-        />
-        <span>
-          Pair {index + 1} of {marks.length}
-        </span>
-      </div>
+      {select && (
+        <div className="chart-controls">
+          <input
+            type="range"
+            min="0"
+            max={marks.length - 1}
+            value={index}
+            aria-label="Select complete pair"
+            onChange={(e) => select(Number(e.target.value))}
+          />
+          <span>
+            Pair {index + 1} of {marks.length}
+          </span>
+        </div>
+      )}
     </>
   )
 }

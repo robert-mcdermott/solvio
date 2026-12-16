@@ -256,3 +256,26 @@
   color: #506572;
   font-size: 12px;
 }
+.investigation-plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 72vh;
+  break-inside: avoid;
+}
+.investigation-plot .box-proof {
+  background: white;
+  overflow: visible;
+}
+.investigation-plot .report-estimates caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 8px 0;
+}
+.investigation-plot .report-estimates td:nth-child(2) {
+  width: 46%;
+}
+.investigation-plot .report-estimates td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
