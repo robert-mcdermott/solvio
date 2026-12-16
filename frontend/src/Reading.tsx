@@ -200,6 +200,7 @@ export function Exchange({
   reportOptions,
   trialSaved,
   askAbout,
+  findingAction,
   reviewPipeline,
   reviewDeadline,
   draftPipeline,
@@ -252,6 +253,7 @@ export function Exchange({
   draftPipeline?: (question: string) => void
   refineInvestigation?: () => void
   currentProject?: string
+  findingAction?: import('./FindingInvestigation').FindingAction
   askAbout?: (point?: import('./chatFigures').Focus) => void
   inventoryTurns?: Turn[]
   decisions?: import('./publicationInventoryData').Decisions
@@ -447,6 +449,7 @@ export function Exchange({
           </div>
         )}
         <ResultCard
+          investigate={findingAction}
           restore={turn.status === 'complete' ? restoreChart : undefined}
           open={turn.status === 'complete' && !busy ? openRun : undefined}
           key={chartLink?.revision}
@@ -521,6 +524,22 @@ export function Exchange({
               {turn.attachment.name}
             </div>
           )
+        )}
+        {turn.plan.findingRef && (
+          <div>
+            <button
+              className="link"
+              onClick={() => jump(turn.plan.findingRef!.turn, turn.plan.findingRef!.index)}
+            >
+              ↗ {turn.plan.findingRef.observation.analysis} ·{' '}
+              {turn.plan.findingRef.observation.label}
+            </button>
+            <p>{turn.plan.findingRef.observation.detail}</p>
+            <small>
+              Researcher-supplied result · Used for comparison only. The model receives this
+              observation at synthesis.
+            </small>
+          </div>
         )}
         {turn.question}
         {turn.attachment?.selection && (
@@ -1354,6 +1373,24 @@ export function Exchange({
           inspect={inspect}
         />
       )}
+      {turn.status === 'complete' &&
+        turn.plan.findingRef &&
+        turn.exactVariantMentions &&
+        turn.sources.length > 0 && (
+          <div className="gene-overlap">
+            <strong>{turn.plan.findingRef.observation.label}</strong> appears in{' '}
+            {turn.exactVariantMentions.length} of {turn.sources.length} retained titles or excerpts.{' '}
+            {turn.exactVariantMentions.map((n) => (
+              <button className="cite" key={n} onClick={() => inspect(n - 1)}>
+                PubMed {n}
+              </button>
+            ))}
+            <p className="fine">
+              Exact ID matches only. Check the effect allele, outcome and cohort before comparing
+              findings.
+            </p>
+          </div>
+        )}
       {turn.notice &&
         !(
           turn.notice ===

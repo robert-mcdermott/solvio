@@ -665,6 +665,7 @@ export type Turn = {
   route: string
   reasoning: string
   tools: string[]
+  exactVariantMentions?: number[] | null
   plan: {
     sharedContext?: {
       id: string
@@ -681,6 +682,12 @@ export type Turn = {
     analysisFocus?: number
     analysisRef?: string
     investigationRef?: string
+    findingRef?: {
+      turn: string
+      index: number
+      kind: string
+      observation: { analysis: string; label: string; detail: string }
+    }
     replayOf?: string
     brief?: Brief
     briefRef?: string

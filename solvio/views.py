@@ -23,6 +23,7 @@ from . import (
     cohort_evidence,
     datasets,
     expression_results,
+    finding_evidence,
     measurement_comparisons,
     nfcore,
     pipeline_execution,
@@ -445,6 +446,7 @@ class Question(BaseModel):
         | None
     ) = None
     cohort_ref: cohort_evidence.Selection | None = Field(default=None, alias="cohortRef")
+    finding_ref: finding_evidence.Selection | None = Field(default=None, alias="findingRef")
     claim_ref: claim_audit.Selection | None = Field(default=None, alias="claimRef")
     screening_review: (
         screening_synthesis.Selection | screening_synthesis.CombinedSelection | None
@@ -557,6 +559,31 @@ def chat(request):
             return error("Use one verified comparison in its project chat with PubMed only.")
         if target.fingerprint != cohort.modelVersion:
             return error("The model changed. Review the destination again.", 409)
+    if finding := data.finding_ref:
+        if (
+            not data.thread
+            or not data.initial_terms
+            or not data.discovery
+            or data.discovery.databases
+            or len(data.question) > 600
+            or data.model_fields_set
+            - {
+                "finding_ref",
+                "question",
+                "mode",
+                "thread",
+                "project",
+                "route",
+                "reasoning",
+                "search_policy",
+                "orchestrated",
+                "discovery",
+                "initial_terms",
+            }
+        ):
+            return error("Use a saved result in this chat with two public PubMed terms.")
+        if finding.version != target.fingerprint:
+            return error("Model settings changed. Review the destination again.", 409)
     if data.claim_ref:
         if (
             not data.thread
@@ -916,6 +943,13 @@ def chat(request):
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
                     )
+            if finding:
+                try:
+                    finding_link = finding_evidence.resolve(
+                        thread, data.project, finding.turn, finding.index
+                    )
+                except (ValueError, IndexError):
+                    return error("Select a completed, non-synthetic analysis in this chat.", 409)
             if data.investigation_ref:
                 get_object_or_404(
                     thread.turns.only("id"),
@@ -946,7 +980,11 @@ def chat(request):
                 parent = continuation(previous)
             if data.initial_terms is not None:
                 try:
-                    seed({"terms": data.initial_terms}, parent if data.plan_from else {})
+                    seed(
+                        {"terms": data.initial_terms},
+                        parent if data.plan_from else {},
+                        finding=finding_link if finding else None,
+                    )
                 except ValueError:
                     return error(
                         "Use two distinct, new PubMed concepts with letters, spaces, numbers, + or hyphens, up to 55 characters each. Leave out Boolean operators and identifiers."
@@ -1345,6 +1383,8 @@ def chat(request):
                     plan["replayOf"] = str(data.replay_of)
             if data.claim_ref:
                 plan["claimRef"] = claim_link
+            if finding:
+                plan["findingRef"] = finding_link
             if data.analysis_ref:
                 plan["analysisRef"] = str(data.analysis_ref)
             if isinstance(papers, ProjectPreview):

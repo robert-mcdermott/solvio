@@ -137,7 +137,15 @@ class Lead(Contract):
 CHOICE = TypeAdapter(Lead | adaptive.Finish | adaptive.Clarify)
 
 
-def step(terms, n, gap=None, kind=PUBMED):
+def step(terms, n, gap=None, kind=PUBMED, *, finding=None):
+    # Only the exact, explicitly selected rsID can be the fixed public topic.
+    variant = (
+        finding
+        and kind == PUBMED
+        and finding["kind"] == "association"
+        and finding["observation"]["label"] == terms[0]
+        and re.fullmatch(r"rs[1-9][0-9]{0,11}", terms[0], re.I)
+    )
     if (
         SearchArguments(terms=terms).terms != terms
         or len(terms) != 2
@@ -145,7 +153,7 @@ def step(terms, n, gap=None, kind=PUBMED):
         or any(
             not re.search(r"[^\W\d_]", t)
             or re.search(r"\b(?:and|or|not|pmid|nct\d*|doi|https?|www)\b|\d{6}", t, re.I)
-            for t in terms
+            for t in (terms[1:] if variant else terms)
         )
     ):
         raise ValueError
@@ -168,11 +176,11 @@ def proposed_seed(raw, parent):
     return seed(raw, parent)
 
 
-def seed(raw, parent):
+def seed(raw, parent, *, finding=None):
     terms = SearchArguments.model_validate(raw).terms
     if terms != raw["terms"] or duplicate(parent, PUBMED, terms):
         raise ValueError
-    return {"sources": [PUBMED], "steps": [step(terms, 1)]}
+    return {"sources": [PUBMED], "steps": [step(terms, 1, finding=finding)]}
 
 
 def records(turn):
@@ -230,7 +238,9 @@ def derive(turn, lead, previous):
     if lead.tool not in tools:
         raise ValueError
     kind = tools[lead.tool]
-    query = step([previous[0]["terms"][0], phrase], n, lead.gap, kind)
+    query = step(
+        [previous[0]["terms"][0], phrase], n, lead.gap, kind, finding=turn.plan.get("findingRef")
+    )
     prior = [
         {"kind": k, "terms": s["terms"]}
         for k, s in zip(turn.plan["sources"][: len(previous)], previous, strict=True)
@@ -273,7 +283,7 @@ def matches(turn):
         or duplicate(p.get("continuation", {}), PUBMED, steps[0]["terms"])
         or p["searchOrder"] != list(range(1, count + 1))
         or not all(type(n) is int for n in p["searchOrder"])
-        or steps[0] != step(steps[0]["terms"], 1)
+        or steps[0] != step(steps[0]["terms"], 1, finding=p.get("findingRef"))
         or (count > 1 and not limits.review and p["checkpoint"] != "approved")
     ):
         return False
@@ -293,7 +303,11 @@ def matches(turn):
         ):
             return False
         if steps[idx] != step(
-            [steps[0]["terms"][0], decision["concept"]], idx + 1, decision["gap"], destination
+            [steps[0]["terms"][0], decision["concept"]],
+            idx + 1,
+            decision["gap"],
+            destination,
+            finding=p.get("findingRef"),
         ):
             return False
         # Later batches can exclude a paper or renumber citations. Rebuild the new

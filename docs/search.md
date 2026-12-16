@@ -428,6 +428,17 @@ Depending on workspace permissions, Auto can use PubMed abstracts, PubMed Centra
 
 API clients send `"mode": "investigation"`, `"orchestrated": true`, a question and the current `searchPolicy` to `POST /api/chat`. Send the returned `plan.reviewId` when [approving the plan](#review-a-search-plan). The approved list stays in `plan.queries`. The one-based `plan.searchOrder` includes the current selection, while `plan.finished` lists completed attempts. Restricted PostgreSQL deployments require the [multi-step policy](postgres.md#upgrade-for-multi-step-research).
 
+### Investigate a saved result
+
+Open a saved, non-synthetic browser analysis in its original chat. Select a point in the figure or click a labeled bar in a summary. With PubMed enabled and the composer free of attachments and other context, open **Investigate in PubMed**.
+
+1. Review the selected measurement. Enter a fixed public topic and an initial search term. A selected GWAS rsID can fill the first field. For example, pair a public variant ID with the trait name. For protein results, specify which groups A and B represent in the optional model context. Use public, non-sensitive terms only.
+2. Limit the investigation to two or three PubMed queries. Check **Review every follow-up** for separate decisions. Choose **Review investigation** to create the plan without a search or model call. Check the first query, destination and scope before **Approve investigation**.
+3. Solvio can pursue a new phrase from a retained abstract or title, seeking contrary findings. Each query keeps the fixed topic. The investigation can stop early. Only the reviewed terms and derived search terms go to the search service. Model calls can use your question and study context. For synthesis the model also receives the analysis title, selected label and selected values. It receives neither the original table nor the remaining chart points through this link.
+4. Use the result link to revisit the observation. For rsIDs, numbered links identify exact mentions in retained titles or excerpts. Read the passages and citation checks. Related entities, different traits, unmatched alleles and overlapping cohorts can make apparent replication misleading. The upload is researcher-supplied context. An investigation report records the source chat result ID and saved selection index in its methods. Add the analysis separately to include the saved summary or plot.
+
+This shortcut uses one saved result per investigation and excludes synthetic examples and linked pipeline records. A new investigation needs its own selection. An ordinary continuation retains search history without reattaching the observation.
+
 ### Follow evidence
 
 In the main chat, try **“Investigate whether studies agree on changes in walking distance after pulmonary rehabilitation for COPD. Could different follow-up periods explain the findings?”**

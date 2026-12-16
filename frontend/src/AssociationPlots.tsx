@@ -8,6 +8,7 @@ import {
   variantDetail,
   type AssociationFigure,
 } from './association'
+import { region, type Annotation } from './locus'
 import './association.css'
 
 export function AssociationPlots({
@@ -15,16 +16,21 @@ export function AssociationPlots({
   index,
   select,
   local = false,
+  annotation,
 }: {
   data: AssociationFigure
   index: number
   select: (i: number) => void
   local?: boolean
+  annotation?: Annotation
 }) {
-  const [query, find] = useState('')
+  const [search, find] = useState({ text: '', index })
+  const query = search.index === index ? search.text : ''
   const { variants } = f
   const selected = variants[index]
-  const cutoff = score(threshold(f.total))
+  const [flank, zoom] = useState(f.regional ? 250000 : 0)
+  const locus = useMemo(() => (flank ? region(f, index, flank) : null), [f, index, flank])
+  const cutoff = f.regional ? 0 : score(threshold(f.total))
   const graph = useMemo(() => {
     const chromosomes = Array.from(new Set(variants.map((v) => v.chr))).sort((a, b) => a - b)
     const spans = lengths[f.build]
@@ -34,7 +40,12 @@ export function AssociationPlots({
       offsets.set(chr, width)
       width += spans[chr - 1]
     })
-    const x = (chr: number, bp: number) => 50 + 645 * ((offsets.get(chr)! + bp) / width)
+    const x = (chr: number, bp: number) =>
+      locus
+        ? chr === locus.chr && bp >= locus.start && bp <= locus.end
+          ? 50 + (645 * (bp - locus.start)) / (locus.end - locus.start)
+          : -100
+        : 50 + 645 * ((offsets.get(chr)! + bp) / width)
     const high = Math.ceil(Math.max(cutoff, score(variants[0].p), expected(1, f.tested)) * 1.1)
     const y = (value: number) => 198 - (178 * value) / high
     const qMax = Math.ceil(expected(1, f.tested))
@@ -47,9 +58,9 @@ export function AssociationPlots({
     const paths = ['', '', '', '']
     points.forEach((p, i) => {
       const v = variants[i]
-      const marked = v.p <= threshold(f.total)
+      const marked = !f.regional && v.p <= threshold(f.total)
       const dot = ' ' + p.y.toFixed(2) + 'h0.01'
-      paths[marked ? 2 : v.chr % 2] += 'M' + p.x.toFixed(2) + dot
+      if (p.x >= 0) paths[marked ? 2 : v.chr % 2] += 'M' + p.x.toFixed(2) + dot
       paths[3] += 'M' + p.q.toFixed(2) + dot
     })
     return {
@@ -59,9 +70,16 @@ export function AssociationPlots({
       paths,
       y,
       qq,
-      labels: chromosomes.map((c) => ({ x: x(c, spans[c - 1] / 2), label: chrLabel(c) })),
+      labels: locus
+        ? Array.from({ length: 5 }, (_, i) => ({
+            x: 50 + (645 * i) / 4,
+            label: Math.round(locus.start + ((locus.end - locus.start) * i) / 4).toLocaleString(
+              'en-US',
+            ),
+          }))
+        : chromosomes.map((c) => ({ x: x(c, spans[c - 1] / 2), label: chrLabel(c) })),
     }
-  }, [variants, f.tested, cutoff, f.build, f.total])
+  }, [variants, f.tested, cutoff, f.build, f.total, locus, f.regional])
   const { points, y, high, paths, labels, qq, qMax } = graph
   const matches = variants
     .map((v, i) => ({ v, i }))
@@ -91,7 +109,7 @@ export function AssociationPlots({
           })
           if (hit !== -1) {
             select(hit)
-            find('')
+            find({ text: '', index: hit })
           }
         }}
       >
@@ -121,20 +139,29 @@ export function AssociationPlots({
           })}
           {!isQQ &&
             labels.map(({ label, x }) => (
-              <text key={label} y="216" x={x}>
+              <text
+                key={label}
+                textAnchor={locus && x === 695 ? 'end' : locus && x === 50 ? 'start' : 'middle'}
+                y="216"
+                x={x}
+              >
                 {label}
               </text>
             ))}
           <text transform="translate(11 108) rotate(-90)">Observed −log₁₀ p</text>
           <text x={(left + right) / 2} y="239">
-            {isQQ ? 'Expected −log₁₀ p' : 'Chromosome · ' + f.build}
+            {isQQ
+              ? 'Expected −log₁₀ p'
+              : locus
+                ? 'Chromosome ' + chrLabel(locus.chr) + ' · position (bp) · ' + f.build
+                : 'Chromosome · ' + f.build}
           </text>
         </g>
         <g stroke="currentColor" strokeDasharray="5 4" opacity=".6">
           {isQQ ? (
             <line x1={left} x2={right} y1={y(0)} y2={y(qMax)} />
           ) : (
-            <line x1={left} x2={right} y1={y(cutoff)} y2={y(cutoff)} />
+            !f.regional && <line x1={left} x2={right} y1={y(cutoff)} y2={y(cutoff)} />
           )}
         </g>
         <g
@@ -165,8 +192,53 @@ export function AssociationPlots({
           spaced ranks and the saved selection. Both plots use original ranks.
         </p>
       )}
-      <h3>Manhattan plot</h3>
+      {f.regional && (
+        <p className="warning">
+          Regional extract · Ranks and Q–Q expectations describe the extract only. No genome-wide
+          threshold or calibration inference.
+        </p>
+      )}
+      <div className="study-actions">
+        <h3>Manhattan plot</h3>
+        <label>
+          Window around selection{' '}
+          <select
+            aria-label="Regional window"
+            value={flank}
+            onChange={(e) => zoom(+e.target.value)}
+          >
+            <option value="0">All chromosomes</option>
+            {[10, 50, 250, 1000, 5000, 10000].map((k) => (
+              <option key={k} value={k * 1000}>
+                ±{k >= 1000 ? k / 1000 + ' Mb' : k + ' kb'}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {locus && (
+        <small>
+          {selected.name} · {locus.indices.length} displayed in this window. Select another point to
+          recenter. Q–Q keeps all displayed ranks.
+        </small>
+      )}
       {plot(false)}
+      {annotation && (
+        <div className="gene-overlap">
+          <b>Overlapping genes · {selected.name}</b>{' '}
+          {annotation.names[index].join(', ') || 'None in this annotation'}
+          {locus && (
+            <details>
+              <summary>Genes with observed variants in this window</summary>
+              <p>
+                {[...new Set(locus.indices.flatMap((i) => annotation.names[i]))]
+                  .sort()
+                  .join(', ') || 'None'}
+              </p>
+            </details>
+          )}
+        </div>
+      )}
       <div className="association-pair">
         <div>
           <h3>Q–Q plot</h3>
@@ -182,10 +254,10 @@ export function AssociationPlots({
             value={query}
             onChange={(e) => {
               const value = e.target.value
-              find(value)
               const i = variants.findIndex(
                 (v) => v.name.toLowerCase() === value.trim().toLowerCase(),
               )
+              find({ text: value, index: i >= 0 ? i : index })
               if (i >= 0) select(i)
             }}
           />
@@ -218,8 +290,13 @@ export function AssociationPlots({
         </div>
       </div>
       <p>
-        Dashed lines mark the Bonferroni cutoff (p ≤ {threshold(f.total).toPrecision(3)}) and the
-        Q–Q equality line. The Q–Q plot compares observed ranks with uniform expectations.
+        {!f.regional && (
+          <>
+            The Manhattan line marks the full-table Bonferroni cutoff (p ≤{' '}
+            {threshold(f.total).toPrecision(3)}).{' '}
+          </>
+        )}
+        The Q–Q line shows equality with uniform expectations.
       </p>
     </div>
   )

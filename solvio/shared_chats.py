@@ -57,6 +57,7 @@ def entry(turn, project, enabled):
                 "savedAnalysis",
                 "cohortEvidence",
                 "analysisRef",
+                "findingRef",
                 "scatter",
                 "sharedContext",
             }

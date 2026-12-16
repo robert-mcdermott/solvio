@@ -153,6 +153,11 @@ def calculations(item):
             )
         return ["Recalculated from saved risk sets and event counts.", *rows]
     if f.kind == "association":
+        if f.regional:
+            return [
+                f"{f.build} · Regional extract · {len(f.variants)} displayed of {f.tested} observed tests. Ranks apply only to this extract. No genome-wide inference.",
+                " · ".join(f.select(f.initial)),
+            ]
         return [
             f"{f.build} · {len(f.variants)} plotted variants from {f.tested} observed tests. Bonferroni cutoff {0.05 / f.total:.6g} across all {f.total} input rows. Association alone cannot establish causality.",
             " · ".join(f.select(f.initial)),

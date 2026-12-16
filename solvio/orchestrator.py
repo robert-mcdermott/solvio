@@ -174,6 +174,8 @@ def approval_id(turn):
         parts = [str(turn.pk), turn.question, p["policy"], p["discovery"], queries]
         if "continuation" in p:
             parts.append(p["continuation"])
+        if "findingRef" in p:
+            parts.append(p["findingRef"])
         return fingerprint(parts)[:32]
     # Bind the single approval to every option, including queries never executed.
     return fingerprint([str(turn.pk), turn.question, turn.plan["policy"], turn.plan["queries"]])[

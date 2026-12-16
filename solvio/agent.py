@@ -15,6 +15,7 @@ from . import (
     cohort_evidence,
     cohort_reviews,
     discovery,
+    finding_evidence,
     funding,
     inventory_review,
     orchestrator,
@@ -194,6 +195,10 @@ def dialogue(turn, history):
         if "coreProject" in origin:
             payload["linkedProject"] = origin["coreProject"]
     if turn.mode == "investigation":
+        if finding := turn.plan.get("findingRef"):
+            payload["savedObservation"] = finding["observation"]
+            if (mentions := finding_evidence.mentions(finding, turn.sources)) is not None:
+                payload["exactVariantMentions"] = mentions
         payload["searches"] = [
             {k: s[k] for k in ("focus", "citations", "error") if k in s}
             for s in turn.searches
@@ -611,7 +616,9 @@ async def search(
                 turn.plan["destinations"] = discovery.routes(limits, services())
         if limits and "initialTerms" in turn.plan:
             proposed = discovery.seed(
-                {"terms": turn.plan.pop("initialTerms")}, turn.plan.get("continuation", {})
+                {"terms": turn.plan.pop("initialTerms")},
+                turn.plan.get("continuation", {}),
+                finding=turn.plan.get("findingRef"),
             )
         else:
             proposed = await orchestrator.propose(
@@ -1111,6 +1118,8 @@ searches. End with a short search limitation and one useful next question, witho
 No introduction, tables or bibliography. Stay under 180 words."""
         if turn.plan.get("discovery"):
             system += discovery.GUIDANCE
+            if "findingRef" in turn.plan:
+                system += finding_evidence.GUIDANCE
             if "continuation" in turn.plan:
                 system += """
 This is a continuation. previouslyRetrieved contains record numbers

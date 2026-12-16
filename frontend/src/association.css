@@ -70,3 +70,48 @@
     margin: auto;
   }
 }
+.association-genes {
+  margin-block: 1rem;
+  border-block: 1px solid var(--line);
+  padding-block: 1rem;
+  overflow-wrap: anywhere;
+}
+.association-genes summary {
+  font-weight: 650;
+  cursor: pointer;
+  color: var(--strong-accent);
+}
+.association-genes input {
+  max-width: 100%;
+}
+.association-plots .study-actions select {
+  color: var(--body-text);
+  background: var(--panel);
+  padding: 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+.gene-overlap {
+  padding: 0.7rem;
+  background: var(--soft);
+  border-radius: 0.6rem;
+}
+.gene-overlap b {
+  margin-right: 0.5rem;
+}
+.pathway-scroll {
+  overflow: auto;
+}
+.pathway-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.pathway-scroll :is(td, th) {
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.pathway-scroll button {
+  margin-right: 0.4rem;
+}

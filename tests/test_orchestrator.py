@@ -1263,3 +1263,136 @@ def test_named_study_year_is_reviewed_and_cannot_change_after_approval(start, cl
     monkeypatch.setattr(evidence, "retrieve", forbidden)
     advance(turn)
     assert turn.status == "stopped" and not turn.searches
+
+
+@pytest.fixture
+def saved_finding(start, client):
+    from solvio.catalog import routes
+
+    lab = Lab.objects.get(pk=client.defaults["HTTP_X_SOLVIO_LAB"])
+    variant = dict(
+        name="rs4274624", chr=2, bp=191958656, rank=1, p=0.003, ea="", other="", effect=None, n=None
+    )
+    figure = dict(
+        kind="association",
+        regional=True,
+        total=2,
+        tested=2,
+        initial=0,
+        build="GRCh37",
+        measure="none",
+        variants=[variant, dict(variant, name="hiddenRow", bp=191958657, p=0.9, rank=2)],
+    )
+    chart = dict(
+        title="Variant associations",
+        axis="Observed",
+        rows=[dict(label="hiddenRow", value=1)],
+        synthetic=False,
+    )
+    attachment = dict(
+        name="analysis.txt", text="Unrelated private summary", chart=chart, figure=figure
+    )
+    response = post(client, "chat", question="Save analysis", mode="chat", attachment=attachment)
+    assert response.status_code == 202, response.content
+    saved = Turn.objects.get(pk=response.json()["id"])
+    finish(saved)
+    params = dict(
+        question="Assess comparability in lupus.",
+        mode="investigation",
+        thread=str(saved.thread_id),
+        searchPolicy=signature(lab),
+        orchestrated=True,
+        initialTerms=["rs4274624", "lupus"],
+        discovery=LIMITS,
+        findingRef={"turn": str(saved.pk), "index": 0, "version": routes()["default"].fingerprint},
+    )
+    return saved, params
+
+
+def test_finding_investigation_separates_selection_from_public_search(
+    saved_finding, client, monkeypatch
+):
+    from solvio import discovery, investigation_report
+
+    saved, params = saved_finding
+    calls = []
+
+    async def fetch(kind, terms):
+        calls.append(terms)
+        text = "Lupus cohort with independent replication."
+        return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
+            article(len(calls), text)
+        ]
+
+    async def plan(system, messages, **kw):
+        assert "191958656" not in str(messages) and "savedObservation" not in str(messages)
+        if len(calls) == 1:
+            yield json.dumps(
+                dict(action="search", basis=1, concept="independent replication", gap="methods")
+            )
+        else:
+            yield '{"action":"finish"}'
+
+    synth = []
+
+    async def answer(system, messages, **kw):
+        assert "Comparison limits" in system
+        synth.append(json.loads(messages[0]["content"]))
+        yield "Summary {{source 1}}"
+
+    monkeypatch.setattr(evidence, "retrieve", fetch)
+    monkeypatch.setattr(orchestrator, "generate", plan)
+    monkeypatch.setattr(agent, "generate", answer)
+    with pytest.raises(ValueError):
+        discovery.seed({"terms": params["initialTerms"]}, {})
+    response = post(client, "chat", **params)
+    assert response.status_code == 202, response.content
+    turn = Turn.objects.get(pk=response.json()["id"])
+    advance(turn)
+    assert turn.status == "awaiting" and not turn.usage and not calls
+    original = turn.plan["reviewId"]
+    turn.plan["findingRef"]["index"] = 1
+    assert orchestrator.approval_id(turn) != original
+    turn.refresh_from_db()
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert calls == [["rs4274624", "lupus"], ["rs4274624", "independent replication"]]
+    assert len(synth) == 1
+    obs = synth[0]["savedObservation"]
+    assert "191958656" in obs["detail"] and "regional extract" in obs["detail"]
+    assert "hiddenRow" not in str(synth) and "private summary" not in str(synth)
+    data = investigation_report.snapshot([turn], {str(turn.pk): []})
+    assert data["rounds"][0]["analysisOrigin"] == {"turn": str(saved.pk), "index": 0}
+    assert "191958656" not in str(data)
+
+
+def test_finding_boundaries(saved_finding, client):
+    saved, params = saved_finding
+    ref = params["findingRef"]
+    for invalid in [
+        dict(findingRef=ref | {"index": 3}),
+        dict(findingRef=ref | {"version": "x" * 64}),
+        dict(findingRef=ref | {"index": 1}),
+        dict(findingRef=ref | {"detail": "invented"}),
+        dict(initialTerms=["rs1234567", "lupus"]),
+        dict(initialTerms=["rs4274624", "ID123456"]),
+        dict(initialTerms=None),
+        dict(discovery=LIMITS | {"databases": [TRIALS]}),
+        dict(attachment=saved.attachment),
+        dict(mode="chat"),
+        dict(thread=None),
+    ]:
+        assert post(client, "chat", **(params | invalid)).status_code in (400, 409)
+    saved.attachment["chart"]["synthetic"] = True
+    saved.save()
+    assert post(client, "chat", **params).status_code == 409
+    saved.attachment["chart"]["synthetic"] = False
+    saved.save()
+    response = post(client, "chat", **params)
+    turn = Turn.objects.get(pk=response.json()["id"])
+    advance(turn)
+    assert approve(client, turn).status_code == 200
+    saved.attachment["figure"]["variants"][0]["p"] = 0.1
+    saved.save()
+    advance(turn)
+    assert turn.status != "complete" and not turn.searches and not turn.usage

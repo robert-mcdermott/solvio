@@ -16,6 +16,7 @@ from django.db.models import Exists
 from django.utils import timezone
 
 from . import (
+    finding_evidence,
     pipeline_execution,
     pipeline_proposals,
     pipeline_readiness,
@@ -223,6 +224,8 @@ def job_services(turn, route, expected, *, verified_result=False):
         if not thread or not thread.owner.is_active:
             return None
         lab = thread.lab
+        if "findingRef" in turn.plan and not finding_evidence.current(thread, turn):
+            return None
         if not permits_reviewer(lab, turn):
             return None
         role = role_for(lab, thread.owner_id) if lab else None
@@ -689,7 +692,10 @@ async def stream_job(turn, route, holds):
     if not rechecking and turn.mode != "collection" and not turn.project_context:
         for item in await previous_turns(turn):
             if (
-                (turn.mode != "chat" and "cohortEvidence" in item.plan)
+                (
+                    turn.mode != "chat"
+                    and ("cohortEvidence" in item.plan or "findingRef" in item.plan)
+                )
                 or item.plan.get("recoveredRef") != turn.plan.get("recoveredRef")
                 or (
                     turn.plan.get("recoveredRef")

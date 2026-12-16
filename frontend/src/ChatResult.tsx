@@ -1,3 +1,4 @@
+import { FindingInvestigation, type FindingAction } from './FindingInvestigation'
 import { plotKind, plotNames } from './chartRecall'
 import { RunReplay, SettingsPreview, type OpenRun } from './RunReplay'
 import { makeRecord, type RunSource } from './chatReplay'
@@ -116,6 +117,7 @@ function PipelineRecord({
 export function ResultCard({
   result,
   ask,
+  investigate,
   preview = false,
   restore,
   open,
@@ -126,6 +128,7 @@ export function ResultCard({
   authorize?: ComparisonExport
   children?: React.ReactNode
   result: Snapshot
+  investigate?: FindingAction
   ask?: (focus?: Focus) => void
   preview?: boolean
   restore?: () => void
@@ -215,6 +218,16 @@ export function ResultCard({
           </div>
         )}
       </div>
+      {investigate &&
+        !chart.synthetic &&
+        (figure || picked !== undefined || chart.rows.length === 1) && (
+          <FindingInvestigation
+            key={index}
+            action={investigate}
+            point={point}
+            variant={figure?.kind === 'association'}
+          />
+        )}
       <details open={preview}>
         <summary>Summary and values</summary>
         <p>{text}</p>

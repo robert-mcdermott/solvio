@@ -449,3 +449,33 @@ dialog:has(.result-card) {
   margin: 10px 0;
   line-height: 1.5;
 }
+.finding-investigation {
+  background: var(--soft);
+  padding: 0.85rem 1rem;
+  margin-block: 0.7rem;
+  border-radius: 0.7rem;
+}
+.finding-investigation summary {
+  font-weight: 650;
+}
+.finding-investigation summary svg {
+  vertical-align: middle;
+}
+.finding-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 0.7rem;
+}
+.finding-investigation input:not([type='checkbox']) {
+  width: 100%;
+  display: block;
+  margin: 0.3rem 0 0.65rem;
+}
+.finding-investigation select {
+  font: inherit;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  padding: 0.35rem;
+}

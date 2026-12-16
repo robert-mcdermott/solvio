@@ -117,6 +117,11 @@ def snapshot(chain, repeats):
             {
                 "id": str(turn.pk),
                 "parent": plan.get("continuation", {}).get("turn"),
+                **(
+                    {"analysisOrigin": project_fields(plan["findingRef"], ("turn", "index"))}
+                    if "findingRef" in plan
+                    else {}
+                ),
                 "question": turn.question,
                 "answer": turn.answer,
                 "model": project_fields(vars(turn), MODEL),
@@ -406,6 +411,10 @@ def history(rounds, mapping):
             ]
         )
         lines.append(f"New records · {len(new)}   /   Repeat appearances · {len(local) - len(new)}")
+        if origin := r.get("analysisOrigin"):
+            lines.append(
+                f"Researcher-selected result · {md(origin['turn'])} · saved item {int(origin['index']) + 1}. The selection informed interpretation only. Include the analysis separately to document its values."
+            )
         settings = plan.get("discovery")
         if settings:
             lines.append(

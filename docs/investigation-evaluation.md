@@ -208,4 +208,22 @@ Two rows were excluded from the 122-row table during preparation. Across all pai
 
 ## Association and statistical review checks
 
-The frontend suite checks observed and expected plot coordinates and Bonferroni decisions against R on 600 synthetic variants. A separate 50,000-row fixture checks saved ranks. Public data validation for association plots remains open. Run `uv run manage.py benchmark_review --offline` for the paired citation cases. The expanded development fixture caught 26 of 26 seeded errors and flagged none of 26 controls. These examples were written alongside the rules. Independent review is still needed.
+The frontend suite checks observed and expected plot coordinates and Bonferroni decisions against R on 600 synthetic variants. A separate 50,000-row fixture checks saved ranks. Run `uv run manage.py benchmark_review --offline` for the paired citation cases. The expanded development fixture caught 26 of 26 seeded errors and flagged none of 26 controls. These examples were written alongside the rules. Independent review is still needed.
+
+## Public regional GWAS check
+
+The [locuszoomr example](https://cran.r-project.org/web/packages/locuszoomr/vignettes/locuszoomr.html) contains 1,990 public association results at three selected GRCh37 regions from the [systemic lupus erythematosus study GCST003156](https://www.ebi.ac.uk/gwas/studies/GCST003156). These regions are inappropriate for estimating genome-wide calibration or computing a new study-wide significance cutoff.
+
+Run from the repository root with Node 22.17 or later and base R. The optional final argument writes a four-field summary table plus build and scope for the browser. Omit that argument to rerun verification without creating a file. Existing files are never overwritten by the TSV export.
+
+```sh
+mkdir -p output/public-qc
+curl -fsSL https://raw.githubusercontent.com/myles-lewis/locuszoomr/main/data/SLE_gwas_sub.rdata -o output/public-qc/SLE_gwas_sub.rdata
+node --experimental-strip-types benchmarks/validate_gwas.mjs output/public-qc/SLE_gwas_sub.rdata output/public-qc/lupus-regions.tsv
+```
+
+The harness checks SHA-256 `5953e1dc1c23052d43ba309dea7cab19869700b0152607eb3ac82901c4b8d956` before loading. Solvio agreed with R on positions, ranked p-values, observed and expected plot scores and the number of variants within ±50 kb for every record. The allele and beta check covers 1,965 rows. The remaining 25 use I/D shorthand and stay in the positional checks. The TSV omits alleles and effects for all rows. The comparison exercises the numerical implementation on a regional subset. It provides no independent replication of the original association.
+
+To try it in chat, type `/gwas`, choose the TSV, select **GRCh37**, confirm **Regional extract** and plot. Find `rs7574865` before saving the chart so that the point remains in the sampled chat view. Open **Investigate in PubMed** and enter “lupus” as the second term. In one live check the agent followed two leads and retained 14 records. Three of four draft statements needed review. Exact identifier matches do not verify a claim. Search results and model decisions vary between runs.
+
+The pathway tests compare one-sided probabilities and adjusted values with R `phyper` and `p.adjust` on fixed membership examples. They test numerical agreement only. Independent validation of mapping coverage and inference under correlated variants remains open.

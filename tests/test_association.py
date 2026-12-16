@@ -72,3 +72,31 @@ def test_view_keeps_full_ranks_and_extra_selection():
     f["variants"][52]["rank"] = 54
     with pytest.raises(ValueError):
         FIGURE.validate_python(f)
+
+
+def test_variant_mentions_require_a_complete_public_identifier():
+    from solvio.finding_evidence import mentions
+
+    ref = {"kind": "association", "observation": {"label": "rs1234567"}}
+    records = [
+        {"title": "RS1234567 and outcome", "excerpt": ""},
+        {"title": "Different rs12345670", "excerpt": "also xrs1234567"},
+        {"title": "Related gene", "excerpt": "Alleles (rs1234567)."},
+    ]
+    assert mentions(ref, records) == [1, 3]
+    assert mentions(ref | {"kind": "summary"}, records) is None
+    assert mentions(ref | {"observation": {"label": "nonstandard"}}, records) is None
+
+
+def test_regional_scope_survives_report_without_genome_wide_threshold():
+    r = Result(
+        id="a659b950-441d-4dc9-90ac-f0f056cc69c8",
+        created="now",
+        text="Regional",
+        figure=figure() | dict(regional=True),
+        chart=dict(
+            title="Regional", axis="Score", synthetic=False, rows=[dict(label="Selected", value=1)]
+        ),
+    )
+    lines = calculations(r)
+    assert "regional extract only" in lines[1] and "Bonferroni" not in lines[0]

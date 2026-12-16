@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StrictInt
 
+from . import finding_evidence
 from .cohort_reviews import digest
 from .interpretation import PROTOCOL_CHANGE
 from .sources import TRIALS, WEB
@@ -113,6 +114,8 @@ def attach(turn):
     """Use positional matches only. Never transfer a verdict to a different statement."""
     if turn["status"] != "complete" or not turn["plan"].get("multiStep") or not turn["sources"]:
         return
+    if finding := turn["plan"].get("findingRef"):
+        turn["exactVariantMentions"] = finding_evidence.mentions(finding, turn["sources"])
     rows, reviews = [], turn["review"]
     index = 0
     skipped = 0

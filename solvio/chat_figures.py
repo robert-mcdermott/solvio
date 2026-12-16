@@ -85,6 +85,7 @@ class Variant(Data):
 
 class Association(Data):
     kind: Literal["association"]
+    regional: bool = Field(default=False, strict=True)
     build: Literal["GRCh37", "GRCh38"]
     measure: Literal["beta", "OR", "none"]
     total: MatrixCount
@@ -141,6 +142,8 @@ class Association(Data):
             f"{self.measure} {v.effect}" if v.effect is not None else "estimate unavailable",
             f"n {v.n}" if v.n else "n unavailable",
         ]
+        if self.regional:
+            details.append("regional extract only")
         return v.name, " · ".join(details)
 
 

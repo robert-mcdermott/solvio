@@ -45,6 +45,7 @@ export type Variant = {
 }
 export type AssociationFigure = {
   kind: 'association'
+  regional?: true
   build: Build
   measure: 'beta' | 'OR' | 'none'
   tested: number
@@ -60,11 +61,18 @@ function integer(value: string) {
   return /^\d+$/.test(value) && Number.isSafeInteger(+value) && +value > 0 ? +value : 0
 }
 
+export function regionalExtract(table: Dataset) {
+  return table.columns.some(
+    (c, i) =>
+      c.toLowerCase() === 'scope' && table.rows.some((r) => /^regional extract$/i.test(r[i])),
+  )
+}
 export function analyzeAssociations(
   table: Dataset,
   columns: Mapping,
   build: Build,
   measure: AssociationFigure['measure'],
+  regional = false,
 ) {
   if (!Object.hasOwn(lengths, build)) throw Error('Choose the reference genome build.')
   const chosen = keys.map((k) => columns[k]).filter((i) => i !== -1)
@@ -89,6 +97,8 @@ export function analyzeAssociations(
     throw Error('The estimate scale disagrees with the column label.')
   if (/adjusted|padj|p_adj|fdr|log|bonferroni|q_value/i.test(table.columns[columns.p]))
     throw Error('Select the raw p-value column, without adjustment or transformation.')
+  if (!regional && regionalExtract(table))
+    throw Error('This file is marked as a regional extract. Change Test scope before plotting.')
   const builds = table.columns.flatMap((c, i) =>
     /^(?:genome[ _-]?)?(?:build|assembly|reference_genome)$/i.test(c) ? [i] : [],
   )
@@ -158,6 +168,7 @@ export function analyzeAssociations(
   })
   const figure: AssociationFigure = {
     kind: 'association',
+    ...(regional ? { regional: true as const } : {}),
     build,
     measure: columns.effect === -1 ? 'none' : measure,
     variants,
@@ -181,6 +192,7 @@ export function associationSnapshot(f: AssociationFigure, index: number): Associ
 export function variantDetail(f: AssociationFigure, v: Variant) {
   return [
     f.build + ' · ' + chrLabel(v.chr) + ':' + v.bp,
+    ...(f.regional ? ['regional extract only'] : []),
     'p ' + v.p,
     'rank ' + v.rank + ' of ' + f.tested,
     v.ea ? 'effect allele ' + v.ea + ' vs ' + v.other : 'alleles unavailable',
@@ -206,6 +218,7 @@ export function associationCSV(f: AssociationFigure, missing: string[]) {
       'N',
       'Bonferroni cutoff',
       'Excluded',
+      'Scope',
     ],
     ...f.variants.map((v) => [
       v.name,
@@ -221,12 +234,16 @@ export function associationCSV(f: AssociationFigure, missing: string[]) {
       f.measure,
       v.effect,
       v.n,
-      threshold(f.total),
+      f.regional ? null : threshold(f.total),
       '',
     ]),
     ...missing.map((name) => [name, f.build, ...Array(12).fill(null), 'Missing p']),
   ]
-    .map((row) => row.map(csvCell).join(','))
+    .map((row, i) =>
+      (i ? [...row, f.regional ? 'Regional extract' : 'Full test set'] : row)
+        .map(csvCell)
+        .join(','),
+    )
     .join('\r\n')
 }
 function example() {

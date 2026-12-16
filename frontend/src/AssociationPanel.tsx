@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useRef } from 'react'
 import { ChevronLeft, MonitorCheck } from 'lucide-react'
 import { download } from './api'
 import { BringToChat } from './ChatResult'
@@ -6,6 +6,7 @@ import { snapshot } from './resultSummary'
 import { parseTable, type Dataset } from './dataset'
 import {
   analyzeAssociations,
+  regionalExtract,
   associationExample,
   associationSnapshot,
   associationCSV,
@@ -20,6 +21,7 @@ import {
 } from './association'
 import { AssociationPlots } from './AssociationPlots'
 
+import { AssociationGenes, annotationNotes, type GeneResult } from './AssociationGenes'
 const example = parseTable(associationExample, ',')
 export function AssociationPanel({
   table,
@@ -37,9 +39,13 @@ export function AssociationPanel({
       JSON.stringify(table.rows) === JSON.stringify(example.rows),
     [table],
   )
+  const plots = useRef<HTMLDivElement>(null)
   const [columns, map] = useState(() => suggestColumns(table))
   const [build, setBuild] = useState<Build | ''>(synthetic ? 'GRCh38' : '')
   const [measure, setMeasure] = useState<AssociationFigure['measure']>(synthetic ? 'beta' : 'none')
+  const [annotation, setAnnotation] = useState<GeneResult>()
+  const [loadingGenes, setLoadingGenes] = useState(false)
+  const [regional, setRegional] = useState(() => regionalExtract(table))
   const [confirmed, confirm] = useState(synthetic)
   const [error, fail] = useState('')
   const [result, show] = useState<ReturnType<typeof analyzeAssociations>>()
@@ -48,7 +54,8 @@ export function AssociationPanel({
     try {
       if (!build || !confirmed)
         throw Error('Choose the genome build and confirm the test set first.')
-      show(analyzeAssociations(table, columns, build, measure))
+      setAnnotation(undefined)
+      show(analyzeAssociations(table, columns, build, measure, regional))
       fail('')
       select(0)
     } catch (e) {
@@ -63,10 +70,12 @@ export function AssociationPanel({
       ' observed tests · ' +
       (f.total - f.tested) +
       ' missing p-values · ' +
-      f.variants.filter((v) => v.p <= threshold(f.total)).length +
-      ' at p ≤ 0.05 / ' +
-      f.total +
-      '.'
+      (f.regional
+        ? 'regional extract.'
+        : f.variants.filter((v) => v.p <= threshold(f.total)).length +
+          ' at p ≤ 0.05 / ' +
+          f.total +
+          '.')
     : ''
   const limits =
     'Association does not establish causality. Population structure, relatedness and filtering may affect the plots. Check the underlying analysis and replication.'
@@ -102,7 +111,7 @@ export function AssociationPanel({
               </button>
             )}
             {f && (
-              <button className="subtle" onClick={() => show(undefined)}>
+              <button className="subtle" disabled={loadingGenes} onClick={() => show(undefined)}>
                 Edit columns
               </button>
             )}
@@ -113,7 +122,27 @@ export function AssociationPanel({
           </p>
           {f && result ? (
             <>
-              <AssociationPlots data={f} index={index} select={select} local />
+              <div ref={plots}>
+                <AssociationPlots
+                  data={f}
+                  index={index}
+                  select={select}
+                  local
+                  annotation={annotation?.map}
+                />
+              </div>
+              <AssociationGenes
+                busy={loadingGenes}
+                wait={setLoadingGenes}
+                f={f}
+                report={annotation}
+                show={setAnnotation}
+                synthetic={synthetic}
+                select={(i) => {
+                  select(i)
+                  plots.current?.scrollIntoView({ block: 'start' })
+                }}
+              />
               <button
                 className="subtle"
                 onClick={() =>
@@ -123,30 +152,40 @@ export function AssociationPanel({
                 Export all tests and exclusions
               </button>
               <p>{limits}</p>
-              <BringToChat
-                allowSynthetic={!synthetic}
-                plot={() => associationSnapshot(f, index)}
-                build={() =>
-                  snapshot(
-                    'Variant associations',
-                    'Observed −log₁₀ p',
-                    [f.variants[index], ...f.variants.slice(0, 8).filter((_, i) => i !== index)]
-                      .slice(0, 8)
-                      .map((v) => ({ label: v.name, value: score(v.p) })),
-                    [
-                      counts,
-                      'Bonferroni over all input rows, including missing tests. Q–Q uses (rank − 0.5) / observed tests.',
-                      'Selected ' +
-                        f.variants[index].name +
-                        ' · ' +
-                        variantDetail(f, f.variants[index]),
-                      'Selection followed by leading associations.',
-                      limits,
-                    ],
-                    synthetic,
-                  )
-                }
-              />
+              {!loadingGenes && (
+                <BringToChat
+                  allowSynthetic={!synthetic}
+                  note={
+                    annotation
+                      ? 'Summary includes selected gene overlaps and up to three leading pathway overlaps. Annotation files stay local.'
+                      : 'The file stays local.'
+                  }
+                  plot={() => associationSnapshot(f, index)}
+                  build={() =>
+                    snapshot(
+                      'Variant associations',
+                      'Observed −log₁₀ p',
+                      [f.variants[index], ...f.variants.slice(0, 8).filter((_, i) => i !== index)]
+                        .slice(0, 8)
+                        .map((v) => ({ label: v.name, value: score(v.p) })),
+                      [
+                        counts,
+                        ...(annotation ? annotationNotes(annotation, index) : []),
+                        f.regional
+                          ? 'Regional extract only. Ranks and Q–Q coordinates describe this subset. No genome-wide inference.'
+                          : 'Bonferroni over all input rows, including missing tests. Q–Q uses (rank − 0.5) / observed tests.',
+                        'Selected ' +
+                          f.variants[index].name +
+                          ' · ' +
+                          variantDetail(f, f.variants[index]),
+                        'Selection followed by leading associations.',
+                        limits,
+                      ],
+                      synthetic,
+                    )
+                  }
+                />
+              )}
             </>
           ) : (
             <>
@@ -200,17 +239,33 @@ export function AssociationPanel({
               </div>
               <p>
                 One-based positions on chromosomes 1–22, X or Y. Blank, NA, N/A and null p-values
-                are excluded from plots and counted in the Bonferroni denominator. Avoid hit-only
-                lists and adjusted or transformed p-values.
+                are excluded from plots and count toward the full-table Bonferroni denominator.
+                Avoid hit-only lists and adjusted or transformed p-values.
               </p>
+              {!synthetic && (
+                <label>
+                  Test scope{' '}
+                  <select
+                    value={regional ? 'regional' : 'complete'}
+                    onChange={(e) => {
+                      setRegional(e.target.value === 'regional')
+                      confirm(false)
+                    }}
+                  >
+                    <option value="complete">Full test set</option>
+                    <option value="regional">Regional extract · descriptive only</option>
+                  </select>
+                </label>
+              )}
               <label>
                 <input
                   type="checkbox"
                   checked={confirmed}
                   onChange={(e) => confirm(e.target.checked)}
                 />{' '}
-                This table contains the full test set for one analysis, without filtering by
-                significance. I verified the build and column meanings.
+                This table contains {regional ? 'a regional extract' : 'the full test set'} for one
+                analysis, without filtering by significance. I verified the build and column
+                meanings.
               </label>
               {error && <p role="alert">{error}</p>}
               <div className="study-actions">

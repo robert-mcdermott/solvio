@@ -2530,6 +2530,33 @@ function App() {
                             }
                           : undefined
                       }
+                      findingAction={
+                        allowInvestigation &&
+                        target &&
+                        pubmed &&
+                        thread &&
+                        reportChoices.some((r) => r.turn.id === t.id) &&
+                        t.status === 'complete'
+                          ? {
+                              service: pubmed,
+                              model: target.model,
+                              submit: (index, question, initialTerms, review, limit) =>
+                                queueRelated('chat', {
+                                  thread,
+                                  project: project?.id,
+                                  route,
+                                  reasoning,
+                                  question,
+                                  mode: 'investigation',
+                                  orchestrated: true,
+                                  searchPolicy: ws.searchPolicy,
+                                  discovery: { priority: 'conflicts', limit, review },
+                                  initialTerms,
+                                  findingRef: { turn: t.id, index, version: target.version },
+                                }),
+                            }
+                          : undefined
+                      }
                       askAbout={(point) => askAbout(t, point)}
                       jump={jumpToResult}
                       chartLink={chartLinks[t.id]}
