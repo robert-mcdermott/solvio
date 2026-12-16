@@ -1,7 +1,7 @@
 import { Download, Search } from 'lucide-react'
 import { useId, useState } from 'react'
 import { ReviewerPicker } from './ResearchOptions'
-import type { Turn, ResearchModel, Reviewer } from './api'
+import type { Claim, Turn, ResearchModel, Reviewer } from './api'
 import {
   claimFocus,
   type Statement,
@@ -15,6 +15,30 @@ import {
 } from './citations'
 import { sourceLabel } from './publications'
 import { useEvidenceDownload } from './useEvidenceDownload'
+
+function ManualMatches({ row }: { row: Claim }) {
+  if (!row.relatedPassages?.length) return null
+  return (
+    <div>
+      <small>Text matches for manual review · Support unverified</small>
+      {row.relatedPassages.map((text, i) => (
+        <blockquote key={i}>{text}</blockquote>
+      ))}
+    </div>
+  )
+}
+
+function Passages({ row }: { row: Claim }) {
+  if (!row.passages?.length) return <blockquote>{row.quote || row.candidateQuote}</blockquote>
+  return (
+    <div>
+      <small>{row.passages.length} passages from the same record · In source order</small>
+      {row.passages.map((text, i) => (
+        <blockquote key={i}>{text}</blockquote>
+      ))}
+    </div>
+  )
+}
 
 export type RecheckOptions = {
   models: ResearchModel[]
@@ -177,11 +201,12 @@ function Statements({
                     )}
                     <b className={citation.result}>{checkLabels[citation.result]}</b>
                   </div>
-                  {check?.quote && <blockquote>{check.quote}</blockquote>}
+                  {check?.quote && <Passages row={check} />}
+                  {check && <ManualMatches row={check} />}
                   {check?.candidateQuote && (
                     <>
                       <strong>Passage to check</strong>
-                      <blockquote>{check.candidateQuote}</blockquote>
+                      <Passages row={check} />
                     </>
                   )}
                   {check?.siteContext && <p>Adjacent site context · {check.siteContext}</p>}
@@ -300,7 +325,7 @@ export function CitationReview({
                     </div>
                     <div>
                       <strong>Passage to check</strong>
-                      <p>{row.candidateQuote}</p>
+                      <Passages row={row} />
                       {row.siteContext && (
                         <>
                           <strong>Adjacent site context</strong>
@@ -318,7 +343,8 @@ export function CitationReview({
               ) : (
                 <>
                   <p>{row.claim}</p>
-                  {row.quote && <blockquote>{row.quote}</blockquote>}
+                  {row.quote && <Passages row={row} />}
+                  <ManualMatches row={row} />
                 </>
               )}
             </section>

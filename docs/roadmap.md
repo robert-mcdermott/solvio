@@ -65,7 +65,9 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 [Auto investigation](search.md#auto-investigation) in the main chat turns a question into two or three proposed searches. After one approval, Solvio chooses among them using the retrieved evidence, explains which steps ran and checks citations. Start with `/investigate`.
 
-[Follow evidence](search.md#follow-evidence) lets researchers authorize one or two new PubMed searches based on the papers Solvio finds. Choose a priority, inspect the source of each new term and review possible differences in reported outcomes in the same thread. Lab review rules still apply.
+[Follow evidence](search.md#follow-evidence) lets researchers authorize one or two further searches after PubMed, including searches in selected registries and databases. Choose a priority, inspect the source of each new term and review possible differences in reported outcomes in the same thread. Lab review rules still apply.
+
+[Continue a research plan](search.md#continue-a-research-plan) from Research activity. Each round requires approval, marks repeated records and links back to the earlier evidence. Auto citation review can check up to three passages per record. Unverified text matches remain available for manual inspection when possible.
 
 ## Released in alpha.3
 
@@ -109,6 +111,7 @@ The next tag and publication date are open. Repeat these checks on the revision 
 
 | Priority | Deliverable | How to check it |
 | --- | --- | --- |
+| Planned | Produce a single evidence report across approved investigation rounds. | Compare a public research question against independent review. Trace each finding to its passages, deduplicate overlapping records and retain contradictory findings, unanswered questions and failed searches. |
 | In progress | [Independent evaluation](investigation-evaluation.md#public-trial-review) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
 | In progress | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |
 | In progress | [Qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and check proposed runs against lab approvals. | Test each complete workflow, reject unapproved revisions and keep catalog refreshes independent of active runs. |

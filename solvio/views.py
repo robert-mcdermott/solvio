@@ -65,6 +65,7 @@ from .combined_review import CombinedReview, assemble
 from .context_window import Brief, review_context, tokens
 from .db_scope import bind_workspace
 from .discovery import Limits as DiscoveryLimits
+from .discovery import continuation
 from .inventory_review import Selection as InventorySelection
 from .labs import describe, permits, public_routes, reserve_request
 from .models import ArtifactRevision, Bookmark, Conversation, Turn
@@ -441,6 +442,7 @@ class Question(BaseModel):
     reasoning: str = "default"
     orchestrated: bool = Field(default=False, strict=True)
     discovery: DiscoveryLimits | None = None
+    plan_from: uuid.UUID | None = Field(default=None, alias="planFrom")
     adaptive: bool = Field(default=False, strict=True)
     multi_step: bool = Field(default=False, alias="multiStep", strict=True)
     publication_screen: dict[str, str] | None = Field(default=None, alias="publicationScreen")
@@ -684,6 +686,8 @@ def chat(request):
         return error("Choose Study review in Investigation mode without attachments.")
     if data.discovery and not data.orchestrated:
         return error("Follow evidence requires Auto investigation.")
+    if data.plan_from and not (data.discovery and data.thread):
+        return error("Continue the investigation with Follow evidence in the original chat.")
     if data.orchestrated and (
         data.mode != "investigation"
         or not data.search_policy
@@ -767,6 +771,8 @@ def chat(request):
                 review = reviewer_snapshot(reviewer, level)
             if not permitted_search(data.mode, data.tools, lab):
                 return error("This search is disabled for the lab. Review available sources.", 403)
+            if data.discovery and not set(data.discovery.databases) <= enabled_services(lab).keys():
+                return error("A selected database is disabled. Review the search scope.", 403)
             if data.trace_trial and not permitted_search("trials", [], lab):
                 return error("Trial tracing requires access to ClinicalTrials.gov.", 403)
             if search and data.search_policy is not None and data.search_policy != signature(lab):
@@ -802,6 +808,24 @@ def chat(request):
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
                     )
+            if data.plan_from:
+                previous = get_object_or_404(
+                    Turn,
+                    pk=data.plan_from,
+                    thread=thread,
+                    project_origin=data.project,
+                    mode="investigation",
+                    status="complete",
+                    plan__orchestrated=True,
+                    plan__checkpoint="approved",
+                )
+                if previous.plan.get("policy") != signature(lab) or not previous.plan.get(
+                    "finished"
+                ):
+                    return error(
+                        "Search settings or the plan changed. Start a new investigation.", 409
+                    )
+                parent = continuation(previous)
             if cohort:
                 if not project_measurements.local(request) or (
                     lab and lab.role not in ("owner", "editor")
@@ -1175,7 +1199,9 @@ def chat(request):
             if data.orchestrated:
                 plan.update(orchestrated=True, adaptive=True, multiStep=True)
                 if data.discovery:
-                    plan["discovery"] = data.discovery.model_dump()
+                    plan["discovery"] = data.discovery.model_dump(exclude_unset=True)
+                    if data.plan_from:
+                        plan["continuation"] = parent
             if data.adaptive:
                 plan["adaptive"] = True
                 if data.multi_step:

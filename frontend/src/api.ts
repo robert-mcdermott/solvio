@@ -32,11 +32,19 @@ import { alertText, exclusionText, type PublicationAlert } from './publications.
 import { turnCallLabel, type CallUsage } from './usage.ts'
 
 export type Investigation = 'auto' | 'compare' | 'trial' | 'adaptive' | 'multi' | 'study' | 'screen'
-export type Discovery = { limit: 2 | 3; priority: 'gaps' | 'conflicts'; review: boolean }
+export const databases = ['PubMed Central', 'ClinicalTrials.gov', 'NIH RePORTER', 'GEO']
+export type Discovery = {
+  databases?: string[]
+  limit: 2 | 3
+  priority: 'gaps' | 'conflicts'
+  review: boolean
+}
 export function discoveryLabel(d: Discovery) {
   return [
     d.priority === 'conflicts' ? 'Check conflicting findings' : 'Pursue open questions',
-    'Up to ' + d.limit + ' PubMed searches',
+    d.databases?.length
+      ? 'Up to ' + d.limit + ' searches · ' + ['PubMed', ...d.databases].join(', ')
+      : 'Up to ' + d.limit + ' PubMed searches',
     d.review ? 'Approve each query' : 'Automatic follow-ups',
   ].join(' · ')
 }
@@ -52,6 +60,7 @@ export type EvidenceDecision =
       basisKey: string | null
       concept?: string
       contrastKey?: string
+      destination?: string
     }
 
 export function decisionLabel(d?: EvidenceDecision) {
@@ -70,7 +79,7 @@ export function decisionLabel(d?: EvidenceDecision) {
     case 'search':
       if (d.option !== undefined && d.concept)
         return (
-          'Follow “' +
+          (d.destination ? 'Search ' + d.destination + ' for “' : 'Follow “') +
           d.concept +
           '” from ' +
           d.basisKey +
@@ -99,8 +108,8 @@ export function decisionLabel(d?: EvidenceDecision) {
 }
 
 const stopLabels = {
-  budget: 'Your PubMed search limit was reached.',
-  noLead: 'No new eligible abstract to guide another search.',
+  budget: 'Your search limit was reached.',
+  noLead: 'No new eligible record to guide another search.',
   exhausted: 'All approved options were searched.',
   limit: 'Three searches completed. The search limit was reached.',
   noGain: 'The follow-up added no new records. No further search was proposed.',
@@ -111,7 +120,19 @@ const stopLabels = {
 export function investigationLog(plan?: Turn['plan']) {
   if (!plan?.multiStep) return [decisionLabel(plan?.decision)].filter(Boolean)
   const log: string[] = []
+  if (plan.continuation)
+    log.push(
+      'Round ' +
+        plan.continuation.round +
+        ' · Continuing from ' +
+        plan.continuation.searches.length +
+        (plan.continuation.searches.length === 1 ? ' earlier search' : ' earlier searches'),
+    )
   if (plan.discovery) log.push(discoveryLabel(plan.discovery))
+  if (plan.repeated?.length)
+    log.push(
+      'Also retrieved in earlier rounds · ' + plan.repeated.map((n) => '[' + n + ']').join(' '),
+    )
   for (const [index, d] of [plan.decision, plan.nextDecision].entries()) {
     if (d) log.push('After search ' + (index + 1) + ' · ' + decisionLabel(d))
   }
@@ -506,7 +527,9 @@ export type Claim = {
   claim: string
   verdict: 'support' | 'conflict' | 'unclear'
   quote: string
+  passages?: string[]
   candidateQuote?: string
+  relatedPassages?: string[]
   siteContext?: string
   quantityChecks?: string[]
   interpretationChecks?: string[]
@@ -671,6 +694,9 @@ export type Turn = {
     traceTrial?: boolean
     orchestrated?: boolean
     discovery?: Discovery
+    destinations?: (SearchPolicy & { kind: string; service: string })[]
+    continuation?: { turn: string; round: number; searches: { kind: string; terms: string[] }[] }
+    repeated?: number[]
     steps?: { focus: string; terms: string[] }[]
     evidenceChecks?: { left: number; right: number; reason: string; passages: string[] }[]
     searchOrder?: number[]

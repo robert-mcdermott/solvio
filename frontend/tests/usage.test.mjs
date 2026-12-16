@@ -87,3 +87,25 @@ test('Follow evidence shows the actual scope, term provenance and stopping condi
   assert.match(discoveryLabel({ priority: 'gaps', limit: 3, review: false }), /open questions.*Automatic follow-ups/)
   assert.match(investigationLog({ multiStep: true, stopReason: 'noLead' })[0], /No new eligible/)
 })
+
+test('continued investigations distinguish repeat records and follow-up destinations', async () => {
+  globalThis.window = { location: { search: '' } }
+  const { investigationLog } = await import('../src/api.ts')
+  const entries = investigationLog({
+    multiStep: true,
+    continuation: { round: 2, searches: [{ kind: 'PubMed', terms: ['stroke', 'walking'] }] },
+    repeated: [2],
+    discovery: { limit: 2, priority: 'gaps', databases: ['ClinicalTrials.gov'] },
+    decision: {
+      action: 'search',
+      option: 2,
+      concept: 'walking speed',
+      gap: 'outcomes',
+      basisKey: 'PMID 123',
+      destination: 'ClinicalTrials.gov',
+    },
+  }).join('\n')
+  assert.match(entries, /Round 2/)
+  assert.match(entries, /earlier rounds · \[2\]/)
+  assert.match(entries, /Search ClinicalTrials.gov for “walking speed” from PMID 123/)
+})

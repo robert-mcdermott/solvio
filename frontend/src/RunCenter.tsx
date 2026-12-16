@@ -103,6 +103,7 @@ export function RunCenter({
   open: (thread: string, run: string) => void
 }) {
   const [group, setGroup] = useState<Group>('all')
+  const [plans, setPlans] = useState(false)
   const [project, setProject] = useState('')
   const [pages, setPages] = useState<string[]>([])
   const [page, setPage] = useState<Page>()
@@ -114,6 +115,7 @@ export function RunCenter({
 
   useEffect(() => {
     const params = new URLSearchParams({ status: group })
+    if (plans) params.set('plans', '1')
     if (project) params.set('project', project)
     if (before) params.set('before', before)
     const controller = new AbortController()
@@ -148,7 +150,7 @@ export function RunCenter({
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', load)
     }
-  }, [group, project, before, revision])
+  }, [group, plans, project, before, revision])
 
   function changePage(next: string[]) {
     setPage(undefined)
@@ -163,6 +165,17 @@ export function RunCenter({
           <LockKeyhole size={14} />
           Only you · {ws.lab?.name || 'Personal'}
         </span>
+        <label>
+          <input
+            type="checkbox"
+            checked={plans}
+            onChange={(e) => {
+              setPlans(e.target.checked)
+              changePage([])
+            }}
+          />
+          Research plans
+        </label>
         {(projects.size > 0 || missingProject) && (
           <label>
             <Folder size={15} />

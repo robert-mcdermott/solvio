@@ -590,3 +590,189 @@ def test_discovery_handles_early_clarification(start, client):
     assert turn.plan["stopReason"] == "clarify"
     assert len(turn.searches) == 1 and "population" in turn.plan["decision"]["question"]
     assert state["answer"]["priority"] == "gaps"
+
+
+def test_multiple_passages_preserve_scope_and_do_not_splice_measures(monkeypatch):
+    from types import SimpleNamespace
+
+    from solvio import review
+
+    intro = "Researchers enrolled 85 participants with chronic pain."
+    endpoint = "Pain fell by 4 points at week 8."
+    later = "Sleep was assessed at week 12."
+    turn = SimpleNamespace(
+        plan={"orchestrated": True, "multiStep": True},
+        sources=[{"kind": PUBMED, "excerpt": " ".join([intro, endpoint, later])}],
+        answer="Researchers enrolled 85 participants and pain fell by 4 points at week 8 [1]\nPain fell by 4 points at week 12 [1]\nPain increased by 4 points at week 8 [1]",
+    )
+
+    async def generate(*args, **kwargs):
+        yield '{"0":{"support":[2,1]},"1":{"support":[2,3]},"2":{"conflict":[1,2]}}'
+
+    monkeypatch.setattr(review, "generate", generate)
+    rows, warning = async_to_sync(review.assess)(turn, None)
+    assert rows[0]["passages"] == [intro, endpoint]
+    assert rows[0]["quote"] == intro + " […] " + endpoint
+    assert rows[0]["verdict"] == "support"
+    assert rows[1]["verdict"] == "unclear" and rows[1]["quantityChecks"] and warning
+    assert rows[2]["verdict"] == "conflict"
+
+
+@pytest.mark.parametrize("refs", [[], [1, 1], [1, 2, 3, 4], [1, 5], [1, True], ["2"], [0]])
+def test_multi_passage_selection_never_crosses_records(refs):
+    from solvio import review
+
+    records = review.numbered_sources(
+        {1: {"kind": PUBMED, "excerpt": "A. B. C. D."}, 2: {"kind": PUBMED, "excerpt": "E."}}
+    )
+    with pytest.raises(ValueError):
+        review.resolve_passages(
+            json.dumps({"0": {"support": refs}}), [{"index": 0, "source": 1}], records
+        )
+
+
+@pytest.mark.parametrize(
+    ("kind", "tool"),
+    [
+        (TRIALS, "search_trials"),
+        (PMC, "search_pmc"),
+        ("GEO", "search_geo"),
+        ("NIH RePORTER", "search_nih_reporter"),
+    ],
+)
+def test_select_explicit_database_and_check_route_before_search(start, client, kind, tool):
+    turn, state = explore(
+        start, LIMITS | {"limit": 2, "databases": [kind]}, followup=LEAD | {"tool": tool}
+    )
+    state["batches"][1][0]["kind"] = kind
+    assert turn.plan["destinations"][0]["toolId"] == tool
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert (kind, ["stroke", "walking speed"]) in state["calls"]
+    assert turn.plan["queries"][1]["kind"] == kind
+    assert set(state["followupInput"]["tools"]) == {"search_pubmed", tool}
+    assert turn.plan["decision"]["destination"] == kind
+
+
+def test_followup_cannot_leave_approved_scope(start, client):
+    turn, state = explore(start, followup=LEAD | {"tool": "search_trials"})
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.plan["stopReason"] == "unavailable" and len(turn.searches) == 1
+
+
+def test_database_name_is_not_a_source_phrase(start, client):
+    turn, state = explore(start, followup=LEAD | {"concept": PUBMED})
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.plan["stopReason"] == "unavailable" and len(turn.searches) == 1
+
+
+def test_mixed_scope_forces_lab_reviews_and_blocks_tampered_destination(start, client):
+    Lab.objects.update(search_policy={PUBMED: "NCBI", TRIALS: {"review": TRIALS}})
+    turn, state = explore(
+        start, LIMITS | {"databases": [TRIALS]}, followup=LEAD | {"tool": "search_trials"}
+    )
+    assert turn.plan["discovery"]["review"] and turn.plan["reviewTools"] == [TRIALS]
+    assert approve(client, turn).status_code == 200
+    advance(turn)
+    advance(turn)
+    assert turn.status == "awaiting"
+    turn.plan["destinations"][0]["destination"] = "changed.invalid"
+    turn.save()
+    assert approve(client, turn).status_code == 409
+    assert state["calls"][-1] == "followup"
+
+
+def continue_plan(client, turn, **patch):
+    return post(
+        client,
+        "chat",
+        **(
+            {
+                "question": "Which mobility endpoints remain understudied?",
+                "mode": "investigation",
+                "thread": str(turn.thread_id),
+                "planFrom": str(turn.pk),
+                "searchPolicy": signature(),
+                "orchestrated": True,
+                "discovery": LIMITS,
+            }
+            | patch
+        ),
+    )
+
+
+def test_continue_completed_plan_uses_bounded_public_context_and_fresh_approval(start, client):
+    turn, state = explore(start)
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    state.update(
+        planning={"terms": ["stroke", "gait"]},
+        batches=[[article(1, "Paper seen earlier."), article(5, "New paper on gait.")]],
+        followup={"action": "finish"},
+    )
+    result = continue_plan(client, turn)
+    assert result.status_code == 202, result.content
+    next_turn = Turn.objects.get(pk=result.json()["id"])
+    advance(next_turn)
+    assert next_turn.status == "awaiting"
+    assert state["calls"][-1] == "planning"
+    assert set(state["planningInput"]) == {"question", "priorSearches"}
+    assert len(state["planningInput"]["priorSearches"]) == 3
+    assert next_turn.plan["continuation"]["turn"] == str(turn.pk)
+    assert approve(client, next_turn, reviewId=turn.plan["reviewId"]).status_code == 409
+    assert approve(client, next_turn).status_code == 200
+    finish(next_turn)
+    assert next_turn.plan["repeated"] == state["answer"]["previouslyRetrieved"] == [1]
+    assert state["followupInput"]["allowedBasis"] == [2]
+    assert next_turn.plan["continuation"]["round"] == 2
+    assert len(next_turn.sources) == 2
+    page = client.get("/api/runs?plans=1").json()
+    assert {str(turn.pk), str(next_turn.pk)} == {r["id"] for r in page["runs"]}
+    assert "priorSearches" not in str(page)
+
+
+def test_plan_continuation_rejects_other_chat_and_repeat_query(start, client):
+    turn, state = explore(start)
+    assert continue_plan(client, turn).status_code == 404
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    other = post(client, "chat", question="other", mode="chat").json()
+    assert continue_plan(client, turn, thread=other["thread"]).status_code == 404
+    Turn.objects.filter(pk=other["id"]).update(status="stopped")
+    state.update(planning={"terms": ["WALKING SPEED", "stroke"]})
+    result = continue_plan(client, turn)
+    following = Turn.objects.get(pk=result.json()["id"])
+    advance(following)
+    assert following.status == "failed" and state["calls"][-1] == "planning"
+
+
+@pytest.mark.parametrize("failure", [True, False])
+def test_unclear_text_matches_are_manual_and_source_bound(monkeypatch, failure):
+    from types import SimpleNamespace
+
+    from solvio import review
+
+    first = "Walking distance declined after rehabilitation."
+    other = "Walking distance increased after rehabilitation."
+    turn = SimpleNamespace(
+        plan={"orchestrated": True, "multiStep": True},
+        sources=[
+            {"kind": PUBMED, "excerpt": first},
+            {"kind": PUBMED, "excerpt": other, "publicationAlerts": ["retraction"]},
+        ],
+        answer="Walking distance increased after rehabilitation [1]\nWalking distance increased [2]\nSleep improved [1]",
+    )
+
+    async def generate(*args, **kwargs):
+        if failure:
+            raise review.ProviderError("Output limit")
+        yield '{"0":null,"2":null}'
+
+    monkeypatch.setattr(review, "generate", generate)
+    rows, warning = async_to_sync(review.assess)(turn, None)
+    assert ("Output limit" in warning) == failure
+    assert all(row["verdict"] == "unclear" and not row["quote"] for row in rows)
+    assert rows[0]["relatedPassages"] == [first]
+    assert all("relatedPassages" not in row for row in rows[1:])

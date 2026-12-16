@@ -17,6 +17,7 @@ import {
   Square,
   X,
 } from 'lucide-react'
+import { databases } from './api'
 import type { Attachment, Mode, Tool, Investigation, Discovery, PublicationScreen } from './api'
 import { readDocument, fileTypes } from './documents'
 import { labReview, modes, searchOptions, WEB } from './prompts'
@@ -41,6 +42,7 @@ export function Composer({
   shortcuts,
   allowInvestigation,
   autoQuestion,
+  continuing,
   discovery,
   setDiscovery,
   inspect,
@@ -112,6 +114,7 @@ export function Composer({
   shortcuts: boolean
   allowInvestigation: boolean
   autoQuestion: boolean
+  continuing: boolean
   discovery?: Discovery
   setDiscovery: (value?: Discovery) => void
   inspect: (compact?: boolean) => void
@@ -215,7 +218,11 @@ export function Composer({
   const web = tools.find((t) => t.name === WEB)
   const webOn = selectedSources.includes(WEB)
   const mandatory = mode === 'investigation' || required.length > 0
-  const reviewEach = tools.some((t) => t.name === 'PubMed' && t.reviewRequired)
+  const extra = discovery?.databases ?? []
+  const options = databases.filter((name) => tools.some((t) => t.name === name))
+  const reviewEach = tools.some(
+    (t) => (t.name === 'PubMed' || extra.includes(t.name)) && t.reviewRequired,
+  )
   const auto = autoQuestion || (mode === 'investigation' && investigation === 'auto')
   const Icon = modes[mode].icon
   useLayoutEffect(() => {
@@ -790,6 +797,13 @@ export function Composer({
           </label>
           {discovery ? (
             <>
+              {continuing && (
+                <small role="status">
+                  Continuing this plan. Edit the question to set the next focus. The model receives
+                  earlier public queries, without prior answers. Turn off Follow evidence to start
+                  fresh.
+                </small>
+              )}
               <select
                 aria-label="Investigation priority"
                 value={discovery.priority}
@@ -804,7 +818,7 @@ export function Composer({
                 <option value="conflicts">Check conflicting findings</option>
               </select>
               <select
-                aria-label="PubMed search limit"
+                aria-label="Search limit"
                 value={discovery.limit}
                 onChange={(e) =>
                   setDiscovery({ ...discovery, limit: e.target.value === '2' ? 2 : 3 })
@@ -822,10 +836,33 @@ export function Composer({
                 />
                 Review each query{reviewEach && ' · Lab policy'}
               </label>
+              {options.length > 0 && (
+                <div className="database-options" role="group" aria-label="Follow-up databases">
+                  <strong>PubMed</strong>
+                  {options.map((name) => (
+                    <label key={name}>
+                      <input
+                        type="checkbox"
+                        checked={extra.includes(name)}
+                        onChange={(e) =>
+                          setDiscovery({
+                            ...discovery,
+                            databases: e.target.checked
+                              ? [...extra, name]
+                              : extra.filter((item) => item !== name),
+                          })
+                        }
+                      />
+                      {name}
+                    </label>
+                  ))}
+                </div>
+              )}
               <small>
                 Approve a PubMed topic first. Solvio{' '}
                 {reviewEach || discovery.review ? 'proposes' : 'automatically searches for'} new
-                terms from retrieved papers. Up to {discovery.limit + 2} model calls.
+                terms from retrieved records in the selected databases. Up to {discovery.limit + 2}{' '}
+                model calls.
               </small>
             </>
           ) : (

@@ -127,7 +127,7 @@ async def ask(prompt, payload, route, stage, model, *, passages=False):
     return json.loads(raw, object_pairs_hook=unique_object)
 
 
-async def propose(question, available, route, limits=None):
+async def propose(question, available, route, limits=None, continuation=None):
     payload = {
         "question": question,
         "tools": {key: TOOLS[kind].description for key, kind in tools(available).items()},
@@ -136,8 +136,15 @@ async def propose(question, available, route, limits=None):
         if limits:
             if PUBMED not in available:
                 return {}
+            seed_prompt = discovery.SEED
+            request = {"question": question}
+            if continuation:
+                request["priorSearches"] = continuation["searches"]
+                seed_prompt += """
+Continue this investigation with a different, complementary PubMed
+query. Address the new focus and do not repeat a prior PubMed term pair in either order."""
             return discovery.seed(
-                await ask(discovery.SEED, {"question": question}, route, "planning", None)
+                await ask(seed_prompt, request, route, "planning", None), continuation or {}
             )
         return validated(await ask(PLAN, payload, route, "planning", None), available)
     except (ValueError, RecursionError):
@@ -150,7 +157,10 @@ def approval_id(turn):
         # With delegated follow-ups, bind the immutable topic and limits. A
         # review-first run instead rotates the ID for every exact query.
         queries = p["queries"] if p["discovery"]["review"] else p["queries"][:1]
-        return fingerprint([str(turn.pk), turn.question, p["policy"], p["discovery"], queries])[:32]
+        parts = [str(turn.pk), turn.question, p["policy"], p["discovery"], queries]
+        if "continuation" in p:
+            parts.append(p["continuation"])
+        return fingerprint(parts)[:32]
     # Bind the single approval to every option, including queries never executed.
     return fingerprint([str(turn.pk), turn.question, turn.plan["policy"], turn.plan["queries"]])[
         :32
@@ -183,7 +193,12 @@ def matches(turn, available):
     ):
         return False
     if "discovery" in p:
-        if required_reviews([PUBMED]) and not p["discovery"]["review"]:
+        if discovery.routes(p["discovery"], available) != p.get("destinations", []):
+            return False
+        if (
+            required_reviews(discovery.destinations(p["discovery"]))
+            and not p["discovery"]["review"]
+        ):
             return False
         return discovery.matches(turn)
     options = [
@@ -222,7 +237,7 @@ async def decide(turn, route, stage, model):
                 return {**choice.model_dump(), "question": GAPS[choice.gap]}
             decision, query = discovery.derive(turn, choice, p["steps"])
             p["steps"].append(query)
-            p["sources"].append(PUBMED)
+            p["sources"].append(decision.get("destination", PUBMED))
             return decision
         except (ValueError, RecursionError, TimeoutError, ProviderError):
             return {"action": "unavailable"}

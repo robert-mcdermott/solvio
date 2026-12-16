@@ -78,11 +78,15 @@ def history(request):
     params = request.GET
     group = params.get("status", "all")
     if (
-        set(params) - {"status", "project", "before"}
+        set(params) - {"status", "project", "before", "plans"}
+        or params.get("plans", "1") != "1"
         or any(len(params.getlist(k)) != 1 for k in params)
         or (group != "all" and group not in GROUPS)
     ):
         return error("Check the research activity filters.")
+
+    if "plans" in params:
+        runs = runs.filter(mode="investigation", plan__orchestrated=True)
 
     if "project" in params:
         try:

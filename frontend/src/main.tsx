@@ -269,6 +269,7 @@ function App() {
   const [studyTemplate, setStudyTemplate] = useState<StudyTemplate>('general')
   const [investigation, setInvestigation] = useState<Investigation>('compare')
   const [discovery, setDiscovery] = useState<Discovery>()
+  const [planFrom, setPlanFrom] = useState<string>()
   const [publicationScreen, setPublicationScreen] = useState<PublicationScreen>()
   const [reviewSearch, setReviewSearch] = useState(false)
   const [deciding, setDeciding] = useState('')
@@ -836,6 +837,7 @@ function App() {
     setText('')
     setInvestigation('compare')
     setDiscovery(undefined)
+    setPlanFrom(undefined)
     setPublicationScreen(undefined)
     setStudyTemplate('general')
     setSkipScatter(false)
@@ -1446,6 +1448,13 @@ function App() {
         orchestrated:
           (!batch && submissionMode === 'investigation' && activeInvestigation === 'auto') ||
           undefined,
+        planFrom:
+          !batch &&
+          submissionMode === 'investigation' &&
+          activeInvestigation === 'auto' &&
+          discovery
+            ? planFrom
+            : undefined,
         discovery:
           !batch && submissionMode === 'investigation' && activeInvestigation === 'auto'
             ? discovery
@@ -1484,6 +1493,7 @@ function App() {
       setSources(withoutWeb(chosenSources))
       setPublicationScreen(undefined)
       setDiscovery(undefined)
+      setPlanFrom(undefined)
       if (selection) setMode('chat')
       setDraft(undefined)
       setProjectHome('')
@@ -1703,7 +1713,11 @@ function App() {
         investigation={!trials && investigation === 'trial' ? 'compare' : investigation}
         setInvestigation={setInvestigation}
         discovery={discovery}
-        setDiscovery={setDiscovery}
+        continuing={!!planFrom}
+        setDiscovery={(value) => {
+          if (!value) setPlanFrom(undefined)
+          setDiscovery(value)
+        }}
         studyTemplate={studyTemplate}
         setStudyTemplate={setStudyTemplate}
         publicationScreen={publicationScreen}
@@ -2272,11 +2286,17 @@ function App() {
                       }
                       currentProject={project?.id}
                       refineInvestigation={
-                        allowInvestigation && !text.trim()
+                        allowInvestigation &&
+                        !text.trim() &&
+                        t.plan.policy === ws.searchPolicy &&
+                        (t.project_origin ?? undefined) === project?.id
                           ? () => {
                               setMode('investigation')
                               setInvestigation('auto')
-                              setDiscovery(t.plan.discovery)
+                              setPlanFrom(t.id)
+                              setDiscovery(
+                                t.plan.discovery ?? { limit: 3, priority: 'gaps', review: false },
+                              )
                               setText(t.question + '\n')
                               focus()
                             }
@@ -2385,6 +2405,7 @@ function App() {
                       retry={() => {
                         setPublicationScreen(t.plan.bibliography?.screen)
                         setInvestigation(investigationType(t.plan))
+                        setPlanFrom(undefined)
                         setDiscovery(t.plan.discovery)
                         setStudyTemplate(t.plan.studyTemplate ?? 'general')
                         if (requestedReview(t)) setReviewSearch(true)

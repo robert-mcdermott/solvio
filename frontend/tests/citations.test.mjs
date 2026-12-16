@@ -210,3 +210,18 @@ test('a claim follow-up links to its origin and marks only current numbers for r
   )
   assert.equal(claimOrigin({ plan: {} }, []), '')
 })
+
+test('unverified text stays separate from matched quotations in both exports', () => {
+  const match = {
+    claim: 'Walking distance improved [1].',
+    source: 1,
+    verdict: 'unclear',
+    quote: '',
+    relatedPassages: ['Walking distance declined.', 'Walking distance was recorded at week 8.'],
+  }
+  const csv = citationCsv({ sources: [{ kind: 'PubMed', key: 'DEMO' }], review: [match] })
+  for (const exported of [claimMarkdown(match), csv]) {
+    assert.match(exported, /Unverified text matches for manual review/)
+    assert.match(exported, /Walking distance declined\. \[…\] Walking distance was recorded/)
+  }
+})

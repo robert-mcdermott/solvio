@@ -135,6 +135,8 @@ export function claimMarkdown(row: Claim) {
     row.quote,
     ...reviewQuestions(row).map((note) => '- ' + note),
     row.candidateQuote && 'Passage to check — ' + row.candidateQuote,
+    row.relatedPassages?.length &&
+      'Unverified text matches for manual review — ' + row.relatedPassages.join(' […] '),
     row.siteContext && 'Adjacent site context — ' + row.siteContext,
   ]
     .filter(Boolean)
@@ -142,6 +144,7 @@ export function claimMarkdown(row: Claim) {
 }
 
 export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer' | 'claimAudit'>) {
+  const hasMatches = turn.review.some((row) => row.relatedPassages?.length)
   function entry(claim: string, number?: number, row?: Claim, label?: string) {
     const source = number ? turn.sources[number - 1] : undefined
     return [
@@ -163,6 +166,7 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer' |
       turn.reviewer?.provider,
       turn.reviewer?.model,
       turn.reviewer?.reasoning,
+      ...(hasMatches ? [row?.relatedPassages?.join(' […] ')] : []),
     ]
   }
   const audit = turn.claimAudit
@@ -207,6 +211,7 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer' |
     'Reviewer provider',
     'Reviewer model',
     'Reviewer reasoning',
+    ...(hasMatches ? ['Unverified text matches for manual review'] : []),
     ...(audit
       ? [
           'Statement',

@@ -750,13 +750,16 @@ export function Exchange({
                 <p>
                   Check the query for sensitive information. Each follow-up keeps the topic{' '}
                   <strong>{turn.plan.steps?.[0].terms[0]}</strong> and adds a phrase from a newly
-                  retrieved title or abstract.{' '}
+                  retrieved title or excerpt.{' '}
                   {discovery.review
                     ? 'You approve each query separately.'
-                    : 'Approval allows Solvio to send those new queries automatically to the same PubMed service.'}
+                    : 'Approval allows Solvio to send those new queries automatically to the selected databases.'}
                 </p>
               )}
               <p>
+                {turn.plan.continuation && (
+                  <>Round {turn.plan.continuation.round} · New approval required. </>
+                )}
                 The model reads retrieved excerpts and checks citations. Up to {discovery.limit + 2}{' '}
                 model calls, including planning. Search {turn.plan.queries?.length} of{' '}
                 {discovery.limit}.
@@ -798,6 +801,15 @@ export function Exchange({
               public services.
             </p>
           )}
+          {discovery &&
+            !decision &&
+            turn.plan.destinations?.map((d) => (
+              <p key={d.kind} className="search-destination">
+                <strong>{d.kind} · Optional follow-up</strong>
+                <br />
+                {searchPolicyLabel(d)}
+              </p>
+            ))}
           {turn.plan.bibliography?.screen && (
             <p>
               Local title and abstract screen · {screenLabel(turn.plan.bibliography.screen)}. These
@@ -957,9 +969,16 @@ export function Exchange({
                   ))}
                 </details>
               ))}
-              {turn.plan.orchestrated && decision?.action === 'clarify' && refineInvestigation && (
-                <button className="link" onClick={refineInvestigation}>
-                  Refine question and plan again
+              {turn.plan.continuation && (
+                <button className="link" onClick={() => jump(turn.plan.continuation!.turn)}>
+                  Previous round
+                </button>
+              )}
+              {turn.status === 'complete' && turn.plan.orchestrated && refineInvestigation && (
+                <button className="subtle" onClick={refineInvestigation}>
+                  {decision?.action === 'clarify'
+                    ? 'Refine question and plan again'
+                    : 'Continue plan'}
                 </button>
               )}
             </>
@@ -1015,7 +1034,11 @@ export function Exchange({
                         i === turn.plan.queries!.length - 1 &&
                         ' · ' + registration.id}
                     </span>
-                    {discovery && <div>{q.query}</div>}
+                    {discovery && (
+                      <div>
+                        {q.kind} · {q.query}
+                      </div>
+                    )}
                     {result?.citations?.length ? (
                       <span className="step-records">
                         {result.citations.map((n) => (

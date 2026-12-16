@@ -1735,3 +1735,13 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.database-options {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 7px 0;
+  border-block: 1px solid var(--outline);
+}
+.database-options strong { color: var(--strong-accent); }

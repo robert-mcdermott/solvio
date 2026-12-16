@@ -207,6 +207,8 @@ def dialogue(turn, history):
         payload["adaptiveDecision"] = turn.plan.get("decision")
         if limits := turn.plan.get("discovery"):
             payload["priority"] = limits["priority"]
+            if "continuation" in turn.plan:
+                payload["previouslyRetrieved"] = turn.plan["repeated"]
             payload["candidateDifferences"] = turn.plan.get("evidenceChecks", [])
         if turn.plan.get("claimRef"):
             payload["previouslyRetrieved"] = claim_audit.repeated(turn)
@@ -508,16 +510,24 @@ async def search(
         turn.stage = "Planning a research investigation"
         yield turn
         limits = turn.plan.get("discovery")
-        if limits and required_reviews([PUBMED]):
-            limits["review"] = True
-        proposed = await orchestrator.propose(turn.question, services(), route, limits)
+        if limits:
+            scope = discovery.destinations(limits)
+            if not set(scope) <= services().keys():
+                raise AccessChanged
+            if required_reviews(scope):
+                limits["review"] = True
+            if limits.get("databases"):
+                turn.plan["destinations"] = discovery.routes(limits, services())
+        proposed = await orchestrator.propose(
+            turn.question, services(), route, limits, turn.plan.get("continuation")
+        )
         if not proposed:
             turn.status = "failed"
             turn.notice = "No valid investigation plan. Specify a population, outcome or comparison and try again."
             yield turn
             return
         turn.plan.update(**proposed, searchOrder=[1])
-        required = required_reviews(turn.plan["sources"])
+        required = required_reviews(scope if limits else turn.plan["sources"])
         if required:
             turn.plan["reviewTools"] = list(dict.fromkeys(required))
         pause_for_review(turn)
@@ -702,6 +712,10 @@ async def search(
             yield turn
             return
     if turn.plan.get("orchestrated"):
+        if parent := turn.plan.get("continuation"):
+            turn.plan["repeated"] = [
+                i for i, r in enumerate(turn.sources, 1) if r["key"] in parent["keys"]
+            ]
         async for snapshot in select_next_read(turn, route, followup_model, completed):
             yield snapshot
         if turn.plan.get("discovery") and turn.plan.get("stopReason"):
@@ -922,14 +936,20 @@ its own source tag. Cite each time frame. Keep the comparison concise."""
     if turn.plan.get("orchestrated"):
         system += """
 Select up to FOUR findings total, prioritizing distinct parts of the question and contrary
-evidence. For each write one short bullet, one sentence supported by a single passage, ending
+evidence. For each write one short bullet supported by up to three sentences in ONE record, ending
 with one {{source N}}. Never bundle multiple results, studies or visits into a bullet.
+Keep each measured value, outcome and visit together in the same source sentence.
 Preserve exact reported values, populations and assessment windows. Distinguish published
 findings from registration plans, funding descriptions and dataset metadata. Use only completed
 searches. End with a short search limitation and one useful next question, without new findings.
 No introduction, tables or bibliography. Stay under 180 words."""
         if turn.plan.get("discovery"):
             system += discovery.GUIDANCE
+            if "continuation" in turn.plan:
+                system += """
+This is a continuation. previouslyRetrieved contains record numbers
+seen in previous searches. Do not treat them as independent corroboration. Use only this
+round's numbered evidence and distinguish new findings from repeated records."""
     if "screeningReview" in turn.plan:
         system += """
 These saved abstract excerpts come from completed two-reviewer screening decisions.
