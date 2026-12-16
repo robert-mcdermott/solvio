@@ -71,6 +71,9 @@ FEATURES = {
     "genechat": Feature("Ask about a gene in chat", "explore-a-saved-chart", "Plots"),
     "comparison": Feature("Cross-study checks", "compare-study-results", "Evidence"),
     "synthesis": Feature("Research synthesis", "prepare-a-research-synthesis", "Evidence"),
+    "grantpapers": Feature(
+        "Papers shared by funded projects", "screen-linked-publications-across-projects", "Evidence"
+    ),
     "reviewed": Feature("Review evidence", "save-and-review-evidence", "Evidence"),
     "cohort": Feature(
         "Baseline comparisons and visit coverage",

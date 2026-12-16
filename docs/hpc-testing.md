@@ -247,7 +247,7 @@ The inputs, configuration, comparison statistics and full table digests must mat
 
 ## Reuse a project measurement
 
-**Local development after alpha.3.** For example, estimate the mean fatigue score at week 8 in two independent cohorts. Use one score per participant in each table. **Cohort mean** assumes independent rows. For two measurements from the same participant, use [Paired change](#analyze-paired-visits). Neither approach adjusts for related participants or selection bias from missing assessments.
+**Local development in alpha.4.** For example, estimate the mean fatigue score at week 8 in two independent cohorts. Use one score per participant in each table. **Cohort mean** assumes independent rows. For two measurements from the same participant, use [Paired change](#analyze-paired-visits). Neither approach adjusts for related participants or selection bias from missing assessments.
 
 1. Sign in, open a **project** and type `/workflow` in its chat, or choose **Data → Project workflow**. You can also ask “Run my project workflow with a CSV” in Fast chat or Research with automatic sources. Clear any other attachments or selected context first.
 2. Choose **New workflow**. Drop a public, non-sensitive UTF-8 CSV or TSV into the workflow card. Select a measurement column, name the workflow (for example, “Week 8 fatigue”) and specify units such as “points”. Check the observed and missing counts.
@@ -488,7 +488,7 @@ In a [local development checkout](system.md#run-locally), sign in and start a ne
 
 ## Launch the synthetic workflow from chat
 
-**Development only, after alpha.3.** This pilot runs the fixed Week 8 example once per runner startup by default. [Repeat runs](#configure-repeat-runs) are optional. It requires a local checkout, a named account, a loopback-only web server and a private operating system account. Leave the setting unset on shared systems. Lab workspaces, projects, guest sessions and production deployments cannot launch it.
+**Development only in alpha.4.** This pilot runs the fixed Week 8 example once per runner startup by default. [Repeat runs](#configure-repeat-runs) are optional. It requires a local checkout, a named account, a loopback-only web server and a private operating system account. Leave the setting unset on shared systems. Lab workspaces, projects, guest sessions and production deployments cannot launch it.
 
 1. Run the [disposable cluster test](#run-a-disposable-test-cluster) once with `--download` to prepare the archives and Podman layers. Repeat without `--download` to check the offline cache. Keep the same local figure image ID.
 2. Set `SOLVIO_NEXTFLOW_PILOT_USER_ID` to the numeric ID of your existing Solvio account in the web and worker environments. To look it up, substitute your username for `reviewer` in `uv run manage.py shell -c "from django.contrib.auth.models import User; print(User.objects.get(username='reviewer').pk)"`. Restart those processes. Leave model and cluster credentials out of the runner environment.
@@ -585,7 +585,7 @@ This checks loss of a submitting process while both the journal and Slurm contro
 
 ### Restart the job observer
 
-**Development check after alpha.3.** What if the process monitoring a queued job exits before it lets that job run? After the first successful Slurm test, use the same local image and cached build inputs. Add `--reconnect` to the Slurm command.
+**Development check in alpha.4.** What if the process monitoring a queued job exits before it lets that job run? After the first successful Slurm test, use the same local image and cached build inputs. Add `--reconnect` to the Slurm command.
 
 ```sh
 env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.rehearse --connection podman-machine --image FIGURE_IMAGE_ID --slurm --reconnect
@@ -600,7 +600,7 @@ This exercises two separate observer processes in the same disposable container.
 
 ### Restart the host command
 
-**Development check after alpha.3.** Start a workflow and exit while the first projection job is on hold. A fresh command can recover that task while Nextflow, Slurm and the submission journal survive inside the detached Podman container.
+**Development check in alpha.4.** Start a workflow and exit while the first projection job is on hold. A fresh command can recover that task while Nextflow, Slurm and the submission journal survive inside the detached Podman container.
 
 Prepare the [single-node test](#run-a-disposable-test-cluster) first. Replace `FIGURE_IMAGE_ID` in both commands. The container expires **120 seconds after launch**, including scheduler startup. Run the second command immediately with the checkpoint ID printed by the first.
 
@@ -633,7 +633,7 @@ Run `uv run pytest -q tests/test_nextflow.py tests/test_slurm.py tests/test_reco
 
 ### Review a recovered figure in a project
 
-**Development only, after alpha.3.** A trusted operator can import the synthetic Week 8 fatigue result from a successful `--resume-host` run. Keep the **Recovered manifest SHA-256** value printed by that command separately from the output files. A checksum calculated from a copy of the files cannot establish their origin. If you lost the trusted value, repeat the test.
+**Development only in alpha.4.** A trusted operator can import the synthetic Week 8 fatigue result from a successful `--resume-host` run. Keep the **Recovered manifest SHA-256** value printed by that command separately from the output files. A checksum calculated from a copy of the files cannot establish their origin. If you lost the trusted value, repeat the test.
 
 Open the destination project. Copy the project UUID after `#project/` and, for a lab project, the lab UUID after `?lab=`. Replace the placeholders below. Use the directory name beginning with `run-` under `output/nextflow/`. Use an active lab owner or editor account with access to the project. For a personal project, use its owner and omit `--lab LAB_UUID`.
 

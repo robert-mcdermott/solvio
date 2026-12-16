@@ -1,24 +1,35 @@
 # Solvio roadmap
 
-Updated December 16, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.3...main) · [Design and verification criteria](product.md)
+Updated December 16, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
-| **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
-| **In progress** | [Automatic research routing](search.md#suggested-database-searches), [recovery for interrupted workflows](#development-since-alpha3), [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and compare trial assessments with independent judgments. |
-| **Next release** | Target [v0.7.0-alpha.4 and a website refresh](#next-prerelease) after release checks. |
+| **Published** | [v0.7.0-alpha.4](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.4) adds [multi-round investigations, linked publication screening and reviewed workflows](#released-in-alpha4). |
+| **In progress** | Evaluate [database routing](search.md#suggested-database-searches) and screening accuracy, test [runner recovery](#local-computing-and-pipeline-pilots) on additional hosts and [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals). |
+| **Next release** | [Readiness checks](#next-prerelease) and independent evaluation. The next tag and date are open. |
 | **Next validation** | Test recovery on a native AMD64 host during a complete workflow. Compare live measurement plans across provider families on independently labeled, held-out studies. Measure missed errors and false alarms. Compare citation judgments and possible conflicts with blinded independent reviews, including missed contradictions and unsupported claims. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
 
-## Development since alpha.3
+## Released in alpha.4
+
+[Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.4) · [Changes since alpha.3](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.3...v0.7.0-alpha.4) · [Upgrade guide](system.md#back-up-and-upgrade)
+
+| Start here | What you can do |
+| --- | --- |
+| [Investigate a research question](search.md#auto-investigation) | Approve a search plan, follow leads across rounds and export a report with source passages, unresolved questions and linked analyses. |
+| [Explore a funding portfolio](search.md#screen-linked-publications-across-projects) | Find shared papers, review suggested decisions and synthesize selected abstracts across batches. |
+| [Compare cohorts](hpc-testing.md#try-three-synthetic-studies) | Inspect trajectories, missing visits and uncertainty. Replay methods and compare results with published evidence. |
+| [Evaluate a local workflow](hpc-testing.md#try-a-sample-in-chat) | Browse the nf-core inventory, inspect verified example results and try approved configurations on a prepared development runner. |
+
+### Local computing and pipeline pilots
 
 The [Slurm observer restart test](hpc-testing.md#restart-the-job-observer) checks the task script and scheduler identity before releasing the original job once. The [host restart test](hpc-testing.md#restart-the-host-command) goes further by reconnecting from a fresh command using a single-use checkpoint. The disposable cluster must stay running. Institutional submission and recovery from chat are still planned.
 
-In development, an operator can [save the verified synthetic result to a project](hpc-testing.md#review-a-recovered-figure-in-a-project). Project members can inspect the estimate, interval and histogram in **Artifacts**. Members can [link the figure in a project chat](hpc-testing.md#ask-about-a-recovered-figure-in-chat) and ask follow-up questions about its statistics. Each preview, download and follow-up checks access and verifies the result.
+In the local pilot, an operator can [save the verified synthetic result to a project](hpc-testing.md#review-a-recovered-figure-in-a-project). Project members can inspect the estimate, interval and histogram in **Artifacts**. Members can [link the figure in a project chat](hpc-testing.md#ask-about-a-recovered-figure-in-chat) and ask follow-up questions about its statistics. Each preview, download and follow-up checks access and verifies the result.
 
-In development, use [`/pipeline` in chat](hpc-testing.md#review-a-nextflow-plan-in-chat) to inspect the synthetic Nextflow plan, download the specification and record an approval or decline. Approval alone does not launch a job.
+In a development deployment, use [`/pipeline` in chat](hpc-testing.md#review-a-nextflow-plan-in-chat) to inspect the synthetic Nextflow plan, download the specification and record an approval or decline. Approval alone does not launch a job.
 
 The [single-user launch pilot](hpc-testing.md#launch-the-synthetic-workflow-from-chat) adds a separate run confirmation for a named local account. It checks the plan, Podman images and resource limits, then runs the example once on a disposable Slurm node. Follow progress in chat, stop the run, download the verified histogram and run record, or draft a follow-up. Production clusters, uploaded data and custom workflows remain outside this pilot.
 
@@ -39,6 +50,8 @@ Use [`/nfcore differentialabundance`](hpc-testing.md#open-a-verified-result-in-c
 [Reusable local runners](hpc-testing.md#configure-repeat-runs) let a researcher repeat the Week 8 example with a new review and launch confirmation each time. The operator caps attempts per startup. A local superuser can lower the limit, shorten the review window and pause new personal or project launches independently. Two real Nextflow sessions on a disposable Slurm setup returned matching histograms. A third request was blocked at the configured limit.
 
 The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) shows service status, launch history, block reasons and verified task counts for local pilots. Week 8 runs also report measured container CPU time and peak memory where available. Local superusers can open it from their account menu.
+
+### Cohort analysis and reproducibility
 
 [Reusable project measurements](hpc-testing.md#reuse-a-project-measurement) are available in local development. Type `/workflow` in project chat to save a validated measurement from a public CSV or TSV. Review each input version and approve each run separately. The offline Nextflow runner returns the mean, bootstrap interval when available, missing counts, histogram and downloadable record to chat. General pipeline inputs remain planned.
 
@@ -64,6 +77,8 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 [Draft and replay a research discussion](hpc-testing.md#review-and-replay-a-discussion) from that same chat. Solvio checks citation support, looks for contrary findings in the retrieved sample and withholds uncertain comparisons. Inspect passages and download Markdown with its offline replay file.
 
+### Search and investigation reports
+
 [Auto investigation](search.md#auto-investigation) in the main chat turns a question into two or three proposed searches. After one approval, Solvio chooses among them using the retrieved evidence, explains which steps ran and checks citations. Start with `/investigate`.
 
 [Follow evidence](search.md#follow-evidence) lets researchers authorize one or two further searches after PubMed, including searches in selected registries and databases. Choose a priority, inspect the source of each new term and review possible differences in reported outcomes in the same thread. Lab review rules still apply.
@@ -77,6 +92,8 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 [Plan analysis with my data](search.md#plan-analysis-with-my-data) starts from a completed Auto round. Review a browser or model proposal against a CSV or TSV, approve the method and columns, and keep the result linked to that round. Try the synthetic walking-distance example.
 
 [Multi-step investigation analyses](search.md#plan-analysis-with-my-data) support two to four descriptive calculations on one table. Review the observed rows shared across steps and approve optional checks prompted by missing data. Save all summaries with one selected chart and include them in the original report.
+
+[Screen publications across funded projects](search.md#screen-linked-publications-across-projects) in chat. Preview up to 2,000 linked PubMed records, filter by project, title and year, review optional AI suggestions, then combine saved decisions across batches. Reports trace supporting passages back to the core projects and count shared papers once.
 
 [Suggested database searches](search.md#suggested-database-searches) offer a reviewed PubMed, ClinicalTrials.gov or NIH RePORTER lookup in chat. A grant follow-up can reuse the last recipient for a new fiscal-year comparison.
 
@@ -113,11 +130,9 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 | Collaborate on evidence | [Independent screening and resolution](search.md#independent-screening-in-a-lab-project), [cross-batch synthesis](search.md#combine-finalized-screenings), overlap assessments, screening audits and [opt-in project chat sharing](search.md#shared-project-chats). |
 | Investigate a claim | [Multi-step research](search.md#multi-step-research) with approved searches, registry comparisons, [claim review](search.md#review-multi-step-claims) and follow-up searches for flagged statements. |
 
-[Screen publications across funded projects](search.md#screen-linked-publications-across-projects) in chat. Preview up to 2,000 linked PubMed records, filter by project, title and year, review optional AI suggestions, then combine saved decisions across batches. Reports trace supporting passages back to the core projects and count shared papers once.
-
 ## Next prerelease
 
-**Proposed target: v0.7.0-alpha.4**, followed by a product website refresh from the same revision. The publication date depends on the checks below. Include the funding-to-publication workflow in the desktop walkthrough and check that exported reports preserve shared citations.
+Alpha.4 is a research preview for public, non-sensitive data. The next milestone focuses on validation across deployments and independent review of research outputs.
 
 **Beta readiness.** Before proposing a beta, demonstrate repeatable installation, upgrades and recovery on representative deployments. Compare research outputs with independent judgments on held-out studies and publish the observed limitations. The next prerelease remains an alpha.
 
@@ -125,7 +140,7 @@ Repeat these checks on the revision selected for release.
 
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
-- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from alpha.3.
+- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from alpha.4.
 - [ ] Rebuild and test the analysis image. Exercise the workflow in a browser with synthetic data and check saved results and exports.
 - [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 - [ ] Regenerate [desktop screenshots and guides](../website/README.md) from the released revision. Verify the preview, publish to `gh-pages` and confirm live navigation, search and gallery behavior.

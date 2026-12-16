@@ -266,6 +266,11 @@ SCENES = {
         "A weekly PubMed watch shows newly found fictional abstracts for a cancer survivorship project.",
         "Open Coverage history to find an earlier partial check, then read the new abstracts and save relevant papers. These are fictional teaching records.",
     ),
+    "grantpapers": (
+        "search",
+        "PubMed preview with publication years and a filter for papers shared by two projects.",
+        "Seven fictional records illustrate the workflow. The chart covers the entire preview. Shared only narrows the list to three papers linked to both projects.",
+    ),
     "funding": (
         "search",
         "Three fictional awards with recipients, contact investigators, fiscal years and reported amounts.",
@@ -880,6 +885,11 @@ def scene(page, name):
         page.locator(".inbox-row.watch .alert-open").filter(has_text="2 new matches").click()
         page.get_by_text("2 new", exact=True).wait_for()
         page.get_by_text("Read abstract", exact=True).first.click()
+    elif name == "grantpapers":
+        button("Shared publications").click()
+        button("Shared only").click()
+        assert page.locator(".pubmed-inventory li").count() == 3
+        start(".pubmed-inventory")
     elif name == "funding":
         button("Research funding").click()
         page.locator(".funding summary").click()

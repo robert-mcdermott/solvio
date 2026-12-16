@@ -22,9 +22,9 @@
 <div class="wrap">
 <canvas id="helix" width="1700" height="1260" aria-hidden="true"></canvas>
 <div class="intro">
-<div class="eyebrow"><i></i> Open source · Self-hosted · Research preview</div>
+<div class="eyebrow"><i></i> Open source · Self-hosted · Alpha.4</div>
 <h1>An AI assistant for <em>biomedical research</em></h1>
-<p>Ask Solvio to search PubMed, compare studies and run statistical analyses in chat. Trace a claim to its source or ask about a gene in an interactive volcano plot.</p>
+<p>Investigate a question across papers, trials and grants. Analyze your data in chat, explore interactive figures and trace findings back to the evidence in a research report.</p>
 <div class="actions"><a class="primary" href="#analysis">Explore analyses <span>↓</span></a><a href="system.html">Install Solvio <span>→</span></a></div>
 </div>
 <div class="spotlight">
@@ -68,8 +68,9 @@
 <div class="eyebrow">Evidence review</div>
 <div class="section-head">
 <h2>Do the studies support the same conclusion?</h2>
-<p>Search PubMed, <a href="search.html#trace-a-trial">trace a trial to ClinicalTrials.gov</a> and <a href="search.html#research-funding">look up NIH funding</a>. Screen abstracts, compare quoted passages and check whether an answer uses the right outcome, time point and denominator. <a href="search.html#monitor-pubmed">Watch PubMed</a> for new papers.</p>
+<p>Start an <a href="search.html#auto-investigation">Auto investigation</a> in chat. Review the search plan, follow new leads in PubMed and compare reported outcomes with <a href="search.html#trace-a-trial">ClinicalTrials.gov records</a>. Export an <a href="search.html#investigation-report">investigation report</a> with source passages, conflicting findings and open questions.</p>
 </div>
+<p class="sample-note">Starting with NIH funding? <a href="search.html#screen-linked-publications-across-projects">Find papers shared by several projects</a>, screen abstracts with optional AI suggestions and combine your decisions across batches.</p>
 {{collection('Evidence',3,'evidence examples')}}
 </div>
 </section>
@@ -104,10 +105,10 @@
 <section class="highlights evidence-band" id="hpc" aria-labelledby="hpc-title">
 <div class="wrap">
 <div>
-<div class="eyebrow">Research computing &amp; HPC · Developer test</div>
-<h2 id="hpc-title">Testing pipeline recovery with Nextflow and Slurm</h2>
-<p>What happens if plotting fails after the statistics are complete? In a command-line test on a disposable Slurm node in Podman, Nextflow reused the measurements and bootstrap estimate. Only the histogram ran again.</p>
-<p>Browse and compare <a href="hpc-testing.html#browse-nf-core-pipelines">nf-core releases</a> in chat. Catalog entries are read-only. A separate <a href="hpc-testing.html#launch-the-synthetic-workflow-from-chat">local pilot</a> can run the fixed synthetic example. Institutional submission is planned.</p>
+<div class="eyebrow">Research computing &amp; HPC · Local pilots</div>
+<h2 id="hpc-title">Review a Nextflow run in chat</h2>
+<p>Browse the <a href="hpc-testing.html#browse-nf-core-pipelines">nf-core inventory</a> and <a href="hpc-testing.html#open-a-verified-result-in-chat">open a verified synthetic comparison</a> to explore 600 genes. With a local runner configured, review a <a href="hpc-testing.html#propose-a-run-in-project-chat">project proposal</a>, check resources and authorize a supported run.</p>
+<p>In a recovery test on a disposable Slurm node, Nextflow reused the measurements and estimate after an interruption. Only the histogram ran again. Institutional cluster submission is planned.</p>
 <a href="hpc-testing.html">Read the HPC guide →</a>
 </div>
 <table>

@@ -43,7 +43,7 @@ model="us.amazon.nova-2-lite-v1:0"
     from django.test import Client
     from django.utils import timezone
 
-    from solvio import expression_results
+    from solvio import expression_results, pubmed_inventory
     from solvio.access import Attachment
     from solvio.catalog import reviewer_snapshot, routes
     from solvio.evidence import preview_search
@@ -370,6 +370,73 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
             )
         ],
         answer="Two projects report fiscal year 2026 amounts [1] [2]. The earlier project has no amount listed [3]. All three records are fictional teaching examples.",
+    )
+    # A fictional publication inventory. The browser fixture blocks external lookups.
+    entries = [
+        (2025, "Follow-up after breast cancer treatment in a rural survivorship cohort"),
+        (2025, "Return to work after adjuvant therapy in two regional cohorts"),
+        (2025, "Measuring participation in survivorship clinics"),
+        (2025, "Patient-reported symptoms one year after radiotherapy"),
+        (2024, "Longitudinal symptom reporting after breast cancer treatment"),
+        (2024, "Barriers to completing patient-reported outcome measures"),
+        (2023, "A multicenter study of follow-up visits after cancer treatment"),
+    ]
+    rows = [
+        dict(
+            pmid=f"DEMO-{i}",
+            year=year,
+            title=title,
+            journal="Example Oncology",
+            abstract=True,
+            excluded=False,
+            alerts=[],
+            doi="",
+            exclusion="",
+        )
+        for i, (year, title) in enumerate(entries, start=1)
+    ]
+    ids = [r["pmid"] for r in rows]
+    retrieved = "2026-04-30T12:00:00Z"
+    projects = [
+        dict(
+            coreProject=f"R01XX00000{i}",
+            applicationId=f"DEMO-0{i}",
+            pmids=linked,
+            linked=len(linked),
+            reported=len(linked),
+            checked=len(linked),
+            time=retrieved,
+        )
+        for i, linked in enumerate((ids[:5], ids[::2] + [ids[5]]), start=1)
+    ]
+    Turn.objects.create(
+        thread=Conversation.objects.create(owner=user, title="Shared publications"),
+        mode="research",
+        status="complete",
+        stage="Complete",
+        question="Which survivorship studies are linked to both projects?",
+        provider="ollama",
+        model="ergo:cloud",
+        tools=["PubMed", "NIH RePORTER"],
+        plan=dict(
+            policy=signature(),
+            bibliography=dict(linkedIds=ids, years=[]),
+            fundingLinks=dict(turn="demo", projects=projects),
+        ),
+        searches=[
+            dict(
+                kind="PubMed",
+                service="NCBI",
+                query="Seven fictional teaching records",
+                time=retrieved,
+                count=len(ids),
+                kept=len(ids),
+                citations=[],
+                linkedInventory=True,
+                bibliography=pubmed_inventory.summarize(rows, []),
+            )
+        ],
+        answer="Three of seven fictional publications appear under both projects.",
     )
     papers = Conversation.objects.create(owner=user, title="Fatigue outcome reporting")
     Turn.objects.create(

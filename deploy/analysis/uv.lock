@@ -228,7 +228,7 @@ wheels = [
 
 [[package]]
 name = "solvio-analysis"
-version = "0.7.0a3"
+version = "0.7.0a4"
 source = { virtual = "." }
 dependencies = [
     { name = "h5py" },
