@@ -479,3 +479,17 @@ def test_saved_rules_bound_to_original_search():
     inventory.validate_checkpoint(state, spec)
     with pytest.raises(inventory.Incomplete):
         inventory.validate_checkpoint(state, SPEC)
+
+
+def test_explain_years_outside_publication_search():
+    rows = [
+        dict(year=y, excluded=False, doi="", alerts=[], abstract=True) for y in (2023, 2024, None)
+    ]
+    result = inventory.summarize(rows, [2024, 2024])
+    assert result["outsideYears"] == 1
+    assert result["years"] == {"2023": 1, "2024": 1, "Undated": 1}
+    answer = inventory.answer(
+        dict(bibliography=result, query="2024:2024[dp]", count=3, kept=3, time="2026-12-15")
+    )
+    assert "1 retained record has a citation year outside" in answer
+    assert "outsideYears" not in inventory.summarize(rows, [])

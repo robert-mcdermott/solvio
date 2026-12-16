@@ -25,6 +25,45 @@ class Incomplete(ValueError):
     """A safe explanation of why an institutional result could not be calculated."""
 
 
+# Resolve common whole-recipient questions without asking a model to
+# infer an institution or to invent a second search term.
+RECIPIENT = re.compile(
+    r"(?:ok,? )?(?:please )?(?:(?:can|could) you )?"
+    r"(?:(?:what|which|how many|list|show|find|graph|chart|plot|create) (?:are |does |me )?)?"
+    r"(?:a (?:(?:count|funding amount|total|and) )*(?:graph|chart|plot) of )?(?:all )?(?:the )?"
+    r"(?:(?:active|current) )?(?:nih )?(?:grants|awards|funding) "
+    r"(?:(?:that|does|at|for|to|held by) )?(?:the )?(?P<name>[\w][\w \-]{1,53}?)"
+    r"(?: (?:currently )?(?:has|holds?|have|received)(?: had)?)?"
+    r"(?: (?:over |in |for )?(?:the )?" + PERIOD.pattern + r")?[?.!]?",
+    re.I,
+)
+
+
+def direct_recipient(question):
+    match = RECIPIENT.fullmatch(" ".join(question.split()))
+    if not match:
+        return None
+    name = match["name"]
+    if re.search(
+        r"\b(?:grants?|awards?|funding|at|for|in|on|has|have|does|and|or|with|from|"
+        r"except|without|current|currently|active|all|only|by|to|researchers?)\b|\d",
+        name,
+        re.I,
+    ) or not INSTITUTION.fullmatch(name.split()[-1]):
+        return None
+    return scope(question, [], [name])
+
+
+def _completed_years(length, today):
+    n = (
+        int(length)
+        if length.isdigit()
+        else "one two three four five".split().index(length.lower()) + 1
+    )
+    end = today.year if today.month >= 10 else today.year - 1
+    return list(range(end - n + 1, end + 1))
+
+
 def scope(question, previous, terms, today=None):
     """Only accept a single named recipient from the user's words, never model-invented filters."""
     if not terms:
@@ -56,14 +95,25 @@ def scope(question, previous, terms, today=None):
     match = PERIOD.search(when)
     active = re.search(r"\b(?:active|current|currently|ongoing)\b", when, re.I)
     if match and not active:
-        length = match[1].lower()
-        n = int(length) if length.isdigit() else "one two three four five".split().index(length) + 1
-        now = today or date.today()
-        end = now.year if now.month >= 10 else now.year - 1
-        return {"recipient": name, "years": list(range(end - n + 1, end + 1))}
+        return {"recipient": name, "years": _completed_years(match[1], today or date.today())}
     if active and not re.search(r"\byears?\b", when, re.I):
         return {"recipient": name, "years": []}
     return None
+
+
+def followup(question, prior):
+    """Change the period only when the last verified portfolio supplies the recipient."""
+    match = re.fullmatch(
+        r"(?:please )?(?:graph|plot|chart|show|count|break down) "
+        r"(?:(?:me|those|these|them|the|grants|awards|funding|counts?|and|amounts?|over|for|in) )*"
+        r"(?:the )?" + PERIOD.pattern + r"[?.!]?",
+        " ".join(question.split()),
+        re.I,
+    )
+    if not match:
+        return None
+    (name,) = validate(prior)
+    return {"recipient": name, "years": _completed_years(match[1], date.today())}
 
 
 def validate(spec):

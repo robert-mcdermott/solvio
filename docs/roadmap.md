@@ -5,7 +5,7 @@ Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | Status | Scope |
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
-| **In progress** | [Recover interrupted workflows](#development-since-alpha3), [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and compare trial assessments with independent judgments. |
+| **In progress** | [Automatic research routing](search.md#suggested-database-searches), [recovery for interrupted workflows](#development-since-alpha3), [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and compare trial assessments with independent judgments. |
 | **Next** | Test recovery on a native AMD64 host during a complete workflow. Compare live measurement plans across provider families on independently labeled, held-out studies. Measure missed errors and false alarms. Compare citation judgments and possible conflicts with blinded independent reviews, including missed contradictions and unsupported claims. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
@@ -77,6 +77,8 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 [Multi-step investigation analyses](search.md#plan-analysis-with-my-data) support two to four descriptive calculations on one table. Review the observed rows shared across steps and approve optional checks prompted by missing data. Save all summaries with one selected chart and include them in the original report.
 
+[Suggested database searches](search.md#suggested-database-searches) offer a reviewed PubMed, ClinicalTrials.gov or NIH RePORTER lookup in chat. A grant follow-up can reuse the last recipient for a new fiscal-year comparison.
+
 [Facility recruitment searches](search.md#clinical-trial-inventories) recognize plain-language questions in Research and Clinical trials. Fast chat offers a reviewed registry lookup in the same conversation.
 
 [Multi-round report evaluation](investigation-evaluation.md#multi-round-public-reports) tracks which reference studies Solvio retrieves, cites and includes in report findings. Independent reviewer scoring is available.
@@ -123,6 +125,7 @@ The next tag and publication date are open. Repeat these checks on the revision 
 
 | Priority | Deliverable | How to check it |
 | --- | --- | --- |
+| In progress | Expand [automatic research routing](search.md#suggested-database-searches) to follow-ups across databases. | Check real research questions for missed routes and unwanted suggestions. Show the proposed source and scope, preserve manual selections and require approval before changing destinations. |
 | In progress | Independently evaluate [multi-round investigation reports](investigation-evaluation.md#multi-round-public-reports) on unseen public questions. | Compare a public research question against independent review. Trace each finding to its passages, deduplicate overlapping records and retain contradictory findings, unanswered questions and failed searches. |
 | In progress | [Independent evaluation](investigation-evaluation.md#public-trial-review) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
 | In progress | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |

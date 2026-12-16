@@ -15,6 +15,7 @@ from . import (
     cohort_evidence,
     cohort_reviews,
     discovery,
+    funding,
     inventory_review,
     orchestrator,
     pubmed_inventory,
@@ -549,7 +550,15 @@ async def search(
         publication_screen = turn.plan.get("publicationScreen")
         if publication_screen and turn.mode != "papers":
             raise AccessChanged
-        if turn.mode != "investigation" and not publication_screen and reuse_records(turn, history):
+        inventory_from = turn.plan.get("inventoryFrom")
+        if inventory_from and checkpoint != "requested":
+            raise AccessChanged
+        if (
+            turn.mode != "investigation"
+            and not inventory_from
+            and not publication_screen
+            and reuse_records(turn, history)
+        ):
             return
         turn.stage = "Planning the search"
         yield turn
@@ -569,7 +578,27 @@ async def search(
             mode = "claim_check"
         if publication_screen:
             mode = "inventory"
-        turn.plan = await prepare(mode, turn.question, previous, turn.tools, route)
+        prior = (
+            history[0].plan.get("portfolio")
+            if inventory_from and history and turn.tools == [REPORTER]
+            else None
+        )
+        if prior and (spec := funding.followup(turn.question, prior)):
+            turn.plan = {"terms": [spec["recipient"]], "sources": [REPORTER], "portfolio": spec}
+        else:
+            turn.plan = await prepare(mode, turn.question, previous, turn.tools, route)
+        # A suggested inventory must never silently become a ranked sample.
+        if inventory_from and not inventory_key(turn.plan):
+            turn.plan = {"inventoryFrom": inventory_from}
+            turn.notice = (
+                "No public search was sent. I couldn’t confirm the filters for a complete count."
+            )
+            turn.answer = {
+                "trials": "Give one facility, sponsor or condition and one registry status. Leave out date and phase filters.",
+                "papers": "Give a topic or institution and optionally a publication year or range. PubMed inventories require direct NCBI access.",
+                "research": "Give one recipient’s full name and ask for active grants or the last one to five completed fiscal years. For example, “Graph grants at Example University for the past five years.”",
+            }[turn.mode]
+            return
         if not turn.plan:
             if claim_ref:
                 turn.plan = {
@@ -610,6 +639,8 @@ async def search(
                 "Could not form a reliable search. Try a shorter question with specific terms."
             )
             return
+        if inventory_from:
+            turn.plan["inventoryFrom"] = inventory_from
         if publication_screen:
             turn.plan["bibliography"]["screen"] = publication_screen
         if studying:

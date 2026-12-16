@@ -162,6 +162,8 @@ export function SourcePicker({
       <p>
         Choose up to five sources. Searches send generated terms and public record IDs to the
         selected services.{' '}
+        {automatic && !names.length &&
+          'For counts or lists, Solvio can suggest a database and let you review the filters before searching. '}
         {names.includes('Web search') &&
           'Review the web query before sending it. Solvio reads search snippets and leaves the linked pages for you to inspect.'}
       </p>

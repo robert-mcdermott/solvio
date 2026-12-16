@@ -219,7 +219,7 @@ export function Exchange({
   progress,
   inspect,
   retry,
-  reviewRegistry,
+  suggestedSearch,
   recheck,
   investigate,
   original,
@@ -262,7 +262,7 @@ export function Exchange({
   progress: string
   inspect: (index: number) => void
   retry: () => void
-  reviewRegistry?: () => void
+  suggestedSearch?: { source: string; review: () => void }
   recheck?: RecheckOptions
   investigate?: InvestigateOptions
   original?: Turn
@@ -831,6 +831,18 @@ export function Exchange({
               Review the terms before sending them. A registry lookup needs separate approval after
               the papers are retrieved.
             </p>
+          ) : turn.plan.portfolio ? (
+            <p>
+              Check the exact recipient and period before searching NIH RePORTER. Solvio counts
+              distinct core projects and separates award records. This covers RePORTER funding only.
+              {turn.plan.portfolio.years.length > 0 &&
+                ' This is a new search for all matching awards in those fiscal years, including projects that may have ended.'}
+            </p>
+          ) : turn.plan.bibliography ? (
+            <p>
+              Check the affiliation, title or abstract phrases and publication dates before searching
+              PubMed. Solvio can retrieve up to 2,000 records. Larger searches return a count only.
+            </p>
           ) : turn.plan.registry ? (
             <p>
               Check the filters below before sending them to ClinicalTrials.gov. Solvio will count
@@ -1285,9 +1297,9 @@ export function Exchange({
           busy={busy}
         />
       )}
-      {reviewRegistry && !running && (
-        <button type="button" className="subtle" onClick={reviewRegistry}>
-          Review ClinicalTrials.gov search
+      {suggestedSearch && !running && (
+        <button type="button" className="subtle" onClick={suggestedSearch.review}>
+          Review {suggestedSearch.source} search
         </button>
       )}
       {registry && !running && !turn.plan.reviewOf && registry.rows.length > 0 && (

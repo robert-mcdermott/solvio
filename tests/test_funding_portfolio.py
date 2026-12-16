@@ -209,3 +209,120 @@ def test_synthesis_knows_search_coverage(source):
     assert payload["queryCoverage"] == [
         {"source": source, "query": "example", "matches": 680, "retained": 5}
     ]
+
+
+def test_direct_recipients_and_period_followups():
+    active = {"recipient": NAME, "years": []}
+    assert funding.direct_recipient(ACTIVE) == active
+    assert funding.direct_recipient(f"Which active NIH grants does {NAME} have?") == active
+    history = funding.direct_recipient(HISTORY)
+    assert history["recipient"] == NAME and len(history["years"]) == 5
+    assert funding.followup("Graph those for the past five years.", active) == history
+    assert (
+        funding.followup("Plot those for the past two fiscal years", history)["years"]
+        == history["years"][-2:]
+    )
+    for q in (
+        f"Which active grants at {NAME} study melanoma?",
+        f"Which active grants at {NAME} and Another Institute?",
+        f"Graph grants at {NAME} over the past six years",
+        f"How many active grants are there at {NAME} for cancer?",
+        "Graph those for the past five years excluding supplements",
+    ):
+        assert funding.direct_recipient(q) is None
+        assert funding.followup(q, active) is None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_suggested_portfolio_and_followup_need_separate_approval(client, monkeypatch):
+    from solvio.search_policy import signature
+
+    calls = []
+
+    async def respond(self, request):
+        calls.append(json.loads(request.content)["criteria"])
+        return httpx.Response(200, json={"meta": {"offset": 0, "total": 1}, "results": [ROW]})
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+    monkeypatch.setattr(evidence, "plan", lambda *args: pytest.fail("No model needed"))
+    data = {
+        "tools": [REPORTER],
+        "inventoryFrom": "chat",
+        "reviewSearch": True,
+        "question": ACTIVE,
+        "searchPolicy": signature(),
+    }
+    for override in (
+        {"reviewSearch": False},
+        {"tools": []},
+        {"searchPolicy": None},
+        {"tools": [REPORTER, "PubMed"]},
+    ):
+        r = client.post("/api/chat", data | override, content_type="application/json")
+        assert r.status_code == 400
+
+    def run():
+        async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+
+    def ask():
+        response = client.post("/api/chat", data, content_type="application/json")
+        assert response.status_code == 202
+        run()
+        turn = Turn.objects.get(pk=response.json()["id"])
+        assert turn.status == "awaiting" and turn.plan["inventoryFrom"] == "chat"
+        assert turn.plan["portfolio"]["recipient"] == NAME
+        return turn
+
+    first = ask()
+    assert not calls
+    assert (
+        client.post(
+            f"/api/runs/{first.pk}/decision",
+            {"decision": "approve"},
+            content_type="application/json",
+        ).status_code
+        == 200
+    )
+    run()
+    first.refresh_from_db()
+    assert first.status == "complete" and len(calls) == 1
+    data.update(thread=str(first.thread_id), question="Graph those for the past five years.")
+    second = ask()
+    assert len(second.plan["portfolio"]["years"]) == 5 and len(calls) == 1
+    assert (
+        client.post(
+            f"/api/runs/{second.pk}/decision",
+            {"decision": "cancel"},
+            content_type="application/json",
+        ).status_code
+        == 200
+    )
+    assert len(calls) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_unresolved_suggestion_never_uses_sample(client, monkeypatch):
+    from solvio.search_policy import signature
+
+    async def unsupported(*args):
+        return ["melanoma"], False
+
+    monkeypatch.setattr(evidence, "plan", unsupported)
+    response = client.post(
+        "/api/chat",
+        {
+            "tools": [REPORTER],
+            "question": ACTIVE,
+            "inventoryFrom": "research",
+            "reviewSearch": True,
+            "searchPolicy": signature(),
+        },
+        content_type="application/json",
+    )
+    # Force extraction to fail as well as the model proposal.
+    monkeypatch.setattr(funding, "direct_recipient", lambda _: None)
+    async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+    turn = Turn.objects.get(pk=response.json()["id"])
+    assert turn.status == "failed" and not turn.searches
+    assert "No public search" in turn.notice
+    assert "full name" in turn.answer

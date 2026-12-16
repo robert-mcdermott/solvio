@@ -6,6 +6,15 @@ Solvio sends PubMed abstract queries directly to NCBI by default. Administrators
 
 For a single PubMed or ClinicalTrials.gov query, **Search history** shows how many records Solvio retained and how many the database matched. Expand it to check the exact query, limit, exclusions and any retries. A regular chat search requests up to six PubMed abstracts or five trial records. The match count is measured before screening. PubMed topic discovery requires an abstract. Trial keyword matches can describe a collaborator or site. Neither count establishes eligibility. Searches can overlap, so avoid adding the counts.
 
+## Suggested database searches
+
+Start in **Research** or **Deep research** with automatic sources, or in **Fast chat**. For a clear request to count publications, list registered trials or review institutional awards, the composer can suggest a database. Recognition happens in your browser. Sending may use the selected model to extract search terms. For a suggested lookup, Solvio shows the exact filters and waits for **Approve and search** before contacting the database.
+
+- Choose **Stay in Fast chat** or **Use regular search** to dismiss the suggestion. Manual source selections in Research and Deep research take precedence. A suggestion applies to one turn. Reopening the conversation restores your original mode.
+- Solvio offers only inventories enabled in the workspace. If it cannot confirm a suggested inventory’s filters, it asks for clarification. Ordinary searches can still return a ranked sample.
+- For a previous Fast chat answer or failed search, clear the composer and look for **Review** with the database name below the answer. This starts a new reviewed search in the same thread.
+- Direct facility recruitment questions in Research continue to follow the workspace’s normal review policy. [Check how site and overall status differ](#clinical-trial-inventories).
+
 ## PubMed inventories
 
 Choose **Literature**, or select **PubMed** alone in Research or Deep research. This requires the direct NCBI provider. Ask “How many melanoma papers list Fred Hutchinson Cancer Center as an affiliation from 2021 to 2025? Graph by year.” Use **Review plan** to check the terms and dates before sending the search.
@@ -213,7 +222,7 @@ Endpoint and eligibility comparisons still use the ordinary sample of registry d
 
 ### Recipient awards
 
-In **Research** or **Deep research**, select **NIH RePORTER** as the only source. Use the institution’s full name. Try “Which active grants does Fred Hutchinson Cancer Center have?” or “Graph grant counts and funding at Fred Hutchinson Cancer Center for the past five years.” **Review plan** shows the exact recipient, period and limits before a search runs.
+Ask for active grants using the institution’s full name. Review the suggested **NIH RePORTER** search or select it as the only source. After a completed recipient search, try “Graph those for the past five years.” Verify the recipient and years before approving. This retrieves the recipient’s entire matching portfolio in each completed federal fiscal year, including projects that have ended. Try “Which active grants does Fred Hutchinson Cancer Center have?” or “Graph grant counts and funding at Fred Hutchinson Cancer Center for the past five years.” **Review plan** shows the exact recipient, period and limits before a search runs.
 
 - **Active projects** uses RePORTER’s active filter. An award can remain active after its last funded year. Search the table by project, investigator, year or application ID. Follow a title to the original record.
 - **Past one to five years** means completed US federal fiscal years ending September 30. Solvio counts distinct core project numbers within each year and adds the reported dollar amount once per application ID. A continuing award can appear in several years. Supplements can add funding without adding a new core project. A year with missing amounts has no dollar total. A year without records is labeled separately.

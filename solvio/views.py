@@ -453,6 +453,9 @@ class Question(BaseModel):
     scatter: bool = Field(default=False, strict=True)
     scatter_revision: ScatterRevision | None = Field(default=None, alias="scatterRevision")
     trace_trial: bool = Field(default=False, alias="traceTrial", strict=True)
+    inventory_from: Literal["research", "deep", "chat"] | None = Field(
+        default=None, alias="inventoryFrom"
+    )
     review_search: bool = Field(default=False, alias="reviewSearch", strict=True)
     search_policy: str | None = Field(default=None, alias="searchPolicy", max_length=64)
     tools: list[str] = Field(default_factory=list, max_length=5)
@@ -727,6 +730,21 @@ def chat(request):
         return error("Choose one investigation type.")
     if data.trace_trial and data.mode != "investigation":
         return error("Trial tracing requires Investigation mode.")
+    if data.inventory_from and (
+        not data.review_search
+        or not data.search_policy
+        or data.attachment
+        or data.publication_screen is not None
+        or data.pipeline
+        or data.cohort_ref
+        or data.claim_ref
+        or data.project_papers
+        or not (
+            (data.mode in ("papers", "trials") and not data.tools)
+            or (data.mode == "research" and data.tools == [REPORTER])
+        )
+    ):
+        return error("Review one inventory search with current settings and no attachments.")
     if data.review_search and not search:
         return error("Plan review requires a public search mode.")
     if (
@@ -1238,6 +1256,8 @@ def chat(request):
                     plan["multiStep"] = True
             if data.trace_trial:
                 plan["traceTrial"] = True
+            if data.inventory_from:
+                plan["inventoryFrom"] = data.inventory_from
             if data.review_search or data.mode == "investigation":
                 plan["checkpoint"] = "requested"
             if screening:

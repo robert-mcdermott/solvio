@@ -407,10 +407,11 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
           {pubmed &&
             'Investigation lets you compare PubMed searches or choose Adaptive to review one model-proposed follow-up after the first search. '}
           {ws.tools.some((t) => t.toolId === 'search_nih_reporter') &&
-            'For funded projects, choose Sources → NIH RePORTER. Open the awards table to inspect recipients, fiscal years and amounts or download a CSV. '}
+            'For active grants or annual funding, name one institution. Review the suggested NIH RePORTER search or choose it in Sources. '}
           {ws.tools.some((t) => t.toolId === 'search_web') &&
             'For current announcements, choose Sources → Web search in Research or Deep research and approve the generated query. Verify snippets on the original sites. '}
-          Fast chat skips retrieval. Use the plus button to attach a public, text-based PDF.
+          Fast chat can suggest a database for a count or list. You can review the search or
+          stay in Fast chat without retrieval. Use the plus button to attach a public, text-based PDF.
         </p>
         <h3>Explore a table</h3>
         <p>
@@ -489,7 +490,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         {trials &&
           'ClinicalTrials.gov provides study descriptions, recruitment status and planned outcomes.'}{' '}
         {ws.tools.some((t) => t.toolId === 'search_nih_reporter') &&
-          'NIH RePORTER receives topic queries only when selected and returns funded project records. '}
+          'NIH RePORTER receives terms when selected or a recipient and period when you approve a suggested funding search. '}
         {ws.tools.some((t) => t.toolId === 'search_web') &&
           'General web search starts off. Enabling it sends approved search terms to the listed provider for this question. Result snippets go to the model. '}
         Fast chat skips those searches. The configured model still processes your request. Selecting

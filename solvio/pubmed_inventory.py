@@ -305,9 +305,15 @@ def summarize(rows, period):
     if retained and period and period[1] - period[0] <= 20:
         for year in range(period[0], period[1] + 1):
             years.setdefault(str(year), 0)
+    outside = sum(
+        n
+        for year, n in years.items()
+        if period and year != "Undated" and not period[0] <= int(year) <= period[1]
+    )
     return {
         "rows": rows,
         "years": dict(sorted(years.items())),
+        **({"outsideYears": outside} if outside else {}),
         **({"groups": dict(groups)} if groups else {}),
         "withoutAbstract": sum(not r["abstract"] for r in retained),
         "flagged": sum(bool(r["alerts"]) for r in retained),
@@ -340,9 +346,12 @@ def answer(trace):
                 "Retained records by publication year · "
                 + " · ".join(f"{year} ({n:,})" for year, n in result["years"].items())
             )
-        lines.append(
-            "Each PMID counts once. Online and issue dates may differ. Study eligibility and findings still require review."
-        )
+        if outside := result.get("outsideYears"):
+            lines.append(
+                f"**{outside:,} retained {'record has' if outside == 1 else 'records have'} a citation year outside the search range.** "
+                "PubMed matched the publication date filter. The chart uses the citation year, which can differ between online publication and the journal issue."
+            )
+        lines.append("Each PMID counts once. Study eligibility and findings still require review.")
     if "[Affiliation]" in trace["query"]:
         lines.append(
             "An affiliation can belong to any author. Name variants and incomplete affiliations can change coverage."

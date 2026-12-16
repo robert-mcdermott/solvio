@@ -1,4 +1,4 @@
-import { trialSiteRequest } from './trialInventoryData'
+import { inventoryRoute } from './inventoryRouting'
 import { investigationOrigins } from './investigationPlan'
 import { measurementIntent } from './measurementPlan'
 import { walkingFile, type Dataset } from './dataset'
@@ -125,7 +125,7 @@ import './style.css'
 import './projects.css'
 
 function requestedReview({ mode, plan }: Turn) {
-  if (mode === 'investigation') return false
+  if (mode === 'investigation' || plan.inventoryFrom) return false
   return plan.reviewRequested ?? !!plan.checkpoint
 }
 
@@ -502,8 +502,7 @@ function App() {
   const revisionKey = attached?.id + '|' + text
   const proposal =
     savedRun && bypass !== revisionKey ? proposeRevision(text, savedRun.settings) : undefined
-  const registryPreview = !!(
-    trials &&
+  const inventoryPreview =
     ws.searchPolicy &&
     planReady &&
     !file &&
@@ -514,12 +513,13 @@ function App() {
     !matchedSkill &&
     !recall &&
     !proposal &&
-    skipDataset !== text &&
-    mode === 'chat' &&
-    trialSiteRequest(text)
-  )
-  const requestMode = registryPreview
-    ? 'trials'
+    !intent &&
+    !publicationScreen &&
+    skipDataset !== text
+      ? inventoryRoute(text, ws.tools, mode, sources, info.basis[0])
+      : undefined
+  const requestMode = inventoryPreview
+    ? inventoryPreview.mode
     : autoQuestion
       ? 'investigation'
       : hasResult || memory || scatter
@@ -986,13 +986,13 @@ function App() {
         setMode(
           last?.mode === 'collection' || Object.keys(last?.project_context || {}).length
             ? 'chat'
-            : last?.mode || 'research',
+            : last?.plan.inventoryFrom ?? last?.mode ?? 'research',
         )
         if (last) {
           setInvestigation(investigationType(last.plan))
           setStudyTemplate(last.plan.studyTemplate ?? 'general')
           if (requestedReview(last)) setReviewSearch(true)
-          setSources(withoutWeb(last.tools))
+          setSources(last.plan.inventoryFrom ? [] : withoutWeb(last.tools))
           setRoute(last.route)
           setReasoning(last.reasoning)
         }
@@ -1289,6 +1289,42 @@ function App() {
     history.replaceState(null, '', '#' + saved.thread)
     focus()
   }
+
+  function suggestedSearch(t: Turn) {
+    if (
+      !ws.searchPolicy ||
+      !target ||
+      !planReady ||
+      !thread ||
+      file ||
+      text.trim() ||
+      awaiting ||
+      t.attachment ||
+      (t.project_origin ?? undefined) !== project?.id ||
+      (t.mode !== 'chat' && t.status !== 'failed') ||
+      t.plan.inventoryFrom ||
+      t.searches.some((s) => s.registry || s.portfolio || s.bibliography)
+    )
+      return
+    const suggestion = inventoryRoute(t.question, ws.tools, 'chat', [])
+    if (!suggestion) return
+    return {
+      source: suggestion.source,
+      review: () => void queueRelated('chat', {
+        question: t.question,
+        mode: suggestion.mode,
+        tools: suggestion.tools,
+        inventoryFrom: t.mode === 'chat' ? 'chat' : 'research',
+        reviewSearch: true,
+        project: project?.id || null,
+        thread,
+        route,
+        reasoning,
+        searchPolicy: ws.searchPolicy,
+      }),
+    }
+  }
+
   async function send(
     link?: { turn: string; applicationId: number; coreProject: string } | ReviewSelection,
   ) {
@@ -1366,7 +1402,11 @@ function App() {
     ) {
       return report('Select an available citation reviewer before sending.')
     }
-    const requestedTools = batch ? [] : award ? ['NIH RePORTER', 'PubMed'] : tools
+    const requestedTools = batch
+      ? []
+      : award
+        ? ['NIH RePORTER', 'PubMed']
+        : (inventoryPreview?.tools ?? tools)
     if (intent && !pending && !busy) return startData()
     if (!ws.model) return report('Workspace unavailable. Refresh and try again.')
     if (ws.lab && !ws.models.length)
@@ -1510,8 +1550,9 @@ function App() {
           submissionMode === 'investigation' &&
           (activeInvestigation === 'adaptive' || activeInvestigation === 'multi'),
         multiStep: !batch && submissionMode === 'investigation' && activeInvestigation === 'multi',
+        inventoryFrom: !link && inventoryPreview ? mode : undefined,
         reviewSearch:
-          (!link && registryPreview) ||
+          (!link && !!inventoryPreview) ||
           submissionMode === 'investigation' ||
           (reviewSearch && submissionMode !== 'chat' && submissionMode !== 'collection'),
         searchPolicy: ws.searchPolicy,
@@ -1714,7 +1755,7 @@ function App() {
         shortcuts={allowSkill}
         allowInvestigation={allowInvestigation}
         autoQuestion={!!autoQuestion}
-        registryPreview={registryPreview}
+        inventoryPreview={inventoryPreview}
         chooseProject={project && !hasResult && !memory ? () => setContextOpen(true) : undefined}
         historyLabel={historyLabel}
         warning={warning && requestMode === 'chat'}
@@ -2470,33 +2511,7 @@ function App() {
                       decide={decide}
                       deciding={!!deciding}
                       inspect={(index) => setReading({ turn: t.id, index })}
-                      reviewRegistry={
-                        trials &&
-                        ws.searchPolicy &&
-                        target &&
-                        planReady &&
-                        thread &&
-                        !file &&
-                        !text.trim() &&
-                        !awaiting &&
-                        !t.attachment &&
-                        (t.project_origin ?? undefined) === project?.id &&
-                        (t.mode === 'chat' || t.status === 'failed') &&
-                        !t.searches.some((s) => s.registry) &&
-                        trialSiteRequest(t.question)
-                          ? () =>
-                              void queueRelated('chat', {
-                                question: t.question,
-                                mode: 'trials',
-                                reviewSearch: true,
-                                project: project?.id || null,
-                                thread,
-                                route,
-                                reasoning,
-                                searchPolicy: ws.searchPolicy,
-                              })
-                          : undefined
-                      }
+                      suggestedSearch={suggestedSearch(t)}
                       retry={() => {
                         setPublicationScreen(t.plan.bibliography?.screen)
                         setInvestigation(investigationType(t.plan))
@@ -2524,9 +2539,9 @@ function App() {
                         setRoute(t.route)
                         setReasoning(t.reasoning)
                         setReviewer(t.reviewer ?? undefined)
-                        setSources(withoutWeb(t.tools))
+                        setSources(t.plan.inventoryFrom ? [] : withoutWeb(t.tools))
                         setDraft(undefined)
-                        setMode(t.mode === 'collection' ? 'chat' : t.mode)
+                        setMode(t.mode === 'collection' ? 'chat' : (t.plan.inventoryFrom ?? t.mode))
                         if (t.mode === 'collection' || Object.keys(t.project_context || {}).length)
                           report('Select project context again before asking to include it.')
                         focus()

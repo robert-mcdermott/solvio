@@ -42,7 +42,7 @@ export function Composer({
   shortcuts,
   allowInvestigation,
   autoQuestion,
-  registryPreview,
+  inventoryPreview,
   continuing,
   discovery,
   setDiscovery,
@@ -115,7 +115,7 @@ export function Composer({
   shortcuts: boolean
   allowInvestigation: boolean
   autoQuestion: boolean
-  registryPreview?: boolean
+  inventoryPreview?: import('./inventoryRouting').InventoryRoute
   continuing: boolean
   discovery?: Discovery
   setDiscovery: (value?: Discovery) => void
@@ -366,11 +366,12 @@ export function Composer({
           )}
         </div>
       )}
-      {registryPreview && (
+      {inventoryPreview && (
         <div className="plot-hint" role="status">
-          Send to preview a ClinicalTrials.gov search. You approve the filters before lookup.{' '}
+          <strong>{inventoryPreview.source}</strong> · {inventoryPreview.purpose}. Send to review
+          filters before lookup.{' '}
           <button type="button" className="link" onClick={regular}>
-            Stay in Fast chat
+            {mode === 'chat' ? 'Stay in Fast chat' : 'Use regular search'}
           </button>
         </div>
       )}
@@ -636,7 +637,7 @@ export function Composer({
             <span>Screen phrases</span>
           </button>
         )}
-        {!privateMode && mode !== 'chat' && !mandatory && (
+        {!privateMode && mode !== 'chat' && !mandatory && !inventoryPreview && (
           <button
             type="button"
             title="Review plan before public search"
@@ -666,8 +667,8 @@ export function Composer({
             className="send"
             type="submit"
             title={
-              registryPreview
-                ? 'Preview ClinicalTrials.gov search'
+              inventoryPreview
+                ? 'Preview ' + inventoryPreview.source + ' search'
                 : (localAction ??
                   (skill
                     ? 'Start ' + skills[skill].title
@@ -883,6 +884,7 @@ export function Composer({
         </div>
       )}
       {!auto &&
+        !inventoryPreview &&
         (reviewSearch || mandatory || conditional) &&
         !busy &&
         !privateMode &&
