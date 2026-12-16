@@ -32,7 +32,7 @@ import { ResultBridge, ResultDock } from './ChatResult'
 import type { Snapshot as ChartSnapshot } from './resultSummary'
 import { ContextPanel } from './ContextPanel'
 import { historyFor, estimateInput, type MemoryChange } from './contextWindow'
-import { chatSkill, type Skill, type TableSkill } from './skillCatalog'
+import { chatSkill, investigationRequest, type Skill, type TableSkill } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
 import { ResearchSkills, skillExample } from './ResearchSkills'
 import type { ReusedWorkflow } from './workflowHistory'
@@ -319,19 +319,29 @@ function App() {
   const warning = !!limit && need > limit
   const [skipScatter, setSkipScatter] = useState(false)
   const [plotSource, setPlotSource] = useState<PlotSource>()
+  const [skipDataset, setSkipDataset] = useState('')
+  const allowInvestigation = !!(pubmed && ws.searchPolicy && planReady && !file)
+  const autoQuestion =
+    allowInvestigation &&
+    skipDataset !== text &&
+    (mode === 'chat' || mode === 'investigation' || (mode === 'research' && !sources.length))
+      ? investigationRequest(text, mode === 'research')
+      : undefined
+  const activeInvestigation = autoQuestion ? 'auto' : investigation
   const pilot =
+    !autoQuestion &&
     !memory &&
     !!ws.scatterPilot &&
     !ws.lab &&
     !project &&
     !file &&
     !skipScatter &&
+    !/^\/investigate\b/i.test(text.trim()) &&
     (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length))
   const followup = pilot ? plotFollowup(text, turns, route) : undefined
   const scatter = pilot && (!!followup || isScatterPrompt(text))
   const base = followup && plotSource?.turn === followup.turn ? plotSource : undefined
   const latestPlot = [...turns].reverse().find((t) => t.plan.scatterCode)?.id
-  const [skipDataset, setSkipDataset] = useState('')
   const [restore, setRestore] = useState<{ id: string; question?: string }>()
   const saved = useMemo(() => savedResults(turns, project?.id), [turns, project?.id])
   const [resultList, setResultList] = useState<{
@@ -355,6 +365,7 @@ function App() {
     ? { ...restoreTurn.attachment, chart: restoreTurn.attachment.chart }
     : undefined
   const recall =
+    !autoQuestion &&
     !busy &&
     !pending &&
     !selection &&
@@ -366,6 +377,7 @@ function App() {
       ? recallSource(turns, project?.id, text, resultId)
       : undefined
   const intent =
+    !autoQuestion &&
     !recall &&
     !memory &&
     !file &&
@@ -376,6 +388,7 @@ function App() {
       ? datasetIntent(text, ws.datasets ?? [])
       : undefined
   const pipelineChat =
+    !autoQuestion &&
     planReady &&
     !recall &&
     !scatter &&
@@ -433,13 +446,14 @@ function App() {
   const allowSkill =
     !busy && !pending && !file && !selection && !scatter && !intent && skipDataset !== text
   const matchedSkill =
-    allowSkill && !recall && !pipelineHint
+    allowSkill && !autoQuestion && !recall && !pipelineHint
       ? chatSkill(
           text,
           mode !== 'chat' && (mode !== 'research' || !!sources.length || reviewSearch),
         )
       : undefined
   const implicit =
+    !autoQuestion &&
     !pipelineHint &&
     !file &&
     !resultId &&
@@ -460,8 +474,9 @@ function App() {
   const revisionKey = attached?.id + '|' + text
   const proposal =
     savedRun && bypass !== revisionKey ? proposeRevision(text, savedRun.settings) : undefined
-  const requestMode =
-    hasResult || memory
+  const requestMode = autoQuestion
+    ? 'investigation'
+    : hasResult || memory
       ? 'chat'
       : scatter
         ? 'chat'
@@ -1227,6 +1242,10 @@ function App() {
         'Finish or clear your draft, attachment or project selection before reviewing papers.',
       )
     setResultList(undefined)
+    if (!link && /^\/investigate\b/i.test(text.trim()) && !autoQuestion)
+      return report(
+        'Use /investigate with a question in Fast chat or default Research, without files or project context.',
+      )
     if (!link && wantsDiscussion && discussionParent) {
       setText('')
       setError('')
@@ -1308,15 +1327,17 @@ function App() {
     if (!ws.name && !ws.guests) return show('account')
     const studying =
       submissionMode === 'investigation' &&
-      (investigation === 'study' || investigation === 'screen')
+      (activeInvestigation === 'study' || activeInvestigation === 'screen')
     if (studying && file) return report('Remove the attachment to review published abstracts.')
+    if (submissionMode === 'investigation' && activeInvestigation === 'auto' && file)
+      return report('Remove the attachment before planning a public investigation.')
     const question = batch
       ? batch.question
       : award
         ? 'What do the publications linked to core project ' +
           award.coreProject +
           ' report? Summarize findings and limitations with citations.'
-        : text.trim()
+        : (autoQuestion ?? text.trim())
     if (!question || busy || pending) return
     if (followup && !base)
       return report(
@@ -1410,14 +1431,17 @@ function App() {
         publicationScreen: submissionMode === 'papers' && !file ? publicationScreen : undefined,
         screenStudies: batch
           ? !batch.combined
-          : submissionMode === 'investigation' && investigation === 'screen',
+          : submissionMode === 'investigation' && activeInvestigation === 'screen',
         traceTrial:
-          !batch && submissionMode === 'investigation' && trials && investigation === 'trial',
+          !batch && submissionMode === 'investigation' && trials && activeInvestigation === 'trial',
+        orchestrated:
+          (!batch && submissionMode === 'investigation' && activeInvestigation === 'auto') ||
+          undefined,
         adaptive:
           !batch &&
           submissionMode === 'investigation' &&
-          (investigation === 'adaptive' || investigation === 'multi'),
-        multiStep: !batch && submissionMode === 'investigation' && investigation === 'multi',
+          (activeInvestigation === 'adaptive' || activeInvestigation === 'multi'),
+        multiStep: !batch && submissionMode === 'investigation' && activeInvestigation === 'multi',
         reviewSearch:
           submissionMode === 'investigation' ||
           (reviewSearch && submissionMode !== 'chat' && submissionMode !== 'collection'),
@@ -1455,7 +1479,7 @@ function App() {
     } catch (e) {
       if (serial !== generation.current) return
       setTurns(turns)
-      if (!link) setText(question)
+      if (!link) setText(autoQuestion ? text : question)
       setFile(file)
       report(e)
     }
@@ -1608,6 +1632,8 @@ function App() {
         openSkills={() => show('skills')}
         skill={matchedSkill}
         shortcuts={allowSkill}
+        allowInvestigation={allowInvestigation}
+        autoQuestion={!!autoQuestion}
         chooseProject={project && !hasResult && !memory ? () => setContextOpen(true) : undefined}
         historyLabel={historyLabel}
         warning={warning && requestMode === 'chat'}
@@ -2229,6 +2255,16 @@ function App() {
                           : undefined
                       }
                       currentProject={project?.id}
+                      refineInvestigation={
+                        allowInvestigation && !text.trim()
+                          ? () => {
+                              setMode('investigation')
+                              setInvestigation('auto')
+                              setText(t.question + '\n')
+                              focus()
+                            }
+                          : undefined
+                      }
                       askAbout={(point) => askAbout(t, point)}
                       jump={jumpToResult}
                       chartLink={chartLinks[t.id]}

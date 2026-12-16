@@ -50,3 +50,20 @@ test('multi-step investigations preserve both decisions and distinguish ID looku
   assert.match(investigationLog({ ...plan, stopReason: 'unmatched' })[2], /No exact registry record/)
   assert.match(callLabel({stage:'followup2', input:20, output:25, usd:null}), /Evidence reassessment/)
 })
+
+test('Auto investigation preserves order, decision basis and stopping reason', async () => {
+  const { investigationLog, investigationType } = await import('../src/api.ts')
+  const plan = {
+    orchestrated: true,
+    multiStep: true,
+    adaptive: true,
+    searchOrder: [1, 3],
+    decision: { action: 'search', option: 3, gap: 'follow_up', basisKey: 'PMID 63' },
+    nextDecision: { action: 'finish' },
+  }
+  assert.equal(investigationType(plan), 'auto')
+  assert.match(investigationLog(plan)[0], /option 3.*follow-up.*PMID 63/)
+  assert.match(investigationLog(plan)[1], /saved records/)
+  const empty = { ...plan, decision: { ...plan.decision, basisKey: null } }
+  assert.match(investigationLog(empty)[0], /no usable records/)
+})

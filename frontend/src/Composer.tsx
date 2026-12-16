@@ -39,6 +39,8 @@ export function Composer({
   revision,
   localAction,
   shortcuts,
+  allowInvestigation,
+  autoQuestion,
   inspect,
   historyLabel,
   warning,
@@ -106,6 +108,8 @@ export function Composer({
   }
   skill?: Skill
   shortcuts: boolean
+  allowInvestigation: boolean
+  autoQuestion: boolean
   inspect: (compact?: boolean) => void
   historyLabel?: string
   warning?: boolean
@@ -139,10 +143,17 @@ export function Composer({
           !!previewPipeline && !parsing,
           !!browsePipelines && !parsing,
           !!measurement && !parsing,
+          allowInvestigation && !parsing,
         )
   const selected = item < choices.length ? item : 0
   function choose(cmd: string) {
     input.current?.focus()
+    if (cmd === '/investigate') {
+      setText('')
+      setMode('investigation')
+      setInvestigation('auto')
+      return
+    }
     if (cmd === '/workflow') return measurement?.()
     if (cmd === '/nfcore') return browsePipelines?.('')
     if (cmd === '/pipeline') return previewPipeline?.()
@@ -177,7 +188,7 @@ export function Composer({
         'Use /pipeline on its own in a signed-in development chat. Clear other context first. In a lab, open a project you can edit.',
       )
     }
-    if (localAction) return send()
+    if (/^\/investigate\b/i.test(text.trim()) || autoQuestion || localAction) return send()
     if (!chooseResult && dismissed !== text && /(?:^|\s)@result$/i.test(text))
       return report(
         'Choose a chat with a saved result and clear any document or project selection first.',
@@ -337,6 +348,16 @@ export function Composer({
                 Try synthetic data
               </button>
             </>
+          )}
+        </div>
+      )}
+      {autoQuestion && (
+        <div className="plot-hint" role="status">
+          Auto investigation · Plan from this question only. Review all searches before they run.{' '}
+          {!text.trim().startsWith('/') && (
+            <button type="button" className="link" onClick={regular}>
+              Use regular chat
+            </button>
           )}
         </div>
       )}
@@ -645,6 +666,13 @@ export function Composer({
         <div className="investigation-kind" role="group" aria-label="Investigation type">
           <button
             type="button"
+            aria-pressed={investigation === 'auto'}
+            onClick={() => setInvestigation('auto')}
+          >
+            Auto
+          </button>
+          <button
+            type="button"
             aria-pressed={investigation === 'compare'}
             onClick={() => setInvestigation('compare')}
           >
@@ -743,17 +771,19 @@ export function Composer({
       {(reviewSearch || mandatory || conditional) && !busy && !privateMode && mode !== 'chat' && (
         <p className="review-hint">
           {mode === 'investigation'
-            ? investigation === 'screen'
-              ? 'Approve the searches, then choose up to five abstracts to compare. Up to four model calls.'
-              : study
-                ? 'Review 2–3 PubMed searches before extracting passages from up to five abstracts, comparing findings and checking citations. Up to four model calls.'
-                : investigation === 'multi'
-                  ? 'Start with PubMed. Solvio can reassess new evidence twice. Approve each search separately. Up to five model calls.'
-                  : investigation === 'adaptive'
-                    ? 'Start with PubMed. One extra model call can suggest a follow-up search or ask for clarification. Review each search before it runs.'
-                    : investigation === 'trial'
-                      ? 'Review one PubMed search. If the abstracts mention a single trial ID, you can approve a separate ClinicalTrials.gov lookup.'
-                      : 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
+            ? investigation === 'auto'
+              ? 'Plan from this question only. Approve 2–3 searches together. Solvio chooses which to run, compares evidence and checks citations. Up to five model calls.'
+              : investigation === 'screen'
+                ? 'Approve the searches, then choose up to five abstracts to compare. Up to four model calls.'
+                : study
+                  ? 'Review 2–3 PubMed searches before extracting passages from up to five abstracts, comparing findings and checking citations. Up to four model calls.'
+                  : investigation === 'multi'
+                    ? 'Start with PubMed. Solvio can reassess new evidence twice. Approve each search separately. Up to five model calls.'
+                    : investigation === 'adaptive'
+                      ? 'Start with PubMed. One extra model call can suggest a follow-up search or ask for clarification. Review each search before it runs.'
+                      : investigation === 'trial'
+                        ? 'Review one PubMed search. If the abstracts mention a single trial ID, you can approve a separate ClinicalTrials.gov lookup.'
+                        : 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
             : webOn && web
               ? 'This question will use ' +
                 selectedSources.join(', ') +

@@ -15,6 +15,7 @@ from . import (
     cohort_evidence,
     cohort_reviews,
     inventory_review,
+    orchestrator,
     pubmed_inventory,
     scatter_repair,
     study_review,
@@ -117,7 +118,7 @@ def attachment_excerpt(attachment):
 
 def dialogue(turn, history):
     messages = []
-    for prior in reversed(history):
+    for prior in reversed([] if turn.plan.get("orchestrated") else history):
         if (
             any(s.get("kind") == WEB for s in getattr(prior, "sources", []))
             and WEB not in turn.tools
@@ -288,10 +289,14 @@ def pause_for_review(turn):
         queries=preview_search(turn.plan, services()),
         expires=(turn.started + REVIEW_WINDOW).isoformat(),
     )
+    if turn.plan.get("orchestrated"):
+        turn.plan["reviewId"] = orchestrator.approval_id(turn)
     turn.status = "awaiting"
     turn.stage = (
         "Review follow-up search"
-        if len(turn.plan.get("steps", [])) > 1 and turn.plan.get("reviewId")
+        if not turn.plan.get("orchestrated")
+        and len(turn.plan.get("steps", [])) > 1
+        and turn.plan.get("reviewId")
         else "Review search plan"
     )
 
@@ -426,6 +431,38 @@ async def assess_gap(turn, route, model):
             ).strip()
 
 
+async def select_next_read(turn, route, model, completed):
+    plan = turn.plan
+    reads = len(plan["searchOrder"])
+    if reads == len(plan["steps"]):
+        plan["stopReason"] = "exhausted"
+        return
+    if reads > 1 and not adaptive.new_records(turn.searches, plan["finished"][-1]) and turn.sources:
+        plan["stopReason"] = "noGain"
+        return
+    stage, field = ("followup", "decision") if reads == 1 else ("followup2", "nextDecision")
+    if field in plan or any(call["stage"] == stage for call in turn.usage):
+        raise AccessChanged
+    # Persist a non-replayable boundary before billing this decision. If it selects
+    # another read, save the decision and the original raw batches atomically.
+    turn.stage = "Choosing the next approved search"
+    yield turn
+    choice = await orchestrator.decide(turn, route, stage, model)
+    plan[field] = choice
+    if choice["action"] == "search":
+        plan["searchOrder"].append(choice["option"])
+        verify_approval(turn)
+        turn.retrieval = completed
+        queue_stage(turn, "search", f"approved search {choice['option']}")
+        yield turn
+    else:
+        plan["stopReason"] = choice["action"]
+        if choice["action"] == "unavailable":
+            turn.notice = (
+                turn.notice + " No valid next step. No further queries were sent."
+            ).strip()
+
+
 async def search(
     turn, history, route, resume_at, *, fetch=None, followup_model=None, save_batch=None
 ):
@@ -446,6 +483,24 @@ async def search(
             raise AccessChanged
         if checkpoint == "approved":
             verify_approval(turn)
+    elif turn.plan.get("orchestrated"):
+        if checkpoint != "requested" or turn.mode != "investigation":
+            raise AccessChanged
+        turn.stage = "Planning a research investigation"
+        yield turn
+        proposed = await orchestrator.propose(turn.question, services(), route)
+        if not proposed:
+            turn.status = "failed"
+            turn.notice = "No valid investigation plan. Specify a population, outcome or comparison and try again."
+            yield turn
+            return
+        turn.plan.update(**proposed, searchOrder=[1])
+        required = required_reviews(turn.plan["sources"])
+        if required:
+            turn.plan["reviewTools"] = list(dict.fromkeys(required))
+        pause_for_review(turn)
+        yield turn
+        return
     elif "cohortEvidence" in turn.plan:
         if checkpoint != "requested" or turn.mode != "research" or turn.tools != [PUBMED]:
             raise AccessChanged
@@ -551,6 +606,8 @@ async def search(
             raise AccessChanged
     if not saved:
         turn.retrieval = {}
+        if turn.plan.get("orchestrated") and len(order) != 1:
+            raise AccessChanged
         if turn.plan.get("registration") or turn.plan.get("decision", {}).get("action") == "search":
             # Awaiting turns retain public evidence, never a private retrieval buffer.
             if not turn.searches or turn.plan.get("finished") != order[:-1]:
@@ -604,7 +661,8 @@ async def search(
                 yield turn
                 return
             yield turn
-    turn.searches, turn.sources, turn.notice = combine(turn.retrieval[kind] for kind in order)
+    completed = turn.retrieval
+    turn.searches, turn.sources, turn.notice = combine(completed[kind] for kind in order)
     # The next yield must persist this boundary before any answer model call.
     turn.retrieval = None
     if "inventoryReview" in turn.plan:
@@ -617,6 +675,17 @@ async def search(
             ).strip()
             yield turn
             return
+    if turn.plan.get("orchestrated"):
+        async for snapshot in select_next_read(turn, route, followup_model, completed):
+            yield snapshot
+        if not turn.sources and not turn.plan.get("resumeAt"):
+            turn.status = "complete"
+            turn.answer = turn.plan.get("nextDecision", turn.plan.get("decision", {})).get(
+                "question",
+                "No usable records were retrieved. Try specifying the population or outcome.",
+            )
+            yield turn
+        return
     if turn.plan.get("adaptive") and turn.sources:
         async for snapshot in assess_gap(turn, route, followup_model):
             yield snapshot
@@ -822,6 +891,15 @@ You MUST write {{source N}} immediately after each factual claim, where N is
 the record's number in this turn. Include the double braces. When comparing a
 publication and registration, present the outcomes on separate lines, each with
 its own source tag. Cite each time frame. Keep the comparison concise."""
+    if turn.plan.get("orchestrated"):
+        system += """
+Select up to FOUR findings total, prioritizing distinct parts of the question and contrary
+evidence. For each write one short bullet, one sentence supported by a single passage, ending
+with one {{source N}}. Never bundle multiple results, studies or visits into a bullet.
+Preserve exact reported values, populations and assessment windows. Distinguish published
+findings from registration plans, funding descriptions and dataset metadata. Use only completed
+searches. End with a short search limitation and one useful next question, without new findings.
+No introduction, tables or bibliography. Stay under 180 words."""
     if "screeningReview" in turn.plan:
         system += """
 These saved abstract excerpts come from completed two-reviewer screening decisions.

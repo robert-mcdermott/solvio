@@ -66,6 +66,7 @@ export function chatMenu(
   pipeline = false,
   inventory = false,
   workflow = false,
+  auto = false,
 ) {
   const token = text.match(/(?:^|\s)(@[a-z]*)$/i)?.[1]
   if (token) {
@@ -80,6 +81,7 @@ export function chatMenu(
   if (!/^\/[a-z]*$/i.test(text.trim())) return []
   return [
     ...(skillsEnabled ? Object.entries(commands).map(([cmd, id]) => [cmd, skills[id].title]) : []),
+    ...(auto ? [['/investigate', 'Plan and adapt a research investigation']] : []),
     ...(workflow ? [['/workflow', 'Project workflow · Cohort mean, paired or longitudinal']] : []),
     ...(inventory ? [['/nfcore', 'Browse nf-core pipeline releases']] : []),
     ...(pipeline ? [['/pipeline', 'Review a synthetic Nextflow workflow']] : []),
@@ -167,4 +169,17 @@ export function checkParticipants(table: Dataset, key: string, plan: PythonPlan)
     ids.set(id, i + 1)
   }
   return ''
+}
+
+// Fast chat only switches to public research on an explicit command.
+export function investigationRequest(text: string, research: boolean) {
+  const question = text.trim()
+  if (/^\/investigate\s+/i.test(question)) return question.replace(/^\/investigate\s+/i, '')
+  if (
+    research &&
+    /^(?:please )?(?:(?:can|could|would) you )?(?:investigate|(?:run|start|conduct) (?:an? |a multi-step )?investigation (?:into|of|on))\s+\S/i.test(
+      question,
+    )
+  )
+    return question
 }

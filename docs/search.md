@@ -367,6 +367,22 @@ An investigation always starts a fresh plan, even for a numbered follow-up. Swit
 
 API clients send `"mode": "investigation"` to `POST /api/chat`. Approval is mandatory even if `reviewSearch` is false. Use the [decision endpoint](#review-a-search-plan) below. Match `plan.queries[].focus` to `plan.finished` during retrieval. Between stages, the run stays in `running` status and `plan.resumeAt` identifies the queued work as `search`, `synthesis` or `review`. The final attempt for each focus includes `citations`, a list of one-based record numbers.
 
+### Auto investigation
+
+In a new chat, try **“Investigate what published studies report about walking distance after pulmonary rehabilitation for COPD, and what follow-up periods registered trials use.”** Default Research mode recognizes direct requests starting with “Investigate”. Choose **Use regular chat** to opt out. Fast chat keeps its usual behavior unless you explicitly invoke the command.
+
+1. Select **/investigate** in the slash menu or choose **Investigation → Auto** for any standalone question. Use public, non-sensitive information. Auto requires PubMed access. Only the current question goes to the planning model. Omit attachments, project selections and references to earlier turns.
+2. Inspect **Review Auto investigation**. The plan contains two or three exact queries, their destinations and request limits. Choose **Approve investigation** once to allow this set, or cancel to change the question. No external lookup happens before approval. The model call to prepare the plan can incur a charge.
+3. Solvio runs option 1. The model reviews retrieved excerpts and can select an unused approved option, finish early or ask for clarification. The next step can be option 3 before option 2. An empty search can lead to another approved source. If the second lookup adds no records to an existing set, the search stops. Solvio never adds a query or changes an approved term during this run.
+4. Follow the decision log in the same chat. **Option** identifies the original query and **Step** shows execution order. Open the numbered records and check **Search history** for gaps or failures. A skipped or empty lookup cannot establish that evidence is absent. **Refine question and plan again** returns the question to an empty composer when clarification is requested. A new plan requires a fresh approval.
+5. Check the answer and [claim review](#review-multi-step-claims) against the originals. The reviewer selects a numbered passage from the cited record. Solvio retrieves its text and checks it against the saved excerpt. **Unclear** can mean that a claim combines details from several sentences. Inspect the full source before relying on it.
+
+A full investigation uses at most five model calls including planning, two decisions, synthesis and citation review. Counts refer to retained samples. Use the dedicated inventory searches for comprehensive counts. Approval does not authorize general web searches, file access, code execution or workflow launches.
+
+Depending on workspace permissions, Auto can use PubMed abstracts, PubMed Central excerpts, ClinicalTrials.gov registrations, NIH RePORTER topics and GEO dataset descriptions. Registry entries describe plans and dataset descriptions do not contain the underlying observations. For a fresh query based on the content of a newly discovered paper, use [Adaptive investigation](#adaptive-investigation) and review each proposed query individually.
+
+API clients send `"mode": "investigation"`, `"orchestrated": true`, a question and the current `searchPolicy` to `POST /api/chat`. Send the returned `plan.reviewId` when [approving the plan](#review-a-search-plan). The approved list stays in `plan.queries`. The one-based `plan.searchOrder` includes the current selection, while `plan.finished` lists completed attempts. Restricted PostgreSQL deployments require the [multi-step policy](postgres.md#upgrade-for-multi-step-research).
+
 ### Study review
 
 Choose **Investigation → Study review** to search and compare published studies in one chat. Try “How do oncology studies define the denominator for fatigue at follow-up, and what changes do they report?” Use a public question without attachments. The model proposes two or three PubMed searches. Inspect the terms, destinations and possible retries before approving them.
@@ -587,7 +603,7 @@ The SVG embeds a JSON metadata block with original citation numbers grouped by y
 
 ## Review a search plan
 
-Turn on **Review plan** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first), general web search and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. This step can incur a model charge. Use only public, non-sensitive material.
+Turn on **Review plan** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first), general web search and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. Auto investigation uses only the current question. This step can incur a model charge. Use only public, non-sensitive material.
 
 Solvio pauses before contacting any public search service. Review each destination, the query and any shorter query that may run if the first returns zero matches. Approval also allows fetching records and available excerpts from the listed services. Choose **Approve and search** to resume or **Cancel search** to stop. To change a plan, cancel and edit the question. Follow-ups that reuse an existing set of numbered sources skip public retrieval and need no approval. Fast chat and project-only questions have no public search step.
 

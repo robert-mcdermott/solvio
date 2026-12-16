@@ -31,12 +31,13 @@ import { revisionLabel } from './followup.ts'
 import { alertText, exclusionText, type PublicationAlert } from './publications.ts'
 import { turnCallLabel, type CallUsage } from './usage.ts'
 
-export type Investigation = 'compare' | 'trial' | 'adaptive' | 'multi' | 'study' | 'screen'
+export type Investigation = 'auto' | 'compare' | 'trial' | 'adaptive' | 'multi' | 'study' | 'screen'
 export type EvidenceDecision =
   | { action: 'finish' | 'unavailable' }
   | { action: 'trace'; basis?: number }
   | { action: 'clarify'; question: string; gap: string }
-  | { action: 'search'; basis: number; gap: string; terms: string[]; tool: string }
+  | { action: 'search'; basis: number; gap: string; terms: string[]; tool: string; option?: never }
+  | { action: 'search'; option: number; gap: string; basisKey: string | null }
 
 export function decisionLabel(d?: EvidenceDecision) {
   if (!d) return ''
@@ -52,6 +53,14 @@ export function decisionLabel(d?: EvidenceDecision) {
     case 'clarify':
       return d.question
     case 'search':
+      if (d.option !== undefined)
+        return (
+          'Selected option ' +
+          d.option +
+          ' to check ' +
+          (d.gap === 'conflicting' ? 'conflicting evidence' : d.gap.replaceAll('_', '-')) +
+          (d.basisKey ? ' after reading ' + d.basisKey + '.' : ' after finding no usable records.')
+        )
       return (
         'The model proposed checking ' +
         d.gap.replaceAll('_', '-') +
@@ -63,6 +72,7 @@ export function decisionLabel(d?: EvidenceDecision) {
 }
 
 const stopLabels = {
+  exhausted: 'All approved options were searched.',
   limit: 'Three searches completed. The search limit was reached.',
   noGain: 'The follow-up added no new records. No further search was proposed.',
   matched: 'The registry returned the exact ID. Check whether the studies match.',
@@ -82,6 +92,7 @@ export function investigationLog(plan?: Turn['plan']) {
 }
 
 export function investigationType(plan: Turn['plan']): Investigation {
+  if (plan.orchestrated) return 'auto'
   if (plan.studyReview) return plan.screenStudies ? 'screen' : 'study'
   if (plan.adaptive && plan.multiStep) return 'multi'
   return plan.adaptive ? 'adaptive' : plan.traceTrial ? 'trial' : 'compare'
@@ -628,6 +639,8 @@ export type Turn = {
     studyTable?: ReviewTable
     projectLink?: { turn: string; applicationId: number; coreProject: string; pmids?: string[] }
     traceTrial?: boolean
+    orchestrated?: boolean
+    searchOrder?: number[]
     adaptive?: boolean
     multiStep?: boolean
     nextDecision?: EvidenceDecision
@@ -1019,6 +1032,12 @@ export function exportChat(title: string, turns: Turn[]) {
         t.claimAudit ? auditMarkdown(t.claimAudit) : '',
         t.review.length ? '### Model-assisted citation review' : '',
         ...t.review.map(claimMarkdown),
+        ...(t.plan.orchestrated
+          ? [
+              'Auto investigation · Completed options in order · ' +
+                (t.plan.searchOrder?.slice(0, t.plan.finished?.length ?? 0).join(' → ') || 'None'),
+            ]
+          : []),
         ...investigationLog(t.plan),
         trialMarkdown(t),
         t.plan && revisionLabel(t.plan),

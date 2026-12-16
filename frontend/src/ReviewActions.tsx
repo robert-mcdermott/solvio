@@ -13,7 +13,10 @@ export function ReviewActions({
   decide: (action: ReviewChoice, terms?: string[]) => void
 }) {
   const decision = plan.nextDecision ?? plan.decision
-  const proposal = plan.adaptive && decision?.action === 'search' ? decision : undefined
+  const proposal =
+    plan.adaptive && decision?.action === 'search' && decision.option === undefined
+      ? decision
+      : undefined
   const [draft, setDraft] = useState<string[] | null>(null)
   const [error, setError] = useState('')
   const original = plan.modelTerms ?? proposal?.terms
@@ -124,11 +127,13 @@ export function ReviewActions({
           disabled={deciding || !plan.queries?.length}
           onClick={() => decide('approve')}
         >
-          {plan.projectLink?.pmids
-            ? 'Fetch abstracts'
-            : plan.registration
-              ? 'Look up trial'
-              : 'Approve and search'}
+          {plan.orchestrated
+            ? 'Approve investigation'
+            : plan.projectLink?.pmids
+              ? 'Fetch abstracts'
+              : plan.registration
+                ? 'Look up trial'
+                : 'Approve and search'}
         </button>
       </div>
     </>

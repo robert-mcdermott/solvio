@@ -108,12 +108,13 @@ function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => voi
 
 function stepStatus(turn: Turn, focus: string, active: boolean) {
   if (turn.plan.finished?.includes(focus)) return 'Saved'
-  if (turn.status !== 'running') return 'Not run'
+  if (turn.status !== 'running' || turn.plan.stopReason) return 'Not run'
   if (active && turn.plan.resumeAt === 'search') return 'Queued'
   return active ? 'Searching…' : 'Pending'
 }
 
 function waitingForFollowUp(turn: Turn) {
+  if (turn.plan.orchestrated) return !turn.plan.stopReason
   const last = turn.plan.queries?.at(-1)
   return (
     (turn.plan.registration || turn.plan.decision?.action === 'search') &&
@@ -130,6 +131,7 @@ function InvestigationStages({ turn }: { turn: Turn }) {
   if (synthesisSaved) synthesis = 'Saved'
   else if (resumeAt === 'synthesis') synthesis = 'Queued'
   if (turn.plan.studyReview && !turn.plan.studyTable) synthesis = 'Pending'
+  if (turn.plan.orchestrated && !turn.plan.stopReason) synthesis = 'Pending'
   let review = synthesisSaved ? 'Checking…' : 'Pending'
   if (resumeAt === 'review') review = 'Queued'
   return (
@@ -166,6 +168,7 @@ export function Exchange({
   reviewPipeline,
   reviewDeadline,
   draftPipeline,
+  refineInvestigation,
   literature,
   compareMeasurements,
   currentProject,
@@ -203,6 +206,7 @@ export function Exchange({
   compareMeasurements?: (artifact: string, visits?: boolean) => void
   literature?: LiteratureAction
   draftPipeline?: (question: string) => void
+  refineInvestigation?: () => void
   currentProject?: string
   askAbout?: (point?: import('./chatFigures').Focus) => void
   inventoryTurns?: Turn[]
@@ -240,7 +244,8 @@ export function Exchange({
   const bibliography = turn.searches[0]?.bibliography
   const registration = turn.plan.registration
   const decision = turn.plan.nextDecision ?? turn.plan.decision
-  const proposal = decision?.action === 'search' ? decision : undefined
+  const proposal =
+    decision?.action === 'search' && decision.option === undefined ? decision : undefined
   const basis = proposal && turn.sources[proposal.basis - 1]
   const searching =
     running && turn.plan.finished && (!turn.searches.length || waitingForFollowUp(turn))
@@ -568,23 +573,25 @@ export function Exchange({
       ) : turn.status === 'awaiting' ? (
         <section className="search-review" aria-label="Review search plan">
           <h3>
-            {turn.plan.inventoryReview
-              ? 'Review selected abstracts'
-              : projectLink
-                ? projectLink.pmids
-                  ? 'Review linked PubMed IDs'
-                  : 'Find project publications'
-                : proposal
-                  ? 'Review follow-up search'
-                  : registration
-                    ? 'Review registry lookup'
-                    : turn.plan.traceTrial || turn.plan.adaptive
-                      ? 'Review PubMed search'
-                      : turn.mode === 'investigation'
-                        ? 'Review investigation'
-                        : 'Review search plan'}
+            {turn.plan.orchestrated
+              ? 'Review Auto investigation'
+              : turn.plan.inventoryReview
+                ? 'Review selected abstracts'
+                : projectLink
+                  ? projectLink.pmids
+                    ? 'Review linked PubMed IDs'
+                    : 'Find project publications'
+                  : proposal
+                    ? 'Review follow-up search'
+                    : registration
+                      ? 'Review registry lookup'
+                      : turn.plan.traceTrial || turn.plan.adaptive
+                        ? 'Review PubMed search'
+                        : turn.mode === 'investigation'
+                          ? 'Review investigation'
+                          : 'Review search plan'}
           </h3>
-          {turn.plan.multiStep && (
+          {turn.plan.multiStep && !turn.plan.orchestrated && (
             <div className="plan">
               <b>Multi-step research · Search {turn.plan.queries?.length} of up to 3</b>
               {turn.plan.nextDecision && <p>{decisionLabel(turn.plan.decision)}</p>}
@@ -700,6 +707,18 @@ export function Exchange({
               {turn.plan.studyTemplate === 'outcomes' &&
                 ' Solvio adds rule-based methods questions to the comparison without an extra model call.'}
             </p>
+          ) : turn.plan.orchestrated ? (
+            <>
+              <p>
+                Solvio starts with option 1 and uses the results to choose what to check next. Each
+                query can run once. Approval covers only the options below.
+              </p>
+              <p>
+                Check each query for sensitive details. The model reads retrieved records, compares
+                findings and checks citations. Up to five model calls including planning. No general
+                web search.
+              </p>
+            </>
           ) : turn.plan.adaptive ? (
             <p>
               Review the first search. The model will receive your question and up to six abstract
@@ -740,6 +759,7 @@ export function Exchange({
             .map((q, i) => (
               <div className="proposal" key={q.focus ?? q.kind}>
                 <strong>
+                  {turn.plan.orchestrated && (i === 0 ? '1 · Start · ' : i + 1 + ' · Optional · ')}
                   {q.focus && !turn.plan.traceTrial && !turn.plan.adaptive && i + 1 + '. '}
                   {searchLabel(q)}
                 </strong>
@@ -848,11 +868,13 @@ export function Exchange({
       ) : turn.plan.terms || turn.plan.queries?.length ? (
         <div className="plan">
           <b>
-            {turn.plan.multiStep
-              ? 'Multi-step research'
-              : turn.plan.checkpoint === 'approved'
-                ? 'Approved search plan'
-                : 'Search plan'}
+            {turn.plan.orchestrated
+              ? 'Auto investigation'
+              : turn.plan.multiStep
+                ? 'Multi-step research'
+                : turn.plan.checkpoint === 'approved'
+                  ? 'Approved search plan'
+                  : 'Search plan'}
           </b>{' '}
           {turn.plan.multiStep ? (
             <>
@@ -862,6 +884,11 @@ export function Exchange({
               {investigationLog(turn.plan).map((entry) => (
                 <div key={entry}>{entry}</div>
               ))}
+              {turn.plan.orchestrated && decision?.action === 'clarify' && refineInvestigation && (
+                <button className="link" onClick={refineInvestigation}>
+                  Refine question and plan again
+                </button>
+              )}
             </>
           ) : (
             decision && decision.action !== 'unavailable' && <p>{decisionLabel(decision)}</p>
@@ -883,12 +910,22 @@ export function Exchange({
             <ol className="investigation-steps" aria-label="Investigation progress">
               {turn.plan.queries?.map((q, i) => {
                 const result = turn.searches.find((s) => s.focus === q.focus && s.citations)
-                const active = !!searching && turn.plan.finished?.length === i
+                const order = turn.plan.searchOrder
+                const active =
+                  !!searching &&
+                  (order
+                    ? order[turn.plan.finished?.length ?? 0] === i + 1
+                    : turn.plan.finished?.length === i)
+                const position = order?.indexOf(i + 1)
                 return (
                   <li key={q.focus}>
                     <span>
                       {q.focus}
-                      {i > 0 && (turn.plan.multiStep || proposal) && ' · ' + q.kind}
+                      {position !== undefined &&
+                        position >= 0 &&
+                        turn.plan.finished?.includes(q.focus ?? '') &&
+                        ' · Step ' + (position + 1)}
+                      {(order || i > 0) && (turn.plan.multiStep || proposal) && ' · ' + q.kind}
                       {registration &&
                         i === turn.plan.queries!.length - 1 &&
                         ' · ' + registration.id}

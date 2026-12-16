@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   chatMenu,
+  investigationRequest,
   chatSkill,
   commands,
   suggestion,
@@ -96,4 +97,23 @@ test('the pipeline shortcut requires a workspace with review access', () => {
     ['/pipeline'],
   )
   assert.deepEqual(chatMenu('Discuss /pipeline', true, false, true, false, true), [])
+})
+
+test('Auto investigation requires explicit intent and respects Fast chat', () => {
+  assert.equal(
+    investigationRequest('/investigate How are endpoints reported?', false),
+    'How are endpoints reported?',
+  )
+  assert.equal(investigationRequest('Investigate trial endpoints', false), undefined)
+  assert.equal(
+    investigationRequest('Please investigate rehabilitation', true),
+    'Please investigate rehabilitation',
+  )
+  assert.equal(investigationRequest('Explain how to investigate a trial', true), undefined)
+  assert.equal(investigationRequest('Do not investigate this', true), undefined)
+  assert.equal(chatMenu('/inv', false, false, true).length, 0)
+  assert.equal(
+    chatMenu('/inv', false, false, true, false, false, false, false, true)[0][0],
+    '/investigate',
+  )
 })

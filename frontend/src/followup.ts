@@ -27,7 +27,8 @@ export function conceptError(terms: string[], current: string[]) {
 }
 
 export function revisionLabel(plan: Turn['plan']) {
-  if (!plan.modelTerms || plan.decision?.action !== 'search') return ''
+  if (!plan.modelTerms || plan.decision?.action !== 'search' || plan.decision.option !== undefined)
+    return ''
   const current = plan.decision.terms
   return sameConcepts(plan.modelTerms, current)
     ? 'Original terms restored · ' + current.join(' + ')

@@ -438,6 +438,7 @@ class Question(BaseModel):
     question: str = Field(min_length=1, max_length=6000)
     route: str = "default"
     reasoning: str = "default"
+    orchestrated: bool = Field(default=False, strict=True)
     adaptive: bool = Field(default=False, strict=True)
     multi_step: bool = Field(default=False, alias="multiStep", strict=True)
     publication_screen: dict[str, str] | None = Field(default=None, alias="publicationScreen")
@@ -679,6 +680,21 @@ def chat(request):
         data.mode != "investigation" or data.adaptive or data.trace_trial or data.attachment
     ):
         return error("Choose Study review in Investigation mode without attachments.")
+    if data.orchestrated and (
+        data.mode != "investigation"
+        or not data.search_policy
+        or data.trace_trial
+        or data.adaptive
+        or data.multi_step
+        or data.study_review
+        or data.attachment
+        or data.tools
+        or data.context
+        or data.papers
+    ):
+        return error(
+            "Use Auto investigation with a standalone question and current search settings."
+        )
     if data.multi_step and not data.adaptive:
         return error("Multi-step research requires Adaptive investigation.")
     if data.adaptive and (data.mode != "investigation" or data.trace_trial):
@@ -1152,6 +1168,8 @@ def chat(request):
                     plan["studyTemplate"] = data.study_template
                 if data.screen_studies:
                     plan["screenStudies"] = True
+            if data.orchestrated:
+                plan.update(orchestrated=True, adaptive=True, multiStep=True)
             if data.adaptive:
                 plan["adaptive"] = True
                 if data.multi_step:

@@ -118,6 +118,8 @@ async def events(run_id: UUID, request: Request):
                 ) and not any(
                     s.get("focus") == plan["steps"][-1]["focus"] for s in row.get("searches", [])
                 )
+                if plan.get("orchestrated"):
+                    waiting = not plan.get("stopReason")
                 has_records = has_records or (bool(row.get("sources")) and not waiting)
             elif monotonic() - last_sent > 12:
                 yield ": keep-alive\n\n"

@@ -16,6 +16,7 @@ from . import (
     combined_review,
     funding,
     inventory_review,
+    orchestrator,
     project_papers,
     pubmed_inventory,
     screening_synthesis,
@@ -511,6 +512,11 @@ def adaptive_steps(turn, available, expected, sources):
 def matches_review(turn, available):
     plan = turn.plan
     try:
+        if plan.get("orchestrated"):
+            return (
+                orchestrator.matches(turn, available)
+                and preview_search(plan, available) == plan["queries"]
+            )
         if "screeningReview" in plan:
             return available.get(PUBMED) == NCBI and screening_synthesis.verified(turn)
         if "combinedReview" in plan:
@@ -553,10 +559,15 @@ def matches_review(turn, available):
         return False
 
 
-def lookups(plan):
+def lookups(plan, *, preview=False):
     """Use the same ordered searches for approval, progress and retrieval."""
     if "steps" in plan:
-        for index, step in enumerate(plan["steps"]):
+        order = range(1, len(plan["steps"]) + 1)
+        if plan.get("orchestrated") and not preview:
+            order = plan["searchOrder"]
+        for number in order:
+            index = number - 1
+            step = plan["steps"][index]
             kind = (
                 plan["sources"][index]
                 if plan.get("adaptive")
@@ -583,7 +594,7 @@ def preview_search(plan, available):
     if "projectLink" in plan:
         return project_papers.preview(plan, available)
     queries = []
-    for name, kind, terms in lookups(plan):
+    for name, kind, terms in lookups(plan, preview=True):
         service = available[kind]
         preview = {
             "kind": kind,
