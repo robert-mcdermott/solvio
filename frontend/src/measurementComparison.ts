@@ -40,6 +40,15 @@ export function visitComparisonRequest(text: string) {
   )
 }
 
+// Open a local draft only. Never infer public search terms from private column or cohort names.
+export function discussionRequest(text: string) {
+  const request = text.trim().replace(/^(?:please )?(?:(?:can|could|would) you )?/i, '')
+  const match = request.match(
+    /^(?:(?:draft|write|generate|prepare|create) (?:a |the )?(?:research )?discussion(?: section)?(?: (?:of|for|about) (?:these |my |our |the )?(?:verified |cohort )?(?:results|cohorts|findings|comparison))?(?: (?:using|with) (?:pubmed|the literature))?|(?:compare|check|interpret|discuss) (?:this|these|my|our|the)(?: (?:verified |cohort )?(?:results|cohorts|findings|comparison|estimates))? (?:with|against|using|in light of) (?:pubmed|the literature|published studies)|what does (?:the literature|pubmed) say about (?:these|our|my) (?:results|findings|cohorts))(?: (?:on|for|about) ([^?!]{1,169}?))?[.!?]*$/i,
+  )
+  return match ? { topic: match[1]?.trim() ?? '' } : undefined
+}
+
 export function comparisonRequest(text: string) {
   return /^(?:please )?(?:(?:can|could|would) you )?(?:compare|plot|show|chart) (?:my |our |the )?(?:verified (?:cohorts|results|measurements|means)|project measurements|cohorts|cohort means|workflow versions|cohort results|measurement results)(?: (?:in|across) (?:this project|cohorts|versions))?[.!?]*$/i.test(
     text.trim(),

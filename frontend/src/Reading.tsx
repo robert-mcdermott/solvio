@@ -6,7 +6,7 @@ import { screeningScope, screeningHistory } from './screeningDecisions'
 import { SharedOrigin } from './SharedChats'
 import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
-import { CohortSource, type LiteratureAction } from './CohortLiterature'
+import { CohortSource, Discussion, type LiteratureAction } from './CohortLiterature'
 import { PipelineCard } from './PipelineCard'
 import type { PipelineChoice } from './api'
 import { RecoveredResult } from './RecoveredResult'
@@ -595,6 +595,8 @@ export function Exchange({
               Check your search terms before sending them. Approval also sends your question, the
               numbered aggregates above and eligible PubMed abstract passages to {turn.model} for
               interpretation.
+              {turn.plan.cohortEvidence.discussionVersion === 1 &&
+                ' If the draft cites publications, the same model will check those findings and search the retrieved abstracts for contrary evidence in a second call.'}
             </p>
           ) : turn.plan.inventoryReview ? (
             <p>
@@ -1071,6 +1073,9 @@ export function Exchange({
             </>
           )}
         </>
+      )}
+      {turn.status === 'complete' && turn.plan.cohortEvidence?.discussion && (
+        <Discussion evidence={turn.plan.cohortEvidence} inspect={inspect} />
       )}
       {bibliography && !running && !turn.plan.reviewOf && (
         <PublicationInventory

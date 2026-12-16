@@ -2,7 +2,11 @@ import { measurementIntent } from './measurementPlan'
 import type { Dataset } from './dataset'
 import { longitudinalRequest } from './longitudinal'
 import { ComparisonPicker } from './CohortComparison'
-import { comparisonRequest, visitComparisonRequest } from './measurementComparison'
+import {
+  comparisonRequest,
+  discussionRequest,
+  visitComparisonRequest,
+} from './measurementComparison'
 import { measurementRequest, pairedRequest } from './measurementData'
 import { MeasurementPicker } from './Measurement'
 import { NfCoreInventory } from './NfCoreInventory'
@@ -392,27 +396,40 @@ function App() {
         : pipelineExampleIntent(text)
       : undefined
   const personalSample = pipelineIntent === 'week8' || (pipelineIntent === 'sample' && !ws.lab)
+  const [discussion, setDiscussion] = useState<{ id: string; topic: string }>()
+  const discussionParent =
+    pipelineChat && canMeasure && target && pubmed && ws.searchPolicy && thread
+      ? [...turns].reverse().find(
+          (t) =>
+            t.project_origin === project.id &&
+            t.status === 'complete' &&
+            t.plan.pipelineReview?.action === 'compareMeans',
+        )
+      : undefined
+  const wantsDiscussion = discussionParent && discussionRequest(text)
   const wantsVisits = pipelineChat && canMeasure && visitComparisonRequest(text)
   const wantsComparison = wantsVisits || (pipelineChat && canMeasure && comparisonRequest(text))
   const wantsMeasurement =
     pipelineChat &&
     canMeasure &&
     (measurementRequest(text) || (canPlanMeasurement && !!measurementIntent(text)))
-  const pipelineHint = wantsComparison
-    ? wantsVisits
-      ? 'Compare longitudinal cohorts'
-      : 'Compare verified project results'
-    : wantsMeasurement
-      ? 'Choose a project measurement · No job starts'
-      : nextStep
-        ? 'Show the current workflow controls'
-        : pipelineIntent
-          ? personalSample
-            ? 'Review the Week 8 sample · No job starts'
-            : canPropose
-              ? 'Review the lab’s synthetic comparison · No job starts'
-              : 'Check differential abundance options'
-          : undefined
+  const pipelineHint = wantsDiscussion
+    ? 'Draft a discussion from the latest verified comparison · Review search first'
+    : wantsComparison
+      ? wantsVisits
+        ? 'Compare longitudinal cohorts'
+        : 'Compare verified project results'
+      : wantsMeasurement
+        ? 'Choose a project measurement · No job starts'
+        : nextStep
+          ? 'Show the current workflow controls'
+          : pipelineIntent
+            ? personalSample
+              ? 'Review the Week 8 sample · No job starts'
+              : canPropose
+                ? 'Review the lab’s synthetic comparison · No job starts'
+                : 'Check differential abundance options'
+            : undefined
   const allowSkill =
     !busy && !pending && !file && !selection && !scatter && !intent && skipDataset !== text
   const matchedSkill =
@@ -1210,6 +1227,13 @@ function App() {
         'Finish or clear your draft, attachment or project selection before reviewing papers.',
       )
     setResultList(undefined)
+    if (!link && wantsDiscussion && discussionParent) {
+      setText('')
+      setError('')
+      atEnd.current = false
+      setDiscussion({ id: discussionParent.id, ...wantsDiscussion })
+      return
+    }
     if (!link && wantsComparison) {
       setText('')
       setMeasuring({ visits: !!wantsVisits })
@@ -2159,6 +2183,7 @@ function App() {
                         t.plan.pipelineReview?.action === 'compareMeans'
                           ? {
                               destination: target.model,
+                              request: discussion?.id === t.id ? discussion : undefined,
                               service: pubmed,
                               disabled: !canMeasure,
                               submit: (question, reference, terms, synthetic) =>
@@ -2172,6 +2197,7 @@ function App() {
                                   tools: ['PubMed'],
                                   searchPolicy: ws.searchPolicy,
                                   cohortRef: {
+                                    discussion: true,
                                     turn: t.id,
                                     digest: t.plan.pipelineReview!.digest,
                                     reference,

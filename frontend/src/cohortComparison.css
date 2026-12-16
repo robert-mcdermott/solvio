@@ -221,3 +221,15 @@
   padding-inline-start: 14px;
   color: var(--body-text);
 }
+.cohort-contrast {
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.discussion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-block: 12px 6px;
+}

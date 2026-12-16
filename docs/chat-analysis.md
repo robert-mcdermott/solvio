@@ -16,7 +16,7 @@ For three or more visits, open **`/workflow` → Try longitudinal example** in a
 
 Choose **Compare visits** on a saved review to [compare longitudinal cohorts and check complete cases](hpc-testing.md#compare-longitudinal-cohorts). This works without Nextflow. Choose one review to see how missing visits affect a single cohort or compare up to eight on the same schedule.
 
-For a verified comparison, choose [Interpret with PubMed](hpc-testing.md#interpret-verified-cohorts-with-pubmed) to review the public query and compare numbered group results with retrieved abstract passages.
+For a verified comparison, choose [Interpret with PubMed](hpc-testing.md#interpret-verified-cohorts-with-pubmed) to review the public query and compare numbered group results with retrieved abstract passages. Try “Draft a discussion using PubMed” in that chat. [Review citation support and possible conflicts](hpc-testing.md#review-and-replay-a-discussion), then export the draft and its replay file.
 
 In either comparison, open **Research report and reproducible methods** to [save the chart, tables and methods or replay the results offline](hpc-testing.md#save-and-replay-a-cohort-report). The report uses the current reference cohort and selected follow-up.
 

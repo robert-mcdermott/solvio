@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { download } from './api'
 import { BookOpen } from 'lucide-react'
 import { fmt, interval, type MeanComparison } from './measurementComparison'
 
 export type LiteratureAction = {
   destination: string
+  request?: { topic: string }
   service: string
   disabled: boolean
   submit: (
@@ -14,7 +16,23 @@ export type LiteratureAction = {
   ) => Promise<boolean>
 }
 
+type Passage = { record: number; passage: number; quote: string }
+type Assessed = Passage & {
+  finding?: string
+  comparison?: string
+  verdict?: 'support' | 'conflict' | 'unclear'
+  reason?: string
+  flags?: string[]
+  contrasts?: (Passage & {
+    signal: string
+    reason: string
+    proposed: boolean
+  })[]
+}
+
 export type CohortEvidence = {
+  discussionVersion?: number
+  discussion?: { markdown: string; replay: string }
   turn: string
   digest: string
   data: {
@@ -33,7 +51,7 @@ export type CohortEvidence = {
       difference: number
     }[]
   }
-  passages?: { record: number; passage: number; quote: string }[]
+  passages?: Assessed[]
 }
 
 export function CohortLiterature({
@@ -47,6 +65,14 @@ export function CohortLiterature({
 }) {
   const { rows } = review
   const [topic, setTopic] = useState('')
+  const panel = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (!action.request || !panel.current) return
+    if (action.request.topic) setTopic(action.request.topic)
+    panel.current.open = true
+    panel.current.scrollIntoView({ block: 'center' })
+    panel.current.querySelector('input')?.focus({ preventScroll: true })
+  }, [action.request])
   const [question, setQuestion] = useState(
     'How do the cohort estimates compare with published findings? Check follow-up timing, missing observations and differences in study design.',
   )
@@ -62,7 +88,7 @@ export function CohortLiterature({
     )
   const spec = rows[reference].spec
   return (
-    <details className="cohort-literature">
+    <details className="cohort-literature" ref={panel}>
       <summary>
         <BookOpen size={16} /> Interpret with PubMed
       </summary>
@@ -70,11 +96,14 @@ export function CohortLiterature({
         onSubmit={async (event) => {
           event.preventDefault()
           if (action.disabled || !valid || !question.trim()) return
-          const panel = event.currentTarget.closest('details')
-          if ((await action.submit(question.trim(), reference, terms, synthetic)) && panel)
-            panel.open = false
+          if ((await action.submit(question.trim(), reference, terms, synthetic)) && panel.current)
+            panel.current.open = false
         }}
       >
+        <p>
+          Solvio will draft a discussion, check citations and look for contrary findings in the
+          retrieved abstracts. You can download the draft and replay it offline.
+        </p>
         <label>
           Public search terms
           <input
@@ -128,9 +157,10 @@ export function CohortLiterature({
         <small>
           After approval, {action.destination} receives your question, the endpoint and units,
           method, visit window when available, numbered group summaries, intervals, differences and
-          retrieved abstract passages. Solvio omits cohort names, individual rows and chat history.
-          Keep those details out of your question and search terms. Use public, non-sensitive
-          information only.
+          retrieved abstract passages. A second call to the same model checks proposed claims
+          against those passages and aggregates. Solvio omits cohort names, individual rows and chat
+          history. Keep those details out of your question and search terms. Use public,
+          non-sensitive information only.
         </small>
         <button
           className="primary"
@@ -177,23 +207,122 @@ export function CohortSource({
           </p>
         ))}
       </details>
-      {!!passages?.length && (
-        <details>
-          <summary>Check selected passages · {passages.length}</summary>
-          <small>
-            Solvio retrieved this text directly from the abstracts. Check whether each passage
-            supports the model’s comparison.
-          </small>
-          {passages.map((p) => (
-            <blockquote key={p.record}>
-              <button className="link" onClick={() => inspect(p.record - 1)}>
-                PubMed {p.record} · passage {p.passage}
-              </button>
-              <p>{p.quote}</p>
-            </blockquote>
-          ))}
-        </details>
+      {!evidence.discussion && !!passages?.length && (
+        <PassageChecks passages={passages} inspect={inspect} />
       )}
+    </section>
+  )
+}
+
+function PassageChecks({
+  passages,
+  inspect,
+}: {
+  passages: Assessed[]
+  inspect: (i: number) => void
+}) {
+  const assessed = passages.some((p) => p.verdict)
+  const supported = passages.filter((p) => p.verdict === 'support').length
+  const conflicts = passages.some(
+    (p) => p.verdict === 'conflict' || p.contrasts?.some((c) => c.signal === 'opposite'),
+  )
+  function quote(p: Passage) {
+    return (
+      <>
+        <button className="link" onClick={() => inspect(p.record - 1)}>
+          PubMed {p.record} · passage {p.passage}
+        </button>
+        <p>{p.quote}</p>
+      </>
+    )
+  }
+  return (
+    <details>
+      <summary>
+        {assessed
+          ? 'Citation checks · ' +
+            supported +
+            ' of ' +
+            passages.length +
+            ' supported' +
+            (conflicts ? ' · Possible conflict' : '')
+          : 'Check selected passages · ' + passages.length}
+      </summary>
+      <p>
+        Check these model judgments against the full studies. A matching sentence alone cannot
+        verify a scientific conclusion.
+      </p>
+      {passages.map((p) => (
+        <blockquote key={p.record}>
+          {p.verdict && (
+            <>
+              <strong>
+                {
+                  {
+                    support: 'Support suggested',
+                    conflict: 'Source may contradict claim',
+                    unclear: 'Unclear',
+                  }[p.verdict]
+                }
+                {p.verdict !== 'support' && ' · Withheld'}
+              </strong>
+              <p>Proposed finding · {p.finding}</p>
+              <p>Comparison · {p.comparison}</p>
+            </>
+          )}
+          {quote(p)}
+          <p>{p.reason}</p>
+          {p.flags?.map((flag) => (
+            <p key={flag}>{flag}</p>
+          ))}
+          {p.contrasts?.map((other) => (
+            <div className="cohort-contrast" key={other.record + '-' + other.passage}>
+              <strong>
+                {other.signal === 'opposite' ? 'Possible conflict' : 'Check comparability'} ·{' '}
+                {other.proposed ? 'AI selection' : 'Wording check'}
+              </strong>
+              <p>{other.reason}</p>
+              {quote(other)}
+            </div>
+          ))}
+        </blockquote>
+      ))}
+    </details>
+  )
+}
+
+export function Discussion({
+  evidence,
+  inspect,
+}: {
+  evidence: CohortEvidence
+  inspect: (i: number) => void
+}) {
+  const report = evidence.discussion
+  if (!report) return null
+  return (
+    <section className="cohort-origin" aria-label="Discussion review">
+      {!!evidence.passages?.length && (
+        <PassageChecks passages={evidence.passages} inspect={inspect} />
+      )}
+      <div className="discussion-actions">
+        <button
+          className="link"
+          onClick={() => download('solvio-discussion.md', report.markdown, 'text/markdown')}
+        >
+          Save discussion
+        </button>
+        <button
+          className="link"
+          onClick={() => download('solvio-discussion.json', report.replay, 'application/json')}
+        >
+          Save replay JSON
+        </button>
+      </div>
+      <small>
+        Replay includes your question, group summaries, retrieved excerpts and model proposals,
+        including withheld claims. Keep the file private.
+      </small>
     </section>
   )
 }

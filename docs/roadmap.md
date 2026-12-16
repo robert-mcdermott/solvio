@@ -6,7 +6,7 @@ Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
 | **In progress** | [Recover interrupted workflows](#development-since-alpha3), [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and compare trial assessments with independent judgments. |
-| **Next** | Test recovery on a native AMD64 host during a complete workflow. Compare live measurement plans across provider families on independently labeled, held-out studies. Measure missed errors and false alarms. Evaluate whether each selected PubMed passage supports the proposed comparison. |
+| **Next** | Test recovery on a native AMD64 host during a complete workflow. Compare live measurement plans across provider families on independently labeled, held-out studies. Measure missed errors and false alarms. Compare citation judgments and possible conflicts with blinded independent reviews, including missed contradictions and unsupported claims. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -60,6 +60,8 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 [Public study validation](hpc-testing.md#validate-plans-against-public-studies) compares browser mappings and paired estimates with separate R calculations on four source tables. A time-unit error found in the first run led to stricter checks.
 
 [Interpret verified cohorts with PubMed](hpc-testing.md#interpret-verified-cohorts-with-pubmed) in a local project chat. Review the public search terms, compare numbered group summaries with abstract passages and inspect the selected text alongside the original chart.
+
+[Draft and replay a research discussion](hpc-testing.md#review-and-replay-a-discussion) from that same chat. Solvio checks citation support, looks for contrary findings in the retrieved sample and withholds uncertain comparisons. Inspect passages and download Markdown with its offline replay file.
 
 ## Released in alpha.3
 

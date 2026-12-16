@@ -22,6 +22,7 @@ class Selection(BaseModel):
     terms: list[str] = Field(min_length=1, max_length=3)
     modelVersion: Hex
     synthetic: bool = Field(strict=True)
+    discussion: bool = Field(default=False, strict=True)
 
 
 def prepare(request, project, thread, selection):
@@ -76,7 +77,10 @@ def prepare(request, project, thread, selection):
     }
     if schedule:
         data["windowDays"] = schedule["tolerance"]
-    return {"turn": str(parent.pk), "digest": review["digest"], "data": data}
+    context = {"turn": str(parent.pk), "digest": review["digest"], "data": data}
+    if selection.discussion:
+        context["discussionVersion"] = 1
+    return context
 
 
 PROMPT = """Interpret verified aggregate results for a researcher, then compare selected PubMed passages.

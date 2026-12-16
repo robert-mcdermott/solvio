@@ -669,8 +669,9 @@ def test_visit_gaps_require_review_even_if_target_complete(client, project, comp
     )
 
 
+@pytest.mark.parametrize("discussion", [False, True])
 def test_verified_cohort_pubmed_interpretation(
-    client, project, completed_run, monkeypatch, europe_pubmed
+    client, project, completed_run, monkeypatch, europe_pubmed, discussion
 ):
     from solvio import agent, evidence
     from solvio.catalog import routes
@@ -688,6 +689,7 @@ def test_verified_cohort_pubmed_interpretation(
         "modelVersion": routes()["default"].fingerprint,
         "reference": 1,
         "terms": ["mobility", "rehabilitation"],
+        "discussion": discussion,
         "synthetic": True,
     }
 
@@ -734,7 +736,7 @@ def test_verified_cohort_pubmed_interpretation(
         ]
 
     async def generate(system, messages, **kwargs):
-        calls.append("answer")
+        calls.append(kwargs["stage"])
         assert len(messages) == 1 and "Private study name" not in str(messages)
         payload = json.loads(messages[0]["content"])
         data = payload["results"]
@@ -745,6 +747,22 @@ def test_verified_cohort_pubmed_interpretation(
             not {"run", "input", "artifact", "session", "project", "label", "title"} & data.keys()
         )
         assert payload["records"][0]["passages"]["2"] == "Outcomes were assessed after six weeks."
+        if kwargs["stage"] == "review":
+            assert "question" not in payload and len(payload["proposals"]) == 1
+            assert payload["proposals"][0]["selectedText"] == payload["records"][0]["passages"]["2"]
+            yield json.dumps(
+                {
+                    "checks": [
+                        {
+                            "record": 1,
+                            "verdict": "support",
+                            "reason": "Same visit.",
+                            "challenge": None,
+                        }
+                    ]
+                }
+            )
+            return
         yield json.dumps(
             {
                 "interpretation": "Group 1 had a higher mean than group 2.",
@@ -752,6 +770,11 @@ def test_verified_cohort_pubmed_interpretation(
                     {
                         "record": 1,
                         "passage": 2,
+                        **(
+                            {"finding": "Outcomes were assessed after six weeks."}
+                            if discussion
+                            else {}
+                        ),
                         "comparison": "The study reports six weeks of follow-up. The local timing is unknown.",
                     }
                 ],
@@ -779,7 +802,11 @@ def test_verified_cohort_pubmed_interpretation(
     async_to_sync(worker.execute)(async_to_sync(worker.claim)())
     turn.refresh_from_db()
     assert turn.status == "complete", turn.notice
-    assert calls == [("PubMed", ref["terms"]), "answer"]
+    assert calls == [("PubMed", ref["terms"]), "answer"] + (["review"] if discussion else [])
+    if discussion:
+        replay = turn.plan["cohortEvidence"]["discussion"]["replay"]
+        assert "Private study name" not in replay and "Uncertainty and limitations" in replay
+        assert turn.plan["cohortEvidence"]["passages"][0]["verdict"] == "support"
     assert (
         turn.plan["cohortEvidence"]["passages"][0]["quote"]
         == "Outcomes were assessed after six weeks."

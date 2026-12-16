@@ -425,15 +425,25 @@ The intervals describe individual means. Their overlap cannot establish a betwee
 
 ### Interpret verified cohorts with PubMed
 
-In a local project chat, [compare verified cohorts](#compare-verified-cohorts) and select a reference group. Use **Interpret with PubMed** below the comparison table. This requires PubMed access and an editable project. Saved visit reviews alone do not qualify.
+In a local project chat, [compare verified cohorts](#compare-verified-cohorts) and select a reference group. Use **Interpret with PubMed** below the comparison table. In Fast chat or default Research mode, try “Compare these results with the literature” or “Draft a discussion using PubMed on walking distance, rehabilitation”. This opens the latest verified comparison in this chat and lets you edit the terms. To use an earlier comparison, open its own control. This requires PubMed access and an editable project. Saved visit reviews alone do not qualify.
 
 1. Enter up to three public search phrases separated by commas. For a walking-distance study, try `six minute walk, pulmonary rehabilitation`. Describe the population, measurement scale or follow-up in the model question if needed. Keep both fields free of private information.
 2. Confirm the numbered groups and whether the comparison uses synthetic data. Choose **Review PubMed query**. Solvio rechecks the original comparison against the saved inputs and verified results. A missing input or changed result blocks a new request.
 3. Inspect the exact query and any fallback before **Approve and search**. Cancel to stop without a lookup or model call. Only search terms go to the configured PubMed service. General web search stays off.
 4. After approval, the selected model receives your question, endpoint and units, method, available visit window, numbered aggregate estimates, intervals, differences, counts and eligible abstract passages. Solvio omits the original cohort names, individual observations, project notes and earlier chat messages. Avoid entering those details yourself.
-5. In the reply, open **Check selected passages**. Each selection links to the source record and displays text from the retrieved abstract. Use **Verified cohort comparison** to revisit the original chart. The chat export preserves the comparison checksum, reference group and passage numbers.
+5. Solvio drafts a discussion. If it selects any findings, a second call to the same model checks each proposed finding against its exact sentence and the comparison against the group summaries. It also looks for contrary findings elsewhere in the retrieved sample. Neither step runs a new search.
+6. Open **Citation checks** below the discussion. Inspect each finding, proposed comparison, source passage, decision and reason. Select the passage link to read more context. **Verified cohort comparison** returns to the chart.
 
-The model can compare up to three papers or decline to select a passage. Invalid passage references block the response. A valid link verifies the location of the text. The scientific interpretation still needs review. Check population, endpoint, direction, follow-up and missingness yourself. This is a sample of abstracts. There is no pooled estimate, between-group test or clinical recommendation.
+### Review and replay a discussion
+
+Only findings with suggested support enter the literature section. The model can select up to three publications or abstain. Solvio withholds unclear and contradicted claims. It checks selected numbers, denominators and wording for overstatement and can override an optimistic model judgment. If review fails, the local summary remains available and the proposed claims stay out of the discussion. Older one-call interpretations keep their original passage links.
+
+Compare each flagged pair in context. Solvio also checks other eligible passages for explicit changes in opposite directions for the same named outcome. A possible conflict requires matching stated units and visits. Shared identifiers, mismatched measures and ambiguous wording need further review. At most three candidate passages appear per selected paper. These checks can miss differences or flag unrelated findings. The local interpretation and the model’s judgments still need independent scientific review. Look for overlapping cohorts, selection bias, confounding and different scale directions. The displayed intervals describe individual means. No pooling or between-group significance test is implied.
+
+- **Save discussion** downloads the Markdown draft, limitations, numbered references, review decisions and checksums.
+- **Save replay JSON** includes the question, unrounded aggregate inputs, retrieved records, search history, model settings, proposals (including withheld text) and review judgments. Keep this file private.
+
+From the same Solvio version, run `uv run --locked manage.py replay_discussion solvio-discussion.json > replay.md`. Compare the result with the saved Markdown using `cmp solvio-discussion.md replay.md`. Replay checks the snapshot digest, reapplies the passage and wording checks and regenerates the text without network access or inference. This detects inconsistent edits. It cannot authenticate the author or prove the saved interpretation is correct. Use the [cohort report](#save-and-replay-a-cohort-report) separately to recompute the original numerical results.
 
 ### Save and replay a cohort report
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   comparisonNotes,
   comparisonRequest,
+  discussionRequest,
   comparisonSummary,
   incompatible,
   missing,
@@ -86,4 +87,28 @@ test('a matching column name cannot make a standalone mean a paired result', () 
     /visit order/,
   )
   assert.match(comparisonSummary([change]), /within-participant/)
+})
+
+test('discussion requests prepare an editable query without inferring topics', () => {
+  for (const text of [
+    'Compare these results with the literature',
+    'Can you draft a discussion?',
+    'What does PubMed say about these findings?',
+    'Interpret my cohort results using PubMed',
+  ]) {
+    assert.deepEqual(discussionRequest(text), { topic: '' })
+  }
+  assert.deepEqual(
+    discussionRequest('Draft a discussion using PubMed on walking distance, rehabilitation.'),
+    { topic: 'walking distance, rehabilitation' },
+  )
+  for (const text of [
+    'Compare my verified results',
+    'Explain how to draft a discussion',
+    'Do not draft a discussion',
+    'Compare the two trials',
+    'Write a discussion of p values in general',
+  ]) {
+    assert.equal(discussionRequest(text), undefined)
+  }
 })

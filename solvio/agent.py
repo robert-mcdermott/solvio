@@ -11,6 +11,7 @@ from deploy.analysis.scatter import validate as validate_scatter
 from . import (
     adaptive,
     claim_audit,
+    cohort_discussion,
     cohort_evidence,
     cohort_reviews,
     inventory_review,
@@ -708,6 +709,24 @@ def citation_chunk(text):
     return re.sub(r"\{\{source ([0-9]{1,8})\}\}", r"[\1]", text), pending
 
 
+async def cohort_call(turn, route, system, payload, stage="answer"):
+    messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
+    messages, window = fit_history(
+        system, messages, route.context_window, output_limit(route, False, turn.reasoning)
+    )
+    if stage == "answer":
+        turn.plan["window"] = window
+    raw = ""
+    async with aclosing(
+        generate(system, messages, route=route, effort=turn.reasoning, stage=stage)
+    ) as parts:
+        async for chunk in parts:
+            raw += chunk
+            if len(raw) > 10000:
+                raise ProviderError("The interpretation exceeded the structured response limit.")
+    return raw
+
+
 async def synthesize(turn, history, route):
     if "cohortEvidence" in turn.plan:
         verify_approval(turn)
@@ -718,24 +737,40 @@ async def synthesize(turn, history, route):
             )
         turn.stage = "Comparing cohort estimates with PubMed passages"
         yield turn
-        messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
-        messages, turn.plan["window"] = fit_history(
-            cohort_evidence.PROMPT,
-            messages,
-            route.context_window,
-            output_limit(route, False, turn.reasoning),
-        )
-        raw = ""
-        async with aclosing(
-            generate(cohort_evidence.PROMPT, messages, route=route, effort=turn.reasoning)
-        ) as parts:
-            async for chunk in parts:
-                raw += chunk
-                if len(raw) > 10000:
-                    raise ProviderError(
-                        "The interpretation exceeded the structured response limit."
+        # Older approvals authorized only the original interpretation call.
+        if turn.plan["cohortEvidence"].get("discussionVersion") != 1:
+            raw = await cohort_call(turn, route, cohort_evidence.PROMPT, payload)
+            turn.answer = cohort_evidence.render(turn, raw)
+            yield turn
+            return
+        raw = await cohort_call(turn, route, cohort_discussion.DRAFT, payload)
+        try:
+            draft = cohort_discussion.parse_draft(raw, turn.sources)
+        except (ValueError, RecursionError) as exc:
+            raise ProviderError(
+                "The draft could not be linked to eligible abstract passages."
+            ) from exc
+        audit = None
+        if draft.studies:
+            turn.stage = "Checking citation support and looking for contrary findings"
+            yield turn
+            verify_approval(turn)
+            try:
+                async with asyncio.timeout(75):
+                    raw = await cohort_call(
+                        turn,
+                        route,
+                        cohort_discussion.REVIEW,
+                        cohort_discussion.review_payload(payload, draft),
+                        "review",
                     )
-        turn.answer = cohort_evidence.render(turn, raw)
+                audit = cohort_discussion.parse_audit(raw, draft, turn.sources)
+            except (TimeoutError, ProviderError, BudgetDenied, ValueError, RecursionError):
+                turn.notice = (
+                    turn.notice
+                    + " Citation review unavailable. All publication claims were withheld."
+                ).strip()
+        turn.answer = cohort_discussion.publish(turn, draft, audit)
         yield turn
         return
     if turn.mode == "chat" and turn.plan.get("scatter"):
