@@ -2544,7 +2544,7 @@ function App() {
                           ? {
                               service: pubmed,
                               model: target.model,
-                              submit: (index, question, initialTerms, review, limit) =>
+                              submit: (index, question, initialTerms, review, limit, genomic) =>
                                 queueRelated('chat', {
                                   thread,
                                   project: project?.id,
@@ -2556,7 +2556,12 @@ function App() {
                                   searchPolicy: ws.searchPolicy,
                                   discovery: { priority: 'conflicts', limit, review },
                                   initialTerms,
-                                  findingRef: { turn: t.id, index, version: target.version },
+                                  findingRef: {
+                                    turn: t.id,
+                                    index,
+                                    version: target.version,
+                                    genomic,
+                                  },
                                 }),
                             }
                           : undefined
