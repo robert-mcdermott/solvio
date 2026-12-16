@@ -45,6 +45,11 @@ export const interval = (row: VerifiedMean) =>
 export function incompatible(base: VerifiedMean, other: VerifiedMean) {
   const reasons = []
   if (base.spec.unit !== other.spec.unit) reasons.push('Different units')
+  if (
+    base.spec.paired?.baseline !== other.spec.paired?.baseline ||
+    base.spec.paired?.followup !== other.spec.paired?.followup
+  )
+    reasons.push('Different pairing or visit order')
   if (base.spec.column !== other.spec.column) reasons.push('Different endpoint column')
   if (base.spec.method !== other.spec.method) reasons.push('Different method')
   if (base.spec.artifact === other.spec.artifact || base.session === other.session)
@@ -54,6 +59,10 @@ export function incompatible(base: VerifiedMean, other: VerifiedMean) {
 
 export function comparisonNotes(rows: VerifiedMean[]) {
   const notes = []
+  if (rows[0]?.spec.paired)
+    notes.push(
+      'Each mean describes within-participant change from baseline to follow-up among complete pairs only.',
+    )
   if (rows.some((r) => r.spec.excluded)) {
     const amounts = rows.map(missing)
     const gap = Math.max(...amounts) - Math.min(...amounts)

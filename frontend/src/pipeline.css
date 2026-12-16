@@ -241,3 +241,13 @@
 .measurement {
   overflow-wrap: anywhere;
 }
+
+.measurement .pair-confirm {
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 0.6rem;
+}
+.measurement .pair-confirm input {
+  width: auto;
+  margin-top: 0.25rem;
+}

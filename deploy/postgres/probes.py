@@ -597,7 +597,8 @@ def linked_figure():
         MEASUREMENT_LAB_ID="",
         ALLOWED_HOSTS=["localhost", "testserver"],
     ):
-        local = Client(HTTP_HOST="localhost", REMOTE_ADDR="127.0.0.1")
+        # Give this group of local workflow probes its own loopback request budget.
+        local = Client(HTTP_HOST="localhost", REMOTE_ADDR="::1")
         local.cookies = browser.cookies
         keys = [
             request(
@@ -668,17 +669,15 @@ def linked_figure():
         assert observed["status"] == "complete", observed["notice"]
         assert observed["plan"]["pipelineReview"]["result"]["estimate"] == 2
         print("Project measurements exposed only the approved column for one leased run")
-        with (
-            patch.object(measurements, "offer", return_value=offer),
-            patch.object(measurements, "dispatch", estimate),
-        ):
+
+        def approve_input(key):
             next_plan = request(
                 local,
                 "chat",
                 question="/workflow",
                 mode="chat",
                 project=project,
-                pipeline={"action": "measure", "artifact": keys[0]},
+                pipeline={"action": "measure", "artifact": key},
             )
             complete_job(next_plan)
             complete_job(
@@ -696,6 +695,13 @@ def linked_figure():
                     },
                 )
             )
+            return next_plan
+
+        with (
+            patch.object(measurements, "offer", return_value=offer),
+            patch.object(measurements, "dispatch", estimate),
+        ):
+            approve_input(keys[0])
         summaries = request(local, f"projects/{project}/measurements", method="get")["rows"]
         assert len(summaries) == 2 and all("histogram" not in row for row in summaries)
         comparison = request(
@@ -718,6 +724,32 @@ def linked_figure():
         turn = request(local, "conversations/" + comparison["thread"], method="get")["turns"][-1]
         assert turn["status"] == "complete" and len(turn["plan"]["pipelineReview"]["rows"]) == 2
         print("Verified comparison across private project chats without broadening worker access")
+        paired = request(
+            local,
+            path,
+            kind="measurement",
+            title="Change",
+            data={
+                "baseline": "Initial",
+                "followup": "Final",
+                "confirmed": True,
+                "pairs": [[5, 6], [2, 4]],
+                "unit": "points",
+            },
+        )
+        with (
+            patch.object(measurements, "offer", return_value=offer),
+            patch.object(measurements, "dispatch", estimate),
+        ):
+            approval = approve_input(paired["id"])
+        assert approval["pipelineReview"]["spec"]["paired"]["baselineMean"] == 3.5
+        summaries = request(local, f"projects/{project}/measurements", method="get")["rows"]
+        assert (
+            len(summaries) == 3
+            and summaries[0]["estimate"] == 1.5
+            and "pairs" not in str(summaries)
+        )
+        print("Approved paired workflow dispatched only within-participant changes")
     saved = request(browser, "chat", **payload)
     complete_job(saved)
     follow = request(

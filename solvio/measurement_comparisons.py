@@ -45,6 +45,7 @@ def summary(turn, item, project):
     review = turn.plan["pipelineReview"]
     spec = review["spec"]
     data = measurements.read(item, for_run=False)
+    projected = data.projection()
     # Historical comparisons bind the original method and input, even after
     # project notes change. Neither an active runner nor a current ticket is needed.
     if (
@@ -58,13 +59,14 @@ def summary(turn, item, project):
         or spec["unit"] != data.unit
         or spec["input"] != item.sha256
         or spec["method"] != json.loads(item.report)["method"]
-        or spec["included"] != data.included
-        or spec["excluded"] != item.rows - data.included
+        or spec.get("paired") != measurements.pairing(data, item).get("paired")
+        or spec["included"] != projected.included
+        or spec["excluded"] != item.rows - projected.included
     ):
         raise ValueError
     runner = Offer.model_validate(review["runner"])
     ticket = Submission(
-        values=data.values,
+        values=projected.values,
         input=item.sha256,
         digest=runner.digest,
         profile=runner.verify(spec["method"]),
@@ -169,6 +171,19 @@ def compare(request, project, action):
         )
     if len({r["spec"]["unit"] for r in rows}) != 1:
         raise Incompatible("Units differ. Verify the scale and prepare inputs in the same units.")
+    if (
+        len(
+            {
+                (
+                    r["spec"].get("paired", {}).get("baseline"),
+                    r["spec"].get("paired", {}).get("followup"),
+                )
+                for r in rows
+            }
+        )
+        != 1
+    ):
+        raise Incompatible("Choose the same paired visits in the same order for all cohorts.")
     if len({r["spec"]["column"] for r in rows}) != 1:
         raise Incompatible(
             "Endpoint columns differ. Verify the endpoint and visit before comparing."

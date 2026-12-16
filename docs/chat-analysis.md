@@ -6,6 +6,8 @@ For a public or synthetic `.h5ad` file, [inspect AnnData in Data Chat](anndata.m
 
 In local development, open a project chat and type `/workflow` to [reuse a project measurement](hpc-testing.md#reuse-a-project-measurement). Choose one numeric column from a public CSV or TSV, confirm missing values and units and save the input for the project. With the optional Nextflow runner, approve each calculation in chat and download the verified histogram and run record there.
 
+For two visits per participant, choose **`/workflow` → Try paired example**. Check the mapping and exclusions, confirm and choose **Save to project and review → Calculate in browser**. [Explore paired visits](hpc-testing.md#analyze-paired-visits) with linked trajectories and ranked changes. The browser preview is temporary. For a persistent result, approve the optional Nextflow run. To keep your input entirely in the browser, use `/paired` instead.
+
 Use **Compare cohorts** on a verified measurement to [compare results across project chats](hpc-testing.md#compare-verified-cohorts). Check missing rates, change the reference and export a figure without launching another job.
 
 ## Design goal
@@ -217,7 +219,7 @@ For a simulation without a file, the [imaging example](scatter-pilot.md#try-it) 
 
 Choose **Data → Try sample data → Review paired change**. Inspect the proposed method and select **Review browser run → Approve & run in browser**. The [oncology tutorial](research.md#measure-within-person-change) explains why the calculation uses 13 matched participants while the week 8 mean below uses 14.
 
-For your own table choose **Bootstrap → Mean paired change**. Each row must represent an independent pair with measurements in the same units. Solvio subtracts before from after. For up to 60 complete pairs, the SVG links measurements to ranked changes. Hover or use the arrow keys to inspect original row numbers. Larger runs use the change distribution plot. The SVG includes individual data. The numeric export masks both values of incomplete rows.
+For your own table choose **Bootstrap → Mean paired change**. Each row must represent an independent pair with measurements in the same units. Solvio subtracts before from after and reports missing baseline, missing follow-up and both missing separately. For up to 60 complete pairs, the SVG links measurements to ranked changes. Hover or use the arrow keys to inspect original row numbers. Larger runs use the change distribution plot. The SVG includes individual data. The numeric export masks both values of incomplete rows.
 
 ### Browser bootstrap
 

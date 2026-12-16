@@ -1,10 +1,11 @@
-"""Review immutable, project-scoped numeric columns and approve individual Nextflow runs."""
+"""Review immutable, project-scoped measurements and approve individual Nextflow runs."""
 
 import asyncio
 import json
 import uuid
 from datetime import datetime, timedelta
-from typing import Literal
+from statistics import fmean
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import httpx
@@ -12,7 +13,7 @@ from django.conf import settings
 from django.db import connection
 from django.http import JsonResponse
 from django.utils import timezone
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from .access import error, is_guest
 from .audit import record
@@ -20,7 +21,7 @@ from .measurement_contract import ENDPOINT, Measurements, Offer, Result, Submiss
 from .models import ArtifactRevision, PipelineExecutionPolicy, Project, Turn
 from .pipeline_contract import fingerprint
 from .runner_events import LaunchDenied
-from .visit_contract import Hex, digest
+from .visit_contract import Contract, Hex, digest
 
 OPERATION = "nf-mean"
 QUESTIONS = {
@@ -35,13 +36,74 @@ class Input(Measurements):
     column: str = Field(min_length=1, max_length=120)
     unit: str = Field(min_length=1, max_length=40)
 
+    def projection(self):
+        return self
+
+
+Score = Annotated[float, Field(ge=-1e12, le=1e12, allow_inf_nan=False)]
+Pair = Annotated[list[Score], Field(min_length=2, max_length=2)]
+Visit = Annotated[str, Field(min_length=1, max_length=120)]
+
+
+class PairedInput(Contract):
+    baseline: Visit
+    followup: Visit
+    unit: str = Field(min_length=1, max_length=40)
+    confirmed: bool
+    pairs: list[Pair | Literal["missingBaseline", "missingFollowup", "missingBoth"]] = Field(
+        min_length=2, max_length=2000
+    )
+
+    @property
+    def column(self):
+        return f"{self.followup} − {self.baseline}"
+
+    def projection(self):
+        # One difference per participant keeps each pair intact during resampling.
+        return Measurements(
+            values=[p[1] - p[0] if isinstance(p, list) else None for p in self.pairs]
+        )
+
+    @model_validator(mode="after")
+    def validate_pairs(self):
+        for label in (self.baseline, self.followup):
+            if label.strip() != label or not label.isprintable():
+                raise ValueError("Check the visit names.")
+        if not self.confirmed or self.baseline.casefold() == self.followup.casefold():
+            raise ValueError("Confirm two distinct visits.")
+        if any(0 < abs(v) < 1e-12 for p in self.pairs if isinstance(p, list) for v in p):
+            raise ValueError("Check the score range.")
+        self.projection()
+        return self
+
+
+INPUT = TypeAdapter(Input | PairedInput)
+
+
+def pairing(data, item):
+    if not isinstance(data, PairedInput):
+        return {}
+    complete = [p for p in data.pairs if isinstance(p, list)]
+    return {
+        "paired": {
+            "baseline": data.baseline,
+            "followup": data.followup,
+            "digest": item.report_sha256,
+            "baselineMean": fmean(p[0] for p in complete),
+            "followupMean": fmean(p[1] for p in complete),
+            "missingBaseline": data.pairs.count("missingBaseline"),
+            "missingFollowup": data.pairs.count("missingFollowup"),
+            "missingBoth": data.pairs.count("missingBoth"),
+        }
+    }
+
 
 class Save(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["measurement"]
     title: str = Field(min_length=1, max_length=100)
     parent: uuid.UUID | None = None
-    data: Input
+    data: Input | PairedInput
 
 
 class Preview(BaseModel):
@@ -79,11 +141,12 @@ def read(item, *, for_run=True):
     if item.operation != OPERATION or item.report_sha256 != digest(item.report):
         raise ValueError
     raw = json.loads(item.report)
-    data = Input.model_validate(raw["data"])
+    data = INPUT.validate_python(raw["data"])
+    projected = data.projection()
     if (
         (for_run and raw["method"] != method())
-        or item.rows != len(data.values)
-        or digest(data.data()) != item.sha256
+        or item.rows != len(projected.values)
+        or digest(projected.data()) != item.sha256
     ):
         raise ValueError
     return data
@@ -101,20 +164,29 @@ def save(request, lab, project, payload):
         version = 1
         if spec.parent:
             parent = project.artifacts.get(pk=spec.parent, operation=OPERATION)
+            prior = read(parent)
             if (
                 project.artifacts.filter(series=parent.series, version__gt=parent.version).exists()
                 or parent.title != spec.title
-                or read(parent).unit != spec.data.unit
+                or prior.unit != spec.data.unit
+                or type(prior) is not type(spec.data)
+                or (
+                    isinstance(prior, PairedInput)
+                    and (prior.baseline, prior.followup) != (spec.data.baseline, spec.data.followup)
+                )
             ):
-                return error("The workflow, unit or latest version changed. Reopen it.", 409)
+                return error(
+                    "The workflow, visits, unit or latest version changed. Reopen it.", 409
+                )
             series = parent.series
             version = parent.version + 1
         elif lab and lab.role != "owner":
             return error("Ask the lab owner to save the first workflow version.", 403)
+        projected = spec.data.projection()
         raw = json.dumps({"method": method(), "data": spec.data.model_dump()}, allow_nan=False)
     except (ValueError, KeyError, TypeError, ArtifactRevision.DoesNotExist):
         return error(
-            "Check the name, column and units. Use 2–2,000 rows with at least two finite observations."
+            "Check the name, columns and units. Use 2–2,000 rows with at least two complete observations."
         )
     item = ArtifactRevision.objects.create(
         id=key,
@@ -123,8 +195,8 @@ def save(request, lab, project, payload):
         project=project,
         operation=OPERATION,
         title=spec.title,
-        rows=len(spec.data.values),
-        sha256=digest(spec.data.data()),
+        rows=len(projected.values),
+        sha256=digest(projected.data()),
         report=raw,
         report_sha256=digest(raw),
     )
@@ -162,7 +234,9 @@ def source(project_id, revision, lab, key):
         pk=key, project_id=project_id, operation=OPERATION
     )
     data = read(item)
-    return data, {
+    projected = data.projection()
+    return projected, {
+        **pairing(data, item),
         "project": str(project_id),
         "revision": revision,
         "labRevision": lab.revision if lab else None,
@@ -174,8 +248,8 @@ def source(project_id, revision, lab, key):
         "unit": data.unit,
         "input": item.sha256,
         "method": method(),
-        "included": data.included,
-        "excluded": item.rows - data.included,
+        "included": projected.included,
+        "excluded": item.rows - projected.included,
     }
 
 

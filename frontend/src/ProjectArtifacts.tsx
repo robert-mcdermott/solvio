@@ -338,8 +338,8 @@ export function ProjectArtifacts({
           <small>
             {item.operation === 'nf-mean' ? (
               <>
-                Nextflow mean · v{item.version} · {item.rows} rows · Download input · Use /workflow
-                in chat
+                Project measurement · v{item.version} · {item.rows} rows · Download input · Use
+                /workflow in chat
               </>
             ) : item.operation === 'nfcore-limma' ? (
               <>
@@ -480,7 +480,7 @@ export function ProjectArtifacts({
         >
           <div className="stack">
             {remove.operation === 'nf-mean' ? (
-              'Remove all saved inputs for this workflow? Existing chat summaries and figures will remain.'
+              'Remove all saved inputs for this workflow? Chat summaries and histograms will remain. Individual trajectories will no longer load.'
             ) : remove.operation === 'nfcore-limma' ? (
               <p>
                 Delete this project comparison for everyone? Linked charts and new follow-ups will

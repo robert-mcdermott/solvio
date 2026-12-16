@@ -74,3 +74,16 @@ test('chart domain includes interval bounds and handles constant groups', () => 
   assert.equal(comparisonRequest('Compare my verified results'), true)
   assert.equal(comparisonRequest('How do I compare cohort means?'), false)
 })
+
+test('a matching column name cannot make a standalone mean a paired result', () => {
+  const change = { ...base, spec: { ...base.spec, paired: { baseline: 'T0', followup: 'T1' } } }
+  assert.match(incompatible(base, change), /pairing/)
+  assert.match(
+    incompatible(change, {
+      ...base,
+      spec: { ...base.spec, paired: { baseline: 'T1', followup: 'T0' } },
+    }),
+    /visit order/,
+  )
+  assert.match(comparisonSummary([change]), /within-participant/)
+})

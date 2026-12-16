@@ -160,7 +160,26 @@ export type Readiness = {
       host: { architecture: string; cpus: number; freeMiB: number; totalMiB: number } | null
     }
 )
+export type PairCoverage = { missingBaseline: number; missingFollowup: number; missingBoth: number }
+export function exclusions(p: PairCoverage) {
+  return (
+    p.missingBaseline +
+    ' missing baseline only, ' +
+    p.missingFollowup +
+    ' missing follow-up only, ' +
+    p.missingBoth +
+    ' missing both'
+  )
+}
 export type MeasurementSpec = {
+  project: string
+  paired?: PairCoverage & {
+    baseline: string
+    followup: string
+    baselineMean: number
+    followupMean: number
+    digest: string
+  }
   title: string
   column: string
   unit: string
@@ -183,11 +202,38 @@ export type MeasurementReview = ({ action: 'measure' } | { action: 'runMean' }) 
   runner?: { image: string; attempt: number; capacity: number } | null
   result?: MeasurementResult
 }
-export function measurementSummary(spec: MeasurementSpec, result: MeasurementResult) {
+export function measurementSummary(
+  spec: MeasurementSpec,
+  result: Pick<MeasurementResult, 'included' | 'excluded' | 'estimate' | 'interval95'>,
+) {
   const format = (value: number) => String(Number(value.toPrecision(6)))
-  const interval = result.interval95
-    ? '95% percentile bootstrap interval ' + result.interval95.join(' to ')
-    : 'Interval unavailable because the bootstrap limits coincide'
+  const limits = result.interval95?.map(format)
+  const interval =
+    result.interval95 && limits
+      ? '95% percentile bootstrap interval ' +
+        (limits[0] === limits[1] ? result.interval95 : limits).join(' to ')
+      : 'Interval unavailable because the bootstrap limits coincide'
+  const p = spec.paired
+  if (p)
+    return [
+      spec.title + ' v' + spec.version + ' · ' + spec.column + '.',
+      result.included +
+        ' complete pairs, ' +
+        result.excluded +
+        ' excluded (' +
+        exclusions(p) +
+        ').',
+      'Complete-pair means went from ' +
+        format(p.baselineMean) +
+        ' to ' +
+        format(p.followupMean) +
+        ' ' +
+        spec.unit +
+        '.',
+      'Mean within-participant change ' + format(result.estimate) + ' ' + spec.unit + '.',
+      interval + ' (2,000 participant resamples, seed 42).',
+      'Assumes independent participants. Missing visits can bias the estimate.',
+    ].join(' ')
   return (
     spec.title +
     ' v' +

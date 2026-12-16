@@ -33,8 +33,35 @@ export function PairedFigure({
       selection: { unit },
     },
   } = verified
+  return (
+    <TrajectoryFigure
+      pairs={pairedRows(verified)}
+      output={output}
+      unit={unit}
+      before={before}
+      after={after}
+      svg={svg}
+    />
+  )
+}
+
+export function TrajectoryFigure({
+  pairs,
+  output,
+  unit,
+  before,
+  after,
+  svg,
+}: {
+  pairs: ReturnType<typeof pairedRows>
+  output: Pick<Verified['run']['output'], 'estimate' | 'excluded' | 'interval95'>
+  unit: string
+  before: string
+  after: string
+  svg: RefObject<SVGSVGElement | null>
+}) {
   const [selected, setSelected] = useState<number>()
-  const pairs = pairedRows(verified)
+  const density = Math.min(1, Math.sqrt(60 / pairs.length))
   const ranked = pairs.slice().sort((a, b) => a.change - b.change)
   const focus = pairs.find((p) => p.row === selected)
   const scores = pairs.flatMap((p) => [p.before, p.after])
@@ -152,16 +179,23 @@ export function PairedFigure({
                 onClick={() => setSelected(row)}
               >
                 <title>{describe(ranked[i])}</title>
-                <line x1="100" x2="252" y1={y(a)} y2={y(b)} strokeWidth="1.6" strokeOpacity=".72" />
+                <line
+                  x1="100"
+                  x2="252"
+                  y1={y(a)}
+                  y2={y(b)}
+                  strokeWidth={Math.max(0.65, 1.6 * density)}
+                  strokeOpacity={0.72 * density}
+                />
                 <line x1="100" x2="252" y1={y(a)} y2={y(b)} stroke="transparent" strokeWidth="7" />
-                <circle cx="100" cy={y(a)} r="4.2" stroke="white" />
-                <circle cx="252" cy={y(b)} r="4.2" stroke="white" />
+                <circle cx="100" cy={y(a)} r={4.2 * density} stroke="white" strokeWidth={density} />
+                <circle cx="252" cy={y(b)} r={4.2 * density} stroke="white" strokeWidth={density} />
                 <rect
                   x={x - Math.min(step * 0.38, 13)}
                   y={Math.min(delta(change), 147) - (change === 0 ? 1 : 0)}
                   width={Math.min(step * 0.76, 26)}
                   height={change === 0 ? 2 : Math.abs(delta(change) - 147)}
-                  rx="1.5"
+                  rx={Math.min(1.5, step * 0.1)}
                   stroke="none"
                 />
                 <rect

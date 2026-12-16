@@ -13,6 +13,7 @@ from django.contrib.auth.models import User
 from django.test import Client
 from PIL import Image
 
+from deploy.analysis.bootstrap import analyze
 from deploy.nextflow.runner import serial_service
 from solvio import project_measurements as workflow
 from solvio import worker
@@ -381,3 +382,100 @@ def test_measurement_inventory_private_in_lab(client, project, settings, complet
     client.force_login(colleague)
     assert not results(client, project)
     assert chat(client, project, action).status_code == 409
+
+
+PAIRED = {
+    "baseline": "Initial",
+    "followup": "Week 8",
+    "unit": "points",
+    "confirmed": True,
+    "pairs": [[7, 4], "missingBaseline", [4, 5], "missingFollowup", "missingBoth", [0, 0]],
+}
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"baseline": "week 8"},
+        {"followup": "\tVisit"},
+        {"confirmed": False},
+        {"confirmed": 1},
+        {"pairs": [[1, 2], "missingBoth"]},
+        {"pairs": [[1, 2], [1, None]]},
+        {"pairs": [[1, 2], [1, 2, 3]]},
+        {"pairs": [[1, 2], [-1e12, 1e12]]},
+        {"pairs": [[1, 2], [True, 1]]},
+        {"ids": ["sensitive"]},
+        {"values": [1, 2]},
+        {"pairs": [[1, 2]] * 2001},
+    ],
+)
+def test_invalid_pairs(client, project, invalid):
+    assert save(client, project, data={**PAIRED, **invalid}).status_code == 400
+
+
+def test_paired_workflow(client, project, completed_run):
+    key = save(client, project, data=PAIRED).json()["id"]
+    data = client.get(path(project) + "/" + key).json()
+    run = completed_run(key=key).plan["pipelineReview"]
+    assert "pairs" not in json.dumps(run)
+    assert run["spec"]["paired"] == {
+        "baseline": "Initial",
+        "followup": "Week 8",
+        "baselineMean": pytest.approx(11 / 3),
+        "followupMean": 3,
+        "missingBaseline": 1,
+        "missingFollowup": 1,
+        "missingBoth": 1,
+        "digest": data.pop("pairDigest"),
+    }
+    assert data == PAIRED
+    assert run["result"]["estimate"] == pytest.approx(-2 / 3)
+    assert run["result"]["interval95"] == [-3, 1]
+    assert run["spec"]["included"] == run["spec"]["excluded"] == 3
+    reversed_visits = {**PAIRED, "baseline": "Week 8", "followup": "Initial"}
+    assert save(client, project, parent=key, data=reversed_visits).status_code == 409
+    assert save(client, project, parent=key).status_code == 409
+    second = save(client, project, parent=key, data={**PAIRED, "pairs": [[0, 5], [1, 6]]}).json()[
+        "id"
+    ]
+    completed_run(key=second)
+    rows = results(client, project)
+    assert rows[0]["interval95"] is None
+    assert chat(client, project, {**comparison(rows), "missingReviewed": False}).status_code == 409
+    finish(chat(client, project, comparison(rows)))
+    completed_run(column="Week 8 − Initial")
+    assert chat(client, project, comparison(results(client, project)[:2])).status_code == 409
+
+    # Changes, visit means and missing counts stay identical. The trajectories do not.
+    item = ArtifactRevision.objects.get(pk=key)
+    raw = json.loads(item.report)
+    raw["data"]["pairs"][0] = [8, 5]
+    raw["data"]["pairs"][2] = [3, 4]
+    report = json.dumps(raw)
+    ArtifactRevision.objects.filter(pk=key).update(
+        report=report, report_sha256=workflow.digest(report)
+    )
+    assert all(row["spec"]["artifact"] != key for row in results(client, project))
+
+
+def test_paired_projection_resamples_participants():
+    # Marginal visit means would use different participants if partial scores leaked in.
+    rows = [[42, 36], [None, 99], [31, 36], [0, 0], [75, None], [None, None], [12, 15]]
+    data = workflow.PairedInput.model_validate(
+        {
+            **PAIRED,
+            "pairs": [
+                [42, 36],
+                "missingBaseline",
+                [31, 36],
+                [0, 0],
+                "missingFollowup",
+                "missingBoth",
+                [12, 15],
+            ],
+        }
+    )
+    runner_rows = json.loads(data.projection().data())
+    assert runner_rows == [[-6], [None], [5], [0], [None], [None], [3]]
+    assert analyze(runner_rows, "bootstrap_mean", 42) == analyze(rows, "paired_change", 42)
