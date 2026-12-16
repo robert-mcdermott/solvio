@@ -6,6 +6,7 @@ import { screeningScope, screeningHistory } from './screeningDecisions'
 import { SharedOrigin } from './SharedChats'
 import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
+import { CohortSource, type LiteratureAction } from './CohortLiterature'
 import { PipelineCard } from './PipelineCard'
 import type { PipelineChoice } from './api'
 import { RecoveredResult } from './RecoveredResult'
@@ -165,6 +166,7 @@ export function Exchange({
   reviewPipeline,
   reviewDeadline,
   draftPipeline,
+  literature,
   compareMeasurements,
   currentProject,
   restoreChart,
@@ -199,6 +201,7 @@ export function Exchange({
   reviewDeadline?: string
   reviewPipeline?: (action: PipelineChoice) => void
   compareMeasurements?: (artifact: string, visits?: boolean) => void
+  literature?: LiteratureAction
   draftPipeline?: (question: string) => void
   currentProject?: string
   askAbout?: (point?: import('./chatFigures').Focus) => void
@@ -268,6 +271,7 @@ export function Exchange({
           review={turn.plan.pipelineReview}
           decide={reviewPipeline}
           deadline={reviewDeadline}
+          literature={literature}
           draft={draftPipeline}
           compare={compareMeasurements}
           progress={progress}
@@ -445,6 +449,9 @@ export function Exchange({
           {turn.reasoning !== 'default' && ' · Reasoning ' + effortName(turn.reasoning)}
         </span>
       </div>
+      {turn.plan.cohortEvidence && (
+        <CohortSource evidence={turn.plan.cohortEvidence} jump={jump} inspect={inspect} />
+      )}
       {turn.plan.brief && (
         <details className="trace context-used">
           <summary>
@@ -583,7 +590,13 @@ export function Exchange({
               {turn.plan.nextDecision && <p>{decisionLabel(turn.plan.decision)}</p>}
             </div>
           )}
-          {turn.plan.inventoryReview ? (
+          {turn.plan.cohortEvidence ? (
+            <p>
+              Check your search terms before sending them. Approval also sends your question, the
+              numbered aggregates above and eligible PubMed abstract passages to {turn.model} for
+              interpretation.
+            </p>
+          ) : turn.plan.inventoryReview ? (
             <p>
               Retrieve only the {turn.plan.inventoryReview.pmids.length} selected PubMed IDs below.{' '}
               {turn.plan.inventoryReview.assist
@@ -1119,6 +1132,7 @@ export function Exchange({
         {!busy &&
           !running &&
           !projectLink &&
+          !turn.plan.cohortEvidence &&
           !turn.plan.inventoryReview &&
           !turn.plan.combinedReview &&
           !turn.plan.screeningReview &&

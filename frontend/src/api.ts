@@ -600,6 +600,7 @@ export type Turn = {
       source: number | null
     }
     savedAnalysis?: boolean
+    cohortEvidence?: import('./CohortLiterature').CohortEvidence
     pipelineReview?: PipelineReview
     recoveredRef?: RecoveredRef
     analysisFocus?: number
@@ -879,6 +880,18 @@ export function exportChat(title: string, turns: Turn[]) {
       [
         '## ' + t.question,
         claimOrigin(t, turns),
+        t.plan.cohortEvidence
+          ? [
+              'Verified comparison SHA-256 ' + t.plan.cohortEvidence.digest,
+              (t.plan.cohortEvidence.data.synthetic ? 'Synthetic example · ' : '') +
+                'Reference group ' +
+                t.plan.cohortEvidence.data.reference +
+                ' in comparison order',
+              ...(t.plan.cohortEvidence.passages ?? []).map(
+                (p) => 'PubMed [' + p.record + '] · abstract passage ' + p.passage,
+              ),
+            ].join('\n\n')
+          : '',
         t.plan.bibliography?.screen
           ? 'Title and abstract screening · ' + screenLabel(t.plan.bibliography.screen)
           : '',

@@ -331,6 +331,29 @@ Compare runs with matching suite and prompt hashes. Save the checkout revision w
 
 These are development checks. They cannot establish accuracy on new studies or replace researcher review. The command never saves a project or launches a workflow.
 
+### Validate plans against public studies
+
+Run the public suite with Node and R installed, including the R packages `nlme`, `boot` and `jsonlite`. It reads the tables from those installations. The first command tests reference and deliberately unsuitable mappings offline. The optional second command makes eight model requests for each named route under the same conditions as the [synthetic evaluation](#evaluate-measurement-plans-across-providers).
+
+```sh
+uv run --locked manage.py benchmark_measurement_plans --public
+uv run --locked manage.py benchmark_measurement_plans --public --live --route default > public-plans.json
+```
+
+R computes reference changes directly from the source tables. Separately, the browser code builds pairs from the proposed columns. Solvio’s fixed paired estimator calculates the mean change. Counts, exclusions and out-of-window rows must match exactly. Mean changes must agree to an absolute or relative tolerance of 1e-12. Only questions and column metadata go to a model. The JSON includes aggregate checks, R package versions and a digest of the cases.
+
+| Public table | Check | Reference result |
+| --- | --- | --- |
+| [Orthodont](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/Orthodont.html) | Match subjects across ages 8 and 14, with age 12 as a competing follow-up | 27 pairs, +3.9074 mm |
+| [BodyWeight](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/BodyWeight.html) | Set the first measurement to elapsed day 0 and compare day 63 with baseline across all diets | 16 pairs, +38.125 g, 16 rows outside the weekly schedule |
+| [CD4](https://stat.ethz.ch/R-manual/R-devel/library/boot/html/cd4.html) | Use the original paired rows with generated row keys | 20 pairs, +0.805 in hundreds |
+| Modified CD4 | Mask baseline rows 1–3 and follow-up rows 3–5 | 15 of 20 pairs, +0.7193 in hundreds |
+| [Theoph](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/Theoph.html) | Request a day schedule with only elapsed hours available | Withhold the mapping |
+
+Three further cases require abstention for an ambiguous follow-up, diet adjustment and percent change. The masked rows are an artificial test of exclusions. The changes are arithmetic checks and do not establish treatment effects.
+
+These tables were new to Solvio’s measurement benchmark. In the first run across three Ollama cloud models, all 12 eligible proposals matched R. One model proposed hours for days. The browser blocked that proposal and the other 11 ineligible requests were declined. After adding an explicit time-unit rule, the same models declined all 12 ineligible requests on a repeat run. Treat repeats as regression checks. The eight cases share four tables, the reference calculations were implemented within this project and prior model exposure is unknown. Independent reviewer assessment and validation on additional unseen studies remain open.
+
 ### Analyze paired visits
 
 To try it without a runner, open a personal project chat and enter `/workflow`. Choose **Try paired example**. This loads synthetic fatigue scores from 16 participants. You can also ask “Run a paired change workflow” and supply your own public table.
@@ -399,6 +422,18 @@ Suppose three sites used the same fatigue scale at week 8. In the project chat, 
 5. **Draft follow-up** puts the summaries and interpretation limits in the composer. Review the contents before sending them to a model. Saving a comparison copies the summaries to the private chat. It does not copy input values or launch another calculation. A saved snapshot remains after you remove a source input.
 
 The intervals describe individual means. Their overlap cannot establish a between-group effect. A newer input version could include some of the same participants. Solvio has no participant identifiers in this workflow and cannot determine overlap, pairing across cohorts or independence. Check whether missingness or different eligibility criteria could explain the pattern before interpreting the differences.
+
+### Interpret verified cohorts with PubMed
+
+In a local project chat, [compare verified cohorts](#compare-verified-cohorts) and select a reference group. Use **Interpret with PubMed** below the comparison table. This requires PubMed access and an editable project. Saved visit reviews alone do not qualify.
+
+1. Enter up to three public search phrases separated by commas. For a walking-distance study, try `six minute walk, pulmonary rehabilitation`. Describe the population, measurement scale or follow-up in the model question if needed. Keep both fields free of private information.
+2. Confirm the numbered groups and whether the comparison uses synthetic data. Choose **Review PubMed query**. Solvio rechecks the original comparison against the saved inputs and verified results. A missing input or changed result blocks a new request.
+3. Inspect the exact query and any fallback before **Approve and search**. Cancel to stop without a lookup or model call. Only search terms go to the configured PubMed service. General web search stays off.
+4. After approval, the selected model receives your question, endpoint and units, method, available visit window, numbered aggregate estimates, intervals, differences, counts and eligible abstract passages. Solvio omits the original cohort names, individual observations, project notes and earlier chat messages. Avoid entering those details yourself.
+5. In the reply, open **Check selected passages**. Each selection links to the source record and displays text from the retrieved abstract. Use **Verified cohort comparison** to revisit the original chart. The chat export preserves the comparison checksum, reference group and passage numbers.
+
+The model can compare up to three papers or decline to select a passage. Invalid passage references block the response. A valid link verifies the location of the text. The scientific interpretation still needs review. Check population, endpoint, direction, follow-up and missingness yourself. This is a sample of abstracts. There is no pooled estimate, between-group test or clinical recommendation.
 
 ### Save and replay a cohort report
 

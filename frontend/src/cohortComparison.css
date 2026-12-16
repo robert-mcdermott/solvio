@@ -171,3 +171,53 @@
   background: var(--selected);
   font-weight: 650;
 }
+
+.cohort-literature summary svg {
+  vertical-align: text-bottom;
+  margin-right: 5px;
+}
+.cohort-literature form,
+.cohort-origin {
+  margin-block: 12px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.cohort-literature label:not(.example-check),
+.cohort-literature small {
+  display: block;
+  margin-bottom: 10px;
+}
+.cohort-literature :is(input:not([type='checkbox']), textarea) {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  padding: 9px;
+  background: var(--panel);
+}
+.cohort-literature .example-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.cohort-literature small,
+.cohort-origin details {
+  margin-top: 10px;
+  color: var(--muted);
+}
+.cohort-origin p {
+  margin: 6px 0;
+}
+.cohort-origin blockquote {
+  margin: 12px 0 0;
+  border-left: 3px solid var(--accent);
+  padding-inline-start: 14px;
+  color: var(--body-text);
+}

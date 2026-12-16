@@ -667,3 +667,123 @@ def test_visit_gaps_require_review_even_if_target_complete(client, project, comp
         ).status_code
         == 409
     )
+
+
+def test_verified_cohort_pubmed_interpretation(
+    client, project, completed_run, monkeypatch, europe_pubmed
+):
+    from solvio import agent, evidence
+    from solvio.catalog import routes
+    from solvio.search_policy import signature
+
+    completed_run()
+    completed_run([2, 4, 6])
+    action = comparison(results(client, project))
+    action["selections"][0]["label"] = "Private study name"
+    saved = finish(chat(client, project, action))
+    review = saved.plan["pipelineReview"]
+    ref = {
+        "turn": str(saved.pk),
+        "digest": review["digest"],
+        "modelVersion": routes()["default"].fingerprint,
+        "reference": 1,
+        "terms": ["mobility", "rehabilitation"],
+        "synthetic": True,
+    }
+
+    def send(selection=ref, **extra):
+        return client.post(
+            "/api/chat",
+            {
+                "mode": "research",
+                "question": "How comparable is follow-up?",
+                "thread": str(saved.thread_id),
+                "project": str(project.pk),
+                "searchPolicy": signature(),
+                "tools": ["PubMed"],
+                "cohortRef": selection,
+                **extra,
+            },
+            content_type="application/json",
+        )
+
+    for patch in [
+        {"reference": 3},
+        {"terms": ["private@example.com"]},
+        {"digest": "0" * 64},
+        {"modelVersion": "0" * 64},
+        {"turn": str(uuid4())},
+    ]:
+        assert send(ref | patch).status_code == 409
+    for patch in [{"tools": []}, {"mode": "chat"}, {"context": ["notes"]}, {"attachment": None}]:
+        assert send(**patch).status_code == 400
+    calls = []
+
+    async def retrieve(kind, terms):
+        calls.append((kind, terms))
+        assert terms == ref["terms"]
+        trace = {"kind": kind, "query": "mobility AND rehabilitation", "kept": 1, "count": 1}
+        return [trace], [
+            {
+                "kind": kind,
+                "key": "PMID 99",
+                "title": "Walking",
+                "excerpt": "Follow-up varied. Outcomes were assessed after six weeks.",
+                "url": "https://pubmed.ncbi.nlm.nih.gov/99/",
+            }
+        ]
+
+    async def generate(system, messages, **kwargs):
+        calls.append("answer")
+        assert len(messages) == 1 and "Private study name" not in str(messages)
+        payload = json.loads(messages[0]["content"])
+        data = payload["results"]
+        assert data["reference"] == 2 and data["synthetic"]
+        assert data["cohorts"][0]["difference"] == 2.5
+        assert data["cohorts"][1]["excluded"] == 1
+        assert (
+            not {"run", "input", "artifact", "session", "project", "label", "title"} & data.keys()
+        )
+        assert payload["records"][0]["passages"]["2"] == "Outcomes were assessed after six weeks."
+        yield json.dumps(
+            {
+                "interpretation": "Group 1 had a higher mean than group 2.",
+                "studies": [
+                    {
+                        "record": 1,
+                        "passage": 2,
+                        "comparison": "The study reports six weeks of follow-up. The local timing is unknown.",
+                    }
+                ],
+            }
+        )
+
+    monkeypatch.setattr(evidence, "retrieve", retrieve)
+    monkeypatch.setattr(agent, "generate", generate)
+    response = send()
+    assert response.status_code == 202, response.content
+    turn = Turn.objects.get(pk=response.json()["id"])
+    async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+    turn.refresh_from_db()
+    assert turn.status == "awaiting" and not calls
+    assert "Private study name" not in json.dumps(turn.plan)
+    assert (
+        client.post(
+            f"/api/runs/{turn.pk}/decision",
+            {"decision": "approve"},
+            content_type="application/json",
+        ).status_code
+        == 200
+    )
+    turn.refresh_from_db()
+    async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+    turn.refresh_from_db()
+    assert turn.status == "complete", turn.notice
+    assert calls == [("PubMed", ref["terms"]), "answer"]
+    assert (
+        turn.plan["cohortEvidence"]["passages"][0]["quote"]
+        == "Outcomes were assessed after six weeks."
+    )
+    assert "Synthetic example" in turn.answer and "[1]" in turn.answer
+    ArtifactRevision.objects.filter(pk=review["rows"][0]["spec"]["artifact"]).delete()
+    assert send().status_code == 409

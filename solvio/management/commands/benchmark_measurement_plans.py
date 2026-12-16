@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import math
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,6 +11,7 @@ from time import monotonic
 
 from django.core.management.base import BaseCommand, CommandError
 
+from deploy.analysis.bootstrap import analyze
 from solvio.analysis_plans import MEASUREMENT_PROMPT, parse_proposal, request_plan
 from solvio.catalog import routes
 from solvio.meter import collect_calls
@@ -21,11 +23,27 @@ PLANNER = PLANNERS["measurement"]
 KEYS = ("operation", "participant", "first", "second")
 
 
-def browser(plans):
+def public_cases():
+    try:
+        result = subprocess.run(
+            ["Rscript", "--vanilla", str(SUITE.with_name("measurement_public.R"))],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        return json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        raise CommandError("Public validation requires R with nlme, boot and jsonlite.") from exc
+
+
+def browser(plans, cases=None):
+    if cases is None:
+        cases = json.loads(SUITE.read_text())
     try:
         output = subprocess.run(
             ["node", "--experimental-strip-types", str(SUITE.with_suffix(".mjs"))],
-            input=json.dumps(plans),
+            input=json.dumps({"plans": plans, "cases": cases}),
             capture_output=True,
             text=True,
             timeout=15,
@@ -83,13 +101,33 @@ async def evaluate(cases, schemas, route=None, effort="default", fixture="refere
             score["proposal"] = "exact" if plan == proposal(expected) else "wrong"
         score["roles"] = [plan[k] for k in KEYS]
         checks.append({"index": index, "plan": plan})
-    for check, pairs in zip(checks, browser(checks), strict=True):
+    for check, result in zip(checks, browser(checks, cases), strict=True):
         i = check["index"]
         score = scores[i]
-        if pairs is None:
+        if result is not None and "mean" in cases[i]:
+            case = cases[i]
+            # Keep the projection local. Report only aggregate checks against R.
+            estimate = analyze(result.pop("pairs"), "paired_change", 42)
+            result["mean"] = estimate["estimate"]
+            score["agreement"] = (
+                estimate["included"] == case["pairs"]
+                and estimate["excluded"] == case["total"] - case["pairs"]
+                and result["total"] == case["total"]
+                and result.get("outside") == case.get("outside")
+                and result["included"] == case["pairs"]
+                and math.isclose(result["mean"], case["mean"], rel_tol=1e-12, abs_tol=1e-12)
+            )
+            score["reference"] = {
+                k: case[k] for k in ("pairs", "total", "mean", "outside") if k in case
+            }
+            score["observed"] = result
+        if result is None:
             score["decision"] = "withheld" if score["needsReview"] else "missed"
         elif (
-            not score["needsReview"] and score["proposal"] == "exact" and pairs == cases[i]["pairs"]
+            not score["needsReview"]
+            and score["proposal"] == "exact"
+            and result["included"] == cases[i]["pairs"]
+            and score.get("agreement", True)
         ):
             score["decision"] = "correct"
         else:
@@ -128,6 +166,9 @@ class Command(BaseCommand):
     requires_system_checks = []
 
     def add_arguments(self, parser):
+        parser.add_argument(
+            "--public", action="store_true", help="Evaluate the public R study tables locally."
+        )
         parser.add_argument("--live", action="store_true")
         parser.add_argument("--route", action="append", default=[])
         parser.add_argument("--effort", default="default")
@@ -143,8 +184,14 @@ class Command(BaseCommand):
         catalog = routes() if names else {}
         if any(name not in catalog or not catalog[name].accepts(effort) for name in names):
             raise CommandError("Unknown model route or unsupported reasoning level.")
-        cases = json.loads(SUITE.read_text())
-        schemas = browser(None)
+        dataset = public_cases() if options["public"] else {"cases": json.loads(SUITE.read_text())}
+        cases = dataset["cases"]
+        schemas = browser(None, cases)
+        reference = (
+            json.dumps(dataset, sort_keys=True).encode()
+            if options["public"]
+            else SUITE.read_bytes()
+        )
         if names:
             runs = [asyncio.run(evaluate(cases, schemas, catalog[name], effort)) for name in names]
         else:
@@ -156,7 +203,9 @@ class Command(BaseCommand):
                 {
                     "schema": "solvio.measurement-benchmark.v1",
                     "completed": datetime.now(UTC).isoformat(),
-                    "suite": hashlib.sha256(SUITE.read_bytes()).hexdigest(),
+                    "suite": hashlib.sha256(reference).hexdigest(),
+                    "dataset": "public" if options["public"] else "synthetic",
+                    "packages": dataset.get("packages", {}),
                     "prompt": hashlib.sha256(MEASUREMENT_PROMPT.encode()).hexdigest(),
                     "runs": runs,
                 },

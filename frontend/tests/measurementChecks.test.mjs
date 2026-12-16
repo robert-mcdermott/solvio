@@ -261,3 +261,14 @@ test('do not silently reduce a visit series or guess between two complete endpoi
     /non-overlapping windows/,
   )
 })
+
+test('elapsed hours and ages cannot substitute for days even for integer-valued columns', () => {
+  for (const header of ['Elapsed hours', 'Age', 'Time (min)', 'Elapsed years']) {
+    const table = parseTable('Subject ID,' + header + ',Score\nA,0,1\nA,2,4\nB,0,3\nB,2,4', ',')
+    assert.throws(
+      () =>
+        plan(table, 'Track score on days 0, 1, 2 (±0 days). Compare day 2 with baseline.', visits),
+      /elapsed study days/,
+    )
+  }
+})

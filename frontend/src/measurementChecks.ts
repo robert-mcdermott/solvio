@@ -8,7 +8,8 @@ import type { Mapping } from './measurementPlan.ts'
 const normalize = (s: string) => s.toLowerCase().replace(/[_-]/g, ' ').trim()
 const identifier = /\b(?:id|identifier|mrn|uuid|participant number|subject number)\b/i
 const day = /\b(?:day|days|studyday)\b/i
-const otherTime = /\b(?:week|weeks|months?|year|date|timestamp|visit number|visit index)\b/i
+const otherTime =
+  /\b(?:seconds?|minutes?|mins?|hours?|hrs?|weeks?|months?|years?|age|date|timestamp|visit number|visit index)\b/i
 const units = /(?:\s*[(\[]\s*([^()[\]]+)\s*[)\]])$/
 const timepoint = /\b(?:week|day|month|year|visit)\s*(\d+)\b/i
 

@@ -11,6 +11,7 @@ from deploy.analysis.scatter import validate as validate_scatter
 from . import (
     adaptive,
     claim_audit,
+    cohort_evidence,
     cohort_reviews,
     inventory_review,
     pubmed_inventory,
@@ -444,6 +445,12 @@ async def search(
             raise AccessChanged
         if checkpoint == "approved":
             verify_approval(turn)
+    elif "cohortEvidence" in turn.plan:
+        if checkpoint != "requested" or turn.mode != "research" or turn.tools != [PUBMED]:
+            raise AccessChanged
+        pause_for_review(turn)
+        yield turn
+        return
     elif "inventoryReview" in turn.plan:
         if checkpoint != "requested" or turn.mode != "investigation":
             raise AccessChanged
@@ -702,6 +709,35 @@ def citation_chunk(text):
 
 
 async def synthesize(turn, history, route):
+    if "cohortEvidence" in turn.plan:
+        verify_approval(turn)
+        payload = cohort_evidence.payload(turn)
+        if not payload["records"]:
+            raise ProviderError(
+                "No eligible PubMed abstract passages were available for this comparison."
+            )
+        turn.stage = "Comparing cohort estimates with PubMed passages"
+        yield turn
+        messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
+        messages, turn.plan["window"] = fit_history(
+            cohort_evidence.PROMPT,
+            messages,
+            route.context_window,
+            output_limit(route, False, turn.reasoning),
+        )
+        raw = ""
+        async with aclosing(
+            generate(cohort_evidence.PROMPT, messages, route=route, effort=turn.reasoning)
+        ) as parts:
+            async for chunk in parts:
+                raw += chunk
+                if len(raw) > 10000:
+                    raise ProviderError(
+                        "The interpretation exceeded the structured response limit."
+                    )
+        turn.answer = cohort_evidence.render(turn, raw)
+        yield turn
+        return
     if turn.mode == "chat" and turn.plan.get("scatter"):
         turn.stage = (
             "Revising a 3D plot"
@@ -970,7 +1006,11 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                 turn.review, note = await assess(turn, route)
                 turn.notice = " ".join(filter(None, [turn.notice, note]))
             turn.status = "complete"
-            warning = check_markers(turn.answer, len(turn.sources))
+            warning = (
+                ""
+                if "cohortEvidence" in turn.plan
+                else check_markers(turn.answer, len(turn.sources))
+            )
             turn.notice = " ".join(filter(None, [turn.notice, warning]))
     except AccessChanged:
         turn.status = "stopped"

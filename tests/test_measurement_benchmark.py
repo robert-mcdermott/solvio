@@ -101,3 +101,32 @@ async def test_failures_do_not_count_as_abstentions(monkeypatch):
     assert result["providerError"] == 1 and result["invalid"] == 2
     assert result["withheld"] == result["abstained"] == 0
     assert "do not print" not in json.dumps(result)
+
+
+def test_public_reference_and_adversarial_mappings():
+    import shutil
+    import subprocess
+
+    if (
+        not shutil.which("Rscript")
+        or subprocess.run(
+            [
+                "Rscript",
+                "--vanilla",
+                "-e",
+                'quit(status=as.integer(!all(sapply(c("nlme","boot","jsonlite"),requireNamespace,quietly=TRUE))))',
+            ]
+        ).returncode
+    ):
+        pytest.skip("Optional public study checks require R, nlme, boot and jsonlite")
+    out = StringIO()
+    call_command("benchmark_measurement_plans", "--public", stdout=out)
+    result = json.loads(out.getvalue())
+    assert result["dataset"] == "public" and "csv" not in out.getvalue()
+    positive, negative = result["runs"]
+    assert positive["correct"] == positive["withheld"] == 4
+    assert negative["wrong"] == 8 and negative["incorrect"] == 0
+    cases = {s["id"]: s for s in positive["cases"]}
+    assert cases["body-weight"]["observed"]["outside"] == 16
+    assert cases["cd4-masked"]["observed"]["included"] == 15
+    assert sum(s.get("agreement", False) for s in cases.values()) == 4

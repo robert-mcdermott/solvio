@@ -56,7 +56,8 @@ differ, return "unsupported" with three nulls. Never convert measurements.
 Change is later minus baseline.
 For "visits" (one row per visit) first is elapsed study day, second the numeric
 score. The researcher reviews the day schedule and selects a follow-up separately.
-Never map dates, visit numbers or weeks to elapsed days. Never use IDs as scores.
+Never map ages, dates, visit numbers, hours, minutes, weeks, months or years to
+elapsed days. If only these times exist, leave first null. Never use IDs as scores.
 Use null for each missing or ambiguous role, especially if multiple visits or
 outcomes match. Use distinct IDs. Do not infer a visit order from column position.
 If the layout is unclear use operation "unclear" with three nulls. For unsupported

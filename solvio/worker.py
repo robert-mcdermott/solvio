@@ -226,6 +226,13 @@ def job_services(turn, route, expected, *, verified_result=False):
         if not permits_reviewer(lab, turn):
             return None
         role = role_for(lab, thread.owner_id) if lab else None
+        if "cohortEvidence" in turn.plan and (
+            settings.PRODUCTION
+            or not thread.project_id
+            or thread.project_id != turn.project_origin
+            or (lab and role not in ("owner", "editor"))
+        ):
+            return None
         if "screeningReview" in turn.plan and role not in ("owner", "editor"):
             return None
         if lab and not (
@@ -456,7 +463,12 @@ def active_jobs(jobs):
 @sync_to_async
 def previous_turns(turn):
     with job_scope(turn):
-        if turn.plan.get("brief") or turn.plan.get("fresh") or turn.plan.get("claimRef"):
+        if (
+            turn.plan.get("brief")
+            or turn.plan.get("fresh")
+            or turn.plan.get("claimRef")
+            or "cohortEvidence" in turn.plan
+        ):
             return []
         if ref := turn.plan.get("briefRef"):
             saved = Turn.objects.get(
@@ -677,7 +689,8 @@ async def stream_job(turn, route, holds):
     if not rechecking and turn.mode != "collection" and not turn.project_context:
         for item in await previous_turns(turn):
             if (
-                item.plan.get("recoveredRef") != turn.plan.get("recoveredRef")
+                (turn.mode != "chat" and "cohortEvidence" in item.plan)
+                or item.plan.get("recoveredRef") != turn.plan.get("recoveredRef")
                 or (
                     turn.plan.get("recoveredRef")
                     and item.plan.get("analysisFocus") != turn.plan.get("analysisFocus")

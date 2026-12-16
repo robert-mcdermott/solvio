@@ -20,6 +20,7 @@ from . import (
     anndata_pilot,
     bootstrap_pilot,
     claim_audit,
+    cohort_evidence,
     datasets,
     expression_results,
     measurement_comparisons,
@@ -414,6 +415,7 @@ class Question(BaseModel):
         | pipeline_proposals.Reconnect
         | None
     ) = None
+    cohort_ref: cohort_evidence.Selection | None = Field(default=None, alias="cohortRef")
     claim_ref: claim_audit.Selection | None = Field(default=None, alias="claimRef")
     screening_review: (
         screening_synthesis.Selection | screening_synthesis.CombinedSelection | None
@@ -488,6 +490,31 @@ def chat(request):
         - {"pipeline", "question", "mode", "project", "thread", "route", "reasoning"}
     ):
         return error("Review a pipeline in Fast chat without other context.")
+    cohort = data.cohort_ref
+    if cohort:
+        if (
+            not data.thread
+            or not data.project
+            or data.mode != "research"
+            or data.tools != [PUBMED]
+            or not data.search_policy
+            or len(data.question) > 600
+            or data.model_fields_set
+            - {
+                "cohort_ref",
+                "thread",
+                "project",
+                "mode",
+                "question",
+                "route",
+                "reasoning",
+                "search_policy",
+                "tools",
+            }
+        ):
+            return error("Use one verified comparison in its project chat with PubMed only.")
+        if target.fingerprint != cohort.modelVersion:
+            return error("The model changed. Review the destination again.", 409)
     if data.claim_ref:
         if (
             not data.thread
@@ -754,6 +781,18 @@ def chat(request):
                 if thread.project_id != data.project:
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
+                    )
+            if cohort:
+                if not project_measurements.local(request) or (
+                    lab and lab.role not in ("owner", "editor")
+                ):
+                    return error("Open a local project you can edit.", 403)
+                try:
+                    evidence_context = cohort_evidence.prepare(request, project, thread, cohort)
+                except (ValueError, KeyError, IndexError, TypeError, AttributeError, OSError):
+                    return error(
+                        "Check your search terms and the original comparison. All verified inputs must still be available.",
+                        409,
                     )
             pipeline = None
             if measurement:
@@ -1070,6 +1109,13 @@ def chat(request):
                     title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
             plan = {"policy": signature(lab)} if search else memory
+            if cohort:
+                plan.update(
+                    cohortEvidence=evidence_context,
+                    sources=[PUBMED],
+                    terms=cohort.terms,
+                    checkpoint="requested",
+                )
             if pipeline:
                 plan["pipelineReview"] = pipeline
             if link_result:
@@ -1150,6 +1196,8 @@ def chat(request):
             if pipeline:
                 runner_events.requested(turn)
             shared = {}
+            if lab and cohort:
+                shared.update(project=str(project.pk), digest=cohort.digest, role=lab.role)
             if lab and pipeline:
                 shared.update(
                     project=str(project.pk),

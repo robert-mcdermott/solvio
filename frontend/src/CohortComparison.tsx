@@ -1,3 +1,4 @@
+import { CohortLiterature, type LiteratureAction } from './CohortLiterature'
 import { ComparisonReport } from './ComparisonReport'
 import { verifiedReport } from './comparisonRecord'
 import { VisitComparisonPanel } from './VisitComparisonPanel'
@@ -262,8 +263,10 @@ export function ComparisonPicker({
 
 export function ComparisonCard({
   review,
+  literature,
   draft,
 }: {
+  literature?: LiteratureAction
   review: MeanComparison
   draft?: (text: string) => void
 }) {
@@ -490,11 +493,13 @@ export function ComparisonCard({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
+            {rows.map((r, i) => {
               const delta = coverage ? missing(r) - missing(base) : r.estimate - base.estimate
               return (
                 <tr key={r.run}>
-                  <th scope="row">{r.label}</th>
+                  <th scope="row">
+                    {i + 1} · {r.label}
+                  </th>
                   <td>{fmt(r.estimate)}</td>
                   <td>{interval(r)}</td>
                   <td>
@@ -518,6 +523,7 @@ export function ComparisonCard({
           {n}
         </p>
       ))}
+      {literature && <CohortLiterature review={review} reference={ref} action={literature} />}
       <ComparisonReport
         report={verifiedReport(rows, ref, review.digest)}
         chart={image}

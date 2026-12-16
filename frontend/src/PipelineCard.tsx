@@ -43,6 +43,7 @@ export function PipelineCard({
   deadline,
   progress,
   draft,
+  literature,
   compare,
   jump,
 }: {
@@ -51,6 +52,7 @@ export function PipelineCard({
   deadline?: string
   decide?: (choice: PipelineChoice) => void
   progress: string
+  literature?: import('./CohortLiterature').LiteratureAction
   draft?: (question: string) => void
   compare?: (artifact: string, visits?: boolean) => void
   jump: (id: string) => void
@@ -141,7 +143,8 @@ export function PipelineCard({
         <VisitComparisonPanel rows={review.rows} digest={review.digest} draft={draft} />
       </section>
     )
-  if (review.action === 'compareMeans') return <ComparisonCard review={review} draft={draft} />
+  if (review.action === 'compareMeans')
+    return <ComparisonCard review={review} draft={draft} literature={literature} />
   if (review.action === 'measure' || review.action === 'runMean')
     return (
       <MeasurementCard

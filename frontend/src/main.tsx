@@ -2147,6 +2147,42 @@ function App() {
                           ? (artifact, visits) => setMeasuring({ artifact, visits })
                           : undefined
                       }
+                      literature={
+                        target &&
+                        pubmed &&
+                        ws.searchPolicy &&
+                        ws.measurement &&
+                        editable &&
+                        project &&
+                        thread &&
+                        t.project_origin === project.id &&
+                        t.plan.pipelineReview?.action === 'compareMeans'
+                          ? {
+                              destination: target.model,
+                              service: pubmed,
+                              disabled: !canMeasure,
+                              submit: (question, reference, terms, synthetic) =>
+                                queueRelated('chat', {
+                                  project: project.id,
+                                  thread,
+                                  question,
+                                  route,
+                                  reasoning,
+                                  mode: 'research',
+                                  tools: ['PubMed'],
+                                  searchPolicy: ws.searchPolicy,
+                                  cohortRef: {
+                                    turn: t.id,
+                                    digest: t.plan.pipelineReview!.digest,
+                                    reference,
+                                    terms,
+                                    synthetic,
+                                    modelVersion: target.version,
+                                  },
+                                }),
+                            }
+                          : undefined
+                      }
                       draftPipeline={
                         canReviewPipeline && !text.trim()
                           ? (question) => {
