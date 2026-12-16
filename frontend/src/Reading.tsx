@@ -543,7 +543,11 @@ export function Exchange({
           </div>
         )}
         {turn.plan.findingRef?.genomic && turn.status !== 'complete' && (
-          <GenomicEvidence context={turn.plan.findingRef.genomic} />
+          <GenomicEvidence
+            context={turn.plan.findingRef.genomic}
+            validation={turn.plan.findingRef.validation}
+            result={turn.plan.referenceReview}
+          />
         )}
         {turn.question}
         {turn.attachment?.selection && (
@@ -1380,6 +1384,9 @@ export function Exchange({
       {turn.status === 'complete' && turn.plan.findingRef?.genomic && (
         <GenomicEvidence
           context={turn.plan.findingRef.genomic}
+          validation={turn.plan.findingRef.validation}
+          result={turn.plan.referenceReview}
+          complete
           links={turn.genomicLinks ?? []}
           inspect={inspect}
         />

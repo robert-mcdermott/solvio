@@ -68,6 +68,7 @@ class PrimaryOutcome(Contract):
 
 
 class EvidenceRecord(Contract):
+    primaryGene: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{1,45}$")
     primaryOutcomes: list[PrimaryOutcome] | None = Field(default=None, max_length=4)
     primaryOutcomeCount: int | None = Field(default=None, ge=0)
     award: Award | None = None

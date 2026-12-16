@@ -2544,7 +2544,17 @@ function App() {
                           ? {
                               service: pubmed,
                               model: target.model,
-                              submit: (index, question, initialTerms, review, limit, genomic) =>
+                              databases: ws.tools.map((t) => t.name),
+                              submit: (
+                                index,
+                                question,
+                                initialTerms,
+                                review,
+                                limit,
+                                genomic,
+                                reference,
+                                curated,
+                              ) =>
                                 queueRelated('chat', {
                                   thread,
                                   project: project?.id,
@@ -2561,6 +2571,8 @@ function App() {
                                     index,
                                     version: target.version,
                                     genomic,
+                                    reference,
+                                    curated,
                                   },
                                 }),
                             }

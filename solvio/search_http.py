@@ -180,6 +180,12 @@ def watch_disclosure():
     }
 
 
+VARIATION = {
+    "GRCh37": Route("https://grch37.rest.ensembl.org/variation/human/{symbol}"),
+    "GRCh38": Route("https://rest.ensembl.org/variation/human/{symbol}"),
+}
+
+
 class PublicSearch:
     """One attempt, including only follow-ups derived from its own search response."""
 
@@ -204,6 +210,20 @@ class PublicSearch:
         self.retries = 0
         self.excluded = 0
         self.excluded_pmids = set()
+
+    async def variation(self, build):
+        if (
+            self.kind != ENSEMBL
+            or self.service != ENSEMBL
+            or self.linked
+            or self.requests
+            or build not in VARIATION
+            or not re.fullmatch(r"rs[1-9][0-9]{0,11}", self.query)
+        ):
+            raise AccessChanged
+        self.route = VARIATION[build]
+        self.policy = self.route.disclosure(ENSEMBL)
+        return await self._send(params={"content-type": "application/json"})
 
     async def _send(self, *, params=None, headers=None, body=None, identifier=None, xml=False):
         route = self.route

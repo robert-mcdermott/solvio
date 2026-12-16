@@ -111,3 +111,10 @@ test('synthetic Manhattan heights, Q–Q coordinates and Bonferroni calls agree 
     assert.equal(v.p <= threshold(f.total), Boolean(pass))
   })
 })
+
+test('GWAS accepts Catalog double precision betas and gives scale-specific errors', () => {
+  const rows =
+    'rsid,chr,bp,p,ea,other_allele,beta\nrs1,2,101,0.1,T,C,-0.11653381625595151\nrs2,2,103,0.8,A,C,0'
+  assert.equal(run(rows).figure.variants[0].effect, -0.11653381625595151)
+  assert.throws(() => run(rows.replace('95151', '951511')), /numeric beta/)
+})

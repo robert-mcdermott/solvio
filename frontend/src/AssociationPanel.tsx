@@ -16,6 +16,7 @@ import {
 import type { displayStudy } from './associationFile'
 import type { Study } from './association.worker'
 import { AssociationFields } from './AssociationFields'
+import { ReferencePanel } from './ReferencePanel'
 import { StudyComparison } from './StudyComparison'
 import type { Comparison } from './harmonization'
 import { comparisonSummary } from './harmonization'
@@ -190,6 +191,9 @@ export function AssociationPanel({
               </div>
               {error && <p role="alert">{error}</p>}
               {busy && <p role="status">Processing in this browser… {status}</p>}
+              {!synthetic && columns.id !== -1 && (
+                <ReferencePanel {...{ study, f, index, perform }} busy={busy || loadingGenes} />
+              )}
               {!synthetic && (
                 <StudyComparison
                   hasIDs={columns.id !== -1}

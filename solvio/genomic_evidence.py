@@ -13,7 +13,9 @@ ASSETS = Path(__file__).resolve().parents[1] / "frontend/src/references"
 LIMIT = 40
 GUIDANCE = """
 The local annotationContext is positional context, not a citation. The uploaded
-rsID and coordinates are user-supplied, not independently verified. Explain which
+rsID and coordinates are user-supplied. Only referenceCheck, when present,
+describes external validation. If annotationContext is absent, withhold all
+positional interpretation. Never treat a coordinate check as verification of an effect. Explain which
 papers actually mention the selected variant and trait. Check whether a passage
 also discusses an overlapping gene or pathway. Keep these connections separate
 from direct evidence for the association. Report unresolved links explicitly.

@@ -1,11 +1,12 @@
 """Resolve one researcher-selected observation, separate from public search terms."""
 
 import re
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import genomic_evidence
+from . import genomic_evidence, variant_review
 from .chat_figures import question_attachment
 
 GUIDANCE = """
@@ -42,12 +43,14 @@ def mentions(ref, records):
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
     genomic: bool = Field(default=False, strict=True)
+    reference: bool = Field(default=False, strict=True)
+    curated: list[Literal["NCBI Gene", "UniProt"]] = Field(default_factory=list, max_length=2)
     turn: UUID
     index: int = Field(strict=True, ge=0, lt=10000)
     version: str = Field(min_length=64, max_length=64)
 
 
-def resolve(thread, project, pk, index, *, genomic=False):
+def resolve(thread, project, pk, index, *, genomic=False, reference=False, curated=()):
     if type(index) is not int or index < 0:
         raise ValueError
     saved = thread.turns.filter(
@@ -62,12 +65,18 @@ def resolve(thread, project, pk, index, *, genomic=False):
     ):
         raise ValueError
     selected = question_attachment(saved.attachment, index)["selection"]
+    options = {}
+    if (reference and not genomic) or (curated and not reference):
+        raise ValueError
+    if genomic:
+        figure = saved.attachment.get("figure", {})
+        options["genomic"] = genomic_evidence.annotate(figure, index)
+        if reference:
+            options["validation"] = variant_review.proposal(
+                figure, index, options["genomic"], list(curated)
+            )
     return {
-        **(
-            {"genomic": genomic_evidence.annotate(saved.attachment.get("figure", {}), index)}
-            if genomic
-            else {}
-        ),
+        **options,
         "turn": str(saved.pk),
         "index": index,
         "kind": saved.attachment.get("figure", {}).get("kind", "summary"),
@@ -93,6 +102,8 @@ def current(thread, turn):
                 UUID(ref["turn"]),
                 ref["index"],
                 genomic="genomic" in ref,
+                reference="validation" in ref,
+                curated=ref.get("validation", {}).get("databases", []),
             )
             == ref
         )

@@ -249,3 +249,40 @@ npm run build
 ```
 
 The builder checks source SHA-256 digests before processing [GENCODE data](https://www.gencodegenes.org/pages/data_access.html) and [Reactome pathway data](https://reactome.org/license/). It selects protein-coding gene records on primary nuclear chromosomes with unique, supported symbols and coordinates within the selected assembly. It keeps 20,126 symbols for GRCh37 and 20,025 for GRCh38. The pathway file keeps human stable IDs and intersects members with the union of these maps, omitting empty sets. The manifest fingerprints the uncompressed derived files. Review mapping and membership changes and rerun the public benchmark before updating any release.
+
+## Cross-study GWAS benchmark
+
+This check uses two public systemic lupus erythematosus studies, [GCST003156](https://www.ebi.ac.uk/gwas/studies/GCST003156) and [GCST90014238](https://www.ebi.ac.uk/gwas/studies/GCST90014238). The fixed interval is GRCh38 chromosome 2, positions 191,000,000 through 193,000,000 inclusive. No significance filter is applied. The first study also appears in the earlier regional example. The independent numerical reference here is the [GWAS Catalog harmonization](https://www.ebi.ac.uk/gwas/docs/methods/summary-statistics/).
+
+From the repository root, use Bash, curl, gzip, awk, base R and Node 22.17 or later. The downloads total about 700 MB. Store them outside version control. The offline check pins the two extracted tables by SHA-256 after normalizing line endings. A different archive revision requires inspection before changing the hashes.
+
+```bash
+set -eo pipefail
+mkdir -p output/cross-study
+base=https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics
+extract_region() {
+  local file=output/cross-study/$1
+  curl -fSL --retry 3 -C - "$base/$2/$1/harmonised/$3-$1-EFO_0002690.h.tsv.gz" -o "$file.tsv.gz"
+  gzip -dc "$file.tsv.gz" | LC_ALL=C awk -F '\t' 'NR==1 || ($3=="2" && $4>=191000000 && $4<=193000000)' > "$file.tsv"
+}
+extract_region GCST003156 GCST003001-GCST004000 26502338
+extract_region GCST90014238 GCST90014001-GCST90015000 33493351
+node --experimental-strip-types benchmarks/validate_cross_study.mjs output/cross-study/GCST003156.tsv output/cross-study/GCST90014238.tsv
+```
+
+Base R retains complete, uniquely identified single-base pairs with unique positions, then independently joins the two tables. In each direction Solvio reads one study in Catalog coding and the other with the submitted allele labels and beta, using Catalog IDs and coordinates for both. It checks every aligned beta against the second study's independently harmonized value with absolute tolerance 1e-12. Direction is checked against the two Catalog betas. The reference-table check compares the same regional allele sets.
+
+| Check | GCST003156 as target | GCST90014238 as target |
+| --- | ---: | ---: |
+| Regional rows | 3,724 | 3,596 |
+| Eligible target rows | 3,328 | 3,386 |
+| Target IDs absent from eligible comparison rows | 1,278 | 1,336 |
+| Shared IDs | 2,050 | 2,050 |
+| Palindromic pairs withheld | 311 | 311 |
+| Direct alignments | 1,739 | 1,090 |
+| Swapped alignments | 0 | 649 |
+| Betas and direction categories matching the reference | 1,739 | 1,739 |
+
+These are two checks of the same 1,739 pairs. They test import, orientation and exclusions. The comparison does not independently establish genome coordinates, participant independence, phenotype comparability or replication. This region did not exercise strand complements or odds-ratio conversion. Those cases have synthetic tests. External scientific review and full-study validation remain open.
+
+For a live check, use the [public regional example](#public-regional-gwas-check) and enable the [optional reference and function lookups](search.md#investigate-a-saved-result). Review all three destinations. The example omits study alleles, so the position check must leave orientation unresolved. Check the exported database summaries separately from numbered literature evidence. Replay the JSON without network access and compare the Markdown bytes.

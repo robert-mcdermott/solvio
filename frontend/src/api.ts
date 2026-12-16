@@ -684,7 +684,41 @@ export type Turn = {
     analysisFocus?: number
     analysisRef?: string
     investigationRef?: string
+    referenceReview?: {
+      usable: boolean
+      reason: string
+      url: string
+      time: string
+      chrom?: string
+      position?: number
+      alleles?: string[]
+      decision?: string
+      lookups: {
+        kind: string
+        key?: string
+        title?: string
+        url?: string
+        citations?: { pmids: string[]; matched: string[]; variant: string[] }
+        excerpt?: string
+        error?: string
+        time: string
+      }[]
+    }
     findingRef?: {
+      validation?: {
+        id: string
+        chrom: string
+        position: number
+        symbol: string
+        databases: string[]
+        routes: {
+          kind: string
+          destination: string
+          query: string
+          requestLimit: number
+          identifiers: string
+        }[]
+      }
       genomic?: {
         build: string
         map: { source: string }

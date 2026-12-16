@@ -1,6 +1,6 @@
 import type { Dataset } from './dataset'
 import { csvCell, csvDownload } from './csv.ts'
-import { isMissing, measurement } from './descriptive.ts'
+import { isMissing, boundedMeasurement } from './descriptive.ts'
 
 // UCSC hg19 / hg38 primary nuclear chromosomes in 1–22, X, Y order.
 import lengths from '../../solvio/chromosome_lengths.json' with { type: 'json' }
@@ -180,13 +180,17 @@ export function associationBuilder(
       const effect =
         columns.effect === -1 || isMissing(row[columns.effect], 'common')
           ? null
-          : measurement(row[columns.effect])
+          : boundedMeasurement(row[columns.effect], 17) // Catalog beta values use double precision.
       if (
         columns.effect !== -1 &&
         !isMissing(row[columns.effect], 'common') &&
         (effect === null || (measure === 'OR' && effect <= 0))
       )
-        problem('Check the effect estimate. Odds ratios must be positive.')
+        problem(
+          measure === 'OR'
+            ? 'Check the effect estimate. Odds ratios must be positive.'
+            : 'Use a numeric beta with at most 17 significant digits within the supported range.',
+        )
       variants.push({ name, chr, bp, p, ea, other, effect, n, rank: 0 })
     }
   }

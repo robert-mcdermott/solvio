@@ -142,6 +142,14 @@ For more than 500,000 observed tests the browser keeps the full ranking in a wor
 
 **Export all tests and exclusions** saves the full ranked results and IDs with missing p-values. **Save summary only** includes counts, the selected variant and up to seven other scores. **Save chart to chat** adds mapped details for up to 600 variants. Larger inputs retain the first 50 ranks, evenly spaced later ranks and the selected point. The saved subset uses the original test counts and ranks. Keep the export for complete coverage. Review any IDs before saving. Only use public results.
 
+### Check a GWAS against a reference table
+
+Plot a public study with an rsID column and open **Check against a reference table**. Choose a trusted, build-specific SNP export. The six column headers in order are **rsid, build, chr, bp, ref, alt**. Use one-based positions on chromosomes 1–22, X or Y and distinct forward-strand A, C, G or T alleles. Every row must use the exact GRCh37 or GRCh38 label chosen for the plot. The same file limits apply as for the study. A second reference row for an rsID makes its mapping ambiguous, even if coordinates match.
+
+Solvio checks all observed tests in the browser, including rows omitted from a sampled display. Select points to inspect their status. **Export reference checks** saves the positions, alleles and discrepancies before you close the analysis. Rows without p-values stay in the separate exclusions export. Keep the reference source and release with your CSV. The check assumes the reference is correct and compares unordered allele sets. It does not infer the effect allele, verify strand, convert builds or filter alignments. Review both studies separately before interpreting their agreement.
+
+For a saved point in chat, the [optional Ensembl check](search.md#investigate-a-saved-result) uses a live public record. The local reference file and its checks stay in the browser.
+
 ### Compare two GWAS studies
 
 1. Open `/gwas`, load study A, map its rsIDs, effect and other alleles and choose beta or odds ratio. Choose the assembly and confirm the scope. Plot the results.
@@ -149,7 +157,7 @@ For more than 500,000 observed tests the browser keeps the full ranking in a wor
 3. Choose **Align studies**. Select a point in A to see the original B estimate and its value in A's coding. **Export alignment and exclusions** gives one row per observed test in A. Results unique to B are outside this comparison. A row with a missing p-value in A stays in the primary exclusion export.
 4. **Save chart to chat** includes comparison counts. Row-level study B data stays in this tab. A subsequent PubMed investigation uses the selected study A observation only.
 
-The match requires an identical rsID ignoring case, build, chromosome, position and estimate scale. Only single-base substitutions are eligible. Solvio checks both written allele orders and both strand complements. When effect and other alleles swap, it negates beta or takes the reciprocal odds ratio. For example, an odds ratio of 2 for C versus A becomes 0.5 for A versus C. This follows the [GWAS Catalog's orientation conventions](https://www.ebi.ac.uk/gwas/docs/methods/summary-statistics/) with study A as the comparison reference. Solvio excludes strand-ambiguous A/T and C/G pairs. It does no reference-genome validation, coordinate conversion, frequency inference or multi-study pooling.
+The match requires an identical rsID ignoring case, build, chromosome, position and estimate scale. Only single-base substitutions are eligible. Solvio checks both written allele orders and both strand complements. When effect and other alleles swap, it negates beta or takes the reciprocal odds ratio. For example, an odds ratio of 2 for C versus A becomes 0.5 for A versus C. This follows the [GWAS Catalog's orientation conventions](https://www.ebi.ac.uk/gwas/docs/methods/summary-statistics/) with study A as the comparison reference. Solvio excludes strand-ambiguous A/T and C/G pairs. Alignment runs independently of the optional reference checks. It does no coordinate conversion, frequency inference or multi-study pooling.
 
 The same or opposite direction is relative to zero for beta and one for odds ratios. An estimate at the null has its own count. Check per-study uncertainty, ascertainment, phenotype coding, ancestry and potential sample overlap. Even perfect directional agreement cannot establish replication.
 

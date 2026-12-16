@@ -117,7 +117,9 @@ def attach(turn):
     if finding := turn["plan"].get("findingRef"):
         turn["exactVariantMentions"] = finding_evidence.mentions(finding, turn["sources"])
         turn["findingChecks"] = finding_checks.comparisons(finding, turn["sources"])
-        if "genomic" in finding:
+        if "genomic" in finding and (
+            "validation" not in finding or turn["plan"].get("referenceReview", {}).get("usable")
+        ):
             turn["genomicLinks"] = list(genomic_evidence.links(finding, turn["sources"]))
     rows, reviews = [], turn["review"]
     index = 0

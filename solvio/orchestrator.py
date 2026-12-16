@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import Field, TypeAdapter
 
-from . import discovery, named_studies
+from . import discovery, named_studies, variant_review
 from .adaptive import QUESTIONS, Clarify, Finish, normalized
 from .ncbi import NCBI
 from .outbound import required_reviews
@@ -183,6 +183,12 @@ def approval_id(turn):
     ]
 
 
+def search_scope(plan):
+    return discovery.destinations(plan["discovery"]) + variant_review.scope(
+        plan.get("findingRef", {})
+    )
+
+
 def matches(turn, available):
     p = turn.plan
     if (
@@ -218,9 +224,8 @@ def matches(turn, available):
     if "discovery" in p:
         if discovery.routes(p["discovery"], available) != p.get("destinations", []):
             return False
-        if (
-            required_reviews(discovery.destinations(p["discovery"]))
-            and not p["discovery"]["review"]
+        if not set(search_scope(p)) <= available.keys() or (
+            required_reviews(search_scope(p)) and not p["discovery"]["review"]
         ):
             return False
         return discovery.matches(turn)

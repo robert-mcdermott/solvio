@@ -16,6 +16,9 @@ import { annotate, geneExport, type Annotation } from './locus'
 import { harmonize, type Comparison } from './harmonization'
 import type { Dataset } from './dataset'
 
+import { checkReference, type ReferenceCheck } from './variantReference'
+
+let reference: ReferenceCheck | undefined
 let input: File | Dataset
 let preview: Preview
 let result: Output
@@ -33,6 +36,7 @@ const commands = {
     return preview
   },
   async plot(settings: Settings) {
+    reference = undefined
     map = undefined
     comparison = undefined
     result =
@@ -60,6 +64,18 @@ const commands = {
         : result.figure.variants.findIndex((v) => v.name.toLowerCase() === key)
     if (index < 0) throw Error('No observed test matched that identifier.')
     return { variant: result.figure.variants[index], genes: map?.names[index] ?? [] }
+  },
+  async reference(file: File) {
+    reference = undefined
+    reference = await checkReference(result.figure, file, progress)
+    return reference.summary
+  },
+  checkRank(rank: number) {
+    return reference?.lookup(rank) ?? ''
+  },
+  exportReference() {
+    if (!reference) throw Error('Choose a reference first.')
+    return reference.exportChecks()
   },
   previewB(file: File) {
     comparison = undefined

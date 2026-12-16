@@ -134,8 +134,9 @@ def snapshot(chain, repeats):
                 **(
                     {
                         "genomicEvidence": project_fields(
-                            plan["findingRef"], ("kind", "observation", "genomic")
+                            plan["findingRef"], ("kind", "observation", "genomic", "validation")
                         )
+                        | project_fields(plan, ("referenceReview",))
                     }
                     if "genomic" in plan.get("findingRef", {})
                     else {}
@@ -553,6 +554,42 @@ def trial_links(entries):
     return lines
 
 
+def reference_lines(spec, check):
+    lines = [
+        "### Reference check",
+        f"Submitted · {md(spec['id'])} · {md(spec['build'])} · {md(spec['chrom'])}:{md(spec['position'])}",
+    ]
+    if not check:
+        return [*lines, "No completed reference check. Positional interpretation withheld."]
+    lines.append(f"**Ensembl** · {md(check['reason'])} · {md(check['time'])}")
+    if "alleles" in check:
+        lines.append(
+            f"Forward mapping · {md(check['chrom'])}:{md(check['position'])} · {md('/'.join(check['alleles']))}. No effect has been recoded or verified."
+        )
+    if check.get("decision"):
+        lines.extend(["### Unresolved mechanism", md(check["decision"])])
+    for hit in check["lookups"]:
+        lines.append(
+            f"**{md(hit['kind'])}** · {md(hit['time'])} · {md(hit.get('error') or hit['key'])}"
+        )
+        if "key" in hit:
+            lines.extend([md(hit["title"]), "> " + md(hit["excerpt"])])
+        if cited := hit.get("citations"):
+            lines.append(
+                f"Function excerpt · {len(cited['pmids'])} distinct PubMed IDs · {len(cited['matched'])} in the initial investigation's unflagged abstracts · {len(cited['variant'])} also naming the variant in the excerpt. This is a text check only."
+            )
+    if any("key" in hit for hit in check["lookups"]):
+        lines.append(
+            "Database summaries describe gene or protein function. Whether the variant changes that function or affects the trait remains unresolved."
+        )
+    for route in spec["routes"]:
+        limit = route["requestLimit"]
+        lines.append(
+            f"Approved · {md(route['destination'])} · {md(route['query'])} · request limit {md(limit)}"
+        )
+    return lines
+
+
 def genomic_report(ref, entries):
     context = ref["genomic"]
     obs = ref["observation"]
@@ -570,6 +607,13 @@ def genomic_report(ref, entries):
         f"{md(library['source'])} · {context['total']} pathway memberships. Showing {len(pathways)} in stable ID order.",
         "Positional overlap and membership alone cannot establish a causal gene, pathway activity or enrichment.",
     ]
+    if "validation" in ref:
+        check = ref.get("referenceReview")
+        lines[2:3] = reference_lines(ref["validation"], check)
+        if not check or not check["usable"]:
+            return lines[: lines.index("### Gene overlap and pathway membership")] + [
+                "Gene and pathway interpretation withheld."
+            ], []
     # Number only the final, deduplicated, unflagged papers. A record may have
     # different excerpt lengths in different rounds. Keep each occurrence intact.
     mentions = defaultdict(set)

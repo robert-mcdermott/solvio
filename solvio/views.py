@@ -38,6 +38,7 @@ from . import (
     screening_synthesis,
     shared_chats,
     trial_comparison,
+    variant_review,
     visit_pilot,
     watch_reads,
 )
@@ -946,8 +947,19 @@ def chat(request):
             if finding:
                 try:
                     finding_link = finding_evidence.resolve(
-                        thread, data.project, finding.turn, finding.index, genomic=finding.genomic
+                        thread,
+                        data.project,
+                        finding.turn,
+                        finding.index,
+                        genomic=finding.genomic,
+                        reference=finding.reference,
+                        curated=finding.curated,
                     )
+                    if not set(variant_review.scope(finding_link)) <= enabled_services(lab).keys():
+                        return error(
+                            "A selected genomic database is disabled. Review the available sources.",
+                            403,
+                        )
                     if (
                         finding.genomic
                         and finding_link["observation"]["label"] != data.initial_terms[0]

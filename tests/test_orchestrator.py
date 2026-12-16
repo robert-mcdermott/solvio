@@ -1470,3 +1470,106 @@ def test_genomic_report_is_opt_in_approved_and_bound_to_single_position(
         genomic_evidence, "reference", lambda *_: pytest.fail("Replay read a live reference")
     )
     assert verified_replay(path) == result
+
+
+@pytest.mark.parametrize("match", [True, False])
+def test_approved_reference_investigation(saved_finding, client, monkeypatch, match, tmp_path):
+    from solvio.management.commands.replay_investigation import verified_replay
+    from solvio.search_http import PublicSearch
+    from solvio.sources import GENE, UNIPROT
+
+    _, params = saved_finding
+    selected = params["findingRef"]
+    selected.update(genomic=True, reference=True, curated=[GENE, UNIPROT])
+    for invalid in [
+        dict(genomic=False),
+        dict(reference=False),
+        dict(curated=[UNIPROT] * 2),
+        dict(curated=["unknown"]),
+        dict(symbol="OTHER"),
+    ]:
+        assert post(
+            client, "chat", **(params | dict(findingRef=selected | invalid))
+        ).status_code in (400, 409)
+    calls = []
+
+    async def variation(self, build):
+        calls.append((self.query, build))
+        bp = 191958656 if match else 191958657
+        return dict(
+            name=self.query,
+            var_class="SNP",
+            mappings=[
+                dict(
+                    assembly_name=build,
+                    coord_system="chromosome",
+                    seq_region_name="2",
+                    start=bp,
+                    end=bp,
+                    allele_string="G/T",
+                    strand=1,
+                )
+            ],
+        )
+
+    async def fetch(kind, terms):
+        calls.append((kind, terms))
+        if kind == PUBMED:
+            return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
+                article(1, "An excerpt about rs4274624 and lupus.")
+            ]
+        row = dict(
+            key="Gene 6775",
+            title="STAT4 · description",
+            url="https://www.ncbi.nlm.nih.gov/gene/6775",
+            excerpt="Database only text",
+        )
+        return [dict(time="2026", requests=1)], [row] if kind == GENE else []
+
+    async def plan(*args, **kwargs):
+        yield '{"action":"finish"}'
+
+    async def answer(system, messages, **kwargs):
+        payload = json.loads(messages[0]["content"])
+        assert ("annotationContext" in payload) == match
+        assert "referenceCheck" in payload and "Database only text" not in str(messages)
+        yield "Study context {{source 1}}"
+
+    monkeypatch.setattr(PublicSearch, "variation", variation)
+    monkeypatch.setattr(evidence, "retrieve", fetch)
+    monkeypatch.setattr(orchestrator, "generate", plan)
+    monkeypatch.setattr(agent, "generate", answer)
+    response = post(client, "chat", **params)
+    assert response.status_code == 202, response.content
+    turn = Turn.objects.get(pk=response.json()["id"])
+    advance(turn)
+    assert turn.status == "awaiting" and not calls
+    spec = turn.plan["findingRef"]["validation"]
+    assert [r["requestLimit"] for r in spec["routes"]] == [1, 2, 1]
+    spec["routes"][0]["query"] = "rs999"
+    assert turn.plan["reviewId"] != orchestrator.approval_id(turn)
+    turn.refresh_from_db()
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    expected = [(PUBMED, ["rs4274624", "lupus"]), ("rs4274624", "GRCh37")]
+    if match:
+        expected += [(GENE, ["STAT4"]), (UNIPROT, ["STAT4"])]
+    assert calls == expected
+    result = client.get(report_url(turn)).json()
+    assert ("Database only text" in result["markdown"]) == match
+    assert ("Gene overlap and pathway membership" in result["markdown"]) == match
+    assert ("Position mismatch" in result["markdown"]) != match
+    assert "hiddenRow" not in str(result)
+    path = tmp_path / "checked.json"
+    path.write_text(json.dumps(result["replay"]))
+    assert verified_replay(path) == result and calls == expected
+
+
+def test_reference_honors_disabled_tool(saved_finding, client, settings):
+    from solvio.sources import UNIPROT
+
+    _, params = saved_finding
+    settings.SEARCH_SERVICES = {k: v for k, v in settings.SEARCH_SERVICES.items() if k != UNIPROT}
+    params["searchPolicy"] = signature(Lab.objects.get(pk=client.defaults["HTTP_X_SOLVIO_LAB"]))
+    params["findingRef"].update(genomic=True, reference=True, curated=[UNIPROT])
+    assert post(client, "chat", **params).status_code == 403

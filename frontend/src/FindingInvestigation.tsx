@@ -4,6 +4,7 @@ import { conceptError } from './followup'
 import type { Focus } from './chatFigures'
 
 export type FindingAction = {
+  databases: string[]
   service: string
   model: string
   submit: (
@@ -13,6 +14,8 @@ export type FindingAction = {
     review: boolean,
     limit: number,
     genomic: boolean,
+    reference: boolean,
+    curated: string[],
   ) => Promise<boolean>
 }
 
@@ -27,6 +30,9 @@ export function FindingInvestigation({
 }) {
   const id = variant && /^rs[1-9]\d{0,11}$/i.test(point.label) ? point.label : ''
   const [genomic, include] = useState(false)
+  const [reference, check] = useState(false)
+  const [curated, choose] = useState<string[]>([])
+  const available = ['NCBI Gene', 'UniProt'].filter((name) => action.databases.includes(name))
   const [topic, setTopic] = useState(id)
   const [trait, setTrait] = useState('')
   const [context, setContext] = useState('')
@@ -61,7 +67,15 @@ export function FindingInvestigation({
       {id && (
         <>
           <label>
-            <input type="checkbox" checked={genomic} onChange={(e) => include(e.target.checked)} />{' '}
+            <input
+              type="checkbox"
+              checked={genomic}
+              onChange={(e) => {
+                include(e.target.checked)
+                check(false)
+                choose([])
+              }}
+            />{' '}
             Build a genomic evidence report
           </label>
           <p className="fine">
@@ -69,6 +83,54 @@ export function FindingInvestigation({
             includes this observation. At synthesis the model also receives overlapping symbols and
             up to eight pathway names. Searches stay focused on this rsID.
           </p>
+          {genomic &&
+            (action.databases.includes('Ensembl') ? (
+              <>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={reference}
+                    onChange={(e) => {
+                      check(e.target.checked)
+                      choose([])
+                    }}
+                  />{' '}
+                  Check the position in Ensembl
+                </label>
+                <p className="fine">
+                  Send only {id} to the service for this build. Solvio checks the position and
+                  available allele labels before interpreting the overlap.
+                </p>
+                {reference && available.length > 0 && (
+                  <>
+                    <p>Investigate unresolved gene function</p>
+                    {available.map((name) => (
+                      <label key={name}>
+                        <input
+                          type="checkbox"
+                          checked={curated.includes(name)}
+                          onChange={(e) =>
+                            choose(
+                              e.target.checked
+                                ? [...curated, name]
+                                : curated.filter((v) => v !== name),
+                            )
+                          }
+                        />{' '}
+                        {name}
+                      </label>
+                    ))}
+                    <p className="fine">
+                      If the position checks out, exactly one gene overlaps and no retained abstract
+                      names the variant, gene and pathway together, search the selected databases by
+                      gene symbol. Database summaries stay out of model prompts.
+                    </p>
+                  </>
+                )}
+              </>
+            ) : (
+              <p>Ensembl reference checks are disabled in this workspace.</p>
+            ))}
         </>
       )}
       <div className="finding-fields">
@@ -139,6 +201,8 @@ export function FindingInvestigation({
             review,
             limit,
             genomic,
+            reference,
+            curated,
           )
         }
       >

@@ -25,6 +25,7 @@ from . import (
     scatter_repair,
     study_review,
     trial_registry,
+    variant_review,
 )
 from .budget import BudgetDenied
 from .context_window import fit_history
@@ -198,7 +199,12 @@ def dialogue(turn, history):
     if turn.mode == "investigation":
         if finding := turn.plan.get("findingRef"):
             payload["savedObservation"] = finding["observation"]
-            if context := finding.get("genomic"):
+            checked = turn.plan.get("referenceReview")
+            if checked:
+                payload["referenceCheck"] = checked["reason"]
+            if (context := finding.get("genomic")) and (
+                "validation" not in finding or (checked and checked["usable"])
+            ):
                 payload["annotationContext"] = {
                     "positionalGenes": context["genes"],
                     "pathwayNames": [p["name"] for p in context["pathways"][:8]],
@@ -576,7 +582,7 @@ async def select_next_read(turn, route, model, completed):
         plan["stopReason"] = choice["action"]
         if choice["action"] == "unavailable":
             turn.notice = (
-                turn.notice + " No valid next step. No further queries were sent."
+                turn.notice + " No valid next step. No further evidence-led searches were sent."
             ).strip()
 
 
@@ -613,7 +619,7 @@ async def search(
         yield turn
         limits = turn.plan.get("discovery")
         if limits:
-            scope = discovery.destinations(limits)
+            scope = orchestrator.search_scope(turn.plan)
             if not set(scope) <= services().keys():
                 raise AccessChanged
             if required_reviews(scope):
@@ -883,6 +889,13 @@ async def search(
             yield snapshot
         if turn.plan.get("discovery") and turn.plan.get("stopReason"):
             turn.plan["evidenceChecks"] = discovery.comparisons(turn)
+            ref = turn.plan.get("findingRef", {})
+            if "validation" in ref and "referenceReview" not in turn.plan:
+                verify_approval(turn)
+                turn.stage = "Checking the variant position and unresolved gene function"
+                yield turn
+                turn.plan["referenceReview"] = await variant_review.investigate(ref, turn.sources)
+                yield turn
         if not turn.sources and not turn.plan.get("resumeAt"):
             turn.status = "complete"
             turn.answer = turn.plan.get("nextDecision", turn.plan.get("decision", {})).get(

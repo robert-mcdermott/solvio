@@ -10,6 +10,10 @@ export function isMissing(value: string, rule: MissingRule) {
 
 // Require unambiguous decimal notation and bound precision and range before arithmetic.
 export function measurement(value: string) {
+  return boundedMeasurement(value, 15)
+}
+
+export function boundedMeasurement(value: string, precision: 15 | 17) {
   if (value.length > 64) return null
   if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)) return null
   const digits = value
@@ -18,7 +22,7 @@ export function measurement(value: string) {
     .replace(/^0+|0+$/g, '')
   const number = Number(value)
   if (
-    digits.length > 15 ||
+    digits.length > precision ||
     Math.abs(number) > 1e100 ||
     (digits.length && Math.abs(number) < 1e-100)
   )

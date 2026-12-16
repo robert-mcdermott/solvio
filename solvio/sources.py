@@ -262,17 +262,21 @@ def annotation(kind, data, limit):
                 if c["commentType"] == "FUNCTION"
                 for t in c.get("texts", [])
             )
-            items.append(
-                record(
-                    kind,
-                    uid,
-                    f"https://www.uniprot.org/uniprotkb/{uid}/entry",
-                    name,
-                    summary,
-                    "Reviewed · Homo sapiens",
-                    category="Protein function",
-                )
+            entry = record(
+                kind,
+                uid,
+                f"https://www.uniprot.org/uniprotkb/{uid}/entry",
+                name,
+                summary,
+                "Reviewed · Homo sapiens",
+                category="Protein function",
             )
+            genes = row.get("genes", [])
+            if len(genes) == 1:
+                symbol = genes[0].get("geneName", {}).get("value", "")
+                if re.fullmatch(r"[A-Za-z0-9-]{1,45}", symbol):
+                    entry["primaryGene"] = symbol
+            items.append(entry)
     elif kind == REACTOME:
         for group in data["results"]:
             for row in group["entries"][:limit]:
