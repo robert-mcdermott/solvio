@@ -45,9 +45,9 @@
 <section class="wrap showcase">
 <div class="eyebrow">Inside Solvio</div>
 <h1>Screenshot gallery</h1>
-<p class="lead">Explore 51 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
+<p class="lead">Explore 54 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
 <div class="filters" role="group" aria-label="Filter screenshots" hidden>
-<button data-filter="" aria-pressed="true">All 51</button>
+<button data-filter="" aria-pressed="true">All 54</button>
 
 <button data-filter="Plots" aria-pressed="false">Plots</button>
 
@@ -225,6 +225,17 @@ Follow each reference to its selected passages. Compare treatment timing and mis
 </figcaption>
 </figure>
 
+<figure id="shot-grantpapers" data-category="Evidence">
+<a class="expand" aria-label="Enlarge screenshot. PubMed preview with publication years and a filter for papers shared by two projects." href="assets/grantpapers-desktop.png">
+<img loading="lazy" alt="PubMed preview with publication years and a filter for papers shared by two projects." width="1340" height="990" src="assets/grantpapers-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#screen-linked-publications-across-projects">Papers shared by funded projects <span aria-hidden="true">→</span></a>
+Seven fictional records illustrate the workflow. The chart covers the entire preview. Shared only narrows the list to three papers linked to both projects.
+</figcaption>
+</figure>
+
 <figure id="shot-reviewed" data-category="Evidence">
 <a class="expand" aria-label="Enlarge screenshot. An evidence table shows the verified number of paired observations and a reviewer note." href="assets/reviewed-desktop.png">
 <img loading="lazy" alt="An evidence table shows the verified number of paired observations and a reviewer note." width="1340" height="990" src="assets/reviewed-desktop.png">
@@ -266,6 +277,28 @@ Fourteen participants have a week 8 score. Only 13 also have a baseline score. C
 <figcaption>
 <a href="chat-analysis.html#python-drafts">Review Python <span aria-hidden="true">→</span></a>
 Check the script, measurement and random seed. Reviewing the code does not start a calculation.
+</figcaption>
+</figure>
+
+<figure id="shot-nfcore" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. A local shortlist compares two nf-core releases by research task, reviewed inputs, release date and source revision." href="assets/nfcore-desktop.png">
+<img loading="lazy" alt="A local shortlist compares two nf-core releases by research task, reviewed inputs, release date and source revision." width="1340" height="990" src="assets/nfcore-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="hpc-testing.html#browse-nf-core-pipelines">Compare nf-core releases <span aria-hidden="true">→</span></a>
+Use /nfcore to compare candidate workflows in chat. The shortlist contains public metadata. No pipeline runs.
+</figcaption>
+</figure>
+
+<figure id="shot-nfcoreplot" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. The saved differentialabundance comparison shows a synthetic volcano plot and a link to its verification record." href="assets/nfcoreplot-desktop.png">
+<img loading="lazy" alt="The saved differentialabundance comparison shows a synthetic volcano plot and a link to its verification record." width="1340" height="990" src="assets/nfcoreplot-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="hpc-testing.html#open-a-verified-result-in-chat">Explore a verified pipeline result <span aria-hidden="true">→</span></a>
+This example compares Luminal with Basal. Positive log₂ fold changes indicate higher expression in Luminal. Open Verified run to inspect the revision and download the record.
 </figcaption>
 </figure>
 
@@ -625,7 +658,7 @@ The reviewer receives cited claims and source excerpts. Check the destination be
 </section>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases">Release notes ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.4">Release notes for v0.7.0-alpha.4 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
