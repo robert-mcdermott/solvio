@@ -115,7 +115,7 @@ export function Composer({
   shortcuts: boolean
   allowInvestigation: boolean
   autoQuestion: boolean
-  inventoryPreview?: import('./inventoryRouting').InventoryRoute
+  inventoryPreview?: { source: string; purpose: string }
   continuing: boolean
   discovery?: Discovery
   setDiscovery: (value?: Discovery) => void

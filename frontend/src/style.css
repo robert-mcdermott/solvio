@@ -1640,6 +1640,24 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   color:var(--strong-accent);
   font-weight:600;
 }
+.paper-registrations {
+  margin: 14px 0;
+  padding: 14px 18px;
+  background: var(--soft);
+  border: 1px solid var(--outline);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.paper-registrations p {margin: 4px 0 10px; color: var(--muted)}
+.paper-registrations > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
 .trial-mention {
   display:grid;
   gap:5px;

@@ -694,6 +694,13 @@ export type Turn = {
     inventoryReview?: { turn: string; pmids: string[]; assist: boolean }
     suggestions?: import('./reviewTable').Suggestions
     studyTable?: ReviewTable
+    paperTrial?: {
+      turn: string
+      source: number
+      pmid: string
+      coreProject?: string
+      applicationId?: number
+    }
     projectLink?: { turn: string; applicationId: number; coreProject: string; pmids?: string[] }
     traceTrial?: boolean
     orchestrated?: boolean
@@ -1117,6 +1124,14 @@ export function exportChat(title: string, turns: Turn[]) {
             ' · Core project ' +
             t.plan.projectLink.coreProject +
             '. Publication links can span multiple awards and years.'
+          : '',
+        t.plan.paperTrial
+          ? 'Saved PMID ' + t.plan.paperTrial.pmid + ' · original source ' + t.plan.paperTrial.source +
+            (t.plan.paperTrial.coreProject
+              ? ' · NIH RePORTER application ' + t.plan.paperTrial.applicationId +
+                ' · Core project ' + t.plan.paperTrial.coreProject +
+                '. The publication link and trial mention do not establish trial funding.'
+              : '') + ' Publication metadata was not refreshed.'
           : '',
         t.plan?.registration
           ? 'Trial ID ' +

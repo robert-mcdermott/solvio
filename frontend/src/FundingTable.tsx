@@ -13,7 +13,7 @@ export function Funding({
 }: {
   turn: Turn
   inspect: (i: number) => void
-  findPapers?: (award: Award) => void
+  findPapers?: (award: Pick<Award, 'applicationId' | 'coreProject'>) => void
   busy: boolean
 }) {
   const rows = awards(turn.sources)

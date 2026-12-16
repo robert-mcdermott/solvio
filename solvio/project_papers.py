@@ -19,6 +19,27 @@ def selected(parent, application):
         or REPORTER not in parent.tools
     ):
         return None
+    if "portfolio" in parent.plan:
+        if len(parent.searches) != 1 or parent.tools != [REPORTER]:
+            return None
+        trace = parent.searches[0]
+        portfolio = trace.get("portfolio", {})
+        rows = portfolio.get("rows", [])
+        if (
+            trace.get("kind") != REPORTER
+            or trace.get("service") != REPORTER
+            or trace.get("failure")
+            or trace.get("kept") != len(rows)
+            or portfolio.get("recipient") != parent.plan["portfolio"]["recipient"]
+        ):
+            return None
+        matches = [r for r in rows if r.get("id") == application]
+        if len(matches) != 1:
+            return None
+        core = matches[0].get("core")
+        if isinstance(core, str) and re.fullmatch(CORE, core):
+            return {"turn": str(parent.pk), "applicationId": application, "coreProject": core}
+        return None
     for row in parent.sources:
         award = row.get("award") or {}
         core = award.get("coreProject")

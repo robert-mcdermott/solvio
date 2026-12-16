@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Download, Landmark } from 'lucide-react'
-import type { Portfolio, Turn } from './api'
+import { validCore } from './evidenceLinks'
+import type { Award, Portfolio, Turn } from './api'
 import { portfolioCsv } from './funding'
 import { useEvidenceDownload } from './useEvidenceDownload'
 import './funding.css'
@@ -12,7 +13,17 @@ const usd = new Intl.NumberFormat('en-US', {
 })
 const step = 25
 
-export function RecipientFunding({ turn, portfolio }: { turn: Turn; portfolio: Portfolio }) {
+export function RecipientFunding({
+  turn,
+  portfolio,
+  findPapers,
+  busy,
+}: {
+  turn: Turn
+  portfolio: Portfolio
+  findPapers?: (award: Pick<Award, 'applicationId' | 'coreProject'>) => void
+  busy: boolean
+}) {
   const { save, error, exporting } = useEvidenceDownload(turn)
   const { years, rows } = portfolio
   const [query, setQuery] = useState('')
@@ -116,6 +127,16 @@ export function RecipientFunding({ turn, portfolio }: { turn: Turn; portfolio: P
                       <small>
                         {r.number} · {r.pi || 'PI unavailable'}
                       </small>
+                      {findPapers && validCore(r.core) && (
+                        <button
+                          className="link find-papers"
+                          disabled={busy}
+                          aria-label={'Find papers for ' + r.core + ' · Application ' + r.id}
+                          onClick={() => findPapers({ applicationId: r.id, coreProject: r.core })}
+                        >
+                          Find papers · {r.core}
+                        </button>
+                      )}
                     </th>
                     <td>{r.end || 'Unknown'}</td>
                     <td>{r.year}</td>

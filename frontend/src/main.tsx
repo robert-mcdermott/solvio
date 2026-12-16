@@ -1,3 +1,4 @@
+import { composerOrigin, evidenceLink, type GrantChoice, type PaperChoice } from './evidenceLinks'
 import { inventoryRoute } from './inventoryRouting'
 import { investigationOrigins } from './investigationPlan'
 import { measurementIntent } from './measurementPlan'
@@ -502,7 +503,20 @@ function App() {
   const revisionKey = attached?.id + '|' + text
   const proposal =
     savedRun && bypass !== revisionKey ? proposeRevision(text, savedRun.settings) : undefined
-  const inventoryPreview =
+  const canLink = (t: Turn) =>
+    !!ws.searchPolicy &&
+    !!target &&
+    t.status === 'complete' &&
+    !t.plan.reviewOf &&
+    (t.project_origin ?? null) === (project?.id ?? null)
+  const canCheckTrial = (t: Turn) =>
+    canLink(t) && trials && !!pubmed && t.plan.policy === ws.searchPolicy
+  const canFindPapers = (t: Turn) =>
+    canLink(t) &&
+    t.tools.includes('NIH RePORTER') &&
+    ws.tools.some((x) => x.name === 'NIH RePORTER') &&
+    pubmed === 'NCBI'
+  const canSuggest =
     ws.searchPolicy &&
     planReady &&
     !file &&
@@ -516,8 +530,20 @@ function App() {
     !intent &&
     !publicationScreen &&
     skipDataset !== text
-      ? inventoryRoute(text, ws.tools, mode, sources, info.basis[0])
+  const lastResult = turns.at(-1)
+  const linkIntent =
+    canSuggest &&
+    lastResult &&
+    lastResult === info.basis[0] &&
+    (mode === 'chat' || (mode === 'research' && !sources.length))
+      ? evidenceLink(text, lastResult)
       : undefined
+  const linkPreview =
+    lastResult && linkIntent && (linkIntent.paper ? canCheckTrial(lastResult) : canFindPapers(lastResult))
+      ? linkIntent
+      : undefined
+  const inventoryPreview =
+    canSuggest && !linkPreview ? inventoryRoute(text, ws.tools, mode, sources, info.basis[0]) : undefined
   const requestMode = inventoryPreview
     ? inventoryPreview.mode
     : autoQuestion
@@ -983,16 +1009,17 @@ function App() {
               ? last.id
               : ''),
         )
+        const origin = composerOrigin(data.turns)
         setMode(
-          last?.mode === 'collection' || Object.keys(last?.project_context || {}).length
+          origin?.mode === 'collection' || Object.keys(origin?.project_context || {}).length
             ? 'chat'
-            : last?.plan.inventoryFrom ?? last?.mode ?? 'research',
+            : origin?.plan.inventoryFrom ?? origin?.mode ?? 'research',
         )
-        if (last) {
-          setInvestigation(investigationType(last.plan))
-          setStudyTemplate(last.plan.studyTemplate ?? 'general')
-          if (requestedReview(last)) setReviewSearch(true)
-          setSources(last.plan.inventoryFrom ? [] : withoutWeb(last.tools))
+        if (origin && last) {
+          setInvestigation(investigationType(origin.plan))
+          setStudyTemplate(origin.plan.studyTemplate ?? 'general')
+          if (requestedReview(origin)) setReviewSearch(true)
+          setSources(origin.plan.inventoryFrom ? [] : withoutWeb(origin.tools))
           setRoute(last.route)
           setReasoning(last.reasoning)
         }
@@ -1325,44 +1352,71 @@ function App() {
     }
   }
 
-  async function send(
-    link?: { turn: string; applicationId: number; coreProject: string } | ReviewSelection,
-  ) {
-    const batch = link && 'pmids' in link ? link : undefined
-    const award = link && 'applicationId' in link ? link : undefined
-    if (link && (text || file || selection || memory))
+  async function followEvidence(parent: Turn, choice: PaperChoice | GrantChoice, draft = '') {
+    if ((!draft && text.trim()) || !planReady || file || info.active)
+      return report('Finish your draft or clear the selected context before starting a lookup.')
+    const request = 'source' in choice
+      ? {
+          mode: 'investigation',
+          traceTrial: true,
+          paperTrial: { turn: parent.id, source: choice.source },
+          question: draft || 'Compare the reported outcomes of PMID ' + choice.pmid +
+            ' with the registration ' + choice.registration + '. Check whether the studies match.',
+        }
+      : {
+          mode: 'research',
+          tools: ['NIH RePORTER', 'PubMed'],
+          projectPapers: { turn: parent.id, applicationId: choice.applicationId },
+          question: draft || 'What do the publications linked to core project ' +
+            choice.coreProject + ' report? Summarize findings and limitations with citations.',
+        }
+    const sent = await queueRelated('chat', {
+      ...request,
+      thread,
+      project: project?.id ?? null,
+      route,
+      reasoning,
+      searchPolicy: ws.searchPolicy,
+    })
+    if (sent && draft) setText((current) => current === draft ? '' : current)
+  }
+
+  async function send(batch?: ReviewSelection) {
+    if (!batch && linkPreview && lastResult)
+      return followEvidence(lastResult, linkPreview.paper ?? linkPreview.grant, text)
+    if (batch && (text || file || selection || memory))
       return report(
         'Finish or clear your draft, attachment or project selection before reviewing papers.',
       )
     setResultList(undefined)
-    if (!link && /^\/investigate\b/i.test(text.trim()) && !autoQuestion)
+    if (!batch && /^\/investigate\b/i.test(text.trim()) && !autoQuestion)
       return report(
         'Use /investigate with a question in Fast chat or default Research, without files or project context.',
       )
-    if (!link && wantsDiscussion && discussionParent) {
+    if (!batch && wantsDiscussion && discussionParent) {
       setText('')
       setError('')
       atEnd.current = false
       setDiscussion({ id: discussionParent.id, ...wantsDiscussion })
       return
     }
-    if (!link && wantsComparison) {
+    if (!batch && wantsComparison) {
       setText('')
       setMeasuring({ visits: !!wantsVisits })
       return
     }
-    if (!link && wantsMeasurement) return openMeasurement()
-    if (!link && nextStep && turns.length) {
+    if (!batch && wantsMeasurement) return openMeasurement()
+    if (!batch && nextStep && turns.length) {
       setText('')
       setJump(turns[turns.length - 1].id)
       report(nextStep)
       return
     }
-    if (!link && pipelineIntent) {
+    if (!batch && pipelineIntent) {
       setError('')
       return requestWorkflow()
     }
-    if (!link && recall) {
+    if (!batch && recall) {
       setError('')
       if ('choices' in recall) {
         setResultList({ ...recall, request: text })
@@ -1382,14 +1436,14 @@ function App() {
       } else setRestore({ id: recall.turn.id, question: text.trim() })
       return
     }
-    if (!link && proposal && !busy && !pending) {
+    if (!batch && proposal && !busy && !pending) {
       if ('error' in proposal) return
       setError('')
       reviewChange(revisionKey)
       return
     }
-    const submissionMode = batch ? 'investigation' : award ? 'research' : requestMode
-    const selectedReviewer = !link && reviewMode ? reviewer : undefined
+    const submissionMode = batch ? 'investigation' : requestMode
+    const selectedReviewer = !batch && reviewMode ? reviewer : undefined
     if (
       selectedReviewer &&
       !ws.models.some(
@@ -1402,11 +1456,7 @@ function App() {
     ) {
       return report('Select an available citation reviewer before sending.')
     }
-    const requestedTools = batch
-      ? []
-      : award
-        ? ['NIH RePORTER', 'PubMed']
-        : (inventoryPreview?.tools ?? tools)
+    const requestedTools = batch ? [] : (inventoryPreview?.tools ?? tools)
     if (intent && !pending && !busy) return startData()
     if (!ws.model) return report('Workspace unavailable. Refresh and try again.')
     if (ws.lab && !ws.models.length)
@@ -1428,13 +1478,7 @@ function App() {
     if (studying && file) return report('Remove the attachment to review published abstracts.')
     if (submissionMode === 'investigation' && activeInvestigation === 'auto' && file)
       return report('Remove the attachment before planning a public investigation.')
-    const question = batch
-      ? batch.question
-      : award
-        ? 'What do the publications linked to core project ' +
-          award.coreProject +
-          ' report? Summarize findings and limitations with citations.'
-        : (autoQuestion ?? text.trim())
+    const question = batch?.question ?? autoQuestion ?? text.trim()
     if (!question || busy || pending) return
     if (followup && !base)
       return report(
@@ -1503,7 +1547,6 @@ function App() {
         },
         tools: requestedTools,
         mode: submissionMode,
-        projectPapers: award ? { turn: award.turn, applicationId: award.applicationId } : undefined,
         combinedReview: batch?.combined ? { turn: batch.turn, papers: batch.combined } : undefined,
         inventoryReview:
           batch && !batch.combined
@@ -1550,9 +1593,9 @@ function App() {
           submissionMode === 'investigation' &&
           (activeInvestigation === 'adaptive' || activeInvestigation === 'multi'),
         multiStep: !batch && submissionMode === 'investigation' && activeInvestigation === 'multi',
-        inventoryFrom: !link && inventoryPreview ? mode : undefined,
+        inventoryFrom: !batch && inventoryPreview ? mode : undefined,
         reviewSearch:
-          (!link && !!inventoryPreview) ||
+          (!batch && !!inventoryPreview) ||
           submissionMode === 'investigation' ||
           (reviewSearch && submissionMode !== 'chat' && submissionMode !== 'collection'),
         searchPolicy: ws.searchPolicy,
@@ -1591,7 +1634,7 @@ function App() {
     } catch (e) {
       if (serial !== generation.current) return
       setTurns(turns)
-      if (!link) setText(autoQuestion ? text : question)
+      if (!batch) setText(autoQuestion ? text : question)
       setFile(file)
       report(e)
     }
@@ -1755,7 +1798,7 @@ function App() {
         shortcuts={allowSkill}
         allowInvestigation={allowInvestigation}
         autoQuestion={!!autoQuestion}
-        inventoryPreview={inventoryPreview}
+        inventoryPreview={linkPreview ?? inventoryPreview}
         chooseProject={project && !hasResult && !memory ? () => setContextOpen(true) : undefined}
         historyLabel={historyLabel}
         warning={warning && requestMode === 'chat'}
@@ -2482,20 +2525,14 @@ function App() {
                         t.searches[0]?.bibliography ? latestDecisions(t.id, turns) : undefined
                       }
                       findPapers={
-                        t.status === 'complete' &&
-                        t.tools.includes('NIH RePORTER') &&
-                        ws.tools.some((x) => x.name === 'NIH RePORTER') &&
-                        pubmed === 'NCBI'
+                        canFindPapers(t)
                           ? (a) => {
                               if (a.coreProject)
-                                void send({
-                                  turn: t.id,
-                                  applicationId: a.applicationId,
-                                  coreProject: a.coreProject,
-                                })
+                                void followEvidence(t, { applicationId: a.applicationId, coreProject: a.coreProject })
                             }
                           : undefined
                       }
+                      checkTrial={canCheckTrial(t) ? (paper) => void followEvidence(t, paper) : undefined}
                       scatterPilot={ws.scatterPilot}
                       plotSource={t.id === latestPlot ? setPlotSource : undefined}
                       acknowledge={acknowledge}

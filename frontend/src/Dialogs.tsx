@@ -408,6 +408,10 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
             'Investigation lets you compare PubMed searches or choose Adaptive to review one model-proposed follow-up after the first search. '}
           {ws.tools.some((t) => t.toolId === 'search_nih_reporter') &&
             'For active grants or annual funding, name one institution. Review the suggested NIH RePORTER search or choose it in Sources. '}
+          {pubmed === 'NCBI' && ws.tools.some((t) => t.toolId === 'search_nih_reporter') &&
+            'Use Find papers on an award to review linked publications. '}
+          {pubmed && trials &&
+            'If a saved abstract mentions one trial ID, choose Review next to that ID to compare registered and published outcomes. '}
           {ws.tools.some((t) => t.toolId === 'search_web') &&
             'For current announcements, choose Sources → Web search in Research or Deep research and approve the generated query. Verify snippets on the original sites. '}
           Fast chat can suggest a database for a count or list. You can review the search or

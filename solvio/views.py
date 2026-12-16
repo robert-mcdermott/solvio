@@ -66,6 +66,7 @@ from .context_window import Brief, review_context, tokens
 from .db_scope import bind_workspace
 from .discovery import Limits as DiscoveryLimits
 from .discovery import continuation
+from .evidence import saved_trial
 from .inventory_review import Selection as InventorySelection
 from .labs import describe, permits, public_routes, reserve_request
 from .models import ArtifactRevision, Bookmark, Conversation, Turn
@@ -308,6 +309,12 @@ class ScatterRevision(BaseModel):
     change: uuid.UUID | None = None
 
 
+class PaperTrial(BaseModel):
+    model_config = {"extra": "forbid"}
+    turn: uuid.UUID
+    source: int = Field(strict=True, ge=1)
+
+
 class ProjectPapers(BaseModel):
     model_config = {"extra": "forbid"}
     turn: uuid.UUID
@@ -436,6 +443,7 @@ class Question(BaseModel):
     reviewer: Reviewer | None = None
     combined_review: CombinedReview | None = Field(default=None, alias="combinedReview")
     inventory_review: InventorySelection | None = Field(default=None, alias="inventoryReview")
+    paper_trial: PaperTrial | None = Field(default=None, alias="paperTrial")
     project_papers: ProjectPapers | None = Field(default=None, alias="projectPapers")
     model_config = {"extra": "forbid"}
     question: str = Field(min_length=1, max_length=6000)
@@ -665,6 +673,27 @@ def chat(request):
         or data.mode != "investigation"
     ):
         return error("Select publications in the original chat and use study screening.")
+    paper_trial = data.paper_trial
+    if paper_trial and (
+        not data.thread
+        or data.mode != "investigation"
+        or not data.trace_trial
+        or not data.search_policy
+        or data.model_fields_set
+        - {
+            "paper_trial",
+            "thread",
+            "project",
+            "mode",
+            "trace_trial",
+            "route",
+            "reasoning",
+            "search_policy",
+            "question",
+            "reviewer",
+        }
+    ):
+        return error("Choose one saved PubMed abstract to review in its original chat.")
     papers = data.project_papers
     if papers and (
         not data.thread
@@ -1128,6 +1157,20 @@ def chat(request):
                     return error(
                         "Choose retained records with abstracts and no alerts from this chat.", 409
                     )
+            if paper_trial:
+                parent = thread.turns.filter(
+                    pk=paper_trial.turn, project_origin=data.project
+                ).first()
+                selected = saved_trial(
+                    parent, paper_trial.source, signature(lab), enabled_services(lab)
+                )
+                if not selected:
+                    return error(
+                        "Choose a current PubMed excerpt with one registration ID and no publication alerts.",
+                        409,
+                    )
+                origin, paper = selected
+                records = [paper]
             if papers:
                 if enabled_services(lab).get(PUBMED) != NCBI:
                     return error("Linked abstracts require direct NCBI PubMed.", 403)
@@ -1254,6 +1297,8 @@ def chat(request):
                 plan["adaptive"] = True
                 if data.multi_step:
                     plan["multiStep"] = True
+            if paper_trial:
+                plan.update(paperTrial=origin, sources=[], steps=[])
             if data.trace_trial:
                 plan["traceTrial"] = True
             if data.inventory_from:

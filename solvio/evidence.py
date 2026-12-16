@@ -22,6 +22,7 @@ from . import (
     screening_synthesis,
     trial_registry,
 )
+from .cohort_reviews import digest
 from .ncbi import NCBI
 from .outbound import services
 from .providers import generate
@@ -434,6 +435,92 @@ def trial_link(records):
     return {"id": key, "citations": sorted(citations)}, ""
 
 
+def saved_trial(parent, number, policy, available):
+    """Resolve a source number in a completed public search, never a client-supplied ID."""
+    if (
+        not parent
+        or parent.status != "complete"
+        or parent.mode not in ("papers", "research", "deep", "investigation")
+        or parent.plan.get("policy") != policy
+        or parent.plan.get("reviewOf")
+        or parent.plan.get("registration")
+        or not 1 <= number <= len(parent.sources)
+    ):
+        return None
+    paper = parent.sources[number - 1]
+    uid = pmid(paper)
+    if (
+        not uid
+        or paper.get("key") != "PMID " + uid
+        or not available.get(PUBMED)
+        or paper.get("service") != available[PUBMED]
+        or paper.get("publicationAlerts")
+        or not any(
+            s.get("kind") == PUBMED and number in s.get("citations", []) for s in parent.searches
+        )
+        or not trial_link([paper])[0]
+    ):
+        return None
+    origin = {"turn": str(parent.pk), "source": number, "pmid": uid}
+    if link := parent.plan.get("projectLink"):
+        if REPORTER not in available or uid not in link.get("pmids", []):
+            return None
+        origin.update(coreProject=link["coreProject"], applicationId=link["applicationId"])
+    return {**origin, "digest": digest([origin, paper])}, paper
+
+
+def matches_saved_trial(turn, available):
+    plan = turn.plan
+    origin = dict(plan["paperTrial"])
+    fingerprint = origin.pop("digest")
+    if turn.tools or turn.attachment:
+        return False
+    if plan.get("synthesisSaved"):
+        if (
+            len(turn.sources) != 2
+            or turn.sources[1]["kind"] != TRIALS
+            or turn.sources[1]["key"] != plan["registration"]["id"]
+            or turn.sources[1]["service"] != available[TRIALS]
+            or len(turn.searches) != 1
+            or turn.searches[0].get("citations") != [2]
+        ):
+            return False
+    elif len(turn.sources) != 1 or turn.searches:
+        return False
+    if turn.retrieval:
+        (trace,), records = turn.retrieval[TRIAL_FOCUS]
+        if (
+            trace["kind"] != TRIALS
+            or trace["query"] != plan["registration"]["id"]
+            or trace["service"] != available[TRIALS]
+            or len(records) > 1
+            or any(
+                r["kind"] != TRIALS
+                or r["key"] != plan["registration"]["id"]
+                or r["service"] != available[TRIALS]
+                for r in records
+            )
+        ):
+            return False
+    paper = turn.sources[0]
+    link, _ = trial_link([paper])
+    return bool(
+        turn.mode == "investigation"
+        and plan.get("traceTrial")
+        and plan.get("reviewId")
+        and plan.get("policy")
+        and available.get(PUBMED) == paper["service"]
+        and ("coreProject" not in origin or REPORTER in available)
+        and pmid(paper) == origin["pmid"]
+        and digest([origin, paper]) == fingerprint
+        and link
+        and link == plan["registration"]
+        and plan["sources"] == [TRIALS]
+        and plan["steps"] == [{"focus": TRIAL_FOCUS, "terms": [link["id"]]}]
+        and plan["queries"] == preview_search(plan, available)
+    )
+
+
 def trial_candidates(records):
     """Offer only individual PubMed abstracts with exactly one distinct registration."""
     return [
@@ -530,6 +617,8 @@ def matches_review(turn, available):
                 and plan.get("reviewId")
                 and inventory_review.preview(plan, available) == plan.get("queries")
             )
+        if "paperTrial" in plan:
+            return matches_saved_trial(turn, available)
         if "projectLink" in plan:
             return project_papers.matches(turn, available)
         if plan.get("traceTrial") or plan.get("adaptive"):
@@ -570,7 +659,7 @@ def lookups(plan, *, preview=False):
             step = plan["steps"][index]
             kind = (
                 plan["sources"][index]
-                if plan.get("adaptive")
+                if plan.get("adaptive") or plan.get("paperTrial")
                 else (TRIALS if plan.get("traceTrial") and index == 1 else PUBMED)
             )
             yield step["focus"], kind, step["terms"]
@@ -705,14 +794,14 @@ def retained_reads(turn, finished):
     return batches
 
 
-def combine(results):
-    traces, sources, warnings = [], [], []
+def combine(results, *, retained=()):
+    traces, sources, warnings = [], list(retained), []
     results = list(results)
     excluded = {
         uid for attempts, _ in results for t in attempts for uid in t.get("excludedPmids", [])
     }
     ambiguous_dois, ambiguous_pmids = conflicting_ids(r for _, records in results for r in records)
-    by_key, by_doi = {}, {}
+    by_key, by_doi = {s["key"]: n for n, s in enumerate(sources, 1)}, {}
     alerts_by_pmid = {}
     for _, records in results:
         for record in records:

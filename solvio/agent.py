@@ -85,7 +85,9 @@ descriptions state aims and cannot establish outcomes. Never total awards or ext
 funding from this limited sample, which can include related subprojects and supplements.
 When linkedProject is present, the abstracts have an exact core project association in
 NIH RePORTER. This link can span applications and fiscal years. Never attribute a finding
-to a specific award, recipient or funding year based on that association.
+to a specific award, recipient or funding year based on that association. A trial ID
+in a linked abstract does not establish that the grant funded the trial. Distinguish
+the limited publication sample from a complete bibliography.
 A paper mentioning a guideline does not establish the contents of that guideline.
 When a search misses the requested source, lead with what could not be verified.
 Call out publicationAlerts. Do not assume a linked notice has been read, that a
@@ -171,6 +173,15 @@ def dialogue(turn, history):
     if "projectLink" in turn.plan:
         messages = []
         payload["linkedProject"] = turn.plan["projectLink"]["coreProject"]
+        if turn.searches:
+            payload["publicationLinks"] = {
+                "reported": turn.searches[0].get("count"),
+                "lookupLimit": turn.searches[0].get("limit"),
+            }
+    if origin := turn.plan.get("paperTrial"):
+        messages = []
+        if "coreProject" in origin:
+            payload["linkedProject"] = origin["coreProject"]
     if turn.mode == "investigation":
         payload["searches"] = [
             {k: s[k] for k in ("focus", "citations", "error") if k in s}
@@ -505,6 +516,12 @@ async def search(
             raise AccessChanged
         if checkpoint == "approved":
             verify_approval(turn)
+    elif "paperTrial" in turn.plan:
+        if checkpoint != "requested" or len(turn.sources) != 1 or not propose_registration(turn):
+            raise AccessChanged
+        verify_approval(turn)
+        yield turn
+        return
     elif turn.plan.get("orchestrated"):
         if checkpoint != "requested" or turn.mode != "investigation":
             raise AccessChanged
@@ -684,7 +701,9 @@ async def search(
             and not turn.plan.get("discovery", {}).get("review")
         ):
             raise AccessChanged
-        if turn.plan.get("registration") or turn.plan.get("decision", {}).get("action") == "search":
+        if "paperTrial" not in turn.plan and (
+            turn.plan.get("registration") or turn.plan.get("decision", {}).get("action") == "search"
+        ):
             # Awaiting turns retain public evidence, never a private retrieval buffer.
             if not turn.searches or turn.plan.get("finished") != order[:-1]:
                 raise AccessChanged
@@ -738,7 +757,10 @@ async def search(
                 return
             yield turn
     completed = turn.retrieval
-    turn.searches, turn.sources, turn.notice = combine(completed[kind] for kind in order)
+    turn.searches, turn.sources, turn.notice = combine(
+        (completed[kind] for kind in order),
+        retained=turn.sources if "paperTrial" in turn.plan else (),
+    )
     # The next yield must persist this boundary before any answer model call.
     turn.retrieval = None
     if "inventoryReview" in turn.plan:
@@ -778,6 +800,10 @@ async def search(
                 yield turn
         elif not any(r["kind"] == TRIALS for r in turn.sources):
             turn.notice += " No exact registry record was retained. The comparison is incomplete."
+            if "paperTrial" in turn.plan:
+                turn.status = "failed" if turn.searches[-1].get("failure") else "complete"
+                turn.answer = "I couldn’t verify this registration. The saved publication is still available. No comparison was generated."
+                yield turn
 
 
 SCATTER_PROMPT = """Write a reproducible NumPy program for synthetic 3D scatter coordinates.

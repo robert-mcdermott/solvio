@@ -1,6 +1,6 @@
 # Solvio roadmap
 
-Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.3...main) · [Design and verification criteria](product.md)
+Updated December 16, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.3...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
@@ -79,6 +79,8 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 [Suggested database searches](search.md#suggested-database-searches) offer a reviewed PubMed, ClinicalTrials.gov or NIH RePORTER lookup in chat. A grant follow-up can reuse the last recipient for a new fiscal-year comparison.
 
+[Follow an award to a trial](search.md#find-papers-linked-to-a-project) in the same chat. Select an award in a recipient inventory or topic search, review up to five RePORTER publication links and fetch the eligible PubMed abstracts. A saved abstract with one distinct trial ID can start a [registered outcome comparison](search.md#check-a-registration-from-a-saved-paper). Each database transfer needs approval. The links preserve the original records without implying trial funding.
+
 [Facility recruitment searches](search.md#clinical-trial-inventories) recognize plain-language questions in Research and Clinical trials. Fast chat offers a reviewed registry lookup in the same conversation.
 
 [Multi-round report evaluation](investigation-evaluation.md#multi-round-public-reports) tracks which reference studies Solvio retrieves, cites and includes in report findings. Independent reviewer scoring is available.
@@ -125,7 +127,7 @@ The next tag and publication date are open. Repeat these checks on the revision 
 
 | Priority | Deliverable | How to check it |
 | --- | --- | --- |
-| In progress | Expand [automatic research routing](search.md#suggested-database-searches) to follow-ups across databases. | Check real research questions for missed routes and unwanted suggestions. Show the proposed source and scope, preserve manual selections and require approval before changing destinations. |
+| In progress | Extend [cross-database follow-ups](search.md#check-a-registration-from-a-saved-paper) beyond individual awards and papers. | Review larger linked publication sets with explicit coverage, deduplicate across projects and compare verified links in a cited report. Check missed routes and unwanted suggestions. Preserve manual selections and require approval before changing destinations. |
 | In progress | Independently evaluate [multi-round investigation reports](investigation-evaluation.md#multi-round-public-reports) on unseen public questions. | Compare a public research question against independent review. Trace each finding to its passages, deduplicate overlapping records and retain contradictory findings, unanswered questions and failed searches. |
 | In progress | [Independent evaluation](investigation-evaluation.md#public-trial-review) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
 | In progress | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |

@@ -240,17 +240,29 @@ Open **NIH RePORTER awards** below the answer. Select a title to inspect the sou
 
 - An amount applies to a single returned record. A blank amount in the CSV means unavailable. A reported zero stays zero. Related applications, supplements and subprojects may overlap. Avoid summing these records as a project or institutional total.
 - Check the funders on each record. The administering agency can differ from the funders. A project description can establish research aims. Verify findings in a publication or results record.
-- RePORTER uses its own service permission, independent of **Web**. It stays out of automatic searches and publication timelines. Each worker spaces RePORTER requests at least 1.05 seconds apart. Coordinate rates across workers sharing an outgoing IP.
+- RePORTER uses its own service permission, independent of **Web**. Solvio can suggest a recipient search for an institutional funding question. Topic searches require an explicit source selection and stay out of publication timelines. Each worker spaces RePORTER requests at least 1.05 seconds apart. Coordinate rates across workers sharing an outgoing IP.
 
 ### Find papers linked to a project
 
-Use **Find papers** under an award in a completed funding topic search. This starts a separate Research question in the same chat. The original funding table stays available. Solvio checks both services against your workspace permissions. The button requires NIH RePORTER, direct NCBI PubMed and a supported core project number supplied by RePORTER. Older saved records without this field require a new funding search.
+Open a completed recipient inventory or funding topic search. Choose **Find papers** beside an award to start a new question in the same chat. The original funding table stays available. In Fast chat or Research with automatic sources, you can also ask “Find papers for UM1AI069481” after a search that returned that core project. If several applications share the same core number, use a row button or specify one application ID.
+
+Solvio checks both services against your workspace permissions. The button requires NIH RePORTER, direct NCBI PubMed and a supported core project number supplied by RePORTER. Older saved records without this field require a new funding search.
 
 1. Check the application ID and core project number, then choose **Approve and search**. Only the core number goes to the [RePORTER publication search](https://api.reporter.nih.gov/). Solvio checks up to five returned links, keeps only exact core matches and removes duplicate PubMed IDs. The model does not choose the IDs.
 2. Inspect the proposed PMIDs. **Cancel search** keeps the IDs in history without contacting PubMed. **Fetch abstracts** sends those IDs directly to NCBI. The ordinary publication checks still apply. Solvio never substitutes similar papers if an ID is missing.
 3. If abstracts are available, the selected model receives the question, core project number and retained records for a cited summary. Open citations and **Search history** to check the IDs, retained abstracts and exclusions. A Markdown transcript includes the review decisions and identifiers.
 
 The link applies to the core project across funding years. A publication can acknowledge multiple grants. Check the paper’s funding statement before attributing it to a particular award. This small sample cannot establish a complete publication list. An empty response or outage cannot establish that the project produced no papers.
+
+### Check a registration from a saved paper
+
+Look for **Check a trial registration** below a completed PubMed search or a set of linked papers. Choose **Review** beside an NCT number. In Fast chat or Research with automatic sources, you can also ask “Check registration for paper 2” using the citation number from the last answer.
+
+1. Check the highlighted ID and the abstract that mentions it. Solvio needs exactly one distinct, complete NCT number in the saved excerpt and no publication alerts. If a paper mentions multiple trials or the excerpt omits the ID, check the paper directly.
+2. Choose **Look up trial**. Only the NCT number goes to ClinicalTrials.gov. Solvio reuses the saved abstract without refreshing its publication status. If the exact registration is unavailable, Solvio stops before generating a comparison.
+3. Check the study match, population, registered outcomes and time frames against the cited excerpts. The model receives the question and both excerpts, plus the core project number for a linked paper. Review the citations and record your assessment in **Registered and published outcomes**. Use **Back to publication** and **Back to awards** to inspect the source records.
+
+An ID mention alone cannot establish that a publication reports that trial or that the linked grant funded it. The current registration can differ from the original protocol. Check the registration history and full paper before drawing conclusions about outcome reporting.
 
 ## General web search
 
@@ -716,6 +728,7 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | NIH RePORTER recipient | Exact recipient name and active status or completed fiscal years. Up to eight requests of 500 records with subprojects excluded |
 | ClinicalTrials.gov topic | One keyword query for up to five trial records and the matching registry count |
 | ClinicalTrials.gov inventory | Study type, optional condition, organization role and status. Up to 15 requests for 200 studies each, with registry page tokens for continuation |
+| Saved paper registration | One separately approved ClinicalTrials.gov lookup for the ID in the selected PubMed excerpt |
 | Find papers | Separately approved lookups. One core project number to RePORTER, then up to five exact PMIDs in one NCBI fetch with at most one transient retry |
 | PubMed Central | One query and up to two open-access article requests by PMC ID |
 | NCBI Gene and GEO | One query per source and up to one summary request per source with up to three record IDs |
