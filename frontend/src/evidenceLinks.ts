@@ -40,7 +40,10 @@ export function paperChoices(turn: Turn) {
 export function composerOrigin(turns: Turn[]) {
   let origin = turns.at(-1)
   for (let i = turns.length - 2; i >= 0; i--) {
-    const id = origin?.plan.paperTrial?.turn ?? origin?.plan.projectLink?.turn
+    const id =
+      origin?.plan.paperTrial?.turn ??
+      origin?.plan.projectLink?.turn ??
+      origin?.plan.fundingLinks?.turn
     if (!id) break
     if (turns[i].id === id) origin = turns[i]
   }

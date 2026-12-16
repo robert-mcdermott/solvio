@@ -1,5 +1,6 @@
 import { InventoryCheck } from './ReferenceCheck'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { linkedCores } from './projectLinks'
 import { Download, ExternalLink } from 'lucide-react'
 import { screenLabel, type Bibliography, type PublicationGroup, type Turn } from './api'
 import { decisionLabelForPaper } from './reviewTable'
@@ -52,7 +53,13 @@ export function PublicationInventory({
   const { save, exporting, error } = useEvidenceDownload(turn)
   const search = turn.searches[0]
   const screen = turn.plan.bibliography?.screen
-  const rows = filterPublications(data, year, subset, query, decisions, decision)
+  const funding = turn.plan.fundingLinks
+  const projects = useMemo(() => linkedCores(funding?.projects), [funding])
+  const [core, setCore] = useState('')
+  const rows = filterPublications(data, year, subset, query, decisions, decision).filter((r) => {
+    const names = projects.get(r.pmid) ?? []
+    return !core || (core === 'shared' ? names.length > 1 : names.includes(core))
+  })
   const count = Object.keys(decisions).length
   const included = Object.values(decisions).filter((d) => d.decision === 'Include').length
   const deferred = Object.values(decisions).filter((d) => d.decision === 'Defer').length
@@ -64,7 +71,11 @@ export function PublicationInventory({
     ['flagged', 'Alerts', data.flagged ?? 0],
     ['excluded', 'Excluded', data.rows.length - search.kept],
   ]
-  const source = (
+  const source = funding ? (
+    <button className="link" onClick={() => jump(funding.turn)}>
+      Back to linked publications
+    </button>
+  ) : (
     <a href={pubmedQueryUrl(search.query)} className="link" target="_blank" rel="noreferrer">
       Open query in PubMed <ExternalLink aria-hidden="true" size={14} />
     </a>
@@ -87,7 +98,7 @@ export function PublicationInventory({
           onClick={() =>
             save(
               'solvio-pubmed-audit.csv',
-              auditCsv(data, search.query, search.time, screen, decisions),
+              auditCsv(data, search.query, search.time, screen, decisions, projects),
               'text/csv',
             )
           }
@@ -96,6 +107,36 @@ export function PublicationInventory({
         </button>
       </header>
       {error && <p role="alert">{error}</p>}
+      {funding && (
+        <>
+          <p>
+            Filter titles below by project, year or keyword. The chart and CSV cover the full
+            preview. Choose <strong>Review abstracts</strong> for optional AI screening.
+          </p>
+          <div
+            className="publication-subsets"
+            role="group"
+            aria-label="Filter publications by core project"
+          >
+            {[
+              '',
+              ...(funding.projects.length > 1 ? ['shared'] : []),
+              ...funding.projects.map((p) => p.coreProject),
+            ].map((key) => (
+              <button
+                key={key}
+                aria-pressed={key === core}
+                onClick={() => {
+                  setCore(key)
+                  setLimit(pageSize)
+                }}
+              >
+                {key === 'shared' ? 'Shared only' : key || 'All projects'}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {years.length > 0 && (
         <div className="year-chart" role="group" aria-label="Filter retained publications by year">
           {years.map(([y, n]) => (
@@ -177,12 +218,13 @@ export function PublicationInventory({
           {rows.length.toLocaleString()} {rows.length === 1 ? 'record' : 'records'}
           {year ? ' · ' + year : ''}
         </small>
-        {(year || query || decision || subset !== 'retained') && (
+        {(year || query || decision || core || subset !== 'retained') && (
           <button
             className="link"
             onClick={() => {
               setYear('')
               setQuery('')
+              setCore('')
               setDecision('')
               setLimit(pageSize)
               setSubset('retained')
@@ -329,7 +371,13 @@ export function PublicationInventory({
                 />
               )}
               <small>
-                {[r.year ?? 'Undated', r.journal, 'PMID ' + r.pmid, r.abstract ? '' : 'No abstract']
+                {[
+                  r.year ?? 'Undated',
+                  r.journal,
+                  'PMID ' + r.pmid,
+                  ...(projects.get(r.pmid) ?? []),
+                  r.abstract ? '' : 'No abstract',
+                ]
                   .filter(Boolean)
                   .join(' · ')}
               </small>
@@ -474,9 +522,9 @@ function CombineReviews({
         />
       </label>
       <p>
-        The answer model receives your question, saved excerpts and selected passages. The citation
-        reviewer can check up to eight claims. Two model calls may incur charges. No new PubMed
-        lookup.
+        The answer model receives your question, saved excerpts, selected passages and any linked
+        core project numbers. The citation reviewer can check up to eight claims. Two model calls
+        may incur charges. No new PubMed lookup.
       </p>
       <div className="inventory-action">
         <strong role="status">

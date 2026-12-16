@@ -2,6 +2,7 @@
 
 import re
 
+from .cohort_reviews import digest
 from .ncbi import NCBI
 from .publications import PMID
 from .reporter import CORE, PUBLICATION_LIMIT
@@ -126,6 +127,42 @@ def report(parent, pmids, policy):
     if set(pmids) != found:
         return None
     return {"turn": str(parent.pk), "projects": selected_projects, "pmids": pmids}
+
+
+def funding_scope(link, pmids):
+    """Keep only project associations relevant to this selection."""
+    selected = set(pmids)
+    projects = [
+        {**p, "pmids": [uid for uid in p["pmids"] if uid in selected]} for p in link["projects"]
+    ]
+    payload = {"turn": link["turn"], "projects": projects}
+    return {**payload, "digest": digest(payload)}
+
+
+def valid_scope(plan):
+    scope = plan["fundingLinks"]
+    if "bibliography" in plan:
+        ids = plan["bibliography"]["linkedIds"]
+    elif "inventoryReview" in plan:
+        ids = plan["inventoryReview"]["pmids"]
+    else:
+        ids = [p["pmid"] for p in plan["combinedReview"]["papers"]]
+    return scope == funding_scope(scope, ids) and set(ids) == {
+        uid for p in scope["projects"] for uid in p["pmids"]
+    }
+
+
+def citation_map(scope, sources, used):
+    """Citations use the current report's numbering, never the parent batch's."""
+    numbers = {r["key"][5:]: i for i, r in enumerate(sources, 1) if i in used}
+    return [
+        {
+            "coreProject": p["coreProject"],
+            "linkedIds": p["linked"],
+            "citations": sorted(numbers[uid] for uid in p["pmids"] if uid in numbers),
+        }
+        for p in scope["projects"]
+    ]
 
 
 def batches(link):

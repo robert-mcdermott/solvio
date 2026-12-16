@@ -1,4 +1,4 @@
-import { projectMethods, type ProjectLink } from './projectLinks.ts'
+import { projectMethods, fundingMethods, type ProjectLink } from './projectLinks.ts'
 import { visitComparisonSummary } from './visitComparison.ts'
 import { coverageSummary, type Coverage } from './longitudinal.ts'
 import {
@@ -689,7 +689,8 @@ export type Turn = {
     registry?: { role: string; status: string; overallRecruiting?: boolean }
     inventoryFrom?: 'research' | 'deep' | 'chat'
     portfolio?: { recipient: string; years: number[] }
-    bibliography?: { screen?: PublicationScreen }
+    bibliography?: { screen?: PublicationScreen; linkedIds?: string[] }
+    fundingLinks?: import('./projectLinks').FundingLinks
     screenStudies?: boolean
     screening?: Screening
     screeningReview?: ScreeningOrigin
@@ -1125,6 +1126,7 @@ export function chatMarkdown(title: string, turns: Turn[]) {
             c.passages.map((s, i) => '> [' + (i ? c.right : c.left) + '] ' + s).join('\n\n'),
         ),
         trialMarkdown(t),
+        fundingMethods(t),
         t.plan && revisionLabel(t.plan),
         t.plan.projectLink?.projects
           ? projectMethods(t)

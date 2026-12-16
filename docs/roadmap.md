@@ -6,7 +6,8 @@ Updated December 16, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
 | **In progress** | [Automatic research routing](search.md#suggested-database-searches), [recovery for interrupted workflows](#development-since-alpha3), [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and compare trial assessments with independent judgments. |
-| **Next** | Test recovery on a native AMD64 host during a complete workflow. Compare live measurement plans across provider families on independently labeled, held-out studies. Measure missed errors and false alarms. Compare citation judgments and possible conflicts with blinded independent reviews, including missed contradictions and unsupported claims. |
+| **Next release** | Target [v0.7.0-alpha.4 and a website refresh](#next-prerelease) after release checks. |
+| **Next validation** | Test recovery on a native AMD64 host during a complete workflow. Compare live measurement plans across provider families on independently labeled, held-out studies. Measure missed errors and false alarms. Compare citation judgments and possible conflicts with blinded independent reviews, including missed contradictions and unsupported claims. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -112,9 +113,15 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 | Collaborate on evidence | [Independent screening and resolution](search.md#independent-screening-in-a-lab-project), [cross-batch synthesis](search.md#combine-finalized-screenings), overlap assessments, screening audits and [opt-in project chat sharing](search.md#shared-project-chats). |
 | Investigate a claim | [Multi-step research](search.md#multi-step-research) with approved searches, registry comparisons, [claim review](search.md#review-multi-step-claims) and follow-up searches for flagged statements. |
 
+[Screen publications across funded projects](search.md#screen-linked-publications-across-projects) in chat. Preview up to 2,000 linked PubMed records, filter by project, title and year, review optional AI suggestions, then combine saved decisions across batches. Reports trace supporting passages back to the core projects and count shared papers once.
+
 ## Next prerelease
 
-The next tag and publication date are open. Repeat these checks on the revision selected for release.
+**Proposed target: v0.7.0-alpha.4**, followed by a product website refresh from the same revision. The publication date depends on the checks below. Include the funding-to-publication workflow in the desktop walkthrough and check that exported reports preserve shared citations.
+
+**Beta readiness.** Before proposing a beta, demonstrate repeatable installation, upgrades and recovery on representative deployments. Compare research outputs with independent judgments on held-out studies and publish the observed limitations. The next prerelease remains an alpha.
+
+Repeat these checks on the revision selected for release.
 
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
@@ -127,7 +134,7 @@ The next tag and publication date are open. Repeat these checks on the revision 
 
 | Priority | Deliverable | How to check it |
 | --- | --- | --- |
-| In progress | Extend [project publication reports](search.md#find-papers-linked-to-a-project) across screened batches. | Add a title and year preview for selection, track papers already reviewed across batches and consolidate reports with citation checks. Check missed routes and unwanted suggestions. Preserve manual selections and require approval before changing destinations. |
+| In progress | Validate [research routing](search.md#suggested-database-searches) and [screening across funded projects](search.md#screen-linked-publications-across-projects). | Check missed routes and unwanted suggestions. Preserve manual selections and require approval before changing destinations. Evaluate screening decisions and citation support against independent reviews. |
 | In progress | Independently evaluate [multi-round investigation reports](investigation-evaluation.md#multi-round-public-reports) on unseen public questions. | Compare a public research question against independent review. Trace each finding to its passages, deduplicate overlapping records and retain contradictory findings, unanswered questions and failed searches. |
 | In progress | [Independent evaluation](investigation-evaluation.md#public-trial-review) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
 | In progress | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |

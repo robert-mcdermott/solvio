@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  linkedCores,
+  fundedCitations,
+  fundingMethods,
   initialPapers,
   linkRows,
   linksCsv,
@@ -8,6 +11,7 @@ import {
   paperStatus,
 } from '../src/projectLinks.ts'
 import { composerOrigin } from '../src/evidenceLinks.ts'
+import { auditCsv } from '../src/publicationInventoryData.ts'
 const searches = [
   {
     query: 'UM1AI069481',
@@ -69,4 +73,73 @@ test('a comparison can be traced through the report and link inventory to the sa
     { id: 'd', plan: { paperTrial: { turn: 'c' } } },
   ]
   assert.equal(composerOrigin(turns), turns[0])
+})
+
+const fundingLinks = {
+  projects: [
+    {
+      coreProject: 'UM1AI069481',
+      applicationId: 12,
+      pmids: ['11', '12', '13'],
+      time: '2026',
+      checked: 4,
+      reported: 4,
+    },
+    {
+      coreProject: 'UM1AI068617',
+      applicationId: 34,
+      pmids: ['11', '14'],
+      time: '2026',
+      checked: 2,
+      reported: 2,
+    },
+  ],
+}
+
+test('report maps shared papers to the final citation order and omits unsourced and unquoted papers', () => {
+  const turn = {
+    plan: {
+      fundingLinks,
+      studyTable: {
+        rows: [
+          { source: 1, quotes: { outcome: 'observed' } },
+          { source: 2, quotes: {} },
+          { source: 3, quotes: { design: 'cohort' } },
+        ],
+      },
+    },
+    sources: [{ key: 'PMID 13' }, { key: 'PMID 14' }, { key: 'PMID 11' }],
+  }
+  assert.deepEqual(
+    fundedCitations(turn).map((p) => p.citations),
+    [[1, 3], [3]],
+  )
+  assert.match(fundingMethods(turn), /UM1AI068617 .*Contributing records \[3\]/)
+  assert.equal(fundingMethods({ plan: {} }), '')
+})
+
+test('inventory export retains all core links in one row per paper with literal spreadsheet text', () => {
+  const data = {
+    rows: [
+      {
+        pmid: '11',
+        year: 2026,
+        title: '=Title',
+        journal: 'Journal',
+        doi: '',
+        abstract: true,
+        alerts: [],
+      },
+    ],
+  }
+  const projects = linkedCores(fundingLinks.projects)
+  const csv = auditCsv(data, 'query', 'time', undefined, undefined, projects)
+  assert.match(csv, /"PMID","Core projects"/)
+  assert.match(csv, /"11","UM1AI069481 \| UM1AI068617","2026","'=Title"/)
+  assert.equal(csv.trim().split('\n').length, 2)
+  assert.doesNotMatch(auditCsv(data, 'query', 'time'), /Core projects/)
+  assert.match(
+    fundingMethods({ plan: { fundingLinks, bibliography: {} }, sources: [] }),
+    /PMIDs 11, 12, 13/,
+  )
 })

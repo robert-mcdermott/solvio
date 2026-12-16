@@ -118,7 +118,18 @@ WATCH_PAGES = 10
 WATCH_LIMIT = WATCH_PAGES * TOOLS[PUBMED].limit
 
 
-def bibliography_disclosure():
+def bibliography_disclosure(spec=None):
+    if spec and "linkedIds" in spec:
+        count = len(spec["linkedIds"])
+        size = pubmed_inventory.BATCH
+        return {
+            **linked_route(PUBMED, NCBI).disclosure(PUBMED),
+            "transfer": "PubMed IDs",
+            "limit": count,
+            "pageSize": size,
+            "requestLimit": (count + size - 1) // size + 2,
+            "timeoutSeconds": 120,
+        }
     return {
         **route_for(PUBMED, NCBI).disclosure(PUBMED),
         "limit": pubmed_inventory.LIMIT,
@@ -394,7 +405,8 @@ class PublicSearch:
             or self.query != pubmed_inventory.describe(spec)
         ):
             raise AccessChanged
-        self.policy = bibliography_disclosure()
+        self.policy = bibliography_disclosure(spec)
+        direct = "linkedIds" in spec
         self.max_steps = 1 + pubmed_inventory.MAX_BATCHES
         if recovered:
             self.policy["transientRetries"] = 0
@@ -407,7 +419,15 @@ class PublicSearch:
             self.pages = self.checked // size
             self.steps = 1 + self.pages
             self.retries = resume["retries"]
-            self.requests = self.steps + self.retries
+            self.requests = self.steps + self.retries - int(direct)
+        elif direct:
+            # The approved inventory supplies the IDs, so start at EFetch without ESearch.
+            self.steps = 1
+            ids = spec["linkedIds"]
+            count = len(ids)
+            rows = []
+            if save:
+                await save(ids, rows, self.retries)
         else:
             # One ESearch fixes the entire ID set. Later requests only receive those IDs.
             response = await self._send(

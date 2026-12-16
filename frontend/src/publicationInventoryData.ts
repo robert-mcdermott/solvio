@@ -97,9 +97,11 @@ export function auditCsv(
   time: string,
   screen?: PublicationScreen,
   decisions?: Decisions,
+  projects?: Map<string, string[]>,
 ) {
   const header = [
     'PMID',
+    ...(projects?.size ? ['Core projects'] : []),
     'Publication year',
     'Title',
     'Journal',
@@ -122,6 +124,7 @@ export function auditCsv(
     const saved = decisions?.[r.pmid]
     return [
       r.pmid,
+      ...(projects?.size ? [(projects.get(r.pmid) ?? []).join(' | ')] : []),
       r.year,
       r.title,
       r.journal,

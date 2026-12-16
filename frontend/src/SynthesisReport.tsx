@@ -22,6 +22,15 @@ type Snapshot = Model &
     version: number
     digest: string
     screened: boolean
+    fundedProjects?: {
+      coreProject: string
+      applicationId: number
+      time: string
+      checked: number
+      reported: number
+      linked: number
+      citations: number[]
+    }[]
     screeningReview?: ScreeningOrigin
     table: ReviewTable
     citationCount: number
@@ -319,6 +328,29 @@ function Report({ data, note }: { data: Snapshot; note: string }) {
           </section>
         )
       })}
+      {data.fundedProjects && (
+        <section>
+          <h2>Evidence by core project</h2>
+          <p>
+            NIH RePORTER links apply across award years. Shared publications keep the same citation
+            number and cannot independently establish sponsorship.
+          </p>
+          {data.fundedProjects.map((p) => (
+            <section className="sr-search" key={p.coreProject}>
+              <h3>
+                {p.coreProject} · Application {p.applicationId}
+              </h3>
+              <p>
+                {p.time} · {p.checked} of {p.reported} project links checked · {p.linked} distinct
+                IDs
+              </p>
+              <p>
+                Contributing citations · {p.citations.map((n) => '[' + n + ']').join(' ') || 'None'}
+              </p>
+            </section>
+          ))}
+        </section>
+      )}
       <h2>{data.screeningReview ? 'Screening and selection' : 'Search coverage and selection'}</h2>
       {data.screeningReview && (
         <div className="sr-meta">

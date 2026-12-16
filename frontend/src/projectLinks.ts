@@ -13,7 +13,63 @@ export type ProjectLink = { turn: string; pmids?: string[] } & (
   | { projects: LinkedCore[]; coreProject?: never; applicationId?: never }
   | (GrantChoice & { projects?: never })
 )
-export type PaperRequest = { pmids: string[]; question: string }
+export type PaperRequest = { pmids: string[]; question: string; preview?: boolean }
+export type FundingLinks = { turn: string; projects: Required<LinkedCore>[] }
+export const previewLimit = 2000
+
+export function linkedCores(projects: FundingLinks['projects'] = []) {
+  const map = new Map<string, string[]>()
+  for (const p of projects)
+    for (const id of p.pmids) {
+      if (!map.has(id)) map.set(id, [])
+      map.get(id)!.push(p.coreProject)
+    }
+  return map
+}
+
+export function fundedCitations(t: Turn) {
+  const included = new Set(
+    t.plan.studyTable?.rows.filter((r) => Object.keys(r.quotes).length).map((r) => r.source),
+  )
+  const numbers = new Map(t.sources.map((r, i) => [r.key, i + 1]))
+  return (
+    t.plan.fundingLinks?.projects.map((p) => ({
+      ...p,
+      citations: p.pmids
+        .map((id) => numbers.get('PMID ' + id))
+        .filter((n): n is number => !!n && included.has(n))
+        .sort((a, b) => a - b),
+    })) ?? []
+  )
+}
+
+export function fundingMethods(t: Turn) {
+  if (!t.plan.fundingLinks) return ''
+  return [
+    '### Linked projects',
+    ...fundedCitations(t).map((p) => {
+      const coverage =
+        p.coreProject +
+        ' · Application ' +
+        p.applicationId +
+        ' · ' +
+        p.time +
+        ' · ' +
+        p.checked +
+        ' of ' +
+        p.reported +
+        ' links checked'
+      return (
+        coverage +
+        (t.plan.bibliography
+          ? ' · PMIDs ' + p.pmids.join(', ')
+          : ' · Contributing records ' +
+            (p.citations.map((n) => '[' + n + ']').join(' ') || 'none'))
+      )
+    }),
+    'Shared PMIDs count once. A project link alone cannot establish which award funded a finding.',
+  ].join('\n\n')
+}
 export const abstractLimit = 10
 
 export function linkRows(searches: Search[]) {

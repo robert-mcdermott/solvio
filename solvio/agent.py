@@ -175,18 +175,9 @@ def dialogue(turn, history):
         messages = []
         link = turn.plan["projectLink"]
         if "projects" in link:
-            payload["linkedProjects"] = [
-                {
-                    "coreProject": project["coreProject"],
-                    "linkedIds": project["linked"],
-                    "citations": [
-                        i
-                        for i, r in enumerate(turn.sources, 1)
-                        if r["key"].removeprefix("PMID ") in project["pmids"]
-                    ],
-                }
-                for project in link["projects"]
-            ]
+            payload["linkedProjects"] = project_papers.citation_map(
+                link, turn.sources, range(1, len(turn.sources) + 1)
+            )
         else:
             payload["linkedProject"] = link["coreProject"]
         if "projects" not in link and turn.searches:
@@ -212,6 +203,8 @@ def dialogue(turn, history):
         messages = []
         payload["records"] = study_review.checked_records(turn)
         used = {r["number"] for r in payload["records"]}
+        if scope := turn.plan.get("fundingLinks"):
+            payload["linkedProjects"] = project_papers.citation_map(scope, turn.sources, used)
         # Only send validated review prompts for records already in this synthesis.
         checks = [
             {"records": [pair["left"], pair["right"]], "prompt": pair["reason"]}
@@ -319,6 +312,7 @@ def pause_for_review(turn):
         or turn.plan.get("adaptive")
         or "projectLink" in turn.plan
         or "inventoryReview" in turn.plan
+        or "fundingLinks" in turn.plan
     ):
         # The same run may be approved twice. A stale tab cannot approve a later step.
         turn.plan["reviewId"] = uuid.uuid4().hex
@@ -632,6 +626,16 @@ async def search(
         return
     elif "cohortEvidence" in turn.plan:
         if checkpoint != "requested" or turn.mode != "research" or turn.tools != [PUBMED]:
+            raise AccessChanged
+        pause_for_review(turn)
+        yield turn
+        return
+    elif "linkedIds" in turn.plan.get("bibliography", {}):
+        if (
+            checkpoint != "requested"
+            or turn.mode != "research"
+            or turn.tools != project_papers.TOOLS_REQUIRED
+        ):
             raise AccessChanged
         pause_for_review(turn)
         yield turn
@@ -1116,6 +1120,11 @@ A reviewerAssessment is a project reviewer's judgment about participant overlap 
 Describe it separately from published findings. Do not count shared or uncertain pairs as
 independent evidence. An independent label is provisional. Never sum participants, infer
 overlap across pairs or attribute the reviewer's judgment to the papers."""
+    if turn.plan.get("fundingLinks"):
+        system += """
+Describe evidence by core project using only the linkedProjects citation mapping.
+Count a shared publication once. Explain gaps in selected evidence, and never infer
+sponsorship, independent cohorts or project productivity from these associations."""
     if "combinedReview" in turn.plan:
         system += """
 These are selected saved excerpts from multiple reviews of one inventory.

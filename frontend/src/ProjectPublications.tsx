@@ -8,6 +8,7 @@ import {
   linksCsv,
   initialPapers,
   abstractLimit,
+  previewLimit,
   paperStatus,
 } from './projectLinks'
 import { useEvidenceDownload } from './useEvidenceDownload'
@@ -168,6 +169,36 @@ export function ProjectPublications({
                 Reset
               </button>
             </div>
+            {report && matches.length > 0 && (
+              <section className="title-preview">
+                <div>
+                  <strong>Screen linked papers</strong>
+                  <small>
+                    {matches.length > previewLimit
+                      ? 'Narrow the filter to 2,000 IDs or fewer. Try a single project or shared papers.'
+                      : 'Preview all ' +
+                        matches.length.toLocaleString() +
+                        ' matching IDs in PubMed without a model call. Checkboxes below apply only to the quick report.'}
+                  </small>
+                </div>
+                <button
+                  className="subtle"
+                  disabled={!eligible || matches.length > previewLimit}
+                  onClick={() =>
+                    report({
+                      preview: true,
+                      pmids: matches.map((r) => r.pmid),
+                      question:
+                        'Preview titles and publication years for ' +
+                        matches.length.toLocaleString() +
+                        ' linked PubMed IDs.',
+                    })
+                  }
+                >
+                  Preview titles &amp; years
+                </button>
+              </section>
+            )}
             {report && (filter || query.trim()) && (
               <div className="grant-picker">
                 <span role="status">

@@ -329,6 +329,12 @@ class ProjectSet(BaseModel):
     )
 
 
+class ProjectPreview(BaseModel):
+    model_config = {"extra": "forbid"}
+    turn: uuid.UUID
+    ids: list[str] = Field(alias="previewIds", min_length=1, max_length=pubmed_inventory.LIMIT)
+
+
 class ProjectReport(BaseModel):
     model_config = {"extra": "forbid"}
     turn: uuid.UUID
@@ -458,7 +464,7 @@ class Question(BaseModel):
     combined_review: CombinedReview | None = Field(default=None, alias="combinedReview")
     inventory_review: InventorySelection | None = Field(default=None, alias="inventoryReview")
     paper_trial: PaperTrial | None = Field(default=None, alias="paperTrial")
-    project_papers: ProjectPapers | ProjectSet | ProjectReport | None = Field(
+    project_papers: ProjectPapers | ProjectSet | ProjectReport | ProjectPreview | None = Field(
         default=None, alias="projectPapers"
     )
     model_config = {"extra": "forbid"}
@@ -711,7 +717,7 @@ def chat(request):
     ):
         return error("Choose one saved PubMed abstract to review in its original chat.")
     papers = data.project_papers
-    if isinstance(papers, (ProjectSet, ProjectReport)) and (
+    if isinstance(papers, (ProjectSet, ProjectReport, ProjectPreview)) and (
         not data.search_policy
         or data.model_fields_set
         - {
@@ -1189,6 +1195,22 @@ def chat(request):
                     return error(
                         "Choose retained records with abstracts and no alerts from this chat.", 409
                     )
+            funded_selection = None
+            if batch or combined:
+                if combined:
+                    parent = thread.turns.get(pk=combined.turn, project_origin=data.project)
+                if funding := parent.plan.get("fundingLinks"):
+                    if (
+                        enabled_services(lab).get(REPORTER) != REPORTER
+                        or parent.plan.get("policy") != signature(lab)
+                        or not project_papers.valid_scope(parent.plan)
+                    ):
+                        return error(
+                            "The linked publication scope changed. Review the original projects again.",
+                            409,
+                        )
+                    ids = batch.pmids if batch else [p.pmid for p in combined.papers]
+                    funded_selection = project_papers.funding_scope(funding, ids)
             if paper_trial:
                 parent = thread.turns.filter(
                     pk=paper_trial.turn, project_origin=data.project
@@ -1214,8 +1236,9 @@ def chat(request):
                             "Select one application per core project from the same funding search.",
                             409,
                         )
-                elif isinstance(papers, ProjectReport):
-                    link = project_papers.report(parent, papers.pmids, signature(lab))
+                elif isinstance(papers, (ProjectReport, ProjectPreview)):
+                    ids = papers.ids if isinstance(papers, ProjectPreview) else papers.pmids
+                    link = project_papers.report(parent, ids, signature(lab))
                     if not link:
                         return error(
                             "Choose distinct PubMed IDs from this project's saved publication links.",
@@ -1312,7 +1335,16 @@ def chat(request):
                 plan["claimRef"] = claim_link
             if data.analysis_ref:
                 plan["analysisRef"] = str(data.analysis_ref)
-            if papers:
+            if isinstance(papers, ProjectPreview):
+                spec = {"linkedIds": papers.ids, "years": []}
+                plan.update(
+                    bibliography=spec,
+                    terms=pubmed_inventory.validate(spec),
+                    fundingLinks=project_papers.funding_scope(link, papers.ids),
+                    sources=[PUBMED],
+                    checkpoint="requested",
+                )
+            elif papers:
                 plan.update(
                     projectLink=link,
                     sources=[PUBMED if isinstance(papers, ProjectReport) else REPORTER],
@@ -1324,6 +1356,8 @@ def chat(request):
                     plan["scatterRevision"] = revision.model_dump(mode="json", exclude_none=True)
                     if revision.change:
                         plan["scatterRevision"]["instruction"] = change.question
+            if funded_selection:
+                plan["fundingLinks"] = funded_selection
             if batch:
                 plan.update(
                     inventoryReview=batch.model_dump(mode="json"),

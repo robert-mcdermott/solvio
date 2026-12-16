@@ -1387,7 +1387,9 @@ function App() {
             tools: ['NIH RePORTER', 'PubMed'],
             projectPapers:
               'pmids' in choice
-                ? { turn: parent.id, pmids: choice.pmids }
+                ? choice.preview
+                  ? { turn: parent.id, previewIds: choice.pmids }
+                  : { turn: parent.id, pmids: choice.pmids }
                 : { turn: parent.id, applicationIds: grants.map((p) => p.applicationId) },
             question:
               'pmids' in choice
@@ -2542,6 +2544,9 @@ function App() {
                       }
                       reviewInventory={
                         pubmed === 'NCBI' &&
+                        (!t.plan.fundingLinks ||
+                          (ws.tools.some((x) => x.name === 'NIH RePORTER') &&
+                            t.plan.policy === ws.searchPolicy)) &&
                         t.status === 'complete' &&
                         (t.project_origin ?? null) === (project?.id ?? null)
                           ? send

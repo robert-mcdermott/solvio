@@ -1,6 +1,6 @@
 import { ProjectPublications } from './ProjectPublications'
 import type { FindPapers } from './GrantPicker'
-import type { PaperRequest } from './projectLinks'
+import { fundedCitations, type PaperRequest } from './projectLinks'
 import { paperChoices, type PaperChoice } from './evidenceLinks'
 import { TrialComparison } from './TrialOutcomeCard'
 import type { TrialReview } from './trialComparison'
@@ -701,6 +701,8 @@ export function Exchange({
                 ? 'The selected model will receive the review question and eligible abstract excerpts to suggest decisions.'
                 : 'You will screen the abstracts manually before any model call.'}{' '}
               You decide which papers advance to extraction, synthesis and citation review.
+              {turn.plan.fundingLinks &&
+                ' The synthesis model also receives core project numbers and citation associations for the selected evidence.'}
             </p>
           ) : projectLink?.projects ? (
             <>
@@ -878,6 +880,20 @@ export function Exchange({
               {turn.plan.portfolio.years.length > 0 &&
                 ' This is a new search for all matching awards in those fiscal years, including projects that may have ended.'}
             </p>
+          ) : turn.plan.bibliography?.linkedIds ? (
+            <>
+              <p>
+                Only the listed PubMed IDs go to NCBI, in groups of up to 50. Solvio reads titles,
+                dates and publication status, checks for abstracts and saves the metadata. This step
+                uses no model.
+              </p>
+              <details>
+                <summary>
+                  Review {turn.plan.bibliography.linkedIds.length.toLocaleString()} PubMed IDs
+                </summary>
+                <p className="preview-ids">{turn.plan.bibliography.linkedIds.join(', ')}</p>
+              </details>
+            </>
           ) : turn.plan.bibliography ? (
             <p>
               Check the affiliation, title or abstract phrases and publication dates before
@@ -1371,6 +1387,32 @@ export function Exchange({
       )}
       {turn.status === 'complete' && turn.plan.cohortEvidence?.discussion && (
         <Discussion evidence={turn.plan.cohortEvidence} inspect={inspect} />
+      )}
+      {turn.plan.fundingLinks && turn.plan.studyTable && !turn.plan.reviewOf && (
+        <section className="project-publications" aria-label="Project citations">
+          <strong>Evidence by core project</strong>
+          {fundedCitations(turn).map((p) => (
+            <div key={p.coreProject} className="project-row">
+              <strong>{p.coreProject}</strong>
+              {p.citations.length ? (
+                p.citations.map((n) => (
+                  <button className="link" key={n} onClick={() => inspect(n - 1)}>
+                    [{n}] {turn.sources[n - 1].key}
+                  </button>
+                ))
+              ) : (
+                <small>No contributing passage</small>
+              )}
+            </div>
+          ))}
+          <p>
+            A shared paper has one citation number across projects. A link alone cannot establish
+            which award funded a finding.
+          </p>
+          <button className="link" onClick={() => jump(turn.plan.fundingLinks!.turn)}>
+            Back to linked publications
+          </button>
+        </section>
       )}
       {bibliography && !running && !turn.plan.reviewOf && (
         <PublicationInventory

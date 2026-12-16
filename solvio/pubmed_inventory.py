@@ -145,6 +145,17 @@ def triage(row, rules):
 
 
 def validate(spec):
+    if "linkedIds" in spec:
+        ids = spec["linkedIds"]
+        if (
+            set(spec) != {"linkedIds", "years"}
+            or spec["years"] != []
+            or not isinstance(ids, list)
+            or not 1 <= len(ids) <= LIMIT
+        ):
+            raise ValueError
+        identifiers({"count": len(ids), "idlist": ids})
+        return ["Linked publications"]
     if "screen" in spec:
         screening_rules(spec["screen"])
     if set(spec) - {"screen"} != {"affiliation", "topics", "years"}:
@@ -208,6 +219,8 @@ def scope(data, question, previous):
 
 def describe(spec):
     validate(spec)
+    if "linkedIds" in spec:
+        return f"{len(spec['linkedIds']):,} exact PubMed IDs from NIH RePORTER"
     parts = []
     if name := spec["affiliation"]:
         parts.append(f'"{name}"[Affiliation]')
@@ -263,6 +276,7 @@ def validate_checkpoint(saved, spec):
     retries, elapsed = saved["retries"], saved["elapsedMs"]
     if (
         saved != checkpoint(spec, saved["time"], ids, rows, retries, elapsed)
+        or ("linkedIds" in spec and spec["linkedIds"] != ids)
         or not datetime.fromisoformat(saved["time"]).tzinfo
         or type(retries) is not int
         or retries not in (0, 1)
@@ -325,6 +339,15 @@ def answer(trace):
     if not result:
         return "I couldn't reconcile the PubMed results. No publication breakdown was calculated."
     count = trace["count"]
+    if trace.get("linkedInventory"):
+        eligible = sum(
+            bool(r["abstract"] and not r["excluded"] and not r["alerts"]) for r in result["rows"]
+        )
+        return (
+            f"**{eligible:,} of {count:,} linked papers** have abstracts eligible for screening. "
+            "Search the titles, filter by year or project, then choose **Review abstracts**. "
+            "No abstracts were sent to a model."
+        )
     lines = [
         f"PubMed reported **{count:,} matches** on {trace['time'][:10]} for `{trace['query']}`."
     ]

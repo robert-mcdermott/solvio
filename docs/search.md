@@ -256,6 +256,16 @@ These lookups require NIH RePORTER, direct NCBI PubMed and a supported core proj
 
 A paper can acknowledge several grants. Check the funding statement before attributing a finding to a particular award. Distinct papers can describe the same participants. The abstract report covers the selected records only. An empty lookup cannot establish that a project produced no papers.
 
+### Screen linked publications across projects
+
+For a larger comparison, open **Linked publications** and choose **Preview titles & years**. This uses every PMID matching the current filters. The checkboxes apply only to the quick report. For example, choose **Shared** to investigate papers linked to more than one project. Narrow the filter if more than 2,000 IDs match.
+
+1. Review the IDs and approve the PubMed lookup. Solvio fetches records from NCBI in batches of 50 without calling a model. If the records cannot be reconciled with the selected IDs, the preview stops. Check the publication alerts and abstract availability. Filter by title, year or project. The chart and CSV cover the whole preview, including papers outside the current display filter. The CSV lists all matching core projects for each paper.
+2. Choose **Review abstracts** to [screen up to ten eligible papers](#review-selected-publications) at a time. Ask a consistent question across batches, such as “Which studies report observed retention in HIV prevention trials, and how long was follow-up?” **Suggest decisions with AI** is optional. Review the passages and record your decisions. Include up to five papers per batch.
+3. Return to the same preview and choose [**Combine completed reviews**](#combine-completed-reviews). Select 2–15 papers from at least two reviews using the same template. The latest saved decision for each PMID applies. Solvio sends the selected evidence and project associations to the answer model and checks citations without another PubMed search.
+
+In the report, follow the citation numbers under each project to the contributing papers. A shared PMID contributes once and can appear under several projects. A paper without a selected passage cannot support the synthesis. Check the project link coverage, exclusions and original funding statements before drawing conclusions.
+
 ### Check a registration from a saved paper
 
 Look for **Check a trial registration** below a completed PubMed search or a set of linked papers. Choose **Review** beside an NCT number. In Fast chat or Research with automatic sources, you can also ask “Check registration for paper 2” using the citation number from the last answer.

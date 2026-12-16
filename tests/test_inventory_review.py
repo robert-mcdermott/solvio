@@ -447,3 +447,126 @@ def test_three_full_batches_produce_all_pairs(client, inventory):
     assert len(turn.plan["studyTable"]["comparison"]["pairs"]) == 105
     assert [r["citations"] for r in turn.searches] == [list(range(i, i + 5)) for i in (1, 6, 11)]
     assert not inventory["requests"]
+
+
+@pytest.mark.parametrize("case", ["screen", "combine", "tamper", "missing", "stale"])
+def test_project_titles_to_screened_synthesis(client, inventory, monkeypatch, settings, case):
+    from solvio.reporter import PUBLICATION_LIMIT
+    from solvio.sources import REPORTER
+
+    settings.SEARCH_SERVICES = {PUBMED: ncbi.NCBI, REPORTER: REPORTER}
+    parent = Turn.objects.get()
+    projects = [{"applicationId": i, "coreProject": f"R01XX{i:06}"} for i in (1, 2)]
+    parent.mode = "research"
+    parent.tools = [REPORTER, PUBMED]
+    parent.plan = {
+        "policy": signature(),
+        "projectLink": {"projects": projects, "turn": str(uuid4())},
+        "sources": [REPORTER],
+    }
+    ids = [str(i) for i in range(1, 55)]
+    parent.searches = [
+        {
+            "service": REPORTER,
+            "kind": REPORTER,
+            "query": project["coreProject"],
+            "count": len(matches),
+            "checked": len(matches),
+            "kept": len(matches),
+            "limit": PUBLICATION_LIMIT,
+            "linkedPmids": matches,
+            "time": "2026-12-16",
+        }
+        for project, matches in zip(projects, [ids[:5], ids[4:]], strict=True)
+    ]
+    parent.save()
+
+    def preview(pmids):
+        return post(
+            client,
+            "chat",
+            thread=str(parent.thread_id),
+            mode="research",
+            question="Preview titles",
+            tools=parent.tools,
+            searchPolicy=signature(),
+            projectPapers={"turn": str(parent.pk), "previewIds": pmids},
+        )
+
+    for bad in (["1", "1"], ["999"], ["1", "XYZ"], []):
+        assert preview(bad).status_code in (400, 409)
+    response = preview(ids)
+    assert response.status_code == 202, response.content
+    listing = Turn.objects.get(pk=response.json()["id"])
+    step(listing)
+    assert listing.status == "awaiting", listing.notice
+    assert listing.plan["queries"][0]["limit"] == 54
+    assert not inventory["calls"] and not inventory["requests"]
+    if case == "tamper":
+        listing.plan["bibliography"]["linkedIds"].reverse()
+        listing.save()
+        assert decide(client, listing).status_code == 409
+        assert not inventory["requests"]
+        return
+    inventory["omit"] = case == "missing"
+    assert decide(client, listing).status_code == 200
+    step(listing)
+    if case == "missing":
+        assert listing.status == "failed" and "bibliography" not in listing.searches[0]
+        return
+    assert listing.status == "complete", listing.notice
+    assert inventory["requests"] == [ids[:50], ids[50:]] and not inventory["calls"]
+    assert listing.searches[0]["bibliography"]["rows"][2]["title"] == "Study 3"
+    inventory["requests"].clear()
+    inventory["payload"]["inventoryReview"]["turn"] = str(listing.pk)
+    if case == "stale":
+        settings.SEARCH_SERVICES = {PUBMED: ncbi.NCBI}
+        assert post(client, "chat", **inventory["payload"]).status_code == 409
+        return
+    if case == "screen":
+        turn = screen(client, inventory)
+        assert turn.status == "awaiting" and inventory["calls"] == ["screen"]
+        assert turn.plan["fundingLinks"]["projects"][1]["pmids"] == ["5", "6"]
+        assert turn.plan["suggestions"]["1"]["label"] == "Population"
+        return
+    a = saved_batch(listing, ["1", "5"])
+    b = saved_batch(listing, ["6", "7"])
+
+    async def answer(system, messages, **kw):
+        data = json.loads(messages[0]["content"])
+        assert len(messages) == 1 and "Count a shared publication once" in system
+        assert [p["citations"] for p in data["linkedProjects"]] == [[1, 2], [2, 3]]
+        yield "Fatigue decreased by 5 points at week 8 [2]."
+
+    async def check(*args, **kwargs):
+        yield json.dumps(
+            [
+                {
+                    "index": 0,
+                    "verdict": "support",
+                    "quote": "Fatigue decreased by 5 points at week 8.",
+                }
+            ]
+        )
+
+    monkeypatch.setattr(agent, "generate", answer)
+    monkeypatch.setattr(review, "generate", check)
+    papers = [{"review": str(t.pk), "pmid": uid} for t, uid in [(a, "1"), (a, "5"), (b, "7")]]
+    result = post(
+        client,
+        "chat",
+        thread=str(parent.thread_id),
+        mode="investigation",
+        studyReview=True,
+        question="Compare studies",
+        searchPolicy=signature(),
+        combinedReview={"turn": str(listing.pk), "papers": papers},
+    )
+    assert result.status_code == 202, result.content
+    turn = Turn.objects.get(pk=result.json()["id"])
+    step(turn)
+    step(turn)
+    assert turn.status == "complete" and not inventory["requests"]
+    report = client.get(f"/api/runs/{turn.pk}/synthesis").json()
+    assert [p["citations"] for p in report["fundedProjects"]] == [[1, 2], [2, 3]]
+    assert report["assessments"][0]["claims"][0]["verdict"] == "support"

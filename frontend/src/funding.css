@@ -183,3 +183,18 @@
 .project-publications .link-filters input {flex:1; min-width: 120px;}
 .project-publications :is(input,select) {max-width: 100%;}
 .project-publications .project-focus {width: 100%;margin: 4px 0 14px;}
+
+.project-publications .title-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  margin-block: 12px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+.project-publications .title-preview div { flex: 1 1 220px; }
+.title-preview small { display: block; margin-top: 4px; }
+.project-row > button { margin-right: 12px; }
+.preview-ids { max-height: 150px; overflow: auto; overflow-wrap: anywhere; }

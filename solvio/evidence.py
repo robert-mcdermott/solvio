@@ -314,7 +314,13 @@ async def search(
         trace["sort"] = "award notice date (newest first)"
     try:
         if key:
-            policy = INVENTORIES[key].disclosure()
+            policy = (
+                bibliography_disclosure(bibliography)
+                if key == "bibliography"
+                else INVENTORIES[key].disclosure()
+            )
+            if bibliography and "linkedIds" in bibliography:
+                trace.update(linkedInventory=True)
             trace.update(limit=policy["limit"], requestLimit=policy["requestLimit"])
             if resume_batch is not None:
                 if key != "bibliography" or not recovered:
@@ -624,6 +630,9 @@ def adaptive_steps(turn, available, expected, sources):
 def matches_review(turn, available):
     plan = turn.plan
     try:
+        if "fundingLinks" in plan:
+            if available.get(REPORTER) != REPORTER or not project_papers.valid_scope(plan):
+                return False
         if plan.get("orchestrated"):
             return (
                 orchestrator.matches(turn, available)
@@ -702,6 +711,13 @@ def preview_search(plan, available):
             raise ValueError
         query = inventory_query(key, plan[key], kind, service, plan["terms"])
         preview = {"kind": kind, "service": service, "query": query, **disclosure()}
+        if key == "bibliography" and "linkedIds" in plan[key]:
+            if not plan.get("fundingLinks") or available.get(REPORTER) != REPORTER:
+                raise ValueError
+            preview.update(
+                bibliography_disclosure(plan[key]),
+                selectionDigest=digest([plan[key]["linkedIds"], plan["fundingLinks"]]),
+            )
         if key == "bibliography" and "screen" in plan[key]:
             preview["localScreen"] = plan[key]["screen"]
         return [preview]

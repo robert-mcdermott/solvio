@@ -6,7 +6,7 @@ import json
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET
 
-from . import study_review
+from . import project_papers, study_review
 from .access import error, workspace_transaction
 from .outbound import AccessChanged
 from .review import normalize, review_inputs
@@ -73,6 +73,20 @@ def report(turn, repeats):
         "citationCount": len(pairs),
         "assessments": [assessment(turn, pairs, excerpts)],
     }
+    if scope := turn.plan.get("fundingLinks"):
+        if not project_papers.valid_scope(turn.plan):
+            raise AccessChanged
+        used = {row["source"] for row in table["rows"] if row["quotes"]}
+        citations = project_papers.citation_map(scope, turn.sources, used)
+        data["fundedProjects"] = [
+            {
+                **project_fields(
+                    p, ("coreProject", "applicationId", "reported", "checked", "linked", "time")
+                ),
+                **mapping,
+            }
+            for p, mapping in zip(scope["projects"], citations, strict=True)
+        ]
     if "screeningReview" in turn.plan:
         data["screeningReview"] = project_fields(
             turn.plan["screeningReview"],
