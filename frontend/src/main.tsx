@@ -2805,6 +2805,7 @@ function App() {
             <Catalog
               {...{ ws, panel, pick, toggle }}
               open={loadChat}
+              visits={!!canPlanMeasurement && !workingInChat}
               pipeline={
                 canPropose
                   ? 'project'

@@ -1,3 +1,4 @@
+import { studies } from './measurementExamples'
 import { PublicationAlerts } from './PublicationAlerts'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -224,6 +225,7 @@ export function Account({ ws, failed }: { ws: Workspace; failed: boolean }) {
 
 export function Catalog({
   pipeline,
+  visits,
   ws,
   panel,
   pick,
@@ -233,6 +235,7 @@ export function Catalog({
   ws: Workspace
   panel: Panel
   pipeline?: keyof typeof pipelinePrompts
+  visits?: boolean
   pick: (p: (typeof prompts)[number]) => void
   open: (id: string) => void
   toggle: (s: Source) => void
@@ -244,6 +247,15 @@ export function Catalog({
   if (panel === 'prompts') {
     const { suggestions } = searchOptions(ws.tools)
     if (pipeline) suggestions.unshift(pipelinePrompts[pipeline])
+    if (visits) {
+      suggestions.unshift(
+        ...studies.map((study) => ({
+          ...pipelinePrompts.project,
+          label: 'Project visits · ' + study.label,
+          question: study.question,
+        })),
+      )
+    }
     return (
       <div className="catalog">
         {suggestions.map((p) => (

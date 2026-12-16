@@ -125,12 +125,20 @@ ENV = Environment(loader=FileSystemLoader(HERE), autoescape=True)
 MD = MarkdownIt("commonmark", {"html": False}).enable("table")
 
 
+EXAMPLES = (
+    "synthetic-visits.csv",
+    "synthetic-imaging.csv",
+    "synthetic-spirometry.csv",
+    "synthetic-lymphocytes.csv",
+)
+
+
 def link(href):
     destination, sep, fragment = href.partition("#")
     if not destination or urlsplit(destination).scheme:
         return href
-    if destination == "examples/synthetic-visits.csv":
-        return "assets/synthetic-visits.csv"
+    if destination in {f"examples/{name}" for name in EXAMPLES}:
+        return f"assets/{Path(destination).name}"
     if destination == "../README.md" and fragment == "run-locally":
         return "system.html#run-locally"
     if destination.endswith(".md") and destination[:-3] in PAGES:
@@ -276,7 +284,8 @@ def generate(folder):
     if not sample:
         raise ValueError("Could not find the built-in oncology example")
     (assets / "synthetic-oncology-fatigue.csv").write_text(sample[1])
-    shutil.copyfile(ROOT / "docs/examples/synthetic-visits.csv", assets / "synthetic-visits.csv")
+    for example in EXAMPLES:
+        shutil.copyfile(ROOT / "docs/examples" / example, assets / example)
     search = []
     if FEATURES.keys() != SCENES.keys():
         raise ValueError(f"Gallery and captures disagree on {FEATURES.keys() ^ SCENES.keys()}")

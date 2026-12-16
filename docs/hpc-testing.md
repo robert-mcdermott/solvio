@@ -259,16 +259,48 @@ Use a header and 2–2,000 data rows with at least two observations, at most 100
 
 The [fixed Nextflow workflow](../deploy/nextflow/measurement.nf) uses 2,000 resamples with seed 42. When the percentile limits coincide the interval is unavailable. Intervals can be unstable in small samples. A separate container repeats the same calculation. The runner verifies the two completed tasks and matches the summary and PNG exactly. This checks reproducibility. It does not validate the scientific design or test for a difference between cohorts.
 
+### Try three synthetic studies
+
+In local development, open a personal project or a lab project you own. Type `/workflow` in chat and choose a study. Each CSV contains invented observations. Use these examples to check your calculations. They provide no evidence about real patients, interventions or typical values.
+
+| Example and input | Question to check | Expected result |
+| --- | --- | --- |
+| [Lesion diameter](examples/synthetic-imaging.csv) | How did a single measured diameter change from baseline to week 12? The table also has week 6 scans. | 10 of 12 complete pairs. Mean change −3 mm. A participant missing only week 6 still contributes. |
+| [Lung function](examples/synthetic-spirometry.csv) | What was the mean change in forced expiratory volume in one second (FEV1) at month 3? The table also has forced vital capacity (FVC) in liters. | 8 of 10 complete FEV1 pairs. Mean change +0.1225 L. The FVC measurements cannot fill missing FEV1 values. |
+| [Lymphocyte counts](examples/synthetic-lymphocytes.csv) | How did absolute lymphocyte count change from day 0 to day 56? Review days 0, 14, 28 and 56 with a ±2 day window. | 7 of 10 complete pairs. Mean change +91.43 cells/µL. A day 60 measurement lies outside the window. |
+
+Choose **Download synthetic CSV** to inspect the original rows. Check the prefilled fields, confirm and choose **Save to project and review**. Select **Calculate in browser** for a temporary result. No model or runner is required. Saving shares the reviewed input with everyone who can access the project.
+
+To test the model instead, choose **Plan paired or longitudinal analysis** before saving. Each study supplies a question you can edit. The project **Prompt library** also includes these requests. Review the destination and choose **Send for planning**. Before offering a complete proposal, the browser checks the original headers, participant IDs, missing pairs and visit windows. It can catch some reversed visits, inconsistent units, mismatched outcomes and unsupported requests. For example, proposing FVC for the FEV1 question triggers a warning even if both selected columns use liters. Ambiguous fields may stay blank. The checks cannot establish scientific equivalence, independence or whether your study design supports the analysis.
+
+### Replay a project measurement
+
+Each project measurement card offers a methods summary built from the reviewed settings and recorded calculations. No model writes the summary.
+
+- **Planned methods** describes the reviewed input and intended calculation. It contains no bootstrap result.
+- **Browser methods** appears after **Calculate in browser**. Download it before leaving the preview.
+- **Verified methods** appears after a successful Nextflow run. Its record includes the runner image, session and histogram checksum.
+
+Choose **Save methods** for text or **Methods JSON** for replay. These files include the workflow title, measurement labels, units, counts, checksums and any available aggregate result. Review these details before sharing. The files omit individual observations, prompts and participant identifiers.
+
+For an offline numerical check, download the **matching input version** separately from **Project → Artifacts**. This file contains individual measurements. Store it privately. From the matching Solvio checkout, run the following command with your filenames.
+
+```sh
+uv run --locked manage.py replay_measurement methods-pyodide-v1.json measurement-v1.json
+```
+
+For a verified run, use `methods-nextflow-v1.json`. For a plan, use `methods-plan-v1.json`. The command checks the saved numeric input, units, exclusions, pairing and schedule where applicable, then repeats the fixed bootstrap calculation using repository code. It reports `matched` only when the unrounded mean and interval agree with the saved result. With a plan it reports `calculated from plan`. A mismatch stops replay. This check covers numerical agreement. It does not re-run the workflow environment, authenticate authorship or recover the raw table. Retain the original CSV and protocol to audit the mapping.
+
 ### Plan a visit analysis
 
 In a personal project or as the lab owner, start a new workflow from a question in **Fast chat** or **Research** with automatic sources. Try this request in a local development chat.
 
-> Track fatigue in points on days 0, 28, 56, 84 (±3 days). Compare day 84 with baseline.
+> Track absolute lymphocyte count on days 0, 14, 28, 56 (±2 days). Compare day 56 with baseline.
 
-1. Choose **Try longitudinal example** or drop a public CSV or TSV into the card. If you already opened a table in project chat, choose **Project visits** before starting another analysis. You can also type `/workflow` followed by your question.
+1. Choose **Lymphocyte counts** or drop a public CSV or TSV into the card. If you already opened a table in project chat, choose **Project visits** before starting another analysis. You can also type `/workflow` followed by your question.
 2. Review the question, model and labels. Rename a label for planning or clear it to omit that column. **Send for planning** sends one request containing the question and the displayed nonempty column IDs, labels and inferred types. Solvio excludes the filename, data rows and chat history. Keep sensitive details out of the question and labels. **Map manually** skips the model.
 3. Check the proposed roles against the original headers. **Apply mapping** fills the editable fields. Supply missing or ambiguous roles yourself. The browser can read an explicit schedule like the one above from the question. Otherwise, enter the scheduled days, window and follow-up from your study protocol. A model can mistake an identifier for a score or reverse the visit order.
-4. Review the units, exclusions and complete pairs. Enter a name and units for your own table. Confirm the mapping and choose **Save to project and review**. The synthetic example has 11 complete pairs at day 84. You can review trajectories without a runner. Each Nextflow run requires its own **Approve and run** decision.
+4. Review the units, exclusions and complete pairs. Enter a name and units for your own table. Confirm the mapping and choose **Save to project and review**. The synthetic example has 7 complete pairs at day 56. You can review trajectories without a runner. Each Nextflow run requires its own **Approve and run** decision.
 
 For a table with one row per participant, try “Estimate paired fatigue change in points from baseline to week 8 for each participant.” Choose **Try paired example**. Check that week 8 is the follow-up and 13 pairs contribute. The planner supports the two visit layouts described below. It cannot choose new methods, execute code or approve a run. The question and proposal are temporary. The project stores the reviewed input when you save it.
 

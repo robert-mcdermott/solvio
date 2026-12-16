@@ -1,3 +1,4 @@
+import { MeasurementMethods } from './MeasurementMethods'
 import { useEffect, useRef, useState } from 'react'
 import {
   api,
@@ -63,7 +64,7 @@ async function preview(data: PairedData, signal: AbortSignal, progress: (message
     progress,
     signal,
   })
-  return verified.run.output
+  return { output: verified.run.output, profile: verified.run.profile }
 }
 
 export function ProjectTrajectories({
@@ -76,7 +77,11 @@ export function ProjectTrajectories({
   result?: MeasurementResult
 }) {
   const [requested, setRequested] = useState(false)
-  const [display, setDisplay] = useState<{ data: PairedData; output: Run['output'] }>()
+  const [display, setDisplay] = useState<{
+    data: PairedData
+    output: Run['output']
+    preview?: Pick<Run, 'output' | 'profile'>
+  }>()
   const [status, progress] = useState('')
   const [failed, fail] = useState(false)
   const svg = useRef<SVGSVGElement>(null)
@@ -94,8 +99,12 @@ export function ProjectTrajectories({
       try {
         data = await loadPairs(spec, input)
         signal.throwIfAborted()
-        const output = result ?? (await preview(data, signal, update))
-        if (!signal.aborted) setDisplay({ data, output })
+        if (result) setDisplay({ data, output: result })
+        else {
+          const calculation = await preview(data, signal, update)
+          if (!signal.aborted)
+            setDisplay({ data, output: calculation.output, preview: calculation })
+        }
       } catch (e) {
         if (signal.aborted) return
         fail(true)
@@ -139,6 +148,7 @@ export function ProjectTrajectories({
         <>
           <strong>Browser preview · Temporary</strong>
           <p>{measurementSummary(spec, output, false)}</p>
+          {display.preview && <MeasurementMethods spec={spec} execution={display.preview} />}
         </>
       )}
       <TrajectoryFigure

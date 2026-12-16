@@ -62,12 +62,8 @@ export function MeasurementPlanner({
         },
         controller.signal,
       )
-      const data: {
-        plan: unknown
-        toolId: string
-        toolVersion: number
-        usage: CallUsage[]
-      } = await response.json()
+      const data: { plan: unknown; toolId: string; toolVersion: number; usage: CallUsage[] } =
+        await response.json()
       if (controller.signal.aborted) return
       if (data.toolId !== 'plan_measurement' || data.toolVersion !== 1)
         throw Error('Refresh to use the current workflow planner.')
@@ -174,6 +170,21 @@ export function MeasurementPlanner({
                 84 (±3 days). Compare day 84 with baseline.”
               </p>
             ))}
+          {result.coverage && (
+            <p className="mapping-coverage">
+              <strong>
+                {result.coverage.included} of {result.coverage.total} complete pairs
+              </strong>
+              {result.coverage.outside !== undefined &&
+                ' · ' +
+                  result.coverage.outside +
+                  (result.coverage.outside === 1 ? ' row' : ' rows') +
+                  ' outside windows'}
+              <br />
+              Checked in this browser. Confirm that the visits measure the same outcome in the same
+              units.
+            </p>
+          )}
           <p>
             Applying replaces the current mapping. Check the original headers, units, visit order
             and exclusions before saving.

@@ -265,7 +265,7 @@
 }
 .measurement-labels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 10px;
   max-height: 250px;
   overflow: auto;
@@ -289,4 +289,40 @@
 .mapping-summary dd {
   margin: 0;
   font-weight: 600;
+}
+
+.study-examples > div:first-of-type {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.study-examples .subtle {
+  display: grid;
+  width: 100%;
+  justify-content: start;
+  height: auto;
+  text-align: left;
+  padding: 12px;
+  gap: 4px;
+}
+.study-examples .link {
+  font-size: 13px;
+}
+
+.measurement-planner .mapping-coverage,
+.pipeline-card .measurement-methods {
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-block: 12px;
+}
+.measurement-methods > p {
+  white-space: pre-line;
+  line-height: 1.55;
+  margin-block: 12px;
+}
+.measurement-methods > small {
+  display: block;
+  margin-top: 10px;
 }

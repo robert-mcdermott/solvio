@@ -115,7 +115,7 @@ export const prompts: {
     topic: 'jade',
     mode: 'trials',
     question:
-      'Which melanoma immunotherapy trials list patient-reported fatigue as an outcome? Include registry IDs.',
+      'Which registered pulmonary fibrosis trials measure forced vital capacity? Compare follow-up schedules and include registry IDs.',
   },
   {
     label: 'Transcriptomics',

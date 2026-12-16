@@ -1,3 +1,4 @@
+import { checkMapping } from './measurementChecks.ts'
 import { baselineLabel, index, type Field } from './dataPlans.ts'
 import { parseDays } from './longitudinal.ts'
 import type { Dataset } from './dataset.ts'
@@ -86,6 +87,7 @@ type Roles = { participant: string; first: string; second: string }
 export type Mapping = Roles & {
   operation: 'paired' | 'visits'
   schedule?: ReturnType<typeof requestedSchedule>
+  coverage?: ReturnType<typeof checkMapping>
 }
 
 export function measurementPlan(
@@ -133,11 +135,28 @@ export function measurementPlan(
   const b = column(second, true)
   if (operation === 'paired' && baselineLabel(b))
     throw Error('The suggested follow-up looks like a baseline. Check the visit order manually.')
-  return {
+  const schedule = operation === 'visits' ? requestedSchedule(question) : undefined
+  if (/\bdays\s+0\s*,\s*\d+\s*,\s*\d+/i.test(question)) {
+    if (operation === 'paired')
+      throw Error(
+        'The question lists multiple visit days. Review the table layout before choosing a two-column comparison.',
+      )
+    if (
+      !schedule &&
+      /(?:±|\+\/-)\s*\d+\s*days?\b/i.test(question) &&
+      /\bcompare day \d+/i.test(question)
+    )
+      throw Error(
+        'Check the schedule. Use increasing days from 0, non-overlapping windows and one scheduled follow-up. For example, days 0, 14, 28, 56 (±2 days). Compare day 56 with baseline.',
+      )
+  }
+  const mapping: Mapping = {
     operation,
     participant: id,
     first: a,
     second: operation === 'paired' && ambiguousFollowup(question, b, fields, table) ? '' : b,
-    schedule: operation === 'visits' ? requestedSchedule(question) : undefined,
+    schedule,
   }
+  mapping.coverage = checkMapping(mapping, table, question)
+  return mapping
 }

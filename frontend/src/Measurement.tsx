@@ -1,12 +1,5 @@
-import {
-  visitGrid,
-  contrast,
-  parseDays,
-  exampleSchedule,
-  studyExample,
-  secondStudyExample,
-  type Schedule,
-} from './longitudinal'
+import { MeasurementMethods } from './MeasurementMethods'
+import { visitGrid, contrast, parseDays, type Schedule } from './longitudinal'
 import { VisitReport } from './VisitReport'
 import { useEffect, useMemo, useState } from 'react'
 import { MeasurementPlanner } from './MeasurementPlanner'
@@ -23,7 +16,7 @@ import {
 import { HistogramCanvas } from './HistogramCanvas'
 import { histogramPNG } from './bootstrap'
 import { ProjectTrajectories } from './ProjectTrajectories'
-import { sampleTable, readDataset, type Dataset } from './dataset'
+import { readDataset, type Dataset } from './dataset'
 import {
   selectedPairs,
   pairCounts,
@@ -31,7 +24,17 @@ import {
   type MeasurementItem,
   type MeasurementData,
 } from './measurementData'
+import { studies, fatigueExamples, type Study } from './measurementExamples'
 import './pipeline.css'
+
+const tables = import.meta.glob<string>(
+  '../../docs/examples/synthetic-{imaging,spirometry,lymphocytes}.csv',
+  { query: '?raw', import: 'default', eager: true },
+)
+const examples: Study[] = studies.map((study) => ({
+  ...study,
+  csv: tables['../../docs/examples/' + study.file],
+}))
 
 type Analysis = 'mean' | 'paired' | 'visits'
 
@@ -69,6 +72,7 @@ export function MeasurementPicker({
   const [title, name] = useState('')
   const [unit, units] = useState('')
   const [table, setTable] = useState<Dataset | undefined>(initialTable)
+  const [example, setExample] = useState<Study>()
   const [planning, plan] = useState(!!question)
   const [tableVersion, changeTable] = useState(0)
   const planningNew = !!(planning && model && owner && !base)
@@ -146,6 +150,7 @@ export function MeasurementPicker({
       const selected = items?.find((i) => i.id === id)
       const data = selected ? await api<MeasurementData>(path + '/' + id) : undefined
       plan(false)
+      setExample(undefined)
       setBase(selected)
       setPrior(data)
       setAnalysis(
@@ -167,9 +172,18 @@ export function MeasurementPicker({
       map('')
     })
   }
-  function choose(file: File, sample?: Analysis | 'second') {
+  function tryStudy(study: Study) {
+    choose(new File([study.csv], study.file), study)
+  }
+  function choose(file: File, sample?: Study) {
     void act(async () => {
       setTable(undefined)
+      setExample(undefined)
+      if (!prior) {
+        schedule()
+        name('')
+        units('')
+      }
       map('')
       confirm(false)
       setParticipant('')
@@ -178,21 +192,15 @@ export function MeasurementPicker({
       changeTable((v) => v + 1)
       setTable(data)
       plan(!!question && !base)
-      if (sample === 'visits' || sample === 'second') {
-        setAnalysis('visits')
-        setParticipant('Participant')
-        setBaseline('Study day')
-        map(exampleSchedule.endpoint)
-        schedule(exampleSchedule)
-        units('points')
-        name(sample === 'second' ? 'Synthetic fatigue · Site B' : 'Synthetic fatigue over 12 weeks')
-      } else if (sample === 'paired') {
-        setAnalysis('paired')
-        setParticipant('ID')
-        setBaseline('Baseline fatigue')
-        map('Week 8 fatigue')
-        units('points')
-        name('Synthetic fatigue change')
+      if (sample) {
+        setExample(sample)
+        setAnalysis(sample.schedule ? 'visits' : 'paired')
+        setParticipant(sample.participant)
+        setBaseline(sample.first)
+        map(sample.second)
+        schedule(sample.schedule)
+        units(sample.unit)
+        name(sample.title)
       } else if (prior) {
         if ('tracks' in prior) {
           if (!data.columns.includes(prior.schedule.endpoint))
@@ -202,10 +210,6 @@ export function MeasurementPicker({
           if (data.columns.includes(prior.baseline)) setBaseline(prior.baseline)
           if (data.columns.includes(prior.followup)) map(prior.followup)
         } else if (data.columns.includes(prior.column)) map(prior.column)
-      } else if (table) {
-        schedule()
-        name('')
-        units('')
       }
     })
   }
@@ -378,33 +382,36 @@ export function MeasurementPicker({
                 <option value="visits">Longitudinal visits</option>
               </select>
             </label>
-            {!table && (
-              <button
-                className="subtle"
-                onClick={() => choose(new File([sampleTable], 'synthetic-fatigue.csv'), 'paired')}
-              >
-                Try paired example
-              </button>
-            )}
           </>
         )}
         {owner && !base && !table && (
-          <div className="pipeline-input">
-            <button
-              className="subtle"
-              onClick={() => choose(new File([studyExample], 'synthetic-visits.csv'), 'visits')}
-            >
-              Try longitudinal example
-            </button>
-            <button
-              className="subtle"
-              onClick={() =>
-                choose(new File([secondStudyExample], 'synthetic-site-b.csv'), 'second')
-              }
-            >
-              Try second cohort
-            </button>
-          </div>
+          <section className="study-examples">
+            <strong>Try a synthetic study</strong>
+            {examples.some((study) => study.question === question) && (
+              <p>
+                Choose <b>{examples.find((study) => study.question === question)?.label}</b> for the
+                matching table.
+              </p>
+            )}
+            <div>
+              {examples.map((study) => (
+                <button key={study.file} className="subtle" onClick={() => tryStudy(study)}>
+                  {study.label}
+                  <small>
+                    {study.timing} · {study.unit}
+                  </small>
+                </button>
+              ))}
+            </div>
+            <small>Fatigue studies</small>
+            <div className="pipeline-input">
+              {fatigueExamples.map((study) => (
+                <button key={study.file} className="link" onClick={() => tryStudy(study)}>
+                  {study.label}
+                </button>
+              ))}
+            </div>
+          </section>
         )}
         {!owner && !base && <p>The lab owner can save the first version.</p>}
         {base && prior && (
@@ -444,6 +451,17 @@ export function MeasurementPicker({
                 <small>
                   {table.name} · {table.rows.length} rows
                 </small>
+                {example && (
+                  <div>
+                    {!showPlanner && example.question && <p>{example.question}</p>}
+                    <button
+                      className="link"
+                      onClick={() => download(example.file, example.csv, 'text/csv')}
+                    >
+                      Download synthetic CSV
+                    </button>
+                  </div>
+                )}
                 {model &&
                   owner &&
                   !base &&
@@ -451,12 +469,22 @@ export function MeasurementPicker({
                     <MeasurementPlanner
                       key={tableVersion + model.version + reasoning}
                       table={table}
-                      initial={question}
+                      initial={question || example?.question || ''}
                       model={model}
                       reasoning={reasoning}
                       visits={multi}
                       close={() => plan(false)}
                       apply={(proposal) => {
+                        if (
+                          example &&
+                          (example.participant !== proposal.participant ||
+                            example.first !== proposal.first ||
+                            example.second !== proposal.second ||
+                            !!example.schedule !== (proposal.operation === 'visits'))
+                        ) {
+                          name('')
+                          units('')
+                        }
                         setAnalysis(proposal.operation)
                         setParticipant(proposal.participant)
                         setBaseline(proposal.first)
@@ -610,7 +638,9 @@ export function MeasurementPicker({
               <div className="pipeline-input">
                 <strong>{grid.tracks.length} participants</strong>
                 <span>{grid.schedule.days.length} visits</span>
-                <span>{grid.outside} rows outside windows</span>
+                <span>
+                  {grid.outside} {grid.outside === 1 ? 'row' : 'rows'} outside windows
+                </span>
                 <span>Day {grid.schedule.target} − day 0</span>
               </div>
             )}
@@ -818,6 +848,7 @@ export function MeasurementCard({
           )}
         </>
       )}
+      <MeasurementMethods spec={spec} execution={review} />
       <details>
         <summary>Input and workflow checksums</summary>
         {spec.paired && (
