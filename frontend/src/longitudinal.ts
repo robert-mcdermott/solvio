@@ -97,6 +97,46 @@ P16,27,54
 P16,56,46
 `
 
+// A second synthetic site with better final scores among people who missed a visit.
+export const secondStudyExample = `Participant,Study day,Fatigue
+B01,0,42
+B01,29,43
+B01,56,40
+B01,83,45
+B02,0,54
+B02,28,58
+B02,55,55
+B02,84,57
+B03,-1,48
+B03,26,43
+B03,56,46
+B03,85,47
+B04,0,51
+B04,28,55
+B04,56,48
+B04,84,53
+B05,0,60
+B05,28,54
+B05,56,60
+B05,84,61
+B06,0,39
+B06,28,40
+B06,56,42
+B06,84,40
+B07,0,55
+B07,56,45
+B07,84,38
+B08,0,64
+B08,28,59
+B08,56,NA
+B08,84,50
+B09,0,46
+B09,28,39
+B09,84,32
+B10,0,68
+B10,28,69
+`
+
 export function parseDays(text: string) {
   const tokens = text.split(',').map((v) => v.trim())
   if (

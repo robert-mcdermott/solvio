@@ -1,6 +1,6 @@
 import { longitudinalRequest } from './longitudinal'
 import { ComparisonPicker } from './CohortComparison'
-import { comparisonRequest } from './measurementComparison'
+import { comparisonRequest, visitComparisonRequest } from './measurementComparison'
 import { measurementRequest, pairedRequest } from './measurementData'
 import { MeasurementPicker } from './Measurement'
 import { NfCoreInventory } from './NfCoreInventory'
@@ -220,7 +220,9 @@ function App() {
   const [showArtifacts, setShowArtifacts] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
   const [startSkill, setStartSkill] = useState<Skill>()
-  const [measuring, setMeasuring] = useState<boolean | { artifact?: string }>(false)
+  const [measuring, setMeasuring] = useState<boolean | { artifact?: string; visits?: boolean }>(
+    false,
+  )
   const [inventoryQuery, setInventoryQuery] = useState<string>()
   const [choosingData, setChoosingData] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -383,10 +385,13 @@ function App() {
         : pipelineExampleIntent(text)
       : undefined
   const personalSample = pipelineIntent === 'week8' || (pipelineIntent === 'sample' && !ws.lab)
-  const wantsComparison = pipelineChat && canMeasure && comparisonRequest(text)
+  const wantsVisits = pipelineChat && canMeasure && visitComparisonRequest(text)
+  const wantsComparison = wantsVisits || (pipelineChat && canMeasure && comparisonRequest(text))
   const wantsMeasurement = pipelineChat && canMeasure && measurementRequest(text)
   const pipelineHint = wantsComparison
-    ? 'Compare verified project results'
+    ? wantsVisits
+      ? 'Compare longitudinal cohorts'
+      : 'Compare verified project results'
     : wantsMeasurement
       ? 'Choose a project measurement · No job starts'
       : nextStep
@@ -1110,6 +1115,7 @@ function App() {
     if (
       pipeline?.action === 'measure' ||
       pipeline?.action === 'compareMeans' ||
+      pipeline?.action === 'compareVisits' ||
       expressionResult ||
       ref?.kind === 'expression' ||
       pipeline?.action === 'propose' ||
@@ -1168,6 +1174,7 @@ function App() {
     if (
       pipeline?.action === 'measure' ||
       pipeline?.action === 'compareMeans' ||
+      pipeline?.action === 'compareVisits' ||
       pipeline?.action === 'preview' ||
       pipeline?.action === 'propose'
     )
@@ -1195,7 +1202,7 @@ function App() {
     setResultList(undefined)
     if (!link && wantsComparison) {
       setText('')
-      setMeasuring({})
+      setMeasuring({ visits: !!wantsVisits })
       return
     }
     if (!link && wantsMeasurement) return openMeasurement()
@@ -2108,7 +2115,7 @@ function App() {
                       openRun={(source, run) => openReplay(t, source, run)}
                       compareMeasurements={
                         canMeasure && t.project_origin === project?.id
-                          ? (artifact) => setMeasuring({ artifact })
+                          ? (artifact, visits) => setMeasuring({ artifact, visits })
                           : undefined
                       }
                       draftPipeline={
@@ -2273,7 +2280,11 @@ function App() {
                         key={project.id}
                         project={project.id}
                         initial={measuring.artifact}
-                        workflow={() => setMeasuring(true)}
+                        visits={!!measuring.visits}
+                        workflow={() => {
+                          setInitialAnalysis(measuring.visits ? 'visits' : 'mean')
+                          setMeasuring(true)
+                        }}
                         close={() => {
                           setMeasuring(false)
                           focus()
@@ -2296,7 +2307,7 @@ function App() {
                         lab={!!ws.lab}
                         owner={!ws.lab || ws.lab.role === 'owner'}
                         enabled={!!ws.measurementEnabled}
-                        compare={() => setMeasuring({})}
+                        compare={(visits) => setMeasuring({ visits })}
                         review={async (artifact) => {
                           setRecordingPlan(true)
                           try {

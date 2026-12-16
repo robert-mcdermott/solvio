@@ -26,6 +26,7 @@ from .visit_contract import Contract, Hex, digest
 
 OPERATION = "nf-mean"
 QUESTIONS = {
+    "compareVisits": "Compare longitudinal visits and complete cases",
     "compareMeans": "Compare verified project measurements",
     "measure": "Review project measurement workflow",
     "runMean": "Approve and run this project measurement",
@@ -362,7 +363,7 @@ def current(turn, thread, lab, completed=False):
         or settings.PRODUCTION
     ):
         return False
-    if review["action"] in ("measure", "compareMeans"):
+    if review["action"] in ("measure", "compareMeans", "compareVisits"):
         return True
     if not enabled(thread.owner_id, lab):
         return False

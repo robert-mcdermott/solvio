@@ -377,9 +377,14 @@ def test_measurement_inventory_private_in_lab(client, project, settings, complet
     completed_run()
     completed_run([3, 5])
     action = comparison(results(client, project))
+    reviewed_series(client, project, [[0, 3, 4, 5], [1, 2, None, 3]])
+    visits = {**comparison(visit_results(client, project)), "action": "compareVisits"}
+    assert len(visits["selections"]) == 1
     colleague = User.objects.create_user("colleague")
     Membership.objects.create(lab=lab, user=colleague, role="editor")
     client.force_login(colleague)
+    assert not visit_results(client, project)
+    assert chat(client, project, visits).status_code == 409
     assert not results(client, project)
     assert chat(client, project, action).status_code == 409
 
@@ -570,3 +575,95 @@ def test_invalid_schedule(client, project, invalid):
 )
 def test_invalid_assessments(client, project, invalid):
     assert save(client, project, data={**SERIES, **invalid}).status_code == 400
+
+
+def visit_results(client, project):
+    response = client.get(f"/api/projects/{project.pk}/measurements?view=visits")
+    assert response.status_code == 200
+    return response.json()["rows"]
+
+
+def reviewed_series(client, project, rows, **changes):
+    days = [0, 7, 14, 28]
+    data = {
+        **SERIES,
+        "outside": 0,
+        "tracks": [
+            [
+                {"day": day, "score": score} if score is not None else None
+                for day, score in zip(days, row, strict=True)
+            ]
+            for row in rows
+        ],
+        **changes,
+    }
+    key = save(client, project, data=data).json()["id"]
+    return finish(chat(client, project, {"action": "measure", "artifact": key}))
+
+
+def test_visit_sensitivity_uses_a_fixed_population(client, project, settings, monkeypatch):
+    settings.MEASUREMENT_USER_ID = ""
+    monkeypatch.setattr(workflow, "offer", lambda: pytest.fail("No runner needed"))
+    first = reviewed_series(
+        client, project, [[10, 8, 7, 4], [0, 4, 5, 2], [20, None, 40, 50], [None, 1, 6, 8]]
+    )
+    reviewed_series(client, project, [[2, 4, 5, 3], [0, 0, 0, 2]])
+    review(client, project)
+    assert not results(client, project)
+    rows = visit_results(client, project)
+    assert len(rows) == 2 and rows[1]["run"] == str(first.pk)
+    assert rows[1]["completeChanges"] == [0, 1, 1, -2]
+    assert rows[0]["completeChanges"] == [0, 1, 1.5, 1.5]
+    coverage = rows[1]["spec"]["paired"]["longitudinal"]
+    assert coverage["complete"] == 2 and coverage["visits"][3]["change"] == pytest.approx(26 / 3)
+    assert "tracks" not in json.dumps(rows) and "session" not in rows[1]
+    assert chat(client, project, comparison(rows)).status_code == 409
+    action = {**comparison(rows), "action": "compareVisits"}
+    assert chat(client, project, {**action, "missingReviewed": False}).status_code == 409
+    assert chat(client, project, {**action, "completeChanges": [0]}).status_code == 400
+    saved = finish(chat(client, project, action))
+    assert saved.plan["pipelineReview"]["rows"][1]["completeChanges"] == [0, 1, 1, -2]
+    project.artifacts.all().delete()
+    assert not visit_results(client, project)
+    assert chat(client, project, action).status_code == 409
+    assert (
+        client.get(f"/api/conversations/{saved.thread_id}").json()["turns"][0]["plan"][
+            "pipelineReview"
+        ]
+        == saved.plan["pipelineReview"]
+    )
+
+
+def test_visit_gaps_require_review_even_if_target_complete(client, project, completed_run):
+    plan = reviewed_series(client, project, [[4, 5, 3, 1], [2, 8, None, 3]]).plan["pipelineReview"]
+    completed_run(key=plan["spec"]["artifact"])
+    rows = visit_results(client, project)
+    assert rows[0]["spec"]["excluded"] == 0
+    assert rows[0]["completeChanges"] == [None] * 4
+    assert results(client, project)[0]["completeChanges"] == [None] * 4
+    action = {**comparison(rows), "action": "compareVisits"}
+    assert chat(client, project, {**action, "missingReviewed": False}).status_code == 409
+    finish(chat(client, project, action))
+    other = Project.objects.create(owner=project.owner, title="Other")
+    assert not visit_results(client, other)
+    assert chat(client, other, action).status_code == 409
+    reviewed_series(
+        client,
+        project,
+        [[4, 5, 3, 1], [2, 8, None, 3]],
+        schedule={**SERIES["schedule"], "tolerance": 0},
+    )
+    assert (
+        chat(
+            client,
+            project,
+            {**comparison(visit_results(client, project)), "action": "compareVisits"},
+        ).status_code
+        == 409
+    )
+    assert (
+        chat(
+            client, project, {**comparison(results(client, project)), "action": "compareVisits"}
+        ).status_code
+        == 409
+    )

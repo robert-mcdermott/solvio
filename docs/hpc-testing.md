@@ -302,6 +302,20 @@ An internal gap falls between observed scores. Missing assessments at the end ca
 
 **Project access.** IDs stay in the browser. Anyone with access to the project can download grouped in-window scores, relative days, missing positions, schedule, endpoint, units, confirmation and the excluded record count. These data can still be identifying. Use only public, non-sensitive inputs. Removing the input prevents future trajectory loads. Aggregate summaries remain in the private chat. New versions and verified comparisons must use the same endpoint, units, schedule, windows and selected follow-up.
 
+### Compare longitudinal cohorts
+
+Use **Compare visits** to check one cohort or compare up to eight saved reviews from your own chats in the same project. This descriptive analysis runs without a model or Nextflow. Each review must still have its saved input and use the same score column, units, workflow method, scheduled days, tolerance and selected follow-up.
+
+1. In a local project chat, enter `/workflow`, choose **Try longitudinal example**, confirm the mapping and choose **Save to project and review**. Repeat with **Try second cohort** in the same project.
+2. Choose **Compare visits** on a review or ask “Compare longitudinal cohorts”. The button preselects that review. Choose the other cohort and give them distinct labels. Check the number with scores on each day, including intermediate visits. Confirm your review and choose **Add comparison to chat**.
+3. Select a day on the plot or use **Follow-up**. Each blue point shows the mean change among participants with both baseline and that visit. The orange diamonds restrict the same calculation to participants with scores at every scheduled visit. The last table column subtracts the available-pair mean from the complete-case mean. Fewer than two participants produces a gap and an unavailable mean.
+4. Choose **Retention** to compare the proportion of participants with a baseline score who also have a score at each follow-up. The complete-case proportion uses the same baseline denominator and stays constant. **Reference cohort** changes the group subtracted from each other cohort. Differences in proportions are in percentage points.
+5. **Save comparison SVG** saves the displayed plot. **Visit comparison JSON** includes the aggregate snapshot, source checksums, selected day, measure, reference and differences. **Draft sensitivity follow-up** prepares a question about the displayed estimates. Review the text before sharing it with your model.
+
+The second synthetic cohort illustrates why the populations matter. At day 84, the nine available pairs have a mean change of −4 points. The six complete cases have a mean change of +1.5 points. Solvio flags the reversal. Check whether the participants who missed visits differ from those with complete follow-up. Neither estimate establishes a treatment effect or rules out selection bias. Solvio performs no imputation and cannot determine whether cohorts overlap.
+
+The saved comparison contains aggregate summaries and remains readable after an input is removed. Creating another comparison requires access to the original inputs. Earlier comparisons keep their original content. To see the sensitivity analysis on previously verified longitudinal runs, create a fresh [verified comparison](#compare-verified-cohorts) and open **Compare all visits and complete cases**. Bootstrap intervals there apply only to the original verified follow-up estimates.
+
 ### Compare verified cohorts
 
 Suppose three sites used the same fatigue scale at week 8. In the project chat, choose **Compare cohorts** on a verified result, type “Compare my verified results”, or open **`/workflow` → Compare verified results**. The comparison uses existing results. The runner can be offline.

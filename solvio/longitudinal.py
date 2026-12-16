@@ -90,3 +90,11 @@ class VisitGrid(Contract):
             "trailing": sum("1" in m and m.endswith("0") for m in masks),
             "unobserved": sum("1" not in m for m in masks),
         }
+
+    def complete_changes(self):
+        """Keep the same participants at every visit. Suppress single-person estimates."""
+        complete = [row for row in self.scores() if None not in row]
+        return [
+            fmean(row[i] - row[0] for row in complete) if len(complete) >= 2 else None
+            for i in range(len(self.schedule.days))
+        ]

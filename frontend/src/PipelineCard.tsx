@@ -1,3 +1,4 @@
+import { VisitComparisonPanel } from './VisitComparisonPanel'
 import { ComparisonCard } from './CohortComparison'
 import { MeasurementCard } from './Measurement'
 import { useEffect, useState, useMemo } from 'react'
@@ -51,7 +52,7 @@ export function PipelineCard({
   decide?: (choice: PipelineChoice) => void
   progress: string
   draft?: (question: string) => void
-  compare?: (artifact: string) => void
+  compare?: (artifact: string, visits?: boolean) => void
   jump: (id: string) => void
 }) {
   const expiry =
@@ -130,6 +131,15 @@ export function PipelineCard({
       <p role="alert" className="notice">
         {turn.notice || 'Could not save the review.'}
       </p>
+    )
+  if (review.action === 'compareVisits')
+    return (
+      <section className="pipeline-card cohorts" aria-label="Longitudinal cohort comparison">
+        <header>
+          Longitudinal cohorts<span>Saved reviews · Descriptive</span>
+        </header>
+        <VisitComparisonPanel rows={review.rows} digest={review.digest} draft={draft} />
+      </section>
     )
   if (review.action === 'compareMeans') return <ComparisonCard review={review} draft={draft} />
   if (review.action === 'measure' || review.action === 'runMean')

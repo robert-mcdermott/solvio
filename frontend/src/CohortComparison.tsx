@@ -1,3 +1,5 @@
+import { VisitComparisonPanel } from './VisitComparisonPanel'
+import { comparableVisits } from './visitComparison'
 import { useEffect, useRef, useState } from 'react'
 import { ChartNoAxesCombined, Download } from 'lucide-react'
 import { api, download } from './api'
@@ -15,6 +17,8 @@ import {
   total,
   type CompareMeans,
   type VerifiedMean,
+  type ReviewedInput,
+  reviewMissing,
   type MeanComparison,
 } from './measurementComparison'
 import './cohortComparison.css'
@@ -22,17 +26,22 @@ import './cohortComparison.css'
 export function ComparisonPicker({
   project,
   initial,
+  visits,
   save,
   close,
   workflow,
 }: {
   project: string
   initial?: string
-  save: (action: CompareMeans) => Promise<void>
+  visits: boolean
+  save: (
+    action: Omit<CompareMeans, 'action'> & { action: 'compareMeans' | 'compareVisits' },
+  ) => Promise<void>
   close: () => void
   workflow: () => void
 }) {
-  const [items, setItems] = useState<VerifiedMean[]>()
+  const minimum = visits ? 1 : 2
+  const [items, setItems] = useState<(VerifiedMean | ReviewedInput)[]>()
   const [chosen, choose] = useState<string[]>([])
   const [labels, rename] = useState<Record<string, string>>({})
   const [confirmed, confirm] = useState(false)
@@ -41,7 +50,9 @@ export function ComparisonPicker({
   const [error, report] = useState('')
   useEffect(() => {
     let active = true
-    api<{ rows: VerifiedMean[] }>('projects/' + project + '/measurements')
+    api<{ rows: (VerifiedMean | ReviewedInput)[] }>(
+      'projects/' + project + '/measurements' + (visits ? '?view=visits' : ''),
+    )
       .then(({ rows }) => {
         if (!active) return
         const start = rows.find((r) => r.spec.artifact === initial)
@@ -59,11 +70,11 @@ export function ComparisonPicker({
     return () => {
       active = false
     }
-  }, [project, initial])
+  }, [project, initial, visits])
   const rows = chosen.map((id) => items!.find((r) => r.run === id)!)
   const names = chosen.map((id) => labels[id].trim().toLowerCase())
   const distinct = names.every(Boolean) && new Set(names).size === rows.length
-  const missingValues = rows.some((r) => r.spec.excluded)
+  const missingValues = rows.some(reviewMissing)
   function toggle(id: string) {
     choose(chosen.includes(id) ? chosen.filter((key) => key !== id) : [...chosen, id])
     confirm(false)
@@ -74,7 +85,7 @@ export function ComparisonPicker({
     report('')
     try {
       await save({
-        action: 'compareMeans',
+        action: visits ? 'compareVisits' : 'compareMeans',
         selections: rows.map(({ run, checksum }) => ({ run, checksum, label: labels[run].trim() })),
         confirmed,
         missingReviewed: reviewed,
@@ -86,21 +97,26 @@ export function ComparisonPicker({
     }
   }
   return (
-    <section className="pipeline-card cohorts" aria-label="Choose verified results">
+    <section
+      className="pipeline-card cohorts"
+      aria-label={visits ? 'Choose longitudinal cohorts' : 'Choose verified results'}
+    >
       <header>
         <ChartNoAxesCombined size={18} />
         Project measurements<span>{chosen.length} of 8 selected</span>
       </header>
-      <h3>Compare verified results</h3>
+      <h3>{visits ? 'Compare longitudinal cohorts' : 'Compare verified results'}</h3>
       <p>
-        Select two to eight inputs from your chats in this project. Each version shows its latest
-        verified run. Choose the reference first.
+        {visits
+          ? 'Choose a saved visit review for a complete-case sensitivity check, or compare up to eight cohorts on the same schedule. Your first selection is the reference. No Nextflow run is required.'
+          : 'Select two to eight inputs from your chats in this project. Each version shows its latest verified run. Choose the reference first.'}
       </p>
       {!items && !error && <p role="status">Checking saved results…</p>}
-      {items && items.length < 2 && (
+      {items && items.length < minimum && (
         <p className="notice">
-          You need two verified input versions. Use a different cohort or a new version of a saved
-          workflow. Repeating a run on the same version counts once.
+          {visits
+            ? 'Choose Project workflow, then Try longitudinal example. Save the review and choose Compare visits.'
+            : 'You need two verified input versions. Use a different cohort or a new version of a saved workflow. Repeating a run on the same version counts once.'}
         </p>
       )}
       {initial && items && !items.some((r) => r.spec.artifact === initial) && (
@@ -127,12 +143,38 @@ export function ComparisonPicker({
                     </strong>{' '}
                     {run === chosen[0] && ' · Reference'}
                     <small>
-                      {spec.column} ({spec.unit}) · {new Date(r.date).toLocaleDateString()} · Mean{' '}
-                      {fmt(r.estimate)}
+                      {spec.column} ({spec.unit}) · {new Date(r.date).toLocaleDateString()}
+                      {'estimate' in r && typeof r.estimate === 'number'
+                        ? ' · Mean ' + fmt(r.estimate)
+                        : ''}
                     </small>
                     <small>
                       {spec.included} observed · {spec.excluded} missing ({rate(missing(r))})
                     </small>
+                    {spec.paired?.longitudinal && (
+                      <small>
+                        Days {spec.paired.longitudinal.schedule.days.join(', ')} (±
+                        {spec.paired.longitudinal.schedule.tolerance}) ·{' '}
+                        {spec.paired.longitudinal.complete}/{spec.paired.longitudinal.participants}{' '}
+                        complete at all visits
+                      </small>
+                    )}
+                    {selected && spec.paired?.longitudinal && (
+                      <small>
+                        Scores by day ·{' '}
+                        {spec.paired.longitudinal.visits
+                          .map(
+                            (v) =>
+                              'D' +
+                              v.day +
+                              ' ' +
+                              v.observed +
+                              '/' +
+                              spec.paired!.longitudinal!.participants,
+                          )
+                          .join(' · ')}
+                      </small>
+                    )}
                     {reason && <strong>{reason}</strong>}
                   </span>
                 </label>
@@ -150,7 +192,7 @@ export function ComparisonPicker({
             )
           })}
         </div>
-        {rows.length >= 2 && (
+        {rows.length >= minimum && (
           <>
             {!distinct && <p className="notice">Give each cohort a distinct label.</p>}
             {comparisonNotes(rows).map((note) => (
@@ -173,7 +215,8 @@ export function ComparisonPicker({
                   checked={reviewed}
                   onChange={(e) => acknowledge(e.target.checked)}
                 />
-                I reviewed the missing counts and rates for each group.
+                I reviewed the missing counts and rates for each group, including any gaps between
+                visits.
               </label>
             )}
           </>
@@ -193,7 +236,11 @@ export function ComparisonPicker({
           <button
             className="primary"
             disabled={
-              busy || rows.length < 2 || !distinct || !confirmed || (missingValues && !reviewed)
+              busy ||
+              rows.length < minimum ||
+              !distinct ||
+              !confirmed ||
+              (missingValues && !reviewed)
             }
             onClick={() => void submit()}
           >
@@ -458,6 +505,12 @@ export function ComparisonCard({
           </tbody>
         </table>
       </div>
+      {comparableVisits(rows) && (
+        <details>
+          <summary>Compare all visits and complete cases</summary>
+          <VisitComparisonPanel rows={rows} digest={review.digest} draft={draft} />
+        </details>
+      )}
       {comparisonNotes(rows).map((n) => (
         <p className="notice" key={n}>
           {n}

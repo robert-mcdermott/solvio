@@ -779,6 +779,37 @@ def linked_figure():
             and "tracks" not in str(summaries)
         )
         print("Longitudinal summaries retained visit coverage without including participant tracks")
+        visit_rows = request(local, f"projects/{project}/measurements?view=visits", method="get")[
+            "rows"
+        ]
+        assert len(visit_rows) == 1 and visit_rows[0]["completeChanges"] == [None] * 3
+        comparison = request(
+            local,
+            "chat",
+            mode="chat",
+            project=project,
+            question="Compare visits",
+            pipeline={
+                "action": "compareVisits",
+                "confirmed": True,
+                "missingReviewed": True,
+                "selections": [
+                    {
+                        "label": "Study A",
+                        "run": visit_rows[0]["run"],
+                        "checksum": visit_rows[0]["checksum"],
+                    }
+                ],
+            },
+        )
+        complete_job(comparison)
+        assert (
+            request(local, "conversations/" + comparison["thread"], method="get")["turns"][-1][
+                "status"
+            ]
+            == "complete"
+        )
+        print("Longitudinal sensitivity snapshot passed without a runner")
     saved = request(browser, "chat", **payload)
     complete_job(saved)
     follow = request(

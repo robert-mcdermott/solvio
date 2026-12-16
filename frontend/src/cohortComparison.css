@@ -139,3 +139,19 @@
   background: var(--soft);
   color: var(--ink);
 }
+
+.visit-comparison .cohort-table :is(td, th) {
+  padding: 8px;
+}
+.visit-comparison .cohort-table th:first-child {
+  min-width: 82px;
+}
+.visit-comparison .cohort-table thead th {
+  white-space: normal;
+}
+.visit-comparison .cohort-table tbody th {
+  overflow-wrap: anywhere;
+}
+.visit-comparison .cohort-figure svg {
+  min-width: 654px;
+}

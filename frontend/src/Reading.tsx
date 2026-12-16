@@ -198,7 +198,7 @@ export function Exchange({
   restoreChart?: () => void
   reviewDeadline?: string
   reviewPipeline?: (action: PipelineChoice) => void
-  compareMeasurements?: (artifact: string) => void
+  compareMeasurements?: (artifact: string, visits?: boolean) => void
   draftPipeline?: (question: string) => void
   currentProject?: string
   askAbout?: (point?: import('./chatFigures').Focus) => void

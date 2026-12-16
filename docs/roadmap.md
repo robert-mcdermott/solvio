@@ -6,7 +6,7 @@ Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
 | **In progress** | [Recover interrupted workflows](#development-since-alpha3), [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and compare trial assessments with independent judgments. |
-| **Next** | Test recovery on a native AMD64 host during a complete workflow. Compare longitudinal cohorts on the same schedule and check how estimates change when restricted to participants observed at every visit. Measure missed errors and false alarms on held-out studies. |
+| **Next** | Test recovery on a native AMD64 host during a complete workflow. Extend [workflow planning](chat-analysis.md#plan-a-table-workflow) to project chat so the agent can propose paired or longitudinal analyses, flag ambiguous visit mappings and request confirmation before a run. Measure missed errors and false alarms on held-out studies. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -46,6 +46,8 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 [Longitudinal visits](hpc-testing.md#explore-longitudinal-visits) in the local project pilot support 3–10 scheduled days, explicit windows, participant trajectories, missing assessments and baseline retention. Select one follow-up for a paired interval. The remaining visits are descriptive.
 
 [Compare verified cohorts](hpc-testing.md#compare-verified-cohorts) in project chat. Select two to eight verified input versions, check endpoint labels, units, methods and missing observations, then switch the chart between group estimates and missing rates. Change the reference, download the SVG and run summaries, or draft a follow-up. Comparisons are descriptive and do not establish independence or statistical significance.
+
+[Longitudinal cohort comparisons](hpc-testing.md#compare-longitudinal-cohorts) in local project chat compare up to eight saved visit reviews. Inspect retention, compare available pairs with complete cases and check for a reversal in the direction of mean change. The descriptive analysis works without Nextflow.
 
 ## Released in alpha.3
 

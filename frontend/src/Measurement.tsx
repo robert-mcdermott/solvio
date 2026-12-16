@@ -4,6 +4,7 @@ import {
   parseDays,
   exampleSchedule,
   studyExample,
+  secondStudyExample,
   type Schedule,
 } from './longitudinal'
 import { VisitReport } from './VisitReport'
@@ -48,7 +49,7 @@ export function MeasurementPicker({
   owner: boolean
   enabled: boolean
   review: (id: string) => Promise<void>
-  compare: () => void
+  compare: (visits?: boolean) => void
   close: () => void
 }) {
   const path = 'projects/' + project + '/artifacts'
@@ -151,7 +152,7 @@ export function MeasurementPicker({
       map('')
     })
   }
-  function choose(file: File, sample?: Analysis) {
+  function choose(file: File, sample?: Analysis | 'second') {
     void act(async () => {
       setTable(undefined)
       map('')
@@ -160,14 +161,14 @@ export function MeasurementPicker({
       setBaseline('')
       const data = await readDataset(file)
       setTable(data)
-      if (sample === 'visits') {
+      if (sample === 'visits' || sample === 'second') {
         setAnalysis('visits')
         setParticipant('Participant')
         setBaseline('Study day')
         map(exampleSchedule.endpoint)
         schedule(exampleSchedule)
         units('points')
-        name('Synthetic fatigue over 12 weeks')
+        name(sample === 'second' ? 'Synthetic fatigue · Site B' : 'Synthetic fatigue over 12 weeks')
       } else if (sample === 'paired') {
         setAnalysis('paired')
         setParticipant('ID')
@@ -186,7 +187,8 @@ export function MeasurementPicker({
         } else if (data.columns.includes(prior.column)) map(prior.column)
       } else if (
         title === 'Synthetic fatigue change' ||
-        title === 'Synthetic fatigue over 12 weeks'
+        title === 'Synthetic fatigue over 12 weeks' ||
+        title === 'Synthetic fatigue · Site B'
       ) {
         schedule()
         name('')
@@ -300,9 +302,14 @@ export function MeasurementPicker({
         </p>
       )}
       {!table && (
-        <button className="subtle" disabled={busy} onClick={compare}>
-          Compare verified results
-        </button>
+        <div className="pipeline-input">
+          <button className="subtle" disabled={busy} onClick={() => compare()}>
+            Compare verified results
+          </button>
+          <button className="subtle" disabled={busy} onClick={() => compare(true)}>
+            Compare visits
+          </button>
+        </div>
       )}
       {!enabled && (
         <p className="notice">
@@ -357,12 +364,22 @@ export function MeasurementPicker({
           </>
         )}
         {owner && !base && !table && (
-          <button
-            className="subtle"
-            onClick={() => choose(new File([studyExample], 'synthetic-visits.csv'), 'visits')}
-          >
-            Try longitudinal example
-          </button>
+          <div className="pipeline-input">
+            <button
+              className="subtle"
+              onClick={() => choose(new File([studyExample], 'synthetic-visits.csv'), 'visits')}
+            >
+              Try longitudinal example
+            </button>
+            <button
+              className="subtle"
+              onClick={() =>
+                choose(new File([secondStudyExample], 'synthetic-site-b.csv'), 'second')
+              }
+            >
+              Try second cohort
+            </button>
+          </div>
         )}
         {!owner && !base && <p>The lab owner can save the first version.</p>}
         {base && prior && (
@@ -631,7 +648,7 @@ export function MeasurementCard({
   id: string
   decide?: (c: PipelineChoice) => void
   draft?: (s: string) => void
-  compare?: (artifact: string) => void
+  compare?: (artifact: string, visits?: boolean) => void
   expired: boolean
 }) {
   const { spec, runner, result } = review
@@ -666,6 +683,11 @@ export function MeasurementCard({
           current={!!decide}
           draft={result ? undefined : draft}
         />
+      )}
+      {spec.paired?.longitudinal && compare && (
+        <button className="subtle" onClick={() => compare(spec.artifact, true)}>
+          Compare visits
+        </button>
       )}
       {spec.paired && !result && (
         <p>{exclusions(spec.paired)}. Only complete pairs contribute to the mean change.</p>

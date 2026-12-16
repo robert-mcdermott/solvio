@@ -1,4 +1,4 @@
-"""Descriptive snapshots of the researcher's verified project runs across chats."""
+"""Descriptive snapshots of private project reviews and verified runs across chats."""
 
 import json
 from typing import Literal
@@ -10,7 +10,7 @@ from django.db.models.functions import RowNumber
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from . import project_measurements as measurements
 from .access import error, owned, projects, scope
@@ -31,17 +31,23 @@ class Selection(BaseModel):
 
 class Compare(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["compareMeans"]
-    selections: list[Selection] = Field(min_length=2, max_length=8)
+    action: Literal["compareMeans", "compareVisits"]
+    selections: list[Selection] = Field(min_length=1, max_length=8)
     confirmed: StrictBool
     missingReviewed: StrictBool
+
+    @model_validator(mode="after")
+    def selection_size(self):
+        if self.action == "compareMeans" and len(self.selections) < 2:
+            raise ValueError("Choose at least two verified results.")
+        return self
 
 
 class Incompatible(ValueError):
     pass
 
 
-def summary(turn, item, project):
+def summary(turn, item, project, *, visits=False):
     review = turn.plan["pipelineReview"]
     spec = review["spec"]
     data = measurements.read(item, for_run=False)
@@ -64,6 +70,21 @@ def summary(turn, item, project):
         or spec["excluded"] != item.rows - projected.included
     ):
         raise ValueError
+    row = {
+        "run": str(turn.pk),
+        "date": turn.created.isoformat(),
+        "spec": spec,
+    }
+    # Derive these separately so existing run approvals and saved snapshots remain valid.
+    if isinstance(data, measurements.LongitudinalInput):
+        row["completeChanges"] = data.complete_changes()
+    if visits:
+        if "completeChanges" not in row or review["action"] != "measure":
+            raise ValueError
+        row["reviewDigest"] = review["digest"]
+        return {**row, "checksum": fingerprint(row)}
+    if review["action"] != "runMean":
+        raise ValueError
     runner = Offer.model_validate(review["runner"])
     ticket = Submission(
         values=projected.values,
@@ -75,29 +96,29 @@ def summary(turn, item, project):
         ticket, runner
     )
     row = {
-        "run": str(turn.pk),
-        "date": turn.created.isoformat(),
-        "spec": spec,
+        **row,
+        "approval": review["digest"],
         "session": result.session,
         "estimate": result.estimate,
         "interval95": result.interval95,
         "image": runner.image,
-        "approval": review["digest"],
         "figure": result.sha256,
     }
     return {**row, "checksum": fingerprint(row)}
 
 
-def verified(request, project, selected=None):
-    # Only private runs in chats that still belong to this project qualify.
+def results(request, project, selected=None, *, visits=False):
+    # Only private reviews and runs in chats that still belong to this project qualify.
     runs = Turn.objects.filter(
         thread__in=owned(request).filter(project=project),
         project_origin=project.pk,
         mode="chat",
         status="complete",
         plan__savedAnalysis=True,
-        plan__pipelineReview__action="runMean",
+        plan__pipelineReview__action="measure" if visits else "runMean",
     )
+    if visits:
+        runs = runs.filter(plan__pipelineReview__spec__paired__longitudinal__isnull=False)
     items = {
         str(item.pk): item
         for item in project.artifacts.filter(operation=measurements.OPERATION).defer("table")
@@ -126,7 +147,7 @@ def verified(request, project, selected=None):
     ):
         try:
             key = turn.plan["pipelineReview"]["spec"]["artifact"]
-            rows.append(summary(turn, items[key], project))
+            rows.append(summary(turn, items[key], project, visits=visits))
         except (KeyError, TypeError, ValueError, AttributeError, OSError):
             continue
     return rows
@@ -142,14 +163,23 @@ def inventory(request, pk):
         return error("Project editing access is required.", 403)
     bind_workspace(request.user.pk, lab.pk if lab else None)
     project = get_object_or_404(projects(request), pk=pk)
-    rows = verified(request, project)
+    rows = results(request, project, visits=request.GET.get("view") == "visits")
     record(lab, request.user, "Measurement results reviewed", project=str(pk), results=len(rows))
     return JsonResponse({"rows": rows}, headers=measurements.HEADERS)
 
 
+def has_missing(spec):
+    coverage = spec.get("paired", {}).get("longitudinal")
+    return spec["excluded"] > 0 or (
+        coverage is not None and coverage["complete"] < coverage["participants"]
+    )
+
+
 def compare(request, project, action):
+    visits = action.action == "compareVisits"
     available = {
-        row["run"]: row for row in verified(request, project, [s.run for s in action.selections])
+        row["run"]: row
+        for row in results(request, project, [s.run for s in action.selections], visits=visits)
     }
     rows = []
     for selection in action.selections:
@@ -163,9 +193,9 @@ def compare(request, project, action):
         rows.append({**row, "label": selection.label})
     if len({r["label"].casefold() for r in rows}) != len(rows):
         raise Incompatible("Give each cohort a distinct label.")
-    if any(len({r[key] for r in rows}) != len(rows) for key in ("run", "session")) or len(
-        {r["spec"]["artifact"] for r in rows}
-    ) != len(rows):
+    if len({r["spec"]["artifact"] for r in rows}) != len(rows) or (
+        not visits and len({r["session"] for r in rows}) != len(rows)
+    ):
         raise Incompatible(
             "Select distinct input versions. Repeated runs are not separate cohorts."
         )
@@ -197,10 +227,10 @@ def compare(request, project, action):
         raise Incompatible("Workflow methods differ. Rerun with the same method.")
     if not action.confirmed:
         raise Incompatible("Confirm the same endpoint, scale, visit and observation unit.")
-    if any(row["spec"]["excluded"] for row in rows) and not action.missingReviewed:
+    if not action.missingReviewed and any(has_missing(row["spec"]) for row in rows):
         raise Incompatible("Review the missing observations before comparing.")
     snapshot = {
-        "action": "compareMeans",
+        "action": action.action,
         "rows": rows,
         "confirmed": True,
         "missingReviewed": action.missingReviewed,

@@ -10,6 +10,8 @@ For two visits per participant, choose **`/workflow` → Try paired example**. C
 
 For three or more visits, open **`/workflow` → Try longitudinal example** in a local project. Confirm the mapping and choose **Save to project and review** to [explore individual trajectories and visit coverage](hpc-testing.md#explore-longitudinal-visits). Switch from scores to change from baseline, check who contributed at each visit and select a follow-up for a bootstrap interval.
 
+Choose **Compare visits** on a saved review to [compare longitudinal cohorts and check complete cases](hpc-testing.md#compare-longitudinal-cohorts). This works without Nextflow. Choose one review to see how missing visits affect a single cohort or compare up to eight on the same schedule.
+
 Use **Compare cohorts** on a verified measurement to [compare results across project chats](hpc-testing.md#compare-verified-cohorts). Check missing rates, change the reference and export a figure without launching another job.
 
 ## Design goal

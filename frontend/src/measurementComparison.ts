@@ -1,17 +1,26 @@
 import { sameSchedule } from './longitudinal.ts'
 import type { MeasurementSpec } from './api'
 
-export type VerifiedMean = {
+export type ReviewedInput = {
   run: string
   date: string
   spec: MeasurementSpec
+  completeChanges?: (number | null)[]
+  reviewDigest?: string
+  checksum: string
+}
+export type VerifiedMean = ReviewedInput & {
+  approval: string
   session: string
   estimate: number
   interval95: [number, number] | null
   image: string
-  approval: string
   figure: string
-  checksum: string
+}
+export type VisitCohort = ReviewedInput & { label: string }
+export type VisitComparison = Omit<MeanComparison, 'rows' | 'action'> & {
+  action: 'compareVisits'
+  rows: VisitCohort[]
 }
 export type CohortMean = VerifiedMean & { label: string }
 export type CompareMeans = {
@@ -25,6 +34,12 @@ export type MeanComparison = Omit<CompareMeans, 'selections'> & {
   digest: string
 }
 
+export function visitComparisonRequest(text: string) {
+  return /^(?:please )?(?:(?:can|could|would) you )?(?:compare|plot|show|review|check|run) (?:my |our |the |a )?(?:longitudinal cohorts|longitudinal results|visit trajectories|visit schedules|visits|cohorts across visits|complete[- ]case sensitivity(?: analysis)?)(?: in this project)?[.!?]*$/i.test(
+    text.trim(),
+  )
+}
+
 export function comparisonRequest(text: string) {
   return /^(?:please )?(?:(?:can|could|would) you )?(?:compare|plot|show|chart) (?:my |our |the )?(?:verified (?:cohorts|results|measurements|means)|project measurements|cohorts|cohort means|workflow versions|cohort results|measurement results)(?: (?:in|across) (?:this project|cohorts|versions))?[.!?]*$/i.test(
     text.trim(),
@@ -32,8 +47,8 @@ export function comparisonRequest(text: string) {
 }
 
 export const fmt = (value: number) => String(Number(value.toPrecision(6)))
-export const total = (row: VerifiedMean) => row.spec.included + row.spec.excluded
-export const missing = (row: VerifiedMean) => (100 * row.spec.excluded) / total(row)
+export const total = (row: ReviewedInput) => row.spec.included + row.spec.excluded
+export const missing = (row: ReviewedInput) => (100 * row.spec.excluded) / total(row)
 export const rate = (value: number) => String(Number(value.toFixed(2))) + '%'
 export const interval = (row: VerifiedMean) =>
   row.interval95
@@ -43,7 +58,7 @@ export const interval = (row: VerifiedMean) =>
       ).join(' to ')
     : 'Unavailable'
 
-export function incompatible(base: VerifiedMean, other: VerifiedMean) {
+export function incompatible(base: ReviewedInput, other: ReviewedInput) {
   const reasons = []
   if (base.spec.unit !== other.spec.unit) reasons.push('Different units')
   if (
@@ -60,18 +75,27 @@ export function incompatible(base: VerifiedMean, other: VerifiedMean) {
     reasons.push('Different visit schedule or windows')
   if (base.spec.column !== other.spec.column) reasons.push('Different endpoint column')
   if (base.spec.method !== other.spec.method) reasons.push('Different method')
-  if (base.spec.artifact === other.spec.artifact || base.session === other.session)
+  if (
+    base.spec.artifact === other.spec.artifact ||
+    ('session' in base && 'session' in other && base.session === other.session)
+  )
     reasons.push('Same input version or run')
   return reasons.join(' · ')
 }
 
-export function comparisonNotes(rows: VerifiedMean[]) {
+export function reviewMissing(row: ReviewedInput) {
+  const c = row.spec.paired?.longitudinal
+  return row.spec.excluded > 0 || !!(c && c.complete < c.participants)
+}
+
+export function comparisonNotes(rows: ReviewedInput[]) {
   const notes = []
-  if (rows[0]?.spec.paired)
+  const visits = rows.some((r) => !('session' in r))
+  if (!visits && rows[0]?.spec.paired)
     notes.push(
       'Each mean describes within-participant change from baseline to follow-up among complete pairs only.',
     )
-  if (rows.some((r) => r.spec.excluded)) {
+  if (!visits && rows.some((r) => r.spec.excluded)) {
     const amounts = rows.map(missing)
     const gap = Math.max(...amounts) - Math.min(...amounts)
     notes.push(
@@ -81,9 +105,9 @@ export function comparisonNotes(rows: VerifiedMean[]) {
         'Means exclude missing observations. Differences in who was measured may bias comparisons.',
     )
   }
-  if (rows.some((r) => !r.interval95))
+  if (rows.some((r) => 'interval95' in r && !r.interval95))
     notes.push('At least one interval is unavailable because its bootstrap limits coincide.')
-  if (new Set(rows.map((r) => r.spec.input)).size < rows.length)
+  if (new Set(rows.map((r) => r.spec.paired?.digest ?? r.spec.input)).size < rows.length)
     notes.push(
       'Some versions contain identical values in the same order. Check for duplicate cohorts.',
     )
