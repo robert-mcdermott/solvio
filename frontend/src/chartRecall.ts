@@ -17,6 +17,8 @@ export function plotKind(source: Snapshot) {
     case 'AnnData · Observations':
     case 'AnnData · Donor medians':
       return 'anndata'
+    case 'Variant associations':
+      return 'association'
     case 'Protein abundance':
       return 'proteomics'
     case 'Differential expression':
@@ -35,6 +37,7 @@ export function plotKind(source: Snapshot) {
 export const plotNames = {
   cohort: 'cohort review',
   anndata: 'AnnData chart',
+  association: 'Manhattan and Q–Q plots',
   proteomics: 'protein abundance plot',
   volcano: 'volcano plot',
   forest: 'forest plot',
@@ -60,6 +63,10 @@ export function plotRequest(text: string) {
   )
   if (!match) return
   const noun = match[1]
+  if (
+    /^(?:manhattan(?: and q[-– ]?q)?|q[-– ]?q|gwas|association) (?:plots?|chart|figure)$/.test(noun)
+  )
+    return 'association'
   if (/^(?:protein abundance|proteomics|ma) (?:plot|chart|figure)$/.test(noun)) return 'proteomics'
   if (/^(?:table 1|cohort review|visit coverage|baseline characteristics)$/.test(noun))
     return 'cohort'
@@ -128,13 +135,15 @@ export function recallSource(
   const target = question
     .trim()
     .match(
-      /^(?:(?:can|could|would) you )?(?:please )?(?:show|find|locate|highlight|select)(?: me)? ([a-z0-9][a-z0-9_.-]{0,79}) (?:on|in) (?:the |my |this |that )?(volcano|ma|protein abundance) plot(?: again)?[.!?]?$/i,
+      /^(?:(?:can|could|would) you )?(?:please )?(?:show|find|locate|highlight|select)(?: me)? ([a-z0-9][a-z0-9_.-]{0,79}) (?:on|in) (?:the |my |this |that )?(volcano|ma|protein abundance|manhattan|q[-– ]?q) plot(?: again)?[.!?]?$/i,
     )
   const marker = target?.[1]
   const kind = target
     ? target[2].toLowerCase() === 'volcano'
       ? 'volcano'
-      : 'proteomics'
+      : /^(manhattan|q)/i.test(target[2])
+        ? 'association'
+        : 'proteomics'
     : plotRequest(question)
   if (!kind) return
   const last = turns.at(-1)
@@ -167,8 +176,14 @@ export function recallSource(
   if (marker) {
     const hits = matches.flatMap((m) => {
       const fig = m.source.figure
-      if (fig?.kind !== 'volcano' && fig?.kind !== 'proteomics') return []
-      const items = fig.kind === 'volcano' ? fig.genes : fig.proteins
+      if (fig?.kind !== 'volcano' && fig?.kind !== 'proteomics' && fig?.kind !== 'association')
+        return []
+      const items =
+        fig.kind === 'volcano'
+          ? fig.genes
+          : fig.kind === 'association'
+            ? fig.variants
+            : fig.proteins
       const index = items.findIndex((g) => g.name.toLowerCase() === marker.toLowerCase())
       return index < 0 ? [] : [{ ...m, index }]
     })

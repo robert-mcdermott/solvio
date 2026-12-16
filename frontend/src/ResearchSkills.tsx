@@ -17,6 +17,7 @@ import { PaperList } from './ProjectLibrary'
 import { useProject } from './Projects'
 import { StudyTable } from './StudyTable'
 import { skills, publication, suggestion, type Skill, type TableSkill } from './skillCatalog'
+import { associationExample } from './association'
 import { proteinExample } from './proteomics'
 import { expressionExample } from './expression'
 import { survivalExample } from './survival'
@@ -76,6 +77,11 @@ function Publications({
 }
 
 const examples = {
+  association: {
+    csv: associationExample,
+    name: 'synthetic-associations.csv',
+    label: 'Try synthetic association results',
+  },
   proteomics: {
     csv: proteinExample,
     name: 'synthetic-proteomics.csv',
@@ -107,6 +113,7 @@ export function skillExample(skill: TableSkill) {
   return new File([csv], name, { type: 'text/csv' })
 }
 const icons = {
+  association: ChartScatter,
   proteomics: ChartNoAxesCombined,
   differential_expression: ChartScatter,
   kaplan_meier: ChartLine,
@@ -223,7 +230,13 @@ export function ResearchSkills({
             </>
           ) : (
             <>
-              {chosen === 'proteomics' ? (
+              {chosen === 'association' ? (
+                <p>
+                  Use public summary statistics for a single trait with chromosome, one-based
+                  position and raw p-value. Include all tests, even those below the reporting
+                  threshold.
+                </p>
+              ) : chosen === 'proteomics' ? (
                 <p>
                   Use one protein or protein group per row, a unique ID and one normalized log₂
                   intensity column per independent biological sample. Keep missing measurements
@@ -257,8 +270,12 @@ export function ResearchSkills({
               )}
               <p>
                 Choose a public or synthetic CSV or TSV up to{' '}
-                {chosen === 'differential_expression' || chosen === 'proteomics' ? 16 : 1} MiB. The
-                file stays in this browser. This step makes no model calls.
+                {chosen === 'differential_expression' ||
+                chosen === 'proteomics' ||
+                chosen === 'association'
+                  ? 16
+                  : 1}{' '}
+                MiB. The file stays in this browser. This step makes no model calls.
               </p>
               <label className="skill-file">
                 <Upload size={17} /> Choose a table

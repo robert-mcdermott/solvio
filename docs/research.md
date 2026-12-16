@@ -8,6 +8,10 @@ The example records are fictional. The calculations run in your browser without 
 
 Open **Skills** beside **Data** in the chat composer. You can choose a workflow directly. If you want help choosing, review the question and select **Suggest a skill**. Solvio sends just that question (up to 2,000 characters) in one call to the displayed model. Files, project records and chat history stay out of the request. Editing this question leaves your chat draft unchanged. The model can suggest a skill or report no clear match. You decide whether to proceed.
 
+**[Variant associations](#explore-variant-associations)** links Manhattan and Q–Q plots for a single trait. Inspect one variant across both plots and return to it by ID in chat.
+
+**[Protein abundance](#compare-protein-abundance)** checks sample coverage and distributions, then compares normalized protein intensities for two independent groups.
+
 **[Differential expression](#explore-differential-expression)** compares two groups of normalized log₂ expression profiles or explores a full results table. Inspect the volcano plot and check individual genes.
 
 **Compare studies** helps answer “Which denominator did each publication use for follow-up?” Choose a project, select up to five publications and open the [evidence table](#build-an-evidence-table). Review the endpoint and time window before comparing counts. Model extraction has its own approval. Exporting from the skill adds its name and version to the CSV.
@@ -28,7 +32,7 @@ Use another method for independent groups, clustered samples, adjusted estimates
 
 In a new or existing chat, try “Create a volcano plot comparing basal-like and luminal breast tumor profiles.” Solvio matches clear requests locally in Fast chat and default Research. Choose **Try synthetic data**, **Choose a table** or **Use regular chat**. Opening a skill makes no model call. Review the settings and run the analysis in the conversation. **Close analysis** restores the draft. Export the full run before leaving.
 
-Type `/` at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use `/expression`, `/survival`, `/forest`, `/paired` or `/compare`. The last one opens the project publication picker. You can also open **Skills** for an optional model suggestion.
+Type `/` at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use `/gwas`, `/proteomics`, `/expression`, `/survival`, `/forest`, `/paired` or `/compare`. The last one opens the project publication picker. You can also open **Skills** for an optional model suggestion.
 
 For a [Nextflow sample](hpc-testing.md#try-a-sample-in-chat), try “Run a Nextflow demo with sample data” in a personal development chat, or “Propose a differential abundance pipeline run on synthetic data” in a lab project. Check the plan and runner status in the transcript. A new run requires explicit authorization. The completed volcano plot is labeled **Precomputed synthetic data**.
 
@@ -117,6 +121,24 @@ For ordinary answers Solvio considers up to five recent completed turns with the
 Type `/compact` for a draft made locally from excerpts of up to 20 recent eligible exchanges. Review the originals and edit the brief. Preserve the endpoint, reference group, units, exclusions, denominators, conflicting evidence and unresolved questions. Attachment contents and source passages are omitted, though answers can quote them. The draft is limited to 4,000 characters. Changing models, web searches, plot drafts and project selections can limit the available history.
 
 Choose **Use reviewed brief**. Sending the next Fast chat question saves the brief and uses it in place of earlier dialogue. The original transcript stays intact. Further Fast chat questions can use the brief plus recent exchanges while **Brief active** is visible. Choose **Start fresh on next question** in `/context` to omit the brief and earlier dialogue. A separately attached result will still be sent. Verify conclusions against the original data and sources.
+
+## Explore variant associations
+
+Type `/gwas` in chat, choose **Try synthetic data** and click **Plot associations**. Select either peak in the Manhattan plot. The ring in the Q–Q plot moves to the same variant. Search for SIM-429 to inspect the second peak. **Save chart to chat** keeps the interactive plots in your conversation. Try “Show SIM-130 on the Manhattan plot” or select **Ask about selection** to discuss that result.
+
+### Prepare a summary table
+
+Use **Choose a table** with public, non-sensitive CSV or TSV summary statistics from one analysis. Include the full set of tests for one trait. A table filtered by significance will distort the Q–Q plot and change the multiple-testing threshold. Solvio visualizes existing tests. It does not fit a genetic association model or process individual genotypes.
+
+- Select GRCh37 or GRCh38 and map chromosome, one-based position and unadjusted p-value. Solvio checks positions on chromosomes 1–22, X and Y against UCSC [hg19](https://hgdownload.soe.ucsc.edu/goldenPath/hg19/bigZips/hg19.chrom.sizes) and [hg38](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.chrom.sizes) chromosome lengths. It checks recognized build columns for conflicts. Verify provenance yourself when the file omits build metadata. There is no coordinate conversion.
+- Use unique IDs or let Solvio label variants by locus. For an effect, map both allele columns and choose beta or odds ratio. Supply sample size when available. Solvio accepts short A/C/G/T allele labels up to 20 characters and rejects repeated loci with identical or reversed allele pairs. Confirm the effect allele using the source metadata. The tool recognizes a subset of [GWAS Catalog summary fields](https://www.ebi.ac.uk/gwas/docs/summary-statistics-format/).
+- Supply p-values between 1e-300 and 1 inclusive. For censored or rounded zeros obtain more precise results first. Blank, NA, N/A and null p-values are counted as missing. The browser accepts up to 16 MiB, 50,000 rows, 100 columns and one million data cells. Many genome-wide files exceed these limits. Do not trim to top hits to fit.
+
+### Read and save the plots
+
+The Manhattan plot places tests along the represented chromosomes and shows −log₁₀ p vertically. Its dashed line marks a Bonferroni threshold of 0.05 divided by all input rows, including missing tests. The Q–Q plot uses the observed tests alone. For ascending rank *r* among *m* observations, the expected value is −log₁₀((r − 0.5) / m), matching [R plotting positions](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/ppoints.html) with a = 0.5. Ties retain input order. The dashed line represents equality. Investigate study design, relatedness, population structure and [quality control](https://pmc.ncbi.nlm.nih.gov/articles/PMC13528262/) before interpreting departures. Association alone cannot establish causality.
+
+**Export all tests and exclusions** saves the full plotted results and IDs with missing p-values. **Save summary only** includes counts, the selected variant and up to seven other scores. **Save chart to chat** adds mapped details for up to 600 variants. Larger inputs retain the first 50 ranks, evenly spaced later ranks and the selected point. The saved subset uses the original test counts and ranks. Keep the export for complete coverage. Review any IDs before saving. Only use public results.
 
 ## Compare protein abundance
 

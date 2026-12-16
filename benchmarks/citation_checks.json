@@ -138,5 +138,47 @@
     "quote": "We will test whether reminders improve completion.",
     "error": "Reminders increased survey completion.",
     "control": "The study will test whether reminders improve completion."
+  },
+  {
+    "id": "measure-swap",
+    "kind": "PubMed",
+    "quote": "The adjusted odds ratio was 1.24 for the study endpoint.",
+    "error": "The risk ratio was 1.24.",
+    "control": "The OR was 1.24."
+  },
+  {
+    "id": "interval-transplant",
+    "kind": "PubMed",
+    "quote": "HR 0.82 (95% CI 0.61 to 1.03) and HR 0.77 (95% CI 0.52 to 1.02) were reported.",
+    "error": "HR 0.82 (95% CI 0.52 to 1.02) was reported.",
+    "control": "HR 0.82 (95% CI 0.61 to 1.03) was reported."
+  },
+  {
+    "id": "p-bound",
+    "kind": "PubMed",
+    "quote": "The comparison yielded p > 0.05 in the full sample.",
+    "error": "The study reported p < 0.05.",
+    "control": "The study reported p > 0.05."
+  },
+  {
+    "id": "p-correction",
+    "kind": "PubMed",
+    "quote": "The unadjusted comparison yielded p = 0.03.",
+    "error": "The adjusted p-value was 0.03.",
+    "control": "The study reported p = 0.03."
+  },
+  {
+    "id": "significance-reversal",
+    "kind": "PubMed",
+    "quote": "The association was not statistically significant.",
+    "error": "The association was statistically significant.",
+    "control": "The association was not statistically significant."
+  },
+  {
+    "id": "point-bound",
+    "kind": "PubMed",
+    "quote": "The hazard ratio was 0.75 (95% CI 0.60 to 0.92).",
+    "error": "The hazard ratio was 0.60.",
+    "control": "The HR was 0.75."
   }
 ]

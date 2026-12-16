@@ -1,3 +1,4 @@
+import { variantDetail, type AssociationFigure } from './association.ts'
 import { proteinDetail, type ProteinFigure } from './proteomics.ts'
 import { cohortPoint, type CohortFigure } from './cohort.ts'
 import { recorded, absent, type BoxGroup, type GroupReport } from './comparison.ts'
@@ -38,6 +39,7 @@ export type FollowupFigure = {
 }
 export const followupLabels = [recorded, absent]
 export type ChatFigure =
+  | AssociationFigure
   | ProteinFigure
   | Volcano
   | Forest
@@ -106,6 +108,13 @@ export function tableFigure(result: Result): Scatter | FollowupFigure | undefine
 }
 export function disclosure(fig: ChatFigure) {
   switch (fig.kind) {
+    case 'association':
+      return (
+        fig.variants.length +
+        ' of ' +
+        fig.tested +
+        ' variants, including IDs, positions, p-values and any mapped allele labels, estimates and sample sizes. Only save public results.'
+      )
     case 'proteomics':
       return (
         fig.proteins.length +
@@ -161,7 +170,7 @@ export function followupTimes(fig: Survival) {
   ].sort((a, b) => a - b)
 }
 export function initialIndex(fig: ChatFigure) {
-  return fig.kind === 'volcano' || fig.kind === 'proteomics'
+  return fig.kind === 'volcano' || fig.kind === 'proteomics' || fig.kind === 'association'
     ? fig.initial
     : fig.kind === 'survival'
       ? followupTimes(fig).indexOf(fig.initial)
@@ -182,6 +191,12 @@ export function selectedValue(
   switch (fig.kind) {
     case 'cohort':
       return cohortPoint(fig, index)
+    case 'association':
+      return {
+        index,
+        label: fig.variants[index].name,
+        detail: variantDetail(fig, fig.variants[index]),
+      }
     case 'proteomics':
       return { index, label: fig.proteins[index].name, detail: proteinDetail(fig.proteins[index]) }
     case 'followup': {

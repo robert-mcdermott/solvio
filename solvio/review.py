@@ -13,6 +13,7 @@ from .providers import ProviderError, generate
 from .quantities import participant_counts, quantities, quantity_checks
 from .quantities import reported_numbers as reported_numbers
 from .sources import WEB
+from .statistical_support import statistical_checks
 from .study_passages import split_passages
 from .tool_registry import unique_object
 
@@ -229,7 +230,7 @@ def validate_review(pairs, sources, raw, *, selections=None):
             flags=re.I,
         )
         parts = row.get("passages", [quote])
-        if numbers := check_quantities(statement, parts):
+        if numbers := check_quantities(statement, parts) + statistical_checks(statement, parts):
             row["quantityChecks"] = numbers
         wording = list(
             dict.fromkeys(

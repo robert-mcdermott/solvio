@@ -17,6 +17,7 @@ import {
 } from './tableWorkflow'
 import type { ReopenedRun } from './chatReplay'
 import { ExpressionPanel } from './ExpressionPanel'
+import { AssociationPanel } from './AssociationPanel'
 import { ProteinPanel } from './ProteinPanel'
 import { chatSkill } from './skillCatalog'
 import { wantsExpression } from './expression'
@@ -102,17 +103,18 @@ type Props = {
 }
 
 export function DatasetChat(props: Props) {
-  const proteomics =
-    props.tableSkill === 'proteomics' ||
-    (!props.tableSkill &&
-      !props.projectSkill &&
+  const routedSkill =
+    props.tableSkill ??
+    (!props.projectSkill &&
       !props.investigation &&
       !props.restored &&
       !props.reopened &&
       !props.publicSession &&
       !props.fromChat &&
       !props.sample &&
-      chatSkill(props.initial) === 'proteomics')
+      chatSkill(props.initial))
+  const proteomics = routedSkill === 'proteomics'
+  const association = routedSkill === 'association'
   const expression =
     props.projectSkill?.kind === 'expression' ||
     props.tableSkill === 'differential_expression' ||
@@ -129,7 +131,7 @@ export function DatasetChat(props: Props) {
   useEffect(() => {
     if (props.fromChat) return
     let live = true
-    readDataset(props.file, expression || proteomics)
+    readDataset(props.file, expression || proteomics || association)
       .then((data) => {
         if (live) setTable(data)
       })
@@ -139,7 +141,7 @@ export function DatasetChat(props: Props) {
     return () => {
       live = false
     }
-  }, [props.file, expression, proteomics, props.fromChat])
+  }, [props.file, expression, proteomics, association, props.fromChat])
   if (!table)
     return (
       <div className="line-length dataset-loading">
@@ -147,7 +149,7 @@ export function DatasetChat(props: Props) {
         <button className="link" onClick={props.exit}>
           Close analysis
         </button>
-        {error && !expression && !proteomics && props.attachText && (
+        {error && !expression && !proteomics && !association && props.attachText && (
           <button className="subtle" onClick={() => props.attachText?.(props.initial)}>
             Attach as text to send with a question
           </button>
@@ -176,6 +178,7 @@ export function DatasetChat(props: Props) {
         back={props.exit}
       />
     )
+  if (association) return <AssociationPanel table={table} exit={props.exit} />
   if (proteomics) return <ProteinPanel table={table} exit={props.exit} />
   if (expression)
     return (
@@ -436,7 +439,8 @@ function Conversation({
     if (planMeasurement && intro && measurementIntent(text)) return planMeasurement(table, text)
     if (example && text === exampleQuestion) return setWorkflow(startWorkflow(true))
     if (wantsCohort(text)) return showCohort(true)
-    if (chatSkill(text) === 'proteomics') return showSkillView('proteomics')
+    const skill = chatSkill(text)
+    if (skill === 'association' || skill === 'proteomics') return showSkillView(skill)
     if (wantsExpression(text)) return showSkillView('differential_expression')
     if (wantsSurvival(text)) return showSkillView('kaplan_meier')
     if (wantsForest(text)) return showSkillView('forest_plot')
@@ -583,6 +587,8 @@ function Conversation({
         back={projectWorkflow ? exit : () => setWorkflow(undefined)}
       />
     )
+  if (skillView === 'association')
+    return <AssociationPanel table={table} exit={exit} back={() => showSkillView(undefined)} />
   if (skillView === 'proteomics')
     return <ProteinPanel table={table} exit={exit} back={() => showSkillView(undefined)} />
   if (skillView === 'differential_expression')
@@ -702,6 +708,11 @@ function Conversation({
                     onClick={() => showSkillView('differential_expression')}
                   >
                     Differential expression
+                  </button>
+                )}
+                {!example && fields.length >= 3 && (
+                  <button className="subtle" onClick={() => showSkillView('association')}>
+                    Variant associations
                   </button>
                 )}
                 {!example && fields.length >= 5 && (

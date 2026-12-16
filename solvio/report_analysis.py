@@ -152,6 +152,11 @@ def calculations(item):
                 f"{curve.name} · {curve.events} events among {curve.n} participants · Kaplan–Meier median {estimate}."
             )
         return ["Recalculated from saved risk sets and event counts.", *rows]
+    if f.kind == "association":
+        return [
+            f"{f.build} · {len(f.variants)} plotted variants from {f.tested} observed tests. Bonferroni cutoff {0.05 / f.total:.6g} across all {f.total} input rows. Association alone cannot establish causality.",
+            " · ".join(f.select(f.initial)),
+        ]
     if f.kind == "proteomics":
         return [
             f"Saved {len(f.proteins)} of {f.tested} tests across {len(f.qc)} samples. {f.total - f.tested} proteins were excluded. Raw intensities are unavailable for recomputation.",

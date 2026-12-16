@@ -1,0 +1,72 @@
+.association-plots {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+  margin-block: 1rem;
+}
+.association-plots svg {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+  margin-block: 0.25rem;
+}
+.association-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+  border-block: 1px solid var(--line);
+  padding: 1rem 0;
+}
+.association-pair :is(input, select) {
+  width: 100%;
+  margin-block: 0.25rem;
+}
+.association-pair select,
+.association-map select {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.55rem;
+  color: var(--body-text);
+  background: var(--panel);
+  font: inherit;
+}
+.association-values {
+  margin-top: 0.6rem;
+  padding: 0.7rem;
+  border-radius: 0.6rem;
+  background: var(--soft);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+.association-values :nth-child(even) {
+  text-align: right;
+}
+.association-pair small {
+  color: var(--muted);
+}
+.association-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.8rem;
+  margin: 1rem 0;
+}
+.association-map label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.association-map select {
+  width: 100%;
+  min-width: 0;
+}
+@container (max-width:500px) {
+  .association-pair {
+    grid-template-columns: 1fr;
+  }
+  .association-pair svg {
+    max-width: 275px;
+    margin: auto;
+  }
+}

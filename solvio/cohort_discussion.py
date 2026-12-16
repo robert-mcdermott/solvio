@@ -10,6 +10,7 @@ from . import cohort_evidence as evidence
 from .interpretation import adjacent_site_limit, interpretation_checks
 from .pipeline_contract import fingerprint
 from .quantities import quantity_checks
+from .statistical_support import statistical_checks
 from .study_comparison import change, compare
 from .study_review import eligibility
 from .tool_registry import Contract, unique_object
@@ -155,7 +156,7 @@ def contrasts(study, quote, candidate, eligible, sources):
     return pairs[:3]
 
 
-def assess(draft, audit, sources):
+def assess(draft, audit, sources, *, verify_statistics=True):
     eligible, _ = eligibility(sources)
     checks = {c.record: c for c in audit.checks} if audit else {}
     links = []
@@ -167,6 +168,8 @@ def assess(draft, audit, sources):
             check.reason if check else "Citation review unavailable. Check this passage manually."
         )
         flags = quantity_checks(study.finding, quote)
+        if verify_statistics:
+            flags.extend(statistical_checks(study.finding, [quote]))
         flags.extend(interpretation_checks(study.finding, quote, "PubMed"))
         excerpt = sources[study.record - 1]["excerpt"]
         if adjacent_site_limit(study.finding, quote, excerpt):
@@ -290,7 +293,10 @@ def render(snapshot):
         if snapshot["audit"] is not None
         else None
     )
-    links = assess(draft, audit, sources)
+    version = snapshot.get("verificationVersion", 1)
+    if version not in (1, 2):
+        raise ValueError
+    links = assess(draft, audit, sources, verify_statistics=version == 2)
     answer = discussion(snapshot, draft, audit, links)
     appendix = ["**Source records**"]
     for n, source in enumerate(sources, 1):
@@ -326,6 +332,7 @@ def publish(turn, draft, audit):
     context = turn.plan["cohortEvidence"]
     snapshot = {
         "schema": SCHEMA,
+        "verificationVersion": 2,
         "prompts": [fingerprint(DRAFT), fingerprint(REVIEW)],
         "created": turn.created.isoformat(),
         "provider": turn.provider,

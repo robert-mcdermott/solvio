@@ -158,7 +158,7 @@ def test_offline_review_never_resolves_routes(monkeypatch):
     call_command("benchmark_review", "--offline", stdout=stream)
     assert "Offline citation checks" in stream.getvalue()
     report = benchmark_review.offline_report()
-    assert report["pairs"] == 20 and not report["falseAlarms"]
+    assert report["pairs"] == 26 and not report["falseAlarms"]
     assert report["missed"] == []
 
 

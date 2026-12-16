@@ -189,3 +189,23 @@ In a subsequent post-alpha.4 development run with the same three pairs and `ergo
 A follow-up development run with direct PubMed and `ergo:cloud` tested named-study retrieval on those same questions. All three pairs returned records in both rounds. Solvio retrieved and cited six of six references. All 20 links resolved. Two of six references reached accepted findings. Two checks raised numeric warnings. These cases informed development and cannot measure generalization.
 
 The original live reports missed the expected opposing pair. A separate offline check of the updated comparison logic on those stored excerpts surfaced that pair for manual review and neither of the two controls. The measures differed and one paper carried a correction notice. The check preserved the original report digests. Confirmation on fresh cases and independent support judgments remain open.
+
+## Public protein intensity check
+
+The input is the public [proDA example table](https://github.com/const-ae/proDA/blob/master/inst/extdata/proteinGroups.txt) described in the [Bioconductor import guide](https://bioconductor.org/packages/devel/bioc/vignettes/proDA/inst/doc/data-import.html). This is a numerical regression check on measured data. It does not reproduce the proDA model or establish biological differences. The 66 comparisons reuse samples and are not independent replications.
+
+Run from the repository root with Node 22.17 or later and base R on the path. Only the download needs network access.
+
+```sh
+mkdir -p output/public-qc
+curl -fsSL https://raw.githubusercontent.com/const-ae/proDA/master/inst/extdata/proteinGroups.txt -o output/public-qc/proteinGroups.txt
+node --experimental-strip-types benchmarks/validate_proteomics.mjs output/public-qc/proteinGroups.txt
+```
+
+The validator checks SHA-256 `5f0a7937ef4afb5f07b039ad52062d48fd3c876d09320195e4f2006318659284` before reading the file. The reference script and browser engine independently process the same input. Exclude rows flagged as reverse, contaminant or site-only. Use original row numbers as group IDs to preserve long accession lists. For this source only, treat zero LFQ intensities as missing before log₂ transformation. The interactive workflow expects prepared log₂ values and treats a supplied zero as observed.
+
+Two rows were excluded from the 122-row table during preparation. Across all pairs of 12 three-column groups, Solvio agreed with R on the observed counts for each group and on quartiles for 36 samples. Both implementations tested 2,299 protein-group comparisons and excluded 5,621 for insufficient observations. Compare means, differences, two-sided Welch p-values and per-pair Benjamini–Hochberg adjustments within 1e−12 absolute plus 1e−9 relative tolerance. No values were imputed. The benchmark checks numerical agreement for this input and does not verify exchangeability, independence or the source normalization.
+
+## Association and statistical review checks
+
+The frontend suite checks observed and expected plot coordinates and Bonferroni decisions against R on 600 synthetic variants. A separate 50,000-row fixture checks saved ranks. Public data validation for association plots remains open. Run `uv run manage.py benchmark_review --offline` for the paired citation cases. The expanded development fixture caught 26 of 26 seeded errors and flagged none of 26 controls. These examples were written alongside the rules. Independent review is still needed.

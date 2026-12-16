@@ -1,3 +1,4 @@
+import { AssociationPlots } from './AssociationPlots'
 import { ProteinPlots } from './ProteinPlots'
 import { CohortChart } from './CohortChart'
 import { distribution, type AnnDataFigure } from './anndataChart'
@@ -29,6 +30,8 @@ export const ChatFigureView = memo(function ChatFigureView({
     () => (figure.kind === 'volcano' ? figure.genes.map((gene, row) => ({ ...gene, row })) : []),
     [figure],
   )
+  if (figure.kind === 'association')
+    return <AssociationPlots data={figure} index={index} select={select} />
   if (figure.kind === 'proteomics')
     return <ProteinPlots data={figure} index={index} select={select} />
   if (figure.kind === 'cohort') return <CohortChart data={figure} index={index} select={select} />

@@ -139,7 +139,9 @@ from articles. Use "kaplan_meier" for survival curves, Kaplan-Meier estimates, n
 at risk, global log-rank tests or Cox proportional hazards regression with fixed numeric
 baseline covariates from individual right-censored follow-up, optionally by cohort.
 It cannot handle delayed entry, time-varying predictors, competing risks or recurrent events.
-Use "proteomics" for quality control and protein abundance comparisons between two
+Use "association" to inspect a complete table of public single-trait GWAS summary
+statistics with raw p-values in Manhattan and Q-Q plots. It cannot run association
+tests from genotypes or infer causality. Use "proteomics" for quality control and protein abundance comparisons between two
 independent sample groups with normalized log2 protein or protein group intensities.
 Do not suggest it for raw spectra, counts, paired measurements or peptide identification.
 Use "differential_expression" for two independent groups of biological samples with

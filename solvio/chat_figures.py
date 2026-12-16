@@ -1,7 +1,9 @@
 """Validated, inert chart data. Only the explicitly selected estimate enters chat."""
 
+import json
 from bisect import bisect_left
 from math import sqrt
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
@@ -63,19 +65,95 @@ class Protein(Data):
     adjusted: Probability
 
 
-ProteinCount = Annotated[int, Field(strict=True, ge=0, le=50000)]
+MatrixCount = Annotated[int, Field(strict=True, ge=0, le=50000)]
+
+
+CHROMOSOME_LENGTHS = json.loads(Path(__file__).with_name("chromosome_lengths.json").read_text())
+
+
+class Variant(Data):
+    name: str = Field(pattern=r"^[a-zA-Z0-9_.:-]{1,80}$")
+    chr: int = Field(strict=True, ge=1, le=24)
+    bp: int = Field(strict=True, ge=1, le=250_000_000)
+    p: Probability = Field(ge=1e-300)
+    rank: int = Field(strict=True, ge=1, le=50000)
+    ea: str = Field(pattern=r"^[ACGT]{0,20}$")
+    other: str = Field(pattern=r"^[ACGT]{0,20}$")
+    effect: Number | None
+    n: int | None = Field(strict=True, gt=0, le=2**53 - 1)
+
+
+class Association(Data):
+    kind: Literal["association"]
+    build: Literal["GRCh37", "GRCh38"]
+    measure: Literal["beta", "OR", "none"]
+    total: MatrixCount
+    tested: MatrixCount
+    initial: Count
+    variants: list[Variant] = Field(min_length=2, max_length=600)
+
+    @model_validator(mode="after")
+    def validate_variants(self):
+        if not 2 <= self.tested <= self.total or self.initial >= len(self.variants):
+            raise ValueError("Invalid test count or selection.")
+        if self.tested <= 600:
+            ranks = set(range(1, self.tested + 1))
+        else:
+            # Same half-up rounding and inclusive end ranks as the browser.
+            ranks = set(range(1, 51)) | {
+                51 + (i * (self.tested - 51) + 274) // 548 for i in range(549)
+            }
+            ranks.add(self.variants[self.initial].rank)
+        if [v.rank for v in self.variants] != sorted(ranks):
+            raise ValueError("Invalid association ranks.")
+        previous = 0
+        loci = set()
+        names = set()
+        for v in self.variants:
+            locus = (v.chr, v.bp, *sorted([v.ea, v.other]))
+            if (
+                v.bp > CHROMOSOME_LENGTHS[self.build][v.chr - 1]
+                or v.p < previous
+                or locus in loci
+                or v.name.lower() in names
+                or bool(v.ea) != bool(v.other)
+                or (v.ea and v.ea == v.other)
+                or (self.measure != "none" and not v.ea)
+                or (
+                    v.effect is not None
+                    and (self.measure == "none" or (self.measure == "OR" and v.effect <= 0))
+                )
+            ):
+                raise ValueError("Check association order, alleles and estimates.")
+            previous = v.p
+            loci.add(locus)
+            names.add(v.name.lower())
+        return self
+
+    def select(self, index):
+        v = self.variants[index]
+        chrom = {23: "X", 24: "Y"}.get(v.chr, str(v.chr))
+        details = [
+            f"{self.build} · {chrom}:{v.bp}",
+            f"p {v.p}",
+            f"rank {v.rank} of {self.tested}",
+            f"effect allele {v.ea} vs {v.other}" if v.ea else "alleles unavailable",
+            f"{self.measure} {v.effect}" if v.effect is not None else "estimate unavailable",
+            f"n {v.n}" if v.n else "n unavailable",
+        ]
+        return v.name, " · ".join(details)
 
 
 class SampleQC(Data):
     group: Literal["A", "B"]
-    observed: ProteinCount
+    observed: MatrixCount
     quartiles: tuple[Number, Number, Number] | None
 
 
 class Proteomics(Data):
     kind: Literal["proteomics"]
-    total: ProteinCount
-    tested: ProteinCount
+    total: MatrixCount
+    tested: MatrixCount
     initial: Count
     qc: list[SampleQC] = Field(min_length=4, max_length=99)
     proteins: list[Protein] = Field(min_length=1, max_length=500)
@@ -492,7 +570,8 @@ class CohortFigure(Data):
 
 
 Figure = Annotated[
-    Proteomics
+    Association
+    | Proteomics
     | Volcano
     | Forest
     | Survival

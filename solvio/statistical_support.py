@@ -1,0 +1,95 @@
+"""Check explicit statistical labels before accepting a proposed support verdict.
+
+Bind intervals only when printed next to an estimate in the same passage.
+Never infer significance from an interval or assign a conflict verdict here.
+"""
+
+import re
+from decimal import Decimal
+
+VALUE = r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d{1,4})?(?!\w|\.\d)"
+TEST = re.compile(
+    r"\b(?:(?P<adjusted>(?:fdr|bh|bonferroni)[ -]adjusted|adjusted|corrected)\s+)?"
+    r"p(?:[ -]?value)?\s*(?P<op><=|>=|[<>:=]|was\b|of\b)\s*(?P<num>" + VALUE + r")"
+)
+MEASURES = {
+    "hr": "hazard ratio",
+    "rr": "risk ratio",
+    "relative risk": "risk ratio",
+    "β": "beta",
+    "md": "mean difference",
+}
+EFFECT = re.compile(
+    r"\b(?P<kind>hazard ratio|odds ratio|relative risk|risk ratio|mean difference|"
+    r"hr|rr|beta|β|md)\b(?: was| of)?\s*[,=:]?\s*(?P<point>" + VALUE + r")"
+)
+INTERVAL = re.compile(
+    r"[\s,;(\[]*(?P<level>\d{1,2}(?:\.\d+)?)\s*(?:%|percent)\s*"
+    r"(?:ci|confidence interval)\b[\s,:=(\[]*(?P<lo>" + VALUE + r")"
+    r"\s*(?:to|through|[-–—,])\s*(?P<hi>" + VALUE + r")"
+)
+POSITIVE = re.compile(
+    r"\b(?:statistically significant|reached statistical significance|achieved statistical significance)\b"
+)
+NEGATIVE = re.compile(
+    r"\b(?:not (?:statistically )?significant|no (?:statistically )?significant|"
+    r"non[- ]?significant|did not (?:reach|achieve) statistical significance)\b"
+)
+
+
+def normalize(text):
+    text = text.replace("**", "")
+    text = re.sub(r"\bOR\b(?=\s*(?:was |of |[,=:]?\s*[.\d]))", "odds ratio", text)
+    return " ".join(text.lower().replace("−", "-").replace("≤", "<=").replace("≥", ">=").split())
+
+
+def effects(text):
+    for m in EFFECT.finditer(text):
+        kind = m["kind"]
+        ci = INTERVAL.match(text, m.end())
+        yield (
+            (MEASURES.get(kind, kind), Decimal(m["point"])),
+            tuple(map(Decimal, ci.groups())) if ci else None,
+        )
+
+
+def probabilities(text):
+    for m in TEST.finditer(text):
+        op = "=" if m["op"] in (":", "was", "of") else m["op"]
+        label = (m["adjusted"] or "").replace("-", " ").split()
+        adjustment = label[0] if len(label) > 1 else "adjusted" if label else "raw"
+        yield op, Decimal(m["num"]), adjustment
+
+
+def statistical_checks(claim, parts):
+    claim = normalize(claim)
+    parts = [normalize(s) for s in parts]
+    notes = []
+    results = {entry for part in parts for entry in effects(part)}
+    for effect, interval in effects(claim):
+        if not any(pair == effect for pair, _ in results):
+            notes.append(
+                "Check the effect measure. The selected text does not pair that estimate with the same statistical measure."
+            )
+        elif interval and (effect, interval) not in results:
+            notes.append(
+                "Check the confidence interval. The same estimate, level and bounds must appear together in one passage."
+            )
+    observed = {test for part in parts for test in probabilities(part)}
+    for op, num, adjusted in probabilities(claim):
+        if not any(
+            (op, num) == (bound, value)
+            and (adjusted == label or (adjusted == "adjusted" and label != "raw"))
+            for bound, value, label in observed
+        ):
+            notes.append(
+                "Check the p-value. Verify the inequality, value and multiple-testing adjustment against the selected passage."
+            )
+    if (
+        POSITIVE.search(claim)
+        and not NEGATIVE.search(claim)
+        and any(NEGATIVE.search(part) for part in parts)
+        and not any(POSITIVE.search(part) and not NEGATIVE.search(part) for part in parts)
+    ):
+        notes.append("Check significance. The selected text describes a nonsignificant result.")
+    return list(dict.fromkeys(notes))

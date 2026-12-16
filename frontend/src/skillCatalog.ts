@@ -21,6 +21,14 @@ export const skills = {
     output: 'Interactive figure, SVG, row review and replay JSON',
     reason: 'This question calls for plotting reported study estimates and their intervals.',
   },
+  association: {
+    version: 1,
+    title: 'Variant associations',
+    description:
+      'Explore public association summary statistics for one trait with linked Manhattan and Q–Q plots.',
+    output: 'Interactive plots, selected variant details and CSV export',
+    reason: 'This question asks to visualize existing variant association tests.',
+  },
   proteomics: {
     version: 1,
     title: 'Protein abundance',
@@ -58,6 +66,7 @@ export const skills = {
 export type Skill = keyof typeof skills
 export type TableSkill = Exclude<Skill, 'compare_studies'>
 export const commands = {
+  '/gwas': 'association',
   '/proteomics': 'proteomics',
   '/expression': 'differential_expression',
   '/survival': 'kaplan_meier',
@@ -118,6 +127,13 @@ export function chatSkill(text: string, explicitOnly = false): Skill | undefined
   )
     return
   const matches: Skill[] = []
+  if (
+    /\b(manhattan plots?|gwas (?:results|summary|plots?|data)|variant associations?|association (?:summary statistics|plots?))\b/.test(
+      q,
+    ) &&
+    !/\b(raw genotypes?|individual genotypes?|vcf|fine.mapping)\b/.test(q)
+  )
+    matches.push('association')
   if (
     /\b(proteomics|protein (?:group )?(?:intensit(?:y|ies)|abundances?|qc)|differential protein abundance)\b/.test(
       q,
