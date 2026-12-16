@@ -177,7 +177,7 @@ export function investigationRequest(text: string, research: boolean) {
   if (/^\/investigate\s+/i.test(question)) return question.replace(/^\/investigate\s+/i, '')
   if (
     research &&
-    /^(?:please )?(?:(?:can|could|would) you )?(?:investigate|(?:run|start|conduct) (?:an? |a multi-step )?investigation (?:into|of|on))\s+\S/i.test(
+    /^(?:please )?(?:(?:can|could|would) you )?(?:investigate|(?:do|conduct|perform) (?:a )?(?:deep research|literature review) (?:into|of|on)|(?:run|start|conduct) (?:an? |a multi-step )?investigation (?:into|of|on))\s+\S/i.test(
       question,
     )
   )

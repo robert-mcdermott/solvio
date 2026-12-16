@@ -67,6 +67,7 @@ def pair(tmp_path, monkeypatch):
 
 def test_separate_coverage_from_verified_links_and_keep_missing_cases(pair, tmp_path):
     result = run(tmp_path)
+    assert result["summary"]["bothRoundsWithEvidence"] == {"hits": 1, "total": 2, "rate": 0.5}
     first, missing = result["results"]
     assert result["summary"]["completed"]["rate"] == 0.5
     assert result["summary"]["retrieved"]["rate"] == 0.5
@@ -148,3 +149,66 @@ def test_cases_use_distinct_papers_outside_trial_development_suite():
     for case in cases:
         assert len(case["questions"]) == 2
         assert not any(uid in str(case["questions"]) for uid in ids)
+
+
+def test_masked_claim_review_binds_case_set_and_hides_acceptance(pair, tmp_path):
+    a, b = pair
+    b["assessments"][0]["checks"] = []
+    save(tmp_path, [a, b])
+    marker = tmp_path / "manifest.json"
+    marker.write_text(json.dumps({"sha256": bench.digest(bench.load_cases())}))
+    flags = ["--blind", "--manifest", str(bench.FIXTURE)]
+    packet = run(tmp_path, *flags, "--packet")
+    assert len(packet["answers"]) == 2 and packet == run(tmp_path, *flags, "--packet")
+    for leak in (
+        "findings",
+        "referencePMIDs",
+        "opposite",
+        "r1-s1",
+        "verdict",
+        "questions",
+        "comparisonAdequate",
+    ):
+        assert leak not in str(packet)
+    assert all(len(key) == 20 for key in packet["evidence"])
+    paths = []
+    for reviewer in ["first", "second"]:
+        path = tmp_path / reviewer
+        path.write_text(
+            json.dumps(
+                dict(
+                    packet,
+                    reviewer=reviewer,
+                    answers={k: {"claim": "support"} for k in packet["answers"]},
+                )
+            )
+        )
+        paths.append(str(path))
+    scores = run(tmp_path, *flags, "--reviews", *paths)["independent"]
+    assert scores["jointlyRated"]["hits"] == 2
+    assert scores["supportedRecovered"]["rate"] == 0.5
+    assert scores["flaggedAccepted"]["hits"] == 0
+    assert scores["comparisonAdequate"]["rate"] is None
+    with pytest.raises(CommandError):
+        run(tmp_path, *flags[1:], "--reviews", *paths)
+    marker.write_text("{}")
+    with pytest.raises(CommandError):
+        run(tmp_path, *flags, "--packet")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"id": "../case"},
+        {"id": "attempts"},
+        {"opposite": 1},
+        {"references": ["12", "12"]},
+        {"questions": ["a", "a"]},
+    ],
+)
+def test_invalid_private_cases_fail_before_replay(pair, tmp_path, change):
+    data = bench.load_cases()
+    data[0].update(change)
+    bench.FIXTURE.write_text(json.dumps(data))
+    with pytest.raises(CommandError):
+        run(tmp_path)

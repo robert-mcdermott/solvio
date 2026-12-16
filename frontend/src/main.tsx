@@ -1,3 +1,5 @@
+import { FastaPreview } from './FastaPreview'
+import { fastaFile, fastaSummary, fastaTypes } from './fasta'
 import type { PaperRequest } from './projectLinks'
 import { composerOrigin, evidenceLink, type GrantChoice, type PaperChoice } from './evidenceLinks'
 import { inventoryRoute } from './inventoryRouting'
@@ -84,6 +86,7 @@ import {
   exportChat,
   labQuery,
   investigationType,
+  retryWithTerms,
   type Discovery,
   type Investigation,
 } from './api'
@@ -248,6 +251,7 @@ function App() {
   const [dragging, setDragging] = useState(false)
   const [memory, changeMemory] = useState<MemoryChange>()
   const [resultId, selectResult] = useState<string>()
+  const [fasta, setFasta] = useState<File>()
   const [file, setFile] = useState<Attachment | null>(null)
   const [thread, setThread] = useState('')
   const [projectHome, setProjectHome] = useState('')
@@ -273,6 +277,7 @@ function App() {
   const pending = turns.find((t) => t.status === 'awaiting')
   const [studyTemplate, setStudyTemplate] = useState<StudyTemplate>('general')
   const [investigation, setInvestigation] = useState<Investigation>('compare')
+  const [initialTerms, setInitialTerms] = useState<[string, string]>()
   const [discovery, setDiscovery] = useState<Discovery>()
   const [planFrom, setPlanFrom] = useState<string>()
   const [publicationScreen, setPublicationScreen] = useState<PublicationScreen>()
@@ -900,11 +905,13 @@ function App() {
     setProjectHome(projectId)
     setDraft(undefined)
     generation.current++
+    setFasta(undefined)
     setProgress('')
     setFile(null)
     setText('')
     setInvestigation('compare')
     setDiscovery(undefined)
+    setInitialTerms(undefined)
     setPlanFrom(undefined)
     setPublicationScreen(undefined)
     setStudyTemplate('general')
@@ -1613,6 +1620,13 @@ function App() {
           discovery
             ? planFrom
             : undefined,
+        initialTerms:
+          !batch &&
+          submissionMode === 'investigation' &&
+          activeInvestigation === 'auto' &&
+          discovery
+            ? initialTerms?.map((t) => t.trim())
+            : undefined,
         discovery:
           !batch && submissionMode === 'investigation' && activeInvestigation === 'auto'
             ? discovery
@@ -1653,6 +1667,7 @@ function App() {
       setSources(withoutWeb(chosenSources))
       setPublicationScreen(undefined)
       setDiscovery(undefined)
+      setInitialTerms(undefined)
       setPlanFrom(undefined)
       if (selection) setMode('chat')
       setDraft(undefined)
@@ -1695,6 +1710,14 @@ function App() {
       setDataset({ file: source, initial: text, sample, investigation: choosingData })
       setChoosingData(false)
       setText('')
+      setError('')
+      return
+    }
+    if (fastaFile(source.name)) {
+      if (file || tableSkill)
+        return report('Remove the current attachment or skill before inspecting FASTA.')
+      setChoosingData(false)
+      setFasta(source)
       setError('')
       return
     }
@@ -1754,7 +1777,20 @@ function App() {
             ? ' · ~' + (estimate.base + estimate.prior).toLocaleString() + ' input tokens'
             : '')
       : undefined
-  const composer = (
+  const composer = fasta ? (
+    <FastaPreview
+      file={fasta}
+      close={() => setFasta(undefined)}
+      attach={(summary) => {
+        setFasta(undefined)
+        setMode('chat')
+        setFile(fastaSummary(summary))
+        if (!text.trim())
+          setText('Summarize this FASTA inventory and explain any limitations of these counts.')
+        requestAnimationFrame(() => input.current?.focus())
+      }}
+    />
+  ) : (
     <>
       {project && !hasResult && !memory && (
         <ContextBar
@@ -1883,9 +1919,14 @@ function App() {
         investigation={!trials && investigation === 'trial' ? 'compare' : investigation}
         setInvestigation={setInvestigation}
         discovery={discovery}
+        initialTerms={initialTerms}
+        setInitialTerms={setInitialTerms}
         continuing={!!planFrom}
         setDiscovery={(value) => {
-          if (!value) setPlanFrom(undefined)
+          if (!value) {
+            setPlanFrom(undefined)
+            setInitialTerms(undefined)
+          }
           setDiscovery(value)
         }}
         studyTemplate={studyTemplate}
@@ -1987,6 +2028,7 @@ function App() {
     if (!showResults) setResultList(undefined)
   }, [showResults])
   const blockTable =
+    !!fasta ||
     !!measuring ||
     browsing ||
     !!dataset ||
@@ -2170,8 +2212,8 @@ function App() {
         {dragging && (
           <div className="dataset-drop">
             {ws.anndataPilot
-              ? 'Drop a public CSV, TSV or AnnData file to review'
-              : 'Drop a public CSV or TSV to analyze in this tab'}
+              ? 'Drop a public CSV, TSV, FASTA or AnnData file to review'
+              : 'Drop a public CSV, TSV or FASTA file to review in this tab'}
           </div>
         )}
         <header className="toolbar">
@@ -2474,6 +2516,7 @@ function App() {
                           ? () => {
                               setMode('investigation')
                               setInvestigation('auto')
+                              setInitialTerms(undefined)
                               setPlanFrom(t.id)
                               setDiscovery(
                                 t.plan.discovery ?? { limit: 3, priority: 'gaps', review: false },
@@ -2588,8 +2631,13 @@ function App() {
                       retry={() => {
                         setPublicationScreen(t.plan.bibliography?.screen)
                         setInvestigation(investigationType(t.plan))
-                        setPlanFrom(undefined)
-                        setDiscovery(t.plan.discovery)
+                        const manual = retryWithTerms(t)
+                        setPlanFrom(manual ? t.plan.continuation?.turn : undefined)
+                        setInitialTerms(manual ? ['', ''] : undefined)
+                        setDiscovery(
+                          t.plan.discovery ??
+                            (manual ? { limit: 3, priority: 'gaps', review: true } : undefined),
+                        )
                         setStudyTemplate(t.plan.studyTemplate ?? 'general')
                         if (requestedReview(t)) setReviewSearch(true)
                         setText(t.question)
@@ -2853,7 +2901,9 @@ function App() {
                               Choose file
                               <input
                                 type="file"
-                                accept={ws.anndataPilot ? '.csv,.tsv,.h5ad' : '.csv,.tsv'}
+                                accept={
+                                  '.csv,.tsv,' + fastaTypes + (ws.anndataPilot ? ',.h5ad' : '')
+                                }
                                 onChange={(e) => {
                                   const f = e.target.files?.[0]
                                   if (f) startData(f)
@@ -2862,6 +2912,9 @@ function App() {
                             </label>
                             <small>
                               CSV or TSV with a header · UTF-8 · Up to 1 MiB and 10,000 rows
+                            </small>
+                            <small>
+                              FASTA · Up to 5 MiB · Inspect record counts and lengths in this tab
                             </small>
                             {ws.anndataPilot && (
                               <small>

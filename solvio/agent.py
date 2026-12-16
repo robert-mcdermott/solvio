@@ -609,9 +609,14 @@ async def search(
                 limits["review"] = True
             if limits.get("databases"):
                 turn.plan["destinations"] = discovery.routes(limits, services())
-        proposed = await orchestrator.propose(
-            turn.question, services(), route, limits, turn.plan.get("continuation")
-        )
+        if limits and "initialTerms" in turn.plan:
+            proposed = discovery.seed(
+                {"terms": turn.plan.pop("initialTerms")}, turn.plan.get("continuation", {})
+            )
+        else:
+            proposed = await orchestrator.propose(
+                turn.question, services(), route, limits, turn.plan.get("continuation")
+            )
         if not proposed:
             turn.status = "failed"
             turn.notice = "No valid investigation plan. Specify a population, outcome or comparison and try again."
@@ -1097,6 +1102,9 @@ Select up to FOUR findings total, prioritizing distinct parts of the question an
 evidence. For each write ONE self-contained sentence per bullet, supported by up to three sentences in ONE record, ending
 with one {{source N}}. Never bundle multiple results, studies or visits into a bullet.
 Keep each measured value, outcome and visit together in the same source sentence.
+Prioritize the exact study and requested outcome. Use separate bullets for study design
+and numeric results. Omit incidental publication years and sample sizes from result bullets.
+Never infer an estimate from rounded rates or mix a later update into the original result.
 Preserve exact reported values, populations and assessment windows. Distinguish published
 findings from registration plans, funding descriptions and dataset metadata. Use only completed
 searches. End with a short search limitation and one useful next question, without new findings.

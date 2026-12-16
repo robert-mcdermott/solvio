@@ -162,6 +162,26 @@ uv run manage.py benchmark_reports output/report-run --reviews output/first.json
 
 Give separate copies of the template to two reviewers. Each enters a distinct reviewer code and marks each claim and comparison `support`, `flag` or `skip` following the packet instructions. Keep the replays and packets private. They include source passages and model output. Reviewers can see which findings entered the report, so this assessment is unblinded.
 
+### Blinded claim review
+
+Before testing, have a researcher who was independent of development prepare a private JSON file using the [question-pair format](../benchmarks/report_questions.json). Use 1–50 cases with unique lowercase IDs, two public questions, two distinct reference PMIDs and a Boolean `opposite` label. Check the outcome, comparison and time window against the original reports. Reserve these cases for evaluation and keep an independent copy of the manifest and its digest. The runner verifies structure and records a digest of the selected cases. It cannot certify independence or detect replacement of both the manifest and the saved digest.
+
+The first command sends the questions to a cloud model and proposed terms to PubMed. It may incur charges. Review all questions first. Reference IDs and expected directions stay out of the planning prompt. Use a fresh directory, and pass the same manifest and case selection throughout.
+
+```sh
+SOLVIO_CLOUD_ONLY=1 uv run benchmarks/run_reports.py --route default --manifest output/cases.json --output output/held-out
+uv run manage.py benchmark_reports output/held-out --manifest output/cases.json --blind --packet > output/blind.json
+uv run manage.py benchmark_reports output/held-out --manifest output/cases.json --blind --reviews output/first.json output/second.json
+```
+
+Give two readers separate copies of the blank packet. Hide the reports and score files until they finish. Opaque item IDs replace round and case labels. Each item contains the statement and cited excerpts. The packet omits the finding decision, expected direction, reference targets and model identity. Study titles and citation text remain visible. Use the unblinded packet separately to assess whole comparisons. Keep all packets private.
+
+- **jointlyRated** counts items both readers rated. **agreement** excludes skips. Disagreements and skips remain separate.
+- **flaggedAccepted** counts jointly flagged findings among accepted claims with a consensus rating. **supportedRecovered** measures how many consensus-supported claims entered findings. Neither metric covers facts omitted from the answer.
+- **roundsWithEvidence** counts planned rounds returning records. **bothRoundsWithEvidence** counts question pairs with records in each round. A completed round can return zero records. Missing runs remain in both denominators. A retrieved paper may still be irrelevant.
+
 ### Development run
 
 In one December 2026 run with `ergo:cloud`, the pressure and positioning pairs completed. The coronary case stopped before searching. Four of six reference papers were retrieved and cited. All 14 citation numbers resolved, yet none of the six reference papers appeared in accepted findings. Five citation checks raised numeric warnings. Neither completed pair triggered a false opposition signal. The opposing pair and independent support judgments remain unevaluated. These three examples informed development. Validation still needs fresh questions and independent readers.
+
+In a subsequent post-alpha.4 development run with the same three pairs and `ergo:cloud`, two pairs completed, but only one returned records in both rounds. Three of six reference papers were retrieved and cited. One reached a finding. All 11 citation links resolved. The positioning follow-up mixed study names and returned no records. The coronary case stopped before searching when the model reached its output limit. A separate assisted retry with researcher-specified PubMed terms recovered the first coronary reference among 14 records. This retry is excluded from the automatic scores. The run yielded ten statements for blinded review. Independent labels are pending. These runs are too small to establish a trend.

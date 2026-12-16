@@ -1,6 +1,7 @@
 """Offline evaluation of linked Auto reports. Scores never feed the planner."""
 
 import json
+import re
 
 from django.conf import settings
 
@@ -16,6 +17,42 @@ from .public_trials import read_review
 
 FIXTURE = settings.ROOT / "benchmarks/report_questions.json"
 LIMITS = {"priority": "conflicts", "limit": 3, "review": False}
+
+
+def load_cases(manifest=None, selected=None):
+    """Validate a complete question set before constructing paths or contacting a model."""
+    cases = json.loads((manifest or FIXTURE).read_bytes(), object_pairs_hook=unique_object)
+    if not isinstance(cases, list) or not 1 <= len(cases) <= 50:
+        raise ValueError("Expected 1–50 case pairs.")
+    names = {"attempts", "manifest"}
+    for case in cases:
+        if not isinstance(case, dict) or set(case) != {"id", "questions", "references", "opposite"}:
+            raise ValueError("Invalid case fields.")
+        key, questions, papers = case["id"], case["questions"], case["references"]
+        if (
+            not isinstance(key, str)
+            or not re.fullmatch(r"[a-z][a-z0-9_-]{0,47}", key)
+            or key in names
+            or not isinstance(questions, list)
+            or len(questions) != 2
+            or not all(
+                isinstance(q, str) and 0 < len(q.strip()) <= 2000 and q == q.strip()
+                for q in questions
+            )
+            or questions[0] == questions[1]
+            or not isinstance(papers, list)
+            or len(papers) != 2
+            or not all(isinstance(p, str) and re.fullmatch(r"[1-9][0-9]{0,10}", p) for p in papers)
+            or papers[0] == papers[1]
+            or type(case["opposite"]) is not bool
+        ):
+            raise ValueError("Invalid case.")
+        names.add(key)
+    if selected:
+        cases = [case for case in cases if case["id"] == selected]
+        if not cases:
+            raise ValueError("Unknown case.")
+    return cases
 
 
 def evaluate_case(case, path):
@@ -116,7 +153,35 @@ def evaluate_case(case, path):
         "claims": claims,
         "findings": [key for key, kept in promoted.items() if kept],
     }
-    return result, evidence, promoted
+    return result, evidence, promoted, sum(bool(r["sources"]) for r in rounds)
+
+
+def blind_claims(version, material, decisions):
+    # Stable opaque keys allow offline scoring without putting the lookup table in the packet.
+    evidence, labels = {}, {}
+    for case, row in material.items():
+        for item, claim in row["claims"].items():
+            key = digest([version, case, item])[:20]
+            if key in evidence:
+                raise ValueError("Duplicate review item.")
+            evidence[key] = claim
+            labels[key] = {"claim": decisions[case][item]}
+    if not evidence:
+        raise ValueError("No cited claims to review.")
+    keys = sorted(evidence)
+    return {
+        "version": version,
+        "instructions": (
+            "Review each statement independently against the supplied excerpts only. "
+            "Mark support if every material detail is supported, all citations contribute "
+            "and none are missing or omitted. Check outcomes, comparison groups, quantities, "
+            "units, timing and uncertainty. Otherwise mark flag. Use skip if unable to judge. "
+            "Edit only reviewer (a pseudonymous code) and answers."
+        ),
+        "reviewer": "",
+        "evidence": {key: evidence[key] for key in keys},
+        "answers": {key: {"claim": None} for key in keys},
+    }, labels
 
 
 def score_reviews(template, decisions, reviews):
@@ -141,6 +206,11 @@ def score_reviews(template, decisions, reviews):
     agreed = len(comparisons) + len(accepted) + len(withheld)
     return {
         "agreement": rate(agreed, agreed + len(disagreements)),
+        "jointlyRated": rate(
+            agreed + len(disagreements), agreed + len(disagreements) + len(skipped)
+        ),
+        "flaggedAccepted": rate(accepted.count(False), len(accepted)),
+        "supportedRecovered": rate(sum(accepted), sum(accepted) + sum(withheld)),
         "supportedAccepted": rate(sum(accepted), len(accepted)),
         "supportedWithheld": rate(sum(withheld), len(withheld)),
         "comparisonAdequate": rate(sum(comparisons), len(comparisons)),
@@ -149,16 +219,23 @@ def score_reviews(template, decisions, reviews):
     }
 
 
-def evaluate(folder, selected=None, packet=False, reviews=None):
-    cases = json.loads(FIXTURE.read_bytes(), object_pairs_hook=unique_object)
-    if selected:
-        cases = [c for c in cases if c["id"] == selected]
-    if not cases or not folder.is_dir():
+def evaluate(folder, selected=None, packet=False, reviews=None, *, blind=False, manifest=None):
+    cases = load_cases(manifest, selected)
+    marker = folder / "manifest.json"
+    if manifest or marker.exists():
+        if json.loads(marker.read_bytes(), object_pairs_hook=unique_object) != {
+            "sha256": digest(cases)
+        }:
+            raise ValueError("The question set changed since the run.")
+    if not folder.is_dir():
         raise ValueError("Choose a known case and an existing replay directory.")
     results, material, decisions = [], {}, {}
+    evidence_rounds = {}
     for case in cases:
         key = case["id"]
-        row, evidence, promoted = evaluate_case(case, folder / (key + ".json"))
+        row, evidence, promoted, evidence_rounds[key] = evaluate_case(
+            case, folder / (key + ".json")
+        )
         results.append(row)
         if row["rounds"]:
             material[key], decisions[key] = evidence, promoted
@@ -181,6 +258,8 @@ def evaluate(folder, selected=None, packet=False, reviews=None):
     if packet or reviews:
         if not material:
             raise ValueError("No reports to review.")
+        if blind:
+            template, decisions = blind_claims(version, material, decisions)
         if packet:
             return template
 
@@ -197,6 +276,8 @@ def evaluate(folder, selected=None, packet=False, reviews=None):
 
     summary = {
         "completed": rate(sum(r["complete"] for r in results), len(results)),
+        "roundsWithEvidence": rate(sum(evidence_rounds.values()), 2 * len(cases)),
+        "bothRoundsWithEvidence": rate(sum(n == 2 for n in evidence_rounds.values()), len(cases)),
         "retrieved": coverage("retrieved"),
         "cited": coverage("cited"),
         "inFindings": coverage("inFindings"),

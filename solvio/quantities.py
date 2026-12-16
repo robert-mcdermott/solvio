@@ -202,8 +202,22 @@ def reported_numbers(text):
 PART_OF = re.compile(r"(?<![\w.,])(\d+)\s+(?:out\s+)?of\s+(\d+)(?![\w%]|\.\d|,\d)")
 
 
+# Only ungroup whole participant counts. Commas in a measurement may be decimal
+# separators. Keep original strings for display, citation matching and quotations.
+GROUPED_COUNT = re.compile(
+    r"(?<![\w.,+\-−])([1-9]\d{0,2}(?:,\d{3})+)"
+    r"(?=\s+(?:(?:[a-z-]*risk|eligible|randomi[sz]ed|enrolled)\s+)?(?:participants|patients|subjects|people|adults|individuals)\b)",
+    re.I,
+)
+
+
+def participant_counts(text):
+    return GROUPED_COUNT.sub(lambda match: match[1].replace(",", ""), text)
+
+
 def quantity_checks(claim, quote):
     """Describe the first few distinct mismatches in reading order."""
+    claim, quote = participant_counts(claim), participant_counts(quote)
     evidence = quantities(quote)
     questions = []
     for value, roles in quantities(claim).items():

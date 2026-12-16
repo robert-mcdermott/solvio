@@ -1763,3 +1763,37 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   border-block: 1px solid var(--outline);
 }
 .database-options strong { color: var(--strong-accent); }
+
+.fasta-preview {
+  font-size: 14px;
+  max-height: 58dvh;
+  overflow: auto;
+}
+.fasta-preview dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 10px;
+}
+.fasta-preview dt, .fasta-preview small { color: var(--muted); }
+.fasta-preview dd { margin: 0; font-size: 18px; font-weight: 600; }
+.fasta-preview p, .fasta-preview small { display: block; margin: 10px; line-height: 1.5; }
+@media(max-width: 480px) {
+  .fasta-preview dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.initial-terms {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.initial-terms label { flex: 1 1 220px; }
+.initial-terms input {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  background: var(--soft);
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  padding: 7px;
+}

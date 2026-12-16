@@ -15,6 +15,10 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("folder", type=Path)
+        parser.add_argument("--manifest", type=Path, help="Private, preregistered question pairs.")
+        parser.add_argument(
+            "--blind", action="store_true", help="Mask finding status for claim review."
+        )
         parser.add_argument("--case", help="Score one case ID only.")
         parser.add_argument("--json", action="store_true")
         mode = parser.add_mutually_exclusive_group()
@@ -24,9 +28,16 @@ class Command(BaseCommand):
         mode.add_argument("--reviews", nargs=2, metavar=("FIRST", "SECOND"))
 
     def handle(self, *args, **options):
+        if options["blind"] and not (options["packet"] or options["reviews"]):
+            raise CommandError("Use --blind with --packet or --reviews.")
         try:
             result = evaluate(
-                options["folder"], options["case"], options["packet"], options["reviews"]
+                options["folder"],
+                options["case"],
+                options["packet"],
+                options["reviews"],
+                blind=options["blind"],
+                manifest=options["manifest"],
             )
         except (
             OSError,

@@ -143,6 +143,14 @@ export function investigationLog(plan?: Turn['plan']) {
   return log
 }
 
+export function retryWithTerms(t: Turn) {
+  return (
+    !!t.plan.orchestrated &&
+    ((t.status === 'failed' && !t.searches.length && !t.plan.steps?.length) ||
+      (t.status === 'complete' && t.searches.length > 0 && !t.sources.length))
+  )
+}
+
 export function investigationType(plan: Turn['plan']): Investigation {
   if (plan.orchestrated) return 'auto'
   if (plan.studyReview) return plan.screenStudies ? 'screen' : 'study'

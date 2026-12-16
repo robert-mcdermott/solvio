@@ -117,3 +117,17 @@ test('Auto investigation requires explicit intent and respects Fast chat', () =>
     '/investigate',
   )
 })
+
+test('standalone review requests can be planned without silently changing Fast chat', () => {
+  for (const question of [
+    'Could you do a literature review on survivorship?',
+    'Conduct deep research into outcome measures',
+  ]) {
+    assert.equal(investigationRequest(question, true), question)
+    assert.equal(investigationRequest(question, false), undefined)
+  }
+  assert.equal(
+    investigationRequest('Explain how to do a literature review on asthma', true),
+    undefined,
+  )
+})

@@ -1153,3 +1153,84 @@ def test_investigation_workflow_keeps_coverage_and_checks(client, linked_rounds,
     assert saved["run"] == run
     assert saved["round_id"] == str(first.pk)
     assert "figure" not in saved
+
+
+def test_grouped_participant_counts_keep_quantity_and_arm_checks():
+    from solvio.review import check_quantities, reported_numbers
+
+    quote = "We enrolled 4733 participants."
+    assert not check_quantities("We enrolled 4,733 participants.", [quote])
+    assert not check_quantities(
+        "We enrolled 4,733 participants. The rate was 25%.", [quote, "The rate was 25%."]
+    )
+    assert not check_quantities(
+        "In 4,733 high-cardiovascular-risk adults.", ["Among 4733 participants."]
+    )
+    assert reported_numbers("4,733 participants") == {"4,733"}
+    for claim in (
+        "We enrolled 4,732 participants.",
+        "We analyzed 4,733 participants.",
+        "The rate was 4,733%.",
+        "The change was 4,733 points.",
+    ):
+        assert check_quantities(claim, [quote])
+    assert check_quantities("The rate was 4,733%.", ["The rate was 4733%."])
+    assert check_quantities("We enrolled 4,73 participants.", [quote])
+
+
+def test_study_possessives_reviewed_before_any_public_search():
+    from solvio import discovery
+
+    terms = ["Nurses' Health Study", "activity"]
+    assert discovery.proposed_seed({"terms": terms}, {})["steps"][0]["terms"] == [
+        "Nurses Health Study",
+        "activity",
+    ]
+    assert (
+        discovery.proposed_seed({"terms": ["Women’s Health Initiative", "activity"]}, {})["steps"][
+            0
+        ]["terms"][0]
+        == "Womens Health Initiative"
+    )
+    for bad in (
+        ["Nurses' Health Study", "activity OR outcomes"],
+        ["Nurses' Health Study", "Nurses Health Study"],
+        ["Nurses' Health Study", "1234567"],
+    ):
+        with pytest.raises(ValueError):
+            discovery.proposed_seed({"terms": bad}, {})
+    with pytest.raises(ValueError):
+        discovery.proposed_seed(
+            {"terms": terms},
+            {"searches": [{"terms": ["activity", "Nurses Health Study"], "kind": PUBMED}]},
+        )
+    with pytest.raises(ValueError):
+        discovery.seed({"terms": terms}, {})
+
+
+def test_explicit_seed_skips_planning_but_still_needs_approval(start, client):
+    lab = Lab.objects.get(pk=client.defaults["HTTP_X_SOLVIO_LAB"])
+    params = dict(
+        question="Investigate mobility after stroke",
+        mode="investigation",
+        orchestrated=True,
+        searchPolicy=signature(lab),
+        discovery=LIMITS,
+        initialTerms=["stroke", "mobility"],
+    )
+    for invalid in (
+        {"initialTerms": ["stroke", "stroke"]},
+        {"initialTerms": ["stroke", "x AND y"]},
+        {"discovery": None},
+    ):
+        assert post(client, "chat", **(params | invalid)).status_code == 400
+    response = post(client, "chat", **params)
+    assert response.status_code == 202, response.content
+    turn = Turn.objects.get(pk=response.json()["id"])
+    advance(turn)
+    assert turn.status == "awaiting" and not turn.usage and not turn.searches
+    assert turn.plan["steps"][0]["terms"] == params["initialTerms"]
+    assert "initialTerms" not in turn.plan
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.searches[0]["query"] == "stroke AND mobility"

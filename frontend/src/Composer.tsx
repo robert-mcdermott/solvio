@@ -1,4 +1,11 @@
-import { chatSkill, chatMenu, skills, type Skill, type TableSkill } from './skillCatalog'
+import {
+  chatSkill,
+  chatMenu,
+  skills,
+  investigationRequest,
+  type Skill,
+  type TableSkill,
+} from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
@@ -19,6 +26,7 @@ import {
 } from 'lucide-react'
 import { databases } from './api'
 import type { Attachment, Mode, Tool, Investigation, Discovery, PublicationScreen } from './api'
+import { fastaFile, fastaTypes } from './fasta'
 import { readDocument, fileTypes } from './documents'
 import { labReview, modes, searchOptions, WEB } from './prompts'
 
@@ -44,6 +52,8 @@ export function Composer({
   autoQuestion,
   inventoryPreview,
   continuing,
+  initialTerms,
+  setInitialTerms,
   discovery,
   setDiscovery,
   inspect,
@@ -117,6 +127,8 @@ export function Composer({
   autoQuestion: boolean
   inventoryPreview?: { source: string; purpose: string }
   continuing: boolean
+  initialTerms?: [string, string]
+  setInitialTerms: (terms?: [string, string]) => void
   discovery?: Discovery
   setDiscovery: (value?: Discovery) => void
   inspect: (compact?: boolean) => void
@@ -271,7 +283,7 @@ export function Composer({
   }, [])
   async function attach(f?: File) {
     if (!f) return
-    if (/\.(csv|tsv|h5ad)$/i.test(f.name)) {
+    if (fastaFile(f.name) || /\.(csv|tsv|h5ad)$/i.test(f.name)) {
       startData(f)
       return
     }
@@ -375,9 +387,30 @@ export function Composer({
           </button>
         </div>
       )}
+      {mode === 'chat' &&
+        allowInvestigation &&
+        !autoQuestion &&
+        !privateMode &&
+        !inventoryPreview &&
+        investigationRequest(text, true) && (
+          <div className="plot-hint" role="status">
+            Fast chat won’t search databases.
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setMode('investigation')
+                setInvestigation('auto')
+                input.current?.focus()
+              }}
+            >
+              Plan an investigation
+            </button>
+          </div>
+        )}
       {autoQuestion && (
         <div className="plot-hint" role="status">
-          Auto investigation · Plan from this question only.{' '}
+          Auto investigation · Review the search plan before any lookup.{' '}
           {!text.trim().startsWith('/') && (
             <button type="button" className="link" onClick={regular}>
               Use regular chat
@@ -500,7 +533,7 @@ export function Composer({
           type="file"
           hidden
           ref={picker}
-          accept={anndataPilot ? fileTypes + ',.h5ad' : fileTypes}
+          accept={fileTypes + ',' + fastaTypes + (anndataPilot ? ',.h5ad' : '')}
           onChange={(e) => {
             attach(e.target.files?.[0])
             e.target.value = ''
@@ -511,8 +544,8 @@ export function Composer({
           className="attach"
           title={
             anndataPilot
-              ? 'Attach a public document, table or AnnData file'
-              : 'Attach a public PDF, text, Markdown, CSV or TSV'
+              ? 'Attach a public document, table, FASTA or AnnData file'
+              : 'Attach a public PDF, text, Markdown, CSV, TSV or FASTA file'
           }
           disabled={parsing || !!file?.chart || !!file?.recovered}
           onClick={() => picker.current?.click()}
@@ -871,11 +904,45 @@ export function Composer({
                   ))}
                 </div>
               )}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!initialTerms}
+                  onChange={(e) => setInitialTerms(e.target.checked ? ['', ''] : undefined)}
+                />
+                Set PubMed terms
+              </label>
+              {initialTerms && (
+                <div className="initial-terms">
+                  <label>
+                    Topic
+                    <input
+                      value={initialTerms[0]}
+                      maxLength={55}
+                      placeholder="Pulmonary rehabilitation"
+                      onChange={(e) => setInitialTerms([e.target.value, initialTerms[1]])}
+                    />
+                  </label>
+                  <label>
+                    Second concept
+                    <input
+                      value={initialTerms[1]}
+                      maxLength={55}
+                      placeholder="Walking distance"
+                      onChange={(e) => setInitialTerms([initialTerms[0], e.target.value])}
+                    />
+                  </label>
+                  <small>
+                    Enter two public concepts. Solvio joins them with AND and shows the query for
+                    approval without a planning call.
+                  </small>
+                </div>
+              )}
               <small>
                 Approve a PubMed topic first. Solvio{' '}
                 {reviewEach || discovery.review ? 'proposes' : 'automatically searches for'} new
-                terms from retrieved records in the selected databases. Up to {discovery.limit + 2}{' '}
-                model calls.
+                terms from retrieved records in the selected databases. Up to{' '}
+                {discovery.limit + (initialTerms ? 1 : 2)} model calls.
               </small>
             </>
           ) : (
@@ -902,21 +969,21 @@ export function Composer({
                       : investigation === 'trial'
                         ? 'Review one PubMed search. If the abstracts mention a single trial ID, you can approve a separate ClinicalTrials.gov lookup.'
                         : 'The model proposes 2–3 PubMed searches. Review them before Solvio searches and compares findings.'
-            : webOn && web
-              ? 'This question will use ' +
-                selectedSources.join(', ') +
-                '. Review the terms before sending them to ' +
-                web.service +
-                '. Web snippets are unverified.'
-              : required.length
-                ? 'Review the plan before searching ' +
-                  required.join(', ') +
-                  '. The model receives your question first.'
-                : reviewSearch
-                  ? 'The model receives your question first. Public searches wait for your approval.'
-                  : 'Your lab requires review if the plan includes ClinicalTrials.gov.'}
-        </p>
-      )}
+              : webOn && web
+                ? 'This question will use ' +
+                  selectedSources.join(', ') +
+                  '. Review the terms before sending them to ' +
+                  web.service +
+                  '. Web snippets are unverified.'
+                : required.length
+                  ? 'Review the plan before searching ' +
+                    required.join(', ') +
+                    '. The model receives your question first.'
+                  : reviewSearch
+                    ? 'The model receives your question first. Public searches wait for your approval.'
+                    : 'Your lab requires review if the plan includes ClinicalTrials.gov.'}
+          </p>
+        )}
     </form>
   )
 }

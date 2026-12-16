@@ -65,7 +65,7 @@ from .combined_review import CombinedReview, assemble
 from .context_window import Brief, review_context, tokens
 from .db_scope import bind_workspace
 from .discovery import Limits as DiscoveryLimits
-from .discovery import continuation
+from .discovery import continuation, seed
 from .evidence import saved_trial
 from .inventory_review import Selection as InventorySelection
 from .labs import describe, permits, public_routes, reserve_request
@@ -473,6 +473,9 @@ class Question(BaseModel):
     reasoning: str = "default"
     orchestrated: bool = Field(default=False, strict=True)
     discovery: DiscoveryLimits | None = None
+    initial_terms: list[str] | None = Field(
+        default=None, alias="initialTerms", min_length=2, max_length=2
+    )
     plan_from: uuid.UUID | None = Field(default=None, alias="planFrom")
     adaptive: bool = Field(default=False, strict=True)
     multi_step: bool = Field(default=False, alias="multiStep", strict=True)
@@ -772,6 +775,8 @@ def chat(request):
         data.mode != "investigation" or data.adaptive or data.trace_trial or data.attachment
     ):
         return error("Choose Study review in Investigation mode without attachments.")
+    if data.initial_terms is not None and not data.discovery:
+        return error("Choose Follow evidence to set the initial PubMed search.")
     if data.discovery and not data.orchestrated:
         return error("Follow evidence requires Auto investigation.")
     if data.plan_from and not (data.discovery and data.thread):
@@ -939,6 +944,13 @@ def chat(request):
                         "Search settings or the plan changed. Start a new investigation.", 409
                     )
                 parent = continuation(previous)
+            if data.initial_terms is not None:
+                try:
+                    seed({"terms": data.initial_terms}, parent if data.plan_from else {})
+                except ValueError:
+                    return error(
+                        "Use two distinct, new PubMed concepts with letters, spaces, numbers, + or hyphens, up to 55 characters each. Leave out Boolean operators and identifiers."
+                    )
             if cohort:
                 if not project_measurements.local(request) or (
                     lab and lab.role not in ("owner", "editor")
@@ -1376,6 +1388,8 @@ def chat(request):
                 plan.update(orchestrated=True, adaptive=True, multiStep=True)
                 if data.discovery:
                     plan["discovery"] = data.discovery.model_dump(exclude_unset=True)
+                    if data.initial_terms:
+                        plan["initialTerms"] = data.initial_terms
                     if data.plan_from:
                         plan["continuation"] = parent
             if data.adaptive:

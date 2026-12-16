@@ -12,7 +12,7 @@ import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
 import { CohortSource, Discussion, type LiteratureAction } from './CohortLiterature'
 import { PipelineCard } from './PipelineCard'
-import type { PipelineChoice } from './api'
+import { retryWithTerms, type PipelineChoice } from './api'
 import { RecoveredResult } from './RecoveredResult'
 import { ProjectComparison, ShareComparison } from './ProjectComparison'
 import { ResultCard } from './ChatResult'
@@ -1542,11 +1542,16 @@ export function Exchange({
           !turn.plan.combinedReview &&
           !turn.plan.screeningReview &&
           !claim &&
-          !turn.plan.reviewOf && (
+          !turn.plan.reviewOf &&
+          (retryWithTerms(turn) ? (
+            <button className="link" onClick={retry}>
+              Set PubMed terms and retry
+            </button>
+          ) : (
             <button className="icon" title="Edit and ask again" onClick={retry}>
               <RotateCcw />
             </button>
-          )}
+          ))}
       </div>
     </article>
   )

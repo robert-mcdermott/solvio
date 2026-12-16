@@ -118,6 +118,14 @@ Type `/compact` for a draft made locally from excerpts of up to 20 recent eligib
 
 Choose **Use reviewed brief**. Sending the next Fast chat question saves the brief and uses it in place of earlier dialogue. The original transcript stays intact. Further Fast chat questions can use the brief plus recent exchanges while **Brief active** is visible. Choose **Start fresh on next question** in `/context` to omit the brief and earlier dialogue. A separately attached result will still be sent. Verify conclusions against the original data and sources.
 
+## Inspect a FASTA file
+
+Drop one public FASTA file into the chat or choose **+** or **Data → Choose file**. Use an uncompressed UTF-8 file with a `.fa`, `.fasta`, `.fna` or `.faa` extension, up to 5 MiB and 50,000 records. The browser accepts multiline records with letters and optional `*` symbols. Gaps, embedded spaces, digits and empty records stop the preview.
+
+The inventory shows the number of records, repeated identifiers, total symbols and shortest, median and longest lengths. A repeated identifier is an occurrence after the first, using the first case-sensitive field after `>`. Records sharing an identifier still count separately. Lengths include `*`. This check cannot establish molecule type, sequence quality or biological validity.
+
+Choose **Close** to discard the preview or **Attach summary to chat** to prepare a Fast chat question. Only the aggregate counts and definitions are attached. The input filename, headers and sequences stay in the browser. Review your draft before sending. Use public or synthetic data only.
+
 ## Explore differential expression
 
 Type `/expression` in chat, then choose **Try synthetic data**. The fictional example compares six basal-like profiles with six luminal profiles across 600 genes. All measurements are simulated. Familiar symbols are labels for the exercise.

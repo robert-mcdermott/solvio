@@ -142,8 +142,10 @@ async def propose(question, available, route, limits=None, continuation=None):
                 request["priorSearches"] = continuation["searches"]
                 seed_prompt += """
 Continue this investigation with a different, complementary PubMed
-query. Address the new focus and do not repeat a prior PubMed term pair in either order."""
-            return discovery.seed(
+query. Address the new focus and do not repeat a prior PubMed term pair in either order.
+Treat priorSearches as queries to avoid, not terms to include. If the current question
+names another study, search for it on its own. Do not require both studies in one paper."""
+            return discovery.proposed_seed(
                 # The seed can exhaust the reasoning budget before emitting JSON.
                 # Use the same allowance as later discovery decisions.
                 await ask(seed_prompt, request, route, "planning", None, passages=True),

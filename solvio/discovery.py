@@ -19,7 +19,9 @@ Include the named condition in the first term when available. Make it a focused
 condition, exposure or intervention that can be combined with different
 outcomes or populations. For a named study prefer its distinctive trial acronym and
 intervention or outcome. If the question singles out an original paper by author, include
-the surname as given in the question. Avoid redundant words that could exclude that paper.
+the surname as given in the question. Omit possessive punctuation in study names.
+Use a single concept per term, never combine exposures with a Boolean operator.
+Avoid redundant words that could exclude that paper.
 Use short search phrases, not a sentence or statistical request.
 Letters, numbers, spaces, plus and hyphen only, up to 55 characters per term.
 Never include the words AND, OR or NOT, identifiers or private details. Return {} if
@@ -149,6 +151,19 @@ def step(terms, n, gap=None, kind=PUBMED):
     if kind != PUBMED:
         label += " · " + kind
     return {"focus": label, "terms": terms}
+
+
+def proposed_seed(raw, parent):
+    """Normalize possessives in a model draft before validation and researcher review."""
+    if isinstance(raw, dict) and isinstance(raw.get("terms"), list):
+        raw = {
+            **raw,
+            "terms": [
+                re.sub(r"(?<=[A-Za-z])['’](?=s?\s)", "", term) if isinstance(term, str) else term
+                for term in raw["terms"]
+            ],
+        }
+    return seed(raw, parent)
 
 
 def seed(raw, parent):

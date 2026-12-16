@@ -73,7 +73,8 @@ def run(args, db):
     from django.test import Client
 
     from solvio.catalog import routes
-    from solvio.management.report_benchmark import FIXTURE
+    from solvio.cohort_reviews import digest
+    from solvio.management.report_benchmark import load_cases
 
     route = routes().get(args.route)
     if not route or not route.cloud:
@@ -82,12 +83,10 @@ def run(args, db):
     call_command("migrate", verbosity=0)
     client = Client(HTTP_HOST="localhost")
     client.force_login(User.objects.create_user("benchmark"))
-    cases = json.loads(FIXTURE.read_bytes())
-    if args.case:
-        cases = [case for case in cases if case["id"] == args.case]
-        if not cases:
-            raise RuntimeError("Unknown case.")
+    cases = load_cases(args.manifest, args.case)
     args.output.mkdir(mode=0o700, parents=True)
+    if args.manifest:
+        (args.output / "manifest.json").write_text(json.dumps({"sha256": digest(cases)}))
     attempts = {}
     log = args.output / "attempts.json"
     for case in cases:
@@ -127,6 +126,11 @@ def main():
     parser.add_argument("--route", required=True, help="Live cloud route. Charges may apply.")
     parser.add_argument(
         "--output", required=True, type=Path, help="New directory for private replays"
+    )
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        help="Public questions approved for live submission. Keep the file outside the output folder.",
     )
     parser.add_argument("--case")
     args = parser.parse_args()

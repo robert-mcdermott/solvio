@@ -12,6 +12,22 @@ Updated December 16, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
 
+## In development after alpha.4
+
+| Area | Available in development | Validation still needed |
+| --- | --- | --- |
+| [Independent report review](investigation-evaluation.md#blinded-claim-review) | Freeze question pairs and expected sources separately from replays. Mask finding decisions for two independent readers. Count empty rounds separately from completed runs. | Independent readers must label fresh cases, resolve disagreements and measure unsupported findings and missed evidence. |
+| [Investigation recovery](search.md#auto-investigation) | Start a literature review from chat. Set two initial PubMed terms after planning fails or a search returns no records. The query still requires approval. | Test named-study searches, continuation and zero-result recovery across providers. |
+| [FASTA inventory](research.md#inspect-a-fasta-file) | Count records and repeated identifiers and summarize lengths in the browser. Attach only the counts by choice. | Check larger public files and independent parser agreement. No biological interpretation is inferred from file structure. |
+
+### Genomics and proteomics priorities
+
+Start with public, precomputed research tables. Preserve study design, units and the origin of every imported result.
+
+- **Genomics** · Review gene expression results and variant association tables. Show reference build, effect allele, sample size, missing fields and adjusted significance. Flag incompatible builds or effect definitions before comparisons.
+- **Proteomics** · Inspect sample annotations, intensity units, normalization and missingness by group. Distinguish peptide measurements from protein groups and identify ambiguous mappings. Record which rows and samples contributed to each figure.
+- **Validation** · Compare counts and statistics with independently produced reference outputs on public data. Keep raw human sequence files outside model prompts. Carry reviewed findings, plots and limitations into the same chat and exportable report.
+
 ## Released in alpha.4
 
 [Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.4) · [Changes since alpha.3](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.3...v0.7.0-alpha.4) · [Upgrade guide](system.md#back-up-and-upgrade)

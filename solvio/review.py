@@ -10,7 +10,7 @@ from .catalog import reviewer_route
 from .interpretation import adjacent_site_limit, interpretation_checks
 from .outbound import AccessChanged
 from .providers import ProviderError, generate
-from .quantities import quantities, quantity_checks
+from .quantities import participant_counts, quantities, quantity_checks
 from .quantities import reported_numbers as reported_numbers
 from .sources import WEB
 from .study_passages import split_passages
@@ -128,6 +128,8 @@ def check_quantities(statement, parts):
     # measured value, interval or visit from unrelated parts of the abstract.
     if len(parts) == 1:
         return quantity_checks(statement, parts[0])
+    statement = participant_counts(statement)
+    parts = [participant_counts(part) for part in parts]
     checks = quantity_checks(statement, ". ".join(parts))
     measurements = {
         (n, role)
