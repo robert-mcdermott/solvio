@@ -144,6 +144,7 @@ class Diagnostic(Settings):
 class Workflow(Settings):
     kind: Literal["workflow"]
     plan: WorkflowPlan
+    rowCoverage: bool = False
     # Adaptively chosen steps always form a suffix after at least one original step.
     checks: list[Diagnostic] = Field(default_factory=list, max_length=3)
 

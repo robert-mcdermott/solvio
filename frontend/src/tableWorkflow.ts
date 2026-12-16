@@ -1,7 +1,7 @@
 import type { TableManifest } from './tableManifest.ts'
-import { checkNotes, type Diagnostic } from './adaptiveAnalysis.ts'
+import { checkNotes, type CheckScope, type Diagnostic } from './adaptiveAnalysis.ts'
 import { calculate, checkPlan, modelPlan, paired, type Field, type Plan } from './dataPlans.ts'
-import { profile } from './descriptive.ts'
+import { isMissing, profile } from './descriptive.ts'
 import type { Dataset } from './dataset.ts'
 import { tableSummary, isSample, type Snapshot } from './resultSummary.ts'
 import { tableFigure } from './chatFigures.ts'
@@ -84,7 +84,7 @@ export function modelWorkflow(raw: unknown, fields: Field[]): WorkflowPlan {
   }
 }
 
-export function workflowIssues(table: Dataset, plan: WorkflowPlan) {
+export function workflowIssues(table: Dataset, plan: WorkflowPlan, scope?: CheckScope) {
   const { steps, focus } = plan
   structure(steps)
   if (!Number.isInteger(focus) || focus < 0 || focus >= steps.length)
@@ -93,14 +93,16 @@ export function workflowIssues(table: Dataset, plan: WorkflowPlan) {
   return steps.map((step, i) => {
     if (!paired(step.operation) && step.y !== null) return 'This method uses one column.'
     return (
-      checkPlan(table, step, columns) ||
+      (scope
+        ? scope.validate(step, steps.slice(0, i), columns)
+        : checkPlan(table, step, columns)) ||
       (duplicate(steps, i) ? 'Choose a different calculation for this step.' : '')
     )
   })
 }
 
-export function runWorkflow(table: Dataset, plan: WorkflowPlan) {
-  const issues = workflowIssues(table, plan)
+export function runWorkflow(table: Dataset, plan: WorkflowPlan, scope?: CheckScope) {
+  const issues = workflowIssues(table, plan, scope)
   const bad = issues.findIndex(Boolean)
   if (bad >= 0) throw Error('Step ' + (bad + 1) + ' · ' + issues[bad])
   return plan.steps.map((step, i) => {
@@ -112,11 +114,40 @@ export function runWorkflow(table: Dataset, plan: WorkflowPlan) {
   })
 }
 export type WorkflowResults = ReturnType<typeof runWorkflow>
+// Match the observed denominator of each report. Missing group labels have their
+// own category. For availability comparisons only the baseline must be observed.
+export function workflowCoverage(table: Dataset, results: WorkflowResults) {
+  const counts = results.map(({ report }) => report.observed)
+  let shared = 0
+  for (const row of table.rows) {
+    if (
+      results.every(
+        ({ report: r }) =>
+          !isMissing(row[r.column.position - 1], r.missingRule) &&
+          (!('pearson' in r) || !isMissing(row[r.yColumn.position - 1], r.missingRule)),
+      )
+    )
+      shared++
+  }
+  const same = counts.every((n) => n === shared)
+  const note = same
+    ? 'All steps use the same observed rows.'
+    : counts.every((n) => n === counts[0])
+      ? 'Equal counts cover different rows.'
+      : 'Steps use different rows. Compare estimates with care.'
+  return [
+    'Observed rows',
+    ...counts.map((n, i) => 'Step ' + (i + 1) + ' (' + n + '/' + table.rows.length + ')'),
+    shared + ' shared across all steps. ' + note,
+  ].join(' · ')
+}
+
 export function workflowSummary(
   table: Dataset,
   results: WorkflowResults,
   focus: number,
   checks: Diagnostic[] = [],
+  rowCoverage = false,
 ): Snapshot {
   const sample = isSample(table)
   const selected = tableSummary(results[focus], sample)
@@ -133,7 +164,9 @@ export function workflowSummary(
   })
   const text = [
     'Descriptive workflow · ' + table.rows.length + ' rows · Chart from step ' + (focus + 1),
-    'Steps use the original table independently. Denominators can differ.',
+    rowCoverage
+      ? workflowCoverage(table, results)
+      : 'Steps use the original table independently. Denominators can differ.',
     ...summaries.map((s, i) => 'Step ' + (i + 1) + ' · ' + s),
     ...checkNotes(results, checks),
   ].join('\n\n')

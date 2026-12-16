@@ -3,13 +3,18 @@ import { ArrowRight, Sparkles } from 'lucide-react'
 import { request, versionLabel, type ResearchModel, type ToolVersion } from './api'
 import { callLabel, type CallUsage } from './usage'
 import { AnalysisResults } from './AnalysisResults'
-import { PlanControls } from './WorkflowPanel'
+import { PlanControls, WorkflowPanel } from './WorkflowPanel'
+import { NextCheck } from './NextCheck'
+import { modelWorkflow, suggestsWorkflow, type WorkflowDraft } from './tableWorkflow'
 import { calculate, coverage, localPlan, modelPlan, projection, type Plan } from './dataPlans'
 import type { Dataset } from './dataset'
 import {
   checkInvestigationPlan,
   explanations,
   investigationFields,
+  investigationScope,
+  localInvestigationWorkflow,
+  walkingWorkflowQuestion,
   selectedFields,
   walkingQuestion,
 } from './investigationPlan'
@@ -28,6 +33,9 @@ export function InvestigationAnalysis({ question, table, example, model, reasoni
   const fields = useMemo(() => investigationFields(table), [table])
   const [labels, setLabels] = useState(fields)
   const [text, setText] = useState(example ? walkingQuestion : question)
+  const [mode, setMode] = useState<boolean>()
+  const multi = mode ?? suggestsWorkflow(text)
+  const [workflow, setWorkflow] = useState<WorkflowDraft>()
   const [draft, setDraft] = useState<{ plan: Plan; source: string; notice?: string }>()
   const [result, setResult] = useState<Result>()
   const [checked, setChecked] = useState(false)
@@ -38,9 +46,13 @@ export function InvestigationAnalysis({ question, table, example, model, reasoni
   useEffect(() => () => pending.current?.abort(), [])
   useEffect(() => {
     heading.current?.scrollIntoView({ block: 'start' })
-  }, [!!draft, !!result])
-  const selected = selectedFields(labels)
+  }, [!!draft, !!result, !!workflow])
+  const selected = useMemo(() => selectedFields(labels), [labels])
   const allowed = useMemo(() => fields.filter((_, i) => labels[i].label.trim()), [fields, labels])
+  const scope = useMemo(
+    () => investigationScope(table, allowed, selected, text),
+    [table, allowed, selected, text],
+  )
   const ambiguous = new Set(selected.map((f) => f.label.toLowerCase())).size !== selected.length
   const plan = draft?.plan
   const issue = useMemo(() => {
@@ -48,6 +60,29 @@ export function InvestigationAnalysis({ question, table, example, model, reasoni
     return checkInvestigationPlan(table, allowed, plan, text)
   }, [plan, allowed, table, text])
   const invalid = !selected.length || !text.trim() || ambiguous
+
+  function chooseMode(value: boolean) {
+    warn('')
+    setMode(value)
+    if (example && (text === walkingQuestion || text === walkingWorkflowQuestion))
+      setText(value ? walkingWorkflowQuestion : walkingQuestion)
+  }
+
+  function planLocally() {
+    warn('')
+    const source = 'Browser suggestion'
+    try {
+      if (multi)
+        setWorkflow({
+          question: text.trim(),
+          source,
+          plan: localInvestigationWorkflow(text, selected),
+        })
+      else setDraft({ ...localPlan(text, selected), source })
+    } catch (e) {
+      warn((e as Error).message)
+    }
+  }
 
   async function propose() {
     if (invalid || !model || pending.current) return
@@ -61,19 +96,19 @@ export function InvestigationAnalysis({ question, table, example, model, reasoni
         'POST',
         {
           ...projection(text.trim(), selected, model, reasoning),
-          target: 'browser',
+          target: multi ? 'workflow' : 'browser',
           modelVersion: model.version,
         },
         controller.signal,
       )
       const proposal: ToolVersion & { plan: unknown; usage: CallUsage[] } = await response.json()
       if (controller.signal.aborted) return
-      setDraft({
-        plan: modelPlan(proposal.plan, selected),
-        source: [model.model + versionLabel(proposal), ...proposal.usage.map(callLabel)].join(
-          ' · ',
-        ),
-      })
+      const source = [model.model + versionLabel(proposal), ...proposal.usage.map(callLabel)].join(
+        ' · ',
+      )
+      if (multi)
+        setWorkflow({ question: text.trim(), source, plan: modelWorkflow(proposal.plan, selected) })
+      else setDraft({ plan: modelPlan(proposal.plan, selected), source })
     } catch (e) {
       if (!controller.signal.aborted) warn((e as Error).message)
     } finally {
@@ -92,6 +127,20 @@ export function InvestigationAnalysis({ question, table, example, model, reasoni
       warn((e as Error).message)
     }
   }
+  if (workflow)
+    return (
+      <WorkflowPanel
+        table={table}
+        fields={allowed}
+        draft={workflow}
+        investigation={{ origin: question, scope }}
+        model={model}
+        reasoning={reasoning}
+        exit={exit}
+        back={() => setWorkflow(undefined)}
+      />
+    )
+
   return (
     <section className="analysis-start data-analysis investigation-analysis" ref={heading}>
       <div className="study-actions">
@@ -109,6 +158,14 @@ export function InvestigationAnalysis({ question, table, example, model, reasoni
       </p>
       {!draft ? (
         <div className="model-disclosure">
+          <div className="analysis-mode" role="group" aria-label="Plan type">
+            <button aria-pressed={!multi} disabled={busy} onClick={() => chooseMode(false)}>
+              Single analysis
+            </button>
+            <button aria-pressed={multi} disabled={busy} onClick={() => chooseMode(true)}>
+              Workflow · 2–4 steps
+            </button>
+          </div>
           <label>
             Analysis question
             <textarea
@@ -123,8 +180,10 @@ export function InvestigationAnalysis({ question, table, example, model, reasoni
             />
           </label>
           <small>
-            Ask for one summary, category count, group comparison, follow-up check or correlation.
-            For other methods, close this analysis and use a chat skill.
+            {multi
+              ? 'Describe two to four steps using the same table. For browser planning, put each step on a new line. '
+              : 'Ask for one calculation. '}
+            Choose a summary, category count, group comparison, follow-up check or correlation.
           </small>
           <p>
             Review the column labels. Clear a label to omit it. Solvio skips empty columns and
@@ -165,14 +224,7 @@ export function InvestigationAnalysis({ question, table, example, model, reasoni
             </p>
           )}
           <div className="analysis-actions">
-            <button
-              className="subtle"
-              disabled={busy || invalid}
-              onClick={() => {
-                warn('')
-                setDraft({ ...localPlan(text, selected), source: 'Browser suggestion' })
-              }}
-            >
+            <button className="subtle" disabled={busy || invalid} onClick={planLocally}>
               Plan in browser
             </button>
             {model && (
@@ -199,6 +251,25 @@ export function InvestigationAnalysis({ question, table, example, model, reasoni
                 Save the result to link it to this investigation. You can then include it in the
                 report. The edited question and temporary labels stay out of the saved summary.
               </p>
+              <NextCheck
+                key={model?.version + '-' + reasoning}
+                table={table}
+                steps={[draft.plan]}
+                results={[result]}
+                scope={scope}
+                model={model}
+                reasoning={reasoning}
+                accept={(next) => {
+                  setWorkflow({
+                    question: text,
+                    source: draft.source,
+                    plan: next.plan,
+                    completed: { results: next.results, checks: next.checks },
+                  })
+                  setResult(undefined)
+                  setDraft(undefined)
+                }}
+              />
               <AnalysisResults
                 table={table}
                 analysis={result}

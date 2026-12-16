@@ -8,15 +8,50 @@ import {
   checkPlan,
   coverage,
   index,
+  localPlan,
   schema,
   type Field,
   type Plan,
 } from './dataPlans.ts'
 import type { Dataset } from './dataset.ts'
-import { isMissing, measurement } from './descriptive.ts'
+import { isMissing, measurement, profile } from './descriptive.ts'
 
 export const walkingQuestion =
   'Plot the correlation between baseline walking distance and week 8 walking distance.'
+
+export const walkingWorkflowQuestion =
+  'Summarize week 8 walking distance, then plot the correlation between baseline walking distance and week 8 walking distance.'
+
+export function localInvestigationWorkflow(question: string, fields: Field[]) {
+  // Keep "correlate A and B" together. Only split prose at a new analysis request.
+  const clauses = question
+    .split(
+      /[;\n]+|(?:[,.]|\band\b|\bthen\b)\s*(?:(?:and\s+)?then\s+|and\s+)?(?=(?:summari[sz]e|summary|compare|comparison|counts?|scatter|plot|graph|correlate|correlation|check)\b)/i,
+    )
+    .map((c) => c.trim())
+    .filter(Boolean)
+  if (clauses.length < 2 || clauses.length > 4)
+    throw Error(
+      'Describe two to four steps. Separate them with semicolons or put each on a new line.',
+    )
+  const steps: Plan[] = []
+  for (const clause of clauses) {
+    const { plan } = localPlan(clause, fields, steps.at(-1))
+    steps.push(plan)
+  }
+  if (steps.some((step) => step.missing === 'common')) {
+    if (/\bblanks? only\b/i.test(question))
+      throw Error('Choose one missing-value rule for all steps.')
+    steps.forEach((step) => (step.missing = 'common'))
+  }
+  return {
+    steps,
+    focus: Math.max(
+      0,
+      steps.findIndex((s) => s.operation === 'scatter' || s.operation === 'followup'),
+    ),
+  }
+}
 
 export const explanations = {
   summary: 'Summarize the distribution of one measurement using observed values.',
@@ -42,8 +77,9 @@ export function checkInvestigationPlan(
   fields: Field[],
   plan: Plan,
   question: string,
+  columns = profile(table, plan.missing),
 ) {
-  const issue = checkPlan(table, plan)
+  const issue = checkPlan(table, plan, columns)
   if (issue) return issue
   const x = fields.find((f) => f.id === plan.x)
   const y = fields.find((f) => f.id === plan.y)
@@ -97,6 +133,33 @@ export function checkInvestigationPlan(
     if (available.size < 2) return 'Both follow-up groups need an observed baseline value.'
   }
   return ''
+}
+
+export function investigationScope(
+  table: Dataset,
+  fields: Field[],
+  labels: Field[],
+  question: string,
+) {
+  return {
+    labels,
+    validate(step: Plan, previous: Plan[], columns: ReturnType<typeof profile>) {
+      const issue = checkInvestigationPlan(table, fields, step, question, columns)
+      if (issue) return issue
+      for (const [id, unit] of [
+        [step.x, step.unit],
+        [step.y, step.yUnit],
+      ]) {
+        if (!id || !unit?.trim()) continue
+        for (const prior of previous) {
+          const old = prior.x === id ? prior.unit : prior.y === id ? prior.yUnit : ''
+          if (old.trim() && old.trim() !== unit.trim())
+            return 'Use the same unit for this column in every step. No values are converted.'
+        }
+      }
+      return ''
+    },
+  }
 }
 
 // Every report action, including planning again from a saved chart, uses the

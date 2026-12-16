@@ -1,7 +1,8 @@
 import { ManifestReport, verifyManifestRun } from './WorkflowManifest'
 import { NextCheck } from './NextCheck'
 import type { ResearchModel } from './api'
-import { checkNotes, type Diagnostic } from './adaptiveAnalysis'
+import { explanations } from './investigationPlan'
+import { checkNotes, type CheckScope, type Diagnostic } from './adaptiveAnalysis'
 import { SaveAnalysis, type SaveOptions } from './ProjectArtifacts'
 import { WorkflowEstimates } from './WorkflowReview'
 import {
@@ -11,13 +12,14 @@ import {
   type ReusedWorkflow,
   type WorkflowItem,
 } from './workflowHistory'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ListChecks, Plus, Trash2 } from 'lucide-react'
 import { coverage, index, operations, paired, type Field, type Plan } from './dataPlans'
 import {
   blankStep,
   runWorkflow,
   workflowIssues,
+  workflowCoverage,
   workflowSummary,
   workflowFigure,
   type WorkflowDraft,
@@ -146,6 +148,7 @@ export function PlanControls({
 
 export function WorkflowPanel({
   saveOptions,
+  investigation,
   projectWorkflow,
   table,
   fields,
@@ -157,6 +160,7 @@ export function WorkflowPanel({
 }: {
   table: Dataset
   fields: Field[]
+  investigation?: { origin: string; scope: CheckScope }
   saveOptions?: SaveOptions
   projectWorkflow?: ReusedWorkflow
   draft: WorkflowDraft
@@ -180,13 +184,22 @@ export function WorkflowPanel({
   const plan = { steps, focus }
   const active = steps[focus]
   const activeFigure = results && workflowFigure(results, focus)
+  const heading = useRef<HTMLDivElement>(null)
+  const scope = investigation?.scope
+  useEffect(() => {
+    if (scope) heading.current?.scrollIntoView({ block: 'start' })
+  }, [scope, results])
+  const overlap = useMemo(
+    () => scope && results && workflowCoverage(table, results),
+    [scope, table, results],
+  )
   const checks = useMemo(() => {
-    const problems = workflowIssues(table, { steps, focus: 0 })
+    const problems = workflowIssues(table, { steps, focus: 0 }, scope)
     return steps.map((step, i) => ({
       error: problems[i],
       count: problems[i] ? 'Review required' : coverage(table, step),
     }))
-  }, [table, steps])
+  }, [table, steps, scope])
   const invalid = checks.some((c) => c.error)
   function edit(next: Plan[], at = focus) {
     setRecord(undefined)
@@ -209,7 +222,7 @@ export function WorkflowPanel({
     if (!checked || invalid || busy) return
     setBusy(true)
     try {
-      const next = runWorkflow(table, plan)
+      const next = runWorkflow(table, plan, scope)
       if (draft.manifest) await verifyManifestRun(draft.manifest, table, plan, next)
       if (base) {
         const current = await workflowRecord(table, plan, next)
@@ -238,11 +251,11 @@ export function WorkflowPanel({
     }
   }
   return (
-    <div className="dataset-chat">
+    <div className="dataset-chat" ref={heading}>
       <div className="dataset-bar">
         <button className="link" onClick={back}>
           <ChevronLeft size={16} />
-          {base ? 'Back to project' : 'Back to table'}
+          {investigation ? 'Back to question' : base ? 'Back to project' : 'Back to table'}
         </button>
         <span>
           <ListChecks size={16} />
@@ -260,6 +273,11 @@ export function WorkflowPanel({
             {table.name} · {draft.source}
           </small>
           <h2>{results ? 'Workflow results' : 'Review workflow'}</h2>
+          {investigation && (
+            <p>
+              <strong>Investigation</strong> · {investigation.origin}
+            </p>
+          )}
           {draft.question && <p>{draft.question}</p>}
           <div className="workflow-steps" role="group" aria-label="Analysis steps">
             {steps.map((step, i) => (
@@ -308,6 +326,7 @@ export function WorkflowPanel({
                   running.
                 </p>
               )}
+              {investigation && <p>{explanations[active.operation]}</p>}
               <fieldset className="workflow-controls" disabled={locked || busy}>
                 <PlanControls fields={fields} plan={active} change={change} workflow />
               </fieldset>
@@ -324,6 +343,7 @@ export function WorkflowPanel({
                 <input
                   type="checkbox"
                   checked={checked}
+                  disabled={invalid}
                   onChange={(e) => confirm(e.target.checked)}
                 />
                 I reviewed all steps, the unit of observation and missing values.
@@ -351,6 +371,7 @@ export function WorkflowPanel({
             </section>
           ) : (
             <>
+              {overlap && <p className="check-note">{overlap}</p>}
               {checkNotes(results, trace).map((note) => (
                 <p className="check-note" key={note}>
                   {note}
@@ -363,6 +384,7 @@ export function WorkflowPanel({
                   steps={steps}
                   results={results}
                   checks={trace}
+                  scope={scope}
                   model={model}
                   reasoning={reasoning}
                   accept={(next) => {
@@ -382,7 +404,10 @@ export function WorkflowPanel({
                     All {steps.length} summaries · Chart from step {focus + 1}
                   </strong>
                   <small>
-                    Select a step to inspect its chart. Review what will be saved before leaving.
+                    Select a step to inspect its chart.{' '}
+                    {investigation
+                      ? 'Save the summaries to chat, then choose what to include in the original report.'
+                      : 'Review what will be saved before leaving.'}
                   </small>
                 </div>
                 {saveOptions && !saved && (
@@ -391,7 +416,7 @@ export function WorkflowPanel({
                   </button>
                 )}
                 <BringToChat
-                  build={() => workflowSummary(table, results, focus, trace)}
+                  build={() => workflowSummary(table, results, focus, trace, !!investigation)}
                   plot={activeFigure ? () => activeFigure : undefined}
                   source={() => ({
                     input: table.sha256,
@@ -399,6 +424,7 @@ export function WorkflowPanel({
                     settings: {
                       kind: 'workflow',
                       plan,
+                      ...(investigation ? { rowCoverage: true } : {}),
                       ...(trace.length ? { checks: trace } : {}),
                     },
                   })}

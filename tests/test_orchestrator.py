@@ -1113,3 +1113,43 @@ def test_investigation_result_must_stay_in_original_scope(client, linked_rounds,
     ):
         Turn.objects.filter(pk=first.pk).update(**change)
         assert post(client, "chat", **body).status_code == 404
+
+
+def test_investigation_workflow_keeps_coverage_and_checks(client, linked_rounds, saved_scatter):
+    first, last = linked_rounds
+    scatter = dict(operation="scatter", x="c2", y="c3", unit="", yUnit="", missing="blank")
+    steps = [scatter, dict(scatter, operation="followup")]
+    settings = {
+        "kind": "workflow",
+        "plan": {"steps": steps, "focus": 0},
+        "checks": [{"basis": 1, "signal": "baseline_coverage", "source": "browser"}],
+        "rowCoverage": True,
+    }
+    run = {
+        "version": "solvio.chat-run.v1",
+        "input": "a" * 64,
+        "output": "b" * 64,
+        "settings": settings,
+    }
+    text = "Observed rows · Step 1 (3/4) · Step 2 (4/4) · 3 shared across all steps."
+    body = {
+        "thread": str(first.thread_id),
+        "mode": "chat",
+        "question": "Workflow",
+        "attachment": saved_scatter.attachment | {"text": text, "run": run},
+        "investigationRef": str(first.pk),
+    }
+    settings["rowCoverage"] = "yes"
+    assert post(client, "chat", **body).status_code == 400
+    settings["rowCoverage"] = True
+    response = post(client, "chat", **body)
+    assert response.status_code == 202, response.content
+    turn = Turn.objects.get(pk=response.json()["id"])
+    finish(turn)
+    report = client.get(report_url(last), {"analysis": str(turn.pk)}).json()
+    assert r"Step 1 \(3/4\) · Step 2 \(4/4\) · 3 shared across all steps." in report["markdown"]
+    saved = report["replay"]["snapshot"]["analyses"][0]
+    assert saved["text"] == text
+    assert saved["run"] == run
+    assert saved["round_id"] == str(first.pk)
+    assert "figure" not in saved

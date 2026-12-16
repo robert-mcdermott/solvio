@@ -29,7 +29,7 @@ import {
 
 export type Settings =
   | { kind: 'cohort'; plan: CohortPlan }
-  | { kind: 'workflow'; plan: WorkflowPlan; checks?: Diagnostic[] }
+  | { kind: 'workflow'; plan: WorkflowPlan; checks?: Diagnostic[]; rowCoverage?: boolean }
   | { kind: 'table'; plan: TablePlan }
   | { kind: 'expression'; plan: ExpressionPlan; filters: Filters; selected: number }
   | { kind: 'forest'; plan: ForestPlan; omitted: number[] }
@@ -131,7 +131,13 @@ export function recalculate(table: Dataset, settings: Settings, interactive: boo
         results,
         report: results.map((r) => r.report),
         checks: settings.checks,
-        snapshot: workflowSummary(table, results, plan.focus, settings.checks),
+        snapshot: workflowSummary(
+          table,
+          results,
+          plan.focus,
+          settings.checks,
+          settings.rowCoverage,
+        ),
         figure: interactive ? workflowFigure(results, plan.focus) : undefined,
       }
     }

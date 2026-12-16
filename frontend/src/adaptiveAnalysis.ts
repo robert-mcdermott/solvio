@@ -1,5 +1,5 @@
 import type { Dataset } from './dataset.ts'
-import type { Plan } from './dataPlans.ts'
+import type { Field, Plan } from './dataPlans.ts'
 import { baselineLabel, calculate, checkPlan, id, index } from './dataPlans.ts'
 import { profile } from './descriptive.ts'
 import type { WorkflowResults } from './tableWorkflow.ts'
@@ -21,6 +21,10 @@ type Option = Omit<Diagnostic, 'source'> & {
   group: string | null
   observed: number
 }
+export type CheckScope = {
+  labels: Field[]
+  validate: (step: Plan, previous: Plan[], columns: ReturnType<typeof profile>) => string
+}
 export type Candidate = {
   option: Option
   step: Plan
@@ -35,7 +39,12 @@ export function identifier(label: string) {
 }
 
 // Only propose checks tied to an observed limitation. No search over associations.
-export function nextChecks(table: Dataset, steps: Plan[], results: WorkflowResults) {
+export function nextChecks(
+  table: Dataset,
+  steps: Plan[],
+  results: WorkflowResults,
+  scope?: CheckScope,
+) {
   const options: Candidate[] = []
   if (!steps.length || steps.length >= 4 || results.length !== steps.length) return options
   if (!results.some(({ report: r }) => r.missing || ('reason' in r && r.reason))) return options
@@ -51,15 +60,15 @@ export function nextChecks(table: Dataset, steps: Plan[], results: WorkflowResul
   ) {
     if (options.length >= 8) return
     const r = results[i].report
-    const measure = table.columns[index(signal === 'group_totals' ? steps[i].x : step.x)]
-    const group =
-      step.operation === 'counts'
-        ? table.columns[index(step.x)]
-        : step.y
-          ? table.columns[index(step.y)]
-          : null
-    if (identifier(measure) || (group && identifier(group)) || checkPlan(table, step, columns))
+    const measureId = signal === 'group_totals' ? steps[i].x : step.x
+    const groupId = step.operation === 'counts' ? step.x : step.y
+    const label = (id: string) =>
+      scope ? scope.labels.find((f) => f.id === id)?.label : table.columns[index(id)]
+    const measure = label(measureId)
+    const group = groupId ? label(groupId) : null
+    if (!measure || (groupId && !group) || identifier(measure) || (group && identifier(group)))
       return
+    if (scope ? scope.validate(step, steps, columns) : checkPlan(table, step, columns)) return
     const same = (old: Plan) =>
       old.operation === step.operation && old.x === step.x && old.y === step.y
     if (steps.some(same) || options.some((c) => same(c.step))) return
@@ -67,7 +76,7 @@ export function nextChecks(table: Dataset, steps: Plan[], results: WorkflowResul
       step,
       title,
       reason,
-      option: { basis: i + 1, signal, observed: r.observed, measure, group },
+      option: { basis: i + 1, signal, observed: r.observed, measure, group: group ?? null },
     })
   }
   function baselineCheck(i: number, x: string, y: string, unit: string) {
@@ -187,8 +196,9 @@ export function extend(
   checks: Diagnostic[],
   candidate: Candidate,
   source: Diagnostic['source'],
+  scope?: CheckScope,
 ) {
-  const current = nextChecks(table, steps, results).find(
+  const current = nextChecks(table, steps, results, scope).find(
     (c) =>
       c.option.basis === candidate.option.basis &&
       c.option.signal === candidate.option.signal &&

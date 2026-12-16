@@ -12,6 +12,7 @@ import {
   selectedCheck,
   signals,
   type Diagnostic,
+  type CheckScope,
 } from './adaptiveAnalysis'
 
 export function NextCheck({
@@ -19,6 +20,7 @@ export function NextCheck({
   steps,
   results,
   checks = [],
+  scope,
   model,
   reasoning,
   accept,
@@ -27,11 +29,15 @@ export function NextCheck({
   steps: Plan[]
   results: WorkflowResults
   checks?: Diagnostic[]
+  scope?: CheckScope
   model?: ResearchModel
   reasoning: string
   accept: (run: ReturnType<typeof extend>) => void
 }) {
-  const choices = useMemo(() => nextChecks(table, steps, results), [table, steps, results])
+  const choices = useMemo(
+    () => nextChecks(table, steps, results, scope),
+    [table, steps, results, scope],
+  )
   const [active, select] = useState(0)
   const [ask, setAsk] = useState(false)
   const [goal, setGoal] = useState(
@@ -100,6 +106,7 @@ export function NextCheck({
           checks,
           candidate,
           recommend === active ? 'model' : 'browser',
+          scope,
         ),
       )
     } catch (e) {
@@ -129,6 +136,8 @@ export function NextCheck({
           Step {basis} · {signals[signal]} · {observed} of {total} observed. {candidate.reason}
         </p>
         <small>
+          {scope &&
+            'Checks use the original column names here and your reviewed labels in model requests. '}
           Uses all original rows in this tab.{' '}
           {missing === 'common'
             ? 'Blanks, NA, N/A and NULL count as missing.'
@@ -173,8 +182,13 @@ export function NextCheck({
                     exclude(e.target.checked ? omit.filter((j) => j !== i) : [...omit, i])
                   }}
                 />
-                Step {c.option.basis} · {c.option.observed}/{total} · {c.title}
-                {c.option.signal === 'group_totals' ? ' for ' + c.option.measure : ''}
+                Step {c.option.basis} · {c.option.observed}/{total} ·{' '}
+                {scope
+                  ? [signals[c.option.signal], c.option.measure, c.option.group]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : c.title}
+                {!scope && c.option.signal === 'group_totals' ? ' for ' + c.option.measure : ''}
               </label>
             ))}
             <details>
