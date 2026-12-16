@@ -4,7 +4,7 @@ import asyncio
 import json
 import re
 
-from . import claim_audit
+from . import claim_audit, finding_checks
 from .budget import BudgetDenied
 from .catalog import reviewer_route
 from .interpretation import adjacent_site_limit, interpretation_checks
@@ -389,6 +389,8 @@ async def assess(turn, route):
     if len(pairs) > len(sample):
         warning += " Only the first eight citation checks are shown."
     rows = validate_review(sample, sources, raw, selections=selections)
+    if finding := getattr(turn, "plan", {}).get("findingRef"):
+        finding_checks.verify(finding, rows)
     if auto:
         for check in checks:
             row = rows[check["index"]]

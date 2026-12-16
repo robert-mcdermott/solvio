@@ -283,7 +283,7 @@ export function Composer({
   }, [])
   async function attach(f?: File) {
     if (!f) return
-    if (fastaFile(f.name) || /\.(csv|tsv|h5ad)$/i.test(f.name)) {
+    if (fastaFile(f.name) || /\.((csv|tsv)(\.gz)?|h5ad)$/i.test(f.name)) {
       startData(f)
       return
     }
@@ -346,7 +346,9 @@ export function Composer({
           <small>
             {skill === 'compare_studies'
               ? 'Choose project publications to review.'
-              : 'Choose or drop a public or synthetic CSV or TSV. Review in this browser before running.'}{' '}
+              : skill === 'association'
+                ? 'Public or synthetic CSV or TSV, optionally gzip compressed. Up to 500,000 rows, 6 million cells and 64 MiB expanded. Reviewed in this browser.'
+                : 'Choose or drop a public or synthetic CSV or TSV. Review in this browser before running.'}{' '}
             No model call.
           </small>
           <button type="button" className="subtle" disabled={parsing} onClick={submit}>
@@ -359,7 +361,7 @@ export function Composer({
                 type="file"
                 aria-label="Choose a skill table"
                 hidden
-                accept=".csv,.tsv"
+                accept={skill === 'association' ? '.csv,.tsv,.csv.gz,.tsv.gz' : '.csv,.tsv'}
                 onChange={(e) => {
                   const data = e.target.files?.[0]
                   if (data) startData(data)

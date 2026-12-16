@@ -1375,20 +1375,43 @@ export function Exchange({
       )}
       {turn.status === 'complete' &&
         turn.plan.findingRef &&
-        turn.exactVariantMentions &&
+        (turn.exactVariantMentions || !!turn.findingChecks?.length) &&
         turn.sources.length > 0 && (
-          <div className="gene-overlap">
+          <div className="gene-overlap finding-checks">
             <strong>{turn.plan.findingRef.observation.label}</strong> appears in{' '}
-            {turn.exactVariantMentions.length} of {turn.sources.length} retained titles or excerpts.{' '}
-            {turn.exactVariantMentions.map((n) => (
-              <button className="cite" key={n} onClick={() => inspect(n - 1)}>
-                PubMed {n}
-              </button>
-            ))}
+            {turn.findingChecks?.length ?? turn.exactVariantMentions?.length} of{' '}
+            {turn.sources.length} retained titles or excerpts.{' '}
             <p className="fine">
-              Exact ID matches only. Check the effect allele, outcome and cohort before comparing
-              findings.
+              Exact ID matches only. Check the outcome, population and study independence before
+              comparing findings.
             </p>
+            {turn.findingChecks?.length ? (
+              <details>
+                <summary>Compare passages with the saved result</summary>
+                <p>{turn.plan.findingRef.observation.detail}</p>
+                {turn.plan.findingRef.kind === 'association' && (
+                  <p className="fine">
+                    A direction check compares point estimates only. It cannot establish replication
+                    or conflict. Verify allele coding, strand, phenotype and uncertainty.
+                  </p>
+                )}
+                {turn.findingChecks.map(({ source, reason, passage }) => (
+                  <div key={source}>
+                    <button className="cite" onClick={() => inspect(source - 1)}>
+                      PubMed {source}
+                    </button>{' '}
+                    {reason}
+                    {passage && <blockquote>{passage}</blockquote>}
+                  </div>
+                ))}
+              </details>
+            ) : (
+              turn.exactVariantMentions?.map((n) => (
+                <button className="cite" key={n} onClick={() => inspect(n - 1)}>
+                  PubMed {n}
+                </button>
+              ))
+            )}
           </div>
         )}
       {turn.notice &&

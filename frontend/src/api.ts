@@ -665,6 +665,7 @@ export type Turn = {
   route: string
   reasoning: string
   tools: string[]
+  findingChecks?: { source: number; reason: string; passage: string }[]
   exactVariantMentions?: number[] | null
   plan: {
     sharedContext?: {

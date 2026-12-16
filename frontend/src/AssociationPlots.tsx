@@ -56,12 +56,20 @@ export function AssociationPlots({
       q: qq(expected(v.rank, f.tested)),
     }))
     const paths = ['', '', '', '']
+    const occupied = variants.length > 50000 ? paths.map(() => new Uint8Array(710 * 200)) : null
+    function mark(series: number, x: number, y: number) {
+      if (occupied) {
+        const cell = Math.round(y) * 710 + Math.round(x)
+        if (occupied[series][cell]) return
+        occupied[series][cell] = 1
+      }
+      paths[series] += 'M' + x.toFixed(2) + ' ' + y.toFixed(2) + 'h0.01'
+    }
     points.forEach((p, i) => {
       const v = variants[i]
       const marked = !f.regional && v.p <= threshold(f.total)
-      const dot = ' ' + p.y.toFixed(2) + 'h0.01'
-      if (p.x >= 0) paths[marked ? 2 : v.chr % 2] += 'M' + p.x.toFixed(2) + dot
-      paths[3] += 'M' + p.q.toFixed(2) + dot
+      if (p.x >= 0) mark(marked ? 2 : v.chr % 2, p.x, p.y)
+      mark(3, p.q, p.y)
     })
     return {
       high,
@@ -81,9 +89,15 @@ export function AssociationPlots({
     }
   }, [variants, f.tested, cutoff, f.build, f.total, locus, f.regional])
   const { points, y, high, paths, labels, qq, qMax } = graph
-  const matches = variants
-    .map((v, i) => ({ v, i }))
-    .filter(({ v }) => v.name.toLowerCase().includes(query.toLowerCase().trim()))
+  const matches = useMemo(() => {
+    const key = query.toLowerCase().trim()
+    const rows = []
+    for (let i = 0; i < variants.length && rows.length < 201; i++) {
+      const v = variants[i]
+      if (!key || v.name.toLowerCase().includes(key)) rows.push({ v, i })
+    }
+    return rows
+  }, [variants, query])
   function plot(isQQ: boolean) {
     const right = isQQ ? 253 : 695,
       left = isQQ ? 44 : 50,
@@ -246,7 +260,11 @@ export function AssociationPlots({
         </div>
         <div>
           <h3>Inspect a variant</h3>
-          <p>Select a point in either plot or find an ID.</p>
+          <p>
+            Select a point in either plot or find an ID.{' '}
+            {variants.length > 50000 &&
+              'Overlapping marks share a pixel. All observed tests remain searchable.'}
+          </p>
           <input
             type="search"
             aria-label="Find variant"
@@ -254,9 +272,8 @@ export function AssociationPlots({
             value={query}
             onChange={(e) => {
               const value = e.target.value
-              const i = variants.findIndex(
-                (v) => v.name.toLowerCase() === value.trim().toLowerCase(),
-              )
+              const key = value.trim().toLowerCase()
+              const i = variants.findIndex((v) => v.name.toLowerCase() === key)
               find({ text: value, index: i >= 0 ? i : index })
               if (i >= 0) select(i)
             }}

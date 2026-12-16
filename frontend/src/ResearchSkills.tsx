@@ -270,18 +270,18 @@ export function ResearchSkills({
               )}
               <p>
                 Choose a public or synthetic CSV or TSV up to{' '}
-                {chosen === 'differential_expression' ||
-                chosen === 'proteomics' ||
-                chosen === 'association'
-                  ? 16
-                  : 1}{' '}
-                MiB. The file stays in this browser. This step makes no model calls.
+                {chosen === 'association'
+                  ? '64 MiB (also .csv.gz or .tsv.gz, 64 MiB expanded, 500,000 rows and 6 million cells)'
+                  : chosen === 'differential_expression' || chosen === 'proteomics'
+                    ? '16 MiB'
+                    : '1 MiB'}
+                . The file stays in this browser. This step makes no model calls.
               </p>
               <label className="skill-file">
                 <Upload size={17} /> Choose a table
                 <input
                   type="file"
-                  accept=".csv,.tsv"
+                  accept={chosen === 'association' ? '.csv,.tsv,.csv.gz,.tsv.gz' : '.csv,.tsv'}
                   onChange={(e) => {
                     const file = e.target.files?.[0]
                     if (file) openTable(file, false, chosen)

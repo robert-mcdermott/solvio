@@ -1,0 +1,17 @@
+{
+  "GRCh37": {
+    "source": "GENCODE v19",
+    "count": 20126,
+    "sha256": "4ed2c9e860609a9a9bf7421062b50687637e4593bdfd27baef656a626c3d7716"
+  },
+  "GRCh38": {
+    "source": "GENCODE v47",
+    "count": 20025,
+    "sha256": "85cc863a8fa503f4fc54fb1de9ed809c31ffcfcc5512e3a84e9735076480bb54"
+  },
+  "pathways": {
+    "source": "Reactome v98",
+    "count": 2841,
+    "sha256": "507e6a0db4b4efc53c6c38d6bac75dc395cbc2d094c5a0245ef332dbac141823"
+  }
+}

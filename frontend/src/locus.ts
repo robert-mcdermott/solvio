@@ -1,6 +1,6 @@
 import { lengths, threshold, type AssociationFigure, type Build } from './association.ts'
 import { adjustP } from './expressionStats.ts'
-import { csvCell } from './csv.ts'
+import { csvCell, csvDownload } from './csv.ts'
 import type { Dataset } from './dataset'
 
 export function region(f: AssociationFigure, index: number, flank: number) {
@@ -77,7 +77,7 @@ export function annotate(f: AssociationFigure, genes: Gene[]) {
       const i = order[j],
         v = f.variants[i]
       if (v.bp > g.end) break
-      if (++overlaps > 500000) throw Error('Too many overlaps. Check the gene coordinates.')
+      if (++overlaps > 2000000) throw Error('Too many overlaps. Check the gene coordinates.')
       names[i].push(g.symbol)
       background.add(g.symbol)
       if (!f.regional && v.p <= threshold(f.total)) hits.add(g.symbol)
@@ -108,7 +108,7 @@ export function readSets(text: string) {
       if (
         i >= 5000 ||
         !name ||
-        name.length > 120 ||
+        name.length > 180 ||
         names.has(name) ||
         /[\p{Cc}\p{Cf}]/u.test(name) ||
         !ids.length ||
@@ -160,11 +160,17 @@ export function enrich(a: Annotation, sets: ReturnType<typeof readSets>) {
   return results.map((r, i) => ({ ...r, q: q[i] })).sort((a, b) => a.p - b.p)
 }
 export type Pathways = ReturnType<typeof enrich>
-export function geneCSV(f: AssociationFigure, a: Annotation) {
+export function geneExport(f: AssociationFigure, a: Annotation) {
+  return csvDownload(f.variants.length, (start, end) => geneCSV(f, a, start, end))
+}
+export function geneCSV(f: AssociationFigure, a: Annotation, start = 0, end = f.variants.length) {
   return [
     ['ID', 'Build', 'Chromosome', 'Position', 'P', 'Overlapping genes'],
-    ...f.variants.map((v, i) => [v.name, f.build, v.chr, v.bp, v.p, a.names[i].join(' ')]),
+    ...f.variants
+      .slice(start, end)
+      .map((v, i) => [v.name, f.build, v.chr, v.bp, v.p, a.names[start + i].join(' ')]),
   ]
+    .slice(start ? 1 : 0)
     .map((row) => row.map(csvCell).join(','))
     .join('\r\n')
 }

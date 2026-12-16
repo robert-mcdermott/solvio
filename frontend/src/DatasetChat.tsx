@@ -17,6 +17,7 @@ import {
 } from './tableWorkflow'
 import type { ReopenedRun } from './chatReplay'
 import { ExpressionPanel } from './ExpressionPanel'
+import { AssociationFilePanel } from './AssociationFilePanel'
 import { AssociationPanel } from './AssociationPanel'
 import { ProteinPanel } from './ProteinPanel'
 import { chatSkill } from './skillCatalog'
@@ -129,9 +130,9 @@ export function DatasetChat(props: Props) {
   const [table, setTable] = useState<Dataset | undefined>(props.fromChat?.table)
   const [error, setError] = useState('')
   useEffect(() => {
-    if (props.fromChat) return
+    if (props.fromChat || association) return
     let live = true
-    readDataset(props.file, expression || proteomics || association)
+    readDataset(props.file, expression || proteomics)
       .then((data) => {
         if (live) setTable(data)
       })
@@ -142,6 +143,7 @@ export function DatasetChat(props: Props) {
       live = false
     }
   }, [props.file, expression, proteomics, association, props.fromChat])
+  if (association) return <AssociationFilePanel file={props.file} exit={props.exit} />
   if (!table)
     return (
       <div className="line-length dataset-loading">
@@ -178,7 +180,6 @@ export function DatasetChat(props: Props) {
         back={props.exit}
       />
     )
-  if (association) return <AssociationPanel table={table} exit={props.exit} />
   if (proteomics) return <ProteinPanel table={table} exit={props.exit} />
   if (expression)
     return (

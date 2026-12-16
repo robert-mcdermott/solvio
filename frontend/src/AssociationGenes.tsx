@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { download } from './api'
-import { readDataset } from './dataset'
+import { catalog, referenceText } from './referenceBundle'
+import { parseTable, readDataset } from './dataset'
 import type { AssociationFigure } from './association'
 import {
   readGenes,
   readSets,
   annotate,
   enrich,
-  geneCSV,
+  geneExport,
   pathwayCSV,
   type Annotation,
   type Pathways,
@@ -18,11 +19,26 @@ export type GeneResult = {
   rows?: Pathways
   genesHash?: string | null
   setsHash?: string
+  builtIn?: string
+  reactome?: ReturnType<typeof readSets>
 }
 
+function selectedPathways(report: GeneResult | undefined, index: number) {
+  const names = report?.map.names[index]
+  if (!names?.length) return []
+  return report?.reactome?.filter((s) => names.some((g) => s.ids.includes(g))) ?? []
+}
 export function annotationNotes(report: GeneResult, index: number) {
   const { map: a, rows } = report
+  const memberships = selectedPathways(report, index)
   return [
+    ...(report.builtIn
+      ? [
+          'Human protein-coding spans · ' +
+            report.builtIn +
+            (report.reactome ? ' · ' + catalog.pathways.source : ''),
+        ]
+      : []),
     'One-based gene spans · ' +
       a.mapped +
       ' variants overlap ' +
@@ -32,6 +48,18 @@ export function annotationNotes(report: GeneResult, index: number) {
       (a.names[index].length > 5 ? ' (first five)' : '') +
       '. Positional overlap does not identify a causal gene.',
     ...(report.genesHash ? ['Gene map SHA-256 ' + report.genesHash] : []),
+    ...(report.setsHash ? ['GMT SHA-256 ' + report.setsHash] : []),
+    ...(memberships.length
+      ? [
+          memberships.length +
+            ' Reactome memberships for the selected overlap (up to three in library order) · ' +
+            memberships
+              .slice(0, 3)
+              .map((s) => s.name)
+              .join(' / ') +
+            '. Membership alone does not show activity.',
+        ]
+      : []),
     ...(rows
       ? [
           'Exploratory pathway enrichment · ' +
@@ -41,7 +69,6 @@ export function annotationNotes(report: GeneResult, index: number) {
             ' observed mapped genes. Upper-tail hypergeometric, BH across all ' +
             rows.length +
             ' sets. Linkage, gene size and uneven coverage can bias results.',
-          ...(report.setsHash ? ['GMT SHA-256 ' + report.setsHash] : []),
           ...rows
             .filter((r) => r.matched.length)
             .slice(0, 3)
@@ -64,6 +91,7 @@ export function annotationNotes(report: GeneResult, index: number) {
 
 export function AssociationGenes({
   f,
+  index,
   report,
   show,
   synthetic,
@@ -74,6 +102,7 @@ export function AssociationGenes({
   busy: boolean
   wait: (v: boolean) => void
   f: AssociationFigure
+  index: number
   report?: GeneResult
   show: (r?: GeneResult) => void
   synthetic: boolean
@@ -85,6 +114,34 @@ export function AssociationGenes({
   const a = report?.map
   const rows = report?.rows
   const matches = rows?.filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()))
+  const installed = catalog[f.build]
+  const memberships = selectedPathways(report, index)
+  async function install() {
+    fail('')
+    wait(true)
+    filter('')
+    setPage(0)
+    show(undefined)
+    try {
+      const [text, gmt] = await Promise.all([referenceText(f.build), referenceText('pathways')])
+      const map = annotate(f, readGenes(parseTable(text, '	', true), f.build))
+      const reactome = readSets(gmt)
+      const installedMap = {
+        map,
+        reactome,
+        builtIn: installed.source,
+        genesHash: installed.sha256,
+        setsHash: catalog.pathways.sha256,
+      }
+      show(installedMap)
+      if (!f.regional && map.hits.size && map.hits.size < map.background.size)
+        show({ ...installedMap, rows: enrich(map, reactome) })
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
   async function load(file: File, library: boolean) {
     fail('')
     wait(true)
@@ -92,13 +149,14 @@ export function AssociationGenes({
     setPage(0)
     try {
       if (library && report) {
-        show({ map: report.map, genesHash: report.genesHash })
+        show({ map: report.map, builtIn: report.builtIn, genesHash: report.genesHash })
         if (file.size > 8388608) throw Error('Use a GMT file up to 8 MiB.')
         const bytes = await file.arrayBuffer()
         const sets = readSets(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
         const hash = await globalThis.crypto?.subtle?.digest('SHA-256', bytes)
         show({
           map: report.map,
+          builtIn: report.builtIn,
           genesHash: report.genesHash,
           rows: enrich(report.map, sets),
           setsHash:
@@ -135,9 +193,26 @@ export function AssociationGenes({
   }
   return (
     <details className="association-genes">
-      <summary>Gene annotation{!f.regional && ' and pathway enrichment'}</summary>
+      <summary>
+        Gene annotation{f.regional ? ' and pathway membership' : ' and pathway enrichment'}
+      </summary>
+      {!synthetic && (
+        <div className="gene-overlap">
+          <strong>
+            Human · {f.build} · {installed.source} · {catalog.pathways.source}
+          </strong>
+          <p>
+            {installed.count.toLocaleString('en-US')} unique protein-coding gene symbols and{' '}
+            {catalog.pathways.count.toLocaleString('en-US')} pathways. Loaded from this
+            installation. Exact symbol matches only.
+          </p>
+          <button className="subtle" type="button" disabled={busy} onClick={install}>
+            Use built-in references
+          </button>
+        </div>
+      )}
       <p>
-        Match positions in this browser. Use a CSV or TSV with one row per gene and columns{' '}
+        For custom annotation use a CSV or TSV with one row per gene and columns{' '}
         <code>gene, chromosome, start, end, build</code>. Coordinates are one-based, inclusive and
         on {f.build}. Overlap alone does not establish function.
       </p>
@@ -165,7 +240,7 @@ export function AssociationGenes({
           <>
             <button
               className="subtle"
-              onClick={() => download('gene-overlaps.csv', geneCSV(f, a), 'text/csv')}
+              onClick={() => download('gene-overlaps.csv', geneExport(f, a), 'text/csv')}
             >
               Export overlaps
             </button>
@@ -187,12 +262,37 @@ export function AssociationGenes({
       {a && (
         <>
           <p>
+            {report?.builtIn && (
+              <b>
+                {report.builtIn}
+                {report.reactome ? ' · ' + catalog.pathways.source : ''} ·{' '}
+              </b>
+            )}
             {a.mapped} of {f.tested} observed variants overlap {a.background.size} of{' '}
             {a.genes.length} genes.{' '}
             {f.regional
               ? 'Enrichment requires the full test set.'
               : a.hits.size + ' genes contain at least one Bonferroni hit.'}
           </p>
+          {report.reactome && (
+            <details className="gene-overlap">
+              <summary>
+                {f.variants[index].name} · {a.names[index].join(', ') || 'No overlap'} ·{' '}
+                {memberships.length} pathway memberships
+              </summary>
+              <p>
+                Membership follows gene overlap alone. It cannot establish pathway activity or
+                enrichment.
+              </p>
+              <ul>
+                {memberships.map((s) => (
+                  <li key={s.name}>
+                    {s.name} · {a.names[index].filter((g) => s.ids.includes(g)).join(', ')}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {!f.regional && (
             <>
               <p>
@@ -203,7 +303,7 @@ export function AssociationGenes({
               {!synthetic &&
                 (a.hits.size > 0 && a.hits.size < a.background.size ? (
                   <label>
-                    Pathways · GMT with matching, case-sensitive gene IDs{' '}
+                    Custom pathways · GMT with matching, case-sensitive gene IDs{' '}
                     <input
                       type="file"
                       disabled={busy}

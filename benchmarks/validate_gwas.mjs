@@ -11,7 +11,8 @@ import {
   score,
 } from '../frontend/src/association.ts'
 import { parseTable } from '../frontend/src/dataset.ts'
-import { region } from '../frontend/src/locus.ts'
+import { gunzipSync } from 'node:zlib'
+import { readGenes, readSets, annotate, region } from '../frontend/src/locus.ts'
 
 const bytes = readFileSync(process.argv[2])
 assert.equal(
@@ -59,6 +60,24 @@ for (const v of analyzeAssociations(snps, fields, 'GRCh37', 'beta', true).figure
 }
 console.log(
   'PASS · 1,990 regional ranks, positions, heights, Q–Q coordinates and ±50 kb counts · 1,965 allele and beta mappings · 25 I/D omitted from allele checks only',
+)
+
+// Check reproducible coverage on the published regions with the installed
+// release. These counts are regression targets, not biological ground truth.
+function installed(name) {
+  const url = new URL('../frontend/src/references/' + name + '.bin', import.meta.url)
+  return gunzipSync(readFileSync(url)).toString('utf8')
+}
+const genes = readGenes(parseTable(installed('GRCh37'), '\t', true), 'GRCh37')
+const mapped = annotate(f, genes)
+assert.equal(mapped.mapped, 1135)
+assert.equal(mapped.background.size, 14)
+const id = f.variants.findIndex((v) => v.name === 'rs7574865')
+assert.deepEqual(mapped.names[id], ['STAT4'])
+assert.equal(readSets(installed('pathways')).filter((s) => s.ids.includes('STAT4')).length, 14)
+assert.equal(mapped.hits.size, 0)
+console.log(
+  'PASS · 1,135 overlaps across 14 genes · rs7574865 in STAT4 · 14 pathway memberships · no regional enrichment',
 )
 
 // Optional browser input. Preserve every position, omit the unsupported I/D

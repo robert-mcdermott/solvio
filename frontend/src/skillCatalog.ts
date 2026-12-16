@@ -25,7 +25,7 @@ export const skills = {
     version: 1,
     title: 'Variant associations',
     description:
-      'Explore public association summary statistics for one trait with linked Manhattan and Q–Q plots.',
+      'Explore public GWAS results with linked Manhattan and Q–Q plots, gene overlaps and pathways.',
     output: 'Interactive plots, selected variant details and CSV export',
     reason: 'This question asks to visualize existing variant association tests.',
   },

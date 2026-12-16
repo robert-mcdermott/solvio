@@ -9,7 +9,7 @@ import {
   regionalExtract,
   associationExample,
   associationSnapshot,
-  associationCSV,
+  associationExport,
   variantDetail,
   fields,
   keys,
@@ -19,16 +19,23 @@ import {
   type AssociationFigure,
   type Build,
 } from './association'
+import type { Settings, Output } from './associationFile'
 import { AssociationPlots } from './AssociationPlots'
 
 import { AssociationGenes, annotationNotes, type GeneResult } from './AssociationGenes'
 const example = parseTable(associationExample, ',')
 export function AssociationPanel({
   table,
+  total = table.rows.length,
+  regionalFile,
+  execute,
   exit,
   back,
 }: {
   table: Dataset
+  total?: number
+  regionalFile?: boolean
+  execute?: (...options: Settings) => Promise<Output>
   exit: () => void
   back?: () => void
 }) {
@@ -45,38 +52,50 @@ export function AssociationPanel({
   const [measure, setMeasure] = useState<AssociationFigure['measure']>(synthetic ? 'beta' : 'none')
   const [annotation, setAnnotation] = useState<GeneResult>()
   const [loadingGenes, setLoadingGenes] = useState(false)
-  const [regional, setRegional] = useState(() => regionalExtract(table))
+  const [regional, setRegional] = useState(() => regionalFile ?? regionalExtract(table))
   const [confirmed, confirm] = useState(synthetic)
   const [error, fail] = useState('')
   const [result, show] = useState<ReturnType<typeof analyzeAssociations>>()
   const [index, select] = useState(0)
-  function run() {
+  const [processing, working] = useState(false)
+  async function run() {
     try {
       if (!build || !confirmed)
         throw Error('Choose the genome build and confirm the test set first.')
       setAnnotation(undefined)
-      show(analyzeAssociations(table, columns, build, measure, regional))
+      working(true)
+      show(
+        execute
+          ? await execute(columns, build, measure, regional)
+          : analyzeAssociations(table, columns, build, measure, regional),
+      )
       fail('')
       select(0)
     } catch (e) {
       fail((e as Error).message)
+    } finally {
+      working(false)
     }
   }
   const f = result?.figure
-  const counts = f
-    ? f.build +
-      ' · ' +
-      f.tested +
-      ' observed tests · ' +
-      (f.total - f.tested) +
-      ' missing p-values · ' +
-      (f.regional
-        ? 'regional extract.'
-        : f.variants.filter((v) => v.p <= threshold(f.total)).length +
-          ' at p ≤ 0.05 / ' +
-          f.total +
-          '.')
-    : ''
+  const counts = useMemo(
+    () =>
+      f
+        ? f.build +
+          ' · ' +
+          f.tested +
+          ' observed tests · ' +
+          (f.total - f.tested) +
+          ' missing p-values · ' +
+          (f.regional
+            ? 'regional extract.'
+            : f.variants.filter((v) => v.p <= threshold(f.total)).length +
+              ' at p ≤ 0.05 / ' +
+              f.total +
+              '.')
+        : '',
+    [f],
+  )
   const limits =
     'Association does not establish causality. Population structure, relatedness and filtering may affect the plots. Check the underlying analysis and replication.'
   return (
@@ -118,9 +137,11 @@ export function AssociationPanel({
           </div>
           <p>
             {synthetic ? 'Synthetic example · ' : ''}
-            {table.rows.length} rows {f && ' · ' + counts}
+            {total} rows {f && ' · ' + counts}
           </p>
-          {f && result ? (
+          {processing ? (
+            <p role="status">Checking variants and ranking p-values…</p>
+          ) : f && result ? (
             <>
               <div ref={plots}>
                 <AssociationPlots
@@ -132,6 +153,7 @@ export function AssociationPanel({
                 />
               </div>
               <AssociationGenes
+                index={index}
                 busy={loadingGenes}
                 wait={setLoadingGenes}
                 f={f}
@@ -146,7 +168,11 @@ export function AssociationPanel({
               <button
                 className="subtle"
                 onClick={() =>
-                  download('association-results.csv', associationCSV(f, result.missing), 'text/csv')
+                  download(
+                    'association-results.csv',
+                    associationExport(f, result.missing),
+                    'text/csv',
+                  )
                 }
               >
                 Export all tests and exclusions
@@ -157,7 +183,7 @@ export function AssociationPanel({
                   allowSynthetic={!synthetic}
                   note={
                     annotation
-                      ? 'Summary includes selected gene overlaps and up to three leading pathway overlaps. Annotation files stay local.'
+                      ? 'Summary includes selected gene overlaps, up to three pathway memberships and up to three enrichment results when available. Annotation files stay local.'
                       : 'The file stays local.'
                   }
                   plot={() => associationSnapshot(f, index)}

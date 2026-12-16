@@ -479,3 +479,19 @@ dialog:has(.result-card) {
   border-radius: 0.45rem;
   padding: 0.35rem;
 }
+
+.finding-checks summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.finding-checks details > div {
+  margin-top: 1rem;
+}
+.finding-checks blockquote {
+  margin: 0.5rem 0 0;
+  padding: 0.2rem 0.9rem;
+  border-left: 3px solid var(--accent);
+  font-size: 0.93em;
+  overflow-wrap: anywhere;
+}

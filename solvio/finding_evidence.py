@@ -14,7 +14,7 @@ numbers in your answer or attach literature citations to the uploaded values.
 If exactVariantMentions is present it lists retained record numbers whose titles or
 excerpts contain the selected rsID. A mention alone does not establish an association.
 Only those records can directly address this rsID. Distinguish disease susceptibility
-from disease activity and other outcomes. For a quantitative finding, use at most
+from disease activity and other outcomes. Keep the exact selected identifier and its reported effect together in one source sentence. Never transfer an estimate between variants or analytes in a list. Describe what the paper reports separately from any comparison to the upload. For a quantitative finding, use at most
 one estimate with its interval per bullet, exactly as reported. Omit sample sizes,
 extra statistics and p-values from these bullets. Prioritize studies
 that actually measured the selected entity and endpoint, including counterevidence.

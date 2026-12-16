@@ -1727,6 +1727,10 @@ function App() {
         setChoosingData(false)
         return report(issue)
       }
+    } else if (/\.(csv|tsv)\.gz$/i.test(source.name)) {
+      if ((tableSkill ?? matchedSkill) && (tableSkill ?? matchedSkill) !== 'association')
+        return report('Gzip input is available for GWAS tables only.')
+      tableSkill = 'association'
     } else if (!/\.(csv|tsv)$/i.test(source.name))
       return report('Choose a CSV or TSV file to analyze. Use the plus button for documents.')
     setChoosingData(false)
@@ -2933,7 +2937,9 @@ function App() {
                               <input
                                 type="file"
                                 accept={
-                                  '.csv,.tsv,' + fastaTypes + (ws.anndataPilot ? ',.h5ad' : '')
+                                  '.csv,.tsv,.csv.gz,.tsv.gz,' +
+                                  fastaTypes +
+                                  (ws.anndataPilot ? ',.h5ad' : '')
                                 }
                                 onChange={(e) => {
                                   const f = e.target.files?.[0]
@@ -2943,6 +2949,9 @@ function App() {
                             </label>
                             <small>
                               CSV or TSV with a header · UTF-8 · Up to 1 MiB and 10,000 rows
+                            </small>
+                            <small>
+                              GWAS · Use /gwas for larger tables or drop a .csv.gz or .tsv.gz file
                             </small>
                             <small>
                               FASTA · Up to 5 MiB · Inspect record counts and lengths in this tab

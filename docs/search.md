@@ -437,6 +437,12 @@ Open a saved, non-synthetic browser analysis in its original chat. Select a poin
 3. Solvio can pursue a new phrase from a retained abstract or title, seeking contrary findings. Each query keeps the fixed topic. The investigation can stop early. Only the reviewed terms and derived search terms go to the search service. Model calls can use your question and study context. For synthesis the model also receives the analysis title, selected label and selected values. It receives neither the original table nor the remaining chart points through this link.
 4. Use the result link to revisit the observation. For rsIDs, numbered links identify exact mentions in retained titles or excerpts. Read the passages and citation checks. Related entities, different traits, unmatched alleles and overlapping cohorts can make apparent replication misleading. The upload is researcher-supplied context. An investigation report records the source chat result ID and saved selection index in its methods. Add the analysis separately to include the saved summary or plot.
 
+Open **Compare passages with the saved result** when exact matches are available. Checks run locally on the Solvio server against retained text. They add no model calls. A title-only match, publication alert or incomplete passage needs manual review. For gene expression and protein results, Solvio can match a literal symbol or accession. Verify assay identity, units, contrasts and aliases yourself.
+
+For an rsID, Solvio compares the side of the null (1 for an odds ratio, 0 for beta) only for one explicit single-base contrast such as **A vs C** and one matching measure in an unambiguous sentence. It skips reversed or strand-ambiguous pairs and makes no automatic flips. Check coding, genome build, phenotype, sampling, uncertainty and cohort independence. Equal directions cannot demonstrate replication. Opposite directions alone cannot demonstrate conflict.
+
+During citation review, a proposed supporting or conflicting passage can be marked unclear if it lacks the selected identifier or attributes a statistic across variants or sentences. A paper cannot independently validate the uploaded observation. Check the proposed quotations, including claims the reviewer did not reach.
+
 This shortcut uses one saved result per investigation and excludes synthetic examples and linked pipeline records. A new investigation needs its own selection. An ordinary continuation retains search history without reattaching the observation.
 
 ### Follow evidence

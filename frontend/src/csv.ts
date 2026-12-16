@@ -5,3 +5,14 @@ export function csvCell(value: string | number | null) {
     text = "'" + text
   return '"' + text.replaceAll('"', '""') + '"'
 }
+
+// Encode bounded batches so a full export does not allocate an array of all
+// formatted cells and a second, file-sized UTF-16 string at the same time.
+export function csvDownload(total: number, batch: (start: number, end: number) => string) {
+  const parts: BlobPart[] = []
+  for (let i = 0; i < total; i += 4096) {
+    if (i) parts.push('\r\n')
+    parts.push(new Blob([batch(i, Math.min(i + 4096, total))]))
+  }
+  return new Blob(parts, { type: 'text/csv;charset=utf-8' })
+}

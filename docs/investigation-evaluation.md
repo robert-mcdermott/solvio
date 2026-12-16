@@ -224,6 +224,26 @@ node --experimental-strip-types benchmarks/validate_gwas.mjs output/public-qc/SL
 
 The harness checks SHA-256 `5953e1dc1c23052d43ba309dea7cab19869700b0152607eb3ac82901c4b8d956` before loading. Solvio agreed with R on positions, ranked p-values, observed and expected plot scores and the number of variants within ±50 kb for every record. The allele and beta check covers 1,965 rows. The remaining 25 use I/D shorthand and stay in the positional checks. The TSV omits alleles and effects for all rows. The comparison exercises the numerical implementation on a regional subset. It provides no independent replication of the original association.
 
-To try it in chat, type `/gwas`, choose the TSV, select **GRCh37**, confirm **Regional extract** and plot. Find `rs7574865` before saving the chart so that the point remains in the sampled chat view. Open **Investigate in PubMed** and enter “lupus” as the second term. In one live check the agent followed two leads and retained 14 records. Three of four draft statements needed review. Exact identifier matches do not verify a claim. Search results and model decisions vary between runs.
+To try it in chat, type `/gwas`, choose the TSV, select **GRCh37**, confirm **Regional extract** and plot. Select **Use built-in references** under **Gene annotation and pathway membership**. With the installed versions, 1,135 observed tests overlap 14 genes. The benchmark checks that rs7574865 overlaps STAT4 and that this symbol appears in 14 pathway sets. These counts detect reference drift. They provide no evidence of pathway activity. Find `rs7574865` before saving the chart so that the point remains in the sampled chat view. Open **Investigate in PubMed** and enter “lupus” as the second term. In one live check the agent followed two leads and retained 14 records. Three of four draft statements needed review. Exact identifier matches do not verify a claim. Search results and model decisions vary between runs.
+
+A separate 500,000-row synthetic gzip browser check exercised import, linked plots, installed enrichment, selection by ID and saving a bounded chart. The file used four columns and mostly tied p-values. This is a capacity check, not a benchmark of typical peak memory or a complete genome-wide validation.
 
 The pathway tests compare one-sided probabilities and adjusted values with R `phyper` and `p.adjust` on fixed membership examples. They test numerical agreement only. Independent validation of mapping coverage and inference under correlated variants remains open.
+
+### Rebuild the offline human references
+
+The web build includes the three compressed assets and manifest in `frontend/src/references`. A normal installation needs no separate downloads. To regenerate from the same releases, run these commands from the repository root.
+
+```sh
+mkdir -p output/references
+for v in 19 47; do
+  curl -fsSL "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_${v}/gencode.v${v}.annotation.gtf.gz" -o "output/references/genes${v}.gz"
+done
+curl -fsSL https://reactome.org/download/98/ReactomePathways.gmt.zip -o output/references/pathways.zip
+uv run deploy/build_references.py
+cd frontend
+npm test
+npm run build
+```
+
+The builder checks source SHA-256 digests before processing [GENCODE data](https://www.gencodegenes.org/pages/data_access.html) and [Reactome pathway data](https://reactome.org/license/). It selects protein-coding gene records on primary nuclear chromosomes with unique, supported symbols and coordinates within the selected assembly. It keeps 20,126 symbols for GRCh37 and 20,025 for GRCh38. The pathway file keeps human stable IDs and intersects members with the union of these maps, omitting empty sets. The manifest fingerprints the uncompressed derived files. Review mapping and membership changes and rerun the public benchmark before updating any release.

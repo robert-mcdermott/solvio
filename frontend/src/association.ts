@@ -1,5 +1,5 @@
 import type { Dataset } from './dataset'
-import { csvCell } from './csv.ts'
+import { csvCell, csvDownload } from './csv.ts'
 import { isMissing, measurement } from './descriptive.ts'
 
 // UCSC hg19 / hg38 primary nuclear chromosomes in 1–22, X, Y order.
@@ -200,7 +200,17 @@ export function variantDetail(f: AssociationFigure, v: Variant) {
     v.n ? 'n ' + v.n : 'n unavailable',
   ].join(' · ')
 }
-export function associationCSV(f: AssociationFigure, missing: string[]) {
+export function associationExport(f: AssociationFigure, missing: string[]) {
+  return csvDownload(f.variants.length + missing.length, (start, end) =>
+    associationCSV(f, missing, start, end),
+  )
+}
+export function associationCSV(
+  f: AssociationFigure,
+  missing: string[],
+  start = 0,
+  end = f.variants.length + missing.length,
+) {
   return [
     [
       'ID',
@@ -220,27 +230,32 @@ export function associationCSV(f: AssociationFigure, missing: string[]) {
       'Excluded',
       'Scope',
     ],
-    ...f.variants.map((v) => [
-      v.name,
-      f.build,
-      chrLabel(v.chr),
-      v.bp,
-      v.p,
-      v.rank,
-      score(v.p),
-      expected(v.rank, f.tested),
-      v.ea,
-      v.other,
-      f.measure,
-      v.effect,
-      v.n,
-      f.regional ? null : threshold(f.total),
-      '',
-    ]),
-    ...missing.map((name) => [name, f.build, ...Array(12).fill(null), 'Missing p']),
+    ...f.variants
+      .slice(start, end)
+      .map((v) => [
+        v.name,
+        f.build,
+        chrLabel(v.chr),
+        v.bp,
+        v.p,
+        v.rank,
+        score(v.p),
+        expected(v.rank, f.tested),
+        v.ea,
+        v.other,
+        f.measure,
+        v.effect,
+        v.n,
+        f.regional ? null : threshold(f.total),
+        '',
+      ]),
+    ...missing
+      .slice(Math.max(0, start - f.variants.length), Math.max(0, end - f.variants.length))
+      .map((name) => [name, f.build, ...Array(12).fill(null), 'Missing p']),
   ]
+    .slice(start ? 1 : 0)
     .map((row, i) =>
-      (i ? [...row, f.regional ? 'Regional extract' : 'Full test set'] : row)
+      (start || i ? [...row, f.regional ? 'Regional extract' : 'Full test set'] : row)
         .map(csvCell)
         .join(','),
     )
