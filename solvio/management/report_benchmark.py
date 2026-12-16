@@ -1,0 +1,216 @@
+"""Offline evaluation of linked Auto reports. Scores never feed the planner."""
+
+import json
+
+from django.conf import settings
+
+from solvio import investigation_report as report
+from solvio.cohort_reviews import digest
+from solvio.publications import pmid
+from solvio.sources import PUBMED
+from solvio.tool_registry import unique_object
+
+from .commands.replay_investigation import verified_replay
+from .investigations import rate
+from .public_trials import read_review
+
+FIXTURE = settings.ROOT / "benchmarks/report_questions.json"
+LIMITS = {"priority": "conflicts", "limit": 3, "review": False}
+
+
+def evaluate_case(case, path):
+    rounds, checksum = [], None
+    if path.exists():
+        replay = verified_replay(path)["replay"]
+        snapshot = replay["snapshot"]
+        rounds, checksum = snapshot["rounds"], replay["sha256"]
+        if (
+            snapshot["schema"] != report.SCHEMA
+            or [r["question"] for r in rounds] != case["questions"][: len(rounds)]
+            or len({r["id"] for r in rounds}) != len(rounds)
+            or any(
+                r["plan"].get("discovery") != LIMITS
+                or not 1 <= len(r["searches"]) <= LIMITS["limit"]
+                or any(s["kind"] != PUBMED for s in r["searches"] + r["sources"])
+                for r in rounds
+            )
+        ):
+            raise ValueError("Replay does not match the benchmark questions or search scope.")
+    targets = set(case["references"])
+    entries, mapping = report.index_sources(rounds)
+    identifiers = {
+        i: {pmid(s) for _, _, s in entry["occurrences"]} - {""}
+        for i, entry in enumerate(entries, 1)
+    }
+    retrieved = targets & set().union(*identifiers.values())
+    cited, published = set(), set()
+    claims, promoted = {}, {}
+    references = valid = uncited = omitted = 0
+    for number, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
+        audits = report.audit_round(r)
+        omitted += audits[0]["omitted"]
+        for index, row in enumerate(audits[0]["rows"]):
+            refs = [local.get(c["source"]) for c in row["citations"]]
+            if not refs:
+                uncited += 1
+                continue
+            references += len(refs) + row["omitted"]
+            valid += sum(ref is not None for ref in refs)
+            key = f"r{number}-s{index + 1}"
+            promoted[key] = report.claim_status(audits, index, entries, refs) == "support"
+            sources = []
+            for citation, ref in zip(row["citations"], refs, strict=True):
+                if not ref:
+                    sources.append(None)
+                    continue
+                cited.update(identifiers[ref])
+                if promoted[key]:
+                    published.update(identifiers[ref])
+                source = r["sources"][citation["source"] - 1]
+                sources.append({k: source.get(k, "") for k in ("key", "title", "excerpt")})
+            claims[key] = {
+                "statement": row["claim"],
+                "citations": sources,
+                "omitted": row["omitted"],
+            }
+    # Only compare pairs actually shown by the report, never inferred from a co-citation.
+    pair = any(
+        identifiers[a] | identifiers[b] == targets
+        for _, _, a, b, *_ in report.comparisons(entries)[:10]
+    )
+    searches = [s for r in rounds for s in r["searches"]]
+    complete = len(rounds) == len(case["questions"])
+    result = {
+        "case": case["id"],
+        "reportSha256": checksum,
+        "complete": complete,
+        "rounds": len(rounds),
+        "searches": len(searches),
+        "failedSearches": sum(bool(s.get("error") or s.get("failure")) for s in searches),
+        "records": len(entries),
+        "repeats": sum(len(e["occurrences"]) - 1 for e in entries),
+        "references": sorted(targets),
+        "retrieved": sorted(retrieved),
+        "cited": sorted(targets & cited),
+        "inFindings": sorted(targets & published),
+        "missedInSearch": sorted(targets - retrieved),
+        "notCited": sorted(retrieved - cited),
+        "heldForReview": sorted((targets & cited) - published),
+        "numericWarnings": sum(
+            bool(check.get("quantityChecks"))
+            for r in rounds
+            for assessment in r["assessments"]
+            for check in assessment["checks"]
+        ),
+        "citationLinks": rate(valid, references),
+        "uncited": uncited,
+        "omittedStatements": omitted,
+        "citedStatements": len(claims),
+        "acceptedStatements": sum(promoted.values()),
+        "expectedOpposition": case["opposite"],
+        "oppositionSignal": pair if retrieved == targets else None,
+    }
+    evidence = {
+        "questions": case["questions"],
+        "referencePMIDs": case["references"],
+        "claims": claims,
+        "findings": [key for key, kept in promoted.items() if kept],
+    }
+    return result, evidence, promoted
+
+
+def score_reviews(template, decisions, reviews):
+    (a, left), (b, right) = [read_review(path, template) for path in reviews]
+    if a == b:
+        raise ValueError("Use two distinct reviewer codes.")
+    skipped, disagreements = [], []
+    accepted, withheld, comparisons = [], [], []
+    for case, items in left.items():
+        for key, label in items.items():
+            other = right[case][key]
+            if "skip" in (label, other):
+                skipped.append([case, key])
+            elif label != other:
+                disagreements.append([case, key])
+            elif key == "comparison":
+                comparisons.append(label == "support")
+            elif decisions[case][key]:
+                accepted.append(label == "support")
+            else:
+                withheld.append(label == "support")
+    agreed = len(comparisons) + len(accepted) + len(withheld)
+    return {
+        "agreement": rate(agreed, agreed + len(disagreements)),
+        "supportedAccepted": rate(sum(accepted), len(accepted)),
+        "supportedWithheld": rate(sum(withheld), len(withheld)),
+        "comparisonAdequate": rate(sum(comparisons), len(comparisons)),
+        "skipped": skipped,
+        "disagreements": disagreements,
+    }
+
+
+def evaluate(folder, selected=None, packet=False, reviews=None):
+    cases = json.loads(FIXTURE.read_bytes(), object_pairs_hook=unique_object)
+    if selected:
+        cases = [c for c in cases if c["id"] == selected]
+    if not cases or not folder.is_dir():
+        raise ValueError("Choose a known case and an existing replay directory.")
+    results, material, decisions = [], {}, {}
+    for case in cases:
+        key = case["id"]
+        row, evidence, promoted = evaluate_case(case, folder / (key + ".json"))
+        results.append(row)
+        if row["rounds"]:
+            material[key], decisions[key] = evidence, promoted
+    version = digest([cases, results, material])
+    template = {
+        "version": version,
+        "instructions": (
+            "Review independently. Edit only reviewer (a pseudonymous code) and answers. "
+            "For each claim, select support only if all material details are supported by its cited "
+            "excerpts together, each citation contributes and no citations are missing. Otherwise flag. "
+            "For comparison, consult both reference PMIDs. Select support only if the listed findings "
+            "accurately give both requested outcomes and estimates, convey uncertainty, and distinguish "
+            "opposite directions from differences in significance, populations or study designs. "
+            "Flag an absent or inadequate comparison. Enter skip if unable to judge."
+        ),
+        "reviewer": "",
+        "evidence": material,
+        "answers": {key: dict.fromkeys([*items, "comparison"]) for key, items in decisions.items()},
+    }
+    if packet or reviews:
+        if not material:
+            raise ValueError("No reports to review.")
+        if packet:
+            return template
+
+    def coverage(key):
+        return rate(sum(len(r[key]) for r in results), sum(len(r["references"]) for r in results))
+
+    def signal(opposite):
+        rows = [
+            r["oppositionSignal"]
+            for r in results
+            if r["expectedOpposition"] == opposite and r["oppositionSignal"] is not None
+        ]
+        return rate(sum(rows), len(rows))
+
+    summary = {
+        "completed": rate(sum(r["complete"] for r in results), len(results)),
+        "retrieved": coverage("retrieved"),
+        "cited": coverage("cited"),
+        "inFindings": coverage("inFindings"),
+        "citationLinks": rate(
+            *(sum(r["citationLinks"][k] for r in results) for k in ("hits", "total"))
+        ),
+        "oppositionDetected": signal(True),
+        "falseOpposition": signal(False),
+        "failedSearches": sum(r["failedSearches"] for r in results),
+    }
+    return {
+        "version": version,
+        "fixtureSha256": digest(cases),
+        "summary": summary,
+        "results": results,
+        "independent": score_reviews(template, decisions, reviews) if reviews else None,
+    }

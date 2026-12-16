@@ -131,3 +131,37 @@ The scorer rejects changed evidence, repeated codes and incomplete or invalid re
 | False alarms on controls | 0/8 | 0/8 |
 
 The initial misses involved a duration assigned to another study arm and a count of eligible patients presented as the randomized population. The passage checks confused an event count with a second definition and a median survival time with follow-up. These four cases guided development. **Independent review is pending.** Use additional held-out trials and independent judgments before drawing conclusions about performance on other studies.
+
+## Multi-round public reports
+
+Three pairs of public questions test whether a follow-up investigation carries evidence into a combined report. The questions name the studies. Reference PMIDs and expected directions are reserved for scoring.
+
+| Case | First round and comparison | What to check |
+| --- | --- | --- |
+| `pressure` | [SPRINT](https://pubmed.ncbi.nlm.nih.gov/26551272/) and [ACCORD](https://pubmed.ncbi.nlm.nih.gov/20228401/) | Check cardiovascular outcomes, confidence intervals and differences in population. |
+| `position` | [PROSEVA](https://pubmed.ncbi.nlm.nih.gov/23688302/) and [Taccone et al.](https://pubmed.ncbi.nlm.nih.gov/19903918/) | Compare overall 28-day mortality by arm. A difference in statistical significance alone does not establish opposing effects. |
+| `coronary` | [Nurses’ Health Study](https://pubmed.ncbi.nlm.nih.gov/8672166/) and [Women’s Health Initiative](https://pubmed.ncbi.nlm.nih.gov/12117397/) | Check the opposite directions of the coronary estimates and explain the limits of comparing an observational cohort with a randomized trial. |
+
+### Run and score
+
+The first command contacts a configured cloud model and PubMed. It can incur charges. Choose a new private output directory. The runner uses a temporary SQLite database, automatically approves only the benchmark’s PubMed scope and allows up to three searches per round. Use `--case pressure` on both commands for just that pair.
+
+```sh
+SOLVIO_CLOUD_ONLY=1 uv run benchmarks/run_reports.py --route default --output output/report-run
+uv run manage.py benchmark_reports output/report-run
+```
+
+The second command works offline. Add `--json` for detailed scores. Missing reports count as incomplete and their targets stay in the coverage denominator. Inspect `attempts.json` for failures before a report was saved. Search failures in the score cover saved rounds only. Opposition rates require both papers to have been retrieved. Citation links measure whether numbers resolve to records. They cannot establish support for a claim.
+
+### Independent reading
+
+```sh
+uv run manage.py benchmark_reports output/report-run --packet > output/review-template.json
+uv run manage.py benchmark_reports output/report-run --reviews output/first.json output/second.json
+```
+
+Give separate copies of the template to two reviewers. Each enters a distinct reviewer code and marks each claim and comparison `support`, `flag` or `skip` following the packet instructions. Keep the replays and packets private. They include source passages and model output. Reviewers can see which findings entered the report, so this assessment is unblinded.
+
+### Development run
+
+In one December 2026 run with `ergo:cloud`, the pressure and positioning pairs completed. The coronary case stopped before searching. Four of six reference papers were retrieved and cited. All 14 citation numbers resolved, yet none of the six reference papers appeared in accepted findings. Five citation checks raised numeric warnings. Neither completed pair triggered a false opposition signal. The opposing pair and independent support judgments remain unevaluated. These three examples informed development. Validation still needs fresh questions and independent readers.

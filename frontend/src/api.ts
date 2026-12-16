@@ -683,6 +683,7 @@ export type Turn = {
     scatterRepair?: import('./xyz').Repair
     studyReview?: boolean
     studyTemplate?: StudyTemplate
+    registry?: {role: string; status: string; overallRecruiting?: boolean}
     bibliography?: { screen?: PublicationScreen }
     screenStudies?: boolean
     screening?: Screening

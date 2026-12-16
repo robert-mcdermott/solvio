@@ -9,6 +9,14 @@ from solvio.investigation_report import package
 from solvio.tool_registry import unique_object
 
 
+def verified_replay(path):
+    saved = json.loads(path.read_bytes(), object_pairs_hook=unique_object)
+    result = package(saved["snapshot"])
+    if result["replay"] != saved:
+        raise ValueError
+    return result
+
+
 class Command(BaseCommand):
     help = "Rebuild and check the Markdown report from a Solvio investigation replay file."
     requires_system_checks = []
@@ -19,10 +27,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         try:
-            saved = json.loads(options["replay"].read_bytes(), object_pairs_hook=unique_object)
-            result = package(saved["snapshot"])
-            if result["replay"] != saved:
-                raise ValueError
+            result = verified_replay(options["replay"])
         except (
             OSError,
             ValueError,
@@ -40,4 +45,4 @@ class Command(BaseCommand):
                     stream.write(result["markdown"].encode())
             except OSError as exc:
                 raise CommandError("Choose a new writable file for the report.") from exc
-        self.stdout.write("Report reproduced · SHA-256 · " + saved["sha256"])
+        self.stdout.write("Report reproduced · SHA-256 · " + result["replay"]["sha256"])

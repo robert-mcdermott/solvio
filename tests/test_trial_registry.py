@@ -258,3 +258,90 @@ def test_approved_inventory_and_access_checked_export(client, monkeypatch):
     (trace,) = client.get(f"/api/runs/{turn.pk}/evidence").json()["searches"]
     assert trace["requests"] == 2 and trace["kept"] == len(trace["registry"]["rows"]) == 7
     assert "A+/=" not in json.dumps(trace)
+
+
+SITE_QUESTION = (
+    "what clinical trials are currently active and recruiting at the Fred Hutchinson Cancer Center?"
+)
+
+
+async def test_direct_site_search_uses_both_filters_without_inference(monkeypatch):
+    async def no_model(*args):
+        pytest.fail("No planner required for this site and status")
+
+    monkeypatch.setattr(evidence, "proposal", no_model)
+    for mode, tools in (("trials", []), ("research", []), ("deep", []), ("research", [TRIALS])):
+        plan = await evidence.prepare(mode, SITE_QUESTION, [], tools, None)
+        assert plan["sources"] == [TRIALS]
+        assert plan["terms"] == ["Fred Hutchinson Cancer Center"]
+        spec = plan["registry"]
+        assert spec == dict(
+            SITE, organization="Fred Hutchinson Cancer Center", overallRecruiting=True
+        )
+        params = registry.params(spec)
+        assert "AREA[LocationStatus]RECRUITING" in params["filter.advanced"]
+        assert params["filter.overallStatus"] == "RECRUITING"
+        assert "Overall status RECRUITING" in registry.describe(spec)
+        available = {TRIALS: TRIALS}
+        plan.update(policy="valid", queries=evidence.preview_search(plan, available))
+        assert evidence.matches_review(SimpleNamespace(plan=plan), available)
+        del spec["overallRecruiting"]
+        assert not evidence.matches_review(SimpleNamespace(plan=plan), available)
+
+
+async def test_site_intent_respects_explicit_sources_and_policy(monkeypatch):
+    async def basic(*args):
+        return ["cancer", "trials"], True
+
+    monkeypatch.setattr(evidence, "plan", basic)
+    for tools in ([PUBMED], [PUBMED, TRIALS]):
+        plan = await evidence.prepare("research", SITE_QUESTION, [], tools, None)
+        assert "registry" not in plan and plan["sources"] == tools
+    monkeypatch.setattr(evidence, "services", lambda: {PUBMED: "NCBI"})
+    plan = await evidence.prepare("research", SITE_QUESTION, [], [], None)
+    assert plan["sources"] == [PUBMED] and "registry" not in plan
+
+
+def test_site_recruitment_handles_natural_language_and_keeps_ambiguous_filters_out():
+    assert (
+        registry.direct_site("List actively recruiting clinical trials at Example University")
+        == SITE
+    )
+    assert registry.direct_site("Which trials are recruiting at the Example University?") == SITE
+    for query in (
+        "Which trials are active or recruiting at Example University?",
+        "Which trials are active, not recruiting at Example University?",
+        "What phase 3 trials are recruiting at Example University?",
+        "Which trials are recruiting at Example University and Another Hospital?",
+        "What are the outcomes of trials recruiting at Example University?",
+        "How many melanoma trials are recruiting at Example University?",
+    ):
+        assert registry.direct_site(query) is None
+    assert registry.status_in("active, not recruiting") == "ACTIVE_NOT_RECRUITING"
+    with pytest.raises(ValueError):
+        registry.status_in("active or recruiting")
+    with pytest.raises(ValueError):
+        registry.validate(dict(LEAD, overallRecruiting=True))
+    record = study(locations=[{"facility": ORG, "status": "RECRUITING"}])
+    record["protocolSection"]["statusModule"]["overallStatus"] = "UNKNOWN"
+    assert registry.study(record, SITE)["status"] == "UNKNOWN"
+    with pytest.raises(registry.Incomplete):
+        registry.study(record, dict(SITE, overallRecruiting=True))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_registry_failure_has_one_actionable_reply(client, monkeypatch):
+    async def invalid(*args):
+        return {}
+
+    monkeypatch.setattr(evidence, "proposal", invalid)
+    job = client.post(
+        "/api/chat",
+        {"question": "How many active trials are there?", "mode": "trials"},
+        content_type="application/json",
+    )
+    async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+    turn = Turn.objects.get(pk=job.json()["id"])
+    assert turn.status == "failed" and not turn.searches
+    assert "ClinicalTrials.gov" in turn.answer and "Fast chat" not in turn.answer
+    assert "No registry search was sent" in turn.notice

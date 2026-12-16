@@ -592,10 +592,19 @@ async def search(
                     else "For a PubMed inventory, give a topic or institution and optionally a publication year or range such as 2021–2025. Leave out author names, journal filters and unsupported date ranges."
                 )
                 return
-            if (turn.mode == "trials" or turn.tools == [TRIALS]) and trial_registry.requested(
-                turn.question
-            ):
-                turn.notice = "For a registry count, specify one condition or one named sponsor, collaborator or facility. Choose a single registry status such as recruiting or completed. Leave out dates and phases."
+            if (
+                turn.mode == "trials"
+                or turn.tools == [TRIALS]
+                or (not turn.tools and trial_registry.site_request(turn.question))
+            ) and trial_registry.requested(turn.question):
+                turn.notice = (
+                    "No registry search was sent. I couldn’t confirm the requested filters."
+                )
+                turn.answer = (
+                    "Which facility or condition should I search on ClinicalTrials.gov? "
+                    "For example, ask “Which clinical trials are recruiting at Example University Hospital?” "
+                    "Choose one status. Date ranges and phase filters aren’t available for this list."
+                )
                 return
             turn.notice = (
                 "Could not form a reliable search. Try a shorter question with specific terms."
@@ -1093,7 +1102,14 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                     return
                 if turn.mode != "chat" and not turn.sources:
                     turn.status = "failed"
-                    turn.answer = "I couldn't retrieve evidence for this question. Try different terms or switch to Fast chat for an unsourced discussion."
+                    if not turn.answer:
+                        if turn.mode == "trials" or turn.tools == [TRIALS]:
+                            turn.answer = (
+                                "I couldn’t verify any matching ClinicalTrials.gov records. "
+                                "Check the search details and try the facility’s full name or a broader condition."
+                            )
+                        else:
+                            turn.answer = "I couldn’t retrieve evidence for this question. Check the search details or try a more specific topic."
                     yield turn
                     return
                 if studying and resume_at != "synthesis":

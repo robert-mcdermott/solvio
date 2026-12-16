@@ -42,6 +42,7 @@ export function Composer({
   shortcuts,
   allowInvestigation,
   autoQuestion,
+  registryPreview,
   continuing,
   discovery,
   setDiscovery,
@@ -114,6 +115,7 @@ export function Composer({
   shortcuts: boolean
   allowInvestigation: boolean
   autoQuestion: boolean
+  registryPreview?: boolean
   continuing: boolean
   discovery?: Discovery
   setDiscovery: (value?: Discovery) => void
@@ -362,6 +364,14 @@ export function Composer({
               </button>
             </>
           )}
+        </div>
+      )}
+      {registryPreview && (
+        <div className="plot-hint" role="status">
+          Send to preview a ClinicalTrials.gov search. You approve the filters before lookup.{' '}
+          <button type="button" className="link" onClick={regular}>
+            Stay in Fast chat
+          </button>
         </div>
       )}
       {autoQuestion && (
@@ -656,16 +666,18 @@ export function Composer({
             className="send"
             type="submit"
             title={
-              localAction ??
-              (skill
-                ? 'Start ' + skills[skill].title
-                : choices.length
-                  ? 'Choose shortcut'
-                  : dismissDataset
-                    ? 'Review public datasets'
-                    : revision?.request
-                      ? 'Review analysis change'
-                      : 'Send message')
+              registryPreview
+                ? 'Preview ClinicalTrials.gov search'
+                : (localAction ??
+                  (skill
+                    ? 'Start ' + skills[skill].title
+                    : choices.length
+                      ? 'Choose shortcut'
+                      : dismissDataset
+                        ? 'Review public datasets'
+                        : revision?.request
+                          ? 'Review analysis change'
+                          : 'Send message'))
             }
             disabled={
               !text.trim() || parsing || !!(revision?.request && 'error' in revision.request)

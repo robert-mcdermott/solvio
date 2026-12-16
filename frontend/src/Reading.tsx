@@ -219,6 +219,7 @@ export function Exchange({
   progress,
   inspect,
   retry,
+  reviewRegistry,
   recheck,
   investigate,
   original,
@@ -261,6 +262,7 @@ export function Exchange({
   progress: string
   inspect: (index: number) => void
   retry: () => void
+  reviewRegistry?: () => void
   recheck?: RecheckOptions
   investigate?: InvestigateOptions
   original?: Turn
@@ -829,6 +831,15 @@ export function Exchange({
               Review the terms before sending them. A registry lookup needs separate approval after
               the papers are retrieved.
             </p>
+          ) : turn.plan.registry ? (
+            <p>
+              Check the filters below before sending them to ClinicalTrials.gov. Solvio will count
+              distinct studies and show a searchable list with registry links.
+              {turn.plan.registry.role === 'site' && turn.plan.registry.status === 'RECRUITING' &&
+                (turn.plan.registry.overallRecruiting
+                  ? ' Both the matching site and the study must be marked recruiting.'
+                  : ' The matching site must be marked recruiting. Overall study status can differ.')}
+            </p>
           ) : turn.plan.reviewTools?.length ? (
             <p>
               Review required for <strong>{turn.plan.reviewTools.join(', ')}</strong>. Approval
@@ -1273,6 +1284,11 @@ export function Exchange({
           jump={jump}
           busy={busy}
         />
+      )}
+      {reviewRegistry && !running && (
+        <button type="button" className="subtle" onClick={reviewRegistry}>
+          Review ClinicalTrials.gov search
+        </button>
       )}
       {registry && !running && !turn.plan.reviewOf && registry.rows.length > 0 && (
         <TrialInventory key={turn.id} turn={turn} registry={registry} />

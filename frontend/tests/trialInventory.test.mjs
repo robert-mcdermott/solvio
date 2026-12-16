@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { filterStudies, trialInventoryCsv, statusText } from '../src/trialInventoryData.ts'
+import { filterStudies, trialInventoryCsv, statusText, trialSiteRequest } from '../src/trialInventoryData.ts'
 import { searchCoverage } from '../src/publications.ts'
 
 const registry = {
@@ -37,4 +37,19 @@ test('the audit export includes every retained record and its query, role, time 
     searchCoverage([{ kind: 'ClinicalTrials.gov', count: 31, kept: 28, registry }], 0),
     '28 retained · 31 registry matches checked',
   )
+})
+
+test('an availability request can offer a registry preview without intercepting general questions', () => {
+  assert.ok(trialSiteRequest(
+    'what clinical trials are currently active and recruiting at the Fred Hutchinson Cancer Center?',
+  ))
+  assert.ok(trialSiteRequest('Show recruiting studies at Example Hospital'))
+  assert.ok(trialSiteRequest('Which trials are actively recruiting at Example Hospital?'))
+  for (const question of [
+    'What are clinical trials?',
+    'Write a recruitment email for our clinical trials.',
+    'What are the primary endpoints for trials recruiting at Example Hospital?',
+    'Compare trials recruiting at Example Hospital.',
+    'What trials were completed at Example Clinic?',
+  ]) assert.equal(trialSiteRequest(question), false)
 })

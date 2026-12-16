@@ -1,6 +1,21 @@
 import type { Registry } from './api'
 import { csvCell } from './csv.ts'
 
+// A hint to prepare a review only. The server validates the filters and lab policy.
+export function trialSiteRequest(question: string) {
+  const text = question.trim().replace(/\s+/g, ' ')
+  return (
+    /^(?:please )?(?:(?:could|can) you )?(?:what|which|how many|list|show|find|get)\b/i.test(
+      text,
+    ) &&
+    /\b(?:clinical )?(?:trials|studies)\b/i.test(text) &&
+    /\brecruiting (?:at|(?:clinical )?(?:trials|studies) at) \S/i.test(text) &&
+    !/\b(?:outcomes?|eligibility|endpoints?|criteria|patients|participants|why|explain|write|translate)\b/i.test(
+      text,
+    )
+  )
+}
+
 export const trialUrl = (id: string) => 'https://clinicaltrials.gov/study/' + id
 export const statusText = (status: string) =>
   status.charAt(0) + status.slice(1).replaceAll('_', ' ').toLowerCase()

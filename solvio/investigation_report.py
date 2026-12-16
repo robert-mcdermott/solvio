@@ -285,6 +285,14 @@ def clean_claim(text):
     return re.sub(r"\s+([.,;!?])", r"\1", claim_audit.CITATION.sub("", text)).strip()
 
 
+def claim_status(audits, index, entries, refs):
+    """Use the same support threshold in the report and offline evaluation."""
+    if any(n and entries[n - 1]["flags"] for n in refs):
+        return "record flagged"
+    statuses = {audit["rows"][index]["status"] for audit in audits}
+    return next(iter(statuses)) if len(statuses) == 1 else "reviewers disagree"
+
+
 def findings(rounds, entries, mapping):
     groups = defaultdict(dict)
     published = {}
@@ -295,7 +303,6 @@ def findings(rounds, entries, mapping):
             text = clean_claim(row["claim"])
             refs = [local.get(c["source"]) for c in row["citations"]]
             labels = ", ".join(link(n) if n else "Missing record" for n in refs)
-            statuses = {a["rows"][k]["status"] for a in audits}
             evidence = []
             for j, audit in enumerate(audits):
                 for c in audit["rows"][k]["citations"]:
@@ -322,9 +329,7 @@ def findings(rounds, entries, mapping):
                         for note in check.get("quantityChecks", [])
                         + check.get("interpretationChecks", [])
                     )
-            status = next(iter(statuses)) if len(statuses) == 1 else "reviewers disagree"
-            if any(n and entries[n - 1]["flags"] for n in refs):
-                status = "record flagged"
+            status = claim_status(audits, k, entries, refs)
             group = "Needs review"
             if status == "support":
                 group = (

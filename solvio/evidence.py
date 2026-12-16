@@ -656,9 +656,16 @@ async def prepare(mode, question, previous, tools, route):
         except ValueError:
             return {}
         return {"terms": terms, "sources": [PUBMED], "bibliography": spec}
-    if (
-        mode == "trials" or mode in ("research", "deep") and tools == [TRIALS]
-    ) and trial_registry.requested(question):
+    registry_mode = mode == "trials" or (
+        mode in ("research", "deep")
+        and (
+            tools == [TRIALS]
+            or (not tools and TRIALS in services() and trial_registry.site_request(question))
+        )
+    )
+    if registry_mode and trial_registry.requested(question):
+        if spec := trial_registry.direct_site(question):
+            return {"terms": trial_registry.validate(spec), "sources": [TRIALS], "registry": spec}
         data = await proposal(trial_registry.PROMPT, question, previous, route)
         try:
             spec = trial_registry.scope(data, question, previous)

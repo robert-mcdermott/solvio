@@ -57,16 +57,61 @@ def requested(question):
         re.search(
             r"\b(?:how many|count|breakdown|graph|chart|plot|export|download|inventory|"
             r"(?:list|show|find|get) (?:me )?(?:all|every)|all (?:the )?(?:clinical )?(?:trials|studies)|"
-            r"(?:recruiting|sponsored|led) (?:at|by))\b",
+            r"(?:recruiting|sponsored|led) (?:at|by)|recruiting (?:clinical )?(?:trials|studies) at)\b",
             question,
             re.I,
         )
     )
 
 
+# A narrowly specified site lookup needs no model extraction. Richer requests
+# still go through the reviewed planner, never a substring of the question.
+SITE_QUERY = re.compile(
+    r"(?:please )?(?:(?:can|could) you )?"
+    r"(?:what|which|how many|(?:list|show|find|get)(?: me)?(?: all)?)(?: the)? "
+    r"(?:currently )?(?:(?:active and |actively )?recruiting )?"
+    r"(?:clinical )?(?:trials|studies)(?: (?:are|that are))?"
+    r"(?: (?:currently )?(?:active and |actively )?recruiting)? at (?:the )?"
+    r"(?P<site>[\w][\w \-]{1,48} (?:cent(?:er|re)|hospital|institute|clinic|university|health|medicine))"
+    r"[?.!]?",
+    re.I,
+)
+
+
+def site_request(question):
+    return bool(
+        re.search(r"\b(?:clinical )?(?:trials|studies)\b", question, re.I)
+        and re.search(
+            r"\brecruiting\s+(?:(?:clinical\s+)?(?:trials|studies)\s+)?at\s+\S", question, re.I
+        )
+        and not re.search(
+            r"\b(?:explain|translate|write|compare|why|literature|pubmed)\b", question, re.I
+        )
+        and requested(question)
+    )
+
+
+def direct_site(question):
+    match = SITE_QUERY.fullmatch(" ".join(question.split()))
+    if not match or not site_request(question):
+        return None
+    site = match["site"]
+    if re.search(
+        r"\b(?:and|or|with|for|at|near|from|in|phase|since|including|except)\b|\d", site, re.I
+    ):
+        return None
+    try:
+        return scope({"role": "site", "organization": site, "condition": ""}, question, [])
+    except ValueError:
+        return None
+
+
 def status_in(question):
     # Longest first so a negative status never becomes RECRUITING.
     words = re.sub(r"[\s,_-]+", " ", question.lower())
+    # "Active and recruiting" requests recruitment. Preserve the separate
+    # registry status "active, not recruiting" and reject "active OR recruiting".
+    words = re.sub(r"\b(?:active and |actively )recruiting\b", "recruiting", words)
     found = []
     for state in sorted(STATES - {"UNKNOWN"}, key=len, reverse=True):
         words, n = re.subn(r"\b" + state.lower().replace("_", " ") + r"\b", " ", words)
@@ -91,7 +136,13 @@ def scope(data, question, previous):
             and role != "lead"
         )
         or (re.search(r"\bcollaborator(?:s)?\b", question, re.I) and role != "collaborator")
-        or (re.search(r"\b(?:facility|recruiting at)\b", question, re.I) and role != "site")
+        or (
+            role != "site"
+            and (
+                re.search(r"\b(?:facility|recruiting at)\b", question, re.I)
+                or site_request(question)
+            )
+        )
     ):
         raise ValueError
     # Keep the study type on a follow-up like "graph those by status".
@@ -110,13 +161,21 @@ def scope(data, question, previous):
             question,
         )
     status = status_in(question)
+    status_source = question
     if context != question and not status and not re.search(r"\ball statuses\b", question, re.I):
         status = status_in(context)
+        status_source = context
     spec = {
         **data,
         "status": status,
         "trials": bool(re.search(r"\btrials?\b", context, re.I)),
     }
+    if (
+        role == "site"
+        and status == "RECRUITING"
+        and re.search(r"\bactive\s+and\s+recruiting\b", status_source, re.I)
+    ):
+        spec["overallRecruiting"] = True
     terms = validate(spec)
     if not all(
         any(term.casefold() in q.casefold() for q in [question, *previous]) for term in terms
@@ -128,7 +187,13 @@ def scope(data, question, previous):
 
 
 def validate(spec):
-    if set(spec) != {"role", "organization", "condition", "status", "trials"}:
+    if set(spec) - {"overallRecruiting"} != {
+        "role",
+        "organization",
+        "condition",
+        "status",
+        "trials",
+    }:
         raise ValueError
     role, org, condition, status = (
         spec[k] for k in ("role", "organization", "condition", "status")
@@ -136,6 +201,10 @@ def validate(spec):
     if (
         not all(isinstance(v, str) for v in (role, org, condition, status))
         or type(spec["trials"]) is not bool
+        or (
+            "overallRecruiting" in spec
+            and (spec["overallRecruiting"] is not True or role != "site" or status != "RECRUITING")
+        )
         or role not in (*ROLES, "none")
         or (role == "none") != (not org)
         or not (org or condition)
@@ -161,6 +230,8 @@ def describe(spec):
     if spec["status"]:
         level = "Site" if role == "site" else "Study"
         parts.append(level + " status " + spec["status"])
+    if spec.get("overallRecruiting"):
+        parts.append("Overall status RECRUITING")
     return " · ".join(parts)
 
 
@@ -183,7 +254,7 @@ def params(spec):
         elif role == "collaborator":
             fields += ",CollaboratorName"
         filters.append(clause)
-    if status and role != "site":
+    if status and (role != "site" or spec.get("overallRecruiting")):
         q["filter.overallStatus"] = status
     if filters:
         q["filter.advanced"] = " AND ".join(filters)
@@ -217,7 +288,7 @@ def study(item, spec):
         not re.fullmatch(r"NCT[0-9]{8}", uid)
         or status not in OVERALL_STATES
         or (spec["trials"] and kind != "INTERVENTIONAL")
-        or (role != "site" and wanted and status != wanted)
+        or ((role != "site" or spec.get("overallRecruiting")) and wanted and status != wanted)
     ):
         raise Incomplete(
             "The registry returned an unexpected ID, study type or status. Retry the search."
@@ -312,6 +383,11 @@ class Inventory:
             raise Incomplete("Incomplete registry search.")
         return {
             "role": self.spec["role"],
+            **(
+                {"siteRecruitment": self.spec}
+                if self.spec["role"] == "site" and self.spec["status"] == "RECRUITING"
+                else {}
+            ),
             "rows": sorted(self.rows, key=lambda r: r["id"]),
             "statuses": dict(Counter(r["status"] for r in self.rows).most_common()),
         }
@@ -326,10 +402,34 @@ def answer(trace):
         f"**{kept:,} distinct NCT IDs** matched the selected filters on ClinicalTrials.gov as of {trace['time'][:10]}.",
         trace["query"],
     ]
+    if site := result.get("siteRecruitment"):
+        overall = result["statuses"].get("RECRUITING", 0)
+        subject = "interventional trials" if site["trials"] else "registered studies"
+        where = "both overall and at" if site.get("overallRecruiting") else "at"
+        condition = f" for {site['condition']}" if site["condition"] else ""
+        lines = [
+            f"ClinicalTrials.gov lists **{kept:,} {subject}**{condition} marked recruiting "
+            f"{where} **{site['organization']}** as of {trace['time'][:10]} UTC.",
+        ]
+        if kept and overall != kept:
+            lines.append(
+                f"**{overall:,}** also have recruiting status overall. Check the other "
+                f"{kept - overall:,} records for differences between site and study status."
+            )
+        if kept:
+            lines.append(
+                "Search the list below by title, sponsor or NCT ID, or download the full CSV."
+            )
+        lines.append(
+            "Each study counts once. The facility name can match longer names and miss aliases. "
+            "Confirm availability and eligibility with the study team."
+        )
     if count > kept:
         lines.append(
             f"Checked {count:,} registry matches. Excluded {count - kept:,} without the requested organization phrase in the selected role."
         )
+    if site:
+        return "\n\n".join(lines)
     if kept:
         lines.append(
             "Overall study status by NCT ID\n\n"

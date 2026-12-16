@@ -1,3 +1,4 @@
+import { trialSiteRequest } from './trialInventoryData'
 import { investigationOrigins } from './investigationPlan'
 import { measurementIntent } from './measurementPlan'
 import { walkingFile, type Dataset } from './dataset'
@@ -501,11 +502,27 @@ function App() {
   const revisionKey = attached?.id + '|' + text
   const proposal =
     savedRun && bypass !== revisionKey ? proposeRevision(text, savedRun.settings) : undefined
-  const requestMode = autoQuestion
-    ? 'investigation'
-    : hasResult || memory
-      ? 'chat'
-      : scatter
+  const registryPreview = !!(
+    trials &&
+    ws.searchPolicy &&
+    planReady &&
+    !file &&
+    !info.active &&
+    !autoQuestion &&
+    !pipelineHint &&
+    !scatter &&
+    !matchedSkill &&
+    !recall &&
+    !proposal &&
+    skipDataset !== text &&
+    mode === 'chat' &&
+    trialSiteRequest(text)
+  )
+  const requestMode = registryPreview
+    ? 'trials'
+    : autoQuestion
+      ? 'investigation'
+      : hasResult || memory || scatter
         ? 'chat'
         : selection
           ? selection.papers.length
@@ -1494,6 +1511,7 @@ function App() {
           (activeInvestigation === 'adaptive' || activeInvestigation === 'multi'),
         multiStep: !batch && submissionMode === 'investigation' && activeInvestigation === 'multi',
         reviewSearch:
+          (!link && registryPreview) ||
           submissionMode === 'investigation' ||
           (reviewSearch && submissionMode !== 'chat' && submissionMode !== 'collection'),
         searchPolicy: ws.searchPolicy,
@@ -1696,6 +1714,7 @@ function App() {
         shortcuts={allowSkill}
         allowInvestigation={allowInvestigation}
         autoQuestion={!!autoQuestion}
+        registryPreview={registryPreview}
         chooseProject={project && !hasResult && !memory ? () => setContextOpen(true) : undefined}
         historyLabel={historyLabel}
         warning={warning && requestMode === 'chat'}
@@ -2451,6 +2470,33 @@ function App() {
                       decide={decide}
                       deciding={!!deciding}
                       inspect={(index) => setReading({ turn: t.id, index })}
+                      reviewRegistry={
+                        trials &&
+                        ws.searchPolicy &&
+                        target &&
+                        planReady &&
+                        thread &&
+                        !file &&
+                        !text.trim() &&
+                        !awaiting &&
+                        !t.attachment &&
+                        (t.project_origin ?? undefined) === project?.id &&
+                        (t.mode === 'chat' || t.status === 'failed') &&
+                        !t.searches.some((s) => s.registry) &&
+                        trialSiteRequest(t.question)
+                          ? () =>
+                              void queueRelated('chat', {
+                                question: t.question,
+                                mode: 'trials',
+                                reviewSearch: true,
+                                project: project?.id || null,
+                                thread,
+                                route,
+                                reasoning,
+                                searchPolicy: ws.searchPolicy,
+                              })
+                          : undefined
+                      }
                       retry={() => {
                         setPublicationScreen(t.plan.bibliography?.screen)
                         setInvestigation(investigationType(t.plan))

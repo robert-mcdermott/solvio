@@ -1,0 +1,29 @@
+[
+  {
+    "id": "pressure",
+    "questions": [
+      "What did the original 2015 SPRINT randomized trial report for its primary cardiovascular composite with intensive versus standard blood pressure control? Give the effect estimate and uncertainty.",
+      "Compare that result with the primary cardiovascular outcome of the 2010 ACCORD blood pressure trial in people with type 2 diabetes. Report the estimate and uncertainty, and assess whether the findings conflict."
+    ],
+    "references": ["26551272", "20228401"],
+    "opposite": false
+  },
+  {
+    "id": "position",
+    "questions": [
+      "What were the 28-day mortality results for prone versus supine positioning in the 2013 PROSEVA trial in severe ARDS? Include rates for both groups.",
+      "Compare with the 2009 Taccone randomized trial of prone positioning in moderate and severe acute respiratory distress syndrome. Give overall 28-day mortality by group and explain whether the findings conflict."
+    ],
+    "references": ["23688302", "19903918"],
+    "opposite": false
+  },
+  {
+    "id": "coronary",
+    "questions": [
+      "What association did the 1996 Grodstein Nurses' Health Study report between combined estrogen and progestin use and major coronary heart disease? Give the relative risk and uncertainty.",
+      "Compare this with the coronary heart disease result in the 2002 Women's Health Initiative randomized trial of estrogen plus progestin. Give the trial estimate and assess agreement in direction and limitations of the comparison."
+    ],
+    "references": ["8672166", "12117397"],
+    "opposite": true
+  }
+]

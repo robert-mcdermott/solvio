@@ -144,7 +144,10 @@ async def propose(question, available, route, limits=None, continuation=None):
 Continue this investigation with a different, complementary PubMed
 query. Address the new focus and do not repeat a prior PubMed term pair in either order."""
             return discovery.seed(
-                await ask(seed_prompt, request, route, "planning", None), continuation or {}
+                # The seed can exhaust the reasoning budget before emitting JSON.
+                # Use the same allowance as later discovery decisions.
+                await ask(seed_prompt, request, route, "planning", None, passages=True),
+                continuation or {},
             )
         return validated(await ask(PLAN, payload, route, "planning", None), available)
     except (ValueError, RecursionError):
