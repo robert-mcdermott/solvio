@@ -59,14 +59,14 @@ def reasoning_fields(route: Route, effort: str):
     return {"thinking": {"type": "adaptive"}, "output_config": {"effort": effort}}
 
 
-def output_limit(route, planning, effort, *, passages=False):
+def output_limit(route, planning, effort, *, passages=False, extended_planning=False):
     # Some models charge hidden reasoning against the same generation budget.
     if passages and (planning or effort in ("off", "none")):
         # Multi-record extraction can exhaust the search planner's budget before
         # a reasoning model emits even the first structured field.
         limit = 8192 if route.levels else (2048 if planning else 4096)
     elif planning:
-        limit = 2048 if route.levels else 512
+        limit = 2048 if route.levels or extended_planning else 512
     else:
         limit = 16384 if route.levels and effort not in ("off", "none") else 4096
     return min(limit, route.context_window // 2) if route.context_window else limit
@@ -213,12 +213,15 @@ async def generate(
     *,
     planning=False,
     passages=False,
+    extended_planning=False,
     route: Route | None = None,
     effort="default",
     stage="answer",
 ) -> AsyncIterator[str]:
     route = route or routes()["default"]
-    limit = output_limit(route, planning, effort, passages=passages)
+    limit = output_limit(
+        route, planning, effort, passages=passages, extended_planning=extended_planning
+    )
     if route.context_window:
         available = route.context_window - cost(system, messages)
         if available < output_limit(route, planning, effort):

@@ -82,7 +82,7 @@ def read(path):
     return value
 
 
-def replay(record, payload):
+def checked_input(record, payload):
     # No code, paths, network destinations or estimator settings come from these files.
     browser = isinstance(record.runtime, Browser)
     if (
@@ -121,6 +121,11 @@ def replay(record, payload):
         )
         if original != expected.digest or record.paired != expected:
             raise CommandError("Pairing, visit coverage or schedule mismatch.")
+    return data
+
+
+def replay(record, payload):
+    projected = checked_input(record, payload).projection()
     result = analyze([[v] for v in projected.values], "bootstrap_mean", 42)
     if record.result and any(result[k] != v for k, v in record.result.model_dump().items()):
         raise CommandError("The estimate or interval differs from the saved result.")

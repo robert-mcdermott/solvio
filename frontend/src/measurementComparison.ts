@@ -50,7 +50,7 @@ export const fmt = (value: number) => String(Number(value.toPrecision(6)))
 export const total = (row: ReviewedInput) => row.spec.included + row.spec.excluded
 export const missing = (row: ReviewedInput) => (100 * row.spec.excluded) / total(row)
 export const rate = (value: number) => String(Number(value.toFixed(2))) + '%'
-export const interval = (row: VerifiedMean) =>
+export const interval = (row: Pick<VerifiedMean, 'interval95'>) =>
   row.interval95
     ? (fmt(row.interval95[0]) === fmt(row.interval95[1])
         ? row.interval95
@@ -88,9 +88,11 @@ export function reviewMissing(row: ReviewedInput) {
   return row.spec.excluded > 0 || !!(c && c.complete < c.participants)
 }
 
-export function comparisonNotes(rows: ReviewedInput[]) {
+export function comparisonNotes(
+  rows: ReviewedInput[],
+  visits = rows.some((r) => !('session' in r)),
+) {
   const notes = []
-  const visits = rows.some((r) => !('session' in r))
   if (!visits && rows[0]?.spec.paired)
     notes.push(
       'Each mean describes within-participant change from baseline to follow-up among complete pairs only.',
@@ -105,7 +107,7 @@ export function comparisonNotes(rows: ReviewedInput[]) {
         'Means exclude missing observations. Differences in who was measured may bias comparisons.',
     )
   }
-  if (rows.some((r) => 'interval95' in r && !r.interval95))
+  if (!visits && rows.some((r) => 'interval95' in r && !r.interval95))
     notes.push('At least one interval is unavailable because its bootstrap limits coincide.')
   if (new Set(rows.map((r) => r.spec.paired?.digest ?? r.spec.input)).size < rows.length)
     notes.push(

@@ -155,3 +155,19 @@
 .visit-comparison .cohort-figure svg {
   min-width: 654px;
 }
+
+.comparison-report article {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.comparison-report article code {
+  display: block;
+  margin-block: 6px;
+}
+.comparison-report article figure {
+  margin: 0;
+}
+.comparison-report tr[data-selected='true'] {
+  background: var(--selected);
+  font-weight: 650;
+}

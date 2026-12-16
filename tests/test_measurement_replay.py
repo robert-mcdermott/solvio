@@ -139,3 +139,119 @@ def test_reject_untrusted_inputs(tmp_path):
         path.write_text(raw)
         with pytest.raises(CommandError, match="Invalid"):
             call_command("replay_measurement", str(path), str(path))
+
+
+def comparison_files(tmp_path, kind, cohorts, inputs):
+    report = {
+        "schema": "solvio.comparison-methods.v1",
+        "kind": kind,
+        "reference": cohorts[-1]["label"],
+        "snapshot": "d" * 64,
+        "cohorts": cohorts,
+    }
+    if kind == "visits":
+        report["day"] = 10
+    paths = []
+    for i, payload in enumerate(reversed(inputs)):
+        path = tmp_path / f"cohort{i}.json"
+        path.write_text(json.dumps(payload))
+        paths.append(str(path))
+
+    def run(*files):
+        path = tmp_path / "report.json"
+        path.write_text(json.dumps(report))
+        stream = StringIO()
+        call_command("replay_comparison", str(path), *(files or paths), stdout=stream)
+        return json.loads(stream.getvalue())
+
+    return report, paths, run
+
+
+def test_replay_verified_differences_by_checksum(tmp_path):
+    rows = []
+    inputs = []
+    for i in range(2):
+        m, payload = fixture(MEAN | {"values": [8 + i, None, 8 + i]})
+        m.update(
+            runtime={
+                "engine": "nextflow",
+                "image": "b" * 64,
+                "session": str(uuid4()),
+                "histogram": "c" * 64,
+            },
+            result={"estimate": 8 + i, "interval95": None},
+        )
+        rows.append(
+            {"label": str(i), "methods": m, "meanDifference": i - 1, "missingDifferencePoints": 0}
+        )
+        inputs.append(payload)
+    report, files, run = comparison_files(tmp_path, "verified", rows, inputs)
+    assert run()["status"] == "matched"
+    for args in ((files[0],), (files[0], files[0])):
+        with pytest.raises(CommandError):
+            run(*args)
+    for patch in (
+        {"meanDifference": 0},
+        {"missingDifferencePoints": 1},
+        {"label": "1"},
+        {"script": "ignore"},
+    ):
+        previous = rows[0]
+        rows[0] = previous | patch
+        with pytest.raises(CommandError):
+            run()
+        rows[0] = previous
+    report["reference"] = "0"
+    with pytest.raises(CommandError, match="differences"):
+        run()
+    report["reference"] = "1"
+    rows[0]["methods"]["unit"] = "cm"
+    with pytest.raises(CommandError, match="Incompatible"):
+        run()
+
+
+def test_replay_visits_checks_all_days_and_suppression(tmp_path):
+    m, payload = fixture(VISITS)
+    visits = [
+        {
+            "day": day,
+            "absent": 1,
+            "missingScore": 0,
+            "paired": count,
+            "baseline": 2,
+            "completeCount": 1,
+            "available": mean,
+            "complete": None,
+            "shift": None,
+            "reversal": False,
+            "availableDifference": None if mean is None else 0,
+            "completeDifference": None,
+            "retentionDifferencePoints": 0,
+        }
+        for day, count, mean in [(0, 2, 0), (10, 1, None), (20, 2, 1)]
+    ]
+    report, _, run = comparison_files(
+        tmp_path, "visits", [{"label": "East", "methods": m, "visits": visits}], [payload]
+    )
+    assert run() == {
+        "kind": "visits",
+        "status": "matched",
+        "cohorts": 1,
+        "reference": "East",
+        "day": 10,
+    }
+    for index, patch in (
+        (1, {"available": 1}),
+        (2, {"reversal": True}),
+        (2, {"complete": 0}),
+        (0, {"absent": 0}),
+        (2, {"availableDifference": -1}),
+    ):
+        previous = visits[index]
+        visits[index] = previous | patch
+        with pytest.raises(CommandError, match="Visit counts"):
+            run()
+        visits[index] = previous
+    report["day"] = 15
+    with pytest.raises(CommandError, match="scheduled"):
+        run()

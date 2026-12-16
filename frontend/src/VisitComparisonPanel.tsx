@@ -1,7 +1,9 @@
+import { ComparisonReport } from './ComparisonReport'
+import { longitudinalReport } from './comparisonRecord'
 import { useRef, useState } from 'react'
 import { download } from './api'
 import { fit } from './PlotTools'
-import { type VisitCohort, plotTicks, rate } from './measurementComparison'
+import { comparisonNotes, type VisitCohort, plotTicks, rate } from './measurementComparison'
 import {
   atVisit,
   coverageOf,
@@ -365,6 +367,11 @@ export function VisitComparisonPanel({
         Complete cases can differ systematically from the wider cohort. This check cannot rule out
         bias from missing visits. Participant overlap is unknown.
       </p>
+      <ComparisonReport
+        report={longitudinalReport(rows, ref, index, digest)}
+        chart={svg}
+        notes={comparisonNotes(rows, true)}
+      />
       <details>
         <summary>Source versions and checksums</summary>
         {rows.map((r) => (

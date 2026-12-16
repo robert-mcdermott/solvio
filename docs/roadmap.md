@@ -6,7 +6,7 @@ Updated December 15, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.7.0-alpha.3](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.3) adds [cohort review, portable workflows and analysis recovery](#released-in-alpha3). |
 | **In progress** | [Recover interrupted workflows](#development-since-alpha3), [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and compare trial assessments with independent judgments. |
-| **Next** | Test recovery on a native AMD64 host during a complete workflow. Benchmark visit planning across providers with independent reference mappings. Extend methods exports to comparisons between cohorts. Measure missed errors and false alarms on held-out studies. |
+| **Next** | Test recovery on a native AMD64 host during a complete workflow. Compare live measurement plans across provider families on independently labeled, held-out studies. Measure missed errors and false alarms. |
 | **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -52,6 +52,10 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 [Compare verified cohorts](hpc-testing.md#compare-verified-cohorts) in project chat. Select two to eight verified input versions, check endpoint labels, units, methods and missing observations, then switch the chart between group estimates and missing rates. Change the reference, download the SVG and run summaries, or draft a follow-up. Comparisons are descriptive and do not establish independence or statistical significance.
 
 [Longitudinal cohort comparisons](hpc-testing.md#compare-longitudinal-cohorts) in local project chat compare up to eight saved visit reviews. Inspect retention, compare available pairs with complete cases and check for a reversal in the direction of mean change. The descriptive analysis works without Nextflow.
+
+[Evaluate measurement plans](hpc-testing.md#evaluate-measurement-plans-across-providers) on eight synthetic cases. Offline checks exercise reference and deliberately incorrect proposals. Live evaluation uses explicitly selected model routes and separates model errors from browser decisions. Three cloud models were exercised through Ollama. Other provider adapters have simulated response tests.
+
+[Export a cohort research report](hpc-testing.md#save-and-replay-a-cohort-report) from a verified or longitudinal comparison. Save a printable chart with methods and tables, then replay the aggregate results offline against the original measurement files.
 
 ## Released in alpha.3
 

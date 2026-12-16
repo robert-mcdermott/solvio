@@ -1,0 +1,95 @@
+body {
+  margin: 0 auto;
+  padding: 4%;
+  max-width: 54rem;
+  color: #183043;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+small,
+caption {
+  color: #096961;
+  font-weight: 650;
+}
+h3 {
+  font:
+    bold 2em/1.15 Georgia,
+    serif;
+  margin: 0.4em 0;
+}
+h4 {
+  font-size: 1.15em;
+  border-top: 2px solid #096961;
+  padding-top: 0.6em;
+  margin-bottom: 0.4em;
+}
+figure {
+  margin: 1em 0;
+}
+svg {
+  width: 100%;
+  height: auto;
+}
+.cohort-table {
+  overflow: auto;
+}
+table {
+  width: 100%;
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+}
+caption {
+  text-align: left;
+  padding: 0.5em 0;
+}
+td,
+th {
+  padding: 0.5em;
+  text-align: right;
+  border-bottom: 1px solid #bdd1d5;
+}
+th:first-child {
+  text-align: left;
+}
+thead,
+tr[data-selected='true'] {
+  background: #eaf6f4;
+  font-weight: bold;
+}
+code {
+  display: block;
+  margin: 0.35em 0;
+  color: #415465;
+  font-size: 0.82em;
+}
+@media print {
+  body {
+    font-size: 10pt;
+    line-height: 1.4;
+    padding: 0;
+  }
+  p {
+    margin: 0.6em 0;
+  }
+  code {
+    break-before: avoid;
+  }
+  section,
+  table,
+  figure {
+    break-inside: avoid;
+  }
+  h3,
+  h4 {
+    break-after: avoid;
+  }
+  svg {
+    max-height: 75vh;
+  }
+  .cohort-table {
+    overflow: visible;
+  }
+}

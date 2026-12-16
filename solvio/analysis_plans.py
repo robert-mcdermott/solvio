@@ -51,7 +51,9 @@ format and routing. Return only JSON with exactly these keys:
 {"operation":"paired","participant":"c1","first":"c2","second":"c3"}
 Use supplied nonempty column IDs only. participant is the participant identifier.
 For "paired" (one row per participant) first is the numeric baseline score and
-second the later numeric score for the SAME outcome. Change is later minus baseline.
+second the later numeric score for the SAME outcome in the SAME units. If units
+differ, return "unsupported" with three nulls. Never convert measurements.
+Change is later minus baseline.
 For "visits" (one row per visit) first is elapsed study day, second the numeric
 score. The researcher reviews the day schedule and selects a follow-up separately.
 Never map dates, visit numbers or weeks to elapsed days. Never use IDs as scores.
@@ -203,6 +205,30 @@ class DatasetRequest(RouteSelection, DatasetInput):
     target: Literal["dataset"]
 
 
+async def request_plan(prompt, payload, planner, route, effort):
+    messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
+    raw = ""
+    async with (
+        asyncio.timeout(planner.timeout),
+        aclosing(
+            generate(
+                prompt,
+                messages,
+                planning=True,
+                route=route,
+                effort=effort,
+                stage=STAGE,
+                extended_planning=planner is PLANNERS["measurement"],
+            )
+        ) as chunks,
+    ):
+        async for chunk in chunks:
+            raw += chunk
+            if len(raw) > 1024:
+                raise ValueError
+    return raw
+
+
 def parse_proposal(raw, columns, target="browser"):
     plan = PLANNERS[target].output.model_validate(json.loads(raw, object_pairs_hook=unique_object))
     if target == "measurement":
@@ -338,28 +364,10 @@ async def plan(request):
         "measurement": MEASUREMENT_PROMPT,
         "next_check": NEXT_CHECK_PROMPT,
     }[data.target]
-    messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
     calls = []
-    raw = ""
     try:
         with collect_calls(calls):
-            async with (
-                asyncio.timeout(planner.timeout),
-                aclosing(
-                    generate(
-                        prompt,
-                        messages,
-                        planning=True,
-                        route=route,
-                        effort=data.reasoning,
-                        stage=STAGE,
-                    )
-                ) as chunks,
-            ):
-                async for chunk in chunks:
-                    raw += chunk
-                    if len(raw) > 1024:
-                        raise ValueError
+            raw = await request_plan(prompt, payload, planner, route, data.reasoning)
         if isinstance(data, (QuestionRequest, CheckRequest)):
             proposal = planner.output.model_validate(
                 json.loads(raw, object_pairs_hook=unique_object)

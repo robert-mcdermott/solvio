@@ -14,6 +14,7 @@
 | [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
 | [Local Podman runner](bootstrap-pilot.md#try-the-sample) | Optional single-user pilot | Run a reviewed calculation in the background. With the Seaborn image, [retry a failed histogram](bootstrap-pilot.md#resume-a-histogram) using the saved estimate. |
 | [Project measurements](#reuse-a-project-measurement) | Local development pilot | Estimate a cohort mean or [paired change](#analyze-paired-visits), or [explore longitudinal visits](#explore-longitudinal-visits). |
+| [Cohort research reports](#save-and-replay-a-cohort-report) | Local development pilot | Save a printable figure, aggregate tables, methods and a numerical replay record from a comparison in chat. |
 | [Review a Nextflow plan in chat](#review-a-nextflow-plan-in-chat) | Developer test | Inspect the synthetic workflow, download its plan and record a decision in the transcript. No job runs. |
 | [Run the example from chat](#launch-the-synthetic-workflow-from-chat) | Optional local pilot | Confirm a separate launch, follow progress and download the verified histogram and run record from your chat. |
 | [Local Nextflow pipeline](#start-with-a-reproducible-comparison) | Developer test | Run a fixed synthetic example from the command line. Interrupt plotting, resume and compare the result with the Podman runner. |
@@ -304,6 +305,32 @@ In a personal project or as the lab owner, start a new workflow from a question 
 
 For a table with one row per participant, try “Estimate paired fatigue change in points from baseline to week 8 for each participant.” Choose **Try paired example**. Check that week 8 is the follow-up and 13 pairs contribute. The planner supports the two visit layouts described below. It cannot choose new methods, execute code or approve a run. The question and proposal are temporary. The project stores the reviewed input when you save it.
 
+### Evaluate measurement plans across providers
+
+From a source checkout with Node 22.17 or later, run the fixed synthetic cases without a model first.
+
+```sh
+uv run --locked manage.py benchmark_measurement_plans
+```
+
+The reference run checks four usable mappings, three questions that require abstention and one valid column mapping with too few complete pairs. The challenge run supplies deliberately unsuitable proposals. All eight should stop before a full mapping is ready. Cases cover competing endpoints, reordered visits, a misleading header, an elapsed day column alongside a visit number, an unspecified follow-up, percent change, mismatched units and insufficient pairs.
+
+To compare configured providers, substitute route IDs from your model catalog. This example assumes routes named `default` and `reviewer`.
+
+```sh
+uv run --locked manage.py benchmark_measurement_plans --live --route default --route reviewer > plans.json
+```
+
+This operator command makes eight potentially billable requests per route outside lab accounting. It uses the same prompt, timeout, response schema and local checks as project measurement planning. Each model receives the synthetic question and column IDs, labels and types. Rows and reference answers stay local. Ollama, OpenAI-compatible, Anthropic and Bedrock routes use their usual adapters. Set `--effort` only to a level supported by every selected route. Keep `SOLVIO_CLOUD_ONLY=1` on a cloud-only development machine.
+
+Compare runs with matching suite and prompt hashes. Save the checkout revision with the JSON. The report records the route, model, requested effort, elapsed milliseconds and available token counts. The generation ceiling is 2,048 tokens subject to context limits. Solvio still rejects plan text longer than 1,024 characters.
+
+- **Proposal** compares the operation and three roles to the reference. A partial mapping or a refusal to map is an abstention. Five cases have an expected full mapping.
+- **Decision** checks whether the browser can calculate coverage from that proposal. Four cases should produce the correct mapping and pair count. Four should be withheld. A missed mapping blocks an eligible case. An incorrect mapping reaches coverage with wrong roles, a wrong count or an ineligible case.
+- **Failures** remain in the attempted count. Invalid responses and provider errors earn no credit for abstention or withholding.
+
+These are development checks. They cannot establish accuracy on new studies or replace researcher review. The command never saves a project or launches a workflow.
+
 ### Analyze paired visits
 
 To try it without a runner, open a personal project chat and enter `/workflow`. Choose **Try paired example**. This loads synthetic fatigue scores from 16 participants. You can also ask “Run a paired change workflow” and supply your own public table.
@@ -372,6 +399,23 @@ Suppose three sites used the same fatigue scale at week 8. In the project chat, 
 5. **Draft follow-up** puts the summaries and interpretation limits in the composer. Review the contents before sending them to a model. Saving a comparison copies the summaries to the private chat. It does not copy input values or launch another calculation. A saved snapshot remains after you remove a source input.
 
 The intervals describe individual means. Their overlap cannot establish a between-group effect. A newer input version could include some of the same participants. Solvio has no participant identifiers in this workflow and cannot determine overlap, pairing across cohorts or independence. Check whether missingness or different eligibility criteria could explain the pattern before interpreting the differences.
+
+### Save and replay a cohort report
+
+In a local project chat, open a [visit comparison](#compare-longitudinal-cohorts) or [verified comparison](#compare-verified-cohorts). Choose the reference cohort, chart and, for visits, follow-up day. Expand **Research report and reproducible methods** directly below the results.
+
+1. **Save printable report** downloads a standalone HTML file with the current chart, results, methods, limitations and source versions. Open it offline and use the browser’s Print command to create a PDF.
+2. **Save replay JSON** downloads unrounded results and the methods for every cohort. A verified report covers the original estimates, percentile intervals and differences in means and missing rates. A visit report covers every scheduled day, including paired and complete-case changes, missing assessments, retention differences and direction reversals. The original planned follow-up may differ from the selected day. The descriptive visit report does not transfer an interval to another day.
+3. From project **Artifacts**, download each listed measurement version separately. Preserve the original inputs before removing a project artifact. Files can be renamed and supplied in any order. Use one input per cohort.
+
+```sh
+uv run --locked manage.py replay_comparison cohort-report.json north.json south.json
+uv run --locked manage.py replay_comparison visit-report.json south.json north.json
+```
+
+Use the command matching your report. Replay matches inputs by checksum, validates the endpoint, units, method, pairing and schedule, and recalculates the numerical results offline. It stops on missing inputs or numerical disagreement. A `matched` result verifies agreement with the supplied data. It cannot authenticate the labels, snapshot, execution history or printed file. Keep the raw tables, protocol and original Solvio revision for an audit.
+
+Neither export includes participant rows. Check titles, labels and small aggregate counts before sharing. The separate measurement files contain individual observations and should stay private.
 
 ### Enable the measurement runner
 

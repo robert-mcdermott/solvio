@@ -1,3 +1,5 @@
+import { ComparisonReport } from './ComparisonReport'
+import { verifiedReport } from './comparisonRecord'
 import { VisitComparisonPanel } from './VisitComparisonPanel'
 import { comparableVisits } from './visitComparison'
 import { useEffect, useRef, useState } from 'react'
@@ -516,6 +518,11 @@ export function ComparisonCard({
           {n}
         </p>
       ))}
+      <ComparisonReport
+        report={verifiedReport(rows, ref, review.digest)}
+        chart={image}
+        notes={comparisonNotes(rows)}
+      />
       <details>
         <summary>Source runs and workflow versions</summary>
         {rows.map((r) => (
