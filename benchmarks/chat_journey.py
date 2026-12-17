@@ -411,7 +411,7 @@ def test_from_csv_to_reviewed_pubmed_report(chat, monkeypatch):
                 "key": "PMID 1234",
                 "detail": "Example journal · 2024",
                 "title": "Example study",
-                "excerpt": "Exercise and sleep were measured in a small cohort.",
+                "excerpt": "METHODS: Exercise and sleep were measured in a small cohort. RESULTS: The association was uncertain.",
                 "url": "https://pubmed.ncbi.nlm.nih.gov/1234/",
             }
         ]
@@ -484,6 +484,12 @@ def test_from_csv_to_reviewed_pubmed_report(chat, monkeypatch):
     combined.wait_for(timeout=15000)
     assert lookups == [["exercise", "sleep"], ["exercise", "sleep", "small cohort"]]
     assert len(synthesis) == 1 and "9123" not in str(synthesis)
+    page.get_by_text("Study comparison", exact=True).click()
+    page.get_by_label("Filter study comparison").select_option("results")
+    page.locator(".study-map-paper").get_by_text(
+        "The association was uncertain.", exact=False
+    ).wait_for()
+    assert synthesis[0]["studyMap"]["papers"][0]["sections"] == ["methods", "results"]
     assert synthesis[0]["savedObservation"]["label"] == "Spearman ρ"
     assert "Pearson" not in str(synthesis[0]["savedObservation"])
     with page.expect_response("**/api/runs/*/report?analysis=*") as response:
@@ -491,6 +497,8 @@ def test_from_csv_to_reviewed_pubmed_report(chat, monkeypatch):
     page.get_by_text("Research goal", exact=True).wait_for()
     report = response.value.json()
     assert "Spearman" in report["markdown"] and "9123" not in str(report)
+    assert "## Study comparison" in report["markdown"]
+    assert "The association was uncertain." in report["markdown"]
     (analysis,) = report["replay"]["snapshot"]["analyses"]
     assert analysis["goal"] == goal and "figure" not in analysis
 

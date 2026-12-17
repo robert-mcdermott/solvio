@@ -18,6 +18,7 @@ from . import (
     ratio_signals,
     report_analysis,
     study_comparison,
+    study_map,
 )
 from .access import error, workspace_transaction
 from .evidence import lookups
@@ -152,6 +153,7 @@ def snapshot(chain, repeats):
                     plan,
                     (
                         "discovery",
+                        "namedStudy",
                         "steps",
                         "sources",
                         "searchOrder",
@@ -165,7 +167,7 @@ def snapshot(chain, repeats):
                 "assessments": reviews,
             }
         )
-    return {"schema": SCHEMA, "rounds": rounds, "comparisonVersion": 2}
+    return {"schema": SCHEMA, "rounds": rounds, "comparisonVersion": 2, "studyMapVersion": 1}
 
 
 def index_sources(rounds):
@@ -761,6 +763,51 @@ def genomic_report(ref, entries):
     return lines, appendix
 
 
+def reading_guide(rounds, entries, mapping):
+    """Regenerate the map from saved text, applying later notices across all rounds."""
+    lines = []
+    for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
+        steps = r["plan"]["steps"]
+        if not steps:
+            continue
+        safe = [
+            {} if entries[local[n] - 1]["flags"] else source
+            for n, source in enumerate(r["sources"], 1)
+        ]
+        index = study_map.build(safe, steps[0]["terms"], r["plan"].get("namedStudy"))
+        if not index:
+            continue
+        lines.append(f"### Round {i} · " + " · ".join(map(md, index["terms"])))
+        if excluded := index.get("missingAcronym"):
+            lines.append(
+                f"Left out {len(excluded)} papers without the exact study label "
+                + md(index["acronym"])
+                + "."
+            )
+        for ids in index["possibleOverlap"]:
+            refs = dict.fromkeys(local[n] for n in ids)
+            if len(refs) > 1:
+                lines.append("Check for overlapping participants in " + ", ".join(map(link, refs)))
+        for row in index["papers"]:
+            match = (
+                "Missing topic words from " + ", ".join(map(md, row["missing"]))
+                if row["missing"]
+                else "All topic words present"
+            )
+            lines.append(f"- {link(local[row['number']])} · {match}")
+            for field, quote in row["sections"].items():
+                lines.append(f"  - {field.title()} · “{md(quote)}”")
+    if not lines:
+        return []
+    return [
+        "## Study comparison",
+        "Reading guide to retained excerpts. Word matches can miss synonyms. Quotes come "
+        "from labelled sections and may omit relevant context. Check each original paper "
+        "for eligibility, denominators and uncertainty. Shared identifiers can signal overlap.",
+        *lines,
+    ]
+
+
 def render(data):
     if data.get("schema") == report_analysis.STANDALONE:
         if set(data) != {"schema", "analyses"}:
@@ -830,6 +877,8 @@ def render(data):
                 digest = fingerprint([title, evidence])
                 comparisons_by_id[digest] = (key, title)
             appendix.extend(["### " + key, title, *evidence])
+    if data.get("studyMapVersion") == 1:
+        lines.extend(reading_guide(rounds, entries, mapping))
     lines.extend(trial_links(entries))
     if combined:
         lines.extend(

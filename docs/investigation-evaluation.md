@@ -304,3 +304,36 @@ The builder checks the decompressed TSV digest and both gene-map input digests. 
 Use the [public regional check](#public-regional-gwas-check) with rs7574865, enter “systemic lupus erythematosus” and select [Compare biological hypotheses](search.md#compare-biological-hypotheses). Inspect the approval screen, the source records, all tissue values and the evidence needed to distinguish each hypothesis. Verify that the replay reproduces the exported Markdown without live services. In a development run the search retained eight distinct GWAS Catalog publication IDs with the exact normalized trait label and three eligible UniProt partners. Live source data and the agent's follow-up choices vary. These counts check the retrieval path only.
 
 Automated checks cover near-matching identifiers, phenotype-label specificity, alerts, duplicate studies, unsupported mappings, ambiguous protein matches, species filters, blocked destinations, missing data and replay. Independent human assessment of phenotype relevance, explanation quality and evidence grades remains open.
+
+## Publication relevance benchmark
+
+The [CLEF TAR 2017 test collection](https://github.com/CLEF-TAR/tar/tree/dbc13d02bb3e2f8ebc90e62ff47f5eb591e5ca20/2017-TAR/testing) supplies external judgments from diagnostic accuracy reviews. As described in the [task overview](https://strathprints.strath.ac.uk/62724/1/Kanoulas_etal_CEUR_2017_CLEF_2017_technologically_assisted_reviews_in_empirical_medicine_overview.pdf#page=4), a positive abstract judgment includes papers assessed at full text that were subsequently excluded. Final inclusion is a separate outcome.
+
+The [benchmark](../benchmarks/relevance.py) uses short queries written from review titles. Each query requests records with abstracts published from 1900 through 2016. Within the first 9,999 PubMed hits in relevance order, take up to 48 records with judgments for that review. Ignore unjudged papers. Apply the same publication and excerpt checks to both rankings. The ranking function receives no inclusion decisions. Join the labels after sorting and score the first six. These are topic–paper counts. The same paper can have different relevance to different questions.
+
+| Topic set | Candidates | Advanced to full text | PubMed top six | Solvio top six | Solvio top 12 | Solvio top 24 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Eight exploratory reviews | 362 | 43 | 7 | 10 | 19 | 30 |
+| Six held-out reviews | 256 | 49 | 7 | 16 | 23 | 36 |
+
+| Topic set | Finally included in candidate pools | Included in PubMed top six | Included in Solvio top six |
+| --- | ---: | ---: | ---: |
+| Exploratory | 16 | 5 | 3 |
+| Held out | 23 | 4 | 11 |
+
+Solvio missed 33 of 49 abstract positives on the held-out topics, and 20 of its 36 selections did not advance. An experimental equal-weight reciprocal rank blend with offset 10 found 14 abstract positives on the exploratory topics and 10 on the held-out topics. It remains a benchmark comparator. The narrower six-paper selection can miss important findings even when the query succeeds. Inspect the wider list for decisions requiring thorough coverage.
+
+These results describe a fixed, small sample conditioned on retrieval and the availability of judgments. They do not measure end-to-end recall, model-generated query quality, agreement between reviewers, or the correctness of a synthesis. The six additional topics were evaluated after the comparison methods were chosen. Treat both sets as regression cases for future work. Use new questions and independent adjudication for further claims.
+
+### Repeat the screening comparison
+
+The [manifest](../benchmarks/relevance_pools.json) stores PubMed order and metadata hashes. The first two commands download the pinned judgments and missing records into the ignored output directory. No model, credentials or study files are required.
+
+```sh
+uv run -m benchmarks.relevance --collect
+uv run -m benchmarks.relevance --collect --holdout
+uv run -m benchmarks.relevance
+uv run -m benchmarks.relevance --holdout
+```
+
+The last two commands work offline. Inspect `output/relevance/audit.json` and `output/relevance/holdout.json` for ordered PMIDs, shortlist changes, false matches and missed abstract positives. Changed publication metadata stops the fixed replay. Use `--fresh --collect` with either set to run new queries in a separate cache. PubMed indexing, text and relevance order can change.

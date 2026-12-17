@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field, TypeAdapter, field_validator
 
-from . import adaptive, ratio_signals, study_comparison
+from . import adaptive, ratio_signals, study_comparison, study_map
 from .search_http import route_for
 from .sources import GEO, PMC, PUBMED, REPORTER, TOOLS, TRIALS
 from .study_passages import split_passages
@@ -185,12 +185,16 @@ def seed(raw, parent, *, finding=None):
 
 
 def records(turn):
+    label = turn.plan.get("namedStudy", {}).get("name", "")
     return {
         i: {"kind": r["kind"], "title": r["title"], "excerpt": r["excerpt"][:1800]}
         for i, r in enumerate(turn.sources, 1)
         if r["kind"] in destinations(turn.plan["discovery"])
         and not r.get("publicationAlerts")
         and r.get("excerpt")
+        and (
+            r["kind"] not in (PUBMED, PMC) or not label.isupper() or study_map.identifies(r, label)
+        )
     }
 
 

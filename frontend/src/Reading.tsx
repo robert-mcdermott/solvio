@@ -24,6 +24,7 @@ import { StudyReview } from './StudyReview'
 import { ReviewActions } from './ReviewActions'
 import { revisionLabel, type ReviewChoice } from './followup'
 import { exclusionText, sourceLabel, referenceLine, searchCoverage, fullPubMedSearch } from './publications'
+import { StudyMap } from './StudyMap'
 import { TopicScreen } from './TopicScreen'
 import { PublicationAlerts } from './PublicationAlerts'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
@@ -1576,6 +1577,9 @@ export function Exchange({
             Back to linked publications
           </button>
         </section>
+      )}
+      {turn.plan.studyMap && turn.status === 'complete' && !turn.plan.reviewOf && (
+        <StudyMap turn={turn} inspect={inspect} />
       )}
       {(turn.plan.topicScreen || turn.plan.orchestrated) && !running && !turn.plan.reviewOf && (
         <TopicScreen

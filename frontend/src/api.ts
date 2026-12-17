@@ -824,6 +824,13 @@ export type Turn = {
     continuation?: { turn: string; round: number; searches: { kind: string; terms: string[] }[] }
     repeated?: number[]
     steps?: { focus: string; terms: string[] }[]
+    studyMap?: {
+      terms: string[]
+      acronym?: string
+      missingAcronym?: number[]
+      possibleOverlap: number[][]
+      papers: { number: number; missing: string[]; sections: Record<string, string> }[]
+    }
     evidenceChecks?: { left: number; right: number; reason: string; passages: string[] }[]
     searchOrder?: number[]
     adaptive?: boolean

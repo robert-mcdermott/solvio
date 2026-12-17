@@ -276,3 +276,17 @@ def test_genomic_evidence_separates_literal_mentions_from_findings():
     assert not genomic_evidence.annotate(f, 0)["genes"]
     with pytest.raises(ValueError):
         genomic_evidence.annotate(f | {"kind": "volcano"}, 0)
+
+
+def test_comparison_replays_and_later_alert_withholds_quotes():
+    data = sample()
+    first, second = data["rounds"]
+    first["plan"]["steps"] = [{"terms": ["walking", "rehabilitation"]}]
+    first["sources"][0]["excerpt"] += " RESULTS: Participants returned for reassessment."
+    assert "## Study comparison" not in package(data)["markdown"]
+    data["studyMapVersion"] = 1
+    markdown = package(data)["markdown"]
+    assert "## Study comparison" in markdown
+    assert "Results · “Participants returned for reassessment.”" in markdown
+    second["sources"] = [PAPER | {"publicationAlerts": [{"kind": "concern"}]}]
+    assert "Participants returned for reassessment" not in package(data)["markdown"]

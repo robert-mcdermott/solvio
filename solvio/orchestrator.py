@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import Field, TypeAdapter
 
-from . import discovery, named_studies, variant_review
+from . import discovery, named_studies, study_map, variant_review
 from .adaptive import QUESTIONS, Clarify, Finish, normalized
 from .ncbi import NCBI
 from .outbound import required_reviews
@@ -290,9 +290,10 @@ def matches(turn, available):
 
 async def decide(turn, route, stage, model):
     p = turn.plan
+    guide = study_map.guide(study_map.for_turn(turn))
     if "discovery" in p:
         try:
-            prompt = discovery.FOLLOW
+            prompt = discovery.FOLLOW + study_map.PLANNING
             if p.get("findingRef", {}).get("kind") == "statistic":
                 prompt += """
 For a correlation comparison BOTH terms of the initial query stay fixed.
@@ -307,7 +308,8 @@ explanations for this trait. Seek reported expression associations in specific t
 protein interactions or fine-mapping and linked signals when supported by allowedBasis.
 Retain the same phenotype. Do not substitute a general gene association for variant evidence.
 If there is no relevant new phrase, finish."""
-            raw = await ask(prompt, discovery.payload(turn), route, stage, model, passages=True)
+            payload = discovery.payload(turn) | guide
+            raw = await ask(prompt, payload, route, stage, model, passages=True)
             choice = discovery.CHOICE.validate_python(raw)
             if isinstance(choice, Finish):
                 return choice.model_dump()
@@ -343,7 +345,9 @@ If there is no relevant new phrase, finish."""
         ],
     }
     try:
-        choice = CHOICE.validate_python(await ask(DECIDE, payload, route, stage, model))
+        choice = CHOICE.validate_python(
+            await ask(DECIDE + study_map.PLANNING, payload | guide, route, stage, model)
+        )
         if isinstance(choice, Finish):
             return choice.model_dump()
         if choice.gap not in GAPS:

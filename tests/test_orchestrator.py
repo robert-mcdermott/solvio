@@ -460,6 +460,9 @@ def test_discovery_branches_from_new_studies_and_tests_comparability(start, clie
     ]
     assert state["followupInput"]["allowedBasis"] == [1, 2]
     assert state["followup2Input"]["allowedBasis"] == [3]
+    assert len(state["followupInput"]["studyMap"]["papers"]) == 2
+    assert len(state["followup2Input"]["studyMap"]["papers"]) == 3
+    assert len(state["answer"]["studyMap"]["papers"]) == 4
     assert state["answer"]["priority"] == "conflicts"
     assert turn.plan["decision"]["contrastKey"] == "PMID 2"
     assert turn.plan["nextDecision"]["basisKey"] == "PMID 3"

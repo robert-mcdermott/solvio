@@ -23,6 +23,7 @@ from . import (
     project_papers,
     pubmed_inventory,
     scatter_repair,
+    study_map,
     study_review,
     topic_screen,
     trial_registry,
@@ -281,6 +282,7 @@ def dialogue(turn, history):
             "limitations": turn.notice,
         }
     if turn.plan.get("adaptive"):
+        payload.update(study_map.guide(turn.plan.get("studyMap")))
         payload["adaptiveDecision"] = turn.plan.get("decision")
         if limits := turn.plan.get("discovery"):
             payload["priority"] = limits["priority"]
@@ -942,6 +944,8 @@ async def search(
             ]
         async for snapshot in select_next_read(turn, route, followup_model, completed):
             yield snapshot
+        if turn.plan.get("stopReason") and (index := study_map.for_turn(turn)):
+            turn.plan["studyMap"] = index
         if turn.plan.get("discovery") and turn.plan.get("stopReason"):
             turn.plan["evidenceChecks"] = discovery.comparisons(turn)
             ref = turn.plan.get("findingRef", {})
@@ -1194,6 +1198,8 @@ Preserve exact reported values, populations and assessment windows. Distinguish 
 findings from registration plans, funding descriptions and dataset metadata. Use only completed
 searches. End with a short search limitation and one useful next question, without new findings.
 No introduction, tables or bibliography. Stay under 180 words."""
+        if turn.plan.get("studyMap"):
+            system += study_map.SYNTHESIS
         if orchestrator.TRIAL_COMPARISON.search(turn.question):
             system += """
 For this randomized-trial comparison, lead with the most directly relevant primary trial.

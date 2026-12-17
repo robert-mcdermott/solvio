@@ -462,6 +462,14 @@ Depending on workspace permissions, Auto can use PubMed abstracts, PubMed Centra
 
 API clients send `"mode": "investigation"`, `"orchestrated": true`, a question and the current `searchPolicy` to `POST /api/chat`. Send the returned `plan.reviewId` when [approving the plan](#review-a-search-plan). The approved list stays in `plan.queries`. The one-based `plan.searchOrder` includes the current selection, while `plan.finished` lists completed attempts. Restricted PostgreSQL deployments require the [multi-step policy](postgres.md#upgrade-for-multi-step-research).
 
+### Compare retained studies in chat
+
+After an Auto investigation, open **Study comparison** under the answer. Use the numbered buttons to check each paper. Filter to papers containing every initial topic word or those with a selected result. Solvio selects up to one passage each for methods, participants, results and limitations from explicitly labelled sections. It favors primary endpoints in results. Unstructured abstracts, abbreviations and truncated excerpts can hide findings. A missing passage says nothing about whether the authors studied that outcome.
+
+The agent uses these section labels, missing terms and possible overlaps to plan follow-ups and compare findings. It stays inside the existing approval and search limits. Check shared study identifiers and matching text before counting publications as independent evidence. For a recognized uppercase study acronym, a publication must contain the exact label in the title, author list or excerpt to guide a new search or appear in this comparison. This can miss papers using the expanded trial name. An acronym alone does not confirm study identity.
+
+The downloadable report rebuilds the guide by round, links it to the evidence index and omits papers flagged in any linked round. Use it to inspect the context behind a claim. Only the separately checked findings section reports claims that passed the citation checks. See the [screening benchmark](investigation-evaluation.md#publication-relevance-benchmark) for limits of shortlists.
+
 ### Investigate a saved result
 
 Open a saved, non-synthetic browser analysis in its original chat. Select a point in the figure or click a labeled bar in a summary. With PubMed enabled and the composer free of attachments and other context, open **Investigate in PubMed**.
