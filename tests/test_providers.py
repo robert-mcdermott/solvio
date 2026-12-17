@@ -66,6 +66,7 @@ def test_passage_budget_accounts_for_reasoning_and_small_contexts():
     assert providers.output_limit(route, True, "default") == 2048
     assert providers.output_limit(route, True, "default", passages=True) == 8192
     assert providers.output_limit(route, False, "off", passages=True) == 8192
+    assert providers.output_limit(route, True, "default", passages=True, screening=True) == 16000
     route.context_window = 6000
     assert providers.output_limit(route, True, "low", passages=True) == 3000
     route.levels = []

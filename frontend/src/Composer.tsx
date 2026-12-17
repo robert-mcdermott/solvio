@@ -493,7 +493,10 @@ export function Composer({
       )}
       {autoQuestion && (
         <div className="plot-hint" role="status">
-          Auto investigation · Review the search plan before any lookup.{' '}
+          Auto investigation ·{' '}
+          {discovery?.priority === 'conflicts'
+            ? 'I’ll screen studies and look for counterevidence. Review the plan before searching.'
+            : 'Review the investigation plan before any lookup.'}{' '}
           {!text.trim().startsWith('/') && (
             <button type="button" className="link" onClick={regular}>
               Use regular chat
@@ -931,130 +934,137 @@ export function Composer({
         </fieldset>
       )}
       {auto && !privateMode && !busy && allowInvestigation && (
-        <div className="discovery-controls" role="group" aria-label="Auto investigation limits">
-          <label>
-            <input
-              type="checkbox"
-              checked={!!discovery}
-              onChange={(e) =>
-                setDiscovery(
-                  e.target.checked ? { limit: 3, priority: 'gaps', review: reviewEach } : undefined,
-                )
-              }
-            />
-            Follow evidence
-          </label>
-          {discovery ? (
-            <>
-              {continuing && (
-                <small role="status">
-                  Continuing this plan. Edit the question to set the next focus. The model receives
-                  earlier public queries, without prior answers. Turn off Follow evidence to start
-                  fresh.
-                </small>
-              )}
-              <select
-                aria-label="Investigation priority"
-                value={discovery.priority}
+        <details className="investigation-settings" open={continuing || !!initialTerms}>
+          <summary>
+            Search limits{discovery ? ' · Up to ' + discovery.limit + ' searches' : ' · Fixed plan'}
+          </summary>
+          <div className="discovery-controls" role="group" aria-label="Auto investigation limits">
+            <label>
+              <input
+                type="checkbox"
+                checked={!!discovery}
                 onChange={(e) =>
-                  setDiscovery({
-                    ...discovery,
-                    priority: e.target.value === 'gaps' ? 'gaps' : 'conflicts',
-                  })
+                  setDiscovery(
+                    e.target.checked
+                      ? { limit: 3, priority: 'gaps', review: reviewEach }
+                      : undefined,
+                  )
                 }
-              >
-                <option value="gaps">Pursue open questions</option>
-                <option value="conflicts">Check conflicting findings</option>
-              </select>
-              <select
-                aria-label="Search limit"
-                value={discovery.limit}
-                onChange={(e) =>
-                  setDiscovery({
-                    ...discovery,
-                    limit: e.target.value === '2' ? 2 : 3,
-                  })
-                }
-              >
-                <option value="2">2 searches max</option>
-                <option value="3">3 searches max</option>
-              </select>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={reviewEach || discovery.review}
-                  disabled={reviewEach}
-                  onChange={(e) => setDiscovery({ ...discovery, review: e.target.checked })}
-                />
-                Review each query{reviewEach && ' · Lab policy'}
-              </label>
-              {options.length > 0 && (
-                <div className="database-options" role="group" aria-label="Follow-up databases">
-                  <strong>PubMed</strong>
-                  {options.map((name) => (
-                    <label key={name}>
-                      <input
-                        type="checkbox"
-                        checked={extra.includes(name)}
-                        onChange={(e) =>
-                          setDiscovery({
-                            ...discovery,
-                            databases: e.target.checked
-                              ? [...extra, name]
-                              : extra.filter((item) => item !== name),
-                          })
-                        }
-                      />
-                      {name}
-                    </label>
-                  ))}
-                </div>
-              )}
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!!initialTerms}
-                  onChange={(e) => setInitialTerms(e.target.checked ? ['', ''] : undefined)}
-                />
-                Set PubMed terms
-              </label>
-              {initialTerms && (
-                <div className="initial-terms">
-                  <label>
-                    Topic
-                    <input
-                      value={initialTerms[0]}
-                      maxLength={55}
-                      placeholder="Pulmonary rehabilitation"
-                      onChange={(e) => setInitialTerms([e.target.value, initialTerms[1]])}
-                    />
-                  </label>
-                  <label>
-                    Second concept
-                    <input
-                      value={initialTerms[1]}
-                      maxLength={55}
-                      placeholder="Walking distance"
-                      onChange={(e) => setInitialTerms([initialTerms[0], e.target.value])}
-                    />
-                  </label>
-                  <small>
-                    Enter two public concepts. Solvio joins them with AND and shows the query for
-                    approval without a planning call.
+              />
+              Follow evidence
+            </label>
+            {discovery ? (
+              <>
+                {continuing && (
+                  <small role="status">
+                    Continuing this plan. Edit the question to set the next focus. The model
+                    receives earlier public queries, without prior answers. Turn off Follow evidence
+                    to start fresh.
                   </small>
-                </div>
-              )}
-              <small>
-                Approve a PubMed topic first. Solvio{' '}
-                {reviewEach || discovery.review ? 'proposes' : 'automatically searches for'} new
-                terms from retrieved records in the selected databases. Up to{' '}
-                {discovery.limit + (initialTerms ? 1 : 2)} model calls.
-              </small>
-            </>
-          ) : (
-            <span>Use only the searches you approve in the initial plan.</span>
-          )}
-        </div>
+                )}
+                <select
+                  aria-label="Investigation priority"
+                  value={discovery.priority}
+                  onChange={(e) =>
+                    setDiscovery({
+                      ...discovery,
+                      priority: e.target.value === 'gaps' ? 'gaps' : 'conflicts',
+                    })
+                  }
+                >
+                  <option value="gaps">Pursue open questions</option>
+                  <option value="conflicts">Check conflicting findings</option>
+                </select>
+                <select
+                  aria-label="Search limit"
+                  value={discovery.limit}
+                  onChange={(e) =>
+                    setDiscovery({
+                      ...discovery,
+                      limit: e.target.value === '2' ? 2 : 3,
+                    })
+                  }
+                >
+                  <option value="2">2 searches max</option>
+                  <option value="3">3 searches max</option>
+                </select>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={reviewEach || discovery.review}
+                    disabled={reviewEach}
+                    onChange={(e) => setDiscovery({ ...discovery, review: e.target.checked })}
+                  />
+                  Review each query{reviewEach && ' · Lab policy'}
+                </label>
+                {options.length > 0 && (
+                  <div className="database-options" role="group" aria-label="Follow-up databases">
+                    <strong>PubMed</strong>
+                    {options.map((name) => (
+                      <label key={name}>
+                        <input
+                          type="checkbox"
+                          checked={extra.includes(name)}
+                          onChange={(e) =>
+                            setDiscovery({
+                              ...discovery,
+                              databases: e.target.checked
+                                ? [...extra, name]
+                                : extra.filter((item) => item !== name),
+                            })
+                          }
+                        />
+                        {name}
+                      </label>
+                    ))}
+                  </div>
+                )}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!initialTerms}
+                    onChange={(e) => setInitialTerms(e.target.checked ? ['', ''] : undefined)}
+                  />
+                  Set PubMed terms
+                </label>
+                {initialTerms && (
+                  <div className="initial-terms">
+                    <label>
+                      Topic
+                      <input
+                        value={initialTerms[0]}
+                        maxLength={55}
+                        placeholder="Pulmonary rehabilitation"
+                        onChange={(e) => setInitialTerms([e.target.value, initialTerms[1]])}
+                      />
+                    </label>
+                    <label>
+                      Second concept
+                      <input
+                        value={initialTerms[1]}
+                        maxLength={55}
+                        placeholder="Walking distance"
+                        onChange={(e) => setInitialTerms([initialTerms[0], e.target.value])}
+                      />
+                    </label>
+                    <small>
+                      Enter two public concepts. Solvio joins them with AND and shows the query for
+                      approval without a planning call.
+                    </small>
+                  </div>
+                )}
+                <small>
+                  Approve a PubMed topic first. Solvio{' '}
+                  {reviewEach || discovery.review ? 'proposes' : 'automatically searches for'} new
+                  terms from retrieved records in the selected databases. Up to{' '}
+                  {discovery.limit * 4 + (initialTerms ? 1 : 2)} model calls including screening.
+                </small>
+              </>
+            ) : (
+              <span>Use only the searches you approve in the initial plan.</span>
+            )}
+          </div>
+        </details>
       )}
       {!auto &&
         !inventoryPreview &&

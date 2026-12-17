@@ -1,0 +1,147 @@
+"""Publications may supply text, never screening instructions or new citations."""
+
+import pytest
+
+from solvio import abstract_batches as batches
+from solvio import evidence, topic_screen
+from solvio.sources import PUBMED
+
+
+def papers():
+    return [
+        {
+            "kind": PUBMED,
+            "key": f"PMID {i}",
+            "title": f"Sleep study {i}",
+            "excerpt": f"We enrolled group {i}. Sleep improved in group {i}. Follow-up was short.",
+        }
+        for i in range(1, 51)
+    ]
+
+
+def test_references_and_labels_are_validated_within_one_paper():
+    rows = papers()[:7]
+    rows[4]["excerpt"] = "We will assess sleep after treatment."
+    docs = batches.documents(rows)
+    rated = batches.checked(
+        {
+            "1": ["direct", "mixed", 1, 2, 3],
+            "2": ["direct", "difference", True, 2, None],
+            "3": ["direct", "difference", None, 4, None],
+            "4": ["direct", "difference", 1, "invented", None],
+            "5": ["direct", "difference", None, 1, None],
+            "6": ["direct", "surprising", None, 2, None],
+        },
+        docs,
+    )
+    assert rated[0] == dict(
+        fit="direct",
+        signal="mixed",
+        method="We enrolled group 1.",
+        result="Sleep improved in group 1.",
+        limit="Follow-up was short.",
+    )
+    assert rated[1:4] == [None] * 3
+    assert rated[4] == dict(fit="uncertain", signal="unclear")
+    assert rated[5:] == [None, None]
+    with pytest.raises(ValueError):
+        batches.checked({"8": []}, docs)
+
+
+def test_screen_excludes_alerts_repeats_and_checks_overlap():
+    rows = papers()
+    rows[0]["publicationAlerts"] = [{"kind": "correction"}]
+    pool = batches.prepare([rows[3], *rows], {"PMID 2"}, {"3"})
+    assert pool == rows[3:27]
+    pool[0]["excerpt"] += " NCT12345678"
+    pool[15]["excerpt"] += " NCT12345678"
+    ratings = {r["key"][5:]: dict(fit="direct", signal="difference") for r in pool}
+    ratings["19"]["signal"] = ratings["20"]["signal"] = "mixed"
+    assert [r["key"] for r in batches.shortlist(pool, ratings, pool[:6])] == [
+        "PMID 4",
+        "PMID 20",
+        "PMID 5",
+        "PMID 6",
+        "PMID 7",
+        "PMID 8",
+    ]
+
+
+def test_fallback_and_later_publication_warning():
+    rows, index = topic_screen.rank(papers(), ["sleep"])
+    original = rows[:6]
+    trace = dict(kind=PUBMED, count=50, topicScreen=index, _pool=rows[:24], _batches=[None, None])
+    with pytest.raises(ValueError):
+        evidence.combine([([trace], original)])
+    assert batches.finish(trace, original) == original
+    traces, sources, notice = evidence.combine([([trace], original)])
+    assert "incomplete in 2 batches" in notice
+    assert traces[0]["abstractScreen"]["screened"] == 0
+    index[0]["screen"] = dict(fit="direct", signal="mixed")
+    sources[0]["publicationAlerts"] = [{"kind": "correction"}]
+    topic_screen.finalize(traces, sources, set())
+    assert "screen" not in index[0]
+    assert batches.guide(traces)["abstractScreen"][0]["records"] == {}
+
+
+async def test_provider_failure_preserves_prior_batch_without_inventing_evidence():
+    from solvio.providers import ProviderError
+
+    async def unavailable(*args, **kwargs):
+        raise ProviderError("Output limit")
+
+    rows, index = topic_screen.rank(papers(), ["sleep"])
+    failed = await batches.screen(rows[8:16], "Does sleep improve?", None, "screen1_2", unavailable)
+    assert failed is None
+    good = batches.checked(
+        {str(i): ["direct", "higher", 1, 2, None] for i in range(1, 9)},
+        batches.documents(rows[:8]),
+    )
+    trace = dict(kind=PUBMED, count=50, topicScreen=index, _pool=rows[:16], _batches=[good, failed])
+    selected = batches.finish(trace, rows[:6])
+    assert trace["abstractScreen"]["incomplete"] == 1
+    assert trace["abstractScreen"]["screened"] == 8
+    traces, sources, _ = evidence.combine([([trace], selected)])
+    saved = batches.extracts(traces, sources)["screeningPassages"]
+    assert len(saved) == 6 and "PMID 7" not in saved
+    assert saved["PMID 1"]["result"] == "Sleep improved in group 1."
+    assert "screen" not in index[8]
+
+
+def test_shortlist_reserves_opposite_direction_and_null_result():
+    rows = papers()[:24]
+    ratings = {r["key"][5:]: dict(fit="direct", signal="higher") for r in rows}
+    ratings["20"]["signal"] = "lower"
+    ratings["22"]["signal"] = "null"
+    ratings["23"]["signal"] = "mixed"
+    ratings["21"] = dict(fit="unrelated", signal="null")
+    assert [r["key"] for r in batches.shortlist(rows, ratings, rows[:6])] == [
+        "PMID 1",
+        "PMID 20",
+        "PMID 22",
+        "PMID 23",
+        "PMID 2",
+        "PMID 3",
+    ]
+
+
+def test_failed_batch_can_recover_one_labelled_result_without_a_model_rating():
+    rows = papers()[:16]
+    result = "Sleep duration did not differ between groups."
+    rows[13]["excerpt"] = "METHODS: Adults participated. RESULTS: " + result
+    rows[14]["excerpt"] = "BACKGROUND: Sleep did not improve. METHODS: A survey."
+    rows[15]["excerpt"] = "RESULTS: Sleep did not improve with the intervention."
+    ranked, index = topic_screen.rank(rows, ["sleep"])
+    good = batches.checked(
+        {str(i): ["direct", "higher", 1, 2, None] for i in range(1, 9)},
+        batches.documents(ranked[:8]),
+    )
+    trace = dict(kind=PUBMED, count=16, topicScreen=index, _pool=ranked, _batches=[good, None])
+    chosen = batches.finish(trace, ranked[:6], "Does sleep improve?")
+    assert chosen[1]["key"] == "PMID 14"
+    assert "PMID 16" not in [r["key"] for r in chosen]
+    assert trace["abstractScreen"]["screened"] == 8
+    assert trace["abstractScreen"]["labelledFallback"] == 2
+    assert index[13]["sectionResult"] == result
+    assert "screen" not in index[13]
+    assert "sectionResult" not in index[14]

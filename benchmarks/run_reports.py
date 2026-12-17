@@ -38,7 +38,7 @@ def investigate(client, route, question, previous):
         raise RuntimeError(f"Question rejected ({response.status_code}).")
     turn = Turn.objects.get(pk=response.json()["id"])
     approved = False
-    for _ in range(12):
+    for _ in range(21):
         if turn.status == "awaiting":
             if approved or turn.plan["sources"] != [PUBMED] or turn.plan["discovery"] != LIMITS:
                 raise RuntimeError("Unexpected proposal scope.")

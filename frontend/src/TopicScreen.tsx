@@ -11,6 +11,15 @@ const labels = {
   partial: 'Partial word match',
 }
 
+const signalLabels = {
+  higher: 'Higher endpoint value',
+  lower: 'Lower endpoint value',
+  null: 'Null finding',
+  mixed: 'Mixed findings',
+  difference: 'Reported difference',
+  unclear: 'Unclear result',
+}
+
 export function TopicScreen({
   turn,
   decisions = {},
@@ -27,19 +36,38 @@ export function TopicScreen({
   const [query, filter] = useState('')
   const [picked, select] = useState<string[]>([])
   const [unreviewed, setUnreviewed] = useState(false)
+  const [scope, setScope] = useState('all')
+  const screens = turn.searches.flatMap((s) => (s.abstractScreen ? [s.abstractScreen] : []))
   const unique = new Map<string, TopicCandidate & { broader: boolean; focus?: string }>()
   for (const search of turn.searches) {
     for (const row of search.topicScreen ?? []) {
-      if (!unique.has(row.pmid))
+      if (!unique.has(row.pmid) || (row.screen && !unique.get(row.pmid)?.screen))
         unique.set(row.pmid, { ...row, focus: search.focus, broader: !!search.expandedWithout })
     }
   }
   const rows = Array.from(unique.values())
   if (!rows.length) return null
+  const labelled = rows.filter((r) => r.sectionResult && !r.screen).length
   const shown = rows.filter(
     (r) =>
+      (scope === 'all' ||
+        (scope === 'direct' && r.screen?.fit === 'direct') ||
+        (scope === 'mixed' && ['null', 'mixed'].includes(r.screen?.signal ?? '')) ||
+        (scope === 'other' && !r.citation && r.screen) ||
+        (scope === 'labelled' && r.sectionResult && !r.screen) ||
+        (scope === 'higher' && r.screen?.signal === 'higher') ||
+        (scope === 'lower' && r.screen?.signal === 'lower')) &&
       (!unreviewed || !decisions[r.pmid]) &&
-      [r.pmid, r.title, r.year, r.type]
+      [
+        r.pmid,
+        r.title,
+        r.year,
+        r.type,
+        r.screen?.result,
+        r.screen?.method,
+        r.screen?.limit,
+        r.sectionResult,
+      ]
         .join(' ')
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -53,7 +81,10 @@ export function TopicScreen({
         <span>
           Explore {rows.length} ranked {rows.length === 1 ? 'abstract' : 'abstracts'}
         </span>
-        <small>{retained} retained in chat</small>
+        <small>
+          {screens.length > 0 && rows.filter((r) => r.screen).length + ' screened · '}
+          {retained} retained in chat
+        </small>
         <ChevronDown size={16} />
       </summary>
       <div className="pubmed-inventory">
@@ -62,10 +93,41 @@ export function TopicScreen({
           first within each search. Word matching can miss synonyms or pick up unrelated findings.
           Only numbered papers were selected for the answer.
         </p>
+        {screens.length > 0 && (
+          <>
+            <p>
+              {screens.reduce((n, s) => n + s.batches, 0)} screening batches ·{' '}
+              {rows.filter((r) => r.screen?.fit === 'direct').length} possible direct matches ·{' '}
+              {screens.reduce((n, s) => n + s.promoted, 0)} selections from outside the initial
+              shortlists. The model selected passages for review. A null finding does not establish
+              equivalence. Check endpoints and reference groups before comparing directions.
+            </p>
+            <select
+              className="screen-filter"
+              aria-label="Filter screening results"
+              value={scope}
+              onChange={(e) => setScope(e.target.value)}
+            >
+              <option value="all">All ranked papers</option>
+              <option value="direct">Possible direct matches</option>
+              <option value="mixed">Possible null or mixed findings</option>
+              <option value="higher">Higher endpoint values</option>
+              <option value="lower">Lower endpoint values</option>
+              {labelled > 0 && (
+                <option value="labelled">Labelled results without model review ({labelled})</option>
+              )}
+              <option value="other">Screened outside the answer</option>
+            </select>
+          </>
+        )}
         <input
           type="search"
           aria-label="Filter ranked papers"
-          placeholder="Filter by title, PMID, year or publication type"
+          placeholder={
+            screens.length
+              ? 'Find a title, PMID or passage'
+              : 'Filter by title, PMID, year or publication type'
+          }
           value={query}
           onChange={(e) => filter(e.target.value)}
         />
@@ -124,6 +186,35 @@ export function TopicScreen({
                 {r.repeat && ' · Previously retained'}
                 {!!r.missing.length && ' · Incomplete terms — ' + r.missing.join(', ')}
               </small>
+              {r.sectionResult && !r.screen && !r.flagged && (
+                <details className="screen-notes">
+                  <summary>Results section · No model assessment</summary>
+                  <p>“{r.sectionResult}”</p>
+                </details>
+              )}
+              {r.screen && !r.flagged && (
+                <details className="screen-notes">
+                  <summary>
+                    Provisional · {r.screen.fit} · {signalLabels[r.screen.signal]}
+                  </summary>
+                  {r.screen.method && (
+                    <p>
+                      <strong>Methods or population</strong> “{r.screen.method}”
+                    </p>
+                  )}
+                  {r.screen.result && (
+                    <p>
+                      <strong>Result</strong> “{r.screen.result}”
+                    </p>
+                  )}
+                  {r.screen.limit && (
+                    <p>
+                      <strong>Limitation</strong> “{r.screen.limit}”
+                    </p>
+                  )}
+                  {!r.screen.result && <p>No result passage selected.</p>}
+                </details>
+              )}
               {r.flagged && <strong>Publication alert · Check original record</strong>}
               {decisions[r.pmid] && (
                 <button

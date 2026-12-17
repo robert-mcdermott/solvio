@@ -75,7 +75,7 @@ def start(client, monkeypatch):
         state[stage + "Input"] = json.loads(messages[0]["content"])
         yield json.dumps(state[stage])
 
-    async def fetch(kind, terms, *, screen=False, prior=()):
+    async def fetch(kind, terms, *, screen=False, screen_pool=False, prior=()):
         calls.append((kind, terms))
         if state.get("timeout") == kind:
             return [
@@ -1352,7 +1352,7 @@ def test_finding_investigation_separates_selection_from_public_search(
     saved, params = saved_finding
     calls = []
 
-    async def fetch(kind, terms, *, screen=False, prior=()):
+    async def fetch(kind, terms, *, screen=False, screen_pool=False, prior=()):
         calls.append(terms)
         text = "Lupus cohort with independent replication."
         return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
@@ -1457,7 +1457,7 @@ def test_genomic_report_is_opt_in_approved_and_bound_to_single_position(
     )
     calls = []
 
-    async def fetch(kind, terms, *, screen=False, prior=()):
+    async def fetch(kind, terms, *, screen=False, screen_pool=False, prior=()):
         calls.append(terms)
         return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
             article(
@@ -1565,7 +1565,7 @@ def test_approved_reference_investigation(
             ],
         )
 
-    async def fetch(kind, terms, *, screen=False, prior=()):
+    async def fetch(kind, terms, *, screen=False, screen_pool=False, prior=()):
         calls.append((kind, terms))
         if kind == PUBMED:
             return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
@@ -1748,3 +1748,79 @@ def test_data_report_scope_replay_and_figure_consent(client, saved_scatter, tmp_
     saved_scatter.attachment["figure"]["pairs"][1][1] = 9
     saved_scatter.save()
     assert client.get(url, {"analysis": first, "figure": first}).status_code == 409
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_larger_screen_resumes_and_cites_second_batch(start, client, monkeypatch, interrupt):
+    from solvio import abstract_batches, topic_screen
+
+    size = abstract_batches.SIZE
+
+    def ratings():
+        return {str(i): ["direct", "difference", 1, 2, None] for i in range(1, size + 1)}
+
+    second = ratings()
+    second["1"][1] = "null"
+    second[str(size)][3] = 20  # Invalid output for one record does not discard the rest.
+    turn, state = explore(
+        start, screen1_1=ratings(), screen1_2=second, followup={"action": "finish"}
+    )
+
+    async def search(kind, terms, **options):
+        assert options["screen_pool"] and options["screen"]
+        rows = [
+            article(
+                n,
+                f"Mobility after stroke in cohort {n}. "
+                + (
+                    "No difference in walking speed."
+                    if n == size + 1
+                    else f"Walking speed increased in cohort {n}."
+                ),
+            )
+            for n in range(1, size * 2 + 1)
+        ]
+        ranked, index = topic_screen.rank(rows, terms)
+        return [
+            dict(
+                kind=kind,
+                count=60,
+                query="stroke AND mobility",
+                topicScreen=index,
+                _pool=ranked,
+                _batches=[],
+            )
+        ], ranked[:6]
+
+    monkeypatch.setattr(evidence, "retrieve", search)
+    assert turn.plan["queries"][0]["screeningLimit"] == 24
+    assert approve(client, turn).status_code == 200
+    advance(turn)
+    if interrupt:
+        trace = next(iter(turn.retrieval.values()))[0][-1]
+        trace["_batches"].append(None)
+        turn.save(update_fields=["retrieval"])
+    finish(turn)
+    assert state["calls"].count("screen1_1") == int(not interrupt)
+    assert state["calls"].count("screen1_2") == 1
+    assert len(turn.sources) == 6 and turn.retrieval is None
+    assert "_pool" not in str(turn.searches)
+    assert turn.searches[0]["abstractScreen"]["screened"] == (size if interrupt else size * 2) - 1
+    assert "incomplete" in turn.notice
+    number = "1" if interrupt else "2"
+    assert state["followupInput"]["abstractScreen"][0]["records"][number]["signal"] == "null"
+    cues = state["answer"]["abstractScreen"][0]["records"]
+    assert cues[number]["result"] == "No difference in walking speed."
+    assert not any(f"cohort {size * 2}" in str(row) for row in cues.values())
+    assert sorted(
+        LabUsage.objects.filter(run_id=turn.pk, stage__startswith="screen").values_list(
+            "stage", flat=True
+        )
+    ) == (["screen1_2"] if interrupt else ["screen1_1", "screen1_2"])
+    result = client.get(f"/api/runs/{turn.pk}/report")
+    assert result.status_code == 200
+    assert "Model screening" in result.json()["markdown"]
+    assert "Coverage is incomplete." in result.json()["markdown"]
+    assert (
+        "Model selection · Result · “No difference in walking speed.”" in result.json()["markdown"]
+    )

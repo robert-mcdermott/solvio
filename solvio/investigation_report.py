@@ -10,6 +10,7 @@ from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET
 
 from . import (
+    abstract_batches,
     claim_audit,
     discovery,
     finding_checks,
@@ -55,6 +56,7 @@ SEARCH = (
     "count",
     "kept",
     "abstractsRanked",
+    "abstractScreen",
     "duplicates",
     "citations",
     "error",
@@ -163,6 +165,7 @@ def snapshot(chain, repeats):
                     ),
                 ),
                 "searches": [project_fields(s, SEARCH) for s in turn.searches],
+                **abstract_batches.extracts(turn.searches, turn.sources),
                 "sources": [project_fields(s, SOURCE) for s in turn.sources],
                 "assessments": reviews,
             }
@@ -460,6 +463,18 @@ def history(rounds, mapping):
                     + (f" · Term source {md(basis)}" if basis else "")
                 )
         for search in r["searches"]:
+            screening = ""
+            if batch := search.get("abstractScreen"):
+                screening = (
+                    f"Model screening · {batch['screened']} of {batch['attempted']} abstracts "
+                    f"assessed in {batch['batches']} batches · {batch['incomplete']} incomplete "
+                    f"· {batch['direct']} provisional direct matches · "
+                    f"{batch['promoted']} selected beyond the first six"
+                )
+                if fallback := batch.get("labelledFallback"):
+                    screening += (
+                        f" · {fallback} additional labelled results found without model assessment"
+                    )
             citations = " ".join(link(local[n]) for n in search.get("citations", []))
             summary = search.get("error") or search.get("failure")
             if not summary:
@@ -479,6 +494,7 @@ def history(rounds, mapping):
                             f"{search['abstractsRanked']} abstracts ranked by topic words"
                             if "abstractsRanked" in search
                             else "",
+                            screening,
                             citations,
                         ],
                     )
@@ -797,6 +813,19 @@ def reading_guide(rounds, entries, mapping):
             lines.append(f"- {link(local[row['number']])} · {match}")
             for field, quote in row["sections"].items():
                 lines.append(f"  - {field.title()} · “{md(quote)}”")
+            source = safe[row["number"] - 1]
+            selected = r.get("screeningPassages", {}).get(source.get("key"), {})
+            for key, label in (
+                ("method", "Methods or population"),
+                ("result", "Result"),
+                ("limit", "Limitation"),
+            ):
+                if (
+                    (quote := selected.get(key))
+                    and quote in source["excerpt"]
+                    and quote not in row["sections"].values()
+                ):
+                    lines.append(f"  - Model selection · {label} · “{md(quote)}”")
     if not lines:
         return []
     return [
@@ -804,6 +833,13 @@ def reading_guide(rounds, entries, mapping):
         "Reading guide to retained excerpts. Word matches can miss synonyms. Quotes come "
         "from labelled sections and may omit relevant context. Check each original paper "
         "for eligibility, denominators and uncertainty. Shared identifiers can signal overlap.",
+        *(
+            [
+                "Model selections are provisional passages from the same excerpts. Check them in context."
+            ]
+            if any(r.get("screeningPassages") for r in rounds)
+            else []
+        ),
         *lines,
     ]
 
@@ -848,6 +884,17 @@ def render(data):
         overview, genomic_details = genomic_report(genomic, entries)
         lines.extend(overview)
     lines.append("## Evidence synthesis")
+    screens = [
+        s["abstractScreen"] for r in rounds for s in r["searches"] if s.get("abstractScreen")
+    ]
+    if screens:
+        screened = sum(s["screened"] for s in screens)
+        attempted = sum(s["attempted"] for s in screens)
+        lines.append(
+            f"**Model screening · {screened} of {attempted} assessments completed.** "
+            + ("Coverage is incomplete. " if screened < attempted else "")
+            + "Counts are per search and can include repeated publications. See methods for details."
+        )
     if failures:
         lines.append(
             f"**Search attempts with errors · {failures}**. Coverage may be incomplete. See search history."

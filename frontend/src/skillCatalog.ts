@@ -211,10 +211,46 @@ export function checkParticipants(table: Dataset, key: string, plan: PythonPlan)
   return ''
 }
 
+// A request for comparison across papers deserves an investigation. Keep
+// simple lookups, editing, private data and teaching questions on their own paths.
+export function evidenceSynthesis(text: string) {
+  const q = text.trim().replace(/\s+/g, ' ')
+  if (
+    /^(?:please )?(?:rewrite|edit|translate|draft|explain how|what is a|how (?:do|can|should) I)\b/i.test(
+      q,
+    ) ||
+    /\b(?:do not|don't|don’t|no search|offline|my data|our data|uploaded|attached|this paper|my results|csv|tsv|pipeline|how many|count all|these (?:papers|studies|results|articles)|above|past (?:\d+ )?(?:year|month)s?|last (?:\d+ )?(?:year|month)s?|since \d{4})\b/i.test(
+      q,
+    )
+  )
+    return false
+  return (
+    /\b(?:synthesi[sz]e|weigh|review|reconcile|compare|contrast|assess|evaluate)\b.{0,64}\b(?:published (?:research|findings)|studies|evidence|literature|papers|publications|trial results)\b/i.test(
+      q,
+    ) ||
+    /\b(?:conflicting|contradictory|opposing|mixed|inconsistent|contrary|competing|null|negative)\s+(?:results|evidence|findings|studies|trials|papers)\b/i.test(
+      q,
+    ) ||
+    /\b(?:how (?:strong|consistent|convincing|certain|robust) (?:is|are) (?:the )?(?:published )?(?:evidence|findings|results|studies)|do (?:the )?(?:studies|trials|papers) (?:agree|disagree)|counterevidence|evidence (?:for and against|against and for))\b/i.test(
+      q,
+    )
+  )
+}
+
+export function automaticFollowup(q: string) {
+  return (
+    (evidenceSynthesis(q) || /\bliterature review\b/i.test(q)) &&
+    !/\b(?:clinicaltrials\.gov|registered|recruiting|registry|funding|grants?|datasets?|geo|pubmed central|full[- ]text|web search|single search|one search|past year|last year|since \d{4})\b/i.test(
+      q,
+    )
+  )
+}
+
 // Natural investigation requests use Auto. Explicit commands also work in the investigation editor.
 export function investigationRequest(text: string, research: boolean) {
   const question = text.trim()
   if (/^\/investigate\s+/i.test(question)) return question.replace(/^\/investigate\s+/i, '')
+  if (research && evidenceSynthesis(question)) return question
   if (
     research &&
     /^(?:please )?(?:(?:can|could|would) you )?(?:investigate|(?:do|conduct|perform) (?:a )?(?:deep research|literature review) (?:into|of|on)|(?:run|start|conduct) (?:an? |a multi-step )?investigation (?:into|of|on))\s+\S/i.test(

@@ -9,6 +9,7 @@ from datetime import timedelta
 from deploy.analysis.scatter import validate as validate_scatter
 
 from . import (
+    abstract_batches,
     adaptive,
     claim_audit,
     cohort_discussion,
@@ -283,6 +284,7 @@ def dialogue(turn, history):
         }
     if turn.plan.get("adaptive"):
         payload.update(study_map.guide(turn.plan.get("studyMap")))
+        payload.update(abstract_batches.guide(turn.searches, turn.sources))
         payload["adaptiveDecision"] = turn.plan.get("decision")
         if limits := turn.plan.get("discovery"):
             payload["priority"] = limits["priority"]
@@ -629,6 +631,49 @@ async def select_next_read(turn, route, model, completed):
             ).strip()
 
 
+async def screen_abstracts(turn, route, order):
+    """Complete one private batch per lease. Never replay an interrupted model call."""
+    for step, focus in enumerate(order, 1):
+        attempts, original = turn.retrieval[focus]
+        trace = attempts[-1]
+        if "_pool" not in trace:
+            continue
+        if trace["kind"] != PUBMED or turn.plan.get("namedStudy"):
+            raise AccessChanged
+        pool = trace["_pool"]
+        batches = trace["_batches"]
+        size = abstract_batches.SIZE
+        if not 0 < len(pool) <= abstract_batches.LIMIT:
+            raise AccessChanged
+        start = len(batches) * size
+        if start < len(pool):
+            verify_approval(turn)
+            batch = pool[start : start + size]
+            number = len(batches) + 1
+            stage = f"screen{step}_{number}"
+            if any(call["stage"] == stage for call in turn.usage):
+                raise AccessChanged
+            # Persist the attempted slot first. A recovered worker skips this
+            # slot, reports incomplete coverage and keeps any earlier results.
+            batches.append(None)
+            turn.stage = (
+                f"Screening papers {start + 1}–{start + len(batch)} of {len(pool)} · search {step}"
+            )
+            yield turn
+            batches[-1] = await abstract_batches.screen(
+                batch, turn.question, route, stage, orchestrator.ask
+            )
+            queue_stage(
+                turn,
+                "synthesis",
+                "the next abstract batch" if start + size < len(pool) else "evidence comparison",
+            )
+            yield turn
+            return
+        chosen = abstract_batches.finish(trace, original, turn.question)
+        turn.retrieval[focus] = (attempts, chosen)
+
+
 async def search(
     turn, history, route, resume_at, *, fetch=None, followup_model=None, save_batch=None
 ):
@@ -921,6 +966,11 @@ async def search(
                 return
             yield turn
     completed = turn.retrieval
+    if turn.plan.get("orchestrated"):
+        async for snapshot in screen_abstracts(turn, route, order):
+            yield snapshot
+        if turn.plan.get("resumeAt"):
+            return
     turn.searches, turn.sources, turn.notice = combine(
         (completed[kind] for kind in order),
         retained=turn.sources if "paperTrial" in turn.plan else (),
@@ -1200,6 +1250,8 @@ searches. End with a short search limitation and one useful next question, witho
 No introduction, tables or bibliography. Stay under 180 words."""
         if turn.plan.get("studyMap"):
             system += study_map.SYNTHESIS
+        if any(t.get("abstractScreen") for t in turn.searches):
+            system += abstract_batches.GUIDANCE
         if orchestrator.TRIAL_COMPARISON.search(turn.question):
             system += """
 For this randomized-trial comparison, lead with the most directly relevant primary trial.

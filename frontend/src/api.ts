@@ -509,6 +509,8 @@ export type ResearchModel = {
 export type ToolVersion = { toolId?: string; toolVersion?: number }
 type SearchPolicy = ToolVersion & {
   candidateLimit?: number
+  screeningLimit?: number
+  screeningBatches?: number
   transfer?: 'first term' | 'search terms' | 'core project number' | 'PubMed IDs'
   timeoutSeconds?: number
   destination?: string
@@ -604,6 +606,15 @@ export type Bibliography = {
   }[]
 }
 export type TopicCandidate = {
+  sectionResult?: string
+  screen?: {
+    batch: number
+    fit: 'direct' | 'context' | 'unrelated' | 'uncertain'
+    signal: 'higher' | 'lower' | 'difference' | 'null' | 'mixed' | 'unclear'
+    method?: string
+    result?: string
+    limit?: string
+  }
   pmid: string
   title: string
   type: string
@@ -617,6 +628,15 @@ export type TopicCandidate = {
 }
 export type Search = ToolVersion & {
   topicScreen?: TopicCandidate[]
+  abstractScreen?: {
+    attempted: number
+    screened: number
+    labelledFallback?: number
+    batches: number
+    incomplete: number
+    direct: number
+    promoted: number
+  }
   expandedWithout?: string
   additionalRecords?: number[]
   partialTextMatches?: number[]

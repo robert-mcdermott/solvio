@@ -1732,6 +1732,12 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   .web-toggle span { display: inline; }
 }
 
+.investigation-settings > summary {
+  cursor: pointer;
+  margin: 8px 6px;
+  font-size: 13px;
+  color: var(--strong-accent);
+}
 .discovery-controls {
   display: flex;
   align-items: center;

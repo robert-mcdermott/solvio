@@ -97,7 +97,7 @@ def test_function_gaps_and_exact_symbols(monkeypatch):
     async def check(s):
         return variant_review.verdict(s, DATA)
 
-    async def fetch(kind, terms, *, screen=False, prior=()):
+    async def fetch(kind, terms, *, screen=False, screen_pool=False, prior=()):
         assert terms == ["ABCD"]
         trace = [dict(requests=1, time="2026")]
         if kind == GENE:

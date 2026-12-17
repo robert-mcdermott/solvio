@@ -43,7 +43,13 @@ import { ResultBridge, ResultDock } from './ChatResult'
 import type { Snapshot as ChartSnapshot } from './resultSummary'
 import { ContextPanel } from './ContextPanel'
 import { historyFor, estimateInput, type MemoryChange } from './contextWindow'
-import { chatSkill, investigationRequest, type Skill, type TableSkill } from './skillCatalog'
+import {
+  automaticFollowup,
+  chatSkill,
+  investigationRequest,
+  type Skill,
+  type TableSkill,
+} from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
 import { ChatPlanner } from './ChatPlanner'
 import {
@@ -314,6 +320,7 @@ function App() {
   const [investigation, setInvestigation] = useState<Investigation>('compare')
   const [initialTerms, setInitialTerms] = useState<[string, string]>()
   const [discovery, setDiscovery] = useState<Discovery>()
+  const [fixedPlan, setFixedPlan] = useState(false)
   const [planFrom, setPlanFrom] = useState<string>()
   const [publicationScreen, setPublicationScreen] = useState<PublicationScreen>()
   const [reviewSearch, setReviewSearch] = useState(false)
@@ -413,6 +420,11 @@ function App() {
       ? (investigationRequest(text, mode === 'research') ??
         (hint?.kind === 'investigation' ? text.trim() : undefined))
       : undefined
+  const investigationLimits: Discovery | undefined =
+    discovery ??
+    (automatic && autoQuestion && !fixedPlan && automaticFollowup(autoQuestion)
+      ? { limit: 3, priority: 'conflicts', review: reviewSearch }
+      : undefined)
   const activeInvestigation = autoQuestion ? 'auto' : investigation
   const pilot =
     !autoQuestion &&
@@ -1082,6 +1094,7 @@ function App() {
     setText('')
     setInvestigation('compare')
     setDiscovery(undefined)
+    setFixedPlan(false)
     setInitialTerms(undefined)
     setPlanFrom(undefined)
     setPublicationScreen(undefined)
@@ -1837,7 +1850,7 @@ function App() {
           : undefined,
       discovery:
         !batch && submissionMode === 'investigation' && activeInvestigation === 'auto'
-          ? discovery
+          ? investigationLimits
           : undefined,
       adaptive:
         !batch &&
@@ -1950,6 +1963,7 @@ function App() {
       setSources(withoutWeb(chosenSources))
       setPublicationScreen(undefined)
       setDiscovery(undefined)
+      setFixedPlan(false)
       setInitialTerms(undefined)
       setPlanFrom(undefined)
       if (mode !== 'chat' && mode !== 'research') {
@@ -2277,11 +2291,12 @@ function App() {
         }}
         investigation={!trials && investigation === 'trial' ? 'compare' : investigation}
         setInvestigation={setInvestigation}
-        discovery={discovery}
+        discovery={investigationLimits}
         initialTerms={initialTerms}
         setInitialTerms={setInitialTerms}
         continuing={!!planFrom}
         setDiscovery={(value) => {
+          setFixedPlan(!value)
           if (!value) {
             setPlanFrom(undefined)
             setInitialTerms(undefined)

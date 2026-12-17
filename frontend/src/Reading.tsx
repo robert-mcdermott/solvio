@@ -896,9 +896,9 @@ export function Exchange({
                 {turn.plan.continuation && (
                   <>Round {turn.plan.continuation.round} · New approval required. </>
                 )}
-                The model reads retrieved excerpts and checks citations. Up to {discovery.limit + 2}{' '}
-                model calls, including planning. Search {turn.plan.queries?.length} of{' '}
-                {discovery.limit}.
+                The model reads retrieved excerpts and checks citations. Up to{' '}
+                {discovery.limit * (1 + (turn.plan.queries?.[0]?.screeningBatches ?? 0)) + 2} model
+                calls, including planning. Search {turn.plan.queries?.length} of {discovery.limit}.
               </p>
             </>
           ) : turn.plan.orchestrated ? (
@@ -909,8 +909,9 @@ export function Exchange({
               </p>
               <p>
                 Check each query for sensitive details. The model reads retrieved records, compares
-                findings and checks citations. Up to five model calls including planning. No general
-                web search.
+                findings and checks citations. Up to{' '}
+                {5 + (turn.plan.queries?.reduce((n, q) => n + (q.screeningBatches ?? 0), 0) ?? 0)}{' '}
+                model calls including planning. No general web search.
               </p>
             </>
           ) : turn.plan.adaptive ? (
@@ -985,8 +986,16 @@ export function Exchange({
             ))}
           {turn.plan.orchestrated && turn.plan.queries?.some((q) => q.candidateLimit) && (
             <p>
-              Each PubMed topic search can check up to 48 candidates and retain six excerpts.
-              Follow-ups prioritize new papers with matching topic words.
+              Each PubMed topic search ranks up to 48 candidates and retains up to six excerpts for
+              citation.
+              {turn.plan.queries.some((q) => q.screeningLimit) && (
+                <>
+                  {' '}
+                  Your selected model may screen up to 24 abstracts per search in three batches of
+                  eight, including papers outside the first six. Screening judgments are
+                  provisional.
+                </>
+              )}
             </p>
           )}
           {turn.plan.bibliography?.screen && (

@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import Field, TypeAdapter
 
-from . import discovery, named_studies, study_map, variant_review
+from . import abstract_batches, discovery, named_studies, study_map, variant_review
 from .adaptive import QUESTIONS, Clarify, Finish, normalized
 from .ncbi import NCBI
 from .outbound import required_reviews
@@ -115,8 +115,9 @@ def validated(raw, available):
 async def ask(prompt, payload, route, stage, model, *, passages=False):
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
     raw = ""
+    timeout = 135 if stage.startswith("screen") else (75 if passages else 45)
     async with (
-        asyncio.timeout(75 if passages else 45),
+        asyncio.timeout(timeout),
         aclosing(
             (model or generate)(
                 prompt,
@@ -291,9 +292,12 @@ def matches(turn, available):
 async def decide(turn, route, stage, model):
     p = turn.plan
     guide = study_map.guide(study_map.for_turn(turn))
+    screening = abstract_batches.guide(turn.searches)
+    guide.update(screening)
+    guidance = study_map.PLANNING + (abstract_batches.FOLLOW if screening else "")
     if "discovery" in p:
         try:
-            prompt = discovery.FOLLOW + study_map.PLANNING
+            prompt = discovery.FOLLOW + guidance
             if p.get("findingRef", {}).get("kind") == "statistic":
                 prompt += """
 For a correlation comparison BOTH terms of the initial query stay fixed.
@@ -346,7 +350,7 @@ If there is no relevant new phrase, finish."""
     }
     try:
         choice = CHOICE.validate_python(
-            await ask(DECIDE + study_map.PLANNING, payload | guide, route, stage, model)
+            await ask(DECIDE + guidance, payload | guide, route, stage, model)
         )
         if isinstance(choice, Finish):
             return choice.model_dump()

@@ -10,6 +10,7 @@ export type CallUsage = {
     | 'extraction'
     | 'extraction2'
     | 'extraction3'
+    | `screen${1 | 2 | 3}_${1 | 2 | 3}`
   input: number | null
   output: number | null
   usd: string | null
@@ -38,6 +39,15 @@ const labels = {
   extraction2: 'Evidence extraction · batch 2',
   extraction3: 'Evidence extraction · batch 3',
   analysis: 'Analysis planning',
+  screen1_1: 'Search 1 · Abstract screening batch 1',
+  screen1_2: 'Search 1 · Abstract screening batch 2',
+  screen1_3: 'Search 1 · Abstract screening batch 3',
+  screen2_1: 'Search 2 · Abstract screening batch 1',
+  screen2_2: 'Search 2 · Abstract screening batch 2',
+  screen2_3: 'Search 2 · Abstract screening batch 3',
+  screen3_1: 'Search 3 · Abstract screening batch 1',
+  screen3_2: 'Search 3 · Abstract screening batch 2',
+  screen3_3: 'Search 3 · Abstract screening batch 3',
 }
 
 export function estimatedCost(usdAmount: string | null) {

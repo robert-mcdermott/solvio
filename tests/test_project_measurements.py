@@ -721,7 +721,7 @@ def test_verified_cohort_pubmed_interpretation(
         assert send(**patch).status_code == 400
     calls = []
 
-    async def retrieve(kind, terms, *, screen=False, prior=()):
+    async def retrieve(kind, terms, *, screen=False, screen_pool=False, prior=()):
         calls.append((kind, terms))
         assert terms == ref["terms"]
         trace = {"kind": kind, "query": "mobility AND rehabilitation", "kept": 1, "count": 1}

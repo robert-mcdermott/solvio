@@ -409,3 +409,36 @@ async def test_topic_screen_europe_uses_single_page(europe_pubmed):
         )
     assert trace["requests"] == 1 and trace["kept"] == 6
     assert len(trace["topicScreen"]) == 9 and rows[0]["key"] == "PMID 9"
+
+
+async def test_followup_screen_skips_previous_assessments_and_alerts(direct, monkeypatch):
+    plan = {
+        "steps": [
+            {"focus": "First", "terms": ["exercise", "activity"]},
+            {"focus": "Comparison", "terms": ["exercise", "sleep"]},
+        ],
+        "sources": [PUBMED, PUBMED],
+        "orchestrated": True,
+        "adaptive": True,
+        "searchOrder": [1, 2],
+        "checkpoint": "approved",
+    }
+
+    async def run(self):
+        return 100, [
+            dict(pmid=str(i), title=f"Study {i}", abstractText=f"Exercise and sleep in cohort {i}.")
+            for i in range(1, 49)
+        ]
+
+    monkeypatch.setattr(evidence.PublicSearch, "run", run)
+    previous = {
+        "excludedPmids": ["1"],
+        "topicScreen": [
+            dict(pmid="2", flagged=True),
+            dict(pmid="3", flagged=False, screen={"fit": "context"}),
+        ],
+    }
+    done = {"First": ([previous], [{"key": "PMID 4"}])}
+    [(name, ([trace], records))] = [item async for item in evidence.collect(plan, done)]
+    assert name == "Comparison" and len(records) == 6
+    assert [r["key"] for r in trace["_pool"]] == [f"PMID {i}" for i in range(5, 29)]

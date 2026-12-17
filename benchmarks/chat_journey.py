@@ -321,7 +321,7 @@ def test_chat_planner_to_investigation(chat, monkeypatch):
 
     monkeypatch.setattr("solvio.analysis_plans.request_plan", propose)
 
-    async def empty_records(kind, terms, *, screen=False, prior=()):
+    async def empty_records(kind, terms, *, screen=False, screen_pool=False, prior=()):
         calls.append(kind)
         return [{"kind": kind, "count": 0, "query": " AND ".join(terms)}], []
 
@@ -402,7 +402,7 @@ def test_from_csv_to_reviewed_pubmed_report(chat, monkeypatch):
         planned.append(payload)
         return '{"operation":"scatter","x":"c1","y":"c2","missing":"blank"}'
 
-    async def records(kind, terms, *, screen=False, prior=()):
+    async def records(kind, terms, *, screen=False, screen_pool=False, prior=()):
         assert kind == "PubMed"
         lookups.append(terms)
         return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
@@ -1111,3 +1111,90 @@ def test_ranked_topic_to_review_in_thread(chat, monkeypatch):
     assert posts[1]["inventoryReview"]["pmids"] == [str(i) for i in range(7, 17)]
     assert posts[1]["inventoryReview"]["assist"]
     page.get_by_role("button", name="Cancel search", exact=True).click()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("truncated", [False, True])
+def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, truncated):
+    page, posts = chat
+    calls = []
+
+    def allow(route):
+        posts.append(route.request.post_data_json)
+        route.continue_()
+
+    async def model(prompt, messages, *, stage, **kwargs):
+        calls.append(stage)
+        payload = json.loads(messages[-1]["content"])
+        if stage == "planning":
+            yield '{"terms":["exercise","sleep"]}'
+        elif stage.startswith("screen"):
+            rows = {key: ["direct", "difference", 1, 2, 3] for key in payload["papers"]}
+            if stage == "screen1_3" and truncated:
+                yield "{"
+                return
+            if stage == "screen1_3":
+                rows["1"][1] = "null"
+            yield json.dumps(rows)
+        else:
+            if truncated:
+                assert payload["abstractScreen"][0]["labelledFallback"] == 1
+            else:
+                assert payload["abstractScreen"][0]["records"]["2"]["signal"] == "null"
+            yield '{"action":"finish"}'
+
+    async def lookup(self):
+        calls.append(self.limit)
+        return 87, [
+            dict(
+                pmid=str(i),
+                title=f"Exercise and sleep study {i}",
+                abstractText=f"Exercise and sleep in group {i}. "
+                + ("RESULTS: " if truncated and i == 17 else "")
+                + ("Sleep did not improve." if i == 17 else f"Sleep improved in group {i}.")
+                + " Follow-up lasted only one week.",
+            )
+            for i in range(1, 49)
+        ]
+
+    async def answer(prompt, messages, **kwargs):
+        data = json.loads(messages[-1]["content"])
+        if truncated:
+            assert "2" not in data["abstractScreen"][0]["records"]
+        else:
+            assert data["abstractScreen"][0]["records"]["2"]["result"] == "Sleep did not improve."
+        assert len(data["records"]) == 6
+        yield "Sleep did not improve {{source 2}}."
+
+    async def review(*args):
+        return [], ""
+
+    page.route("**/api/chat", allow)
+    monkeypatch.setattr("solvio.orchestrator.generate", model)
+    monkeypatch.setattr("solvio.evidence.PublicSearch.run", lookup)
+    monkeypatch.setattr("solvio.agent.generate", answer)
+    monkeypatch.setattr("solvio.agent.assess", review)
+    box = page.get_by_label("Ask Solvio")
+    box.fill("How consistent is the evidence that exercise improves sleep in adults?")
+    page.get_by_text("I’ll screen studies", exact=False).wait_for()
+    box.press("Enter")
+    page.get_by_text("14 model calls", exact=False).wait_for()
+    assert calls == ["planning"]
+    assert posts[0]["discovery"]["priority"] == "conflicts"
+    page.get_by_role("button", name="Approve investigation").click()
+    page.get_by_text("Explore 48 ranked abstracts").click()
+    assert calls == ["planning", 48, "screen1_1", "screen1_2", "screen1_3", "followup"]
+    page.get_by_label("Filter screening results").select_option(
+        "labelled" if truncated else "mixed"
+    )
+    papers = page.get_by_role("list", name="Ranked papers")
+    assert papers.get_by_role("link").count() == 1
+    assert "[2] Exercise and sleep study 17" in papers.inner_text()
+    if truncated:
+        page.get_by_text("Abstract screening was incomplete", exact=False).wait_for()
+        papers.get_by_text("No model assessment", exact=False).click()
+        assert "Sleep did not improve." in papers.inner_text()
+        return
+    papers.get_by_text("Provisional", exact=False).click()
+    assert "Sleep did not improve." in papers.inner_text()
+    assert "Follow-up lasted only one week." in papers.inner_text()

@@ -34,6 +34,7 @@
   border-color: var(--accent);
   background: var(--selected);
 }
+.pubmed-inventory .screen-filter,
 .pubmed-inventory input[type='search'] {
   width: 100%;
   border: 1px solid var(--line);
@@ -222,4 +223,28 @@
 .combined-review p {
   color: var(--muted);
   line-height: 1.55;
+}
+
+.pubmed-inventory .screen-filter {
+  font: inherit;
+  margin-top: 12px;
+}
+.pubmed-inventory .screen-notes {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.pubmed-inventory .screen-notes summary {
+  color: var(--strong-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pubmed-inventory .screen-notes p {
+  border-left: 2px solid var(--line);
+  margin-top: 8px;
+  padding-left: 10px;
+}
+.pubmed-inventory .screen-notes strong {
+  display: block;
+  color: var(--body-text);
 }

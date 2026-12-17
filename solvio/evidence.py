@@ -12,6 +12,7 @@ from typing import NamedTuple
 import httpx
 
 from . import (
+    abstract_batches,
     adaptive,
     combined_review,
     funding,
@@ -252,6 +253,8 @@ async def search(
     strict_ids=False,
     created=None,
     screen=False,
+    screen_pool=False,
+    skip_screen=(),
     prior=(),
     published=None,
     affiliation=None,
@@ -420,6 +423,11 @@ async def search(
         rows = [r.model_dump(exclude_unset=True) for r in result.records]
         if screen:
             rows, trace["topicScreen"] = topic_screen.rank(rows, terms, prior)
+            if screen_pool:
+                pool = abstract_batches.prepare(rows, prior, skip_screen)
+                if len(pool) > tool.limit:
+                    trace["_pool"] = pool
+                    trace["_batches"] = []
             rows = rows[: tool.limit]
         trace.update(count=result.count, kept=len(rows))
         if linked and kind == REPORTER:
@@ -838,6 +846,8 @@ def preview_search(plan, available):
             preview["candidateLimit"] = topic_screen.LIMIT
         elif rank_step(plan, kind):
             preview["candidateLimit"] = topic_screen.LIMIT
+            preview["screeningLimit"] = abstract_batches.LIMIT
+            preview["screeningBatches"] = abstract_batches.BATCHES
         if not index and "namedStudy" in plan:
             preview["query"] = named_studies.query(kind, service, terms, plan["namedStudy"])
         if "steps" in plan:
@@ -885,11 +895,15 @@ async def retrieve(
     affiliation=None,
     optional=None,
     screen=False,
+    screen_pool=False,
+    skip_screen=(),
     prior=(),
 ):
     options = {"published": published} if published else {}
     if screen:
-        options.update(screen=True, prior=prior)
+        options.update(screen=True, prior=prior, screen_pool=screen_pool)
+    if skip_screen:
+        options["skip_screen"] = skip_screen
     if affiliation:
         options["affiliation"] = affiliation
     async with httpx.AsyncClient(timeout=TOOLS[kind].timeout) as client:
@@ -1029,6 +1043,8 @@ def combine(results, *, retained=()):
     # batch. The original papers have priority within the single chat limit.
     batches = []
     for attempts, records in results:
+        if any("_pool" in t or "_batches" in t for t in attempts):
+            raise ValueError("Incomplete abstract screen")
         if attempts[-1].get("expandedWithout"):
             split = attempts[-1]["initialRecords"]
             if split:
@@ -1127,6 +1143,11 @@ def combine(results, *, retained=()):
         warnings.append(
             f"Check publication alerts on {' '.join(flagged)} before relying on these records."
         )
+    if gaps := sum(t.get("abstractScreen", {}).get("incomplete", 0) for t in traces):
+        warnings.append(
+            f"Abstract screening was incomplete in {gaps} {'batch' if gaps == 1 else 'batches'}. "
+            "Papers without an assessment remain ranked by topic words."
+        )
     if any("topicScreen" in t for t in traces):
         topic_screen.finalize(traces, sources, excluded)
     return traces, sources, " ".join(warnings)
@@ -1164,7 +1185,21 @@ async def collect(plan, completed, *, fetch=None, save_batch=None):
             elif rank_step(plan, kind):
                 prior = set(plan.get("continuation", {}).get("keys", []))
                 prior.update(row["key"] for _, batch in completed.values() for row in batch)
-                attempts, records = await fetch(kind, terms, screen=True, prior=prior)
+                options = {"screen": True, "prior": prior}
+                if plan.get("checkpoint") == "approved":
+                    options["screen_pool"] = True
+                    skip = set()
+                    for previous, _ in completed.values():
+                        for trace in previous:
+                            skip.update(trace.get("excludedPmids", ()))
+                            skip.update(
+                                row["pmid"]
+                                for row in trace.get("topicScreen", ())
+                                if row["flagged"] or row.get("screen")
+                            )
+                    if skip:
+                        options["skip_screen"] = skip
+                attempts, records = await fetch(kind, terms, **options)
             else:
                 attempts, records = await fetch(kind, terms)
             if kind == TRIALS and name == TRIAL_FOCUS and plan.get("registration"):

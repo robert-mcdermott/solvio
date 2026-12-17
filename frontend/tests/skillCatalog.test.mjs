@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   chatMenu,
+  automaticFollowup,
   investigationRequest,
   chatSkill,
   commands,
@@ -142,4 +143,28 @@ test('plan is offered only when a standalone goal can be reviewed', () => {
     ['/plan'],
   )
   assert.deepEqual(menu(false), [])
+})
+
+test('a comparison can follow the evidence directly from the composer', () => {
+  for (const text of [
+    'How consistent is the evidence that exercise improves sleep in adults with cancer?',
+    'Synthesize the literature on shift work and metabolic risk.',
+    'Are there null findings for air pollution and asthma?',
+    'Do studies agree on the duration of benefit?',
+  ]) {
+    assert.equal(investigationRequest(text, true), text)
+    assert.equal(investigationRequest(text, false), undefined)
+    assert.equal(automaticFollowup(text), true)
+  }
+  for (const text of [
+    'How do I compare studies on movement?',
+    'Rewrite this review of the literature',
+    'Compare studies using my data',
+    'Compare these papers and summarize the evidence',
+    'Review studies published in the past year',
+    'Do not search. Compare published findings.',
+    'Find papers on lung cancer',
+    'Review studies on ClinicalTrials.gov',
+  ])
+    assert.equal(automaticFollowup(text), false)
 })

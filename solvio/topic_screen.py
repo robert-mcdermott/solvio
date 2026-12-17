@@ -16,7 +16,7 @@ def words(text):
 
 
 def rank(records, terms, prior=()):
-    """Stable ties retain provider order. Only metadata leaves the screen for unselected papers."""
+    """Stable ties retain provider order. Keep the index separate from excerpt selection."""
     concepts = [words(term) for term in terms]
     required = set().union(*concepts)
     conflicting_dois, conflicting_pmids = conflicting_ids(records)
@@ -79,6 +79,9 @@ def finalize(traces, sources, excluded):
         trace["abstractsRanked"] = len(group)
         for row in group:
             row["flagged"] = row["pmid"] in flagged
+            if row["flagged"]:
+                row.pop("screen", None)
+                row.pop("sectionResult", None)
             row["citation"] = numbers.get(row["pmid"])
         if trace.get("expandedWithout"):
             trace["partialTextMatches"] = [
