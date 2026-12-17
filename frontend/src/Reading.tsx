@@ -191,7 +191,7 @@ function InvestigationStages({ turn }: { turn: Turn }) {
         {synthesis}
       </li>
       <li>
-        <span>Review citations</span>
+        <span>{turn.plan.queries?.[0]?.secondReading ? 'Check findings and citations' : 'Review citations'}</span>
         {review}
       </li>
     </>
@@ -334,6 +334,11 @@ export function Exchange({
   const registration = turn.plan.registration
   const decision = turn.plan.nextDecision ?? turn.plan.decision
   const discovery = turn.plan.discovery
+  const secondReadCalls = turn.plan.queries?.[0]?.secondReading ? 1 : 0
+  const screeningCalls = discovery
+    ? discovery.limit * (turn.plan.queries?.[0]?.screeningBatches ?? 0)
+    : (turn.plan.queries?.reduce((n, q) => n + (q.screeningBatches ?? 0), 0) ?? 0)
+  const investigationCalls = (discovery ? discovery.limit + 2 : 5) + screeningCalls + secondReadCalls
   const proposal =
     decision?.action === 'search' && decision.option === undefined ? decision : undefined
   const basis = proposal && turn.sources[proposal.basis - 1]
@@ -901,7 +906,7 @@ export function Exchange({
                   <>Round {turn.plan.continuation.round} · New approval required. </>
                 )}
                 The model reads retrieved excerpts and checks citations. Up to{' '}
-                {discovery.limit * (1 + (turn.plan.queries?.[0]?.screeningBatches ?? 0)) + 2} model
+                {investigationCalls} model
                 calls, including planning. Search {turn.plan.queries?.length} of {discovery.limit}.
               </p>
             </>
@@ -914,7 +919,7 @@ export function Exchange({
               <p>
                 Check each query for sensitive details. The model reads retrieved records, compares
                 findings and checks citations. Up to{' '}
-                {5 + (turn.plan.queries?.reduce((n, q) => n + (q.screeningBatches ?? 0), 0) ?? 0)}{' '}
+                {investigationCalls}{' '}
                 model calls including planning. No general web search.
               </p>
             </>
@@ -988,6 +993,9 @@ export function Exchange({
                 {searchPolicyLabel(d)}
               </p>
             ))}
+          {turn.plan.queries?.[0]?.secondReading && (
+            <p>Your model may read the publication excerpts again without seeing its draft to check the conclusion.</p>
+          )}
           {turn.plan.orchestrated && turn.plan.queries?.some((q) => q.candidateLimit) && (
             <p>
               Each PubMed topic search ranks up to 48 candidates and retains up to six excerpts for
@@ -1562,6 +1570,9 @@ export function Exchange({
           )}
         </>
       )}
+      {turn.status === 'complete' && turn.plan.secondReading && (
+        <SecondReading check={turn.plan.secondReading} inspect={inspect} />
+      )}
       {turn.status === 'complete' && turn.plan.cohortEvidence?.discussion && (
         <Discussion evidence={turn.plan.cohortEvidence} inspect={inspect} />
       )}
@@ -1857,5 +1868,29 @@ export function Records({
         )
       })}
     </aside>
+  )
+}
+
+function SecondReading({ check, inspect }: {
+  check: NonNullable<Turn['plan']['secondReading']>
+  inspect: (index: number) => void
+}) {
+  const flag = ['disagree', 'unresolved', 'insufficient'].includes(check.status) || !!check.omitted?.length
+  if (check.status === 'unavailable') return <p className="fine">{check.summary}</p>
+  return (
+    <details className="second-reading" open={flag}>
+      <summary>{flag ? 'Review the conclusion' : 'Second reading'} · {check.summary}</summary>
+      <p className="fine">The same model read the publication excerpts without seeing its draft. Agreement can still be wrong.</p>
+      {check.concern && <p>{check.concern}</p>}
+      {check.passages?.map((item, i) => (
+        <blockquote key={i}>
+          <button type="button" className="link" onClick={() => inspect(item.source - 1)}>
+            {item.result ? (item.basis ? 'Result and limitation' : 'Result') : 'Limitation'} [{item.source}]
+            {check.omitted?.includes(item.source) ? ' · Uncited in answer' : ''}
+          </button>
+          <div>{item.text}</div>
+        </blockquote>
+      ))}
+    </details>
   )
 }

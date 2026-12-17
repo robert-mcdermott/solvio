@@ -14,6 +14,7 @@ import httpx
 from benchmarks import relevance, screening
 from solvio import claim_audit, study_map
 from solvio.catalog import routes
+from solvio.conclusion_check import direction
 from solvio.evidence import publication
 from solvio.providers import ProviderError
 from solvio.quantities import reported_numbers
@@ -33,7 +34,7 @@ def read(path):
     return json.loads(path.read_bytes(), object_pairs_hook=unique_object)
 
 
-def sample(data, per_class=6, *, held_out=False):
+def sample(data, per_class=6, *, held_out=False, fresh=False, confirmation=False):
     # Stable stratification. Never include label, rationale, MeSH or model predictions.
     selected = {}
     labels = {}
@@ -41,10 +42,13 @@ def sample(data, per_class=6, *, held_out=False):
     def rank(uid):
         return hashlib.sha256(("solvio-v1-" + uid).encode()).digest()
 
+    if sum((held_out, fresh, confirmation)) > 1:
+        raise ValueError("Choose one split")
+    offset = per_class * (held_out + 2 * fresh + 3 * confirmation)
     for label in LABELS:
-        members = sorted((k for k, v in data.items() if v["final_decision"] == label), key=rank)
-        if held_out:
-            members = members[per_class:]
+        members = sorted((k for k, v in data.items() if v["final_decision"] == label), key=rank)[
+            offset:
+        ]
         if len(members) < per_class:
             raise ValueError("Insufficient cases")
         for uid in members[:per_class]:
@@ -60,13 +64,15 @@ def sample(data, per_class=6, *, held_out=False):
     return {k: selected[k] for k in sorted(selected, key=rank)}, labels
 
 
-def cases(collect, *, held_out=False):
+def cases(collect, *, held_out=False, fresh=False, confirmation=False):
     path = ROOT / "pqal.json"
     if not path.exists() and collect:
         path.write_bytes(httpx.get(SOURCE, timeout=60).raise_for_status().content)
     if hashlib.sha256(path.read_bytes()).hexdigest() != SHA:
         raise ValueError("PubMedQA source changed")
-    examples, labels = sample(read(path), held_out=held_out)
+    examples, labels = sample(read(path), held_out=held_out, fresh=fresh, confirmation=confirmation)
+    if fresh or confirmation:
+        return examples, labels
     specs = read(screening.POOLS)
     judged = relevance.judgments(
         (relevance.ROOT / "fulltext").read_bytes(), relevance.FINAL_SHA, topics=specs
@@ -113,12 +119,10 @@ def make_turn(question, papers, terms):
 
 
 def verdict(answer):
-    first = next((line.strip() for line in answer.splitlines() if line.strip()), "")
-    match = re.match(r"^[\s*#•_>-]*(yes|no|maybe)(?=\s*[*_]*\s*(?:[.,:—–-]|$))", first, re.I)
-    return match[1].lower() if match else "unparsed"
+    return direction(answer) or "unparsed"
 
 
-async def generate(corpus, path):
+async def generate(corpus, path, effort="default"):
     from django.conf import settings
 
     from solvio.agent import synthesize
@@ -126,7 +130,10 @@ async def generate(corpus, path):
     route = routes()["default"]
     if not settings.CLOUD_ONLY or not route.cloud:
         raise ValueError("Cloud-only evaluation required")
+    if not route.accepts(effort):
+        raise ValueError("Unsupported reasoning level")
     run = {
+        "effort": effort,
         "model": route.model,
         "provider": route.provider,
         "inputs": relevance.fingerprint(corpus),
@@ -134,13 +141,16 @@ async def generate(corpus, path):
     }
     if path.exists():
         saved = read(path)
-        if any(run[k] != saved[k] for k in ("model", "provider", "inputs")):
+        if saved.get("effort", "default") != effort or any(
+            run[k] != saved[k] for k in ("model", "provider", "inputs")
+        ):
             raise ValueError("Changed corpus or route. Choose a new file.")
         run = saved
     for key, entry in corpus.items():
         if key in run["answers"]:
             continue
         turn = make_turn(*entry)
+        turn.reasoning = effort
         try:
             async with asyncio.timeout(110):
                 async for _ in synthesize(turn, [], route):
@@ -221,15 +231,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--collect", action="store_true")
     parser.add_argument("--live", action="store_true")
-    parser.add_argument("--held-out", action="store_true")
+    parser.add_argument("--effort", default="default")
+    split = parser.add_mutually_exclusive_group()
+    split.add_argument("--held-out", action="store_true")
+    split.add_argument("--fresh", action="store_true")
+    split.add_argument("--confirmation", action="store_true")
     parser.add_argument("--run", type=Path, help="Save or rescore a local answer file")
     args = parser.parse_args()
     ROOT.mkdir(parents=True, exist_ok=True)
-    corpus, labels = cases(args.collect, held_out=args.held_out)
+    corpus, labels = cases(
+        args.collect, held_out=args.held_out, fresh=args.fresh, confirmation=args.confirmation
+    )
+    if (args.fresh or args.confirmation) and not args.run:
+        parser.error("Choose a separate --run file for fresh questions")
     if args.live or args.run:
         path = args.run or ROOT / ("held.json" if args.held_out else "answers.json")
         if args.live:
-            asyncio.run(generate(corpus, path))
+            asyncio.run(generate(corpus, path, args.effort))
         run = read(path)
         matrix, audit, packet = evaluate(corpus, labels, run)
         path.with_suffix(".packet.json").write_text(json.dumps(packet, indent=2) + "\n")
@@ -237,6 +255,7 @@ def main():
             json.dumps(
                 dict(
                     model=run["model"],
+                    effort=run.get("effort", "default"),
                     provider=run["provider"],
                     inputs=run["inputs"],
                     matrix=matrix,

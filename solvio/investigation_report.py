@@ -171,6 +171,7 @@ def snapshot(chain, repeats):
                     (
                         "discovery",
                         "namedStudy",
+                        "secondReading",
                         "steps",
                         "sources",
                         "searchOrder",
@@ -533,6 +534,25 @@ def history(rounds, mapping):
             )
         reason = plan.get("stopReason", "")
         lines.append(md(STOP.get(reason, reason or "No stop reason saved")))
+        if second := plan.get("secondReading"):
+            lines.append("Separate reading of publication excerpts · " + md(second["summary"]))
+            if second.get("concern"):
+                lines.append(md(second["concern"]))
+            if second.get("passages"):
+                lines.append(
+                    "The answer model did not see its draft in this pass. Agreement cannot establish correctness."
+                )
+                for passage in second["passages"]:
+                    label = (
+                        "Result and limitation"
+                        if passage["result"] and passage["basis"]
+                        else "Result"
+                        if passage["result"]
+                        else "Limitation"
+                    )
+                    lines.append(
+                        f"{label} · {link(local[passage['source']])} · {md(passage['text'])}"
+                    )
         for j, check in enumerate(r["assessments"], 1):
             settings = check["reviewer"]
             reviewer = " · ".join(md(settings[k]) for k in MODEL if k in settings)

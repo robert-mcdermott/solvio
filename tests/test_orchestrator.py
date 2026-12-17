@@ -111,6 +111,12 @@ def start(client, monkeypatch):
     monkeypatch.setattr(orchestrator, "generate", plan)
     monkeypatch.setattr(evidence, "retrieve", fetch)
     monkeypatch.setattr(agent, "generate", answer)
+
+    async def reading(question, sources, route):
+        state["readQuestion"] = question
+        return state.get("reading")
+
+    monkeypatch.setattr(agent.conclusion_check, "read", reading)
     monkeypatch.setattr(agent, "assess", review)
 
     def begin(**changes):
@@ -1941,3 +1947,29 @@ def test_design_check_requires_new_one_sided_evidence_and_unused_budget():
     assert not discovery.matches(turn)
     turn.plan["discovery"] = LIMITS | {"limit": 2}
     assert discovery.design_check(turn, [seed, dict(seed, focus="Other")]) is None
+
+
+def test_second_reading_bound_to_approval_and_saved(client, start, monkeypatch):
+    turn, state = start(followup={"action": "finish"})
+    assert turn.plan["queries"][0]["secondReading"]
+    original = turn.plan["reviewId"]
+    del turn.plan["queries"][0]["secondReading"]
+    assert original != orchestrator.approval_id(turn)
+    turn.refresh_from_db()
+    calls = []
+
+    async def read(question, sources, route):
+        calls.append((question, route.model))
+        await before_inference("conclusion")
+        Meter(route, "conclusion").report(42, 15)
+        return dict(error="unavailable")
+
+    monkeypatch.setattr(agent.conclusion_check, "read", read)
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert calls == [(turn.question, turn.model)]
+    assert turn.plan["secondReading"]["status"] == "unavailable"
+    assert turn.status == "complete" and turn.answer == "Summary [1]"
+    assert (
+        LabUsage.objects.filter(run_id=turn.pk, stage="conclusion", model=turn.model).count() == 1
+    )

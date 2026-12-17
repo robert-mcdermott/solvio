@@ -15,6 +15,7 @@ from . import (
     cohort_discussion,
     cohort_evidence,
     cohort_reviews,
+    conclusion_check,
     discovery,
     finding_evidence,
     funding,
@@ -1257,6 +1258,11 @@ equivalence. Reserve an inconclusive answer for insufficient, ambiguous or confl
 evidence on the requested outcome. Do not turn every study caveat into an inconclusive
 finding. If the question requires a causal or clinical claim the data cannot support,
 say so. Respect a requested short answer format.
+For a direct yes/no question open with Yes, No or Maybe followed by a comma and
+the observed finding in context. Check the question's polarity, primary endpoint
+and adjusted analysis. Do not substitute a secondary endpoint for the requested effect.
+State what was tested before discussing generalizability. For an open question
+lead with the primary result without forcing a binary conclusion.
 Select up to FOUR findings total, prioritizing distinct parts of the question and contrary
 evidence. For each write ONE self-contained sentence per bullet, supported by up to three sentences in ONE record, ending
 with one {{source N}}. Never bundle multiple results, studies or visits into a bullet.
@@ -1435,7 +1441,8 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                     or not turn.sources
                     or turn.retrieval is not None
                     or turn.review
-                    or any(call["stage"] == "review" for call in turn.usage)
+                    or any(call["stage"] in ("review", "conclusion") for call in turn.usage)
+                    or "secondReading" in turn.plan
                 ):
                     raise AccessChanged
                 verify_approval(turn)
@@ -1557,6 +1564,15 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                 yield turn
                 turn.review, note = await assess(turn, route)
                 turn.notice = " ".join(filter(None, [turn.notice, note]))
+                if turn.plan.get("orchestrated") and turn.plan["queries"][0].get("secondReading"):
+                    verify_approval(turn)
+                    turn.stage = "Reading publication results without the draft"
+                    yield turn
+                    reading = await conclusion_check.read(turn.question, turn.sources, route)
+                    if reading:
+                        turn.plan["secondReading"] = conclusion_check.compare(
+                            turn.answer, reading, turn.review
+                        )
             turn.status = "complete"
             warning = (
                 ""

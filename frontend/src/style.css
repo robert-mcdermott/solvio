@@ -1816,3 +1816,25 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   border-radius: 8px;
   padding: 7px;
 }
+
+.second-reading {
+  margin: 1rem 0;
+  padding: .85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.second-reading summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+.second-reading p,
+.second-reading blockquote {
+  margin: .65rem 0 0;
+}
+.second-reading blockquote {
+  padding-left: .85rem;
+  border-left: 3px solid var(--line);
+}

@@ -51,6 +51,7 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 - [x] Show possible matches beyond the answer and export screening flow and linked study tables in [investigation reports](search.md#compare-retained-studies-in-chat).
 - [x] [Test alternative terminology and adaptive screening](investigation-evaluation.md#retrieval-and-adaptive-screening). Disclose query changes and screening budgets in chat. Measure retrieval separately from final selection.
 - [x] [Benchmark synthesis on fixed public evidence](investigation-evaluation.md#conclusion-accuracy). Withhold expert conclusions, record uncertainty errors and prepare blinded review packets.
+- [x] [Read the publication evidence without the draft](search.md#check-the-conclusion-in-chat). Flag disagreements, missing direct evidence and uncited passages in chat and reports. [Compare two cloud models on new questions](investigation-evaluation.md#blind-second-reading).
 - [ ] Improve conclusion accuracy before beta. Distinguish uncertainty about applicability from uncertainty about observed results. Have independent readers grade passage support, direction, bias, derived values and uncertainty across new multi-study questions and providers.
 - [ ] Measure recovery of eligible studies on fresh review topics. Check costs, missed counterevidence, ambiguous terms and incomplete screening across providers.
 - [ ] Evaluate unseen paraphrases and ambiguous requests across providers and modes. Track incorrect choices, unnecessary clarifications and recovery after failed steps.

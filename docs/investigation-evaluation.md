@@ -436,3 +436,39 @@ For a fresh search use `uv run -m benchmarks.term_recall --live`. PubMed ranking
 SOLVIO_CLOUD_ONLY=1 SOLVIO_MODEL=glm-5.3-flash:cloud uv run -m benchmarks.screening --adaptive --live --decisions output/relevance/screening/repeat-adaptive.json
 SOLVIO_CLOUD_ONLY=1 SOLVIO_MODEL=ergo:cloud uv run -m benchmarks.conclusions --held-out --live --run output/relevance/qa/repeat.json
 ```
+
+## Blind second reading
+
+We tested two Ollama cloud models on 36 additional [PubMedQA](https://aclanthology.org/D19-1259/) questions. We used two sets of 18 balanced by reference label. These are the third and fourth blocks of six per label in the original hash order. The sets are disjoint from each other and from the 36 questions above. Public questions may have appeared in a model's training data.
+
+Both models received the same excerpts and questions, without conclusions or reference decisions. The answer generator ran separately from a [second reading](../solvio/conclusion_check.py) that saw only the question and numbered passages. It could select results and a passage indicating limitations. The comparison uses the first explicit Yes, No or Maybe in the opening position. Missing answers and unparsed openings count as misses. The separate citation review in chat can also flag unresolved support. This benchmark measures direction separately from that review.
+
+**First set.** The earlier prompt matched 12 of 18 reference labels on each model. A longer instruction with detailed rules fell to 9 on `ergo:cloud` and 8 on `glm-5.3-flash:cloud`. Three longer-prompt Ergo responses opened with wording such as “No clear difference” that the strict scorer did not classify. Six longer-prompt GLM responses reached the output limit, up from one. Those are different failures from an explicit wrong label. We dropped the longer instruction.
+
+**Confirmation set.** We retained the earlier guidance and added a short instruction to lead with the study result, check polarity and distinguish primary from secondary endpoints. Both default routes returned parseable answers for every question. The table compares each model's own separate reading with its draft.
+
+| Model and answer reasoning | Draft matches out of 18 | Checks with a direction and result | Disagreements | Draft errors flagged by disagreement | Same incorrect label in both passes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ergo:cloud · default | 10 | 18 | 2 | 2 | 6 |
+| glm-5.3-flash:cloud · default | 11 | 14 | 3 | 2 | 4 |
+| glm-5.3-flash:cloud · off | 7 | 14 | 4 | 4 | 5 |
+
+The GLM reasoning-off run returned Maybe on 17 questions. It reused the same blind checks as the default run. Four GLM checks were unavailable. In the offline cross-model comparison, the Ergo check flagged one incorrect default GLM answer but agreed with six other incorrect answers. The GLM check flagged two incorrect Ergo answers and disagreed with one correct answer. The app keeps the question on the approved answer route. Cross-model comparisons here combine independent saved outputs offline.
+
+These small batches show why a second reading should raise questions and preserve passages. It must never promote a claim to verified on agreement alone. Different sets preclude a before-and-after claim for the final guidance. These results do not establish an accuracy gain, clinical validity or the correctness of multi-study syntheses. External readers still need to grade claim support and uncertainty on new investigations.
+
+### Replay and repeat
+
+The [frozen runs](../benchmarks/blind_scores.json) store case identifiers, categories, passage numbers and hashes. They omit publication text and generated answers. After the public question cache is populated, replay both sets without network or model calls.
+
+```sh
+uv run -m benchmarks.blind_reading
+uv run -m benchmarks.blind_reading --confirmation
+```
+
+To generate new answers and checks, use distinct paths for each route and prompt revision. These commands send the public test questions and excerpts to the configured cloud model. The check reads the answers file locally only after the separate generation step. Replace `--live` with `--readings` in the second command to score existing files offline. The answer command also supports `--fresh` for the first set, paired with omitting `--confirmation` from the check command.
+
+```sh
+SOLVIO_CLOUD_ONLY=1 SOLVIO_MODEL=ergo:cloud uv run -m benchmarks.conclusions --confirmation --live --run output/relevance/qa/new-answers.json
+SOLVIO_CLOUD_ONLY=1 SOLVIO_MODEL=ergo:cloud uv run -m benchmarks.blind_reading --confirmation --live output/relevance/qa/new-checks.json --answers output/relevance/qa/new-answers.json
+```

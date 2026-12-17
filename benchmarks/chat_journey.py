@@ -1179,12 +1179,21 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     monkeypatch.setattr("solvio.orchestrator.generate", model)
     monkeypatch.setattr("solvio.evidence.PublicSearch.run", lookup)
     monkeypatch.setattr("solvio.agent.generate", answer)
+
+    async def check(prompt, messages, *, stage, **kwargs):
+        calls.append(stage)
+        data = json.loads(messages[0]["content"])
+        assert set(data) == {"question", "papers"}
+        assert data["papers"]["2"]["5"].endswith("Sleep did not improve.")
+        yield '{"direction":"open","results":[5,2],"caution":"scope","basis":6}'
+
+    monkeypatch.setattr("solvio.conclusion_check.generate", check)
     monkeypatch.setattr("solvio.agent.assess", review)
     box = page.get_by_label("Ask Solvio")
     box.fill("How consistent is the evidence that exercise improves sleep in adults?")
     page.get_by_text("I’ll screen studies", exact=False).wait_for()
     box.press("Enter")
-    page.get_by_text("23 model calls", exact=False).wait_for()
+    page.get_by_text("24 model calls", exact=False).wait_for()
     assert calls == ["planning"]
     assert posts[0]["discovery"]["priority"] == "conflicts"
     page.get_by_role("button", name="Approve investigation").click()
@@ -1194,7 +1203,13 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
         48,
         *(f"screen1_{n}" for n in range(1, 7 if extend else 4)),
         "followup",
+        "conclusion",
     ]
+    second = page.locator(".second-reading")
+    assert "uncited evidence" in second.inner_text()
+    assert "Sleep did not improve." in second.inner_text()
+    assert "Follow-up lasted only one week." in second.inner_text()
+    assert second.locator("button").count() == 3
     if extend:
         page.get_by_text("Solvio screened beyond the first 24 papers", exact=False).wait_for()
     page.get_by_label("Filter screening results").select_option(
@@ -1232,6 +1247,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     with page.expect_download() as event:
         page.get_by_role("button", name="HTML", exact=True).click()
     html = event.value.path().read_text()
+    assert "Separate reading of publication excerpts" in html
     assert f"{additional} possible matches outside the synthesis" in html
     assert "https://pubmed.ncbi.nlm.nih.gov/8/" in html
     assert html.count("<table>") == 2 and '<h3 id="e2">' in html

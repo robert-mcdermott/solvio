@@ -515,6 +515,7 @@ type SearchPolicy = ToolVersion & {
   candidateLimit?: number
   screeningLimit?: number
   screeningBatches?: number
+  secondReading?: boolean
   allowDesignCheck?: boolean
   transfer?: 'first term' | 'search terms' | 'core project number' | 'PubMed IDs'
   timeoutSeconds?: number
@@ -851,6 +852,13 @@ export type Turn = {
     continuation?: { turn: string; round: number; searches: { kind: string; terms: string[] }[] }
     repeated?: number[]
     steps?: { focus: string; terms: string[] }[]
+    secondReading?: {
+      summary: string
+      status: 'agree' | 'disagree' | 'unresolved' | 'insufficient' | 'inspect' | 'unavailable'
+      concern?: string
+      omitted?: number[]
+      passages?: { source: number; text: string; result: boolean; basis: boolean }[]
+    }
     studyMap?: {
       terms: string[]
       acronym?: string
@@ -1245,6 +1253,11 @@ export function chatMarkdown(title: string, turns: Turn[]) {
         ),
         t.answer,
         t.notice,
+        t.plan.secondReading ? '### Second reading' : '',
+        t.plan.secondReading?.summary ?? '',
+        t.plan.secondReading?.concern ?? '',
+        ...(t.plan.secondReading?.passages ?? []).map((item) =>
+          '> [' + item.source + '] ' + item.text.replace(/[\r\n]+/g, ' ')),
         t.plan.scatterCode
           ? '### Original Python draft\n\n```python\n' + t.plan.scatterCode + '\n```'
           : '',

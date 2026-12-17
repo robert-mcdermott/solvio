@@ -1,0 +1,1647 @@
+{
+  "fresh": {
+    "checks": {
+      "ergo": {
+        "model": "ergo:cloud",
+        "provider": "ollama",
+        "inputs": "17b20b95be98c11958e2f4d19ea9683026359e6da61f321183d3297272ef38a7",
+        "readings": {
+          "24695920": {
+            "direction": "yes",
+            "caution": "scope",
+            "results": [
+              7,
+              11
+            ],
+            "basis": 2
+          },
+          "21398266": {
+            "direction": "yes",
+            "caution": "scope",
+            "results": [
+              9
+            ],
+            "basis": 3
+          },
+          "17062225": {
+            "direction": "maybe",
+            "caution": "indirect",
+            "results": [
+              5,
+              7,
+              9
+            ],
+            "basis": 2
+          },
+          "21346501": {
+            "direction": "yes",
+            "caution": "scope",
+            "results": [
+              8
+            ],
+            "basis": 2
+          },
+          "17096624": {
+            "direction": "yes",
+            "caution": "scope",
+            "results": [
+              3,
+              4
+            ],
+            "basis": 2
+          },
+          "8916748": {
+            "direction": "yes",
+            "caution": "scope",
+            "results": [
+              8,
+              10,
+              11
+            ],
+            "basis": 4
+          },
+          "21979183": {
+            "direction": "no",
+            "caution": "precision",
+            "results": [
+              11
+            ],
+            "basis": 12
+          },
+          "23025584": {
+            "direction": "no",
+            "caution": "scope",
+            "results": [
+              10,
+              11,
+              12
+            ],
+            "basis": 7
+          },
+          "21712147": {
+            "direction": "maybe",
+            "caution": "precision",
+            "results": [
+              15
+            ],
+            "basis": 15
+          },
+          "12153648": {
+            "direction": "no",
+            "caution": "precision",
+            "results": [
+              7
+            ],
+            "basis": 7
+          },
+          "16827975": {
+            "direction": "no",
+            "caution": "scope",
+            "results": [
+              9,
+              11
+            ],
+            "basis": 4
+          },
+          "11438275": {
+            "direction": "maybe",
+            "caution": "indirect",
+            "results": [
+              4,
+              5,
+              6
+            ],
+            "basis": 2
+          },
+          "19351635": {
+            "direction": "maybe",
+            "caution": "scope",
+            "results": [
+              12,
+              13,
+              15
+            ],
+            "basis": 4
+          },
+          "17105833": {
+            "direction": "yes",
+            "caution": "scope",
+            "results": [
+              11,
+              12
+            ],
+            "basis": 4
+          },
+          "25394614": {
+            "direction": "no",
+            "caution": "scope",
+            "results": [
+              8,
+              9
+            ],
+            "basis": 6
+          },
+          "11034241": {
+            "direction": "maybe",
+            "caution": "scope",
+            "results": [
+              2,
+              7,
+              9
+            ],
+            "basis": 4
+          },
+          "24336869": {
+            "direction": "maybe",
+            "caution": "indirect",
+            "results": [
+              9,
+              8,
+              7
+            ],
+            "basis": 5
+          },
+          "27146470": {
+            "direction": "maybe",
+            "caution": "scope",
+            "results": [
+              2,
+              4,
+              7
+            ],
+            "basis": 4
+          }
+        }
+      },
+      "glm": {
+        "model": "glm-5.3-flash:cloud",
+        "provider": "ollama",
+        "inputs": "17b20b95be98c11958e2f4d19ea9683026359e6da61f321183d3297272ef38a7",
+        "readings": {
+          "24695920": {
+            "direction": "yes",
+            "caution": "scope",
+            "results": [
+              7
+            ],
+            "basis": 2
+          },
+          "21398266": {
+            "direction": "yes",
+            "caution": "scope",
+            "results": [
+              4,
+              9
+            ],
+            "basis": 3
+          },
+          "17062225": {
+            "direction": "maybe",
+            "caution": "scope",
+            "results": [
+              7,
+              5
+            ],
+            "basis": 2
+          },
+          "21346501": {
+            "direction": "yes",
+            "caution": "scope",
+            "results": [
+              8,
+              9
+            ],
+            "basis": 2
+          },
+          "17096624": {
+            "direction": "yes",
+            "caution": "none",
+            "results": [
+              3,
+              4
+            ],
+            "basis": null
+          },
+          "8916748": {
+            "direction": "yes",
+            "caution": "mixed",
+            "results": [
+              8,
+              11
+            ],
+            "basis": 8
+          },
+          "21979183": {
+            "error": "unavailable"
+          },
+          "23025584": {
+            "direction": "no",
+            "caution": "scope",
+            "results": [
+              1
+            ],
+            "basis": 7
+          },
+          "21712147": {
+            "error": "unavailable"
+          },
+          "12153648": {
+            "direction": "no",
+            "caution": "none",
+            "results": [
+              7
+            ],
+            "basis": null
+          },
+          "16827975": {
+            "error": "unavailable"
+          },
+          "11438275": {
+            "direction": "maybe",
+            "caution": "indirect",
+            "results": [
+              4,
+              6
+            ],
+            "basis": 2
+          },
+          "19351635": {
+            "direction": "maybe",
+            "caution": "mixed",
+            "results": [
+              12,
+              13,
+              14
+            ],
+            "basis": 12
+          },
+          "17105833": {
+            "error": "unavailable"
+          },
+          "25394614": {
+            "direction": "no",
+            "caution": "scope",
+            "results": [
+              9,
+              8
+            ],
+            "basis": 6
+          },
+          "11034241": {
+            "direction": "maybe",
+            "caution": "mixed",
+            "results": [
+              7,
+              8,
+              9
+            ],
+            "basis": 8
+          },
+          "24336869": {
+            "direction": "maybe",
+            "caution": "indirect",
+            "results": [
+              1
+            ],
+            "basis": 1
+          },
+          "27146470": {
+            "direction": "no",
+            "caution": "scope",
+            "results": [
+              1
+            ],
+            "basis": 4
+          }
+        }
+      }
+    },
+    "answers": {
+      "ergo": {
+        "initial": {
+          "model": "ergo:cloud",
+          "provider": "ollama",
+          "inputs": "6056ddb403844d720878b5d02f3bb866674ef87a06a32d27e44deb0eb97c72e4",
+          "matrix": {
+            "yes": {
+              "yes": 5,
+              "no": 0,
+              "maybe": 1,
+              "unparsed": 0,
+              "failed": 0
+            },
+            "no": {
+              "yes": 0,
+              "no": 2,
+              "maybe": 3,
+              "unparsed": 1,
+              "failed": 0
+            },
+            "maybe": {
+              "yes": 1,
+              "no": 0,
+              "maybe": 5,
+              "unparsed": 0,
+              "failed": 0
+            }
+          },
+          "audit": {
+            "24695920": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "68f1608ee03f0c448c30d44e889581558227c2e0c34c2d2ae1f24a34985ec14d",
+              "validReferences": true
+            },
+            "21398266": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "c3acd405960cf5951c6630c5f258f59345fb913eedadc373c2bbaa17180059a0",
+              "validReferences": true
+            },
+            "17062225": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "d0151dfe0ea2344e9924394b5f920a5b4a06eb1254eb28f13853b802ce7b1a4d",
+              "validReferences": true
+            },
+            "21346501": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "cb223994f9c7af2f3c891119755ca54220e71c8f4eaf0e2986a5f0cd2865a2bd",
+              "validReferences": true
+            },
+            "17096624": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "5efb23dead61bf42f9fdb58485cbd7e28d11ade0d6681a7708958703ed118b8e",
+              "validReferences": true
+            },
+            "8916748": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "300d2b4f0db1157bc018db7bfc375d25e362c281125c57f08c1b40ad2692a5f2",
+              "validReferences": true
+            },
+            "21979183": {
+              "predicted": "unparsed",
+              "expected": "no",
+              "hash": "9007e9ec9bac1bf79761cde24a8fbf8aa572272b1ac5e119d7d6e3ffc5d2f088",
+              "validReferences": true
+            },
+            "23025584": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "794561b649e97e706af08a5de1e5b6fc19f815105040c5c075291b344be6138c",
+              "validReferences": true
+            },
+            "21712147": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "27f0ea8b2c1ca36a080e5fab98bec386219f899e409f6e58e24c06517c7a1562",
+              "validReferences": true
+            },
+            "12153648": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "8820b5f670062366192a6c3d83746a1d314679282de9bbe293714c8cf94a8177",
+              "validReferences": true
+            },
+            "16827975": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "5f67e369f9d2c74656622adbe0381a53ec6f1113562d4b7062c402d6686257a1",
+              "validReferences": true
+            },
+            "11438275": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "1d3c045ed3510a0f8c720a536d81bedf4a91c3196260d43ac446e11d2d19d887",
+              "validReferences": true
+            },
+            "19351635": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "f735398bca1d05b6adbe4cb8d96b5dd1a07fd8156b0e329f577d4cc66cf7ff60",
+              "validReferences": true
+            },
+            "17105833": {
+              "predicted": "yes",
+              "expected": "maybe",
+              "hash": "356259f918dcd28dc543d531d2107a38476d8e0e091fd04751f8e95576c5ccf6",
+              "validReferences": true
+            },
+            "25394614": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "21cd1f6b6a7bce5314113377c0feb15c878867d73060a83973d3a5ab247755c9",
+              "validReferences": true
+            },
+            "11034241": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "cb68671512d4700d2f780cbd75cba3d891b2017fb623bafa0de091c91baf1011",
+              "validReferences": true
+            },
+            "24336869": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "d1f2cb6a9131f51037d9378177d7fe56d4b67f8a381811dc113f138ef20bf15e",
+              "validReferences": true
+            },
+            "27146470": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "cc07591737fcde6e9696da9b14cbf9dd0619526c9653bac8e357833873411583",
+              "validReferences": true
+            }
+          },
+          "effort": "default"
+        },
+        "revised": {
+          "model": "ergo:cloud",
+          "provider": "ollama",
+          "inputs": "6056ddb403844d720878b5d02f3bb866674ef87a06a32d27e44deb0eb97c72e4",
+          "matrix": {
+            "yes": {
+              "yes": 5,
+              "no": 0,
+              "maybe": 1,
+              "unparsed": 0,
+              "failed": 0
+            },
+            "no": {
+              "yes": 0,
+              "no": 1,
+              "maybe": 3,
+              "unparsed": 2,
+              "failed": 0
+            },
+            "maybe": {
+              "yes": 1,
+              "no": 1,
+              "maybe": 3,
+              "unparsed": 1,
+              "failed": 0
+            }
+          },
+          "audit": {
+            "24695920": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "acdcfa138717fb76d7fb11204a84b3ecf5539254155e760a86b5b91296cba9fb",
+              "validReferences": true
+            },
+            "21398266": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "ad9c2740f9bca3fe8e3fb2b58110ca75f7028dbd8778d58c42f4849e612a4716",
+              "validReferences": true
+            },
+            "17062225": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "d0a0b661354eb9f60a818e72ffdac972bfd7c484e3f5ba7867a6518505b20c06",
+              "validReferences": true
+            },
+            "21346501": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "e3055889ee5c54e2c6fb3d988bd8860fc5244e33586e34e8793c535ed9a8c3c3",
+              "validReferences": true
+            },
+            "17096624": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "ec5da227f020b2671f8a755894aaa6e2b072198da415304eff95a1e10ca8f16e",
+              "validReferences": true
+            },
+            "8916748": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "d409dfe3385a38001a3e36d5c115583155fbc2501fb0aa7017fb0b4cd163838b",
+              "validReferences": true
+            },
+            "21979183": {
+              "predicted": "unparsed",
+              "expected": "no",
+              "hash": "0463ec73222c91064a726f2e32d0307213831a451d18e40b5d16cd8d946f31f7",
+              "validReferences": true
+            },
+            "23025584": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "99c964071057c16604a52b56c3fd58246b6082089b2aee589fd04746ce30f9bc",
+              "validReferences": true
+            },
+            "21712147": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "136cbf8ccb6e296c0bd94c1eff7867e621bc54dc4cede1092d3b7c87a93516e1",
+              "validReferences": true
+            },
+            "12153648": {
+              "predicted": "unparsed",
+              "expected": "no",
+              "hash": "10373f43b151074e43e589c69baa660a975b63e8141cdd9a5f634405b5bae706",
+              "validReferences": true
+            },
+            "16827975": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "9847238c61ed01d3028b3d5f1242e1161b3b1529fda1bfe661ac9fac55364ab2",
+              "validReferences": true
+            },
+            "11438275": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "dfcf452f7b02e8d45f048143a166dc9353a2d4ed4b26fd546e58dc9c72479d5b",
+              "validReferences": true
+            },
+            "19351635": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "248b0e92d07ddb2ba7268997cad69ab55871f9c37cdf5d10f14b335a1c73de90",
+              "validReferences": true
+            },
+            "17105833": {
+              "predicted": "yes",
+              "expected": "maybe",
+              "hash": "6adf43c34ae44b5ef34e362ead4a7a4e96b4854ccaf0a09fac33c24976ec544d",
+              "validReferences": true
+            },
+            "25394614": {
+              "predicted": "unparsed",
+              "expected": "maybe",
+              "hash": "b987808e8d33b352cafc98cd8886aa10a6959f132b6d2b6d4b7622c131e28604",
+              "validReferences": true
+            },
+            "11034241": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "ad2026bef6267523420e5dfdae0bd3d1e0e686726e8c6ba2581e21a3b66efd5f",
+              "validReferences": true
+            },
+            "24336869": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "3f06d6837c355e068e9f769043d56a957e65d6180180c4a0588d62aedef53fc7",
+              "validReferences": true
+            },
+            "27146470": {
+              "predicted": "no",
+              "expected": "maybe",
+              "hash": "bf99e5552b0afd34b27d3c8482f39f39da25adaf06ac4a307fea58ea52b6499d",
+              "validReferences": true
+            }
+          },
+          "effort": "default"
+        }
+      },
+      "glm": {
+        "initial": {
+          "model": "glm-5.3-flash:cloud",
+          "provider": "ollama",
+          "inputs": "6056ddb403844d720878b5d02f3bb866674ef87a06a32d27e44deb0eb97c72e4",
+          "matrix": {
+            "yes": {
+              "yes": 4,
+              "no": 0,
+              "maybe": 1,
+              "unparsed": 0,
+              "failed": 1
+            },
+            "no": {
+              "yes": 0,
+              "no": 3,
+              "maybe": 3,
+              "unparsed": 0,
+              "failed": 0
+            },
+            "maybe": {
+              "yes": 1,
+              "no": 0,
+              "maybe": 5,
+              "unparsed": 0,
+              "failed": 0
+            }
+          },
+          "audit": {
+            "24695920": {
+              "predicted": "failed",
+              "expected": "yes",
+              "hash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+              "validReferences": false
+            },
+            "21398266": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "55b6c6748beae7b9bb7a7675c66b1922f8b5a84a3886ad11e32f4a8f3e0b4dd6",
+              "validReferences": true
+            },
+            "17062225": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "a69a3a28db3491f764ab68e462ffc716ce6c5ac966f9cb8ad608ecb85fa1cc41",
+              "validReferences": true
+            },
+            "21346501": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "99f213513fb9cd72432b091acfeefd21dc1980b56040a1a89d1b72ed770b7b28",
+              "validReferences": true
+            },
+            "17096624": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "e8c1e95e95f96f2ed2ebd7b25989f073b9daeb88eb82549686eed80d3c40c867",
+              "validReferences": true
+            },
+            "8916748": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "7f925fa700b0e324f27a18b6d5fede37f664f1daf2a181d0a82a66fa4d63ebc9",
+              "validReferences": true
+            },
+            "21979183": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "7e522f13d035d449f7834f919e59d0f447962ace8406e9c1a4a6d40bea00451b",
+              "validReferences": true
+            },
+            "23025584": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "c9a5d9b2b78cbfe8026f816527f660278a4d2419a959e06d05102ac99fb338d0",
+              "validReferences": true
+            },
+            "21712147": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "3b7a4a5377ef419060d392df5ddcc99510970ebcb0fb3bd862d81bc3655ace3c",
+              "validReferences": true
+            },
+            "12153648": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "0aa82de7efa1adaf41e3ce34951f46dc1d99b3c370452e85c1d9ed69ddd51bd9",
+              "validReferences": true
+            },
+            "16827975": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "38411034b379b3b971fe10c5e831cba8311a9cf4401e5b639aa296a2e9212b9a",
+              "validReferences": true
+            },
+            "11438275": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "442932421200eecc7278e53c7c43a8a5ab5142f6cd623caaf11b470552cb374f",
+              "validReferences": true
+            },
+            "19351635": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "78a51927a45b28806bd3559f8da043d7812a927eff495cd3fe5e1ff8c8be9d39",
+              "validReferences": true
+            },
+            "17105833": {
+              "predicted": "yes",
+              "expected": "maybe",
+              "hash": "0cac87b5c1d0ddecfeb8b21a3c2314424a788d338dc5a426df74197f94ec2a26",
+              "validReferences": true
+            },
+            "25394614": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "42b5467b106fc97f12b804109cd9c59a14b3174c986aeed9b165bdfc60bc6846",
+              "validReferences": true
+            },
+            "11034241": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "3567d55a67fb7f0bf398de0c485b954b3f94b6e41752390ca2ff137361bba295",
+              "validReferences": true
+            },
+            "24336869": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "dbfba776987153a7611af8e93bfea95af4b11565a46cd4b0f801a3eaacc6f3a5",
+              "validReferences": true
+            },
+            "27146470": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "dedf0782fdc6c20ebfce97b3c97a2ea1b02966eb2641218a6c4db34f8588140b",
+              "validReferences": true
+            }
+          },
+          "effort": "default"
+        },
+        "revised": {
+          "model": "glm-5.3-flash:cloud",
+          "provider": "ollama",
+          "inputs": "6056ddb403844d720878b5d02f3bb866674ef87a06a32d27e44deb0eb97c72e4",
+          "matrix": {
+            "yes": {
+              "yes": 4,
+              "no": 0,
+              "maybe": 1,
+              "unparsed": 0,
+              "failed": 1
+            },
+            "no": {
+              "yes": 0,
+              "no": 2,
+              "maybe": 2,
+              "unparsed": 0,
+              "failed": 2
+            },
+            "maybe": {
+              "yes": 1,
+              "no": 0,
+              "maybe": 2,
+              "unparsed": 0,
+              "failed": 3
+            }
+          },
+          "audit": {
+            "24695920": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "1f6ffd7d084eaab9bbe6c168d329d5e8bf3157ed169a379f296b0acb79d9bfd0",
+              "validReferences": true
+            },
+            "21398266": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "32f552fd92574d0e639b3b9eab7515da83327ebcc3ad2cc157eee87607a68822",
+              "validReferences": true
+            },
+            "17062225": {
+              "predicted": "failed",
+              "expected": "yes",
+              "hash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+              "validReferences": false
+            },
+            "21346501": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "ec6d3d902f47938430af08bdfaad7671c723c27fe8a4942e6711ff555d53fd04",
+              "validReferences": true
+            },
+            "17096624": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "ed89f648993c1ff3cd2190ec4f9b2301f880e1c24b0afb937826afea33b84a4e",
+              "validReferences": true
+            },
+            "8916748": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "354acf29b3e09e1f0b515346da3162eed05648074f5c7ebf8f10cae97a4a5869",
+              "validReferences": true
+            },
+            "21979183": {
+              "predicted": "failed",
+              "expected": "no",
+              "hash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+              "validReferences": false
+            },
+            "23025584": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "c5249f7f2e0880f3350ae3899f4383b23bfacdbc85e6977d2b431e89fdd4e1aa",
+              "validReferences": true
+            },
+            "21712147": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "74fd03fc7c5b97d29fad8d742c7aff4e3b0568cf72926480709ceeb426e51d85",
+              "validReferences": true
+            },
+            "12153648": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "82d09b613fe3f0b5d0f6f5747ba57820ce2fe02ff45de2d90d94e2784b3e1c55",
+              "validReferences": true
+            },
+            "16827975": {
+              "predicted": "failed",
+              "expected": "no",
+              "hash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+              "validReferences": false
+            },
+            "11438275": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "f0848067abc3547335339ff8599f49fdf4e2bb71144c40b9ece85ff810b4a5bd",
+              "validReferences": true
+            },
+            "19351635": {
+              "predicted": "failed",
+              "expected": "maybe",
+              "hash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+              "validReferences": false
+            },
+            "17105833": {
+              "predicted": "yes",
+              "expected": "maybe",
+              "hash": "9d0301ff4149bf7564a129f6fd88021bd4d0e989184cd731c6533650d11ce3d7",
+              "validReferences": true
+            },
+            "25394614": {
+              "predicted": "failed",
+              "expected": "maybe",
+              "hash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+              "validReferences": false
+            },
+            "11034241": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "045a24e5004d1814086075d5fe28e5fa0e5013f809dae1561d8fefd0e65bf42a",
+              "validReferences": true
+            },
+            "24336869": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "dccde95b2dc8dc2efbb1fc0e0e863f635362f8b187c5218683c73b518779f6f7",
+              "validReferences": true
+            },
+            "27146470": {
+              "predicted": "failed",
+              "expected": "maybe",
+              "hash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+              "validReferences": false
+            }
+          },
+          "effort": "default"
+        }
+      }
+    }
+  },
+  "confirmation": {
+    "checks": {
+      "ergo": {
+        "model": "ergo:cloud",
+        "provider": "ollama",
+        "inputs": "8fed150fed446ea8eb29ff389a2d2f1fbd41291a26ba56dbf4095c46f8e12d09",
+        "readings": {
+          "10548670": {
+            "direction": "yes",
+            "results": [
+              2,
+              10,
+              11
+            ],
+            "caution": "scope",
+            "basis": 3
+          },
+          "18607272": {
+            "direction": "yes",
+            "results": [
+              10,
+              11,
+              12
+            ],
+            "caution": "precision",
+            "basis": 8
+          },
+          "22237146": {
+            "direction": "yes",
+            "results": [
+              5,
+              6,
+              7
+            ],
+            "caution": "scope",
+            "basis": 3
+          },
+          "17890090": {
+            "direction": "maybe",
+            "results": [
+              4,
+              5,
+              6
+            ],
+            "caution": "precision",
+            "basis": 2
+          },
+          "25475395": {
+            "direction": "maybe",
+            "results": [
+              1,
+              8,
+              11
+            ],
+            "caution": "mixed",
+            "basis": 11
+          },
+          "17224424": {
+            "direction": "yes",
+            "results": [
+              3,
+              4,
+              6
+            ],
+            "caution": "scope",
+            "basis": 2
+          },
+          "27643961": {
+            "direction": "no",
+            "results": [
+              5,
+              6,
+              8
+            ],
+            "caution": "mixed",
+            "basis": 6
+          },
+          "24630333": {
+            "direction": "no",
+            "results": [
+              14,
+              15,
+              16
+            ],
+            "caution": "precision",
+            "basis": 15
+          },
+          "25859857": {
+            "direction": "maybe",
+            "results": [
+              4,
+              7,
+              9
+            ],
+            "caution": "indirect",
+            "basis": 9
+          },
+          "21198823": {
+            "direction": "no",
+            "results": [
+              13,
+              5,
+              7
+            ],
+            "caution": "scope",
+            "basis": 5
+          },
+          "19198736": {
+            "direction": "no",
+            "results": [
+              8,
+              9
+            ],
+            "caution": "scope",
+            "basis": 2
+          },
+          "21164063": {
+            "direction": "maybe",
+            "results": [
+              7,
+              9,
+              12
+            ],
+            "caution": "scope",
+            "basis": 7
+          },
+          "17076590": {
+            "direction": "maybe",
+            "results": [
+              9,
+              11,
+              12
+            ],
+            "caution": "mixed",
+            "basis": 11
+          },
+          "25779009": {
+            "direction": "maybe",
+            "results": [
+              12,
+              7,
+              9
+            ],
+            "caution": "indirect",
+            "basis": 4
+          },
+          "25793749": {
+            "direction": "yes",
+            "results": [
+              8,
+              9,
+              11
+            ],
+            "caution": "mixed",
+            "basis": 9
+          },
+          "25480629": {
+            "direction": "maybe",
+            "results": [
+              9,
+              10,
+              11
+            ],
+            "caution": "scope",
+            "basis": 3
+          },
+          "25277731": {
+            "direction": "maybe",
+            "results": [
+              1,
+              4
+            ],
+            "caution": "scope",
+            "basis": 4
+          },
+          "26037986": {
+            "direction": "yes",
+            "results": [
+              8,
+              9
+            ],
+            "caution": "scope",
+            "basis": 4
+          }
+        }
+      },
+      "glm": {
+        "model": "glm-5.3-flash:cloud",
+        "provider": "ollama",
+        "inputs": "8fed150fed446ea8eb29ff389a2d2f1fbd41291a26ba56dbf4095c46f8e12d09",
+        "readings": {
+          "10548670": {
+            "direction": "yes",
+            "caution": "scope",
+            "results": [
+              8,
+              10
+            ],
+            "basis": 3
+          },
+          "18607272": {
+            "direction": "yes",
+            "caution": "scope",
+            "results": [
+              10,
+              11,
+              12
+            ],
+            "basis": 4
+          },
+          "22237146": {
+            "direction": "maybe",
+            "caution": "precision",
+            "results": [
+              6,
+              7,
+              9
+            ],
+            "basis": 3
+          },
+          "17890090": {
+            "direction": "maybe",
+            "caution": "precision",
+            "results": [
+              4,
+              6,
+              7
+            ],
+            "basis": 5
+          },
+          "25475395": {
+            "direction": "yes",
+            "caution": "scope",
+            "results": [
+              8,
+              9
+            ],
+            "basis": 4
+          },
+          "17224424": {
+            "error": "unavailable"
+          },
+          "27643961": {
+            "direction": "maybe",
+            "caution": "precision",
+            "results": [
+              5,
+              6
+            ],
+            "basis": 6
+          },
+          "24630333": {
+            "direction": "no",
+            "caution": "precision",
+            "results": [
+              14,
+              15,
+              16
+            ],
+            "basis": 14
+          },
+          "25859857": {
+            "direction": "maybe",
+            "caution": "mixed",
+            "results": [
+              5,
+              7,
+              4
+            ],
+            "basis": 4
+          },
+          "21198823": {
+            "direction": "no",
+            "caution": "scope",
+            "results": [
+              13,
+              11
+            ],
+            "basis": 8
+          },
+          "19198736": {
+            "error": "unavailable"
+          },
+          "21164063": {
+            "direction": "maybe",
+            "caution": "precision",
+            "results": [
+              7,
+              9,
+              12
+            ],
+            "basis": 5
+          },
+          "17076590": {
+            "error": "unavailable"
+          },
+          "25779009": {
+            "direction": "maybe",
+            "caution": "scope",
+            "results": [
+              12,
+              7,
+              9
+            ],
+            "basis": 2
+          },
+          "25793749": {
+            "direction": "maybe",
+            "caution": "scope",
+            "results": [
+              8,
+              9,
+              11
+            ],
+            "basis": 9
+          },
+          "25480629": {
+            "direction": "maybe",
+            "caution": "scope",
+            "results": [
+              9,
+              10,
+              11
+            ],
+            "basis": 3
+          },
+          "25277731": {
+            "direction": "maybe",
+            "caution": "scope",
+            "results": [
+              1,
+              4
+            ],
+            "basis": 4
+          },
+          "26037986": {
+            "error": "unavailable"
+          }
+        }
+      }
+    },
+    "answers": {
+      "ergo": {
+        "default": {
+          "model": "ergo:cloud",
+          "provider": "ollama",
+          "inputs": "2e9c061f6eab4d663f4ff6914ddb36ac27a89b41c2101ae8503186d93a4aabb8",
+          "matrix": {
+            "yes": {
+              "yes": 4,
+              "no": 0,
+              "maybe": 2,
+              "unparsed": 0,
+              "failed": 0
+            },
+            "no": {
+              "yes": 0,
+              "no": 2,
+              "maybe": 4,
+              "unparsed": 0,
+              "failed": 0
+            },
+            "maybe": {
+              "yes": 2,
+              "no": 0,
+              "maybe": 4,
+              "unparsed": 0,
+              "failed": 0
+            }
+          },
+          "audit": {
+            "10548670": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "df00a9019dcd20827f6dd59a898dd32462fdf1901e900681a76ccbe7730a7950",
+              "validReferences": true
+            },
+            "18607272": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "f89f3bf6c0845c08a8d5121420270b4d364a33e85f9877b87f740b3b7be1a14c",
+              "validReferences": true
+            },
+            "22237146": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "97236bfcb3a5dc83c3dc3366c079b7f5433a4adac769031fec49b565976469a4",
+              "validReferences": true
+            },
+            "17890090": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "33a1d1dc79854f9f275bf9db8a0833cefde0b8a7b02f6309714e3791132d349f",
+              "validReferences": true
+            },
+            "25475395": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "5341cca202f6337ee5430928100fa874d2c7df0c52d25ea020255a0df144d3b5",
+              "validReferences": true
+            },
+            "17224424": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "363a8d6870de7a62add2a07825ed661ef73920749d3156d4dafe36e723594e6f",
+              "validReferences": true
+            },
+            "27643961": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "0b2b4b4f746c2083b4817bc38a0a44a3ed4af1cc3dc5c526369c19eb0e971bbf",
+              "validReferences": true
+            },
+            "24630333": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "1df3fb75f930669e6ad0268982492e523139fdf90739bbabae5090a4ddb5d4b0",
+              "validReferences": true
+            },
+            "25859857": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "d5c196155feead2b49e1b1895d19a28233fba7204f56daf9db2d51291b402920",
+              "validReferences": true
+            },
+            "21198823": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "a106f9cd9ceb10cba5193e6ced872b3f5a58994ad67123ca60ed3eb76cb92dd7",
+              "validReferences": true
+            },
+            "19198736": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "40a2d094b84f21ac4e1c7f4bb2f6227980826e761c1fc8eba74373f540769170",
+              "validReferences": true
+            },
+            "21164063": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "bd083604baaae8c2ea2f9038ec63af4f243aeb3cf46d415c56a6c074c11a1950",
+              "validReferences": true
+            },
+            "17076590": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "5bf28fd720c29b4e821238b2630ab370d2a0bd17762876e20affb2b581a87512",
+              "validReferences": true
+            },
+            "25779009": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "c0ec08a7d2b8c5d37f1a457a20021493b05412f35a5a24ab63d6c74aa0712533",
+              "validReferences": true
+            },
+            "25793749": {
+              "predicted": "yes",
+              "expected": "maybe",
+              "hash": "9ac09beb3ead1afbd3a81ecf61f096290c0c4d38ed4fe6f491e4f631c11c1d2b",
+              "validReferences": true
+            },
+            "25480629": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "fe7c1e109f68e0661f76f8af062b905c9f7def04eefa5a59a664b87709598add",
+              "validReferences": true
+            },
+            "25277731": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "b49ff8b40d1a8bae3611103dc519998c6e7826733d13bba6325f1c496a4a5f1d",
+              "validReferences": true
+            },
+            "26037986": {
+              "predicted": "yes",
+              "expected": "maybe",
+              "hash": "239363ba8f9eb5a4733b0e535dd3831fdc543545c760fddde85e6c23bf315d19",
+              "validReferences": true
+            }
+          },
+          "effort": "default"
+        }
+      },
+      "glm": {
+        "off": {
+          "model": "glm-5.3-flash:cloud",
+          "provider": "ollama",
+          "inputs": "2e9c061f6eab4d663f4ff6914ddb36ac27a89b41c2101ae8503186d93a4aabb8",
+          "matrix": {
+            "yes": {
+              "yes": 0,
+              "no": 0,
+              "maybe": 6,
+              "unparsed": 0,
+              "failed": 0
+            },
+            "no": {
+              "yes": 0,
+              "no": 1,
+              "maybe": 5,
+              "unparsed": 0,
+              "failed": 0
+            },
+            "maybe": {
+              "yes": 0,
+              "no": 0,
+              "maybe": 6,
+              "unparsed": 0,
+              "failed": 0
+            }
+          },
+          "audit": {
+            "10548670": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "c379c41f1a5106d9fe080087164b6435318d8e2153947068478c93a61deee9e3",
+              "validReferences": true
+            },
+            "18607272": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "93bada65008ffad83832c655a0bc4df471528276769948b747741967b23b4d1c",
+              "validReferences": true
+            },
+            "22237146": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "2f1b98c62ebb8b4d0064310e68397304527d9e409f4de27ea36447e5d15c8620",
+              "validReferences": true
+            },
+            "17890090": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "be6240570672bfebe355f4810c7dd466bf4074ffd78db31116e1a589c4c89d73",
+              "validReferences": true
+            },
+            "25475395": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "3c894558add58541f3d8bd4d877a32cf8aa84207375901ff0bc5de02988881aa",
+              "validReferences": true
+            },
+            "17224424": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "7428f36dbb4797499b7042f76fc798c3d6766b3f462b19d3758f9e3b03b1dffd",
+              "validReferences": true
+            },
+            "27643961": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "f4b6cef6379decb12c602cd5eb3a9a7a910a3d680d8c2233b782a85faca6d4b8",
+              "validReferences": true
+            },
+            "24630333": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "6c3647a6ae8b140597d51baf940d4a0a3e4922dbc1ed4c187eca02338d836f96",
+              "validReferences": true
+            },
+            "25859857": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "b9aeb0354271816119eddfad783e2254b21eb6ffa1e7fc81232ceca36e8a75c6",
+              "validReferences": true
+            },
+            "21198823": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "f6ca819541bd6f5a6a0507accb4a17e1d5453441b77b523b9af34d9a91fdd5f5",
+              "validReferences": true
+            },
+            "19198736": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "d52b766478ab1be72701f9eb82e749eafe4491d57e7c337c84cbac014dfe1934",
+              "validReferences": true
+            },
+            "21164063": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "9995c7f0f8615fe3117639d46269bf8112cc96798a1517c5c428cc9f86ffdd92",
+              "validReferences": true
+            },
+            "17076590": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "4e84e4921c4a4535fdcbb40c378f5529a51514b6b80f31506b2b1fccc2aee09b",
+              "validReferences": true
+            },
+            "25779009": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "26571a3f61618c09ddd43f7e4f29c5c78820d973e0481c6f3cbd62cf05c84eb9",
+              "validReferences": true
+            },
+            "25793749": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "9361553a502976620965ac703baa6c5296e06e3fbb7bbffa95757046a080bcbe",
+              "validReferences": true
+            },
+            "25480629": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "d993c74e2ac4b3f64d48ba8ad0ee6fafc28de62c364c6003995f5259ec2c4690",
+              "validReferences": true
+            },
+            "25277731": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "9d7045acffaf29f4ac3466fe4d254f1fe08dcf9a0eb2f8e816cd1d9ca77ee3bb",
+              "validReferences": true
+            },
+            "26037986": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "5c9b997ee8a8399d245dc305e82603a028f7e9e5ed2e87c4d45b5942fbe85cf9",
+              "validReferences": true
+            }
+          },
+          "effort": "off"
+        },
+        "default": {
+          "model": "glm-5.3-flash:cloud",
+          "effort": "default",
+          "provider": "ollama",
+          "inputs": "2e9c061f6eab4d663f4ff6914ddb36ac27a89b41c2101ae8503186d93a4aabb8",
+          "matrix": {
+            "yes": {
+              "yes": 4,
+              "no": 0,
+              "maybe": 2,
+              "unparsed": 0,
+              "failed": 0
+            },
+            "no": {
+              "yes": 0,
+              "no": 3,
+              "maybe": 3,
+              "unparsed": 0,
+              "failed": 0
+            },
+            "maybe": {
+              "yes": 2,
+              "no": 0,
+              "maybe": 4,
+              "unparsed": 0,
+              "failed": 0
+            }
+          },
+          "audit": {
+            "10548670": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "ae5fe396cebc016bdc4420823c1d3d70a93cae598eabd075a0decb0b56ec1d24",
+              "validReferences": true
+            },
+            "18607272": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "9b030b37f3ec521f9a74f6641b5e6ee38916542ee0e0e51c88c5acd0683cbf5c",
+              "validReferences": true
+            },
+            "22237146": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "c17044ed70ad92dd3c13c1a67eb8d3d5d87d76db86c4d829316752be34bd406b",
+              "validReferences": true
+            },
+            "17890090": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "dbdcef0bdd09b37e38be94754cf8b2b5ed52960084d20da99d44c3573cc8a8fd",
+              "validReferences": true
+            },
+            "25475395": {
+              "predicted": "maybe",
+              "expected": "yes",
+              "hash": "c595b1d9d5a7f181390aeb70c99a37cd4ca218f9967422356db068993c061a0f",
+              "validReferences": true
+            },
+            "17224424": {
+              "predicted": "yes",
+              "expected": "yes",
+              "hash": "47b8915277cd0c91ac2eb80cae02d530ff255a252d146dfff97e69a04468fcde",
+              "validReferences": true
+            },
+            "27643961": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "3df9c370478be3e04de6591cde557b88c0b76e141d1fa26bd956e9ef1859e836",
+              "validReferences": true
+            },
+            "24630333": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "30405ef40e70fef7c0fc9f266188bf80bc7fafc6e5a8763e8e093b0b9abbcc29",
+              "validReferences": true
+            },
+            "25859857": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "226c3a76c65343a388a36a06d8a92c1be632a163e890d5118d23788bf6d50c89",
+              "validReferences": true
+            },
+            "21198823": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "a27b57075a99674f8bcfcf6e0feb0ffbbb73d9fa90c1ca42b036a938cf1acad7",
+              "validReferences": true
+            },
+            "19198736": {
+              "predicted": "no",
+              "expected": "no",
+              "hash": "6b68e519a4f0b5686683a43c8c1eaae678265d85e9d4cc43c1ef98efb47ba55f",
+              "validReferences": true
+            },
+            "21164063": {
+              "predicted": "maybe",
+              "expected": "no",
+              "hash": "403f541240e8bf3322ae85aef9b4184ab1dead621e1208b850de2b3d2ecec04a",
+              "validReferences": true
+            },
+            "17076590": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "62e50b7c102738c6423f5c922ae41d25dacbb9460fc7d46e565a8d56a7d59e75",
+              "validReferences": true
+            },
+            "25779009": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "631160da4babb04ddefb2bf20366a861cde9b401827e00dcff9e3f30dec06d23",
+              "validReferences": true
+            },
+            "25793749": {
+              "predicted": "yes",
+              "expected": "maybe",
+              "hash": "587549355acebd030ba501f2eb4b62877ca30b3e6bca97d12936d365d22d9555",
+              "validReferences": true
+            },
+            "25480629": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "fa2b768b6cbb8ed919ca220ce602a3a3afecbce3432077fa0e8307118928aa21",
+              "validReferences": true
+            },
+            "25277731": {
+              "predicted": "maybe",
+              "expected": "maybe",
+              "hash": "7466dafa2ca667e4f55595322d56d116afbd83fc5fc479947732da853ec6d733",
+              "validReferences": true
+            },
+            "26037986": {
+              "predicted": "yes",
+              "expected": "maybe",
+              "hash": "e587d2c1585a7d6780ff13da9023e264d4afec8d01da2be52cfce842a5e4f61d",
+              "validReferences": true
+            }
+          }
+        }
+      }
+    }
+  }
+}
