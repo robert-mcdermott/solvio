@@ -1,0 +1,470 @@
+{
+  "development": {
+    "model": "ergo:cloud",
+    "provider": "ollama",
+    "inputs": "cc18cb6a77152ced2112b7f5114e0c0da27dcf4ef9aae8f45994be68182b5b20",
+    "matrix": {
+      "yes": {
+        "yes": 1,
+        "no": 0,
+        "maybe": 5,
+        "unparsed": 0,
+        "failed": 0
+      },
+      "no": {
+        "yes": 0,
+        "no": 3,
+        "maybe": 3,
+        "unparsed": 0,
+        "failed": 0
+      },
+      "maybe": {
+        "yes": 1,
+        "no": 0,
+        "maybe": 5,
+        "unparsed": 0,
+        "failed": 0
+      }
+    },
+    "audit": {
+      "CD009372": {
+        "validReferences": true,
+        "exactQuotes": 4,
+        "quotes": 4,
+        "matchedPercentages": 11,
+        "percentages": 11,
+        "hash": "cf0bc60599717ca420663aa8c1c4a8831ba3ce695c2df6dbffc6044c75129b8f"
+      },
+      "CD009647": {
+        "validReferences": true,
+        "exactQuotes": 1,
+        "quotes": 1,
+        "matchedPercentages": 11,
+        "percentages": 11,
+        "hash": "627c36eb2d3098610067bc391e44a3d833bc78202ab33cb80d0b7102f37a4454"
+      },
+      "CD010173": {
+        "validReferences": true,
+        "exactQuotes": 2,
+        "quotes": 2,
+        "matchedPercentages": 2,
+        "percentages": 2,
+        "hash": "4559f82c07ee47a76071bae7d3f39a753dd8fe8797a52769d30c23ec3c89e4e4"
+      },
+      "20602101": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 0,
+        "hash": "82b0dee532cc76ef91382e3aff2835303ac8c2ec38ad2ccecba3ab6e11c88036",
+        "predicted": "no",
+        "expected": "no"
+      },
+      "20813740": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 1,
+        "percentages": 1,
+        "hash": "df454653266612a6cbb5582b505fe367998f30a1c7db8d84228675966dfbff87",
+        "predicted": "maybe",
+        "expected": "yes"
+      },
+      "21873082": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 1,
+        "hash": "f690f2e44b1433b39ded5e980a726d97ea4a1de0115417e379b082a574d9fabd",
+        "predicted": "maybe",
+        "expected": "yes"
+      },
+      "22658587": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 2,
+        "percentages": 2,
+        "hash": "c610600b8abecb5b7381a8e8efa3bf478e4d064ae9fbbadb4931dcd222b7f444",
+        "predicted": "maybe",
+        "expected": "yes"
+      },
+      "9363529": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 2,
+        "percentages": 2,
+        "hash": "d9e8641273ef4be73237520e290bbdd8ed06a4fb2f83a112a07e99c850e99386",
+        "predicted": "yes",
+        "expected": "yes"
+      },
+      "22683044": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 0,
+        "hash": "6ce159f5a602b03b2760bde418635f2e1335acaad2452c0170618a53e727a0eb",
+        "predicted": "maybe",
+        "expected": "yes"
+      },
+      "22266735": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 0,
+        "hash": "6d826d6c97f48a2b564c5f3c4fa2388f7e491b411e8b563aed442a8c2ba2536b",
+        "predicted": "maybe",
+        "expected": "yes"
+      },
+      "26778755": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 0,
+        "hash": "1df46217a09c50d64917d3ede2267c8923aaa22958c665b185502798c6565c95",
+        "predicted": "maybe",
+        "expected": "maybe"
+      },
+      "17062234": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 6,
+        "percentages": 6,
+        "hash": "76f80387c416c584e192e9aa66615a0454e1eb345c3ea6d76776b2ecae1d0f08",
+        "predicted": "maybe",
+        "expected": "no"
+      },
+      "15000338": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 2,
+        "percentages": 2,
+        "hash": "e95d1b880b00acbbf5d6cb8f0c5bb83cd78fa617f095eddef318675cc6a28138",
+        "predicted": "no",
+        "expected": "no"
+      },
+      "18496363": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 2,
+        "percentages": 2,
+        "hash": "eb5dd53456f06c1cf0a5b21b7b3d9c2e0b65126ff49c1bc83ac29f88530f6ad7",
+        "predicted": "maybe",
+        "expected": "no"
+      },
+      "17429333": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 1,
+        "percentages": 1,
+        "hash": "b11b800d83f844d2465cc82eb6cf748ffaa59a622cf536781ad29d9c7e7a9d10",
+        "predicted": "no",
+        "expected": "no"
+      },
+      "12040336": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 1,
+        "percentages": 1,
+        "hash": "9ddd258439e8b5f68207b9bb01f7688e2b5d4de6670d16041095ed47a747352a",
+        "predicted": "maybe",
+        "expected": "no"
+      },
+      "17940352": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 0,
+        "hash": "23c640bdec996c3f5b83455a9f562d66695835cd8cdd8fc30cb8ba91978f7188",
+        "predicted": "maybe",
+        "expected": "maybe"
+      },
+      "22849512": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 2,
+        "percentages": 2,
+        "hash": "e27145026f34a41c6b5f9bd1648692f052e1f282ec6bb7e1c60abeec1c185e65",
+        "predicted": "maybe",
+        "expected": "maybe"
+      },
+      "19145527": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 3,
+        "percentages": 5,
+        "hash": "4e0f8e237bb7286a5b4f875234ed9b688f2c6b8037f5738a92d29f0ab268f9f3",
+        "predicted": "yes",
+        "expected": "maybe"
+      },
+      "24434052": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 0,
+        "hash": "f920dd74ebb6a0a7076cb8d775fad10eebe1ca2ef7089822c165321072795953",
+        "predicted": "maybe",
+        "expected": "maybe"
+      },
+      "25735444": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 2,
+        "percentages": 2,
+        "hash": "34dcd19b3e9ac5058601928254ec98607e0de2387597a46bc488ab8a8e801d38",
+        "predicted": "maybe",
+        "expected": "maybe"
+      }
+    }
+  },
+  "held_out": {
+    "model": "ergo:cloud",
+    "provider": "ollama",
+    "inputs": "5a919a564f83dbec7775b090bdb0e59b52d94bc5834ac46b627ba170575a60ab",
+    "matrix": {
+      "yes": {
+        "yes": 1,
+        "no": 0,
+        "maybe": 5,
+        "unparsed": 0,
+        "failed": 0
+      },
+      "no": {
+        "yes": 0,
+        "no": 3,
+        "maybe": 3,
+        "unparsed": 0,
+        "failed": 0
+      },
+      "maybe": {
+        "yes": 1,
+        "no": 0,
+        "maybe": 5,
+        "unparsed": 0,
+        "failed": 0
+      }
+    },
+    "audit": {
+      "CD009372": {
+        "validReferences": true,
+        "exactQuotes": 4,
+        "quotes": 4,
+        "matchedPercentages": 14,
+        "percentages": 14,
+        "hash": "0776e2b681394a04bdd39f332454551bb478337557722685100be448a87d9bcf"
+      },
+      "CD009647": {
+        "validReferences": true,
+        "exactQuotes": 3,
+        "quotes": 3,
+        "matchedPercentages": 7,
+        "percentages": 7,
+        "hash": "279a518ab7bc8d10f86123d656a33c3ad0eeeef80080555414ec5bdefa31df4d"
+      },
+      "CD010173": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 2,
+        "percentages": 3,
+        "hash": "0881442eb2e5362fa68af170c8ff3c103be739f237c2cb43c679968a8807161d"
+      },
+      "17276182": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 0,
+        "hash": "a161bc80c3098340012aa764ddceb3148d9e3e66408bf2b20ae0bd95909a7a38",
+        "predicted": "maybe",
+        "expected": "yes"
+      },
+      "20684175": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 3,
+        "hash": "e4bc59272bae5bfb01bcfe668725aaa58bf2a72d9e863cc515b054fcc0e37658",
+        "predicted": "maybe",
+        "expected": "yes"
+      },
+      "15962678": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 0,
+        "hash": "bc84c4049e9825890af9654790157829351e952b39ead11c51d0a87ead29c20f",
+        "predicted": "yes",
+        "expected": "yes"
+      },
+      "17329379": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 1,
+        "percentages": 1,
+        "hash": "5c46b8c882a1956bea5178103c42bdfa1907d0c608ff29c8273feb5ac6fac5ea",
+        "predicted": "maybe",
+        "expected": "yes"
+      },
+      "24996865": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 0,
+        "hash": "126deba5768800394c116c799c26a3308a61b6e1b17f30986beccc2c2385a4b6",
+        "predicted": "maybe",
+        "expected": "yes"
+      },
+      "12095973": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 2,
+        "percentages": 2,
+        "hash": "b2fbfc40cfe502220ed156620db804146340e585052a1ec011876c9b3a4aeffe",
+        "predicted": "maybe",
+        "expected": "no"
+      },
+      "28056802": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 2,
+        "percentages": 2,
+        "hash": "0a86dd0334873113386dbc579f65597640f4cb2e31032894c8f71b5e54a1bd79",
+        "predicted": "maybe",
+        "expected": "yes"
+      },
+      "21166749": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 0,
+        "hash": "4d211c72fc077da705595868e93f82cff30b9ae4d8ed5780e577efe8d3c748b7",
+        "predicted": "no",
+        "expected": "no"
+      },
+      "18847643": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 3,
+        "percentages": 3,
+        "hash": "d11793a5908da9b3af56013b8098e4d5a170e6a11040f541d7a4c4fcb18ecd85",
+        "predicted": "maybe",
+        "expected": "no"
+      },
+      "24922528": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 0,
+        "hash": "a92c1542248d85a671c734c782de00722e9a79b9b1f302414bb3cbeba880311d",
+        "predicted": "no",
+        "expected": "no"
+      },
+      "11567820": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 2,
+        "percentages": 2,
+        "hash": "266301da690d11106f4668c964710049db5dd38295da6c9e2488de61a5519f74",
+        "predicted": "no",
+        "expected": "no"
+      },
+      "8847047": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 0,
+        "hash": "650fb18aeebf6cf61f6467004c95dad91d6007148834e421fa1b8a2939bd3e4d",
+        "predicted": "maybe",
+        "expected": "no"
+      },
+      "19155657": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 0,
+        "percentages": 0,
+        "hash": "83ae3834be8ef81e6f8669a7a63db995aef1819e678738ebe83e48cd5490b84d",
+        "predicted": "yes",
+        "expected": "maybe"
+      },
+      "12790890": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 1,
+        "percentages": 1,
+        "hash": "0258f58434fcf523354fef10d55460a120e8b96b67a38d48bb3f826cb58fcb1d",
+        "predicted": "maybe",
+        "expected": "maybe"
+      },
+      "26686513": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 1,
+        "percentages": 1,
+        "hash": "749e1660c37d22a48dcffac6dedf16e5326c4dc2cdf0d4bd132d0129ca9db9e8",
+        "predicted": "maybe",
+        "expected": "maybe"
+      },
+      "21756515": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 4,
+        "percentages": 4,
+        "hash": "7000faa230f1a2a52249c8c5b89b7de533caadec2f1559ad94ac0ff501181971",
+        "predicted": "maybe",
+        "expected": "maybe"
+      },
+      "23860049": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 5,
+        "percentages": 5,
+        "hash": "c53613bb2a875fbe2041908b57f5eb96853073d4f556bccc973d24d34bb6d694",
+        "predicted": "maybe",
+        "expected": "maybe"
+      },
+      "11411430": {
+        "validReferences": true,
+        "exactQuotes": 0,
+        "quotes": 0,
+        "matchedPercentages": 2,
+        "percentages": 2,
+        "hash": "c57a8204f61a46197fdc64556a482a1a48802e5bcda5f6a413dbabda4b644d84",
+        "predicted": "maybe",
+        "expected": "maybe"
+      }
+    }
+  }
+}

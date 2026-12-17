@@ -2,7 +2,7 @@
 
 import re
 
-from . import study_map
+from . import study_map, topic_screen
 from .providers import ProviderError
 from .publications import pmid
 from .sources import PUBMED, TOOLS
@@ -12,6 +12,7 @@ from .topic_screen import words
 SIZE = 8
 BATCHES = 3
 LIMIT = BATCHES * SIZE
+MAX_BATCHES = topic_screen.LIMIT // SIZE
 
 PLANNED = re.compile(
     r"\b(?:will (?:be|assess|measure|compare|evaluate)|aims? to|plan(?:ned)? to)\b", re.I
@@ -88,7 +89,7 @@ mixed result when it can test a one-sided interpretation. Do not search for a de
 direction of effect. Respect the allowed records and search limits."""
 
 
-def prepare(rows, prior, skip=()):
+def prepare(rows, prior, skip=(), *, limit=LIMIT):
     # Never spend a batch on an alert or a previously retained paper.
     seen = set(skip)
     pool = []
@@ -98,9 +99,27 @@ def prepare(rows, prior, skip=()):
             continue
         pool.append(record)
         seen.add(uid)
-        if len(pool) == LIMIT:
+        if len(pool) == limit:
             break
     return pool
+
+
+def expansion(batches):
+    """Decide once from the first three batches, independent of labels or provider."""
+    if len(batches) < BATCHES:
+        return None
+    usable = [r for batch in batches[:BATCHES] if batch for r in batch if r]
+    # Do not compound an outage by dispatching another three calls.
+    if len(usable) < LIMIT // 2:
+        return None
+    direct = [r for r in usable if r["fit"] == "direct"]
+    slots = TOOLS[PUBMED].limit
+    if len(direct) < slots:
+        return "sparse"
+    signals = {r["signal"] for r in direct} - {"unclear"}
+    if len(direct) < 2 * slots and len(signals) < 2 and "mixed" not in signals:
+        return "limited"
+    return None
 
 
 def documents(batch):
@@ -261,6 +280,7 @@ def finish(trace, original, question=""):
     chosen = shortlist(pool, ratings, original, leads)
     trace["abstractScreen"] = {
         "attempted": len(pool),
+        **({"expansion": expansion(batches)} if len(pool) > LIMIT else {}),
         "screened": len(ratings),
         "labelledFallback": labelled,
         "batches": len(batches),

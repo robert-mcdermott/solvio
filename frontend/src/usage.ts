@@ -10,7 +10,7 @@ export type CallUsage = {
     | 'extraction'
     | 'extraction2'
     | 'extraction3'
-    | `screen${1 | 2 | 3}_${1 | 2 | 3}`
+    | `screen${1 | 2 | 3}_${1 | 2 | 3 | 4 | 5 | 6}`
   input: number | null
   output: number | null
   usd: string | null
@@ -39,15 +39,6 @@ const labels = {
   extraction2: 'Evidence extraction · batch 2',
   extraction3: 'Evidence extraction · batch 3',
   analysis: 'Analysis planning',
-  screen1_1: 'Search 1 · Abstract screening batch 1',
-  screen1_2: 'Search 1 · Abstract screening batch 2',
-  screen1_3: 'Search 1 · Abstract screening batch 3',
-  screen2_1: 'Search 2 · Abstract screening batch 1',
-  screen2_2: 'Search 2 · Abstract screening batch 2',
-  screen2_3: 'Search 2 · Abstract screening batch 3',
-  screen3_1: 'Search 3 · Abstract screening batch 1',
-  screen3_2: 'Search 3 · Abstract screening batch 2',
-  screen3_3: 'Search 3 · Abstract screening batch 3',
 }
 
 export function estimatedCost(usdAmount: string | null) {
@@ -80,8 +71,12 @@ export function callLabel(call: CallUsage) {
 }
 
 export function turnCallLabel(call: CallUsage, inventory: boolean) {
+  const stage = call.stage
+  const label = stage in labels
+    ? labels[stage as keyof typeof labels]
+    : stage.replace(/^screen([1-3])_([1-6])$/, 'Search $1 · Abstract screening batch $2')
   return [
-    inventory && call.stage === 'planning' ? 'Abstract screening' : labels[call.stage],
+    inventory && stage === 'planning' ? 'Abstract screening' : label,
     tokenCounts(call),
     estimatedCost(call.usd),
   ].join(' · ')

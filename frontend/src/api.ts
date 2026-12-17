@@ -611,6 +611,7 @@ export type Bibliography = {
   }[]
 }
 export type TopicCandidate = {
+  matchedVariants?: string[]
   sectionResult?: string
   screen?: {
     batch: number
@@ -634,6 +635,7 @@ export type TopicCandidate = {
 export type Search = ToolVersion & {
   topicScreen?: TopicCandidate[]
   abstractScreen?: {
+    expansion?: 'sparse' | 'limited'
     attempted: number
     screened: number
     labelledFallback?: number

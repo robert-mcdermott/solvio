@@ -1793,7 +1793,7 @@ def test_larger_screen_resumes_and_cites_second_batch(start, client, monkeypatch
         ], ranked[:6]
 
     monkeypatch.setattr(evidence, "retrieve", search)
-    assert turn.plan["queries"][0]["screeningLimit"] == 24
+    assert turn.plan["queries"][0]["screeningLimit"] == 48
     assert approve(client, turn).status_code == 200
     advance(turn)
     if interrupt:

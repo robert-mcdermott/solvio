@@ -1114,8 +1114,8 @@ def test_ranked_topic_to_review_in_thread(chat, monkeypatch):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("truncated", [False, True])
-def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, truncated):
+@pytest.mark.parametrize(("truncated", "extend"), [(False, False), (True, False), (False, True)])
+def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, truncated, extend):
     page, posts = chat
     calls = []
 
@@ -1130,10 +1130,12 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
             yield '{"terms":["exercise","sleep"]}'
         elif stage.startswith("screen"):
             rows = {key: ["direct", "difference", 1, 2, 3] for key in payload["papers"]}
+            if extend and stage in ("screen1_2", "screen1_3"):
+                rows = {key: ["context", "unclear", 1, None, None] for key in payload["papers"]}
             if stage == "screen1_3" and truncated:
                 yield "{"
                 return
-            if stage == "screen1_3":
+            if stage == ("screen1_6" if extend else "screen1_3"):
                 rows["1"][1] = "null"
             yield json.dumps(rows)
         else:
@@ -1151,7 +1153,11 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
                 title=f"Exercise and sleep study {i}",
                 abstractText=f"Exercise and sleep in group {i}. "
                 + ("RESULTS: " if truncated and i == 17 else "")
-                + ("Sleep did not improve." if i == 17 else f"Sleep improved in group {i}.")
+                + (
+                    "Sleep did not improve."
+                    if i == (41 if extend else 17)
+                    else f"Sleep improved in group {i}."
+                )
                 + " Follow-up lasted only one week.",
             )
             for i in range(1, 49)
@@ -1178,18 +1184,25 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     box.fill("How consistent is the evidence that exercise improves sleep in adults?")
     page.get_by_text("I’ll screen studies", exact=False).wait_for()
     box.press("Enter")
-    page.get_by_text("14 model calls", exact=False).wait_for()
+    page.get_by_text("23 model calls", exact=False).wait_for()
     assert calls == ["planning"]
     assert posts[0]["discovery"]["priority"] == "conflicts"
     page.get_by_role("button", name="Approve investigation").click()
     page.get_by_text("Explore 48 ranked abstracts").click()
-    assert calls == ["planning", 48, "screen1_1", "screen1_2", "screen1_3", "followup"]
+    assert calls == [
+        "planning",
+        48,
+        *(f"screen1_{n}" for n in range(1, 7 if extend else 4)),
+        "followup",
+    ]
+    if extend:
+        page.get_by_text("Solvio screened beyond the first 24 papers", exact=False).wait_for()
     page.get_by_label("Filter screening results").select_option(
         "labelled" if truncated else "mixed"
     )
     papers = page.get_by_role("list", name="Ranked papers")
     assert papers.get_by_role("link").count() == 1
-    assert "[2] Exercise and sleep study 17" in papers.inner_text()
+    assert f"[2] Exercise and sleep study {41 if extend else 17}" in papers.inner_text()
     if truncated:
         page.get_by_text("Abstract screening was incomplete", exact=False).wait_for()
         papers.get_by_text("No model assessment", exact=False).click()
@@ -1199,7 +1212,8 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     assert "Sleep did not improve." in papers.inner_text()
     assert "Follow-up lasted only one week." in papers.inner_text()
     page.get_by_label("Filter screening results").select_option("additional")
-    assert papers.get_by_role("link").count() == 18
+    additional = 26 if extend else 18
+    assert papers.get_by_role("link").count() == additional
     page.get_by_role("button", name="Investigation report", exact=True).click()
     report = page.locator(".investigation-paper")
     report.get_by_role("heading", name="Screening flow").wait_for()
@@ -1208,9 +1222,9 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     assert [c.inner_text() for c in tables.first.locator("td").all()[:5]] == [
         "1.1",
         "48",
-        "24",
-        "24",
-        "24",
+        "48" if extend else "24",
+        "48" if extend else "24",
+        "32" if extend else "24",
     ]
     row = tables.last.get_by_role("row").filter(has_text="Sleep did not improve.")
     assert "Follow-up lasted only one week." in row.inner_text()
@@ -1218,7 +1232,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     with page.expect_download() as event:
         page.get_by_role("button", name="HTML", exact=True).click()
     html = event.value.path().read_text()
-    assert "18 possible matches outside the synthesis" in html
-    assert "https://pubmed.ncbi.nlm.nih.gov/24/" in html
+    assert f"{additional} possible matches outside the synthesis" in html
+    assert "https://pubmed.ncbi.nlm.nih.gov/8/" in html
     assert html.count("<table>") == 2 and '<h3 id="e2">' in html
     assert "<script" not in html and "Sleep did not improve." in html

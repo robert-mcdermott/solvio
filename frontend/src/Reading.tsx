@@ -995,9 +995,9 @@ export function Exchange({
               {turn.plan.queries.some((q) => q.screeningLimit) && (
                 <>
                   {' '}
-                  Your selected model may screen up to 24 abstracts per search in three batches of
-                  eight, including papers outside the first six. Screening judgments are
-                  provisional.
+                  Your model screens up to 24 abstracts per PubMed search. If findings are sparse
+                  or similar, it may screen up to 48 per search in batches of eight. Assessments
+                  are provisional.
                 </>
               )}
             </p>

@@ -93,7 +93,8 @@ export function TopicScreen({
       <div className="pubmed-inventory">
         <p>
           Solvio checked up to 48 records per query. Papers with the search words together appear
-          first within each search. Word matching can miss synonyms or pick up unrelated findings.
+          first within each search. Some searches include alternate names or spellings.
+          Word matches can miss synonyms or pick up unrelated findings.
           Only numbered papers were selected for the answer.
         </p>
         {screens.length > 0 && (
@@ -105,6 +106,12 @@ export function TopicScreen({
               shortlists. The model selected passages for review. A null finding does not establish
               equivalence. Check endpoints and reference groups before comparing directions.
             </p>
+            {screens.some((s) => s.expansion) && (
+              <p>
+                Solvio screened beyond the first 24 papers because the initial results had few
+                direct matches or showed little variation.
+              </p>
+            )}
             <select
               className="screen-filter"
               aria-label="Filter screening results"
@@ -189,6 +196,7 @@ export function TopicScreen({
                 <br />
                 {r.focus && r.focus + ' · '}
                 {labels[r.match]}
+                {!!r.matchedVariants?.length && ' · Matched via ' + r.matchedVariants.join(', ')}
                 {r.repeat && ' · Previously retained'}
                 {!!r.missing.length && ' · Incomplete terms — ' + r.missing.join(', ')}
               </small>

@@ -24,6 +24,7 @@ from . import (
     publication_dates,
     pubmed_inventory,
     screening_synthesis,
+    terminology,
     topic_screen,
     trial_registry,
 )
@@ -271,7 +272,11 @@ async def search(
     terms = project_papers.identifiers(kind, terms) if linked else search_terms(terms)
     query = ""
     if terms:
-        query = ",".join(terms) if linked else query_for(kind, terms, service=service)
+        query = (
+            ",".join(terms)
+            if linked
+            else query_for(kind, terminology.expand(terms) if screen else terms, service=service)
+        )
     if named_study is not None:
         query = named_studies.query(kind, service, terms, named_study)
     if affiliation and service:
@@ -423,11 +428,15 @@ async def search(
         )
         rows = [r.model_dump(exclude_unset=True) for r in result.records]
         if screen:
-            rows, trace["topicScreen"] = topic_screen.rank(rows, terms, prior)
+            rows, trace["topicScreen"] = topic_screen.rank(
+                rows, terms, prior, synonyms=True, prefer_literal=not screen_pool
+            )
             if screen_pool:
-                pool = abstract_batches.prepare(rows, prior, skip_screen)
+                pool = abstract_batches.prepare(rows, prior, skip_screen, limit=topic_screen.LIMIT)
                 if len(pool) > tool.limit:
-                    trace["_pool"] = pool
+                    trace["_pool"] = pool[: abstract_batches.LIMIT]
+                    if len(pool) > abstract_batches.LIMIT:
+                        trace["_reserve"] = pool[abstract_batches.LIMIT :]
                     trace["_batches"] = []
             rows = rows[: tool.limit]
         trace.update(count=result.count, kept=len(rows))
@@ -847,10 +856,12 @@ def preview_search(plan, available):
             preview["candidateLimit"] = topic_screen.LIMIT
         elif rank_step(plan, kind):
             preview["candidateLimit"] = topic_screen.LIMIT
-            preview["screeningLimit"] = abstract_batches.LIMIT
-            preview["screeningBatches"] = abstract_batches.BATCHES
+            preview["screeningLimit"] = topic_screen.LIMIT
+            preview["screeningBatches"] = abstract_batches.MAX_BATCHES
             if not index and discovery.can_check(plan):
                 preview["allowDesignCheck"] = True
+        if preview.get("candidateLimit"):
+            preview["query"] = query_for(kind, terminology.expand(terms), service=service)
         if not index and "namedStudy" in plan:
             preview["query"] = named_studies.query(kind, service, terms, plan["namedStudy"])
         if "steps" in plan:
@@ -864,7 +875,11 @@ def preview_search(plan, available):
         elif "steps" in plan and plan["steps"][index].get("designCheck"):
             pass  # Dropping the design would repeat the initial query.
         elif retry := retry_terms(kind, terms, plan.get("optionalTerm")):
-            preview["retry"] = query_for(kind, retry, service=service)
+            preview["retry"] = query_for(
+                kind,
+                terminology.expand(retry) if preview.get("candidateLimit") else retry,
+                service=service,
+            )
             if plan.get("optionalTerm"):
                 preview["retryAtMost"] = SPARSE_MATCHES
         if (
@@ -1048,7 +1063,7 @@ def combine(results, *, retained=()):
     # batch. The original papers have priority within the single chat limit.
     batches = []
     for attempts, records in results:
-        if any("_pool" in t or "_batches" in t for t in attempts):
+        if any("_pool" in t or "_batches" in t or "_reserve" in t for t in attempts):
             raise ValueError("Incomplete abstract screen")
         if attempts[-1].get("expandedWithout"):
             split = attempts[-1]["initialRecords"]

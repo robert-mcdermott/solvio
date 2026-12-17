@@ -643,9 +643,19 @@ async def screen_abstracts(turn, route, order):
         pool = trace["_pool"]
         batches = trace["_batches"]
         size = abstract_batches.SIZE
-        if not 0 < len(pool) <= abstract_batches.LIMIT:
-            raise AccessChanged
         start = len(batches) * size
+        if len(pool) == start == abstract_batches.LIMIT and "_reserve" in trace:
+            reserve = trace.pop("_reserve")
+            if abstract_batches.expansion(batches):
+                pool.extend(reserve)
+        if not 0 < len(pool) <= topic_screen.LIMIT:
+            raise AccessChanged
+        if len(pool) > abstract_batches.LIMIT and (
+            not abstract_batches.expansion(batches)
+            or turn.plan["queries"][turn.plan["searchOrder"][step - 1] - 1].get("screeningLimit", 0)
+            < len(pool)
+        ):
+            raise AccessChanged
         if start < len(pool):
             verify_approval(turn)
             batch = pool[start : start + size]
@@ -656,9 +666,8 @@ async def screen_abstracts(turn, route, order):
             # Persist the attempted slot first. A recovered worker skips this
             # slot, reports incomplete coverage and keeps any earlier results.
             batches.append(None)
-            turn.stage = (
-                f"Screening papers {start + 1}–{start + len(batch)} of {len(pool)} · search {step}"
-            )
+            label = "Extending screening" if start >= abstract_batches.LIMIT else "Screening papers"
+            turn.stage = f"{label} {start + 1}–{start + len(batch)} of {len(pool)} · search {step}"
             yield turn
             batches[-1] = await abstract_batches.screen(
                 batch, turn.question, route, stage, orchestrator.ask
@@ -1193,6 +1202,12 @@ async def synthesize(turn, history, route):
         turn.stage = "Comparing findings across searches"
     yield turn
     system = SYSTEM + study_review.GUIDANCE if turn.plan.get("studyReview") else SYSTEM
+    if any(
+        row.get("matchedVariants")
+        for search in turn.searches
+        for row in search.get("topicScreen", [])
+    ):
+        system += "\ntermVariants lists alternate word matches. Verify the population, test and outcome in each source."
     if turn.plan.get("projectLink", {}).get("projects"):
         system += """
 Write a concise research report using only the selected abstracts. linkedProjects gives
@@ -1233,6 +1248,15 @@ publication and registration, present the outcomes on separate lines, each with
 its own source tag. Cite each time frame. Keep the comparison concise."""
     if turn.plan.get("orchestrated"):
         system += """
+Answer the precise question at the level the evidence addresses. Separate what was
+observed in the studied population from uncertainty about applying it elsewhere.
+For yes/no questions, distinguish an observed association from proof of causation.
+If the relevant analysis clearly supports an association, state it even if the
+design limits inference. State when that analysis found no support without claiming
+equivalence. Reserve an inconclusive answer for insufficient, ambiguous or conflicting
+evidence on the requested outcome. Do not turn every study caveat into an inconclusive
+finding. If the question requires a causal or clinical claim the data cannot support,
+say so. Respect a requested short answer format.
 Select up to FOUR findings total, prioritizing distinct parts of the question and contrary
 evidence. For each write ONE self-contained sentence per bullet, supported by up to three sentences in ONE record, ending
 with one {{source N}}. Never bundle multiple results, studies or visits into a bullet.
@@ -1248,6 +1272,15 @@ Preserve exact reported values, populations and assessment windows. Distinguish 
 findings from registration plans, funding descriptions and dataset metadata. Use only completed
 searches. End with a short search limitation and one useful next question, without new findings.
 No introduction, tables or bibliography. Stay under 180 words."""
+        if abstract_batches.DIAGNOSTIC.search(turn.question):
+            system += """
+For test accuracy, name the index test, reference and setting. Distinguish sensitivity
+and specificity from predictive values and prevalence. Keep each estimate tied to
+its own cutoff. Do not call one test superior without a direct comparison. Explicitly
+flag incomplete verification, selection bias and limited validation when supported.
+Do not infer reliable standalone performance from a single favorable threshold or
+a small pilot. State whether the estimates are consistent across independent studies.
+Cite any overall conclusion as well as its component results."""
         if turn.plan.get("studyMap"):
             system += study_map.SYNTHESIS
         if any(t.get("abstractScreen") for t in turn.searches):

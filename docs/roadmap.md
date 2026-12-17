@@ -45,11 +45,14 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 - [x] [Rank larger PubMed candidate sets](search.md#explore-ranked-pubmed-abstracts) in chat and approved investigations. Prefer new matching papers on later steps, explain word overlap, and support batch review beyond the six retained abstracts on direct NCBI topic searches.
 - [x] [Compare ranking with external screening decisions](investigation-evaluation.md#publication-relevance-benchmark) on 14 diagnostic review topics. Separate abstract screening from full-text inclusion and record missed papers.
 - [x] [Compare retained studies in chat](search.md#compare-retained-studies-in-chat) and in reproducible reports. Use section labels, missing terms and possible study overlap to guide approved follow-ups.
-- [x] [Screen and synthesize larger abstract sets from chat](search.md#explore-ranked-pubmed-abstracts). Compare up to 24 new PubMed abstracts per approved topic search, surface contrary findings and show source passages, limitations and screening gaps.
+- [x] [Screen and synthesize larger abstract sets from chat](search.md#explore-ranked-pubmed-abstracts). Compare up to 48 new PubMed abstracts per approved topic search, surface contrary findings and show source passages, limitations and screening gaps.
 - [x] [Replay model screening against four additional externally judged review topics](investigation-evaluation.md#batched-screening-benchmark). Track missed records before screening, during assessment and after selection.
 - [x] Use an approved follow-up to check one-sided results against a study design found in a new paper. Keep both original concepts and the researcher's search limits.
 - [x] Show possible matches beyond the answer and export screening flow and linked study tables in [investigation reports](search.md#compare-retained-studies-in-chat).
-- [ ] Raise coverage before shortlisting. Test synonyms, counterevidence and incomplete screening on fresh review topics across providers. Have independent readers grade extracted passages and synthesis accuracy.
+- [x] [Test alternative terminology and adaptive screening](investigation-evaluation.md#retrieval-and-adaptive-screening). Disclose query changes and screening budgets in chat. Measure retrieval separately from final selection.
+- [x] [Benchmark synthesis on fixed public evidence](investigation-evaluation.md#conclusion-accuracy). Withhold expert conclusions, record uncertainty errors and prepare blinded review packets.
+- [ ] Improve conclusion accuracy before beta. Distinguish uncertainty about applicability from uncertainty about observed results. Have independent readers grade passage support, direction, bias, derived values and uncertainty across new multi-study questions and providers.
+- [ ] Measure recovery of eligible studies on fresh review topics. Check costs, missed counterevidence, ambiguous terms and incomplete screening across providers.
 - [ ] Evaluate unseen paraphrases and ambiguous requests across providers and modes. Track incorrect choices, unnecessary clarifications and recovery after failed steps.
 - [ ] Test recovery before the first save and during interrupted searches, including permission changes. Evaluate how often suggestions distract researchers or miss their goal in real conversations.
 

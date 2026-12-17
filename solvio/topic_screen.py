@@ -3,6 +3,7 @@
 import re
 
 from .publications import add_alerts, conflicting_ids, doi, pmid
+from .terminology import aliases
 
 LIMIT = 48
 # Preserve trailing plus signs in markers. Do not stem biomedical terms.
@@ -15,10 +16,20 @@ def words(text):
     return set(_WORD.findall(text.casefold())) - _GLUE
 
 
-def rank(records, terms, prior=()):
+def rank(records, terms, prior=(), *, synonyms=False, prefer_literal=False):
     """Stable ties retain provider order. Keep the index separate from excerpt selection."""
     concepts = [words(term) for term in terms]
-    required = set().union(*concepts)
+    alternatives = [[(alt, words(alt)) for alt in aliases(t)] if synonyms else [] for t in terms]
+
+    def matched(group, i, vocabulary):
+        return bool(group and group <= vocabulary) or any(
+            alt <= vocabulary for _, alt in alternatives[i]
+        )
+
+    def complete(text):
+        vocabulary = words(text)
+        return all(matched(group, i, vocabulary) for i, group in enumerate(concepts))
+
     conflicting_dois, conflicting_pmids = conflicting_ids(records)
     ranked = []
     for index, record in enumerate(records, 1):
@@ -27,12 +38,17 @@ def rank(records, terms, prior=()):
             record = add_alerts(record, [{"kind": "identifier_conflict"}])
         title = words(record["title"])
         available = title | words(record["excerpt"])
-        missing = [i for i, group in enumerate(concepts) if not group or not group <= available]
+        missing = [i for i, group in enumerate(concepts) if not matched(group, i, available)]
+        variants = [
+            next(alt for alt, tokens in alternatives[i] if tokens <= available)
+            for i, group in enumerate(concepts)
+            if i not in missing and not group <= available
+        ]
         if missing:
             match = "partial"
-        elif required <= title:
+        elif complete(record["title"]):
             match = "title"
-        elif any(required <= words(s) for s in _SENTENCE.split(record["excerpt"])):
+        elif any(complete(s) for s in _SENTENCE.split(record["excerpt"])):
             match = "sentence"
         else:
             match = "distributed"
@@ -42,10 +58,14 @@ def rank(records, terms, prior=()):
             flagged,
             match == "partial",
             record["key"] in prior,
+            prefer_literal and bool(variants),
             ("title", "sentence", "distributed", "partial").index(match),
             len(missing),
-            -sum(len(c & available) / max(1, len(c)) for c in concepts),
-            -sum(bool(c) and c <= title for c in concepts),
+            -sum(
+                1 if i not in missing else len(c & available) / max(1, len(c))
+                for i, c in enumerate(concepts)
+            ),
+            -sum(matched(c, i, title) for i, c in enumerate(concepts)),
         )
         row = {
             "pmid": uid,
@@ -53,6 +73,7 @@ def rank(records, terms, prior=()):
             "year": record.get("publicationYear"),
             "type": record.get("type", ""),
             "match": match,
+            **({"matchedVariants": variants} if variants else {}),
             "missing": [terms[i] for i in missing],
             "flagged": flagged,
             **({"publicationAlerts": record["publicationAlerts"]} if flagged else {}),
@@ -96,8 +117,14 @@ def coverage(trace):
     rows = trace.get("topicScreen", [])
     if not rows:
         return {}
+    variants = {
+        r["citation"]: r["matchedVariants"]
+        for r in rows
+        if r.get("matchedVariants") and r["citation"] in trace["citations"]
+    }
     return {
         "abstractsRanked": len(rows),
+        **({"termVariants": variants} if variants else {}),
         "termOverlap": {
             row["citation"]: row["match"] for row in rows if row["citation"] in trace["citations"]
         },

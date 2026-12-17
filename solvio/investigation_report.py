@@ -497,6 +497,11 @@ def history(rounds, mapping):
                     f"· {batch['direct']} provisional direct matches · "
                     f"{batch['promoted']} selected beyond the first six"
                 )
+                if batch.get("expansion"):
+                    reason = {"limited": "limited variation", "sparse": "few direct matches"}[
+                        batch["expansion"]
+                    ]
+                    screening += f" · Screening extended after 24 abstracts due to {reason}"
                 if fallback := batch.get("labelledFallback"):
                     screening += (
                         f" · {fallback} additional labelled results found without model assessment"

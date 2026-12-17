@@ -21,18 +21,20 @@ HERE = Path(__file__).parent
 FOLDER = relevance.ROOT / "screening"
 POOLS = HERE / "screening_pools.json"
 FROZEN = HERE / "screening_decisions.json"
+ADAPTIVE = HERE / "screening_adaptive.json"
 BASELINE = HERE / "screening_baseline.json"
 
 
-def candidates(spec, rows):
+def candidates(spec, rows, *, adaptive=False):
     if relevance.fingerprint(rows) != spec["sha256"] or [r["pmid"] for r in rows] != spec["ids"]:
         raise ValueError("Candidate pool changed")
     records = [s for row in rows if (s := publication(row)) and s["excerpt"]]
-    ordered, index = topic_screen.rank(records, spec["terms"])
-    pool = screening.prepare(ordered, ())
+    ordered, index = topic_screen.rank(records, spec["terms"], synonyms=adaptive)
+    size = topic_screen.LIMIT if adaptive else screening.LIMIT
+    pool = screening.prepare(ordered, (), limit=size)
     if (
         len(records) != len(rows)
-        or len(pool) != screening.LIMIT
+        or len(pool) != min(size, sum(not r["flagged"] for r in index))
         or len({pmid(r) for r in ordered}) != len(ordered)
     ):
         raise ValueError("Unexpected screening pool")
@@ -62,10 +64,14 @@ async def predict(inputs, output):
         result = cached
     for key, (spec, _, _, pool) in inputs.items():
         saved = result["topics"].setdefault(key, [])
+        batches = []
         for i, (digest, prompt, payload) in enumerate(requests_for(spec, pool), 1):
+            if i > screening.BATCHES and not screening.expansion(batches):
+                break
             if len(saved) >= i:
                 if saved[i - 1]["input"] != digest:
                     raise ValueError("Changed prompt or data. Choose a fresh output path.")
+                batches.append(screening.checked(saved[i - 1]["choices"], payload["papers"]))
                 continue
             papers = payload["papers"]
             try:
@@ -85,6 +91,7 @@ async def predict(inputs, output):
                         flush=True,
                     )
                 refs = {}
+            batches.append(screening.checked(refs, papers))
             saved.append({"input": digest, "choices": refs})
             output.write_text(json.dumps(result, ensure_ascii=False) + "\n")
             print(key, i, len(refs), "assessed", flush=True)
@@ -92,9 +99,12 @@ async def predict(inputs, output):
 
 def replay(spec, ordered, index, pool, saved, *, baseline=False):
     batches = []
-    for (digest, _, payload), batch in zip(
-        requests_for(spec, pool, baseline=baseline), saved, strict=True
-    ):
+    for digest, _, payload in requests_for(spec, pool, baseline=baseline):
+        if len(batches) >= screening.BATCHES and not screening.expansion(batches):
+            break
+        if len(batches) >= len(saved):
+            raise ValueError("Missing screening batch")
+        batch = saved[len(batches)]
         if batch["input"] != digest:
             raise ValueError("Input fingerprint mismatch")
         choices = batch["choices"]
@@ -102,6 +112,9 @@ def replay(spec, ordered, index, pool, saved, *, baseline=False):
         if len(choices) != sum(bool(r) for r in checked):
             raise ValueError("Invalid saved assessment")
         batches.append(checked)
+    if len(saved) != len(batches):
+        raise ValueError("Unexpected extra screening batch")
+    pool = pool[: len(batches) * screening.SIZE]
     limit = TOOLS[PUBMED].limit
     index = [dict(row) for row in index]
     trace = dict(_pool=pool, _batches=batches, topicScreen=index)
@@ -109,6 +122,7 @@ def replay(spec, ordered, index, pool, saved, *, baseline=False):
     selected_ids = [pmid(r) for r in selected]
     direct = [r["pmid"] for r in index if r.get("screen", {}).get("fit") == "direct"]
     return {
+        "initial": [pmid(r) for r in pool[: screening.LIMIT]],
         "pool": [pmid(r) for r in pool],
         "screened": [r["pmid"] for r in index if r.get("screen")],
         "direct": direct,
@@ -155,12 +169,16 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--live", action="store_true")
     mode.add_argument("--baseline", action="store_true")
+    parser.add_argument("--adaptive", action="store_true")
     parser.add_argument("--decisions", type=Path)
     args = parser.parse_args()
     FOLDER.mkdir(parents=True, exist_ok=True)
-    frozen = BASELINE if args.baseline else FROZEN
-    path = args.decisions or (FOLDER / "predictions.json" if args.live else frozen)
-    if args.live and path.resolve() in (FROZEN.resolve(), BASELINE.resolve()):
+    if args.adaptive and args.baseline:
+        parser.error("Choose only one screening strategy")
+    frozen = ADAPTIVE if args.adaptive else BASELINE if args.baseline else FROZEN
+    filename = "adaptive-predictions.json" if args.adaptive else "predictions.json"
+    path = args.decisions or (FOLDER / filename if args.live else frozen)
+    if args.live and path.resolve() in (FROZEN.resolve(), BASELINE.resolve(), ADAPTIVE.resolve()):
         raise ValueError("Keep live results separate from the reference run")
     manifest = json.loads(POOLS.read_text())
     inputs = {}
@@ -170,7 +188,10 @@ def main():
             if not file.exists() and args.collect:
                 rows = relevance.fetch(client, spec["ids"])
                 file.write_text(json.dumps({"rows": rows, "terms": spec["terms"]}))
-            inputs[key] = (spec, *candidates(spec, json.loads(file.read_text())["rows"]))
+            inputs[key] = (
+                spec,
+                *candidates(spec, json.loads(file.read_text())["rows"], adaptive=args.adaptive),
+            )
     if args.live:
         asyncio.run(predict(inputs, path))
     saved = json.loads(path.read_text(), object_pairs_hook=unique_object)
@@ -180,6 +201,16 @@ def main():
         key: replay(*data, saved["topics"][key], baseline=args.baseline)
         for key, data in inputs.items()
     }
+    if args.adaptive:
+        for key, (spec, ordered, index, pool) in inputs.items():
+            initial = replay(
+                spec,
+                ordered,
+                index,
+                pool[: screening.LIMIT],
+                saved["topics"][key][: screening.BATCHES],
+            )
+            results[key]["before_expansion"] = initial["selected"]
     labels = []
     for name, url, checksum in (
         ("qrels", relevance.QRELS, relevance.SHA),
@@ -201,6 +232,8 @@ def main():
         print(key, stats)
     print("Total [records, advanced, included]", totals)
     prefix = "live-" if args.live else "baseline-" if args.baseline else ""
+    if args.adaptive:
+        prefix += "adaptive-"
     (FOLDER / f"{prefix}audit.json").write_text(json.dumps(audit, indent=2) + "\n")
 
 

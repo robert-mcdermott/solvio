@@ -377,3 +377,62 @@ To repeat with a configured cloud route, use a new decisions file. Running again
 ```sh
 SOLVIO_CLOUD_ONLY=1 SOLVIO_MODEL=glm-5.3-flash:cloud uv run -m benchmarks.screening --live --decisions output/relevance/screening/repeat.json
 ```
+
+## Retrieval and adaptive screening
+
+Two experiments use [independent review decisions](https://github.com/CLEF-TAR/tar/tree/dbc13d02bb3e2f8ebc90e62ff47f5eb591e5ca20/2017-TAR/testing) on the same four development topics. They answer different questions.
+
+**Does the search retrieve more eligible papers?** The [paired PubMed searches](../benchmarks/term_recall.json) kept up to 48 relevance-ranked PMIDs per topic, with a common publication cutoff of 2016. Out of 192 returned citations in each arm, alternate terms raised the number with known judgments from 55 to 68. The number advanced to full-text review rose from six to seven. Both searches recovered only three finally included papers. The remaining unjudged papers have unknown relevance. More matches alone cannot demonstrate improved recall.
+
+**Does screening deeper help once the papers are available?** The [adaptive replay](../benchmarks/screening_adaptive.json) used the earlier fixed pools of 48 judged papers per topic. These pools differ from the live search results. Alternative terms moved the number of finally included papers reaching the first 24 screening slots from nine to ten out of twelve. Selecting six papers solely by word overlap with alternatives retained one finally included paper across all topics, down from two without alternatives. Single searches therefore favor literal matches among otherwise comparable papers.
+
+All four topics triggered extended screening with `glm-5.3-flash:cloud`. Seven papers with alerts or identifier conflicts stayed out of the model input. Of 185 attempted papers, 177 received usable assessments. Comparing the first three batches against all available batches of the **same run** isolates the extra screening within this sample.
+
+| Screening per topic | Total model calls for screening | Retained across four answers | Advanced among retained | Finally included among retained |
+| --- | ---: | ---: | ---: | ---: |
+| First 24 | 12 | 24 | 11 of 24 | 6 of 12 |
+| Up to 48 | 24 | 24 | 11 of 24 | 8 of 12 |
+
+One additional included paper appeared in further reading. These results describe a small development set. They cannot establish systematic coverage or the typical cost of an investigation.
+
+## Conclusion accuracy
+
+The [synthesis benchmark](../benchmarks/conclusions.py) supplies fixed evidence directly to the investigation answer generator. This isolates writing the conclusion from search, screening and later citation review. The selected model was `ergo:cloud`. No reference labels or review conclusions were passed to the model.
+
+**Single-study decisions.** We selected two disjoint sets from expert-annotated [PubMedQA](https://aclanthology.org/D19-1259/) using a stable hash and six examples per label per set. The model received the question and the usual clipped evidence excerpt from the contexts, with the paper's conclusion withheld. We requested a leading Yes, No or Maybe. Failed and unparseable responses count as misses. Guidance changed after the development run. Both runs matched 9 of 18 labels. The [recorded decisions and answer hashes](../benchmarks/conclusion_scores.json) distinguish the two runs.
+
+| Held-out expert label | Answered Yes | Answered No | Answered Maybe |
+| --- | ---: | ---: | ---: |
+| Yes | 1 | 0 | 5 |
+| No | 0 | 3 | 3 |
+| Maybe | 1 | 0 | 5 |
+
+Eight of twelve definite labels received Maybe. All 18 answers cited the supplied paper. Citation presence does not establish correct interpretation. This small, balanced sample measures agreement with the published label, including possible differences in interpretation or missing information. It cannot measure accuracy across research questions generally. Prior model exposure to public records is unknown.
+
+**Multi-study comparisons.** We supplied all finally included papers available in each frozen pool. Three topics had multiple records. The fourth had none. These checks compare the revised answers with independently authored review conclusions. The reviews cover more evidence, sometimes from a later update. These are qualitative checks on repeated development topics without independent human grading of Solvio's answers.
+
+| Reference review | Supplied records | What needs attention |
+| --- | ---: | --- |
+| [Vascular imaging](https://doi.org/10.1002/14651858.CD009372.pub2) | 6 | The answer captured the overall direction and lack of a direct comparison. It omitted how verification and retrospective designs could inflate accuracy. |
+| [Dehydration assessment](https://www.cochrane.org/evidence/CD009647_clinical-symptoms-signs-and-tests-identification-impending-and-current-water-loss-dehydration-older) | 4 | The answer acknowledged small cohorts and changing thresholds. Its emphasis on ruling in dehydration from one sign risks overstating consistency across studies. |
+| [Oral screening](https://www.cochrane.org/evidence/CD010173_what-are-most-accurate-tests-screening-cancer-mouth-oral-cancer-and-conditions-may-lead-oral-cancer) | 2 | The answer identified incomplete verification but generalized across dissimilar measures. The literal check flagged a percentage calculated from sensitivity. Separate derived quantities from reported values. |
+
+Across the three revised syntheses, seven of seven detected long quotations matched cited excerpts and 23 of 24 checked percentages appeared in cited text. These checks use literal matching within the cited excerpts. They cannot assess omitted findings, bias, causality or whether a number describes the right group. Before beta, use blinded reviewers to grade these separately on fresh topics.
+
+### Reproduce the checks
+
+After collecting the screening pools above, fetch and checksum the public question set once with `--collect`. The remaining replays use local caches and saved decisions. The conclusion replay checks the corpus and recalculates label agreement. Rechecking exact quotations requires local generated answers.
+
+```sh
+uv run -m benchmarks.term_recall
+uv run -m benchmarks.screening --adaptive
+uv run -m benchmarks.conclusions --collect
+uv run -m benchmarks.conclusions --held-out
+```
+
+For a fresh search use `uv run -m benchmarks.term_recall --live`. PubMed rankings can change. The commands below send public excerpts to configured cloud models. Choose fresh filenames after changing prompts or models. Supply the same answer file without `--live` to rescore it. The local `.packet.json` contains questions, evidence and answers without expected labels. Keep the separate `.scores.json` away from reviewers until grading is complete.
+
+```sh
+SOLVIO_CLOUD_ONLY=1 SOLVIO_MODEL=glm-5.3-flash:cloud uv run -m benchmarks.screening --adaptive --live --decisions output/relevance/screening/repeat-adaptive.json
+SOLVIO_CLOUD_ONLY=1 SOLVIO_MODEL=ergo:cloud uv run -m benchmarks.conclusions --held-out --live --run output/relevance/qa/repeat.json
+```
