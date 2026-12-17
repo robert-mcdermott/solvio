@@ -5,6 +5,7 @@ import { calculate, localPlan, modelPlan, projection } from '../src/dataPlans.ts
 import {
   checkInvestigationPlan,
   investigationFields,
+  reportRequest,
   investigationOrigins,
   selectedFields,
   walkingQuestion,
@@ -126,4 +127,26 @@ test('a new analysis from a saved chart goes back to its approved investigation'
   assert.equal(origins.get('saved1'), undefined)
   assert.equal(origins.get('saved2'), undefined)
   assert.equal(origins.get('saved3'), latest)
+})
+
+test('report previews distinguish existing results, figure requests and new research', () => {
+  assert.equal(reportRequest('Make me a report')?.figures, false)
+  assert.deepEqual(reportRequest('Create a cited report with figures from both analyses'), {
+    figures: true,
+    evidence: true,
+    latest: false,
+  })
+  assert.deepEqual(reportRequest('Could you export my latest result in a report without charts?'), {
+    figures: false,
+    evidence: false,
+    latest: true,
+  })
+  for (const question of [
+    'Write a report on lung cancer screening results',
+    'Explain this report',
+    'Plot these results',
+    'Search PubMed and create a report with my findings',
+  ]) {
+    assert.equal(reportRequest(question), undefined)
+  }
 })

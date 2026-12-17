@@ -758,6 +758,12 @@ def genomic_report(ref, entries):
 
 
 def render(data):
+    if data.get("schema") == report_analysis.STANDALONE:
+        if set(data) != {"schema", "analyses"}:
+            raise ValueError
+        text, counts, choices = report_analysis.standalone(data["analyses"], md)
+        footer = f"\n---\n\nSolvio analysis report v1 · Snapshot SHA-256 · {fingerprint(data)}\n"
+        return text + footer, counts, choices
     rounds = data["rounds"]
     combined = data["schema"] == report_analysis.SCHEMA
     if (
@@ -892,6 +898,33 @@ def package(data):
 
 @require_GET
 @workspace_transaction
+def analysis_report(request, pk):
+    """Use the first selected result as the authorization and conversation boundary."""
+    try:
+        selected = report_analysis.selections(request.GET)
+        if next(iter(selected), None) != pk or any(compare for _, compare in selected.values()):
+            raise ValueError
+    except ValueError:
+        return error("Choose one to four saved analyses from this chat.")
+    runs = visible_runs(request).filter(status="complete")
+    first = runs.filter(pk=pk).first()
+    if not first:
+        raise Http404
+    same = runs.filter(thread_id=first.thread_id, project_origin=first.project_origin)
+    try:
+        data = package(
+            {
+                "schema": report_analysis.STANDALONE,
+                "analyses": report_analysis.collect(same, selected, []),
+            }
+        )
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):
+        return error("The saved results could not be verified. Check the original analyses.", 409)
+    return response(request, data)
+
+
+@require_GET
+@workspace_transaction
 def report(request, pk):
     try:
         selected = report_analysis.selections(request.GET)
@@ -924,6 +957,10 @@ def report(request, pk):
             "The saved rounds, passages or selected analyses could not be verified. Check the original chat.",
             409,
         )
+    return response(request, data)
+
+
+def response(request, data):
     # Keep JSON numbers intact for offline replay, including integral floats
     # which would lose their decimal part on a browser stringify round trip.
     return JsonResponse(

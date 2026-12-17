@@ -632,3 +632,32 @@ dialog:has(.synthesis-tools) .dialog-body header {
   flex: 1 1 280px;
   min-width: 0;
 }
+
+.chat-report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-block: 32px;
+  scroll-margin-block-start: 18px;
+}
+.chat-report header,
+.report-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.chat-report h3 {
+  margin: 0;
+}
+.report-scope select {
+  min-width: 0;
+  max-width: 100%;
+}
+.chat-report .synthesis-preview {
+  max-height: 58dvh;
+}
+.chat-report .synthesis-tools,
+.chat-report .investigation-tools > div:last-child {
+  flex-wrap: wrap;
+}

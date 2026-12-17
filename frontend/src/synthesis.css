@@ -279,3 +279,33 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+.investigation-plot figure {
+  --strong-accent: #00756e;
+  --muted: #688293;
+  --warning: #ba5100;
+  color: #19323f;
+  margin: 1em 0;
+  break-inside: avoid;
+}
+.investigation-plot figcaption {
+  font-size: 13px;
+  color: #395968;
+  line-height: 1.5;
+}
+.report-association {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 710fr) minmax(0, 274fr);
+}
+.report-association figcaption {
+  grid-column: 1 / -1;
+}
+@media screen and (max-width: 680px) {
+  .report-association {
+    grid-template-columns: 1fr;
+  }
+  .report-association div:nth-child(2) {
+    max-width: 300px;
+  }
+}

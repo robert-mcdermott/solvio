@@ -36,6 +36,16 @@ Try “Plot the correlation between exercise and sleep in my CSV, then compare w
 5. Choose **Review investigation**, check the public query and the scope for additional searches, then **Approve investigation**. PubMed receives search terms. Follow-ups can use concepts from retrieved records. The model can use the selected finding, analysis title and optional context to interpret the evidence. Check the underlying study designs and measurements before comparing effects.
 6. Open **Report with goal and analysis summary** for the linked report. This starts with a summary. Including the plotted data is a separate choice. **Investigation report** starts with the evidence alone.
 
+### Prepare a report in chat
+
+After saving results, ask “Prepare a report with methods and figures from my saved analyses.” To include a completed investigation, ask “Make a cited report with both plots.” You can also choose **Create report** on a saved result when there is no investigation in that chat.
+
+- The preview uses up to four of the latest eligible saved results in this chat and project. Ask for “my latest result” to use just one. Open **Analyses from this chat** to change the selection. A summary alone cannot recreate a plot.
+- A report starts with summaries unless you ask for figures or select **Summary and figure**. Check the labels, plotted measurements and settings before sharing. A saved figure may show a subset of a large dataset.
+- For citations, check the selected investigation under **Evidence**. Solvio includes that round and its predecessors. You can select a published finding for comparison. Including a paper alongside a result does not establish that they agree.
+- Download **HTML** for a standalone document with static figures, **Markdown** for editable text or **Replay JSON** to reproduce the text offline with `uv run manage.py replay_investigation report.json --output report.md`. Replay checks the saved snapshot. Recomputing from the original table is a separate check.
+- The preview is temporary. Download it before closing or reloading. The saved analyses and investigation rounds remain in chat. Preparing the report makes no model calls or new searches.
+
 ## Choose a research skill
 
 Open **Tools → Research skills** in the chat composer. You can choose a workflow directly. If you want help choosing, review the question and select **Suggest a skill**. Solvio sends just that question (up to 2,000 characters) in one call to the displayed model. Files, project records and chat history stay out of the request. Editing this question leaves your chat draft unchanged. The model can suggest a skill or report no clear match. You decide whether to proceed.

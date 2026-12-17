@@ -185,3 +185,40 @@ export function investigationOrigins(turns: Turn[], results: SavedResult[], proj
   }
   return origins
 }
+
+// Only assemble existing work. Leave requests for new research or advice to the agent.
+export function reportRequest(text: string) {
+  const q = text.toLowerCase().trim().replace(/\s+/g, ' ')
+  const action =
+    /^(?:(?:can|could|would) you )?(?:please )?(?:create|make|prepare|generate|compile|export|build|write|put|turn|combine|draft|show|give)\s+/.exec(
+      q,
+    )
+  if (!action || !/\breport\b/.test(q)) return
+  const bare =
+    /^(?:me )?(?:(?:an?|the|my|our) )?(?:(?:analysis|research|cited|investigation) )?report[.?!]?$/.test(
+      q.slice(action[0].length),
+    )
+  if (
+    (!bare &&
+      !/\b(?:results?|analys[ie]s|charts?|figures?|plots?|investigation|findings|this chat)\b/.test(
+        q,
+      )) ||
+    /\b(?:search|find|investigate|new data|report (?:about|on) (?!my |these |our |the saved )|do not|don't|except|excluding)\b/.test(
+      q,
+    )
+  )
+    return
+  return {
+    figures:
+      /\b(?:figures?|charts?|plots?)\b/.test(q) &&
+      !/\b(?:without|no|omit|exclude|summary only)\b/.test(q),
+    evidence:
+      /\b(?:citations?|cited|references?|literature|evidence|investigation|sources?)\b/.test(q) &&
+      !/\b(?:without|no|omit|exclude) (?:any )?(?:citations?|references?|evidence|sources?)\b/.test(
+        q,
+      ),
+    latest: /\b(?:latest|last|most recent) (?:saved )?(?:result|analysis|chart|figure|plot)\b/.test(
+      q,
+    ),
+  }
+}

@@ -14,6 +14,7 @@ from .chat_figures import Figure
 from .correlation import verified_coefficients
 
 SCHEMA = "solvio.investigation.v2"
+STANDALONE = "solvio.analysis-report.v1"
 LIMIT = 4
 
 
@@ -212,3 +213,60 @@ def section(raw, escape, comparisons, rounds):
         "Report replay uses the saved results. Recheck the original input separately in chat. The report does not contain the original table."
     )
     return lines
+
+
+def standalone(raw, escape):
+    """Build a data-only report without inventing a literature investigation."""
+    if not isinstance(raw, list) or not 1 <= len(raw) <= LIMIT:
+        raise ValueError
+    items = [Result.model_validate(row) for row in raw]
+    if any(item.compare or item.round_id or item.goal for item in items):
+        raise ValueError
+    figures = sum(item.figure is not None for item in items)
+    examples = sum(item.chart.synthetic for item in items)
+    lines = [
+        "# " + (escape(items[0].chart.title) if len(items) == 1 else "Research analysis report"),
+        "## Scope and methods",
+        "This report uses saved chat results. No literature search or model call was made. "
+        "The analyses are presented separately. They may involve different populations or overlapping samples.",
+    ]
+    if examples:
+        lines.append(
+            f"**Synthetic examples included · {examples}**. Keep these separate from observed data."
+        )
+    methods = {
+        "forest": "Study estimates and intervals are displayed separately. Check the reported effect scale and reference group.",
+        "cohort": "Descriptive summaries use the recorded denominators. Check missingness and visit definitions before comparing groups.",
+        "followup": "Baseline measurements are grouped by whether follow-up was recorded. This cannot identify the cause of missingness.",
+        "anndata": "The report uses saved aggregate values. Check the aggregation unit before treating groups as independent observations.",
+        "scatter": "Pearson correlation and Spearman rank correlation on complete pairs. Associations are unadjusted.",
+        "proteomics": "Two-sided Welch tests compare observed normalized log₂ intensities in B versus A. "
+        "Benjamini–Hochberg adjustment covers all tested proteins. Missing values were not imputed.",
+        "association": "Manhattan and Q–Q plots use reported p-values and original ranks. "
+        "The Q–Q reference uses (rank − 0.5) divided by the number of observed tests.",
+        "survival": "Kaplan–Meier estimation from saved event counts and risk sets. "
+        "Median survival uses the first time estimated survival reaches 50% or less.",
+        "volcano": "The volcano plot uses saved effects and adjusted p-values. "
+        "The display thresholds do not define the original test family.",
+    }
+    for i, item in enumerate(items, 1):
+        title = item.chart.title
+        if item.figure and item.figure.kind == "scatter":
+            title = f"{item.figure.x} vs {item.figure.y}"
+        line = f"**A{i} · {escape(title)}**"
+        if item.figure and item.figure.kind in methods:
+            line += " · " + methods[item.figure.kind]
+        elif item.figure is None:
+            line += " · Summary only. Check the original analysis for method details."
+        lines.append(line)
+    lines.extend(section(raw, escape, {}, []))
+    return (
+        "\n\n".join(lines) + "\n",
+        {
+            "analyses": len(items),
+            "figures": figures,
+            "examples": examples,
+            "settings": sum(item.run is not None for item in items),
+        },
+        [],
+    )

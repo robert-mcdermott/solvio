@@ -12,7 +12,9 @@ import styles from './synthesis.css?inline'
 type Report = {
   findings?: { id: string; label: string }[]
   markdown: string
-  counts: { rounds: number; records: number; repeats: number; review: number }
+  counts:
+    | { analyses: number; figures: number; examples: number; settings: number }
+    | { rounds: number; records: number; repeats: number; review: number }
   replay: {
     sha256: string
     snapshot: { analyses?: { chart: { synthetic: boolean; title: string }; figure?: ChatFigure }[] }
@@ -24,7 +26,7 @@ function Paper({ report }: { report: Report }) {
   return (
     <article className="sr-paper investigation-paper">
       <div className="sr-kicker">
-        <span>Solvio / Research investigation</span>
+        <span>Solvio / {'analyses' in counts ? 'Data analysis' : 'Research investigation'}</span>
         <span>For scientific review</span>
       </div>
       <Markdown
@@ -36,18 +38,37 @@ function Paper({ report }: { report: Report }) {
             <>
               <h1>{children}</h1>
               <div className="sr-totals">
-                <div>
-                  <strong>{counts.rounds}</strong>Rounds
-                </div>
-                <div>
-                  <strong>{counts.records}</strong>Distinct records
-                </div>
-                <div>
-                  <strong>{counts.repeats}</strong>Repeat appearances
-                </div>
-                <div>
-                  <strong>{counts.review}</strong>Statements to check
-                </div>
+                {'analyses' in counts ? (
+                  <>
+                    <div>
+                      <strong>{counts.analyses}</strong>Analyses
+                    </div>
+                    <div>
+                      <strong>{counts.figures}</strong>Figures
+                    </div>
+                    <div>
+                      <strong>{counts.settings}</strong>Saved configurations
+                    </div>
+                    <div>
+                      <strong>{counts.examples}</strong>Synthetic examples
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <strong>{counts.rounds}</strong>Rounds
+                    </div>
+                    <div>
+                      <strong>{counts.records}</strong>Distinct records
+                    </div>
+                    <div>
+                      <strong>{counts.repeats}</strong>Repeat appearances
+                    </div>
+                    <div>
+                      <strong>{counts.review}</strong>Statements to check
+                    </div>
+                  </>
+                )}
               </div>
             </>
           ),
@@ -96,7 +117,14 @@ function Paper({ report }: { report: Report }) {
 }
 
 type Options = {
-  run: string
+  run?: string
+  inline?: {
+    question: string
+    results: string[]
+    figures: boolean
+    evidence: boolean
+    investigations: { id: string; question: string }[]
+  }
   choices: SavedResult[]
   initial?: string
   close: () => void
@@ -105,7 +133,8 @@ type Options = {
 }
 
 export default function InvestigationReport({
-  run,
+  run: original,
+  inline,
   choices,
   initial,
   analyze,
@@ -113,8 +142,27 @@ export default function InvestigationReport({
   close,
 }: Options) {
   type Selection = { level: 'summary' | 'figure'; compare?: string }
-  const [selected, choose] = useState<Record<string, Selection>>(
-    initial ? { [initial]: { level: 'summary' } } : {},
+  const [run, setRun] = useState(original)
+  const container = useRef<HTMLElement>(null)
+  useEffect(() => {
+    container.current?.scrollIntoView({ block: 'start' })
+  }, [])
+  const [selected, choose] = useState<Record<string, Selection>>(() =>
+    inline
+      ? Object.fromEntries(
+          inline.results.map((id) => [
+            id,
+            {
+              level:
+                inline.figures && choices.find((c) => c.turn.id === id)?.source.figure
+                  ? 'figure'
+                  : 'summary',
+            } as Selection,
+          ]),
+        )
+      : initial
+        ? { [initial]: { level: 'summary' } }
+        : {},
   )
   const ids = Object.keys(selected)
   const params = new URLSearchParams()
@@ -127,7 +175,16 @@ export default function InvestigationReport({
   const [message, warn] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef<AbortController | null>(null)
-  const path = 'runs/' + run + '/report' + (ids.length ? '?' + params.toString() : '')
+  const title = run ? 'Investigation report' : 'Analysis report'
+  const base = run
+    ? 'solvio-investigation-' + run.slice(0, 8)
+    : 'solvio-analysis-' + ids[0]?.slice(0, 8)
+  const path =
+    !run && !ids.length
+      ? ''
+      : 'runs/' +
+        (run ? run + '/report' : ids[0] + '/analysis-report') +
+        (ids.length ? '?' + params.toString() : '')
   const focus = useRef(initial)
   function change(id: string, level: string, compare = selected[id]?.compare) {
     focus.current = id
@@ -139,6 +196,7 @@ export default function InvestigationReport({
     choose(next)
   }
   useEffect(() => {
+    if (!path) return
     const controller = new AbortController()
     request(path, 'GET', undefined, controller.signal)
       .then((response) => response.json())
@@ -159,7 +217,7 @@ export default function InvestigationReport({
     const el = preview.current
     const index = focus.current ? ids.indexOf(focus.current) : -1
     const anchor = el?.querySelector<HTMLElement>('#a' + (index < 0 ? ids.length : index + 1))
-    if (el && anchor)
+    if (el && anchor && focus.current)
       el.scrollTop += anchor.getBoundingClientRect().top - el.getBoundingClientRect().top - 70
   }, [data, ids.length])
 
@@ -185,7 +243,7 @@ export default function InvestigationReport({
           warn('The report inputs changed. Reopen the report before downloading.')
           return
         }
-        download('solvio-investigation-' + run.slice(0, 8) + '.json', raw, 'application/json')
+        download(base + '.json', raw, 'application/json')
         return
       }
       const current: Report = await (
@@ -197,9 +255,9 @@ export default function InvestigationReport({
         warn('The report inputs changed. Check the updated report before downloading.')
         return
       }
-      const name = 'solvio-investigation-' + run.slice(0, 8) + '.' + format
+      const name = base + '.' + format
       if (render) {
-        const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Solvio · Investigation report</title><style>body{margin:0;background:#f3f6f6}${styles}</style></head><body>${render(<Paper report={current} />)}</body></html>`
+        const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Solvio · ${title}</title><style>body{margin:0;background:#f3f6f6}${styles}</style></head><body>${render(<Paper report={current} />)}</body></html>`
         download(name, html, 'text/html')
       } else {
         download(name, current.markdown, 'text/markdown')
@@ -213,12 +271,53 @@ export default function InvestigationReport({
     }
   }
 
-  return (
-    <Modal title="Investigation report" close={close}>
+  const body = (
+    <>
+      {inline && inline.investigations.length > 0 && (
+        <label className="report-scope">
+          Evidence
+          <select
+            disabled={busy}
+            value={run ?? ''}
+            onChange={(e) => {
+              focus.current = undefined
+              setRun(e.target.value || undefined)
+              setData(undefined)
+              warn('')
+              choose(Object.fromEntries(ids.map((id) => [id, { level: selected[id].level }])))
+            }}
+          >
+            {choices.length > 0 && <option value="">Analyses only</option>}
+            {[...inline.investigations].reverse().map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.question}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {inline?.evidence && !run && (
+        <p role="status">
+          No investigation selected. For citations, complete an investigation in this chat and
+          include it in the report.
+        </p>
+      )}
+      {inline?.figures &&
+        ids.some((id) => !choices.find((c) => c.turn.id === id)?.source.figure) && (
+          <p role="status">
+            Some results have only a summary. Reopen the original data and save the chart to include
+            those figures.
+          </p>
+        )}
       <div className="synthesis-tools investigation-tools">
         <div>
-          Includes this round and its predecessors. The replay file also contains saved answers and
-          source excerpts. Review before sharing.
+          {run
+            ? 'Includes this round and its predecessors. Replay JSON includes saved answers and source excerpts.'
+            : 'Uses saved results only. No new search or model call.'}{' '}
+          {inline &&
+            ids.some((id) => selected[id].level === 'figure') &&
+            'Replay JSON includes plotted data. '}
+          Review before sharing.
         </div>
         <div>
           <button className="primary" onClick={() => save('html')} disabled={busy || !data}>
@@ -234,8 +333,13 @@ export default function InvestigationReport({
         </div>
       </div>
       {(choices.length > 0 || analyze) && (
-        <details className="investigation-data" open={initial ? true : undefined}>
-          <summary>Analyses from this chat · {ids.length} included</summary>
+        <details
+          className="investigation-data"
+          open={initial || (inline && choices.length > 4) ? true : undefined}
+        >
+          <summary>
+            Analyses from this chat · {ids.length} included{inline && ' · Edit selection'}
+          </summary>
           <p>
             Choose up to four results. Selections clear when you close this report. The summary
             includes saved labels and estimates. Replay JSON also includes saved settings and any
@@ -247,9 +351,14 @@ export default function InvestigationReport({
                 <span>
                   {source.chart.synthetic && 'Synthetic · '}
                   {source.chart.title}
-                  {turn.plan.evidencePlan && <small>Linked summaries include the saved research goal.</small>}
+                  {turn.plan.evidencePlan && (
+                    <small>Linked summaries include the saved research goal.</small>
+                  )}
                   <small>
-                    {source.chart.axis} · {new Date(turn.created).toLocaleString()}
+                    {source.figure?.kind === 'scatter'
+                      ? source.figure.x + ' vs ' + source.figure.y
+                      : source.chart.axis}{' '}
+                    · {new Date(turn.created).toLocaleString()}
                   </small>
                 </span>
                 <select
@@ -315,7 +424,15 @@ export default function InvestigationReport({
         </details>
       )}
       {message && <p role="alert">{message}</p>}
-      {!data && !message && <p role="status">Checking saved citations and linked rounds…</p>}
+      {!data && !message && (
+        <p role="status">
+          {!path
+            ? 'Choose a saved analysis to preview your report.'
+            : run
+              ? 'Checking saved citations and linked rounds…'
+              : 'Checking saved analyses…'}
+        </p>
+      )}
       {data && (
         <div
           ref={preview}
@@ -331,6 +448,22 @@ export default function InvestigationReport({
           <Paper report={data} />
         </div>
       )}
+    </>
+  )
+  return inline ? (
+    <section className="chat-report" ref={container} aria-label="Report preview">
+      <div className="question">{inline.question}</div>
+      <header>
+        <h3>{title}</h3>
+        <button className="subtle" onClick={close}>
+          Close preview
+        </button>
+      </header>
+      {body}
+    </section>
+  ) : (
+    <Modal title={title} close={close}>
+      {body}
     </Modal>
   )
 }

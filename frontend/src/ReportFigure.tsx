@@ -1,3 +1,5 @@
+import { AssociationPlots } from './AssociationPlots'
+import { ProteinPlots } from './ProteinPlots'
 import { PairPlot } from './ChatFigureView'
 import { BoxFigure } from './ComparisonView'
 import { ForestFigure } from './ForestFigure'
@@ -49,6 +51,10 @@ function Estimates({ axis, rows }: { axis: string; rows: Row[] }) {
 
 export function ReportFigure({ figure: f, synthetic }: { figure: ChatFigure; synthetic: boolean }) {
   switch (f.kind) {
+    case 'association':
+      return <AssociationPlots synthetic={synthetic} data={f} index={f.initial} />
+    case 'proteomics':
+      return <ProteinPlots synthetic={synthetic} data={f} index={f.initial} />
     case 'volcano': {
       const genes = f.genes.map((g, row) => ({ ...g, row }))
       return (

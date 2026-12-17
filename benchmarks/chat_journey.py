@@ -31,6 +31,14 @@ def django_db_modify_db_settings(tmp_path_factory, django_db_modify_db_settings_
 
 @pytest.fixture
 def chat(client, settings, tmp_path):
+    # Each journey uses the same loopback IP with a fresh database. Keep its
+    # request counters isolated while exercising the normal rate limits.
+    settings.CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": str(tmp_path),
+        }
+    }
     settings.INLINE_WORKER = True
     settings.LOCAL = tmp_path
     settings.CLOUD_ONLY = True
@@ -83,6 +91,8 @@ def chat(client, settings, tmp_path):
 
                 page.route("**/*", local_only)
                 page.goto(url)
+                # The composer mounts before the session and its tool policy arrive.
+                page.get_by_role("button", name="Search options", exact=True).wait_for()
                 yield page, posts
                 browser.close()
         finally:
@@ -742,4 +752,43 @@ def test_research_artifacts_from_conversation(chat, task, goal):
         assert len(qc) == 6 and qc["R2"]["Missing"] == "1"
         results = {r["Protein"]: r for r in rows("Export all results and exclusions")}
         assert float(results["P1"]["Mean log2 B minus A"]) == 2 and results["P3"]["Exclusion"]
+    assert not posts
+    if task in {"gwas", "protein"}:
+        click("Save chart to chat")
+        page.get_by_label("Analysis snapshot").last.wait_for()
+        box.fill("Make a report from my latest result.")
+        page.get_by_title("Preview report from saved results").wait_for()
+        box.press("Enter")
+        preview = page.get_by_role("region", name="Report preview")
+        preview.locator(".sr-paper").wait_for()
+        assert not preview.locator("svg[aria-label]").count()
+        box.fill("Prepare a report with methods and figures from my analyses.")
+        page.get_by_title("Preview report from saved results").wait_for()
+        box.press("Enter")
+        labels = ["Manhattan plot", "Q–Q plot"] if task == "gwas" else ["Protein abundance MA plot"]
+        for label in labels:
+            preview.locator(f'svg[aria-label="{label}"]').wait_for()
+        html = download(page, "HTML")
+        assert "<script" not in html
+        for label in labels:
+            assert f'aria-label="{label}"' in html
+        assert len(posts) == 1
+        click("Close preview")
+        click("Create report")
+        preview.locator(".sr-paper").wait_for()
+        assert not preview.locator(".investigation-plot").count()
+        assert len(posts) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_workspace_retry_before_first_message(chat):
+    page, posts = chat
+    page.route("**/api/workspace", lambda route: route.fulfill(status=503), times=1)
+    page.reload()
+    retry = page.get_by_role("button", name="Retry", exact=True)
+    retry.wait_for()
+    assert page.get_by_label("Ask Solvio").count() == 0
+    retry.click()
+    page.get_by_label("Ask Solvio").wait_for()
+    assert page.get_by_role("button", name="Search options", exact=True).is_visible()
     assert not posts

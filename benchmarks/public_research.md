@@ -25,3 +25,17 @@ Check the test status first. Exports in `output/playwright/public/` are local an
 | Investigate screening participation following mailed HPV self-sampling kits | Natural-language routing, plan approval, multiple searches, retained records, a finding linked to supporting passages from at least one of two reference trial reports ([US trial](https://pubmed.ncbi.nlm.nih.gov/38015219/) or [iPap](https://pubmed.ncbi.nlm.nih.gov/35313763/)) and report limitations. | Check the study arms and endpoints. A request-only offer differs from direct mailing. Distinguish randomized comparisons, pilot studies and pooled estimates. Check for failed sources and relevant statements held for review. |
 
 The live tests regenerate Markdown from the saved JSON without a second model call. They compare its SHA-256 digest and check record links in HTML and Markdown. Replaying a report verifies the saved record. Live services, model choices and returned literature can vary. A passing test cannot establish complete coverage, unbiased selection or independent scientific agreement.
+
+## Two matched measurements in one report
+
+Use the public [mixOmics breast cancer teaching subset](https://rdrr.io/cran/mixOmics/man/breast.TCGA.html). The test verifies the file digest before R loads it. If the upstream data change, review the new dataset before changing the expected digest.
+
+```sh
+mkdir -p output/playwright/paired
+curl -fLSs https://raw.githubusercontent.com/mixOmicsTeam/mixOmics/master/data/breast.TCGA.rda -o output/playwright/paired/breast.TCGA.rda
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/paired_research.py
+```
+
+R checks sample order, removes row identifiers and writes two tables from the same 150 training samples. Chromium saves both analyses, reloads the conversation, requests a report and opens the downloaded HTML offline. The test checks Pearson and Spearman coefficients against R, the saved pair counts, the two rendered plots and exact Markdown replay. The default check substitutes a deterministic column selection for the model.
+
+Set `SOLVIO_TEST_LIVE_RESEARCH=1` for cloud planning and a separate reviewed investigation of proliferation markers in breast cancer subtypes. The report includes published evidence alongside both calculations. Review the retrieved passages and endpoints yourself. Neither comparison is a replication study. These preselected, processed data test numerical agreement and document assembly. They cannot establish a biological mechanism or predictive performance in a new cohort.

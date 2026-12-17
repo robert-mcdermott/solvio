@@ -155,6 +155,7 @@ urlpatterns = [
     path("api/runs", runs.history),
     path("api/runs/open", runs.open_runs),
     path("api/runs/<uuid:pk>/synthesis", synthesis.synthesis),
+    path("api/runs/<uuid:pk>/analysis-report", investigation_report.analysis_report),
     path("api/runs/<uuid:pk>/report", investigation_report.report),
     path("api/runs/<uuid:pk>/evidence", runs.evidence),
     path("api/runs/<uuid:pk>/trial-review", trial_comparison.save),

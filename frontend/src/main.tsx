@@ -4,7 +4,7 @@ import type { PaperRequest } from './projectLinks'
 import { composerOrigin, evidenceLink, type GrantChoice, type PaperChoice } from './evidenceLinks'
 import { conversationRoute, noLookup, resumeMode } from './conversationRoute'
 import { inventoryRoute } from './inventoryRouting'
-import { investigationOrigins } from './investigationPlan'
+import { investigationOrigins, reportRequest } from './investigationPlan'
 import { measurementIntent } from './measurementPlan'
 import { walkingFile, type Dataset } from './dataset'
 import { longitudinalRequest } from './longitudinal'
@@ -60,7 +60,7 @@ import { PublicTables } from './DatasetImport'
 import { datasetIntent, type PublicSession } from './publicTables'
 import { isScatterPrompt, plotFollowup, type PlotSource } from './xyz'
 import type { ReviewChoice } from './followup'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Activity,
@@ -187,8 +187,11 @@ const empty: Workspace = {
   bookmarks: [],
 }
 
+const InvestigationReport = lazy(() => import('./InvestigationReport'))
+
 function App() {
   const [ws, setWs] = useState(empty)
+  const [startup, setStartup] = useState<'loading' | 'ready' | 'failed'>('loading')
   const appearance = useAppearance(ws.branding)
   const [watchTarget, setWatchTarget] = useState<{ id: string; key: number }>()
   const [watchSync, refreshWatches] = useState(0)
@@ -447,6 +450,26 @@ function App() {
     () => investigationOrigins(turns, reportChoices, project?.id),
     [turns, reportChoices, project?.id],
   )
+  const investigations = turns.filter((t) => t.mode === 'investigation' && reportOrigins.has(t.id))
+  const [reportDraft, setReportDraft] = useState<{
+    after: string
+    run?: string
+    question: string
+    figures: boolean
+    evidence: boolean
+    results: string[]
+    revision: number
+  }>()
+  const wantsReport =
+    !busy &&
+    !pending &&
+    !selection &&
+    !memory &&
+    (!file || (file.chart && reportChoices.some((r) => r.turn.id === resultId))) &&
+    skipDataset !== text &&
+    (reportChoices.length || investigations.length)
+      ? reportRequest(text)
+      : undefined
   const [resultList, setResultList] = useState<{
     query: string
     choices?: string[]
@@ -468,6 +491,7 @@ function App() {
     ? { ...restoreTurn.attachment, chart: restoreTurn.attachment.chart }
     : undefined
   const recall =
+    !wantsReport &&
     !autoQuestion &&
     !busy &&
     !pending &&
@@ -547,6 +571,7 @@ function App() {
               : 'Show analysis options in chat'
             : undefined
   const allowSkill =
+    !wantsReport &&
     !busy && !pending && !file && !selection && !scatter && !intent && skipDataset !== text
   const suggestedSkill =
     allowSkill && !combined && !autoQuestion && !recall && !pipelineHint
@@ -573,7 +598,7 @@ function App() {
   const revisionKey = attached?.id + '|' + text
   const missingSettings = attached && !savedRun && missingExpressionSettings(text)
   const proposal =
-    bypass === revisionKey
+    wantsReport || bypass === revisionKey
       ? undefined
       : savedRun
         ? proposeRevision(text, savedRun.settings)
@@ -648,6 +673,7 @@ function App() {
           )
       : undefined
   const offerTool =
+    !wantsReport &&
     !inventoryPreview &&
     !linkPreview &&
     !matchedSkill &&
@@ -719,7 +745,7 @@ function App() {
 
   useEffect(() => {
     api<Workspace>('workspace')
-      .then((data) => {
+      .then(async (data) => {
         setWs(data)
         if (!data.tools.length) setMode('chat')
         if (data.lab && data.models.length) setRoute(data.models[0].id)
@@ -736,10 +762,14 @@ function App() {
         }
         if (!data.guests && !data.name) show('account')
         const id = location.hash.slice(1)
-        if (data.threads.some((t) => t.id === id)) loadChat(id)
+        if (data.threads.some((t) => t.id === id)) await loadChat(id)
         else if (data.projects.some((p) => 'project/' + p.id === id)) openProject(id.slice(8))
+        setStartup('ready')
       })
-      .catch(report)
+      .catch((error) => {
+        setStartup('failed')
+        report(error)
+      })
   }, [])
   useEffect(() => {
     async function refresh() {
@@ -1020,6 +1050,7 @@ function App() {
   }
 
   function navigate(id: string, projectId = '') {
+    setReportDraft(undefined)
     localInput.current = undefined
     reviewChange(undefined)
     skipChange(undefined)
@@ -1579,7 +1610,32 @@ function App() {
     if (sent && draft) setText((current) => (current === draft ? '' : current))
   }
 
+  function previewReport(question: string, results: string[], figures = false, evidence = false) {
+    atEnd.current = false
+    setError('')
+    setResultList(undefined)
+    setReportDraft({
+      after: turns.at(-1)!.id,
+      run: evidence || !reportChoices.length ? investigations.at(-1)?.id : undefined,
+      question,
+      figures,
+      evidence,
+      results,
+      revision: Date.now(),
+    })
+  }
+
   async function send(batch?: ReviewSelection) {
+    if (!batch && wantsReport) {
+      previewReport(
+        text,
+        reportChoices.slice(wantsReport.latest ? -1 : -4).map((r) => r.turn.id),
+        wantsReport.figures,
+        wantsReport.evidence,
+      )
+      setText('')
+      return
+    }
     if (!batch && linkPreview && lastResult)
       return followEvidence(lastResult, linkPreview.paper ?? linkPreview.grants, text)
     if (batch && (text || file || selection || memory))
@@ -2007,7 +2063,15 @@ function App() {
             ? ' · ~' + (estimate.base + estimate.prior).toLocaleString() + ' input tokens'
             : '')
       : undefined
-  const composer = fasta ? (
+  // Do not route a first message with placeholder permissions or an empty transcript.
+  const composer = startup === 'loading' ? (
+    <p role="status">Opening workspace…</p>
+  ) : startup === 'failed' ? (
+    <p role="alert">
+      Couldn’t open this workspace.{' '}
+      <button className="link" onClick={() => location.reload()}>Retry</button>
+    </p>
+  ) : fasta ? (
     <FastaPreview
       file={fasta}
       close={() => setFasta(undefined)}
@@ -2064,6 +2128,7 @@ function App() {
             : undefined
         }
         localAction={
+          (wantsReport ? 'Preview report from saved results' : undefined) ??
           pipelineHint ??
           (recall
             ? 'choices' in recall
@@ -2311,6 +2376,10 @@ function App() {
     const ready = origin && !blockTable && !choosingData
     return {
       choices: origin ? reportChoices : [],
+      preview:
+        !origin && !blockTable && turn.plan.savedAnalysis && reportChoices.some((r) => r.turn.id === turn.id)
+          ? () => previewReport('Preview a report for this saved result', [turn.id])
+          : undefined,
       analyze: ready ? () => startData() : undefined,
       plan: ready ? () => setChoosingData({ id: origin.id, question: origin.question }) : undefined,
       destination: turn.plan.savedAnalysis ? origin?.id : undefined,
@@ -2685,7 +2754,7 @@ function App() {
             >
               <div className="line-length">
                 <div inert={workingInChat}>
-                  {turns.map((t) => (
+                  {turns.flatMap((t) => [
                     <Exchange
                       key={t.id}
                       turn={t}
@@ -3008,8 +3077,18 @@ function App() {
                           report('Select project context again before asking to include it.')
                         focus()
                       }}
-                    />
-                  ))}
+                    />,
+                    reportDraft?.after === t.id && (
+                      <Suspense key={reportDraft.revision} fallback={<p role="status">Preparing report…</p>}>
+                        <InvestigationReport
+                          run={reportDraft.run}
+                          choices={reportChoices}
+                          inline={{ ...reportDraft, investigations }}
+                          close={() => setReportDraft(undefined)}
+                        />
+                      </Suspense>
+                    ),
+                  ])}
                 </div>
                 {workingInChat && (
                   <div ref={draftStart} className="analysis-draft">

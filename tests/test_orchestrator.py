@@ -1705,3 +1705,42 @@ def test_evidence_goal_and_coefficient_are_bound_to_the_saved_table(saved_findin
     saved.save()
     advance(turn)
     assert turn.status != "complete" and not turn.searches and not turn.usage
+
+
+def test_data_report_scope_replay_and_figure_consent(client, saved_scatter, tmp_path):
+    from uuid import uuid4
+
+    from solvio.management.commands.replay_investigation import verified_replay
+    from solvio.models import Conversation
+
+    first = str(saved_scatter.pk)
+    url = f"/api/runs/{first}/analysis-report"
+    assert client.get(url).status_code == 400
+    assert client.get(url, {"analysis": str(uuid4())}).status_code == 400
+    assert client.get(url, {"analysis": first, "compare": first + ".E1"}).status_code == 400
+    summary = client.get(url, {"analysis": first}).json()
+    assert "Private horizontal label" not in str(summary)
+    assert "private.csv" not in str(summary)
+    assert summary["counts"]["figures"] == 0
+    second = Turn.objects.get(pk=first)
+    second.pk = uuid4()
+    second.save(force_insert=True)
+    params = {"analysis": [first, str(second.pk)], "figure": first}
+    report = client.get(url, params).json()
+    assert report["counts"] == {"analyses": 2, "figures": 1, "examples": 2, "settings": 0}
+    assert "Recalculated from 3 complete pairs" in report["markdown"]
+    assert "No literature search" in report["markdown"]
+    assert "figure" not in report["replay"]["snapshot"]["analyses"][1]
+    replay = client.get(url, {**params, "replay": "1"})
+    assert "no-store" in replay.headers["Cache-Control"]
+    path = tmp_path / "data.json"
+    path.write_bytes(replay.content)
+    assert verified_replay(path)["markdown"] == report["markdown"]
+    second.thread = Conversation.objects.create(
+        owner=second.thread.owner, lab=second.thread.lab, title="Separate"
+    )
+    second.save()
+    assert client.get(url, params).status_code == 404
+    saved_scatter.attachment["figure"]["pairs"][1][1] = 9
+    saved_scatter.save()
+    assert client.get(url, {"analysis": first, "figure": first}).status_code == 409

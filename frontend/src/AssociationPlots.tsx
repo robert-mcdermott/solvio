@@ -24,7 +24,7 @@ export function AssociationPlots({
   data: AssociationFigure
   synthetic: boolean
   index: number
-  select: (i: number) => void
+  select?: (i: number) => void
   local?: boolean
   requestId?: (id: string) => void
   annotation?: Annotation
@@ -116,24 +116,27 @@ export function AssociationPlots({
         viewBox={isQQ ? '0 0 274 248' : '0 0 710 248'}
         role="img"
         aria-label={isQQ ? 'Q–Q plot' : 'Manhattan plot'}
-        onClick={(e) => {
-          const matrix = e.currentTarget.getScreenCTM()
-          if (!matrix) return
-          const target = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
-          let best = 144,
-            hit = -1
-          points.forEach((p, i) => {
-            const d = (p[axis] - target.x) ** 2 + (p.y - target.y) ** 2
-            if (d < best) {
-              best = d
-              hit = i
+        onClick={
+          select &&
+          ((e) => {
+            const matrix = e.currentTarget.getScreenCTM()
+            if (!matrix) return
+            const target = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
+            let best = 144,
+              hit = -1
+            points.forEach((p, i) => {
+              const d = (p[axis] - target.x) ** 2 + (p.y - target.y) ** 2
+              if (d < best) {
+                best = d
+                hit = i
+              }
+            })
+            if (hit !== -1) {
+              select(hit)
+              find({ text: '', index: hit })
             }
           })
-          if (hit !== -1) {
-            select(hit)
-            find({ text: '', index: hit })
-          }
-        }}
+        }
       >
         <g fill="currentColor" fontSize="12" textAnchor="middle">
           {[0, 1, 2, 3, 4].map((t) => {
@@ -213,6 +216,25 @@ export function AssociationPlots({
       </svg>
     )
   }
+  if (!select)
+    return (
+      <figure className="report-association">
+        <div>
+          <h3>{locus ? 'Regional association' : 'Manhattan plot'}</h3>
+          {plot(false)}
+        </div>
+        <div>
+          <h3>Q–Q plot</h3>
+          {plot(true)}
+        </div>
+        <figcaption>
+          {locus
+            ? 'Selected region within 250 kb of the marked variant. Q–Q ranks refer to the extract only. No genome-wide threshold.'
+            : 'Orange points meet the Bonferroni cutoff. The diagonal shows expected values under the null.'}{' '}
+          Saved view · {variants.length} of {f.tested} tests. The ring marks {selected.name}.
+        </figcaption>
+      </figure>
+    )
   return (
     <div className="association-plots">
       {f.tested > variants.length && (

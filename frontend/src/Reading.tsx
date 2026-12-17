@@ -239,6 +239,7 @@ export function Exchange({
   deciding,
 }: {
   reportOptions: {
+    preview?: () => void
     choices: import('./chartRecall').SavedResult[]
     analyze?: () => void
     plan?: () => void
@@ -477,6 +478,11 @@ export function Exchange({
               />
             )}
         </ResultCard>
+        {reportOptions.preview && (
+          <button className="subtle" onClick={reportOptions.preview}>
+            <FileText size={16} /> Create report
+          </button>
+        )}
         {reportOptions.destination && (
           <>
             <button className="subtle" onClick={() => setReportOpen(true)}>
