@@ -554,6 +554,83 @@ def trial_links(entries):
     return lines
 
 
+def mechanism_lines(spec, check):
+    review = check["mechanism"]
+    lines = [
+        "### Evidence grades · " + md(review["trait"]),
+        "Initial investigation only. Grades describe what each source can support. They do not measure causal certainty or clinical validity.",
+    ]
+    for row in review["grades"]:
+        lines.append(f"**{md(row['link'])} · {md(row['level'])}** — {md(row['basis'])}")
+    if review["hypotheses"]:
+        lines.append("### Competing hypotheses")
+        for idea in review["hypotheses"]:
+            lines.extend(
+                [
+                    "**" + md(idea["title"]) + "**",
+                    md(idea["basis"]),
+                    "Evidence to distinguish it · " + md(idea["test"]),
+                ]
+            )
+            for lead in idea.get("leads", []):
+                label = (
+                    "trait phrase in excerpt"
+                    if lead["traitMention"]
+                    else "trait phrase absent from excerpt"
+                )
+                lines.extend(
+                    [
+                        f"Text lead only · PMID {md(lead['pmid'])} · {label}. Check attribution and direction.",
+                        "> " + md(lead["passage"]),
+                    ]
+                )
+    studies = review.get("associations", {})
+    if studies.get("rows"):
+        lines.append(
+            f"### GWAS Catalog via Ensembl · {len(studies['rows'])} of {md(studies['total'])} eligible records"
+        )
+        for row in studies["rows"]:
+            note = (
+                " · publication alert, excluded from grade"
+                if row.get("alert")
+                else " · rsID also in retained excerpt"
+                if row.get("mentioned")
+                else ""
+            )
+            lines.append(
+                f"PMID {md(row['pmid'])} · {md(row['trait'])} · {md(row['match'])} label · reported p {md(row['p'])}{note}"
+            )
+    tissue = review.get("expression", {})
+    if tissue.get("rows"):
+        lines.append("### Consensus tissue RNA")
+        lines.append(
+            f"{md(spec['atlas']['source'])} · {md(tissue['gene'])} · HPA and GTEx · CC BY 4.0 · top five tissues by nTPM. The replay includes all values."
+        )
+        if "citation" in tissue:
+            lines.append(md(tissue["citation"]))
+        for row in tissue["rows"][:5]:
+            lines.append(f"{md(row['name'])} · {md(row['ntpm'])} nTPM")
+    for hit in check["lookups"]:
+        pairs = hit.get("interactions", {})
+        if pairs.get("rows"):
+            lines.append(
+                f"### UniProt interactions · {md(hit['key'])} · {len(pairs['rows'])} of {md(pairs['total'])} eligible partners"
+            )
+            lines.append(
+                "Reported experiment counts do not establish direct binding or an effect of the variant."
+            )
+            for row in pairs["rows"]:
+                mentions = (
+                    " · excerpt co-mentions in PMID " + md(", ".join(row["pmids"]))
+                    if row["pmids"]
+                    else ""
+                )
+                lines.append(
+                    f"{md(row['symbol'])} · {md(row['accession'])} · {md(row['experiments'])} experiments{mentions}"
+                )
+    return lines
+
+
 def reference_lines(spec, check):
     lines = [
         "### Reference check",
@@ -566,6 +643,8 @@ def reference_lines(spec, check):
         lines.append(
             f"Forward mapping · {md(check['chrom'])}:{md(check['position'])} · {md('/'.join(check['alleles']))}. No effect has been recoded or verified."
         )
+    if "mechanism" in check:
+        lines.extend(mechanism_lines(spec, check))
     if check.get("decision"):
         lines.extend(["### Unresolved mechanism", md(check["decision"])])
     for hit in check["lookups"]:

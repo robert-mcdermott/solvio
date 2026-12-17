@@ -509,3 +509,38 @@ def test_recheck_personal_access_after_dispatch(client, pilot, settings, monkeyp
     turn.refresh_from_db()
     assert turn.status == ("complete" if change == "pause" else "stopped")
     assert ("result" in turn.plan["pipelineReview"]) == (change == "pause")
+
+
+def test_pipeline_options_do_not_reserve_a_personal_runner(client, pilot, settings, monkeypatch):
+    path = "/api/pipeline-options"
+    response = client.get(path)
+    assert response.json() == {"scope": "personal", "status": "idle"}
+    assert response["Cache-Control"] == "no-store"
+    assert not Turn.objects.exists() and not RunnerEvent.objects.exists()
+    monkeypatch.setattr(pipeline_review, "offer", lambda: None)
+    assert client.get(path).json()["status"] == "offline"
+    monkeypatch.setattr(pipeline_review, "offer", lambda: pytest.fail("unexpected probe"))
+    PipelineExecutionPolicy.objects.update(personal_limit=0)
+    assert client.get(path).json()["status"] == "paused"
+    assert Client().get(path).json()["status"] == "disabled"
+    settings.PRODUCTION = True
+    assert client.get(path).json()["status"] == "disabled"
+
+
+def test_pipeline_options_check_lab_access_before_probe(client, team, settings, monkeypatch):
+    from solvio import runner_dashboard
+
+    project, member = team
+    path = "/api/pipeline-options"
+    settings.PROJECT_PIPELINE_LAB_ID = str(project.lab_id)
+    settings.PROJECT_PIPELINE_USER_ID = str(member.user_id)
+    monkeypatch.setattr(runner_dashboard, "project_status", lambda: "Checks only")
+    assert client.get(path).json() == {"scope": "lab", "status": "checks only"}
+    monkeypatch.setattr(runner_dashboard, "project_status", lambda: pytest.fail("unexpected probe"))
+    PipelineExecutionPolicy.objects.update(project_paused=True)
+    assert client.get(path).json()["status"] == "paused"
+    member.role = "reader"
+    member.save()
+    assert client.get(path).json()["status"] == "disabled"
+    member.delete()
+    assert client.get(path).status_code == 404

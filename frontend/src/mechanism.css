@@ -1,0 +1,57 @@
+.mechanism-review {
+  margin-block: 1rem;
+  color: var(--body-text);
+}
+.mechanism-review h3 {
+  margin: 1.2rem 0 0.4rem;
+  font-size: 1.05em;
+}
+.mechanism-review .evidence-grade,
+.mechanism-review details {
+  padding-block: 0.65rem;
+  border-top: 1px solid var(--line);
+}
+.mechanism-review .evidence-grade span {
+  display: inline-block;
+  border-radius: 0.45rem;
+  background: var(--soft);
+  color: var(--strong-accent);
+  font-size: 0.88em;
+  padding: 0.1rem 0.55rem;
+}
+.mechanism-review p {
+  margin: 0.3rem 0;
+}
+.tissue-profile {
+  border: 1px solid var(--line);
+  padding: 1rem;
+  border-radius: 0.85rem;
+  margin: 0.6rem 0 1rem;
+}
+.tissue-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 5.3em;
+  gap: 0.55rem;
+  align-items: center;
+  font-size: 0.9em;
+  margin: 0.35rem 0;
+}
+.tissue-row span:nth-child(2),
+.tissue-row i {
+  display: block;
+  border-radius: 0.25rem;
+  background: var(--soft);
+  height: 0.7rem;
+}
+.tissue-row i {
+  background: var(--strong-accent);
+}
+.tissue-row b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.tissue-all {
+  max-height: 22rem;
+  overflow: auto;
+  padding-right: 0.35rem;
+}

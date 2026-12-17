@@ -211,7 +211,7 @@ class PublicSearch:
         self.excluded = 0
         self.excluded_pmids = set()
 
-    async def variation(self, build):
+    async def variation(self, build, *, phenotypes=False):
         if (
             self.kind != ENSEMBL
             or self.service != ENSEMBL
@@ -223,7 +223,22 @@ class PublicSearch:
             raise AccessChanged
         self.route = VARIATION[build]
         self.policy = self.route.disclosure(ENSEMBL)
-        return await self._send(params={"content-type": "application/json"})
+        params = {"content-type": "application/json"}
+        if phenotypes:
+            params["phenotypes"] = "1"
+        return await self._send(params=params)
+
+    async def protein_context(self):
+        if self.kind != UNIPROT or self.service != UNIPROT or self.linked or self.requests:
+            raise AccessChanged
+        return await self._send(
+            params={
+                "query": self.query,
+                "format": "json",
+                "size": self.limit,
+                "fields": "accession,protein_name,gene_names,cc_function,cc_interaction,organism_id",
+            }
+        )
 
     async def _send(self, *, params=None, headers=None, body=None, identifier=None, xml=False):
         route = self.route

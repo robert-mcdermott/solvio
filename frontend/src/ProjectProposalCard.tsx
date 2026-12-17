@@ -46,8 +46,8 @@ export function ProjectProposalCard({
           {review.launchEnabled
             ? 'Confirm the proposal and check runner readiness. You will authorize the launch separately.'
             : review.launchPaused
-              ? 'Project launches are paused by the administrator. You can still review the plan and check the runner.'
-              : 'Launch is disabled for this account or lab. You can review the plan and check the runner without starting a job.'}
+              ? 'Project launches are paused by the administrator. Use /pipeline to check availability.'
+              : 'Launch is disabled for this account or lab. Use /pipeline to check availability.'}
         </p>
       )}
       <p>
@@ -136,7 +136,7 @@ export function ProjectProposalCard({
           <Download size={16} /> Download proposal JSON
         </button>
       </details>
-      {decide && !expired ? (
+      {decide && !expired && review.launchEnabled ? (
         <footer>
           <p>
             This plan matches the lab approval. Confirm to record your decision in chat. No job will

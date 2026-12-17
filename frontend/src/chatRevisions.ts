@@ -11,7 +11,12 @@ export type Proposal = { settings: Settings; note: string }
 type Request = Proposal | { error: string }
 
 // An explicit attachment wins. Never search older turns for a plausible match.
-export function revisionSource(turns: Turn[], project: string | undefined, selected?: string) {
+export function revisionSource(
+  turns: Turn[],
+  project: string | undefined,
+  selected?: string,
+  includeViewOnly = false,
+) {
   const last = turns.at(-1)
   const id =
     selected ??
@@ -23,10 +28,16 @@ export function revisionSource(turns: Turn[], project: string | undefined, selec
     (t) =>
       t.id === id &&
       t.plan.savedAnalysis &&
-      t.attachment?.run &&
-      t.attachment.chart &&
+      (t.attachment?.run || (includeViewOnly && t.attachment?.figure?.kind === 'volcano')) &&
+      t.attachment?.chart &&
       t.status === 'complete' &&
       (t.project_origin ?? undefined) === project,
+  )
+}
+
+export function missingExpressionSettings(text: string) {
+  return /^(?:(?:can|could|would) you )?(?:please )?(?:set|use|change|adjust|switch|tighten|raise|lower)\b.*\b(?:fdr|adjusted p|fold[ -]change|cutoff|threshold|bonferroni|correction)\b/i.test(
+    text.trim(),
   )
 }
 
@@ -74,10 +85,13 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
     changes(s, settings).length
       ? { settings, note }
       : { error: 'This result already uses that setting.' }
-  const command = q.replace(/^(?:change|set|use|adjust|switch)(?: the)? /, '')
+  const command = q.replace(
+    /^(?:change|set|use|adjust|switch|tighten|lower|raise)(?: the| an?)? /,
+    '',
+  )
   if (s.kind === 'expression' && command !== q) {
     const m = command.match(
-      /^((?:absolute )?(?:log[₂2] )?(?:fold[- ]change|fc)|adjusted p(?:[- ]value)?|fdr)(?: cutoff| threshold)?(?: to| at| of| =)? (-?(?:\d+(?:\.\d+)?|\.\d+))$/,
+      /^((?:absolute )?(?:log[₂2] )?(?:fold[- ]change|fc)|adjusted p(?:[- ]value)?|fdr)(?: cutoff| threshold)?(?: to| at| of| =)? (-?(?:\d+(?:\.\d+)?|\.\d+))( ?%)?$/,
     )
     if (m) {
       const effect = /change|fc/.test(m[1])
@@ -85,8 +99,20 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
         return {
           error: 'This run uses Bonferroni. Choose an adjusted p cutoff or switch to BH first.',
         }
-      const value = measurement(m[2])
-      if (value === null) return { error: 'Choose a cutoff with at most 15 significant digits.' }
+      if (effect && m[3])
+        return { error: 'Use an absolute log₂ fold change, without a percent sign.' }
+      const parsed = measurement(m[2])
+      if (parsed === null) return { error: 'Choose a cutoff with at most 15 significant digits.' }
+      const value = m[3] ? parsed / 100 : parsed
+      const before = effect ? s.filters.minimum : s.filters.alpha
+      if (
+        (q.startsWith('tighten ') && (effect ? value < before : value > before)) ||
+        (q.startsWith('lower ') && value > before) ||
+        (q.startsWith('raise ') && value < before)
+      )
+        return {
+          error: 'The requested direction conflicts with the current cutoff. Check the new value.',
+        }
       const filters = { ...s.filters, [effect ? 'minimum' : 'alpha']: value }
       if (!validFilters(filters))
         return {
@@ -101,7 +127,7 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
     const method = command.match(
       /^(?:(?:multiple[- ]testing )?correction )?(?:to )?(bh|benjamini-hochberg|bonferroni)(?: correction)?$/,
     )
-    if (method)
+    if (method && !/^(?:tighten|lower|raise) /.test(q))
       return change(
         { ...s, plan: { ...s.plan, correction: method[1] === 'bonferroni' ? 'Bonferroni' : 'BH' } },
         'Recalculate adjusted p-values for the same family of tests. Keep the original contrast and display cutoffs.',
@@ -182,7 +208,7 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
       )
   }
   if (
-    /^(?:change|set|use|adjust|switch|swap|reverse|flip|exclude|omit|restore|include|show|report|estimate|inspect)\b.*\b(?:cutoff|threshold|fold.change|correction|fdr|axes|row|missing values|survival at|follow.up time)\b/.test(
+    /^(?:tighten|lower|raise|change|set|use|adjust|switch|swap|reverse|flip|exclude|omit|restore|include|show|report|estimate|inspect)\b.*\b(?:cutoff|threshold|fold.change|correction|fdr|axes|row|missing values|survival at|follow.up time)\b/.test(
       q,
     )
   )

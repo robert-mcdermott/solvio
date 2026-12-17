@@ -33,6 +33,7 @@ from . import (
     project_papers,
     pubmed_inventory,
     recovered,
+    runner_dashboard,
     runner_events,
     scatter_pilot,
     screening_synthesis,
@@ -71,7 +72,7 @@ from .discovery import continuation, seed
 from .evidence import saved_trial
 from .inventory_review import Selection as InventorySelection
 from .labs import describe, permits, public_routes, reserve_request
-from .models import ArtifactRevision, Bookmark, Conversation, Turn
+from .models import ArtifactRevision, Bookmark, Conversation, PipelineExecutionPolicy, Turn
 from .ncbi import NCBI
 from .oidc import providers
 from .outbound import AccessChanged
@@ -97,6 +98,35 @@ def identity(user, lab=None):
         "tools": public_tools(lab),
         "searchPolicy": signature(lab),
     }
+
+
+@require_GET
+def pipeline_options(request):
+    """Advisory only. Do not stage inputs, reserve a runner or return its profile."""
+    lab = scope(request)
+    user = request.user
+    state = "disabled"
+    if allowed(user) and user.is_active and not is_guest(user) and not settings.PRODUCTION:
+        if lab:
+            if lab.role in ("owner", "editor") and pipeline_proposals.enabled(lab.pk, user.pk):
+                state = (
+                    runner_dashboard.project_status().lower()
+                    if pipeline_proposals.launch_policy()
+                    else "paused"
+                )
+        elif pipeline_review.pilot(request) and pipeline_review.available(user, lab):
+            policy = PipelineExecutionPolicy.current()
+            if not policy or not policy.personal_limit:
+                state = "paused"
+            else:
+                state, offer = runner_dashboard.personal_status()
+                state = state.lower()
+                if offer and offer.attempt > policy.personal_limit:
+                    state = "limited"
+    return JsonResponse(
+        {"scope": "lab" if lab else "personal", "status": state},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @require_GET
@@ -954,6 +984,7 @@ def chat(request):
                         genomic=finding.genomic,
                         reference=finding.reference,
                         curated=finding.curated,
+                        trait=data.initial_terms[1] if finding.mechanism else None,
                     )
                     if not set(variant_review.scope(finding_link)) <= enabled_services(lab).keys():
                         return error(

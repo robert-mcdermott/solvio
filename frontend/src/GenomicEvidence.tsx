@@ -1,4 +1,5 @@
 import type { Turn } from './api'
+import { MechanismReview } from './MechanismReview'
 import './association.css'
 
 type Context = NonNullable<NonNullable<Turn['plan']['findingRef']>['genomic']>
@@ -52,7 +53,8 @@ export function GenomicEvidence({
                   No study effect was verified or recoded.
                 </p>
               )}
-              {result.decision && (
+              <MechanismReview result={result} atlas={validation.atlas?.source} />
+              {result.decision && !result.mechanism && (
                 <>
                   <strong>Unresolved mechanism</strong>
                   <p>{result.decision}</p>
@@ -116,6 +118,17 @@ export function GenomicEvidence({
                 <b>Additional lookups after approval</b> · Check {validation.chrom}:
                 {validation.position} locally against the Ensembl response.
               </p>
+              {validation.trait && (
+                <p>
+                  Compare Ensembl phenotype records with “{validation.trait}” locally. For one
+                  verified position with one eligible gene, inspect {validation.atlas?.source}{' '}
+                  tissue RNA offline
+                  {validation.databases.includes('UniProt')
+                    ? ' and include interaction fields in the UniProt lookup'
+                    : ''}
+                  . Grades and hypotheses are assembled locally.
+                </p>
+              )}
               {validation.routes.map((r) => (
                 <p key={r.kind}>
                   <b>{r.kind}</b> · {r.destination} · {r.query} · up to {r.requestLimit}{' '}
@@ -126,7 +139,9 @@ export function GenomicEvidence({
               {validation.databases.length > 0 && (
                 <p>
                   {validation.symbol
-                    ? 'Function lookups run only for an unresolved link after the position check.'
+                    ? validation.trait
+                      ? 'Approved gene lookups run after the position check.'
+                      : 'Function lookups run only for an unresolved link after the position check.'
                     : 'No single eligible gene overlaps. Only the position check will run.'}
                 </p>
               )}

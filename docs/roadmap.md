@@ -5,12 +5,37 @@ Updated December 16, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | Status | Scope |
 | --- | --- |
 | **Published** | [v0.7.0-alpha.4](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.4) adds [multi-round investigations, linked publication screening and reviewed workflows](#released-in-alpha4). |
-| **In progress** | Evaluate [database routing](search.md#suggested-database-searches) and screening accuracy, test [runner recovery](#local-computing-and-pipeline-pilots) on additional hosts and [qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals). |
-| **Next release** | [Readiness checks](#next-prerelease) and independent evaluation. The next tag and date are open. |
-| **Next validation** | Test recovery on a native AMD64 host during a complete workflow. Compare live measurement plans across provider families on independently labeled, held-out studies. Measure missed errors and false alarms. Compare citation judgments and possible conflicts with blinded independent reviews, including missed contradictions and unsupported claims. |
-| **Later** | [Research and institutional priorities](#remaining-work) include reusable pipelines, independent validation and deployment controls. |
+| **In progress** | [Wave 1 · Complete a task in chat](#wave-1--complete-a-task-in-chat). Remove dead ends and make execution, saved results and revisions understandable. |
+| **Next alpha** | Demonstrate the complete analysis and revision flow on a fresh install with a researcher-provided public table. [Release checks](#next-prerelease) still apply. No tag or date is set. |
+| **Deferred** | Additional scientific domains, catalog expansion and institutional execution until the core chat workflow is dependable. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
+
+## Delivery plan
+
+Count a task as complete when a researcher can ask in ordinary language, supply data, review the method and permissions, run it, inspect the result, revise it and reproduce both versions after returning to the conversation. Measure this on a clean installation without developer assistance. Record trial data, failures and required services with each result. Track development pilots separately from capabilities available in production.
+
+### Wave 1 · Complete a task in chat
+
+**In progress.** Start with a normalized expression table and two independent groups. Keep the question, analysis, figure and revisions in the same conversation.
+
+- [x] Give researchers an available calculation as the first action. Distinguish a release reference, a precomputed result, a developer test and a fresh calculation before any decision. A stopped or unauthorized runner must never lead to a dead-end approval.
+- [x] Save an interactive figure and make the choice to retain settings explicit. Show what leaves the browser. Keep raw inputs local and verify them before recalculation.
+- [x] Demonstrate a natural follow-up that changes a cutoff, preserves the first result and survives reload. Explain missing replay information and offer a recovery path.
+- [ ] Repeat with independent researchers on unfamiliar public inputs. Record where help was needed, misrouted prompts, failure recovery and time to a correct result.
+
+**Development check, December 16.** An isolated browser session opened both catalog examples and the analysis chooser without submitting a job. A fresh 40-row table with six sample columns produced a volcano plot. Changing the FDR cutoff from 5% to 1% retained both versions after reload. Re-selecting the original input allowed verification again. This checks the interaction with synthetic data. Independent public-data trials remain open. After building the frontend and installing Chromium for Playwright, run `uv run --group website pytest benchmarks/chat_journey.py` to repeat the [browser check](../benchmarks/chat_journey.py) against a test database.
+
+### Following waves
+
+| Order | Status | Completion test |
+| --- | --- | --- |
+| 2 · Tool selection and planning | Next | Give the agent a shared list of authorized tools and input requirements. Vary phrasing and chat mode. It should ask for missing information, propose an appropriate plan, handle a failed step and report only actions actually completed. |
+| 3 · Computational analysis | Planned | Run reviewed Python on a new public table in an isolated environment with resource limits. Save code, input fingerprints, environment, outputs and revisions. Verify restart, cancellation and replay. Evaluate R separately. |
+| 4 · Reusable workflows | Planned | Run one approved workflow with validated researcher inputs, recover an interruption without duplicate submission and return verified results to the original chat. Test access revocation and runner outages. |
+| 5 · Independent evaluation | Beta gate | Use unseen datasets and blinded scientific review. Measure correctness, unsupported claims, completion without assistance and reproducibility across installations. Publish failures and limits. |
+
+Validation starts in each wave. Keep the [existing backlog](#remaining-work) as supporting work. The order above governs new development.
 
 ## In development after alpha.4
 
@@ -22,6 +47,7 @@ All current builds are research previews for public, non-sensitive data. Some fe
 | [Variant associations](research.md#explore-variant-associations) | Inspect up to two million public summary rows, including gzip input, with linked Manhattan and Q–Q plots. Save a bounded view in chat and export test results and exclusions. | The [public three-region check](investigation-evaluation.md#public-regional-gwas-check) matches R. Validate full-size independent studies and memory use on additional devices. |
 | [Cross-study alignment](research.md#compare-two-gwas-studies) | Harmonize comparable single-base estimates between two studies and export transformations and exclusions. | The [regional comparison](investigation-evaluation.md#cross-study-gwas-benchmark) checks both directions against independent Catalog harmonization. Extend to full studies, odds ratios and frequency checks. |
 | [Reference checks](research.md#check-a-gwas-against-a-reference-table) | Check a GWAS against a local SNP table, export discrepancies or validate one selected rsID through Ensembl with approval. | Evaluate build errors, merged IDs and multiallelic coverage across additional reference releases. |
+| [Competing biological hypotheses](search.md#compare-biological-hypotheses) | Review GWAS Catalog associations through Ensembl, local human tissue RNA profiles, UniProt partners and abstract passages. Compare evidence grades and competing explanations in chat and replayable reports. | Test trait synonyms and mismatched endpoints against independent labels. Add tissue-specific genetic association and colocalization evidence with allele checks. |
 | [Genomic evidence reports](search.md#investigate-a-saved-result) | Connect one approved variant to local gene spans, pathway memberships and retained PubMed passages in a replayable report. Investigate unresolved links with optional NCBI Gene and UniProt searches. | Evaluate missing or misleading links with independent reviewers. |
 | [Regional exploration](research.md#annotate-genes-and-explore-pathways) | Zoom to a selected variant, use installed GENCODE and Reactome references or custom maps, inspect memberships and test enrichment on complete panels. | Evaluate coverage on independent gene maps and test linkage-aware methods. |
 | [Investigate a saved result](search.md#investigate-a-saved-result) | Connect a selected point to a reviewed PubMed investigation. Follow leads across abstracts, check identifier and effect attribution, compare explicit allele contrasts and return to the source chart. | Validate independent comparisons, evidence retrieval and unsupported claims across new studies and providers. |
@@ -29,7 +55,7 @@ All current builds are research previews for public, non-sensitive data. Some fe
 | [Protein abundance in chat](research.md#compare-protein-abundance) | Inspect sample coverage, quartiles and group missingness. Compare two independent groups, explore the MA plot, export exclusions and save a chart to chat. | The [public LFQ check](investigation-evaluation.md#public-protein-intensity-check) agrees with base R. Independent analyst review, more assays and protein group mapping remain open. |
 | [FASTA inventory](research.md#inspect-a-fasta-file) | Count records and repeated identifiers and summarize lengths in the browser. Attach only the counts by choice. | Check larger public files and independent parser agreement. No biological interpretation is inferred from file structure. |
 
-### Genomics and proteomics priorities
+### Deferred genomics and proteomics work
 
 Start with public, precomputed research tables. Preserve study design, units and the origin of every imported result.
 
@@ -54,7 +80,7 @@ The [Slurm observer restart test](hpc-testing.md#restart-the-job-observer) check
 
 In the local pilot, an operator can [save the verified synthetic result to a project](hpc-testing.md#review-a-recovered-figure-in-a-project). Project members can inspect the estimate, interval and histogram in **Artifacts**. Members can [link the figure in a project chat](hpc-testing.md#ask-about-a-recovered-figure-in-chat) and ask follow-up questions about its statistics. Each preview, download and follow-up checks access and verifies the result.
 
-In a development deployment, use [`/pipeline` in chat](hpc-testing.md#review-a-nextflow-plan-in-chat) to inspect the synthetic Nextflow plan, download the specification and record an approval or decline. Approval alone does not launch a job.
+Use [`/pipeline` in chat](hpc-testing.md#try-a-sample-in-chat) for browser analyses and Nextflow availability. An idle, configured personal runner also offers the developer test. Approval alone does not launch a job.
 
 The [single-user launch pilot](hpc-testing.md#launch-the-synthetic-workflow-from-chat) adds a separate run confirmation for a named local account. It checks the plan, Podman images and resource limits, then runs the example once on a disposable Slurm node. Follow progress in chat, stop the run, download the verified histogram and run record, or draft a follow-up. Production clusters, uploaded data and custom workflows remain outside this pilot.
 
@@ -174,11 +200,11 @@ Repeat these checks on the revision selected for release.
 
 | Priority | Deliverable | How to check it |
 | --- | --- | --- |
-| In progress | Validate [research routing](search.md#suggested-database-searches) and [screening across funded projects](search.md#screen-linked-publications-across-projects). | Check missed routes and unwanted suggestions. Preserve manual selections and require approval before changing destinations. Evaluate screening decisions and citation support against independent reviews. |
-| In progress | Independently evaluate [multi-round investigation reports](investigation-evaluation.md#multi-round-public-reports) on unseen public questions. | Compare a public research question against independent review. Trace each finding to its passages, deduplicate overlapping records and retain contradictory findings, unanswered questions and failed searches. |
-| In progress | [Independent evaluation](investigation-evaluation.md#public-trial-review) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
-| In progress | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |
-| In progress | [Qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and check proposed runs against lab approvals. | Test each complete workflow, reject unapproved revisions and keep catalog refreshes independent of active runs. |
+| Deferred | Validate [research routing](search.md#suggested-database-searches) and [screening across funded projects](search.md#screen-linked-publications-across-projects). | Check missed routes and unwanted suggestions. Preserve manual selections and require approval before changing destinations. Evaluate screening decisions and citation support against independent reviews. |
+| Deferred | Independently evaluate [multi-round investigation reports](investigation-evaluation.md#multi-round-public-reports) on unseen public questions. | Compare a public research question against independent review. Trace each finding to its passages, deduplicate overlapping records and retain contradictory findings, unanswered questions and failed searches. |
+| Deferred | [Independent evaluation](investigation-evaluation.md#public-trial-review) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
+| Deferred | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |
+| Deferred | [Qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and check proposed runs against lab approvals. | Test each complete workflow, reject unapproved revisions and keep catalog refreshes independent of active runs. |
 | Planned | [Agent-proposed workflows](product.md#pipeline-discovery-and-custom-proposals) assembled from reviewed steps. | Flag missing inputs, show dependencies and resource needs, and keep newly generated code in draft until reviewed and tested. |
 | Planned | [Institutional pipeline execution](hpc-testing.md#validate-at-a-participating-institution) with an approved scheduler account and site-specific configuration. | Compare the same synthetic run locally and on a real cluster. Check identity, limits, cancellation, restart and artifact access. |
 | Planned | [Private and lab-approved skills](product.md#research-skills), shared chart snapshots, project knowledge, batch and MCP integrations. | Test versioning, restricted inputs and revoked access across every entry point. |

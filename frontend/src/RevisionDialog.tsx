@@ -7,18 +7,20 @@ import type { Snapshot } from './resultSummary'
 
 export function RevisionDialog({
   source,
+  localFile,
   proposal,
   question,
   close,
   save,
 }: {
+  localFile?: File
   source: Snapshot
   proposal: Proposal
   question: string
   close: () => void
   save: (result: Snapshot) => Promise<void>
 }) {
-  const { fields, input, error, fail, pending, wait } = useReplayInput(source)
+  const { fields, input, error, fail, pending, wait } = useReplayInput(source, localFile)
   const [result, show] = useState<Awaited<ReturnType<typeof previewRevision>>>()
   const [interactive, include] = useState(!!source.figure || source.chart.synthetic)
   if (!source.run) return null

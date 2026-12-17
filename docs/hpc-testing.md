@@ -24,19 +24,17 @@
 
 ## Try a sample in chat
 
-Use **Fast chat** or **Research** with automatic sources. Clear file attachments and project selections. Look for **Workflow review** as you type. You can choose **Use regular chat** if you meant to ask a question about a method.
+Start with `/pipeline` in a chat. Choose a method and a public CSV or TSV, or try synthetic data. Browser calculations work without a Nextflow installation. Review the settings before calculating. [Save the chart and settings](research.md#bring-a-result-to-chat) to revise it later.
 
-| What you want | What to type | What happens |
+| Goal | Entry point | What happens |
 | --- | --- | --- |
-| A small live test | “Run a Nextflow demo with sample data.” | In Personal workspace outside a project, review the Week 8 plan. With the [personal runner enabled](#launch-the-synthetic-workflow-from-chat), choose **Approve plan**, then **Run synthetic workflow** to get a histogram. |
-| A new differential abundance run | “Run the Nextflow differential abundance pipeline on synthetic data.” | In a lab project you can edit, confirm the approved proposal, [check readiness and authorize the run](#run-a-confirmed-proposal). Otherwise Solvio shows how to get approval or explore a completed run. |
-| The existing interactive plot | `/nfcore differentialabundance` | Choose **Add volcano plot to chat** to save a [verified example](#open-a-verified-result-in-chat) from 12 synthetic samples without a new job. |
+| Calculate a new volcano plot | `/pipeline` → **Differential expression** | Solvio calculates in this browser with a normalized table or a complete results table. |
+| Inspect a completed synthetic comparison | `/nfcore differentialabundance` → **Add precomputed plot to chat** | Opens a [verified example](#open-a-verified-result-in-chat) from 12 synthetic samples. No new job starts. |
+| Check a release | `/nfcore` followed by a release name | Compare references and open release documentation. Shortlisting cannot run a pipeline. |
+| Test a personal developer runner | `/pipeline` → **Review developer test** | Only offered outside a project with an [available personal runner](#launch-the-synthetic-workflow-from-chat). Review the fixed input before approving and authorizing the test separately. |
+| Test a lab project runner | `/nfcore differentialabundance` → **Propose test run in chat** | Requires an editable lab project, the approved synthetic configuration and an available local runner. [Check readiness and authorize the run](#run-a-confirmed-proposal). |
 
-The **Prompt library** also has a sample request for eligible personal chats and a project pipeline request for lab editors. You can edit it before sending. In a lab, a generic sample request opens the differential abundance example. Name the Week 8 workflow to review that plan specifically.
-
-Solvio recognizes these requests locally. The original prompt stays in the review turn. These sample commands use fixed inputs. For your own public table, use [project measurements](#reuse-a-project-measurement). The request makes no model call, sends nothing to public search and grants no launch permission. Typing “run it” while a decision is pending points back to the controls. Use the buttons to confirm.
-
-Prefer shortcuts? Use `/pipeline` for the personal sample plan. Use `/nfcore` and choose **Try sample data** to see the differential abundance options.
+In Fast chat or Research with automatic sources, try “Run a Nextflow demo with sample data” or “Run nf-core/differentialabundance”. These open options in the chat. No search or model call is required. Use **Refresh availability** after the operator enables a runner. The initial status check reserves nothing. The dedicated developer tests use fixed synthetic inputs. For project measurements on your own public table, see [project measurements](#reuse-a-project-measurement).
 
 ## Browse nf-core pipelines
 
@@ -44,8 +42,8 @@ In any chat, type `/nfcore` or try `/nfcore differential expression`. The catalo
 
 1. Search by name, topic or task. Try “RNA-seq” and sort by name or most recent release. The date at the top shows when Solvio recorded the snapshot. An imported file may contain older data.
 2. Use **All inputs** to narrow the results to entries with a reviewed input type. The bundled snapshot covers 109 pipelines with four input reviews. The [differentialabundance guide](https://nf-co.re/differentialabundance/2.0.0/docs/usage) describes a feature matrix. The [rnaseq](https://nf-co.re/rnaseq/3.28.0), [scrnaseq](https://nf-co.re/scrnaseq/4.2.0) and [molkart](https://nf-co.re/molkart/1.2.0) guides describe different starting materials. Labels are specific to a release and revision. They cannot establish that a particular file is suitable.
-3. Choose **Select** on up to three releases, then **Shortlist**. Compare tasks, input types, publication dates and exact revisions. **Schema listed** means the directory reports a parameter schema. **Workflow check** identifies the synthetic example Solvio tested and any adaptations. A successful example does not qualify a pipeline for lab use.
-4. **Save JSON** downloads the selected metadata, snapshot date and source checksum. **Back to chat** closes the catalog. Closing or reloading clears the shortlist. Browsing creates no chat messages and sends no query to a model or external service. **View release** opens the public nf-core site.
+3. Choose **Shortlist** on up to three releases, then **Shortlist**. Compare tasks, input types, publication dates and exact revisions. **Schema listed** means the directory reports a parameter schema. **Workflow check** identifies the synthetic example Solvio tested and any adaptations. A successful example does not qualify a pipeline for lab use.
+4. **Save JSON** downloads the selected metadata, snapshot date and source checksum. **Close** closes the catalog. Closing or reloading clears the shortlist. Browsing creates no chat messages and sends no query to a model or external service. **View release** opens the public nf-core site.
 
 The catalog cannot launch jobs or grant permission to a workflow. The separate `/pipeline` developer pilot below uses a fixed synthetic example.
 
@@ -81,9 +79,9 @@ An update to the release, revision or tested settings never inherits approval. A
 
 ## Propose a run in project chat
 
-After the owner [approves the configuration](#review-a-pipeline-configuration), an owner or editor with access to a lab project can review a proposed run in their own project chat. This preview covers only the fixed synthetic differentialabundance 2.0.0 example. No model call, upload or runner is needed.
+After the owner [approves the configuration](#review-a-pipeline-configuration), an owner or editor with access to a lab project can review a proposed run in their own project chat. This preview covers only the fixed synthetic differentialabundance 2.0.0 example. The chat checks availability before offering the proposal. The preview requires no model call or upload.
 
-1. Open the lab project or a chat in it. Clear any attached context, type `/nfcore differentialabundance` and choose **Propose run in chat**. To inspect a completed comparison instead, use [Add volcano plot to chat](#open-a-verified-result-in-chat).
+1. Open the lab project or a chat in it. Clear any attached context, type `/nfcore differentialabundance` and choose **Propose test run in chat**. To inspect a completed comparison instead, use [Add precomputed plot to chat](#open-a-verified-result-in-chat).
 2. Check the inputs, both comparison directions and expected outputs. Expand **Task timings and configuration** for the stage breakdown, thresholds, revision, approved configuration fingerprint and proposal checksum. **Download proposal JSON** includes the exact configuration, lab and project identifiers, review deadline and resource estimates.
 3. Choose **Confirm proposal** or **Decline** within 30 minutes while the proposal is the latest turn. Solvio saves your decision with a link back to the plan. Neither choice starts a job. Lab owners can review the actor, decision and checksum in **Activity**.
 
@@ -151,7 +149,7 @@ The private socket accepts one staged job at a time. The worker sends a challeng
 Type `/nfcore differentialabundance` in a new or existing chat. The bundled example comes from a completed [Podman run](#run-the-complete-expression-example) of version 2.0.0. You can explore it without installing Nextflow or uploading a file.
 
 1. Under **Explore a completed run**, choose **Basal vs Luminal** or **Luminal vs Basal**. The second group is the reference. With Basal first, 38 genes have higher expression and 39 lower expression at BH ≤ 0.05 and |log₂ fold change| ≥ 1.
-2. Choose **Add volcano plot to chat**. Solvio checks the catalog revision, verification record and complete table checksum. It saves all 600 plotted estimates and the run record in this conversation without starting a job or calling a model.
+2. Choose **Add precomputed plot to chat**. Solvio checks the catalog revision, verification record and complete table checksum. It saves all 600 plotted estimates and the run record in this conversation without starting a job or calling a model.
 3. Search the plot for **KRT5**. Its synthetic log₂ fold change is about +3.84 for Basal vs Luminal and −3.84 in the reverse comparison. Choose **Ask about selection** and try “Which group is the reference, and what does the sign mean?” Sending the question includes the summary and selected estimate. The plotting array and run record stay out of model context.
 4. Expand **Verified run** to inspect the comparison, analysis settings, adaptations, revision and checksums. Download **Run record JSON** for provenance or **Volcano SVG** for the current selection.
 
@@ -478,9 +476,9 @@ The private runner accepts one job at a time, with 1–100 attempts per startup 
 
 ## Review a Nextflow plan in chat
 
-In a [local development checkout](system.md#run-locally), sign in and start a new chat or open an existing one. For a lab project you need the owner or editor role. Keep the worker running and a model route configured as for regular chat. This review uses no model calls or model quota.
+In a [local development checkout](system.md#run-locally), sign in with the configured personal account and open a chat outside a project. Keep the worker running and a model route configured as for regular chat. This review uses no model calls or model quota.
 
-1. Ask “Run the Week 8 fatigue workflow on synthetic data” or type `/pipeline` and select the workflow review. Check the status on the card. **Runner available** means the private runner matched the plan when requested. **Review only** explains any missing setup. A status check reserves no resources. The only input is the bundled synthetic fatigue table. The review accepts no uploads or custom code.
+1. Type `/pipeline` and choose **Review developer test** when the runner is available. Check the status on the card. **Runner available** means the private runner matched the plan when requested. **Review only** explains any missing setup. A status check reserves no resources. The only input is the bundled synthetic fatigue table. The review accepts no uploads or custom code.
 2. Check which scores are missing and how the workflow calculates the estimate. Open **Software, inputs and expected files** to see versions, the resampling seed and checksums. Choose **Download plan JSON** to keep the specification.
 3. Choose **Approve plan** or **Decline** before the review expires (30 minutes by default) while the preview is the latest turn. The decision stays in your private transcript. Use **View original plan** to revisit the exact proposal. Request a fresh preview after another turn, a project change or an expired review.
 
@@ -498,7 +496,7 @@ In a [local development checkout](system.md#run-locally), sign in and start a ne
    env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.runner --connection podman-machine --image FIGURE_IMAGE_ID
    ```
 
-4. Wait for the runner to finish startup. In **Personal workspace**, open a chat outside a project. Ask “Run a Nextflow demo with sample data” or use `/pipeline`. Check the attempt number and choose **Approve plan**. Check **Image IDs and limits** against the runner’s Slurm image. Choose **Run synthetic workflow** while the approval is the latest turn and the review is still valid. If you only see a recorded decision, check the account, workspace and runner and request a fresh preview.
+4. Wait for the runner to finish startup. In **Personal workspace**, open a chat outside a project. Ask “Run a Nextflow demo with sample data” or use `/pipeline`, then choose **Review developer test**. Check the attempt number and choose **Approve plan**. Check **Image IDs and limits** against the runner’s Slurm image. Choose **Run synthetic workflow** while the approval is the latest turn and the review is still valid. If you only see a recorded decision, check the account, workspace and runner and request a fresh preview.
 5. Follow progress in chat. You can reload the page while the worker is running. **Stop workflow** requests cancellation and discards the result. On success, check the estimate and histogram. **Save PNG** downloads the figure and **Run JSON** downloads the plan digest, runner details, Nextflow session, four Slurm job IDs, summary and figure checksum. **Draft follow-up** puts the summary and an editable question in the composer. Only sending the draft requests a model response.
 
 The worker sends two fingerprints over a private Unix socket. The runner receives no uploaded data, chat messages, commands or user-selected paths. It verifies the fixed plan and uses the exact reviewed image IDs. The Slurm container has one CPU, 512 MiB of memory, a private network and a 120-second lifetime. The runner then checks the estimate and PNG bytes against a separate offline reference calculation. The scheduler job IDs include the planned plotting failure and its successful retry.

@@ -289,6 +289,7 @@
   flex-wrap: wrap;
   margin: 10px 0;
 }
+.nf-analysis select,
 .nf-example select {
   min-height: 38px;
   font: inherit;
@@ -302,4 +303,40 @@
   margin: 3px 0;
   color: var(--muted);
   font-size: 13px;
+}
+
+.nf-analysis {
+  margin: 15px 0;
+  padding: 16px;
+  border: 1px solid var(--outline);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.nf-analysis strong,
+.nf-analysis > div,
+.nf-access {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--ink);
+}
+.nf-analysis p,
+.nf-access {
+  margin: 8px 0;
+  font-size: 14px;
+}
+.nf-analysis > div {
+  margin-top: 14px;
+}
+.nf-access {
+  justify-content: space-between;
+}
+.nf-access a {
+  color: var(--strong-accent);
+}
+
+.nf-analysis select {
+  margin-top: 12px;
+  width: 100%;
 }

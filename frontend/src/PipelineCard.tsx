@@ -370,7 +370,7 @@ export function PipelineCard({
           Download plan JSON
         </button>
       </details>
-      {decide && !expired ? (
+      {decide && !expired && availability === 'ready' ? (
         <footer>
           <p>Approval saves your decision in chat. It does not start the workflow.</p>
           <div>
@@ -390,7 +390,7 @@ export function PipelineCard({
         <small>
           {decide && expired
             ? 'Review expired. Use /pipeline for a fresh plan.'
-            : 'Saved workflow preview'}
+            : 'Preview only. Use /pipeline to check current options.'}
         </small>
       )}
     </section>

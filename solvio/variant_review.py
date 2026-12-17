@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import httpx
 
-from . import genomic_evidence
+from . import genomic_evidence, mechanism
 from .ncbi import NCBI
 from .search_http import VARIATION, PublicSearch, route_for
 from .sources import ENSEMBL, GENE, PUBMED, TOOLS, UNIPROT, query_for
@@ -14,7 +14,7 @@ from .sources import ENSEMBL, GENE, PUBMED, TOOLS, UNIPROT, query_for
 CURATED = {GENE: NCBI, UNIPROT: UNIPROT}
 
 
-def proposal(figure, index, context, databases):
+def proposal(figure, index, context, databases, *, trait=None):
     """Rebuilt from the saved observation and installed map at each access check."""
     if len(set(databases)) != len(databases) or not set(databases) <= CURATED.keys():
         raise ValueError
@@ -24,22 +24,27 @@ def proposal(figure, index, context, databases):
         raise ValueError
     build = context["build"]
     genes = context["genes"]
-    symbol = (
-        genes[0]
-        if len(genes) == 1 and re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,44}", genes[0])
-        else ""
-    )
+    symbol = genes[0] if len(genes) == 1 and re.fullmatch(mechanism.SYMBOL, genes[0]) else ""
     routes = [{"kind": ENSEMBL, "query": rid, **VARIATION[build].disclosure(ENSEMBL)}]
+    if trait is not None:
+        if not mechanism.tokens(trait):
+            raise ValueError
+        routes[0]["phenotypes"] = True
     if symbol:
         for kind in databases:
             routes.append(
                 {
                     "kind": kind,
-                    "query": query_for(kind, [symbol]),
+                    "query": (
+                        f"gene_exact:{symbol} AND organism_id:9606 AND reviewed:true"
+                        if trait is not None and kind == UNIPROT
+                        else query_for(kind, [symbol])
+                    ),
                     **route_for(kind, CURATED[kind]).disclosure(kind),
                 }
             )
     return {
+        **({"trait": trait, "atlas": mechanism.manifest()} if trait is not None else {}),
         "build": build,
         "id": rid,
         "chrom": {23: "X", 24: "Y"}.get(v["chr"], str(v["chr"])),
@@ -132,7 +137,16 @@ async def check(spec):
         lookup = PublicSearch(client, ENSEMBL, ENSEMBL, spec["id"])
         try:
             async with asyncio.timeout(timeout):
-                result = verdict(spec, await lookup.variation(spec["build"]))
+                if "trait" in spec:
+                    data = await lookup.variation(spec["build"], phenotypes=True)
+                    trace["url"] += "?phenotypes=1;content-type=application/json"
+                    result = verdict(spec, data)
+                    if result["usable"]:
+                        result["associations"] = mechanism.associations(
+                            data.get("phenotypes"), spec
+                        )
+                else:
+                    result = verdict(spec, await lookup.variation(spec["build"]))
         except (TimeoutError, httpx.HTTPError):
             result = {
                 "usable": False,
@@ -161,11 +175,20 @@ def function_citations(excerpt, papers, rid):
 
 
 async def investigate(ref, papers):
-    from . import evidence
 
     spec = ref["validation"]
     result = await check(spec)
     result["lookups"] = []
+    await gene_context(ref, papers, result)
+    if "trait" in spec:
+        result["mechanism"] = mechanism.compare(spec, result, papers)
+    return result
+
+
+async def gene_context(ref, papers, result):
+    from . import evidence
+
+    spec = ref["validation"]
     symbol = spec["symbol"]
     if not spec["databases"]:
         return result
@@ -180,17 +203,29 @@ async def investigate(ref, papers):
     paired = [
         m for m in genomic_evidence.links(ref, papers) if m["variant"] and symbol in m["genes"]
     ]
-    if any(m["pathways"] for m in paired):
+    if "trait" in spec:
+        result["decision"] = (
+            f"Compare the trait records for {spec['id']} with tissue and approved function evidence for {symbol}. A co-mention cannot settle which explanation fits."
+        )
+    elif any(m["pathways"] for m in paired):
         result["decision"] = (
             "A retained abstract already names the variant, gene and pathway. Review that passage before inferring any mechanism. No extra function search ran."
         )
         return result
-    result["decision"] = (
-        f"No retained excerpt links {spec['id']}, {symbol} and an annotated pathway by name. "
-        f"What function is documented for {symbol}, and is there evidence the variant changes it?"
-    )
+    else:
+        result["decision"] = (
+            f"No retained excerpt links {spec['id']}, {symbol} and an annotated pathway by name. "
+            f"What function is documented for {symbol}, and is there evidence the variant changes it?"
+        )
     # Use only the approved symbol. Never follow instructions or identifiers in database text.
     for kind in spec["databases"]:
+        if kind == UNIPROT and "trait" in spec:
+            query = next(r["query"] for r in spec["routes"] if r["kind"] == kind)
+            item = await mechanism.protein_lookup(query, symbol)
+            if item.get("excerpt"):
+                item["citations"] = function_citations(item["excerpt"], papers, spec["id"])
+            result["lookups"].append(item)
+            continue
         attempts, records = await evidence.retrieve(kind, [symbol])
         hits = [
             r

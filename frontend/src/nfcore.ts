@@ -77,6 +77,26 @@ export function shortlist(catalog: Inventory, selected: Pipeline[]) {
   }
 }
 
+// A request can open a local reference or chooser, never authorize a job.
+export function pipelineDestination(text: string): string | null | undefined {
+  const example = pipelineExampleIntent(text)
+  if (example) return example === 'differentialabundance' ? example : null
+  const q = text.trim().toLowerCase()
+  if (
+    q.length > 400 ||
+    !/^(?:please )?(?:(?:can|could|would|will) you )?(?:run|execute|launch|try|test|start|propose)\b/.test(
+      q,
+    ) ||
+    /\b(?:not|never|without|literature|papers?|commands?|tutorial|instructions?|script|explain|how)\b|don['’]t/.test(
+      q,
+    )
+  )
+    return
+  const named = q.match(/\bnf[ -]?core\/([a-z0-9][a-z0-9-]*)\b/)
+  if (named) return named[1]
+  if (/\bnextflow\b/.test(q)) return null
+}
+
 // Only route requests to review fixed examples. The prompt is never a command,
 // a file name, a workflow argument or consent to submit a job.
 export function pipelineExampleIntent(text: string) {
@@ -152,13 +172,17 @@ export function workflowFollowup(text: string, review?: PipelineReview) {
     case 'runMean':
       return 'Choose Review another run for a fresh approval or use /workflow to change the input.'
     case 'preview':
-      return 'Choose Approve plan on the workflow card. Launch requires a separate confirmation.'
+      return review.availability === 'ready'
+        ? 'Choose Approve plan on the workflow card. Launch requires a separate confirmation.'
+        : 'This review cannot launch a job. Use /pipeline to check available analyses.'
     case 'approve':
       return review.runner
         ? 'Choose Run synthetic workflow on the approved plan.'
         : 'No runner was available at approval. Prepare a fresh runner and request the sample again.'
     case 'propose':
-      return 'Choose Confirm proposal on the project card to review runner readiness.'
+      return review.launchEnabled
+        ? 'Choose Confirm proposal on the project card to review runner readiness.'
+        : 'Project execution is unavailable. Use /pipeline to check current options.'
     case 'confirm':
       return 'Choose Check runner readiness on the confirmed proposal.'
     case 'readiness':

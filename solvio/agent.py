@@ -1141,6 +1141,12 @@ No introduction, tables or bibliography. Stay under 180 words."""
                 system += finding_evidence.GUIDANCE
                 if "genomic" in turn.plan["findingRef"]:
                     system += genomic_evidence.GUIDANCE
+                    if "trait" in turn.plan["findingRef"].get("validation", {}):
+                        system += """
+Separate trait associations from evidence that distinguishes explanations.
+Report only mechanisms examined directly in the supplied publications. Identify
+missing variant-specific evidence. A separate panel compares hypotheses and
+database context. Do not invent results from those databases."""
             if "continuation" in turn.plan:
                 system += """
 This is a continuation. previouslyRetrieved contains record numbers

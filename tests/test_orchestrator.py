@@ -1473,14 +1473,17 @@ def test_genomic_report_is_opt_in_approved_and_bound_to_single_position(
 
 
 @pytest.mark.parametrize("match", [True, False])
-def test_approved_reference_investigation(saved_finding, client, monkeypatch, match, tmp_path):
+@pytest.mark.parametrize("compare", [False, True])
+def test_approved_reference_investigation(
+    saved_finding, client, monkeypatch, match, tmp_path, compare
+):
     from solvio.management.commands.replay_investigation import verified_replay
     from solvio.search_http import PublicSearch
     from solvio.sources import GENE, UNIPROT
 
     _, params = saved_finding
     selected = params["findingRef"]
-    selected.update(genomic=True, reference=True, curated=[GENE, UNIPROT])
+    selected.update(genomic=True, reference=True, curated=[GENE, UNIPROT], mechanism=compare)
     for invalid in [
         dict(genomic=False),
         dict(reference=False),
@@ -1493,12 +1496,27 @@ def test_approved_reference_investigation(saved_finding, client, monkeypatch, ma
         ).status_code in (400, 409)
     calls = []
 
-    async def variation(self, build):
+    async def protein(self):
+        assert self.query == "gene_exact:STAT4 AND organism_id:9606 AND reviewed:true"
+        calls.append((UNIPROT, ["STAT4"]))
+        return {"results": []}
+
+    async def variation(self, build, *, phenotypes=False):
+        assert phenotypes == compare
         calls.append((self.query, build))
         bp = 191958656 if match else 191958657
         return dict(
             name=self.query,
             var_class="SNP",
+            phenotypes=[
+                dict(
+                    source="NHGRI-EBI GWAS catalog",
+                    trait="lupus",
+                    variants=self.query,
+                    study="PMID:1",
+                    pvalue="3e-9",
+                )
+            ],
             mappings=[
                 dict(
                     assembly_name=build,
@@ -1535,6 +1553,7 @@ def test_approved_reference_investigation(saved_finding, client, monkeypatch, ma
         assert "referenceCheck" in payload and "Database only text" not in str(messages)
         yield "Study context {{source 1}}"
 
+    monkeypatch.setattr(PublicSearch, "protein_context", protein)
     monkeypatch.setattr(PublicSearch, "variation", variation)
     monkeypatch.setattr(evidence, "retrieve", fetch)
     monkeypatch.setattr(orchestrator, "generate", plan)
@@ -1546,6 +1565,11 @@ def test_approved_reference_investigation(saved_finding, client, monkeypatch, ma
     assert turn.status == "awaiting" and not calls
     spec = turn.plan["findingRef"]["validation"]
     assert [r["requestLimit"] for r in spec["routes"]] == [1, 2, 1]
+    if compare:
+        assert spec["trait"] == "lupus"
+        spec["trait"] = "changed"
+        assert turn.plan["reviewId"] != orchestrator.approval_id(turn)
+        spec["trait"] = "lupus"
     spec["routes"][0]["query"] = "rs999"
     assert turn.plan["reviewId"] != orchestrator.approval_id(turn)
     turn.refresh_from_db()
@@ -1556,6 +1580,10 @@ def test_approved_reference_investigation(saved_finding, client, monkeypatch, ma
         expected += [(GENE, ["STAT4"]), (UNIPROT, ["STAT4"])]
     assert calls == expected
     result = client.get(report_url(turn)).json()
+    assert ("Evidence grades" in result["markdown"]) == compare
+    assert ("Competing hypotheses" in result["markdown"]) == (match and compare)
+    if match and compare:
+        assert "Catalog record" in result["markdown"] and "ENSG00000138378" in result["markdown"]
     assert ("Database only text" in result["markdown"]) == match
     assert ("Gene overlap and pathway membership" in result["markdown"]) == match
     assert ("Position mismatch" in result["markdown"]) != match

@@ -286,3 +286,21 @@ Base R retains complete, uniquely identified single-base pairs with unique posit
 These are two checks of the same 1,739 pairs. They test import, orientation and exclusions. The comparison does not independently establish genome coordinates, participant independence, phenotype comparability or replication. This region did not exercise strand complements or odds-ratio conversion. Those cases have synthetic tests. External scientific review and full-study validation remain open.
 
 For a live check, use the [public regional example](#public-regional-gwas-check) and enable the [optional reference and function lookups](search.md#investigate-a-saved-result). Review all three destinations. The example omits study alleles, so the position check must leave orientation unresolved. Check the exported database summaries separately from numbered literature evidence. Replay the JSON without network access and compare the Markdown bytes.
+
+## Tissue reference and mechanism checks
+
+Solvio ships a compressed local matrix from [Human Protein Atlas v26.0](https://v26.proteinatlas.org/humanproteome/tissue/data#consensus_tissues_rna), [Uhlén et al., Science (2015)](https://doi.org/10.1126/science.1260419). See [source credits](https://www.proteinatlas.org/about/licence) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The input combines HPA and GTEx tissue RNA measurements. The consensus uses the higher normalized value across sources and, for grouped tissues, the maximum across included sub-tissues.
+
+To rebuild, first obtain the two GENCODE files under [offline human references](#rebuild-the-offline-human-references). Then run from the repository root.
+
+```sh
+curl -fsSL https://v26.proteinatlas.org/download/tsv/rna_tissue_consensus.tsv.zip -o output/references/tissue.zip
+uv run deploy/build_tissues.py
+uv run pytest tests/test_mechanism.py tests/test_orchestrator.py
+```
+
+The builder checks the decompressed TSV digest and both gene-map input digests. It keeps 19,467 complete 51-tissue profiles across the union of builds. Each lookup requires a unique protein-coding symbol and matching stable Ensembl gene ID in the selected GENCODE release. The matrix stores the original values by tissue in alphabetical order. The display sorts by decreasing nTPM with alphabetical tie breaks. Solvio verifies its checksum before use.
+
+Use the [public regional check](#public-regional-gwas-check) with rs7574865, enter “systemic lupus erythematosus” and select [Compare biological hypotheses](search.md#compare-biological-hypotheses). Inspect the approval screen, the source records, all tissue values and the evidence needed to distinguish each hypothesis. Verify that the replay reproduces the exported Markdown without live services. In a development run the search retained eight distinct GWAS Catalog publication IDs with the exact normalized trait label and three eligible UniProt partners. Live source data and the agent's follow-up choices vary. These counts check the retrieval path only.
+
+Automated checks cover near-matching identifiers, phenotype-label specificity, alerts, duplicate studies, unsupported mappings, ambiguous protein matches, species filters, blocked destinations, missing data and replay. Independent human assessment of phenotype relevance, explanation quality and evidence grades remains open.

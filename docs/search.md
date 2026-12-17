@@ -457,6 +457,28 @@ During citation review, a proposed supporting or conflicting passage can be mark
 
 This shortcut uses one saved result per investigation and excludes synthetic examples and linked pipeline records. A new investigation needs its own selection. An ordinary continuation retains search history without reattaching the observation.
 
+### Compare biological hypotheses
+
+1. Plot [public GWAS results](research.md#explore-variant-associations), select an rsID and save the chart to chat. Open **Investigate in PubMed** under the saved result.
+2. Choose **Compare biological hypotheses** and enter the full trait as the initial search term. For the [regional example](investigation-evaluation.md#public-regional-gwas-check), pair rs7574865 with “systemic lupus erythematosus”. Using “lupus” alone can match several different phenotypes.
+3. Review the selected services, exact queries, model and search limit. The option includes Ensembl and selects UniProt when available. You can deselect UniProt or add NCBI Gene before review. The agent looks for phrases in newly retrieved papers that can discriminate between explanations while keeping the rsID fixed.
+4. After approval, the Ensembl position check requests phenotype fields for the same rsID. The trait is compared locally to the returned labels. A failed reference check withholds the downstream analysis. When exactly one eligible gene overlaps, Solvio uses the installed tissue reference and the approved gene lookups even if a paper mentions the pathway. The one UniProt lookup requests reviewed human records by exact symbol, including interaction fields. Database text stays out of the model prompts.
+5. Expand the trait records, all tissues or protein partners. Select a hypothesis to see what would distinguish it from alternatives. Up to two unflagged abstract passages per hypothesis show literal sentence matches, preferring excerpts containing the trait phrase. They can describe a different endpoint, several variants or a negative finding. Read the linked papers before interpreting the results.
+
+| Grade | Interpretation |
+| --- | --- |
+| Catalog record | A GWAS Catalog record for this rsID has an exact normalized trait label. Verify the reported comparison, effect allele, study design and participant overlap. |
+| Related label | The words occur in a longer or reordered label. Synonyms are not resolved. |
+| Context only | Tissue abundance or a reported interaction may suggest a question. Neither measures this variant's effect. |
+| Unresolved | A source failed or no eligible evidence was found in the bounded sample. |
+| Withheld or not requested | A prerequisite failed or a service was outside the approved scope. |
+
+The [GWAS Catalog](https://www.ebi.ac.uk/gwas/) section retains up to 12 single-variant records with a PMID and valid reported p-value, prioritizing exact and then partial labels. The grade excludes alerts known from the retrieved papers. An rsID appearing in an abstract is a text match only. These grades describe source coverage and are separate from citation checks. They do not establish replication, causation or clinical validity.
+
+The [Human Protein Atlas](https://v26.proteinatlas.org/humanproteome/tissue/data#consensus_tissues_rna) profile shows consensus RNA from HPA and GTEx across 51 tissues. Values use normalized transcripts per million (nTPM). The highest value need not identify the disease-relevant tissue. This is a bulk expression reference, without genotype-specific or patient measurements. [UniProt](https://www.uniprot.org/) partners require an explicit same-organism record for the selected protein. Up to 12 partners are shown, ordered by reported experiment count and then symbol. Counts cannot establish direct binding, tissue relevance or variant-dependent changes.
+
+The genomic report freezes the initial investigation's grades, database evidence, alternatives and tissue values. Later literature rounds do not refresh these checks. The report shows the five highest tissue values and the replay JSON retains the full profile.
+
 ### Follow evidence
 
 In the main chat, try **“Investigate whether studies agree on changes in walking distance after pulmonary rehabilitation for COPD. Could different follow-up periods explain the findings?”**

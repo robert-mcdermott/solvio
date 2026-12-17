@@ -7,6 +7,7 @@ import { initialPlan, exampleStudies } from '../src/forest.ts'
 import { makeRecord, reproduce, recalculate } from '../src/chatReplay.ts'
 import {
   revisionSource,
+  missingExpressionSettings,
   exampleRevision,
   proposeRevision,
   previewRevision,
@@ -185,4 +186,42 @@ test('implicit chat revisions stop at unrelated turns, changed projects and inco
     revisionSource([{ ...source, attachment: { ...saved, run: undefined } }], 'one'),
     undefined,
   )
+})
+
+test('FDR follow-ups understand percentages and reject mixed or inconsistent instructions', async () => {
+  const { propose, revise } = await expression()
+  const { snapshot } = await revise('Can you tighten the FDR to 1% and redraw the plot?')
+  assert.equal(snapshot.run.settings.filters.alpha, 0.01)
+  assert.equal(propose('Use an FDR of 0.01').settings.filters.alpha, 0.01)
+  assert.equal(
+    propose('Lower the adjusted p-value to 2 % and redraw the volcano plot').settings.filters.alpha,
+    0.02,
+  )
+  for (const q of [
+    'Tighten the FDR to 10%',
+    'Lower the FDR to 0.2',
+    'Set the fold change to 10%',
+    'Set the FDR to 120%',
+    'Set FDR to 1% and drop gene X',
+  ]) {
+    assert.ok(propose(q)?.error, q)
+  }
+})
+
+test('view-only chart changes offer recovery only for the relevant saved volcano plot', async () => {
+  const { saved } = await expression()
+  const source = {
+    id: 'source',
+    attachment: { ...saved, run: undefined },
+    project_origin: 'one',
+    plan: { savedAnalysis: true },
+    status: 'complete',
+  }
+  assert.equal(revisionSource([source], 'one', undefined, true), source)
+  assert.equal(revisionSource([source], 'two', undefined, true), undefined)
+  assert.equal(
+    missingExpressionSettings('Can you tighten the FDR to 1% and redraw the plot?'),
+    true,
+  )
+  assert.equal(missingExpressionSettings('What is the current FDR cutoff?'), false)
 })

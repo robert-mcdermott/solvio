@@ -118,6 +118,7 @@ export function Composer({
   revision?: {
     title: string
     example: string
+    restart?: () => void
     request?: { error: string } | { note: string }
     skip: () => void
   }
@@ -206,7 +207,7 @@ export function Composer({
     if (/^\/pipeline\b/i.test(text.trim())) {
       if (previewPipeline && text.trim().toLowerCase() === '/pipeline') return previewPipeline()
       return report(
-        'Use /pipeline on its own in a signed-in development chat. Clear other context first. In a lab, open a project you can edit.',
+        'Use /pipeline on its own for analysis options, or /nfcore followed by a release name.',
       )
     }
     if (/^\/investigate\b/i.test(text.trim()) || autoQuestion || localAction) return send()
@@ -475,6 +476,11 @@ export function Composer({
               {'error' in revision.request
                 ? revision.request.error
                 : 'Review change · ' + revision.title + ' · No model call'}
+              {revision.restart && (
+                <button type="button" className="link" onClick={revision.restart}>
+                  Start expression analysis
+                </button>
+              )}
               <button type="button" className="link" onClick={revision.skip}>
                 Use Fast chat instead
               </button>

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeft,
+  ChartScatter,
   Check,
   ChevronDown,
   Download,
@@ -9,6 +9,7 @@ import {
   Search,
   X,
 } from 'lucide-react'
+import { skills, type TableSkill } from './skillCatalog'
 import { request, download } from './api'
 import {
   searchInventory,
@@ -72,8 +73,8 @@ function Example({ example, save }: { example: ExpressionExample; save?: SaveExa
             </option>
           ))}
         </select>
-        <button className="primary" disabled={!save || saving} onClick={add}>
-          {saving ? 'Saving…' : 'Add volcano plot to chat'}
+        <button className="subtle" disabled={!save || saving} onClick={add}>
+          {saving ? 'Saving…' : 'Add precomputed plot to chat'}
         </button>
       </div>
       <p aria-live="polite">
@@ -92,23 +93,158 @@ function Example({ example, save }: { example: ExpressionExample; save?: SaveExa
   )
 }
 
-type ProposalControl = {
+type Runner = { scope: 'personal' | 'lab'; status: string }
+
+const blocked: Record<string, string> = {
+  disabled: 'Nextflow launches are disabled for this workspace or account.',
+  paused: 'The administrator paused Nextflow launches.',
+  offline: 'The Nextflow runner is offline. Ask the operator to start it.',
+  busy: 'The Nextflow runner is busy. Check again when the current job finishes.',
+  'checks only': 'The runner is configured for checks only.',
+  exhausted: 'The runner has used all its attempts. Ask the operator to restart it.',
+  limited: 'The account has reached the configured attempt limit.',
+  changed: 'The runner configuration has changed. Ask the operator to verify it.',
+  unknown: 'Solvio could not verify runner availability.',
+}
+
+type Controls = {
   preview?: () => void
   propose?: (fingerprint: string) => void
   proposalHint: string
+  analyze?: (skill: TableSkill, file?: File) => void
+  runner?: Runner
+  refresh: () => void
 }
-function Catalog({
-  propose,
+
+function BrowserAnalysis({
+  analyze,
+  choose = false,
+}: Pick<Controls, 'analyze'> & { choose?: boolean }) {
+  const file = useRef<HTMLInputElement>(null)
+  const [skill, setSkill] = useState<TableSkill>('differential_expression')
+  return (
+    <section className="nf-analysis" aria-label="Browser analysis">
+      <strong>
+        <ChartScatter size={18} />{' '}
+        {choose ? 'Run in this browser' : 'Differential expression · Runs in this browser'}
+      </strong>
+      {choose && (
+        <select
+          aria-label="Analysis method"
+          value={skill}
+          onChange={(e) => setSkill(e.target.value as TableSkill)}
+        >
+          {Object.entries(skills)
+            .filter(([key]) => key !== 'compare_studies')
+            .map(([key, item]) => (
+              <option key={key} value={key}>
+                {item.title}
+              </option>
+            ))}
+        </select>
+      )}
+      <p>{skills[skill].description}</p>
+      <p>{skills[skill].output}</p>
+      {!choose && <p>This uses Solvio’s built-in statistics. It runs independently of Nextflow.</p>}
+      {analyze ? (
+        <div>
+          <input
+            type="file"
+            hidden
+            ref={file}
+            aria-label="Analysis table"
+            accept={skill === 'association' ? '.csv,.tsv,.csv.gz,.tsv.gz' : '.csv,.tsv'}
+            onChange={(e) => {
+              const source = e.target.files?.[0]
+              e.target.value = ''
+              if (source) analyze(skill, source)
+            }}
+          />
+          <button className="primary" onClick={() => file.current?.click()}>
+            Choose CSV or TSV
+          </button>
+          <button className="subtle" onClick={() => analyze(skill)}>
+            Try synthetic data
+          </button>
+        </div>
+      ) : (
+        <p>Clear other attachments or finish the active request to analyze a table.</p>
+      )}
+    </section>
+  )
+}
+
+function Nextflow({
+  runner,
+  refresh,
   preview,
+  propose,
   proposalHint,
+  row,
+}: Controls & { row?: Pipeline }) {
+  const idle = runner?.status === 'idle'
+  const personal = idle && runner.scope === 'personal' && preview && !row
+  const project = idle && runner.scope === 'lab' && row?.labReview?.approved && propose
+  const hint = !runner
+    ? ''
+    : !idle
+      ? (blocked[runner.status] ?? blocked.unknown)
+      : runner.scope === 'personal'
+        ? row
+          ? 'This release requires a lab project and a separately enabled project runner.'
+          : 'The developer test runs only in a personal chat outside a project.'
+        : !row
+          ? 'Runner online. Only a lab-approved synthetic comparison is supported.'
+          : !row.labReview?.approved
+            ? 'The lab owner must approve this exact synthetic configuration under Pipelines.'
+            : proposalHint
+  return (
+    <section className="nf-example" aria-label="Nextflow availability">
+      <strong>
+        Nextflow ·{' '}
+        {!runner
+          ? 'Checking availability…'
+          : personal || project
+            ? 'Developer test available'
+            : idle && !row && runner.scope === 'lab'
+              ? 'Project runner online'
+              : 'No new run available'}
+      </strong>
+      {personal ? (
+        <>
+          <p>Fixed synthetic input only. Review the plan before authorizing a separate launch.</p>
+          <button className="subtle" onClick={preview}>
+            Review developer test
+          </button>
+        </>
+      ) : project ? (
+        <>
+          <p>
+            Fixed synthetic inputs only. Confirm the proposal, check resources and authorize a
+            launch separately.
+          </p>
+          <button className="subtle" onClick={() => propose(row.labReview!.fingerprint)}>
+            Propose test run in chat
+          </button>
+        </>
+      ) : (
+        <p role="status">{hint}</p>
+      )}
+      {runner && (
+        <button className="link" onClick={refresh}>
+          Refresh availability
+        </button>
+      )}
+    </section>
+  )
+}
+
+function Catalog({
   catalog,
   initial,
   save,
-}: ProposalControl & {
-  catalog: Inventory
-  initial: string
-  save?: SaveExample
-}) {
+  ...controls
+}: Controls & { catalog: Inventory; initial: string; save?: SaveExample }) {
   const [query, setQuery] = useState(initial)
   const [input, setInput] = useState('')
   const [sort, setSort] = useState<'recent' | 'name'>('recent')
@@ -127,49 +263,9 @@ function Catalog({
     return (
       <>
         <h3>nf-core/differentialabundance · {demo.version}</h3>
-        <section className="nf-example" aria-label="Propose a project run">
-          <strong>New run · Lab project required</strong>
-          {!demo.labReview ? (
-            <p>
-              Open a lab project to propose a run. The lab owner can approve the tested
-              configuration under Pipelines.
-            </p>
-          ) : !demo.labReview.approved ? (
-            <p>
-              The lab owner must approve this configuration under Pipelines before you can propose a
-              run.
-            </p>
-          ) : !propose ? (
-            <p>{proposalHint}</p>
-          ) : (
-            <>
-              <p>
-                Review the plan, confirm it and check runner readiness. Launch requires an enabled
-                local runner and a separate authorization.
-              </p>
-              <div>
-                <button className="subtle" onClick={() => propose(demo.labReview!.fingerprint)}>
-                  <GitBranch size={16} /> Propose run in chat
-                </button>
-              </div>
-            </>
-          )}
-        </section>
+        <BrowserAnalysis analyze={controls.analyze} />
+        <Nextflow {...controls} row={demo} />
         <Example example={demo.example} save={save} />
-        {preview && (
-          <section className="nf-example" aria-label="Personal Nextflow demo">
-            <strong>Try a small Nextflow workflow</strong>
-            <p>
-              Use 16 synthetic fatigue scores to calculate a mean and plot a histogram. A fresh run
-              requires the personal runner. You can review the plan first.
-            </p>
-            <div>
-              <button className="subtle" onClick={preview}>
-                Review sample workflow
-              </button>
-            </div>
-          </section>
-        )}
         <button
           className="link"
           onClick={() => {
@@ -216,12 +312,13 @@ function Catalog({
         </details>
       </div>
       <p className="nf-note">
-        Browse locally. Only a lab-approved synthetic example can be proposed for a new run.
+        Reference catalog. Shortlist up to three releases to compare their metadata. Catalog
+        releases cannot run on your files.
         {demo && (
           <>
             {' '}
             <button className="link" onClick={() => setShowExample(true)}>
-              Try sample data
+              Differential expression options
             </button>
           </>
         )}
@@ -310,13 +407,13 @@ function Catalog({
             </button>
           </>
         ) : (
-          <span>Select up to three releases to compare</span>
+          <span>Shortlist up to three releases to compare</span>
         )}
       </div>
       {comparing && (
         <>
           <p className="nf-note">
-            Save the shortlist before leaving. These selections stay in this tab.
+            Save the shortlist before closing this catalog. This comparison cannot submit a job.
           </p>
           <div
             className="nf-comparison"
@@ -399,8 +496,16 @@ function Catalog({
                   onClick={() => toggle(p)}
                 >
                   {selected ? <Check size={15} /> : null}
-                  {selected ? 'Selected' : 'Select'}
+                  {selected ? 'Shortlisted' : 'Shortlist'}
                 </button>
+              </div>
+              <div className="nf-access">
+                <strong>
+                  {p.workflowCheck
+                    ? 'Synthetic test only'
+                    : 'Reference only · Cannot run in Solvio'}
+                </strong>
+                <ReleaseLink row={p} />
               </div>
               {p.summary && <p>{p.summary}</p>}
               <div className="nf-info">
@@ -443,27 +548,13 @@ function Catalog({
                 {p.moduleCheck && <p>{p.moduleCheck}</p>}
                 <p>{p.workflowCheck || 'Full pipeline untested. Execution disabled.'}</p>
                 {p.topics.length > 4 && <p>Other topics · {p.topics.slice(4).join(', ')}</p>}
-                <ReleaseLink row={p} />
               </details>
-              {p.labReview?.approved && (
-                <section className="nf-example" aria-label="Propose a project run">
-                  <strong>Plan a new run · Synthetic data</strong>
-                  <p>
-                    Review both comparisons, resource estimates and expected outputs in chat. No job
-                    will start.
-                  </p>
-                  {propose ? (
-                    <div>
-                      <button className="subtle" onClick={() => propose(p.labReview!.fingerprint)}>
-                        <GitBranch size={16} /> Propose run in chat
-                      </button>
-                    </div>
-                  ) : (
-                    <p>{proposalHint}</p>
-                  )}
-                </section>
+              {p.workflowCheck && <Nextflow {...controls} row={p} />}
+              {p.example && (
+                <button className="link" onClick={() => setShowExample(true)}>
+                  Analyze expression or view precomputed plot
+                </button>
               )}
-              {p.example && <Example example={p.example} save={save} />}
             </article>
           )
         })}
@@ -477,22 +568,47 @@ function Catalog({
 }
 
 export function NfCoreInventory({
-  propose,
-  preview,
-  proposalHint,
   labRevision,
   initial,
   close,
   save,
-}: ProposalControl & {
-  initial: string
+  open,
+  table,
+  ...actions
+}: Omit<Controls, 'runner' | 'refresh'> & {
+  initial: string | null
   labRevision?: number
   close: () => void
+  open: (query: string | null) => void
+  table?: () => void
   save?: SaveExample
 }) {
   const [catalog, setCatalog] = useState<Inventory>()
   const [error, setError] = useState('')
+  const [runner, setRunner] = useState<Runner>()
+  const [version, update] = useState(0)
+  const controls = {
+    ...actions,
+    runner,
+    refresh: () => {
+      setRunner(undefined)
+      update((v) => v + 1)
+    },
+  }
   useEffect(() => {
+    const controller = new AbortController()
+    request('pipeline-options', 'GET', undefined, controller.signal)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!controller.signal.aborted) setRunner(data)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRunner({ scope: 'personal', status: 'unknown' })
+      })
+    return () => controller.abort()
+  }, [version, labRevision])
+  useEffect(() => {
+    if (initial === null) return
     const controller = new AbortController()
     request('nfcore', 'GET', undefined, controller.signal)
       .then((r) => r.json())
@@ -500,17 +616,14 @@ export function NfCoreInventory({
         if (!controller.signal.aborted) setCatalog(data)
       })
       .catch((e) => {
-        if (!controller.signal.aborted) {
-          setCatalog(undefined)
-          setError(e.message)
-        }
+        if (!controller.signal.aborted) setError(e.message)
       })
     return () => controller.abort()
-  }, [labRevision])
+  }, [labRevision, initial])
   return (
     <section
       className="nf-catalog"
-      aria-label="nf-core pipeline inventory"
+      aria-label={initial === null ? 'Analysis options' : 'nf-core pipeline inventory'}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && !e.defaultPrevented) {
           e.stopPropagation()
@@ -520,33 +633,52 @@ export function NfCoreInventory({
     >
       <div className="nf-header">
         <GitBranch size={22} />
-        <h2>nf-core pipelines</h2>
+        <h2>{initial === null ? 'Analyze in this chat' : 'nf-core reference catalog'}</h2>
         <button className="link" onClick={close}>
-          <ArrowLeft size={16} />
-          Back to chat
+          <X size={16} />
+          Close
         </button>
       </div>
-      {catalog ? (
-        <Catalog
-          preview={preview}
-          propose={propose}
-          proposalHint={proposalHint}
-          initial={initial}
-          catalog={catalog}
-          save={save}
-        />
-      ) : error ? (
-        <p role="alert" className="notice">
-          {error}
-        </p>
+      {initial === null ? (
+        <>
+          <BrowserAnalysis choose analyze={actions.analyze} />
+          {table && (
+            <button className="link" onClick={table}>
+              Explore other table analyses
+            </button>
+          )}
+          <Nextflow {...controls} />
+          <div className="nf-example">
+            <strong>nf-core · Reference catalog</strong>
+            <p>
+              Compare published releases and explore a precomputed example. Nextflow tests use fixed
+              synthetic inputs.
+            </p>
+            <div>
+              <button className="subtle" onClick={() => open('')}>
+                Browse releases
+              </button>
+              <button className="link" onClick={() => open('differentialabundance')}>
+                Differential abundance test and saved plot
+              </button>
+            </div>
+          </div>
+        </>
       ) : (
-        <p role="status">Opening local catalog…</p>
-      )}
-      {catalog && (
-        <button className="link nf-close" onClick={close}>
-          <X size={16} />
-          Close catalog
-        </button>
+        <>
+          <button className="link" onClick={() => open(null)}>
+            View analysis options
+          </button>
+          {catalog ? (
+            <Catalog {...controls} initial={initial} catalog={catalog} save={save} />
+          ) : error ? (
+            <p role="alert" className="notice">
+              {error}
+            </p>
+          ) : (
+            <p role="status">Opening local catalog…</p>
+          )}
+        </>
       )}
     </section>
   )

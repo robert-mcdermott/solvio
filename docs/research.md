@@ -34,7 +34,7 @@ In a new or existing chat, try “Create a volcano plot comparing basal-like and
 
 Type `/` at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use `/gwas`, `/proteomics`, `/expression`, `/survival`, `/forest`, `/paired` or `/compare`. The last one opens the project publication picker. You can also open **Skills** for an optional model suggestion.
 
-For a [Nextflow sample](hpc-testing.md#try-a-sample-in-chat), try “Run a Nextflow demo with sample data” in a personal development chat, or “Propose a differential abundance pipeline run on synthetic data” in a lab project. Check the plan and runner status in the transcript. A new run requires explicit authorization. The completed volcano plot is labeled **Precomputed synthetic data**.
+Use `/pipeline` to choose a browser analysis, review what it needs and supply a public table or try synthetic data. The [Nextflow section](hpc-testing.md#try-a-sample-in-chat) checks runner availability separately. Only configured development runners can run fixed synthetic tests.
 
 Use [`/nfcore` to browse pipelines](hpc-testing.md#browse-nf-core-pipelines). Try `/nfcore differential expression` to find a published workflow for an abundance matrix. Search and comparison stay local. The catalog is read-only.
 
@@ -45,7 +45,7 @@ Type `@` on its own or after a space at the end of a question. Choose `@file` fo
 Try `/expression` with synthetic data. Review the groups, run the analysis and select a gene in the volcano plot. This is a local preview in the transcript. Closing it, leaving the conversation or reloading can discard unsaved work.
 
 1. Open **Review summary and settings**. Check the contrast direction, test count, correction, cutoffs and selected gene. Sensitive information can appear in labels and small counts. Use public or synthetic data only.
-2. For supported analyses, **Save settings for replay** keeps settings and fingerprints with either save choice. This starts on for synthetic examples and off for your own files. Keep your original file and download any full results you need.
+2. For a supported chart from your own table, choose **Save chart and settings** to revise the analysis later. This saves settings and fingerprints alongside the chart. **Save chart only** omits replay settings. The separate **Save settings for replay** checkbox inside the disclosure applies to both chart and summary saves and starts checked for synthetic examples. Keep your original file and download any full results you need.
 3. Choose **Save chart to chat** to keep the full interactive plot and summary, or **Save summary only** to keep a short summary with up to eight estimates. Read the data disclosure first. Scatter plots contain individual pairs and survival curves can reveal individual events. The original file stays in your browser. Saving stores the result on your Solvio server under chat access and retention rules and calls no model.
 4. Ask a follow-up in the same chat. The composer selects the summary for Fast chat. Clear the attachment to skip sending it. After reopening the conversation, use **Ask about this result** to select it again.
 
@@ -93,9 +93,11 @@ Solvio normalizes derived non-integer values to ten significant digits for the f
 
 ### Request a revision in chat
 
-After saving a result with **Save settings for replay**, ask for one change in the main composer. For example, type “Change the fold-change cutoff to 2 and regenerate the volcano plot.” Check that **Review analysis change** appears before pressing Enter. Solvio interprets these short requests in the browser. An ordinary **Send message** goes to the model. Choose **Use Fast chat instead** to discuss a proposed change.
+After saving a chart with settings, ask for one change in the main composer. Try “Can you tighten the FDR to 1% and redraw the plot?” on a volcano plot using Benjamini–Hochberg correction. Choose **Use table from this tab** for the most recent available input, or reselect the unchanged original file after leaving the chat or reloading. Solvio verifies the fingerprint before recalculating. Choose **Verify and preview change**, then **Save revision to chat** to retain both versions.
 
-In Fast chat, Solvio can use the last saved result or the result referenced by the most recent follow-up. For an earlier analysis, select **Ask about this result** on its card. An attached result takes priority. Revisions start from the settings saved with the result, even if you have since clicked another point in the chart.
+Ask for one setting at a time. For example, type “Change the fold-change cutoff to 2 and regenerate the volcano plot.” Check that **Review analysis change** appears before pressing Enter. Solvio interprets these short requests in the browser. An ordinary **Send message** goes to the model. Choose **Use Fast chat instead** to discuss a proposed change.
+
+In Fast chat or Research with automatic sources, Solvio can use the last saved result or the result referenced by the most recent follow-up. For an earlier analysis, select **Ask about this result** on its card. An attached result takes priority. Revisions start from the settings saved with the result, even if you have since clicked another point in the chart.
 
 | Saved analysis | Example request | Check before saving |
 | --- | --- | --- |

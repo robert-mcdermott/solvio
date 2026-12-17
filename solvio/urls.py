@@ -100,6 +100,7 @@ urlpatterns = [
     path("api/lab", labs.manage_lab),
     path("api/lab/activity", labs.activity),
     path("api/lab/retention", retention.cleanup),
+    path("api/pipeline-options", views.pipeline_options),
     path("api/nfcore", nfcore.inventory),
     path("api/workspace", views.workspace),
     path("api/branding/<str:mode>.png", branding.logo),

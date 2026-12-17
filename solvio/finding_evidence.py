@@ -43,6 +43,7 @@ def mentions(ref, records):
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
     genomic: bool = Field(default=False, strict=True)
+    mechanism: bool = Field(default=False, strict=True)
     reference: bool = Field(default=False, strict=True)
     curated: list[Literal["NCBI Gene", "UniProt"]] = Field(default_factory=list, max_length=2)
     turn: UUID
@@ -50,7 +51,7 @@ class Selection(BaseModel):
     version: str = Field(min_length=64, max_length=64)
 
 
-def resolve(thread, project, pk, index, *, genomic=False, reference=False, curated=()):
+def resolve(thread, project, pk, index, *, genomic=False, reference=False, curated=(), trait=None):
     if type(index) is not int or index < 0:
         raise ValueError
     saved = thread.turns.filter(
@@ -66,14 +67,14 @@ def resolve(thread, project, pk, index, *, genomic=False, reference=False, curat
         raise ValueError
     selected = question_attachment(saved.attachment, index)["selection"]
     options = {}
-    if (reference and not genomic) or (curated and not reference):
+    if (reference and not genomic) or ((curated or trait is not None) and not reference):
         raise ValueError
     if genomic:
         figure = saved.attachment.get("figure", {})
         options["genomic"] = genomic_evidence.annotate(figure, index)
         if reference:
             options["validation"] = variant_review.proposal(
-                figure, index, options["genomic"], list(curated)
+                figure, index, options["genomic"], list(curated), trait=trait
             )
     return {
         **options,
@@ -103,6 +104,13 @@ def current(thread, turn):
                 ref["index"],
                 genomic="genomic" in ref,
                 reference="validation" in ref,
+                trait=(
+                    turn.plan["initialTerms"]
+                    if "initialTerms" in turn.plan
+                    else turn.plan["steps"][0]["terms"]
+                )[1]
+                if "trait" in ref.get("validation", {})
+                else None,
                 curated=ref.get("validation", {}).get("databases", []),
             )
             == ref

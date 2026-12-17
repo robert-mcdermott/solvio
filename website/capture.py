@@ -468,12 +468,12 @@ def scene(page, name):
             times=1,
         )
         with page.expect_request("**/api/chat") as sent:
-            button("Add volcano plot to chat").click()
+            button("Add precomputed plot to chat").click()
         payload = sent.value.post_data_json
         assert "attachment" not in payload and payload["thread"]
         assert payload["expressionResult"]["comparison"] == "reverse"
         page.get_by_text("Demo capture only").wait_for()
-        button("Back to chat").click()
+        page.locator(".nf-catalog").get_by_role("button", name="Close", exact=True).click()
         button("Synthetic expression results").click()
         page.reload()
         page.locator(".pipeline-record summary").click()

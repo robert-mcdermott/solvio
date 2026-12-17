@@ -142,7 +142,7 @@ export function RevisionLink({
     </div>
   )
 }
-export function useReplayInput(snapshot: Snapshot) {
+export function useReplayInput(snapshot: Snapshot, localFile?: File) {
   const [input, setInput] = useState<{ file: File; table: Dataset }>()
   const [pending, wait] = useState(false)
   const [error, fail] = useState('')
@@ -181,6 +181,16 @@ export function useReplayInput(snapshot: Snapshot) {
         Choose the unchanged original CSV or TSV. Solvio checks its SHA-256 fingerprint and repeats
         the calculation in this tab. No file upload or model call.
       </p>
+      {localFile && !snapshot.chart.synthetic && (
+        <button
+          type="button"
+          className="subtle"
+          disabled={pending}
+          onClick={() => void choose(localFile)}
+        >
+          Use table from this tab
+        </button>
+      )}
       {snapshot.chart.synthetic && (
         <button type="button" className="subtle" disabled={pending} onClick={chooseExample}>
           Use built-in example

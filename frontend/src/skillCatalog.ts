@@ -101,8 +101,8 @@ export function chatMenu(
     ...(skillsEnabled ? Object.entries(commands).map(([cmd, id]) => [cmd, skills[id].title]) : []),
     ...(auto ? [['/investigate', 'Plan and adapt a research investigation']] : []),
     ...(workflow ? [['/workflow', 'Project workflow · Cohort mean, paired or longitudinal']] : []),
-    ...(inventory ? [['/nfcore', 'Browse nf-core pipeline releases']] : []),
-    ...(pipeline ? [['/pipeline', 'Review a synthetic Nextflow workflow']] : []),
+    ...(inventory ? [['/nfcore', 'Compare releases in the nf-core reference catalog']] : []),
+    ...(pipeline ? [['/pipeline', 'Analyze a table or check Nextflow availability']] : []),
     ['/context', 'What the model can see'],
     ['/compact', 'Review a shorter history'],
   ].filter(([cmd]) => cmd.startsWith(text.trim().toLowerCase()))

@@ -12,26 +12,14 @@ import type { StudyTemplate } from './reviewTable'
 import type { Mode, Tool } from './api'
 
 export const modes = {
-  research: {
-    label: 'Research',
-    icon: Microscope,
-    detail: 'Search selected public sources',
-  },
-  deep: {
-    label: 'Deep research',
-    icon: Network,
-    detail: 'Compare sources and check cited claims',
-  },
+  research: { label: 'Research', icon: Microscope, detail: 'Search selected public sources' },
+  deep: { label: 'Deep research', icon: Network, detail: 'Compare sources and check cited claims' },
   investigation: {
     label: 'Investigation',
     icon: ListTree,
     detail: 'Review a plan and investigate the evidence',
   },
-  papers: {
-    label: 'Literature',
-    icon: BookOpen,
-    detail: 'Search PubMed abstracts',
-  },
+  papers: { label: 'Literature', icon: BookOpen, detail: 'Search PubMed abstracts' },
   trials: {
     label: 'Clinical trials',
     icon: FlaskConical,
@@ -137,11 +125,11 @@ export const prompts: {
 
 export const pipelinePrompts: Record<'personal' | 'project', (typeof prompts)[number]> = {
   personal: {
-    label: 'Nextflow sample',
+    label: 'Analysis options',
     icon: GitBranch,
     topic: 'blue',
     mode: 'chat',
-    question: 'Run the Week 8 fatigue workflow on synthetic data and plot the observed scores.',
+    question: '/pipeline',
   },
   project: {
     label: 'Project pipeline',

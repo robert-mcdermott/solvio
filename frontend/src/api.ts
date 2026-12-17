@@ -685,6 +685,29 @@ export type Turn = {
     analysisRef?: string
     investigationRef?: string
     referenceReview?: {
+      mechanism?: {
+        trait: string
+        grades: { link: string; level: string; basis: string }[]
+        hypotheses: {
+          title: string
+          basis: string
+          test: string
+          leads?: { pmid: string; passage: string; traitMention: boolean }[]
+        }[]
+        associations?: {
+          error?: string
+          total?: number
+          rows?: {
+            trait: string
+            pmid: string
+            p: string
+            match: string
+            alert?: boolean
+            mentioned?: boolean
+          }[]
+        }
+        expression?: { gene?: string; rows?: { name: string; ntpm: number }[] }
+      }
       usable: boolean
       reason: string
       url: string
@@ -698,6 +721,10 @@ export type Turn = {
         key?: string
         title?: string
         url?: string
+        interactions?: {
+          total: number
+          rows: { symbol: string; accession: string; experiments: number; pmids: string[] }[]
+        }
         citations?: { pmids: string[]; matched: string[]; variant: string[] }
         excerpt?: string
         error?: string
@@ -706,6 +733,8 @@ export type Turn = {
     }
     findingRef?: {
       validation?: {
+        trait?: string
+        atlas?: { source: string }
         id: string
         chrom: string
         position: number

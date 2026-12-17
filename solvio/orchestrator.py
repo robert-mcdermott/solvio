@@ -253,9 +253,15 @@ async def decide(turn, route, stage, model):
     p = turn.plan
     if "discovery" in p:
         try:
-            raw = await ask(
-                discovery.FOLLOW, discovery.payload(turn), route, stage, model, passages=True
-            )
+            prompt = discovery.FOLLOW
+            if "trait" in p.get("findingRef", {}).get("validation", {}):
+                prompt += """
+For this variant investigation, prioritize a phrase that could distinguish competing
+explanations for this trait. Seek reported expression associations in specific tissues,
+protein interactions or fine-mapping and linked signals when supported by allowedBasis.
+Retain the same phenotype. Do not substitute a general gene association for variant evidence.
+If there is no relevant new phrase, finish."""
+            raw = await ask(prompt, discovery.payload(turn), route, stage, model, passages=True)
             choice = discovery.CHOICE.validate_python(raw)
             if isinstance(choice, Finish):
                 return choice.model_dump()

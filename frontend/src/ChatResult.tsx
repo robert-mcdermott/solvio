@@ -242,6 +242,12 @@ export function ResultCard({
           Restore {plotNames[kind]}
         </button>
       )}
+      {!preview && !result.run && !result.pipelineResult && kind === 'volcano' && (
+        <p>
+          Saved without replay settings. To change the analysis, use /expression with the original
+          table and save the chart and settings together.
+        </p>
+      )}
       {result.run && open && <RunReplay snapshot={result} open={open} />}
       {children}
     </section>
@@ -286,12 +292,13 @@ export function BringToChat({
     return <p role="status">{(e as Error).message}</p>
   }
   const replay = keep ?? summary.chart.synthetic
-  async function storeResult(withChart: boolean) {
+  const editable = !!record?.input && !!figure && !summary.chart.synthetic
+  async function storeResult(withChart: boolean, withSettings = replay) {
     if (!save || busy) return
     wait(true)
     fail('')
     try {
-      const run = record?.input && replay ? await makeRecord(record) : undefined
+      const run = record?.input && withSettings ? await makeRecord(record) : undefined
       await save({ ...summary, figure: withChart ? figure : undefined, run })
     } catch (e) {
       fail((e as Error).message)
@@ -305,14 +312,24 @@ export function BringToChat({
         <strong>
           <MessagesSquare size={16} /> Continue in chat
         </strong>
-        {figure && (
+        {editable && !replay && (
           <button
             type="button"
             className="primary"
             disabled={busy}
+            onClick={() => void storeResult(true, true)}
+          >
+            Save chart and settings
+          </button>
+        )}
+        {figure && (
+          <button
+            type="button"
+            className={editable && !replay ? 'subtle' : 'primary'}
+            disabled={busy}
             onClick={() => void storeResult(true)}
           >
-            Save chart to chat
+            {editable && !replay ? 'Save chart only' : 'Save chart to chat'}
           </button>
         )}
         <button
@@ -324,6 +341,12 @@ export function BringToChat({
           Save summary only
         </button>
       </div>
+      {editable && (
+        <small>
+          For follow-up changes, save settings with the chart. Chat stores settings and
+          fingerprints. The original file stays in this tab. Keep it for replay after leaving.
+        </small>
+      )}
       <small>
         {figure
           ? disclosure(figure)

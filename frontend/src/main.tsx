@@ -17,10 +17,9 @@ import { measurementRequest, pairedRequest } from './measurementData'
 import { MeasurementPicker } from './Measurement'
 import { NfCoreInventory } from './NfCoreInventory'
 import {
-  pipelineExampleIntent,
+  pipelineDestination,
   repeatWorkflowRequest,
   workflowFollowup,
-  type Inventory,
   type ExpressionSelection,
 } from './nfcore'
 import { cohortFile } from './cohort'
@@ -29,7 +28,12 @@ import { ResultsButton, ResultList } from './ResultList'
 import { recallSource, plotNames, plotKind, savedResults } from './chartRecall'
 import type { ReusedSkill } from './skillHistory'
 import { RevisionDialog } from './RevisionDialog'
-import { proposeRevision, exampleRevision, revisionSource } from './chatRevisions'
+import {
+  proposeRevision,
+  exampleRevision,
+  revisionSource,
+  missingExpressionSettings,
+} from './chatRevisions'
 import { changes, type ReopenedRun } from './chatReplay'
 import { modelSummary, type Focus } from './chatFigures'
 import { recoveredDraft } from './RecoveredResult'
@@ -246,7 +250,9 @@ function App() {
     | { analysis: 'visits' | 'paired' | 'mean'; question: string; table?: Dataset }
     | { artifact?: string; visits?: boolean }
   >(false)
-  const [inventoryQuery, setInventoryQuery] = useState<string>()
+  // Hold only the latest explicitly replayable input while this chat stays open.
+  const localInput = useRef<{ hash: string; file: File } | undefined>(undefined)
+  const [inventoryQuery, setInventoryQuery] = useState<string | null>()
   const [choosingData, setChoosingData] = useState<boolean | Pick<Turn, 'id' | 'question'>>(false)
   const [dragging, setDragging] = useState(false)
   const [memory, changeMemory] = useState<MemoryChange>()
@@ -440,10 +446,10 @@ function App() {
         !ws.lab &&
         turns.at(-1)?.status === 'complete' &&
         repeatWorkflowRequest(text, lastReview)
-        ? 'week8'
-        : pipelineExampleIntent(text)
+        ? null
+        : pipelineDestination(text)
       : undefined
-  const personalSample = pipelineIntent === 'week8' || (pipelineIntent === 'sample' && !ws.lab)
+  const wantsPipeline = pipelineIntent !== undefined
   const [discussion, setDiscussion] = useState<{ id: string; topic: string }>()
   const discussionParent =
     pipelineChat && canMeasure && target && pubmed && ws.searchPolicy && thread
@@ -473,16 +479,14 @@ function App() {
         ? 'Choose a project measurement · No job starts'
         : nextStep
           ? 'Show the current workflow controls'
-          : pipelineIntent
-            ? personalSample
-              ? 'Review the Week 8 sample · No job starts'
-              : canPropose
-                ? 'Review the lab’s synthetic comparison · No job starts'
-                : 'Check differential abundance options'
+          : wantsPipeline
+            ? pipelineIntent
+              ? 'Check nf-core availability in chat'
+              : 'Show analysis options in chat'
             : undefined
   const allowSkill =
     !busy && !pending && !file && !selection && !scatter && !intent && skipDataset !== text
-  const matchedSkill =
+  const suggestedSkill =
     allowSkill && !autoQuestion && !recall && !pipelineHint
       ? chatSkill(
           text,
@@ -498,19 +502,30 @@ function App() {
     !memory &&
     !scatter &&
     !intent &&
-    !matchedSkill &&
-    mode === 'chat' &&
+    (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length)) &&
     !!text.trim()
   const attached =
     file?.chart && resultId
-      ? revisionSource(turns, project?.id, resultId)
+      ? revisionSource(turns, project?.id, resultId, true)
       : implicit
-        ? revisionSource(turns, project?.id)
+        ? revisionSource(turns, project?.id, undefined, true)
         : undefined
   const savedRun = attached?.attachment?.run
   const revisionKey = attached?.id + '|' + text
+  const missingSettings = attached && !savedRun && missingExpressionSettings(text)
   const proposal =
-    savedRun && bypass !== revisionKey ? proposeRevision(text, savedRun.settings) : undefined
+    bypass === revisionKey
+      ? undefined
+      : savedRun
+        ? proposeRevision(text, savedRun.settings)
+        : missingSettings
+          ? {
+              error: attached.attachment?.pipelineResult
+                ? 'This precomputed result has no browser analysis settings. Start a new comparison to change cutoffs.'
+                : 'This chart was saved without analysis settings. Reopen your original table for a new comparison.',
+            }
+          : undefined
+  const matchedSkill = proposal ? undefined : suggestedSkill
   const canLink = (t: Turn) =>
     !!ws.searchPolicy &&
     !!target &&
@@ -630,6 +645,7 @@ function App() {
               latest.threads.find((t) => t.id === thread)?.project_id !== current?.project_id))
         ) {
           clearSelection()
+          localInput.current = undefined
           setMode('chat')
           setDataset((old) =>
             old?.reopened || old?.fromChat || old?.projectWorkflow || old?.projectSkill
@@ -710,11 +726,7 @@ function App() {
         list.map((t) =>
           t.id !== runID
             ? t
-            : {
-                ...t,
-                ...data,
-                answer: data.answer ?? t.answer + (data.delta || ''),
-              },
+            : { ...t, ...data, answer: data.answer ?? t.answer + (data.delta || '') },
         ),
       )
       if (data.status === 'awaiting' && (data.plan?.screening || data.plan?.claimRef))
@@ -885,6 +897,7 @@ function App() {
   }
 
   function navigate(id: string, projectId = '') {
+    localInput.current = undefined
     reviewChange(undefined)
     skipChange(undefined)
     changeMemory(undefined)
@@ -1133,6 +1146,11 @@ function App() {
   }
   async function saveResult(result: ChartSnapshot) {
     if (!dataset) throw Error('Reopen the analysis before saving.')
+    const serial = generation.current
+    const remember = () => {
+      if (serial === generation.current)
+        localInput.current = result.run ? { hash: result.run.input, file: dataset.file } : undefined
+    }
     if (dataset.investigation)
       return persistResult(
         result,
@@ -1140,7 +1158,7 @@ function App() {
         dataset.initial,
         undefined,
         dataset.investigation.id,
-      )
+      ).then(remember)
     const prior = dataset.fromChat
     const replayOf =
       prior &&
@@ -1160,33 +1178,7 @@ function App() {
       (isAnnData(dataset.file) || dataset.tableSkill || dataset.initial.trim().startsWith('/'))
         ? ''
         : dataset.initial
-    return persistResult(result, result.chart.title, draftText, replayOf)
-  }
-  async function requestWorkflow() {
-    if (personalSample) {
-      if (!ws.name) return show('account')
-      if (!canReviewPipeline)
-        return report(
-          'The Week 8 sample requires a signed-in development account. Open Personal workspace to try it.',
-        )
-      return recordPlan({ action: 'preview' }, text.trim())
-    }
-    if (!canPropose) return setInventoryQuery('differentialabundance')
-    // Resolve the current lab pin locally. The server rechecks it under the
-    // workspace lock when accepting the proposal. No launch data comes from chat.
-    const serial = generation.current
-    setRecordingPlan(true)
-    try {
-      const catalog = await api<Inventory>('nfcore')
-      if (serial !== generation.current) return
-      const pin = catalog.pipelines.find((p) => p.name === 'differentialabundance')?.labReview
-      if (!pin?.approved) return setInventoryQuery('differentialabundance')
-      await recordPlan({ action: 'propose', fingerprint: pin.fingerprint }, text.trim())
-    } catch (error) {
-      if (serial === generation.current) report(error)
-    } finally {
-      setRecordingPlan(false)
-    }
+    return persistResult(result, result.chart.title, draftText, replayOf).then(remember)
   }
   async function recordPlan(pipeline: PipelineRequest, prompt?: string) {
     const projectReview = [
@@ -1198,12 +1190,22 @@ function App() {
       'reconnect',
     ].includes(pipeline.action)
     if (projectReview ? !canPropose : !canReviewPipeline) return
+    const serial = generation.current
     setRecordingPlan(true)
     try {
+      if (['approve', 'confirm', 'preview', 'propose'].includes(pipeline.action)) {
+        const runner = await api<{ scope: string; status: string }>('pipeline-options')
+        if (serial !== generation.current) return
+        if (runner.status !== 'idle' || runner.scope !== (projectReview ? 'lab' : 'personal')) {
+          return report(
+            'Runner availability changed. No decision was recorded. Use /pipeline to refresh.',
+          )
+        }
+      }
       await persistResult(
         { pipeline },
         prompt ?? (projectReview ? '/nfcore' : '/pipeline'),
-        pipeline.action === 'preview' || (pipeline.action === 'propose' && pipelineIntent)
+        pipeline.action === 'preview' || (pipeline.action === 'propose' && wantsPipeline)
           ? ''
           : text,
       )
@@ -1448,9 +1450,9 @@ function App() {
       report(nextStep)
       return
     }
-    if (!batch && pipelineIntent) {
+    if (!batch && wantsPipeline) {
       setError('')
-      return requestWorkflow()
+      return setInventoryQuery(pipelineIntent)
     }
     if (!batch && recall) {
       setError('')
@@ -1698,7 +1700,7 @@ function App() {
     tableSkill?: TableSkill,
   ) {
     setDragging(false)
-    if (blockTable)
+    if (tableBlocked || (browsing && !tableSkill))
       return report('Finish the current request or remove the active file before opening a table.')
     if (!source) {
       setChoosingData(true)
@@ -1740,6 +1742,7 @@ function App() {
       (!sample && !restored && !publicSession && matchedSkill !== 'compare_studies'
         ? matchedSkill
         : undefined)
+    if (browsing) setInventoryQuery(undefined)
     setDataset({ file: source, initial: text, sample, restored, publicSession, tableSkill: routed })
     setText('')
   }
@@ -1845,10 +1848,17 @@ function App() {
             : undefined)
         }
         revision={
-          !pipelineHint && !recall && savedRun && attached?.attachment?.chart
+          !pipelineHint && !recall && (savedRun || proposal) && attached?.attachment?.chart
             ? {
                 title: attached.attachment.chart.title,
-                example: exampleRevision(savedRun.settings),
+                example: savedRun ? exampleRevision(savedRun.settings) : '',
+                restart: missingSettings
+                  ? () => {
+                      clearSelection()
+                      setText('/expression ')
+                      focus()
+                    }
+                  : undefined,
                 request: proposal,
                 skip: () => skipChange(revisionKey),
               }
@@ -1864,7 +1874,12 @@ function App() {
         }
         measurement={canMeasure ? openMeasurement : undefined}
         previewPipeline={
-          canReviewPipeline ? () => void recordPlan({ action: 'preview' }) : undefined
+          !busy && !pending
+            ? () => {
+                setText('')
+                setInventoryQuery(null)
+              }
+            : undefined
         }
         openSkills={() => show('skills')}
         skill={matchedSkill}
@@ -2035,10 +2050,9 @@ function App() {
   useEffect(() => {
     if (!showResults) setResultList(undefined)
   }, [showResults])
-  const blockTable =
+  const tableBlocked =
     !!fasta ||
     !!measuring ||
-    browsing ||
     !!dataset ||
     !!restoring ||
     revising ||
@@ -2047,6 +2061,7 @@ function App() {
     (!!file && !file.chart) ||
     !!selection ||
     !!memory
+  const blockTable = tableBlocked || browsing
   function reportOptions(turn: Turn) {
     const origin = reportOrigins.get(turn.id)
     const ready = origin && !blockTable && !choosingData
@@ -2062,7 +2077,7 @@ function App() {
     if (!workingInChat) return
     atEnd.current = false
     draftStart.current?.scrollIntoView({ block: 'start' })
-  }, [dataset, restore, choosingData, measuring, workingInChat])
+  }, [dataset, restore, choosingData, measuring, workingInChat, inventoryQuery])
 
   return (
     <div className={'app' + (collapsed ? ' collapsed' : '') + (mobile ? ' mobile-open' : '')}>
@@ -2113,7 +2128,8 @@ function App() {
           </button>
           <button onClick={() => show('library')}>
             <Bookmark />
-            Saved sources{ws.bookmarks.length > 0 && <small>{ws.bookmarks.length}</small>}
+            Saved sources
+            {ws.bookmarks.length > 0 && <small>{ws.bookmarks.length}</small>}
           </button>
           <button onClick={() => show('prompts')}>
             <BookOpenText />
@@ -2554,6 +2570,7 @@ function App() {
                                 genomic,
                                 reference,
                                 curated,
+                                mechanism,
                               ) =>
                                 queueRelated('chat', {
                                   thread,
@@ -2573,6 +2590,7 @@ function App() {
                                     genomic,
                                     reference,
                                     curated,
+                                    mechanism,
                                   },
                                 }),
                             }
@@ -2783,6 +2801,29 @@ function App() {
                     )}
                     {browsing && (
                       <NfCoreInventory
+                        key={JSON.stringify([inventoryQuery, ws.lab?.revision])}
+                        open={setInventoryQuery}
+                        table={
+                          tableBlocked
+                            ? undefined
+                            : () => {
+                                setInventoryQuery(undefined)
+                                setText('')
+                                setChoosingData(true)
+                              }
+                        }
+                        analyze={
+                          tableBlocked
+                            ? undefined
+                            : (skill, file) =>
+                                startData(
+                                  file ?? skillExample(skill),
+                                  !file,
+                                  undefined,
+                                  undefined,
+                                  skill,
+                                )
+                        }
                         preview={
                           canReviewPipeline && !ws.lab && !project
                             ? () => void recordPlan({ action: 'preview' })
@@ -2810,7 +2851,7 @@ function App() {
                                   await persistResult(
                                     { expressionResult },
                                     '/nfcore differentialabundance',
-                                    pipelineIntent ? '' : text,
+                                    wantsPipeline ? '' : text,
                                   )
                                 } finally {
                                   setRecordingPlan(false)
@@ -2819,7 +2860,7 @@ function App() {
                             : undefined
                         }
                         close={() => {
-                          if (pipelineIntent) setSkipDataset(text)
+                          if (wantsPipeline) setSkipDataset(text)
                           setInventoryQuery(undefined)
                           atEnd.current = true
                           focus()
@@ -2833,6 +2874,11 @@ function App() {
                         <RevisionDialog
                           key={revisionKey}
                           source={{ ...attached.attachment, chart: attached.attachment.chart }}
+                          localFile={
+                            localInput.current?.hash === savedRun?.input
+                              ? localInput.current?.file
+                              : undefined
+                          }
                           proposal={proposal}
                           question={text.trim()}
                           close={() => {
@@ -2990,13 +3036,15 @@ function App() {
                                 )
                               }
                             >
-                              Try sample data<small>Oncology · 16 synthetic participants</small>
+                              Try sample data
+                              <small>Oncology · 16 synthetic participants</small>
                             </button>
                             <button
                               className="sample-data"
                               onClick={() => startData(cohortFile(), true)}
                             >
-                              Try cohort review<small>Table 1 · 3 synthetic follow-up visits</small>
+                              Try cohort review
+                              <small>Table 1 · 3 synthetic follow-up visits</small>
                             </button>
                             {ws.scatterPilot &&
                               !project &&
@@ -3104,8 +3152,8 @@ function App() {
               {ws.lab.name} · {ws.lab.role}
             </button>
           )}
-          {ws.cloudOnly ? 'Cloud only · ' : target?.cloud ? 'Remote inference · ' : ''}Research
-          only. Verify findings and exclude sensitive data.
+          {ws.cloudOnly ? 'Cloud only · ' : target?.cloud ? 'Remote inference · ' : ''}
+          Research only. Verify findings and exclude sensitive data.
         </footer>
       </main>
       {note && (

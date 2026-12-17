@@ -16,6 +16,7 @@ export type FindingAction = {
     genomic: boolean,
     reference: boolean,
     curated: string[],
+    mechanism: boolean,
   ) => Promise<boolean>
 }
 
@@ -29,6 +30,7 @@ export function FindingInvestigation({
   variant: boolean
 }) {
   const id = variant && /^rs[1-9]\d{0,11}$/i.test(point.label) ? point.label : ''
+  const [mechanism, compare] = useState(false)
   const [genomic, include] = useState(false)
   const [reference, check] = useState(false)
   const [curated, choose] = useState<string[]>([])
@@ -66,9 +68,41 @@ export function FindingInvestigation({
       </p>
       {id && (
         <>
+          {action.databases.includes('Ensembl') && (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={mechanism}
+                  onChange={(e) => {
+                    compare(e.target.checked)
+                    if (e.target.checked) {
+                      include(true)
+                      check(true)
+                      if (available.includes('UniProt') && !curated.includes('UniProt'))
+                        choose([...curated, 'UniProt'])
+                    } else {
+                      include(false)
+                      check(false)
+                      choose([])
+                    }
+                  }}
+                />{' '}
+                Compare biological hypotheses
+              </label>
+              <p className="fine">
+                Review GWAS Catalog associations through Ensembl and local tissue RNA profiles.{' '}
+                {available.includes('UniProt')
+                  ? 'Includes UniProt interactions unless you deselect UniProt below.'
+                  : 'UniProt interactions are disabled here.'}{' '}
+                Grades distinguish evidence for the trait from clues about a mechanism.
+              </p>
+            </>
+          )}
           <label>
             <input
               type="checkbox"
+              disabled={mechanism}
               checked={genomic}
               onChange={(e) => {
                 include(e.target.checked)
@@ -89,6 +123,7 @@ export function FindingInvestigation({
                 <label>
                   <input
                     type="checkbox"
+                    disabled={mechanism}
                     checked={reference}
                     onChange={(e) => {
                       check(e.target.checked)
@@ -121,9 +156,10 @@ export function FindingInvestigation({
                       </label>
                     ))}
                     <p className="fine">
-                      If the position checks out, exactly one gene overlaps and no retained abstract
-                      names the variant, gene and pathway together, search the selected databases by
-                      gene symbol. Database summaries stay out of model prompts.
+                      {mechanism
+                        ? 'After a successful position check, search by symbol only when one eligible gene overlaps.'
+                        : 'Search by symbol only after a successful position check when one gene overlaps and no retained abstract names the variant, gene and pathway together.'}{' '}
+                      Database summaries stay out of model prompts.
                     </p>
                   </>
                 )}
@@ -144,7 +180,7 @@ export function FindingInvestigation({
           />
         </label>
         <label>
-          Initial search term
+          {mechanism ? 'Initial search term · trait or phenotype' : 'Initial search term'}
           <input
             value={trait}
             maxLength={55}
@@ -203,6 +239,7 @@ export function FindingInvestigation({
             genomic,
             reference,
             curated,
+            mechanism,
           )
         }
       >

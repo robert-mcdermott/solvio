@@ -4,6 +4,7 @@ import {
   searchInventory,
   shortlist,
   pipelineExampleIntent,
+  pipelineDestination,
   repeatWorkflowRequest,
   workflowFollowup,
 } from '../src/nfcore.ts'
@@ -48,12 +49,7 @@ test('filter by task, normalized topic or reviewed input without changing snapsh
 })
 test('save only the shortlist and its provenance, without enabling execution', () => {
   const result = shortlist(
-    {
-      pipelines: rows,
-      source: 'bundled',
-      sha256: 'a'.repeat(64),
-      recorded: '2025-04-05',
-    },
+    { pipelines: rows, source: 'bundled', sha256: 'a'.repeat(64), recorded: '2025-04-05' },
     [rows[1]],
   )
   assert.equal(result.pipelines.length, 1)
@@ -142,12 +138,18 @@ test('requests identify the intended sample without substituting an unknown pipe
 })
 
 test('text follow-ups only point to the current decision controls', () => {
-  assert.match(workflowFollowup('Run it', { action: 'preview' }), /Approve plan/)
+  assert.match(
+    workflowFollowup('Run it', { action: 'preview', availability: 'ready' }),
+    /Approve plan/,
+  )
   assert.match(
     workflowFollowup('Go ahead', { action: 'approve', runner: {} }),
     /Run synthetic workflow/,
   )
-  assert.match(workflowFollowup('Run it now', { action: 'propose' }), /Confirm proposal/)
+  assert.match(
+    workflowFollowup('Run it now', { action: 'propose', launchEnabled: true }),
+    /Confirm proposal/,
+  )
   assert.match(workflowFollowup('Proceed', { action: 'confirm' }), /Check runner readiness/)
   assert.match(workflowFollowup('Launch', { action: 'readiness' }), /unavailable/)
   assert.equal(workflowFollowup('Launch', { action: 'launch' }), undefined)
@@ -166,4 +168,26 @@ test('repeating a verified personal sample starts at review only', () => {
   assert.equal(repeatWorkflowRequest('Run it again', { action: 'launch' }), false)
   assert.equal(repeatWorkflowRequest('Run it again', { action: 'approve' }), false)
   assert.equal(repeatWorkflowRequest('Run it again', { action: 'execute', result: {} }), false)
+})
+
+test('chat opens options or the requested reference, never a substitute job', () => {
+  assert.equal(pipelineDestination('Run nf-core/ampliseq'), 'ampliseq')
+  assert.equal(pipelineDestination('Run a Nextflow demo with sample data'), null)
+  assert.equal(
+    pipelineDestination('Run nf-core/differentialabundance on my data'),
+    'differentialabundance',
+  )
+  assert.equal(
+    pipelineDestination('Run the Nextflow differential abundance pipeline on synthetic data.'),
+    'differentialabundance',
+  )
+  assert.equal(pipelineDestination('How do I run nf-core/ampliseq?'), undefined)
+  assert.equal(pipelineDestination('Show me papers about Nextflow'), undefined)
+  for (const availability of ['offline', 'disabled', 'paused', 'busy', undefined]) {
+    assert.match(workflowFollowup('run it', { action: 'preview', availability }), /cannot launch/)
+  }
+  assert.match(
+    workflowFollowup('go ahead', { action: 'propose', launchEnabled: false }),
+    /unavailable/,
+  )
 })
