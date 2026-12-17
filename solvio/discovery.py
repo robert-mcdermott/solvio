@@ -138,6 +138,7 @@ CHOICE = TypeAdapter(Lead | adaptive.Finish | adaptive.Clarify)
 
 
 def step(terms, n, gap=None, kind=PUBMED, *, finding=None):
+    size = 3 if n > 1 and finding and finding["kind"] == "statistic" else 2
     # Only the exact, explicitly selected rsID can be the fixed public topic.
     variant = (
         finding
@@ -148,8 +149,8 @@ def step(terms, n, gap=None, kind=PUBMED, *, finding=None):
     )
     if (
         SearchArguments(terms=terms).terms != terms
-        or len(terms) != 2
-        or len(adaptive.normalized(terms)) != 2
+        or len(terms) != size
+        or len(adaptive.normalized(terms)) != size
         or any(
             not re.search(r"[^\W\d_]", t)
             or re.search(r"\b(?:and|or|not|pmid|nct\d*|doi|https?|www)\b|\d{6}", t, re.I)
@@ -157,7 +158,7 @@ def step(terms, n, gap=None, kind=PUBMED, *, finding=None):
         )
     ):
         raise ValueError
-    label = "Initial evidence" if n == 1 else f"{GAPS[gap]} · {terms[1]}"
+    label = "Initial evidence" if n == 1 else f"{GAPS[gap]} · {terms[-1]}"
     if kind != PUBMED:
         label += " · " + kind
     return {"focus": label, "terms": terms}
@@ -222,6 +223,12 @@ def payload(turn):
     }
 
 
+def follow_terms(initial, phrase, finding):
+    # A correlation is about a pair. Dropping either variable changes the question.
+    fixed = initial if finding and finding["kind"] == "statistic" else initial[:1]
+    return [*fixed, phrase]
+
+
 def derive(turn, lead, previous):
     """Recheck the exact phrase and the source that first contributed it before dispatch."""
     n = len(previous) + 1
@@ -239,7 +246,11 @@ def derive(turn, lead, previous):
         raise ValueError
     kind = tools[lead.tool]
     query = step(
-        [previous[0]["terms"][0], phrase], n, lead.gap, kind, finding=turn.plan.get("findingRef")
+        follow_terms(previous[0]["terms"], phrase, turn.plan.get("findingRef")),
+        n,
+        lead.gap,
+        kind,
+        finding=turn.plan.get("findingRef"),
     )
     prior = [
         {"kind": k, "terms": s["terms"]}
@@ -303,7 +314,7 @@ def matches(turn):
         ):
             return False
         if steps[idx] != step(
-            [steps[0]["terms"][0], decision["concept"]],
+            follow_terms(steps[0]["terms"], decision["concept"], p.get("findingRef")),
             idx + 1,
             decision["gap"],
             destination,

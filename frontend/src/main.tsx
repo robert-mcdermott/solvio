@@ -2808,6 +2808,7 @@ function App() {
                         t.status === 'complete'
                           ? {
                               planned: t.plan.evidencePlan,
+                              goal: t.plan.evidencePlan ? t.question : undefined,
                               linked: linkedInvestigations.get(t.id),
                               jump: jumpToResult,
                               service: pubmed,

@@ -562,7 +562,13 @@ async def select_next_read(turn, route, model, completed):
     elif reads == len(plan["steps"]):
         plan["stopReason"] = "exhausted"
         return
-    if reads > 1 and not adaptive.new_records(turn.searches, plan["finished"][-1]) and turn.sources:
+    # A failed service says nothing about the value of remaining approved options.
+    if (
+        reads > 1
+        and turn.sources
+        and not turn.searches[-1].get("failure")
+        and not adaptive.new_records(turn.searches, plan["finished"][-1])
+    ):
         plan["stopReason"] = "noGain"
         return
     stage, field = ("followup", "decision") if reads == 1 else ("followup2", "nextDecision")
@@ -1143,17 +1149,38 @@ Select up to FOUR findings total, prioritizing distinct parts of the question an
 evidence. For each write ONE self-contained sentence per bullet, supported by up to three sentences in ONE record, ending
 with one {{source N}}. Never bundle multiple results, studies or visits into a bullet.
 Keep each measured value, outcome and visit together in the same source sentence.
-Prioritize the exact study and requested outcome. Use separate bullets for study design
-and numeric results. Omit incidental publication years and sample sizes from result bullets.
+Prioritize the exact study and requested outcome. For trial comparisons, prioritize results
+from distinct randomized trials over reviews, protocols and preference surveys. Separate
+pooled results from individual trials. Do not label differences in intervention delivery,
+comparator, outcome or follow-up as conflicting results. If comparable evidence of disagreement
+is missing, acknowledge that gap in the limitations. Avoid descriptive prefixes before findings.
+Use separate bullets for design and numeric results. Omit incidental publication years and sample sizes from result bullets.
 Never infer an estimate from rounded rates or mix a later update into the original result.
 Preserve exact reported values, populations and assessment windows. Distinguish published
 findings from registration plans, funding descriptions and dataset metadata. Use only completed
 searches. End with a short search limitation and one useful next question, without new findings.
 No introduction, tables or bibliography. Stay under 180 words."""
+        if orchestrator.TRIAL_COMPARISON.search(turn.question):
+            system += """
+For this randomized-trial comparison, lead with the most directly relevant primary trial.
+Use the first two bullets for distinct primary trials when available. For each, give the
+direction of the measured outcome for the requested population and intervention versus
+the actual comparator, using the authors' results or conclusions. Omit numbers in those
+bullets. Use a separate bullet for an estimate and its interval only if reported together.
+Copy each unit exactly, including a percent sign on each bound when present. Do not convert
+percent to percentage points. Never combine the estimate with a visit from another sentence.
+If too few trials match, state this in limitations. Do not substitute a nonrandomized pilot."""
         if turn.plan.get("discovery"):
             system += discovery.GUIDANCE
             if "findingRef" in turn.plan:
                 system += finding_evidence.GUIDANCE
+                if turn.plan["findingRef"]["kind"] == "statistic":
+                    system += """
+Only report findings that directly assess the relationship between the two
+selected variables. Papers that merely discuss both variables or study their joint
+effect on a third outcome are not direct evidence. If no passage reports their
+relationship, say so under Comparison limits and do not substitute indirect findings.
+Distinguish rank correlations from linear correlations and adjusted estimates."""
                 if "genomic" in turn.plan["findingRef"]:
                     system += genomic_evidence.GUIDANCE
                     if "trait" in turn.plan["findingRef"].get("validation", {}):

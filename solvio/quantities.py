@@ -32,6 +32,9 @@ ROLES = {
 
 
 def clean(text):
+    # In compact percentage ranges the ASCII hyphen is a separator, not
+    # a negative sign. Preserve a second sign and explicit Unicode minus.
+    text = re.sub(r"(?<=\d%)-(?=[+\-−]?\d+(?:\.\d+)?%)", " to ", text)
     text = text.lower().replace("−", "-").replace("**", "")
     text = re.sub(r"^\s*\d+[.)]\s+", "", text)
     text = re.sub(r"\[\d{1,8}\]", "", text)

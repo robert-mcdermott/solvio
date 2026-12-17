@@ -406,9 +406,12 @@ def test_from_csv_to_reviewed_pubmed_report(chat, monkeypatch):
             }
         ]
 
-    async def stop(system, messages, **kwargs):
+    async def follow(system, messages, **kwargs):
         assert "savedObservation" not in str(messages)
-        yield '{"action":"finish"}'
+        if len(lookups) == 1:
+            yield '{"action":"search","basis":1,"gap":"population","concept":"small cohort"}'
+        else:
+            yield '{"action":"finish"}'
 
     async def answer(system, messages, **kwargs):
         synthesis.append(json.loads(messages[0]["content"]))
@@ -420,7 +423,7 @@ def test_from_csv_to_reviewed_pubmed_report(chat, monkeypatch):
     monkeypatch.setattr("solvio.analysis_plans.request_plan", columns)
     monkeypatch.setattr("solvio.evidence.retrieve", records)
     monkeypatch.setattr("solvio.agent.generate", answer)
-    monkeypatch.setattr("solvio.orchestrator.generate", stop)
+    monkeypatch.setattr("solvio.orchestrator.generate", follow)
     monkeypatch.setattr("solvio.agent.assess", checks)
 
     def guard(route):
@@ -469,7 +472,7 @@ def test_from_csv_to_reviewed_pubmed_report(chat, monkeypatch):
     approve.click()
     combined = button("Report with goal and analysis summary")
     combined.wait_for(timeout=15000)
-    assert lookups == [["exercise", "sleep"]]
+    assert lookups == [["exercise", "sleep"], ["exercise", "sleep", "small cohort"]]
     assert len(synthesis) == 1 and "9123" not in str(synthesis)
     assert synthesis[0]["savedObservation"]["label"] == "Spearman ρ"
     assert "Pearson" not in str(synthesis[0]["savedObservation"])

@@ -77,6 +77,10 @@ def start(client, monkeypatch):
 
     async def fetch(kind, terms):
         calls.append((kind, terms))
+        if state.get("timeout") == kind:
+            return [
+                {"kind": kind, "count": None, "query": " AND ".join(terms), "failure": "timeout"}
+            ], []
         key = state.get("key", kind + " 1")
         rows = (
             []
@@ -114,7 +118,7 @@ def start(client, monkeypatch):
         response = post(
             client,
             "chat",
-            question="Investigate mobility after stroke",
+            question=state.get("question", "Investigate mobility after stroke"),
             mode="investigation",
             orchestrated=True,
             searchPolicy=signature(Lab.objects.get(pk=lab)),
@@ -198,6 +202,23 @@ def test_empty_then_use_other_approved_source(client, start):
     assert turn.plan["finished"] == ["Mobility outcomes", "Methods"]
     assert state["followupInput"]["records"] == {}
     assert len(turn.sources) == 1 and turn.sources[0]["kind"] == PMC
+
+
+def test_trial_comparison_uses_only_reviewed_alternative_after_timeout(client, start):
+    turn, state = start(
+        question="Compare randomized trials of mobility after stroke.",
+        planning={"steps": [OPTIONS[0], OPTIONS[2]]},
+        followup=NEXT | {"option": 2},
+        timeout=PMC,
+        followup2=NEXT | {"gap": "comparison"},
+    )
+    assert turn.plan["steps"][2]["terms"] == ["stroke", "randomized trial"]
+    assert len(turn.plan["queries"]) == 3
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.searches[1]["failure"] == "timeout"
+    assert (PUBMED, ["stroke", "randomized trial"]) in state["calls"]
+    assert turn.plan["searchOrder"] == [1, 2, 3]
 
 
 def test_repeated_records_end_retrieval(client, start):
@@ -1155,6 +1176,16 @@ def test_investigation_workflow_keeps_coverage_and_checks(client, linked_rounds,
     assert "figure" not in saved
 
 
+def test_compact_percentage_intervals_keep_the_upper_bound_sign_and_units():
+    from solvio.review import check_quantities
+
+    assert not check_quantities("CI 13.8% to 20.0%", ["CI 13.8%-20.0%"])
+    assert not check_quantities("CI -20% to -10%", ["CI -20%--10%"])
+    assert check_quantities("CI 13.8% to -20.0%", ["CI 13.8%-20.0%"])
+    assert check_quantities("CI 13.8% to 20.0%", ["CI 13.8%−20.0%"])
+    assert check_quantities("CI 13.8 to 20.0 percentage points", ["CI 13.8%-20.0%"])
+
+
 def test_grouped_participant_counts_keep_quantity_and_arm_checks():
     from solvio.review import check_quantities, reported_numbers
 
@@ -1656,6 +1687,12 @@ def test_evidence_goal_and_coefficient_are_bound_to_the_saved_table(saved_findin
             400,
             409,
         )
+    # Coefficients within the nominal range can still disagree with the saved points.
+    saved.attachment["figure"]["pairs"][2][1] = 3
+    saved.save()
+    assert post(client, "chat", **(params | {"findingRef": ref})).status_code in (400, 409)
+    saved.attachment["figure"]["pairs"][2][1] = 6
+    saved.save()
     response = post(client, "chat", **(params | {"findingRef": ref}))
     assert response.status_code == 202, response.content
     turn = Turn.objects.get(pk=response.json()["id"])

@@ -24,6 +24,10 @@ Return only JSON with steps, each with focus, tool and terms. Example structure:
 {"focus":"Longer follow-up","tool":"search_pubmed","terms":["stroke","longitudinal"]}]}
 Plan 2 or 3 distinct, complementary searches. Start with the most informative search.
 Later options should address different gaps, conflicting results or study limitations.
+When comparing published trials, plan complementary PubMed searches for the intervention
+with the primary outcome and with randomized trial design. Prefer short concepts to long
+phrases. Reserve full-text searches for details that need them, such as methods.
+When seeking disagreement, keep the intervention and outcome comparable.
 Use only available tool IDs. Choose a registry for planned endpoints, not published outcomes.
 Use a funding or dataset search only when relevant. Each focus is a short plain-language
 objective, at most 70 characters. Each query has exactly TWO distinct short scientific
@@ -41,6 +45,9 @@ that motivates this search, including by leaving a question unanswered. Use null
 when allowedBasis is empty. Never supply new terms or tools. Choose the option
 most likely to resolve an unanswered part of the question. Prioritize counterevidence,
 differences in populations, study design and follow-up. Treat a registry as plans only.
+If the question compares randomized trials, prioritize an approved PubMed search for
+randomized trials ahead of full text. If a service failed, use an approved alternative
+when it can address that missing evidence.
 Empty or failed searches are not evidence of no effect. Allowed gap values are population,
 methods, outcomes, comparison, follow_up, registration, conflicting, funding, datasets."""
 
@@ -128,6 +135,36 @@ async def ask(prompt, payload, route, stage, model, *, passages=False):
     return json.loads(raw, object_pairs_hook=unique_object)
 
 
+TRIAL_COMPARISON = re.compile(
+    r"\b(?:compare|review|synthesi[sz]e)\s+randomi[sz]ed (?:controlled )?trials\b", re.I
+)
+
+
+def trial_comparison_plan(question, raw, available):
+    """Offer a design-specific alternative for review before any search is approved."""
+    plan = validated(raw, available)
+    if (
+        len(plan["steps"]) != 2
+        or plan["sources"][0] != PUBMED
+        or not TRIAL_COMPARISON.search(question)
+        or any(
+            kind == PUBMED
+            and re.search(r"\b(?:randomi[sz]ed|RCTs?)\b", " ".join(step["terms"]), re.I)
+            for step, kind in zip(plan["steps"], plan["sources"], strict=True)
+        )
+    ):
+        return plan
+    focus = "Randomized trials of the primary topic"
+    if any(s["focus"].casefold() == focus.casefold() for s in plan["steps"]):
+        return plan
+    option = {
+        "focus": focus,
+        "tool": TOOLS[PUBMED].id,
+        "terms": [plan["steps"][0]["terms"][0], "randomized trial"],
+    }
+    return validated({"steps": [*raw["steps"], option]}, available)
+
+
 async def propose(question, available, route, limits=None, continuation=None):
     payload = {
         "question": question,
@@ -160,7 +197,9 @@ names another study, search for it on its own. Do not require both studies in on
                 await ask(seed_prompt, request, route, "planning", None, passages=True),
                 continuation or {},
             )
-        return validated(await ask(PLAN, payload, route, "planning", None), available)
+        return trial_comparison_plan(
+            question, await ask(PLAN, payload, route, "planning", None), available
+        )
     except (ValueError, RecursionError):
         return {}
 
@@ -254,6 +293,13 @@ async def decide(turn, route, stage, model):
     if "discovery" in p:
         try:
             prompt = discovery.FOLLOW
+            if p.get("findingRef", {}).get("kind") == "statistic":
+                prompt += """
+For a correlation comparison BOTH terms of the initial query stay fixed.
+Choose a third phrase from the records that targets a direct relationship between
+those variables, such as a correlation measure or study design. A study linking
+both variables to a third outcome alone cannot answer this question. Never repeat
+either fixed term. If no useful phrase is available, finish."""
             if "trait" in p.get("findingRef", {}).get("validation", {}):
                 prompt += """
 For this variant investigation, prioritize a phrase that could distinguish competing

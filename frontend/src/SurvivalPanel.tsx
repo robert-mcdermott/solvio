@@ -20,6 +20,7 @@ import {
   legacySurvivalExample,
   kmFields,
   kmKeys,
+  medianPlateau,
   readSurvival,
   riskTicks,
   statusCodes,
@@ -217,6 +218,10 @@ function Results({ report, initial }: { report: SurvivalReport; initial?: number
         Greenwood variance and a log–log transformation. Intervals are blank at 0% and 100%. No
         estimate is shown beyond each cohort’s last observation.
       </p>
+      {curves.map((curve) => {
+        const note = medianPlateau(curve, plan.unit)
+        return note && <p key={curve.name}>{note}</p>
+      })}
       <p>
         Small risk sets can make late estimates unstable. These descriptive curves do not establish
         a treatment effect. Exports include cohort labels and observed times. Keep the original file
@@ -227,6 +232,7 @@ function Results({ report, initial }: { report: SurvivalReport; initial?: number
 }
 
 type Props = {
+  goal?: string
   project?: Extract<ReusedSkill, { kind: 'survival' }>
   saveOptions?: SaveOptions
   replay?: Extract<Recalculated, { kind: 'survival' }>
@@ -234,10 +240,10 @@ type Props = {
   back: () => void
   exit: () => void
 }
-export function Survival({ table, back, exit, replay, project, saveOptions }: Props) {
+export function Survival({ goal, table, back, exit, replay, project, saveOptions }: Props) {
   const example = useMemo(() => isSurvivalExample(table), [table])
   const [plan, setPlan] = useState(
-    () => project?.plan ?? replay?.report.plan ?? initialSurvival(table),
+    () => project?.plan ?? replay?.report.plan ?? initialSurvival(table, goal),
   )
   const [confirmed, confirm] = useState(false)
   const [report, setReport] = useState<SurvivalReport | undefined>(replay?.report)

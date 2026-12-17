@@ -65,7 +65,7 @@ export function isSurvivalExample(t: Dataset) {
       JSON.stringify(t.rows) === JSON.stringify(example.rows),
   )
 }
-export function initialSurvival(t: Dataset): SurvivalPlan {
+export function initialSurvival(t: Dataset, goal = ''): SurvivalPlan {
   const columns = Object.fromEntries(
     kmKeys.map((k) => {
       const matches = t.columns.flatMap((name, i) =>
@@ -74,8 +74,18 @@ export function initialSurvival(t: Dataset): SurvivalPlan {
       return [k, matches.length === 1 ? matches[0] : -1]
     }),
   ) as SurvivalPlan['columns']
+  // Preselect only for an explicit request with more than one mapped group.
+  const compare =
+    columns.group >= 0 &&
+    /\blog[ –-]?rank\b/i.test(goal) &&
+    !/\b(?:no|not|without|avoid|skip|omit|exclude|don['’]t)\b/i.test(goal) &&
+    new Set(t.rows.map((row) => row[columns.group].trim()).filter(Boolean)).size > 1
+  const options = compare
+    ? { comparison: { logRank: true, cox: false, reference: '', covariates: [] } }
+    : {}
   if (isSurvivalExample(t))
     return {
+      ...options,
       columns,
       event: '1',
       censored: '0',
@@ -83,7 +93,7 @@ export function initialSurvival(t: Dataset): SurvivalPlan {
       origin: 'Enrollment',
       endpoint: 'Death from any cause',
     }
-  return { columns, event: '', censored: '', unit: '', origin: '', endpoint: '' }
+  return { ...options, columns, event: '', censored: '', unit: '', origin: '', endpoint: '' }
 }
 const label = (s: string, max: number) =>
   typeof s === 'string' &&
@@ -180,6 +190,19 @@ export type Curve = {
   median: number | null
   steps: Step[]
 }
+const medianTolerance = Number.EPSILON * 8
+
+export function medianPlateau(curve: Curve, unit: string) {
+  if (curve.median === null) return null
+  const start = curve.median
+  const crossing = curve.steps.find((s) => s.time === start)
+  if (!crossing || Math.abs(crossing.survival - 0.5) > medianTolerance) return null
+  const end = curve.steps.find((s) => s.time > start && s.survival < 0.5 - medianTolerance)?.time
+  if (end === undefined) return null
+  const midpoint = Number((start + (end - start) / 2).toPrecision(12))
+  return `${curve.name} reached 50% at ${start} ${unit} and fell below it at ${end} ${unit}. The midpoint convention gives ${midpoint} ${unit}.`
+}
+
 export function kaplanMeier(group: Group): Curve {
   const sorted = [...group.observations].sort((a, b) => a.time - b.time)
   const n = sorted.length,
@@ -211,7 +234,7 @@ export function kaplanMeier(group: Group): Curve {
       greenwood += events / (risk * (risk - events))
     }
     const survival = events === risk ? 0 : Math.exp(logSurvival)
-    if (median === null && survival <= 0.5 + Number.EPSILON * 8) median = time
+    if (median === null && survival <= 0.5 + medianTolerance) median = time
     let lower = null,
       upper = null
     if (survival > 0 && survival < 1) {

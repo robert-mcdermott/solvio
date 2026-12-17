@@ -8,6 +8,7 @@ import {
   eventCSV,
   initialSurvival,
   kaplanMeier,
+  medianPlateau,
   readSurvival,
   riskTicks,
   statusCodes,
@@ -62,6 +63,30 @@ test('the first 50% crossing is stable for a large uncensored cohort', () => {
   near(curve.steps[4999].survival, 0.5)
   near(curve.steps[9998].survival, 0.0001)
   assert.equal(curve.steps[9999].survival, 0)
+})
+
+test('preselect log-rank only for explicit requests with multiple cohorts', () => {
+  assert.equal(
+    initialSurvival(table, 'Compare curves with a log-rank test').comparison.logRank,
+    true,
+  )
+  assert.equal(initialSurvival(table, 'Plot curves without log-rank').comparison, undefined)
+  const single = input('id,time,event,arm\n1,3,1,A\n2,5,0,A\n')
+  assert.equal(initialSurvival(single, 'Use log rank').comparison, undefined)
+})
+
+test('the alternative median spans censor-only times and requires a later drop', () => {
+  const curve = (events) =>
+    kaplanMeier({
+      name: 'Group',
+      observations: events.map((event, i) => ({ time: i + 1, event })),
+    })
+  const observed = curve([true, true, false, true])
+  assert.equal(observed.median, 2)
+  assert.match(medianPlateau(observed, 'days'), /midpoint convention gives 3 days/)
+  assert.equal(medianPlateau(curve([true, true, false, false]), 'days'), null)
+  assert.equal(medianPlateau(curve([true, true, true]), 'days'), null)
+  assert.equal(medianPlateau(curve([false, false]), 'days'), null)
 })
 
 test('example, independent strata and no extrapolation', () => {

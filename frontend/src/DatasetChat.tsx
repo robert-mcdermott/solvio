@@ -609,6 +609,7 @@ function Conversation({
   if (skillView === 'kaplan_meier')
     return (
       <Survival
+        goal={question}
         saveOptions={publicSession ? undefined : saveOptions}
         replay={restoredChat?.kind === 'survival' ? restoredChat : undefined}
         table={table}

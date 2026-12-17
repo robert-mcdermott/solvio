@@ -1,5 +1,12 @@
 import { memo, useMemo } from 'react'
-import { atTime, endTime, riskTicks, type Curve, type SurvivalReport } from './survival'
+import {
+  atTime,
+  endTime,
+  medianPlateau,
+  riskTicks,
+  type Curve,
+  type SurvivalReport,
+} from './survival'
 
 const colors = ['#086e68', '#9e4619', '#454db1', '#88266b']
 const dash = [undefined, '8 4', '3 4', '10 4 2 4']
@@ -92,6 +99,11 @@ export const SurvivalFigure = memo(function SurvivalFigure({
               (c.median ?? 'not reached'),
           )
           .join('. ')}
+        . Median is the first time estimated survival reaches 50% or less.{' '}
+        {curves
+          .map((c) => medianPlateau(c, plan.unit))
+          .filter(Boolean)
+          .join(' ')}
       </desc>
       <rect width="900" height={height} fill="white" />
       <text x="26" y="25" fill="#067266" fontWeight="bold" letterSpacing="1.4" fontSize="13">

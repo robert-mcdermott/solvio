@@ -6,6 +6,7 @@ import type { Focus } from './chatFigures'
 
 export type FindingAction = {
   planned?: boolean
+  goal?: string
   linked?: Turn
   jump: (id: string) => void
   databases: string[]
@@ -36,7 +37,19 @@ export function FindingInvestigation({
   statistics?: Focus[]
   variant: boolean
 }) {
-  const [coefficient, chooseCoefficient] = useState(0)
+  const [coefficient, chooseCoefficient] = useState(() => {
+    const goal = action.goal ?? ''
+    if (
+      !statistics ||
+      !/\bspearman\b/i.test(goal) ||
+      /\b(pearson|no|not|without|avoid|exclude|don't)\b/i.test(goal)
+    )
+      return 0
+    return Math.max(
+      0,
+      statistics.findIndex((s) => s.label === 'Spearman ρ'),
+    )
+  })
   const point = statistics?.[coefficient] ?? selection
   const id = variant && /^rs[1-9]\d{0,11}$/i.test(point.label) ? point.label : ''
   const [mechanism, compare] = useState(false)
@@ -87,9 +100,12 @@ export function FindingInvestigation({
         <b>{point.label}</b> · {point.detail}
       </p>
       <p>
-        Choose two public search terms. Solvio can follow leads in abstracts and look for
-        conflicting evidence. After approval, {action.model} can use this selection and the analysis
-        title to interpret the papers. The table stays out of the search.
+        {statistics
+          ? 'Choose public terms for both variables. Solvio keeps both in every search.'
+          : 'Choose two public search terms.'}{' '}
+        Solvio can follow leads in abstracts and look for conflicting evidence. After approval,{' '}
+        {action.model} can use this selection and the analysis title to interpret the papers. The
+        table stays out of the search.
       </p>
       {id && (
         <>

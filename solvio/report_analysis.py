@@ -1,8 +1,7 @@
 """Opt-in local results for an investigation. Never part of public search or inference."""
 
 import re
-from math import fsum, isclose, sqrt
-from statistics import mean
+from math import isclose
 from sys import float_info
 from uuid import UUID
 
@@ -12,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .access import ChartSummary
 from .analysis_records import AnalysisRecord
 from .chat_figures import Figure
+from .correlation import verified_coefficients
 
 SCHEMA = "solvio.investigation.v2"
 LIMIT = 4
@@ -93,51 +93,15 @@ def collect(runs, selected, rounds):
     return results
 
 
-def ranks(values):
-    """One-based average ranks for ties."""
-    order = sorted(range(len(values)), key=values.__getitem__)
-    result = [0.0] * len(values)
-    start = 0
-    while start < len(order):
-        end = start + 1
-        while end < len(order) and values[order[start]] == values[order[end]]:
-            end += 1
-        for i in order[start:end]:
-            result[i] = (start + end + 1) / 2
-        start = end
-    return result
-
-
-def correlation(x, y):
-    def normalized(values):
-        span = max(values) - min(values)
-        if not span:
-            raise ValueError("Constant axis")
-        scaled = [(v - values[0]) / span for v in values]
-        center = mean(scaled)
-        norm = sqrt(fsum((v - center) ** 2 for v in scaled))
-        return [(v - center) / norm for v in scaled]
-
-    dot = fsum(a * b for a, b in zip(normalized(x), normalized(y), strict=True))
-    return max(-1.0, min(1.0, dot))
-
-
 def calculations(item):
     """Use retained figure data only. Do not infer observations from rounded summaries."""
     f = item.figure
     if f is None:
         return []
     if f.kind == "scatter":
-        x, y = zip(*f.pairs, strict=True)
-        pearson, spearman = correlation(x, y), correlation(ranks(x), ranks(y))
-        values = [row.value for row in item.chart.rows]
-        if len(values) != 2 or not all(
-            isclose(a, b, abs_tol=1e-9, rel_tol=1e-9)
-            for a, b in zip(values, (pearson, spearman), strict=True)
-        ):
-            raise ValueError("Correlations disagree with the saved summary.")
+        pearson, spearman = verified_coefficients(f.pairs, (row.value for row in item.chart.rows))
         return [
-            f"Recalculated from {len(x)} complete pairs · {f.x} vs {f.y} · Pearson r {pearson:.6g} · Spearman ρ {spearman:.6g} (average ranks for ties).",
+            f"Recalculated from {len(f.pairs)} complete pairs · {f.x} vs {f.y} · Pearson r {pearson:.6g} · Spearman ρ {spearman:.6g} (average ranks for ties).",
             "Only complete pairs are stored. Missing counts come from the saved summary.",
         ]
     if f.kind == "survival":

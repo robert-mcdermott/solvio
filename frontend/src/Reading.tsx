@@ -866,8 +866,12 @@ export function Exchange({
               ) : (
                 <p>
                   Check the query for sensitive information. Each follow-up keeps the topic{' '}
-                  <strong>{turn.plan.steps?.[0].terms[0]}</strong> and adds a phrase from a newly
-                  retrieved title or excerpt.{' '}
+                  <strong>
+                    {turn.plan.findingRef?.kind === 'statistic'
+                      ? turn.plan.steps?.[0].terms.join(' AND ')
+                      : turn.plan.steps?.[0].terms[0]}
+                  </strong>{' '}
+                  and adds a phrase from a newly retrieved title or excerpt.{' '}
                   {discovery.review
                     ? 'You approve each query separately.'
                     : 'Approval allows Solvio to send those new queries automatically to the selected databases.'}
