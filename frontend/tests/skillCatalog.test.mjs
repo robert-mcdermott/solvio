@@ -131,3 +131,9 @@ test('standalone review requests can be planned without silently changing Fast c
     undefined,
   )
 })
+
+test('plan is offered only when a standalone goal can be reviewed', () => {
+  const menu = (enabled) => chatMenu('/pl', false, false, true, false, true, true, true, true, enabled)
+  assert.deepEqual(menu(true).map(([id]) => id), ['/plan'])
+  assert.deepEqual(menu(false), [])
+})

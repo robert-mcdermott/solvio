@@ -95,6 +95,7 @@ type Props = {
   restored?: Restored
   file: File
   initial: string
+  columnPlan?: 'browser' | 'workflow'
   model?: ResearchModel
   reasoning: string
   exit: () => void
@@ -105,7 +106,8 @@ type Props = {
 export function DatasetChat(props: Props) {
   const routedSkill =
     props.tableSkill ??
-    (!props.projectSkill &&
+    (!props.columnPlan &&
+      !props.projectSkill &&
       !props.investigation &&
       !props.restored &&
       !props.reopened &&
@@ -118,7 +120,8 @@ export function DatasetChat(props: Props) {
   const expression =
     props.projectSkill?.kind === 'expression' ||
     props.tableSkill === 'differential_expression' ||
-    (!props.investigation &&
+    (!props.columnPlan &&
+      !props.investigation &&
       !props.fromChat &&
       !props.tableSkill &&
       !props.sample &&
@@ -254,6 +257,7 @@ function recover({ data, artifact }: Restored): Version[] {
 }
 
 function Conversation({
+  columnPlan,
   fromChat,
   projectWorkflow,
   tableSkill,
@@ -278,7 +282,8 @@ function Conversation({
   const [skillView, showSkillView] = useState<Exclude<TableSkill, 'paired_outcomes'> | undefined>(
     () => {
       if (tableSkill === 'forest_plot' || tableSkill === 'kaplan_meier') return tableSkill
-      if (fromChat || sample || tableSkill || restored || reopened || publicSession) return
+      if (columnPlan || fromChat || sample || tableSkill || restored || reopened || publicSession)
+        return
       if (wantsForest(initial)) return 'forest_plot'
       if (wantsSurvival(initial)) return 'kaplan_meier'
     },
@@ -300,6 +305,7 @@ function Conversation({
         !restored &&
         !publicSession &&
         !projectWorkflow &&
+        !columnPlan &&
         ((sample && isCohortExample(table)) || wantsCohort(initial))),
   )
   const [saving, setSaving] = useState(false)
@@ -382,7 +388,7 @@ function Conversation({
   const [fitDraft, setFitDraft] = useState<FitDraft>()
   const [panel, setPanel] = useState<
     'replay' | 'script' | 'model' | 'artifacts' | 'data' | 'python' | 'fit' | undefined
-  >(pairedSkill ? 'script' : undefined)
+  >(pairedSkill ? 'script' : columnPlan ? 'model' : undefined)
   const [error, setError] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -620,6 +626,30 @@ function Conversation({
         exit={exit}
       />
     )
+  const modelReview = panel === 'model' && model && (
+    <ModelReview
+      columnPlan={columnPlan}
+      fields={fields}
+      question={question.trim()}
+      model={model}
+      reasoning={reasoning}
+      close={() => setPanel(undefined)}
+      accept={review}
+      acceptWorkflow={(next) => {
+        setPanel(undefined)
+        setWorkflow(next)
+      }}
+      acceptFit={(draft) => {
+        setFitDraft(draft)
+        setPanel('fit')
+      }}
+      acceptScript={(suggestion) => {
+        setScript({ version: script.version + 1, suggestion })
+        setPanel('script')
+      }}
+    />
+  )
+  if (columnPlan && modelReview) return modelReview
   return (
     <div className="dataset-chat">
       <div className="dataset-bar">
@@ -1130,28 +1160,7 @@ function Conversation({
           }}
         />
       )}
-      {panel === 'model' && model && (
-        <ModelReview
-          fields={fields}
-          question={question.trim()}
-          model={model}
-          reasoning={reasoning}
-          close={() => setPanel(undefined)}
-          accept={review}
-          acceptWorkflow={(next) => {
-            setPanel(undefined)
-            setWorkflow(next)
-          }}
-          acceptFit={(draft) => {
-            setFitDraft(draft)
-            setPanel('fit')
-          }}
-          acceptScript={(suggestion) => {
-            setScript({ version: script.version + 1, suggestion })
-            setPanel('script')
-          }}
-        />
-      )}
+      {modelReview}
     </div>
   )
 }
@@ -1438,6 +1447,7 @@ function Artifacts({
 }
 
 function ModelReview({
+  columnPlan,
   question,
   fields,
   model,
@@ -1448,6 +1458,7 @@ function ModelReview({
   acceptFit,
   acceptWorkflow,
 }: {
+  columnPlan?: 'browser' | 'workflow'
   acceptWorkflow: (draft: WorkflowDraft) => void
   acceptFit: (draft: FitDraft) => void
   acceptScript: (suggestion: Suggestion) => void
@@ -1459,13 +1470,14 @@ function ModelReview({
   accept: (q: string, plan: Plan, source: string, message?: string) => void
 }) {
   const [target, setTarget] = useState(
-    wantsFit(question)
-      ? 'fit'
-      : /\bbootstrap(?:ping)?\b/i.test(question)
-        ? 'python'
-        : suggestsWorkflow(question)
-          ? 'workflow'
-          : 'browser',
+    columnPlan ??
+      (wantsFit(question)
+        ? 'fit'
+        : /\bbootstrap(?:ping)?\b/i.test(question)
+          ? 'python'
+          : suggestsWorkflow(question)
+            ? 'workflow'
+            : 'browser'),
   )
   const python = target === 'python'
   const [text, setText] = useState(question)
@@ -1485,6 +1497,7 @@ function ModelReview({
       const body = {
         ...projection(text.trim(), selected, model, reasoning),
         target,
+        modelVersion: model.version,
       }
       const response = await request('analysis/plan', 'POST', body, controller.signal)
       const result: ToolVersion & { plan: unknown; usage: CallUsage[] } = await response.json()
@@ -1539,116 +1552,131 @@ function ModelReview({
       if (!controller.signal.aborted) setBusy(false)
     }
   }
-  return (
-    <Modal title="Review model request" close={close}>
-      <div className="data-analysis model-disclosure">
-        <p>
-          <strong>
-            {model.provider} · {model.model}
-          </strong>{' '}
-          · {reasoning} reasoning
-        </p>
-        <p>
-          Only the question below and listed column IDs, labels and types go to the model. No rows,
-          filename or chat history. This uses one model request. Check for sensitive text.
-        </p>
-        <div className="analysis-mode">
-          <button
-            disabled={busy}
-            aria-pressed={target === 'browser'}
-            onClick={() => setTarget('browser')}
-          >
-            Browser analysis
-          </button>
-          <button
-            disabled={busy}
-            aria-pressed={target === 'workflow'}
-            onClick={() => setTarget('workflow')}
-          >
-            Workflow
-          </button>
-          <button disabled={busy} aria-pressed={python} onClick={() => setTarget('python')}>
-            Python draft
-          </button>
-          <button disabled={busy} aria-pressed={target === 'fit'} onClick={() => setTarget('fit')}>
-            Python fit
-          </button>
-        </div>
-        {target === 'workflow' && (
-          <p>
-            Ask for two to four summaries, category counts, group comparisons, follow-up checks or
-            scatter plots on this table. Each step uses the original rows. You can edit the plan
-            before running it locally.
-          </p>
-        )}
-        {target === 'fit' && (
-          <p>
-            Propose a straight line using two numeric columns, linear or log10 scales, and ordinary
-            least squares or Theil–Sen. Review the generated Python before running it in this
-            browser.
-          </p>
-        )}
-        {python && (
-          <p>
-            Ask for a bootstrap interval on a mean, median or mean paired change. The model picks a
-            template and columns. You can also ask for a histogram of measurements or paired
-            changes. Solvio checks for a matching environment locally. Planning replaces the current
-            draft and edits. It cannot install packages or run code.
-          </p>
-        )}
-        <label>
-          Question
-          <textarea
-            disabled={busy}
-            rows={3}
-            maxLength={2000}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-        </label>
-        {text.length > 2000 && (
-          <p role="alert">Shorten the question to 2,000 characters for model planning.</p>
-        )}
-        <p>
-          Rename a label or clear it to omit that column. Check the question for the original names
-          too.
-        </p>
-        <div className="field-projection">
-          {columns.map((f, i) => (
-            <label key={f.id}>
-              {f.id}
-              <input
-                disabled={busy}
-                aria-label={'Label for ' + f.id}
-                maxLength={120}
-                value={f.label}
-                onChange={(e) =>
-                  setColumns(columns.map((c, j) => (j === i ? { ...c, label: e.target.value } : c)))
-                }
-              />
-              <small>{f.label.trim() ? f.kind : 'omitted'}</small>
-            </label>
-          ))}
-        </div>
-        {error && (
-          <p className="notice" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="analysis-actions">
-          <button className="link" onClick={close}>
-            <X size={15} />
-            {busy ? 'Cancel' : 'Keep in browser'}
-          </button>
-          <button
-            className="primary"
-            disabled={!text.trim() || text.length > 2000 || !selected.length || busy}
-            onClick={submit}
-          >
-            {busy ? 'Planning…' : 'Send for planning'}
-          </button>
-        </div>
+  const content = (
+    <div className="data-analysis model-disclosure">
+      <p>
+        <strong>
+          {model.provider} · {model.model}
+        </strong>{' '}
+        · {reasoning} reasoning
+      </p>
+      <p>
+        Only the question below and listed column IDs, labels and types go to the model. No rows,
+        filename or chat history. This uses one model request. Check for sensitive text.
+      </p>
+      <div className="analysis-mode">
+        <button
+          disabled={busy}
+          aria-pressed={target === 'browser'}
+          onClick={() => setTarget('browser')}
+        >
+          Browser analysis
+        </button>
+        <button
+          disabled={busy}
+          aria-pressed={target === 'workflow'}
+          onClick={() => setTarget('workflow')}
+        >
+          Workflow
+        </button>
+        <button disabled={busy} aria-pressed={python} onClick={() => setTarget('python')}>
+          Python draft
+        </button>
+        <button disabled={busy} aria-pressed={target === 'fit'} onClick={() => setTarget('fit')}>
+          Python fit
+        </button>
       </div>
+      {target === 'workflow' && (
+        <p>
+          Ask for two to four summaries, category counts, group comparisons, follow-up checks or
+          scatter plots on this table. Each step uses the original rows. You can edit the plan
+          before running it locally.
+        </p>
+      )}
+      {target === 'fit' && (
+        <p>
+          Propose a straight line using two numeric columns, linear or log10 scales, and ordinary
+          least squares or Theil–Sen. Review the generated Python before running it in this browser.
+        </p>
+      )}
+      {python && (
+        <p>
+          Ask for a bootstrap interval on a mean, median or mean paired change. The model picks a
+          template and columns. You can also ask for a histogram of measurements or paired changes.
+          Solvio checks for a matching environment locally. Planning replaces the current draft and
+          edits. It cannot install packages or run code.
+        </p>
+      )}
+      <label>
+        Question
+        <textarea
+          disabled={busy}
+          rows={3}
+          maxLength={2000}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
+      {text.length > 2000 && (
+        <p role="alert">Shorten the question to 2,000 characters for model planning.</p>
+      )}
+      <p>
+        Rename a label or clear it to omit that column. Check the question for the original names
+        too.
+      </p>
+      <div className="field-projection">
+        {columns.map((f, i) => (
+          <label key={f.id}>
+            {f.id}
+            <input
+              disabled={busy}
+              aria-label={'Label for ' + f.id}
+              maxLength={120}
+              value={f.label}
+              onChange={(e) =>
+                setColumns(columns.map((c, j) => (j === i ? { ...c, label: e.target.value } : c)))
+              }
+            />
+            <small>{f.label.trim() ? f.kind : 'omitted'}</small>
+          </label>
+        ))}
+      </div>
+      {error && (
+        <p className="notice" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="analysis-actions">
+        <button className="link" onClick={close}>
+          <X size={15} />
+          {busy ? 'Cancel' : 'Keep in browser'}
+        </button>
+        {columnPlan && target === 'workflow' && !busy && (
+          <button
+            className="subtle"
+            onClick={() => acceptWorkflow({ ...startWorkflow(false), question: text.trim() })}
+          >
+            Build steps manually
+          </button>
+        )}
+        <button
+          className="primary"
+          disabled={!text.trim() || text.length > 2000 || !selected.length || busy}
+          onClick={submit}
+        >
+          {busy ? 'Planning…' : 'Send for planning'}
+        </button>
+      </div>
+    </div>
+  )
+  return columnPlan ? (
+    <section className="task-plan">
+      <h2>Review columns for analysis planning</h2>
+      {content}
+    </section>
+  ) : (
+    <Modal title="Review model request" close={close}>
+      {content}
     </Modal>
   )
 }

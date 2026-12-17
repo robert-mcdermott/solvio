@@ -44,6 +44,7 @@ import { ContextPanel } from './ContextPanel'
 import { historyFor, estimateInput, type MemoryChange } from './contextWindow'
 import { chatSkill, investigationRequest, type Skill, type TableSkill } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
+import { ChatPlanner, type SearchPlan } from './ChatPlanner'
 import { ResearchSkills, skillExample } from './ResearchSkills'
 import type { ReusedWorkflow } from './workflowHistory'
 import type { Reopened } from './artifacts'
@@ -235,6 +236,7 @@ function App() {
     file: File
     initial: string
     sample: boolean
+    columnPlan?: 'browser' | 'workflow'
     tableSkill?: TableSkill
     publicSession?: PublicSession
     restored?: Restored
@@ -252,6 +254,7 @@ function App() {
   >(false)
   // Hold only the latest explicitly replayable input while this chat stays open.
   const localInput = useRef<{ hash: string; file: File } | undefined>(undefined)
+  const [planning, setPlanning] = useState(false)
   const [inventoryQuery, setInventoryQuery] = useState<string | null>()
   const [choosingData, setChoosingData] = useState<boolean | Pick<Turn, 'id' | 'question'>>(false)
   const [dragging, setDragging] = useState(false)
@@ -907,6 +910,7 @@ function App() {
     setChoosingData(false)
     setMeasuring(false)
     setInventoryQuery(undefined)
+    setPlanning(false)
     setDragging(false)
     setJump('')
     setChartLinks({})
@@ -1531,6 +1535,100 @@ function App() {
       return report(
         'Estimated input and reply exceed the configured context window. Shorten the question, remove an attachment or change the model.',
       )
+    return postTurn(question, submissionMode, requestedTools, !!batch, {
+      ...context,
+      analysisRef: hasResult ? resultId : undefined,
+      analysisFocus: file?.selection?.index,
+      attachment: hasResult ? undefined : file,
+      reviewer: selectedReviewer && {
+        route: selectedReviewer.route,
+        version: selectedReviewer.version,
+        reasoning: selectedReviewer.reasoning,
+      },
+      combinedReview: batch?.combined ? { turn: batch.turn, papers: batch.combined } : undefined,
+      inventoryReview:
+        batch && !batch.combined
+          ? { turn: batch.turn, pmids: batch.pmids, assist: batch.assist }
+          : undefined,
+      scatter,
+      scatterRevision:
+        followup && base
+          ? {
+              turn: base.turn,
+              code: base.code,
+              action: followup.action,
+              change: followup.change?.id,
+            }
+          : undefined,
+      studyReview: !!batch || studying,
+      studyTemplate: batch
+        ? batch.template
+        : studying && studyTemplate === 'outcomes'
+          ? studyTemplate
+          : undefined,
+      publicationScreen: submissionMode === 'papers' && !file ? publicationScreen : undefined,
+      screenStudies: batch
+        ? !batch.combined
+        : submissionMode === 'investigation' && activeInvestigation === 'screen',
+      traceTrial:
+        !batch && submissionMode === 'investigation' && trials && activeInvestigation === 'trial',
+      orchestrated:
+        (!batch && submissionMode === 'investigation' && activeInvestigation === 'auto') ||
+        undefined,
+      planFrom:
+        !batch && submissionMode === 'investigation' && activeInvestigation === 'auto' && discovery
+          ? planFrom
+          : undefined,
+      initialTerms:
+        !batch && submissionMode === 'investigation' && activeInvestigation === 'auto' && discovery
+          ? initialTerms?.map((t) => t.trim())
+          : undefined,
+      discovery:
+        !batch && submissionMode === 'investigation' && activeInvestigation === 'auto'
+          ? discovery
+          : undefined,
+      adaptive:
+        !batch &&
+        submissionMode === 'investigation' &&
+        (activeInvestigation === 'adaptive' || activeInvestigation === 'multi'),
+      multiStep: !batch && submissionMode === 'investigation' && activeInvestigation === 'multi',
+      inventoryFrom: !batch && inventoryPreview ? mode : undefined,
+      reviewSearch:
+        (!batch && !!inventoryPreview) ||
+        submissionMode === 'investigation' ||
+        (reviewSearch && submissionMode !== 'chat' && submissionMode !== 'collection'),
+      papers: selection?.papers.map((p) => p.id),
+      context: Object.keys(selection?.context || {}),
+      revision: selection?.revision,
+    })
+  }
+
+  function reviewResearch(plan: SearchPlan) {
+    if (!planReady || file || !target || !ws.searchPolicy || !text.trim()) return
+    const auto = plan.kind === 'investigation'
+    const single = plan.sources.length === 1 ? plan.sources[0] : undefined
+    const next = auto
+      ? 'investigation'
+      : single === 'ClinicalTrials.gov'
+        ? 'trials'
+        : single === 'PubMed'
+          ? 'papers'
+          : 'research'
+    setPlanning(false)
+    return postTurn(text.trim(), next, next === 'research' ? plan.sources : [], false, {
+      reviewSearch: true,
+      orchestrated: auto || undefined,
+    })
+  }
+
+  async function postTurn(
+    question: string,
+    submissionMode: Turn['mode'],
+    requestedTools: string[],
+    batch: boolean,
+    options: Record<string, unknown>,
+  ) {
+    if (!target) return
     const serial = ++generation.current
     const blank: Turn = {
       contextVersion: target.version,
@@ -1570,84 +1668,15 @@ function App() {
     setTurns([...turns, blank])
     try {
       const accepted = await api<Accepted>('chat', 'POST', {
+        ...options,
         question,
-        ...context,
-        analysisRef: hasResult ? resultId : undefined,
-        analysisFocus: file?.selection?.index,
-        attachment: hasResult ? undefined : file,
         thread: thread || null,
         route,
         reasoning,
-        reviewer: selectedReviewer && {
-          route: selectedReviewer.route,
-          version: selectedReviewer.version,
-          reasoning: selectedReviewer.reasoning,
-        },
         tools: requestedTools,
         mode: submissionMode,
-        combinedReview: batch?.combined ? { turn: batch.turn, papers: batch.combined } : undefined,
-        inventoryReview:
-          batch && !batch.combined
-            ? { turn: batch.turn, pmids: batch.pmids, assist: batch.assist }
-            : undefined,
-        scatter,
-        scatterRevision:
-          followup && base
-            ? {
-                turn: base.turn,
-                code: base.code,
-                action: followup.action,
-                change: followup.change?.id,
-              }
-            : undefined,
-        studyReview: !!batch || studying,
-        studyTemplate: batch
-          ? batch.template
-          : studying && studyTemplate === 'outcomes'
-            ? studyTemplate
-            : undefined,
-        publicationScreen: submissionMode === 'papers' && !file ? publicationScreen : undefined,
-        screenStudies: batch
-          ? !batch.combined
-          : submissionMode === 'investigation' && activeInvestigation === 'screen',
-        traceTrial:
-          !batch && submissionMode === 'investigation' && trials && activeInvestigation === 'trial',
-        orchestrated:
-          (!batch && submissionMode === 'investigation' && activeInvestigation === 'auto') ||
-          undefined,
-        planFrom:
-          !batch &&
-          submissionMode === 'investigation' &&
-          activeInvestigation === 'auto' &&
-          discovery
-            ? planFrom
-            : undefined,
-        initialTerms:
-          !batch &&
-          submissionMode === 'investigation' &&
-          activeInvestigation === 'auto' &&
-          discovery
-            ? initialTerms?.map((t) => t.trim())
-            : undefined,
-        discovery:
-          !batch && submissionMode === 'investigation' && activeInvestigation === 'auto'
-            ? discovery
-            : undefined,
-        adaptive:
-          !batch &&
-          submissionMode === 'investigation' &&
-          (activeInvestigation === 'adaptive' || activeInvestigation === 'multi'),
-        multiStep: !batch && submissionMode === 'investigation' && activeInvestigation === 'multi',
-        inventoryFrom: !batch && inventoryPreview ? mode : undefined,
-        reviewSearch:
-          (!batch && !!inventoryPreview) ||
-          submissionMode === 'investigation' ||
-          (reviewSearch && submissionMode !== 'chat' && submissionMode !== 'collection'),
         searchPolicy: ws.searchPolicy,
         project: project?.id || null,
-        papers: selection?.papers.map((p) => p.id),
-        context: Object.keys(selection?.context || {}),
-        revision: selection?.revision,
       })
       const target = {
         id: accepted.thread,
@@ -1823,6 +1852,15 @@ function App() {
         <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
       <Composer
+        plan={
+          planReady && !file && target && ws.searchPolicy && (ws.name || ws.guests)
+            ? () => {
+                setText(text.trim().replace(/^\/plan\b\s*/i, ''))
+                setError('')
+                setPlanning(true)
+              }
+            : undefined
+        }
         chooseResult={
           canChooseResult
             ? () => {
@@ -2045,7 +2083,13 @@ function App() {
     !dataset
   const browsing = inventoryQuery !== undefined
   const workingInChat =
-    !!measuring || browsing || !!dataset || !!restoring || !!choosingData || revising
+    (planning && !!target && !!ws.searchPolicy) ||
+    !!measuring ||
+    browsing ||
+    !!dataset ||
+    !!restoring ||
+    !!choosingData ||
+    revising
   const showResults = !!saved.length && !workingInChat && !busy && !pending
   useEffect(() => {
     if (!showResults) setResultList(undefined)
@@ -2061,7 +2105,7 @@ function App() {
     (!!file && !file.chart) ||
     !!selection ||
     !!memory
-  const blockTable = tableBlocked || browsing
+  const blockTable = tableBlocked || browsing || planning
   function reportOptions(turn: Turn) {
     const origin = reportOrigins.get(turn.id)
     const ready = origin && !blockTable && !choosingData
@@ -2230,7 +2274,7 @@ function App() {
           e.preventDefault()
           setDragging(false)
           if (e.dataTransfer.files.length !== 1) return report('Drop one dataset at a time.')
-          startData(e.dataTransfer.files[0])
+          if (!planning) startData(e.dataTransfer.files[0])
         }}
       >
         {dragging && (
@@ -2796,6 +2840,54 @@ function App() {
                         close={() => {
                           setMeasuring(false)
                           focus()
+                        }}
+                      />
+                    )}
+                    {planning && target && ws.searchPolicy && (
+                      <ChatPlanner
+                        key={JSON.stringify([
+                          thread,
+                          ws.lab?.revision,
+                          target.id,
+                          target.version,
+                          reasoning,
+                          ws.searchPolicy,
+                        ])}
+                        model={target}
+                        reasoning={reasoning}
+                        policy={ws.searchPolicy}
+                        goal={text}
+                        edit={setText}
+                        close={() => {
+                          setPlanning(false)
+                          focus()
+                        }}
+                        review={reviewResearch}
+                        methods={() => {
+                          setPlanning(false)
+                          setInventoryQuery(null)
+                        }}
+                        analyze={(method, file) => {
+                          if (tableBlocked) return
+                          setPlanning(false)
+                          if (method === 'plan_workflow' || method === 'plan_browser') {
+                            if (!file) return
+                            setDataset({
+                              file,
+                              initial: text,
+                              sample: false,
+                              columnPlan: method === 'plan_workflow' ? 'workflow' : 'browser',
+                            })
+                            setText('')
+                          } else {
+                            startData(
+                              file ?? skillExample(method),
+                              !file,
+                              undefined,
+                              undefined,
+                              method,
+                            )
+                          }
                         }}
                       />
                     )}

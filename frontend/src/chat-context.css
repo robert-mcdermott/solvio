@@ -495,3 +495,59 @@ dialog:has(.result-card) {
   font-size: 0.93em;
   overflow-wrap: anywhere;
 }
+
+.task-plan {
+  display: grid;
+  gap: 14px;
+  padding: clamp(14px, 3vw, 24px);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+}
+.task-plan header,
+.task-plan h2,
+.task-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.task-plan header {
+  justify-content: space-between;
+}
+.task-plan h2 {
+  font-size: 20px;
+  margin: 0;
+}
+.task-plan textarea {
+  width: 100%;
+  background: var(--soft);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  font: inherit;
+  resize: vertical;
+}
+.task-plan small {
+  color: var(--muted);
+  line-height: 1.55;
+}
+.task-step {
+  background: var(--soft);
+  margin-top: 12px;
+  padding: 18px;
+  font-size: 15px;
+  line-height: 1.6;
+  border-radius: 12px;
+}
+.task-step ol {
+  padding-left: 20px;
+}
+.task-step li + li {
+  margin-top: 6px;
+}
+.task-plan > .link {
+  justify-self: start;
+}

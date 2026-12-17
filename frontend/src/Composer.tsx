@@ -21,6 +21,7 @@ import {
   Table2,
   Database,
   ListChecks,
+  Route,
   Square,
   X,
 } from 'lucide-react'
@@ -44,6 +45,7 @@ export function Composer({
   browsePipelines,
   anndataPilot,
   openSkills,
+  plan,
   skill,
   revision,
   localAction,
@@ -114,6 +116,7 @@ export function Composer({
   previewPipeline?: () => void
   startData: (file?: File) => void
   openSkills: () => void
+  plan?: () => void
   localAction?: string
   revision?: {
     title: string
@@ -166,6 +169,7 @@ export function Composer({
           !!browsePipelines && !parsing,
           !!measurement && !parsing,
           allowInvestigation && !parsing,
+          !!plan && !parsing,
         )
   const selected = item < choices.length ? item : 0
   function choose(cmd: string) {
@@ -176,6 +180,7 @@ export function Composer({
       setInvestigation('auto')
       return
     }
+    if (cmd === '/plan') return plan?.()
     if (cmd === '/workflow') return measurement?.()
     if (cmd === '/nfcore') return browsePipelines?.('')
     if (cmd === '/pipeline') return previewPipeline?.()
@@ -191,6 +196,12 @@ export function Composer({
   function submit() {
     if (busy || parsing || !text.trim()) return
     if (choices.length) return choose(choices[selected][0])
+    if (/^\/plan\b/i.test(text.trim())) {
+      if (plan) return plan()
+      return report(
+        'To plan a standalone question, sign in, choose a model and clear any attached context.',
+      )
+    }
     if (/^\/workflow\b/i.test(text.trim())) {
       if (measurement) return measurement()
       return report('Use /workflow in an editable local project chat with no attachments.')
@@ -582,6 +593,19 @@ export function Composer({
           <ListChecks size={17} />
           <span>Skills</span>
         </button>
+        {plan && (
+          <button
+            type="button"
+            className="source-button"
+            disabled={busy || parsing}
+            onClick={plan}
+            aria-label="Plan a task"
+            title="Choose a tool for a standalone question"
+          >
+            <Route size={17} />
+            <span>Plan task</span>
+          </button>
+        )}
         {privateMode ? (
           <span className="mode fixed-mode">
             <Library size={16} />
@@ -682,14 +706,14 @@ export function Composer({
           <button
             type="button"
             title="Review plan before public search"
-            aria-label="Review plan before public search"
+            aria-label="Review searches before public lookup"
             disabled={busy}
             aria-pressed={reviewSearch}
             className="source-button"
             onClick={() => setReviewSearch(!reviewSearch)}
           >
             <ClipboardCheck size={16} />
-            <span>Review plan</span>
+            <span>Review searches</span>
           </button>
         )}
         {busy ? (

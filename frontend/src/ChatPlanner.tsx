@@ -1,0 +1,254 @@
+import { useEffect, useRef, useState } from 'react'
+import { Route, X } from 'lucide-react'
+import { request, type ResearchModel } from './api'
+import { providerNames } from './ResearchOptions'
+import { callLabel, type CallUsage } from './usage'
+import { skills, type TableSkill } from './skillCatalog'
+
+export type SearchPlan = { kind: 'search' | 'investigation'; sources: string[] }
+type Method = TableSkill | 'plan_browser' | 'plan_workflow'
+function needsColumns(id: Method): id is 'plan_browser' | 'plan_workflow' {
+  return id === 'plan_browser' || id === 'plan_workflow'
+}
+type Plan =
+  | SearchPlan
+  | { kind: 'table'; id: Method; name: string; requires: string }
+  | { kind: 'clarify'; question: string; id: string }
+
+export function ChatPlanner({
+  model,
+  reasoning,
+  policy,
+  goal,
+  edit,
+  close,
+  review,
+  analyze,
+  methods,
+}: {
+  model: ResearchModel
+  reasoning: string
+  policy: string
+  goal: string
+  edit: (text: string) => void
+  close: () => void
+  review: (plan: SearchPlan) => void
+  analyze: (method: Method, file?: File) => void
+  methods: () => void
+}) {
+  const [plan, setPlan] = useState<Plan>()
+  const [error, setError] = useState('')
+  const [usage, setUsage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const controller = useRef<AbortController | null>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    input.current?.focus({ preventScroll: true })
+    return () => controller.current?.abort()
+  }, [])
+  async function suggest() {
+    if (busy || plan || !goal.trim() || goal.length > 2000) return
+    const token = new AbortController()
+    controller.current = token
+    setBusy(true)
+    setPlan(undefined)
+    setUsage('')
+    setError('')
+    try {
+      const response = await request(
+        'analysis/plan',
+        'POST',
+        {
+          target: 'chat',
+          question: goal.trim(),
+          route: model.id,
+          model: model.model,
+          modelVersion: model.version,
+          provider: model.provider,
+          reasoning,
+          searchPolicy: policy,
+        },
+        token.signal,
+      )
+      const reply: { toolId: string; toolVersion: number; plan: Plan; usage: CallUsage[] } =
+        await response.json()
+      if (reply.toolId !== 'plan_chat' || reply.toolVersion !== 1)
+        throw new Error('The planner changed. Refresh before trying again.')
+      setPlan(reply.plan)
+      setUsage(reply.usage.map(callLabel).join(' · '))
+    } catch (e) {
+      if (!token.signal.aborted) setError((e as Error).message)
+    } finally {
+      if (!token.signal.aborted) setBusy(false)
+    }
+  }
+  function select(source: File) {
+    if (plan?.kind !== 'table') return
+    const ok = plan.id === 'association' ? /\.(csv|tsv)(\.gz)?$/i : /\.(csv|tsv)$/i
+    if (!ok.test(source.name)) return setError('Choose a CSV or TSV table for this method.')
+    analyze(plan.id, source)
+  }
+  return (
+    <section className="task-plan" aria-label="Plan a task">
+      <header>
+        <h2>
+          <Route size={20} /> Plan a task
+        </h2>
+        <button className="link" onClick={close}>
+          <X size={16} /> Back to chat
+        </button>
+      </header>
+      <label htmlFor="task-goal">What do you want to find out?</label>
+      <textarea
+        id="task-goal"
+        ref={input}
+        rows={3}
+        maxLength={2000}
+        value={goal}
+        disabled={busy}
+        placeholder="Describe a dataset and comparison, or ask a question about published research."
+        onChange={(e) => {
+          setPlan(undefined)
+          setError('')
+          setUsage('')
+          edit(e.target.value)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault()
+            void suggest()
+          }
+        }}
+      />
+      <small>
+        One call to {providerNames[model.provider] || model.provider} / {model.model} with this goal
+        and available tools. No files or chat history. The planner considers approved databases
+        across modes and excludes general web search.
+      </small>
+      {goal.length > 2000 && <p role="alert">Shorten the goal to 2,000 characters.</p>}
+      {!plan && (
+        <div className="task-actions">
+          <button
+            className="primary"
+            disabled={busy || !goal.trim() || goal.length > 2000}
+            onClick={suggest}
+          >
+            {busy ? 'Choosing tools…' : error ? 'Retry planning' : 'Suggest a plan'}
+          </button>
+        </div>
+      )}
+      {error && (
+        <p className="notice" role="alert">
+          {error}
+        </p>
+      )}
+      <div aria-live="polite">
+        {plan && (
+          <small>Proposed only · No search or calculation has run{usage && ' · ' + usage}</small>
+        )}
+        {plan?.kind === 'clarify' && (
+          <div className="task-step">
+            <strong>{plan.question}</strong>
+            <p>Update your goal above to try again.</p>
+            <button className="subtle" onClick={() => input.current?.focus()}>
+              Edit goal
+            </button>
+          </div>
+        )}
+        {plan?.kind === 'table' && (
+          <div
+            className="task-step"
+            onDrop={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              if (e.dataTransfer.files.length === 1) select(e.dataTransfer.files[0])
+              else setError('Drop one table at a time.')
+            }}
+            onDragOver={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              e.dataTransfer.dropEffect = 'copy'
+            }}
+          >
+            <strong>
+              {plan.id === 'plan_workflow'
+                ? 'Multi-step table analysis'
+                : plan.id === 'plan_browser'
+                  ? 'Descriptive analysis'
+                  : plan.name}
+            </strong>
+            <ol>
+              <li>
+                Choose or drop a CSV or TSV here. Include{' '}
+                {plan.requires[0].toLowerCase() + plan.requires.slice(1)}.
+              </li>
+              <li>
+                {needsColumns(plan.id)
+                  ? 'Review the column labels and types before asking the model for specific steps. Rows stay in the browser.'
+                  : 'Review the columns and analysis settings in this chat.'}
+              </li>
+              <li>
+                Run in this browser and inspect the results.
+                {!needsColumns(plan.id) && (
+                  <div>
+                    <small>{skills[plan.id].output}</small>
+                  </div>
+                )}
+              </li>
+            </ol>
+            <div className="task-actions">
+              <input
+                hidden
+                ref={file}
+                type="file"
+                aria-label="Planned analysis table"
+                accept={plan.id === 'association' ? '.csv,.tsv,.csv.gz,.tsv.gz' : '.csv,.tsv'}
+                onChange={(e) => {
+                  const source = e.target.files?.[0]
+                  e.target.value = ''
+                  if (source) select(source)
+                }}
+              />
+              <button className="primary" onClick={() => file.current?.click()}>
+                Choose CSV or TSV
+              </button>
+              {!needsColumns(plan.id) && (
+                <button className="subtle" onClick={() => analyze(plan.id)}>
+                  Try synthetic data
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {(plan?.kind === 'search' || plan?.kind === 'investigation') && (
+          <div className="task-step">
+            <strong>{plan.kind === 'search' ? 'Focused search' : 'Adaptive investigation'}</strong>
+            <ol>
+              <li>
+                {plan.kind === 'search' ? 'Prepare terms for' : 'Plan up to three searches from'}{' '}
+                {plan.sources.join(', ')}.
+              </li>
+              <li>Check the proposed terms and sources before allowing any public lookup.</li>
+              <li>
+                {plan.kind === 'search'
+                  ? 'Review retrieved records and citations in chat.'
+                  : 'Use the first results to choose among approved searches or stop early. Review evidence and gaps in chat.'}
+              </li>
+            </ol>
+            <p>
+              Continuing adds a turn to this chat. Preparing queries may use another model call
+              {plan.kind === 'search' ? ' and recent questions from this chat.' : '.'}
+            </p>
+            <button className="primary" onClick={() => review(plan)}>
+              Prepare searches for review
+            </button>
+          </div>
+        )}
+      </div>
+      <button className="link" onClick={methods} disabled={busy}>
+        Choose a table method myself
+      </button>
+    </section>
+  )
+}

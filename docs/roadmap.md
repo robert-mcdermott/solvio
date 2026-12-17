@@ -5,7 +5,8 @@ Updated December 16, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | Status | Scope |
 | --- | --- |
 | **Published** | [v0.7.0-alpha.4](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.4) adds [multi-round investigations, linked publication screening and reviewed workflows](#released-in-alpha4). |
-| **In progress** | [Wave 1 · Complete a task in chat](#wave-1--complete-a-task-in-chat). Remove dead ends and make execution, saved results and revisions understandable. |
+| **In progress** | [Wave 2 · Tool selection and planning](#wave-2--tool-selection-and-planning). Connect research goals to reviewed searches and browser calculations in chat. |
+| **Awaiting independent evaluation** | [Wave 1 · Complete a task in chat](#wave-1--complete-a-task-in-chat). Validate the analysis, revision and reopening flow with researchers. |
 | **Next alpha** | Demonstrate the complete analysis and revision flow on a fresh install with a researcher-provided public table. [Release checks](#next-prerelease) still apply. No tag or date is set. |
 | **Deferred** | Additional scientific domains, catalog expansion and institutional execution until the core chat workflow is dependable. |
 
@@ -17,7 +18,7 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 
 ### Wave 1 · Complete a task in chat
 
-**In progress.** Start with a normalized expression table and two independent groups. Keep the question, analysis, figure and revisions in the same conversation.
+**Implemented in development, awaiting independent evaluation.** Start with a normalized expression table and two independent groups. Keep the question, analysis, figure and revisions in the same conversation.
 
 - [x] Give researchers an available calculation as the first action. Distinguish a release reference, a precomputed result, a developer test and a fresh calculation before any decision. A stopped or unauthorized runner must never lead to a dead-end approval.
 - [x] Save an interactive figure and make the choice to retain settings explicit. Show what leaves the browser. Keep raw inputs local and verify them before recalculation.
@@ -26,11 +27,22 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 
 **Development check, December 16.** An isolated browser session opened both catalog examples and the analysis chooser without submitting a job. A fresh 40-row table with six sample columns produced a volcano plot. Changing the FDR cutoff from 5% to 1% retained both versions after reload. Re-selecting the original input allowed verification again. This checks the interaction with synthetic data. Independent public-data trials remain open. After building the frontend and installing Chromium for Playwright, run `uv run --group website pytest benchmarks/chat_journey.py` to repeat the [browser check](../benchmarks/chat_journey.py) against a test database.
 
+### Wave 2 · Tool selection and planning
+
+**In progress.** Start with [Plan task](research.md#plan-a-task-in-chat) in any chat mode. The first release of the planner is opt-in. Ordinary messages continue to use the existing mode and shortcuts.
+
+- [x] Build the menu from enabled research sources and supported table methods. Validate the model’s selection, recheck policy, and exclude general web access, arbitrary code and job launches.
+- [x] Ask for missing information, explain the input requirements and hand off to the analysis in chat. Reject invalid steps before calculation and support manual recovery.
+- [x] Route focused searches and adaptive investigations through search review before any public lookup. Display proposals separately from results.
+- [ ] Evaluate unseen paraphrases and ambiguous requests across providers and modes. Track incorrect choices, unnecessary clarifications and recovery after failed steps.
+- [ ] Connect reviewed steps across data analysis and evidence retrieval. Preserve the goal, decisions and completed outputs across interruptions. Evaluate automatic suggestions on ordinary messages without silently expanding data access.
+
+**Development checks.** The [cloud routing check](../benchmarks/chat_routing.py) uses ten fixed prompts with no public lookups. Repeat on a local guest-enabled test installation with a cloud default using `SOLVIO_CLOUD_ONLY=1 SOLVIO_TEST_CHAT_ROUTING=1 uv run --group website pytest benchmarks/chat_routing.py`. All ten matched the expected choice in one run on `ergo:cloud`. This measures routing on known prompts only. The [browser checks](../benchmarks/chat_journey.py) use scripted model replies and an isolated database to verify the handoffs and run real browser calculations.
+
 ### Following waves
 
 | Order | Status | Completion test |
 | --- | --- | --- |
-| 2 · Tool selection and planning | Next | Give the agent a shared list of authorized tools and input requirements. Vary phrasing and chat mode. It should ask for missing information, propose an appropriate plan, handle a failed step and report only actions actually completed. |
 | 3 · Computational analysis | Planned | Run reviewed Python on a new public table in an isolated environment with resource limits. Save code, input fingerprints, environment, outputs and revisions. Verify restart, cancellation and replay. Evaluate R separately. |
 | 4 · Reusable workflows | Planned | Run one approved workflow with validated researcher inputs, recover an interruption without duplicate submission and return verified results to the original chat. Test access revocation and runner outages. |
 | 5 · Independent evaluation | Beta gate | Use unseen datasets and blinded scientific review. Measure correctness, unsupported claims, completion without assistance and reproducibility across installations. Publish failures and limits. |

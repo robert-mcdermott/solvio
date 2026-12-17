@@ -12,7 +12,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from pydantic import Field, ValidationError
 
-from . import anndata_pilot, project_measurements
+from . import anndata_pilot, chat_planning, project_measurements
 from .access import allowed, body, error, limited, scope, workspace_transaction
 from .accounting import record_calls
 from .audit import record
@@ -22,6 +22,7 @@ from .datasets import planning_sources
 from .labs import permits, reserve_request
 from .meter import collect_calls
 from .providers import ProviderError, generate
+from .search_policy import signature
 from .tool_registry import (
     PLANNERS,
     Contract,
@@ -204,6 +205,12 @@ class CheckRequest(RouteSelection, NextCheckInput):
     modelVersion: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
+class ChatRequest(RouteSelection, QuestionInput):
+    target: Literal["chat"]
+    modelVersion: str = Field(pattern=r"^[a-f0-9]{64}$")
+    searchPolicy: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class QuestionRequest(RouteSelection, QuestionInput):
     target: Literal["skill", "anndata"]
 
@@ -273,7 +280,7 @@ def checked_plan(plan, columns):
 @sync_to_async
 @transaction.atomic
 @workspace_transaction
-def authorize(request, route, level, holds, planner, sources=None):
+def authorize(request, route, level, holds, planner, sources=None, policy=None, menu=None):
     if planner is PLANNERS["anndata"] and not anndata_pilot.available(request):
         return error("Local AnnData planning is unavailable.", 404)
     lab = scope(request, lock=True)
@@ -289,6 +296,10 @@ def authorize(request, route, level, holds, planner, sources=None):
         return error("Model disabled for this lab.", 403)
     if sources is not None and sources != planning_sources(lab):
         return error("The approved tables changed. Refresh and review the catalog.", 409)
+    if planner is PLANNERS["chat"]:
+        if policy != signature(lab):
+            return error("Search permissions changed. Refresh before planning.", 409)
+        menu.update(chat_planning.menu(lab))
     if failure := reserve_request(lab, route, holds=holds, stage=STAGE):
         return failure
     record(
@@ -306,12 +317,16 @@ def authorize(request, route, level, holds, planner, sources=None):
 @sync_to_async
 @transaction.atomic
 @workspace_transaction
-def finish(request, route, calls, holds, level, sources=None):
+def finish(request, route, calls, holds, level, sources=None, policy=None):
     lab = scope(request, lock=True)
     if lab and calls:
         record_calls(lab.pk, route, calls)
         settle(lab.pk, calls, holds)
-    return permits(lab, route, level) and (sources is None or sources == planning_sources(lab))
+    return (
+        permits(lab, route, level)
+        and (sources is None or sources == planning_sources(lab))
+        and (policy is None or policy == signature(lab))
+    )
 
 
 @require_POST
@@ -319,7 +334,9 @@ async def plan(request):
     try:
         submitted = body(request)
         target = submitted.get("target")
-        if target in ("skill", "anndata"):
+        if target == "chat":
+            data = ChatRequest.model_validate(submitted)
+        elif target in ("skill", "anndata"):
             data = QuestionRequest.model_validate(submitted)
         elif target == "next_check":
             data = CheckRequest.model_validate(submitted)
@@ -345,7 +362,7 @@ async def plan(request):
         or (route.provider, route.model) != (data.provider, data.model)
         or not route.accepts(data.reasoning)
         or (
-            isinstance(data, (CheckRequest, MeasurementRequest, Request))
+            isinstance(data, (ChatRequest, CheckRequest, MeasurementRequest, Request))
             and data.modelVersion is not None
             and data.modelVersion != route.fingerprint
         )
@@ -355,13 +372,20 @@ async def plan(request):
     planner = PLANNERS[data.target]
     payload = data.model_dump(include=set(planner.inputs.model_fields))
     sources = payload.get("sources")
-    if denied := await authorize(request, route, data.reasoning, holds, planner, sources):
+    policy = data.searchPolicy if isinstance(data, ChatRequest) else None
+    menu = {}
+    if denied := await authorize(
+        request, route, data.reasoning, holds, planner, sources, policy, menu
+    ):
         return denied
+    if isinstance(data, ChatRequest):
+        payload["menu"] = menu
     if sources is not None:
         payload["sources"] = [
             {k: v for k, v in source.items() if k != "version"} for source in sources
         ]
     prompt = {
+        "chat": chat_planning.PROMPT,
         "skill": SKILL_PROMPT,
         "anndata": ANNDATA_PROMPT,
         "fit": FIT_PROMPT,
@@ -376,7 +400,10 @@ async def plan(request):
     try:
         with collect_calls(calls):
             raw = await request_plan(prompt, payload, planner, route, data.reasoning)
-        if isinstance(data, (QuestionRequest, CheckRequest)):
+        if isinstance(data, ChatRequest):
+            choice = planner.output.model_validate(json.loads(raw, object_pairs_hook=unique_object))
+            proposal = chat_planning.resolve(choice, menu)
+        elif isinstance(data, (QuestionRequest, CheckRequest)):
             proposal = planner.output.model_validate(
                 json.loads(raw, object_pairs_hook=unique_object)
             ).model_dump()
@@ -387,11 +414,16 @@ async def plan(request):
         else:
             proposal = parse_proposal(raw, data.columns, data.target)
     except (ProviderError, TimeoutError, ValueError, RecursionError):
+        if isinstance(data, ChatRequest):
+            return error(
+                "I couldn’t validate a plan. Retry, refine the goal or choose a method yourself.",
+                502,
+            )
         return error("No usable model plan. Review the settings in this tab instead.", 502)
     finally:
-        permitted = await finish(request, route, calls, holds, data.reasoning, sources)
+        permitted = await finish(request, route, calls, holds, data.reasoning, sources, policy)
     if not permitted:
-        return error("The model or dataset policy changed.", 403)
+        return error("The model, dataset or search policy changed.", 403)
     return JsonResponse(
         {"plan": proposal, "usage": calls, "toolId": planner.id, "toolVersion": planner.version},
         headers={"Cache-Control": "no-store"},

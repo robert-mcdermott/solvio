@@ -1699,6 +1699,10 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
 }
 .compose-actions:has(.web-toggle) {
   flex-wrap: wrap;
+  gap: 3px;
+}
+.compose-actions:has(.web-toggle) .source-button {
+  padding-inline: 6px;
   gap: 5px;
 }
 .compose-actions .web-toggle {

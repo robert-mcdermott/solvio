@@ -17,7 +17,7 @@ Start in **Research** or **Deep research** with automatic sources, or in **Fast 
 
 ## PubMed inventories
 
-Choose **Literature**, or select **PubMed** alone in Research or Deep research. This requires the direct NCBI provider. Ask “How many melanoma papers list Fred Hutchinson Cancer Center as an affiliation from 2021 to 2025? Graph by year.” Use **Review plan** to check the terms and dates before sending the search.
+Choose **Literature**, or select **PubMed** alone in Research or Deep research. This requires the direct NCBI provider. Ask “How many melanoma papers list Fred Hutchinson Cancer Center as an affiliation from 2021 to 2025? Graph by year.” Use **Review searches** to check the terms and dates before sending the search.
 
 - **Search scope.** Solvio combines one optional institution in the affiliation field and up to three quoted topic phrases in the title/abstract field. All supplied phrases must match. Check the [PubMed field definitions](https://pubmed.ncbi.nlm.nih.gov/help/) and the exact query in chat. Any author’s affiliation can match. Earlier institutional names, missing affiliations and variants affect coverage. This count says nothing about where participants received care.
 - **Dates.** Give a publication year, an inclusive range or the past one to ten years. “Past five years” uses the five most recently completed calendar years. With no date filter, all years are eligible. The query uses publication dates. The chart uses the year in the returned citation, preferring the journal issue year when available. Online and issue years can differ, including at the edges of the selected range.
@@ -41,7 +41,7 @@ The percentage only measures agreement with the supplied reference list. Even 10
 
 In **Literature**, select **Screen phrases** before sending your question. Use a public topic or affiliation and leave out attachments. This option requests a PubMed inventory even if your question does not ask for a count. For the melanoma example above, try `immunotherapy, checkpoint blockade` under **Prioritize any of** and `mouse, in vitro` under **Flag for review**. You can leave either field empty. Each accepts up to five distinct comma-separated phrases of 2–60 characters.
 
-Use **Review plan** to check the public query and the separate screening rules. The planner receives the question. Solvio applies the screening fields on your server without adding them to the model prompt or PubMed query. Rules and matches are saved with this chat and included in the audit CSV. The inventory stores citation metadata and matched terms without storing full abstracts.
+Use **Review searches** to check the public query and the separate screening rules. The planner receives the question. Solvio applies the screening fields on your server without adding them to the model prompt or PubMed query. Rules and matches are saved with this chat and included in the audit CSV. The inventory stores citation metadata and matched terms without storing full abstracts.
 
 | Group | How to read it |
 | --- | --- |
@@ -222,7 +222,7 @@ Endpoint and eligibility comparisons still use the ordinary sample of registry d
 
 ### Recipient awards
 
-Ask for active grants using the institution’s full name. Review the suggested **NIH RePORTER** search or select it as the only source. After a completed recipient search, try “Graph those for the past five years.” Verify the recipient and years before approving. This retrieves the recipient’s entire matching portfolio in each completed federal fiscal year, including projects that have ended. Try “Which active grants does Fred Hutchinson Cancer Center have?” or “Graph grant counts and funding at Fred Hutchinson Cancer Center for the past five years.” **Review plan** shows the exact recipient, period and limits before a search runs.
+Ask for active grants using the institution’s full name. Review the suggested **NIH RePORTER** search or select it as the only source. After a completed recipient search, try “Graph those for the past five years.” Verify the recipient and years before approving. This retrieves the recipient’s entire matching portfolio in each completed federal fiscal year, including projects that have ended. Try “Which active grants does Fred Hutchinson Cancer Center have?” or “Graph grant counts and funding at Fred Hutchinson Cancer Center for the past five years.” **Review searches** shows the exact recipient, period and limits before a search runs.
 
 - **Active projects** uses RePORTER’s active filter. An award can remain active after its last funded year. Search the table by project, investigator, year or application ID. Follow a title to the original record.
 - **Past one to five years** means completed US federal fiscal years ending September 30. Solvio counts distinct core project numbers within each year and adds the reported dollar amount once per application ID. A continuing award can appear in several years. Supplements can add funding without adding a new core project. A year with missing amounts has no dollar total. A year without records is labeled separately.
@@ -234,7 +234,7 @@ Ask for active grants using the institution’s full name. Review the suggested 
 
 In **Research** or **Deep research**, choose **Sources → NIH RePORTER → Apply sources**. Try “Which projects study cancer-related fatigue in survivorship? Compare the recipients, contact investigators and fiscal-year amounts.” To look for related publications as well, select **PubMed** alongside RePORTER. A shared topic does not prove that an award funded a paper.
 
-Solvio sends the generated terms to the [RePORTER project API](https://api.reporter.nih.gov/) only when selected. It searches project titles, terms and descriptions with the AND operator and requests up to five records in descending order of award notice date. Use **Review plan** to inspect the generated query. Topic searches do not filter by investigator, recipient, activity status or fiscal year.
+Solvio sends the generated terms to the [RePORTER project API](https://api.reporter.nih.gov/) only when selected. It searches project titles, terms and descriptions with the AND operator and requests up to five records in descending order of award notice date. Use **Review searches** to inspect the generated query. Topic searches do not filter by investigator, recipient, activity status or fiscal year.
 
 Open **NIH RePORTER awards** below the answer. Select a title to inspect the source and follow the link to the application. **Award CSV** includes application ID, project number, core project number when available, subproject status, fiscal year, notice date, reported amount in USD, recipient, contact PI, administering agency, reported funders and source URL. The export rechecks access to the saved results.
 
@@ -777,7 +777,7 @@ The SVG embeds a JSON metadata block with original citation numbers grouped by y
 
 ## Review a search plan
 
-Turn on **Review plan** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first), general web search and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. Auto investigation uses only the current question. This step can incur a model charge. Use only public, non-sensitive material.
+Turn on **Review searches** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first), general web search and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. Auto investigation uses only the current question. This step can incur a model charge. Use only public, non-sensitive material.
 
 Solvio pauses before contacting any public search service. Review each destination, the query and any shorter query that may run if the first returns zero matches. Approval also allows fetching records and available excerpts from the listed services. Choose **Approve and search** to resume or **Cancel search** to stop. To change a plan, cancel and edit the question. Follow-ups that reuse an existing set of numbered sources skip public retrieval and need no approval. Fast chat and project-only questions have no public search step.
 

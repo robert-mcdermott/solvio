@@ -4,6 +4,23 @@ How did fatigue change between enrollment and week 8? Prepare a figure and a sho
 
 The example records are fictional. The calculations run in your browser without an account, model or public search on a default local installation.
 
+## Plan a task in chat
+
+When you know the question but are unsure which tool to use, choose **Plan task** beside **Skills** in the main composer. You can also enter `/plan` followed by a goal. This works in any chat mode. Clear attachments and selected project context first. Use public, non-sensitive text and describe the comparison you need.
+
+| Try a goal | What to check before continuing |
+| --- | --- |
+| `/plan Summarize baseline, count sites and plot baseline against final scores in my CSV.` | Choose a table, then omit or rename sensitive column labels. Check the steps and missing-value rules. Run the reviewed steps in this browser. |
+| `/plan Which transcripts stand out between my two independent sets of normalized log2 samples?` | Check that the proposed method fits your data. Supply a table or explicitly choose synthetic data. Review group assignments before calculating. |
+| `/plan What trials are recruiting at Fred Hutchinson Cancer Center?` | Prepare the search for review. Verify the facility and recruitment status before approving the lookup. |
+| `/plan Investigate conflicting published results on exercise and sleep duration and follow up on gaps.` | Inspect the proposed sources and search terms. After approval, the [investigation](search.md#auto-investigation) can select among those searches based on what it finds. |
+
+**Suggest a plan** sends the current goal (up to 2,000 characters) and the permitted tool descriptions to the displayed model once. This selection step excludes files, chat history and the general web. It considers the workspace’s available research databases independently of the current mode and source picker. If you need a particular source, name it in the goal and check the proposal. To keep research strictly within a manual selection, use the regular search controls instead.
+
+A proposed method is a draft. Edit the goal to clarify it or try another approach. You can also choose a table method yourself. For descriptive analyses a second request can propose calculations from your question and reviewed column labels, IDs and types. No rows are sent. If the steps are invalid, retry or choose **Build steps manually** for a workflow. Review the calculated results and [save to chat](#bring-a-result-to-chat) to retain them.
+
+**Prepare searches for review** creates a research turn. Standard search planning can use prior questions in this chat. Inspect the queries before approving any public lookup. Decline if the proposed scope is wrong. This planner cannot launch a pipeline, run arbitrary code or combine file analysis and literature review in one approval.
+
 ## Choose a research skill
 
 Open **Skills** beside **Data** in the chat composer. You can choose a workflow directly. If you want help choosing, review the question and select **Suggest a skill**. Solvio sends just that question (up to 2,000 characters) in one call to the displayed model. Files, project records and chat history stay out of the request. Editing this question leaves your chat draft unchanged. The model can suggest a skill or report no clear match. You decide whether to proceed.
@@ -273,7 +290,7 @@ How do the reported risk ratios for moderate or severe fatigue at week 12 vary a
 
 Before analyzing a table, check its protocol. Here, one row represents one participant and both columns use the same scale. The question calls for a difference within each person. Compare those rules with the source passage behind the citation.
 
-To explore published methods separately, try “How do oncology studies report missing patient-reported fatigue scores at follow-up? Identify the denominator and missing-data approach in each paper. Mark unreported details.” Choose **Research → Sources → Review plan** to inspect search terms before public lookup. The model receives the question first. Check each cited excerpt and consult the original methods where necessary. [Review search limits](search.md#review-a-search-plan).
+To explore published methods separately, try “How do oncology studies report missing patient-reported fatigue scores at follow-up? Identify the denominator and missing-data approach in each paper. Mark unreported details.” Choose **Research → Sources → Review searches** to inspect search terms before public lookup. The model receives the question first. Check each cited excerpt and consult the original methods where necessary. [Review search limits](search.md#review-a-search-plan).
 
 ## Build an evidence table
 

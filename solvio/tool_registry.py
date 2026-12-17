@@ -113,6 +113,12 @@ class QuestionInput(Contract):
     question: str = Field(min_length=1, max_length=2000)
 
 
+class ChatChoice(Contract):
+    tools: list[Annotated[str, Field(pattern=r"^[a-z_]{1,48}$")]] = Field(
+        min_length=1, max_length=3
+    )
+
+
 class SkillProposal(Contract):
     skill: (
         Literal[
@@ -301,6 +307,13 @@ class Planner:
 
 
 PLANNERS = {
+    "chat": Planner(
+        "plan_chat",
+        "Select a research or table workflow",
+        ChatChoice,
+        inputs=QuestionInput,
+        transfer="Standalone question and available tool descriptions",
+    ),
     "anndata": Planner(
         "plan_anndata",
         "Plan AnnData annotation and donor checks",

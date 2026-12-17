@@ -85,6 +85,7 @@ export function chatMenu(
   inventory = false,
   workflow = false,
   auto = false,
+  plan = false,
 ) {
   const token = text.match(/(?:^|\s)(@[a-z]*)$/i)?.[1]
   if (token) {
@@ -99,6 +100,7 @@ export function chatMenu(
   if (!/^\/[a-z]*$/i.test(text.trim())) return []
   return [
     ...(skillsEnabled ? Object.entries(commands).map(([cmd, id]) => [cmd, skills[id].title]) : []),
+    ...(plan ? [['/plan', 'Choose a tool and plan a research task']] : []),
     ...(auto ? [['/investigate', 'Plan and adapt a research investigation']] : []),
     ...(workflow ? [['/workflow', 'Project workflow · Cohort mean, paired or longitudinal']] : []),
     ...(inventory ? [['/nfcore', 'Compare releases in the nf-core reference catalog']] : []),

@@ -2,6 +2,7 @@
 uv run --group website pytest benchmarks/chat_journey.py
 """
 
+import json
 import random
 import socket
 import threading
@@ -191,3 +192,174 @@ def test_view_only_recovery_and_stale_runner(chat):
     button("Start expression analysis").click()
     button("Choose a table").wait_for()
     assert len(posts) == 1 and posts[0]["expressionResult"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_chat_planner_routes_and_runs_reviewed_steps(chat, monkeypatch):
+    page, posts = chat
+    requests = []
+    answers = iter(['{"tools":["unknown"]}', '{"tools":["input"]}', '{"tools":["plan_workflow"]}'])
+
+    async def propose(prompt, payload, planner, *args):
+        requests.append(payload)
+        if planner.id == "plan_chat":
+            assert set(payload) == {"question", "menu"}
+            return next(answers)
+        assert planner.id == "plan_workflow"
+        assert set(payload) == {"question", "columns"}
+        assert "private.csv" not in str(payload) and "9123" not in str(payload)
+        if len(requests) == 4:
+            # An out-of-bounds step must not become an executable workflow.
+            return '{"steps":[{"operation":"summary","x":"c999","y":null,"missing":"blank"}]}'
+        x, y = [c["id"] for c in payload["columns"]]
+        return json.dumps(
+            {
+                "steps": [
+                    dict(operation="summary", x=x, y=None, missing="blank"),
+                    dict(operation="scatter", x=x, y=y, missing="blank"),
+                ]
+            }
+        )
+
+    monkeypatch.setattr("solvio.analysis_plans.request_plan", propose)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True)
+
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("/plan Please analyze my data")
+    box.press("Enter")
+    goal = page.get_by_label("What do you want to find out?")
+    assert goal.input_value() == "Please analyze my data"
+    assert not requests
+    button("Suggest a plan").click()
+    button("Retry planning").click()
+    button("Edit goal").click()
+    goal.fill("Describe baseline and plot it against follow-up in my table")
+    button("Suggest a plan").click()
+    button("Choose CSV or TSV").wait_for()
+    assert len(requests) == 3 and not posts
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(
+            name="private.csv",
+            mimeType="text/csv",
+            buffer=b"baseline,followup\n9123,7\n4124,3\n5034,5\n2132,2\n",
+        )
+    )
+    button("Send for planning").wait_for()
+    assert len(requests) == 3 and not page.get_by_role("dialog").count()
+    button("Send for planning").click()
+    page.get_by_text("No usable model plan", exact=False).wait_for()
+    assert button("Build steps manually").is_enabled() and not button("Run 2 steps").count()
+    button("Send for planning").click()
+    run = button("Run 2 steps")
+    run.wait_for()
+    assert run.is_disabled() and len(requests) == 5 and not posts
+    page.get_by_text("I reviewed all steps", exact=False).click()
+    run.click()
+    button("Save chart and settings").click()
+    page.locator(".chat-figure").first.wait_for()
+    assert len(posts) == 1 and posts[0]["attachment"]["run"]["settings"]["kind"] == "workflow"
+    page.reload()
+    page.locator(".chat-figure").first.wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_chat_planner_fast_chat_to_investigation(chat, monkeypatch):
+    page, posts = chat
+    calls = []
+
+    async def propose(prompt, payload, *args):
+        calls.append("router")
+        return '{"tools":["investigate"]}'
+
+    async def searches(system, messages, **kwargs):
+        if kwargs.get("stage") == "followup":
+            calls.append("adapt")
+            yield '{"action":"search","option":2,"basis":null,"gap":"registration"}'
+            return
+        calls.append("investigation")
+        yield json.dumps(
+            {
+                "steps": [
+                    dict(
+                        focus="Published mobility findings",
+                        tool="search_pubmed",
+                        terms=["stroke", "mobility"],
+                    ),
+                    dict(
+                        focus="Registered outcomes",
+                        tool="search_trials",
+                        terms=["stroke", "walking"],
+                    ),
+                ]
+            }
+        )
+
+    monkeypatch.setattr("solvio.analysis_plans.request_plan", propose)
+
+    async def empty_records(kind, terms):
+        calls.append(kind)
+        return [{"kind": kind, "count": 0, "query": " AND ".join(terms)}], []
+
+    monkeypatch.setattr("solvio.orchestrator.generate", searches)
+    monkeypatch.setattr("solvio.evidence.retrieve", empty_records)
+
+    def review_first(route):
+        data = route.request.post_data_json
+        assert data["mode"] == "investigation" and data["orchestrated"] and data["reviewSearch"]
+        assert data["tools"] == [] and "attachment" not in data
+        posts.append(data)
+        route.continue_()
+
+    page.route("**/api/chat", review_first)
+    page.locator("button.mode").click()
+    page.locator(".mode-menu button").filter(has_text="Fast chat").click()
+    page.get_by_role("textbox", name="Ask Solvio").fill("Investigate mobility after stroke")
+    page.get_by_role("button", name="Plan a task").click()
+    page.get_by_role("button", name="Suggest a plan").click()
+    prepare = page.get_by_role("button", name="Prepare searches for review")
+    prepare.wait_for()
+    assert calls == ["router"] and not posts
+    prepare.click()
+    page.get_by_role("button", name="Approve investigation").wait_for()
+    assert calls == ["router", "investigation"] and len(posts) == 1
+    assert "Registered outcomes" in page.locator("body").inner_text()
+    page.get_by_role("button", name="Approve investigation").click()
+    page.get_by_text("No usable records", exact=False).first.wait_for(timeout=15000)
+    assert calls == ["router", "investigation", "PubMed", "adapt", "ClinicalTrials.gov"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_plan_recruiting_trials_from_literature_mode(chat, monkeypatch):
+    page, posts = chat
+
+    async def choose(*args):
+        return '{"tools":["search_trials"]}'
+
+    monkeypatch.setattr("solvio.analysis_plans.request_plan", choose)
+    monkeypatch.setattr(
+        "solvio.evidence.generate", lambda *a, **kw: pytest.fail("Unexpected model call")
+    )
+
+    def review_first(route):
+        data = route.request.post_data_json
+        assert data["mode"] == "trials" and data["reviewSearch"]
+        assert not data["tools"] and "attachment" not in data
+        posts.append(data)
+        route.continue_()
+
+    page.route("**/api/chat", review_first)
+    page.locator("button.mode").click()
+    page.locator(".mode-menu button").filter(has_text="Literature").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "/plan What clinical trials are currently active and recruiting at the Fred Hutchinson Cancer Center?"
+    )
+    box.press("Enter")
+    page.get_by_role("button", name="Suggest a plan").click()
+    page.get_by_text("Prepare terms for ClinicalTrials.gov", exact=False).wait_for()
+    assert not posts
+    page.get_by_role("button", name="Prepare searches for review").click()
+    page.get_by_role("button", name="Approve and search").wait_for()
+    assert len(posts) == 1 and "Fred Hutchinson Cancer Center" in page.locator("body").inner_text()
