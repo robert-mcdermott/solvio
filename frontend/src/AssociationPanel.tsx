@@ -181,6 +181,7 @@ export function AssociationPanel({
             <>
               <div ref={plots}>
                 <AssociationPlots
+                  synthetic={synthetic}
                   data={f}
                   index={index}
                   select={select}

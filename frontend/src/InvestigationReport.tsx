@@ -247,6 +247,7 @@ export default function InvestigationReport({
                 <span>
                   {source.chart.synthetic && 'Synthetic · '}
                   {source.chart.title}
+                  {turn.plan.evidencePlan && <small>Linked summaries include the saved research goal.</small>}
                   <small>
                     {source.chart.axis} · {new Date(turn.created).toLocaleString()}
                   </small>

@@ -1,0 +1,145 @@
+import { matchSkill, skills, type TableSkill } from './skillCatalog.ts'
+import { suggestsWorkflow } from './tableWorkflow.ts'
+
+export type Method = TableSkill | 'plan_browser' | 'plan_workflow'
+export type SearchPlan = {
+  kind: 'search' | 'investigation'
+  sources: string[]
+}
+export type TablePlan = {
+  kind: 'table'
+  id: Method
+  name: string
+  requires: string
+  evidence?: boolean
+}
+export type SuggestedPlan = SearchPlan | TablePlan
+
+// Advisory only. Keystrokes never trigger inference, uploads, or lookups.
+export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | undefined {
+  const q = draft.trim().replace(/\s+/g, ' ')
+  if (
+    !q ||
+    q.startsWith('/') ||
+    q.length > 2000 ||
+    /\b(?:do not|don['’]t|never|without|no (?:search|web|pubmed|external|literature|lookups?|papers)|avoid|instead of|only explain|offline|nextflow|nf-core|pipeline|raw counts|raw spectra|genotypes?|write code)\b/i.test(
+      q,
+    ) ||
+    /^(?:please )?(?:explain|teach|define|describe how|what (?:is|does)|how (?:does|is|are)|how (?:do|can|would|should) I|why)\b/i.test(
+      q,
+    )
+  )
+    return
+
+  const literature =
+    /\b(?:pubmed|literature|papers|published (?:studies|research|findings|evidence|results)|publications|prior studies|peer-reviewed studies)\b/i.test(
+      q,
+    )
+  const input =
+    /\b(?:csv|tsv|spreadsheet|uploaded|(?:my|our) (?:[\w₂-]+ ){1,6}(?:table|dataset|spreadsheet)|my (?:own )?(?:data|dataset|table|results|samples|cohort|file)|our (?:data|dataset|table|cohort))\b/i.test(
+      q,
+    )
+  const action =
+    /\b(?:analy[sz]e|generate|visuali[sz]e|plot|draw|summari[sz]e|test|compare|calculate|estimate|correlate|check|compute|make|create|fit|count|show|build|assess|explore)\b/i.test(
+      q,
+    )
+  const pubmed = enabled.includes('PubMed')
+  if (input && action) {
+    if (
+      literature &&
+      (!pubmed ||
+        !/\b(?:compare|against|contrast|find|look up|relate|review|investigate|search|check|contextuali[sz]e)\b/i.test(
+          q,
+        ))
+    )
+      return
+    const analysis = analysisGoal(q)
+    const skill = matchSkill(analysis.toLowerCase())
+    if (skill && skill !== 'compare_studies') {
+      return {
+        kind: 'table',
+        id: skill,
+        name: skills[skill].title,
+        requires: skills[skill].description,
+        evidence: literature,
+      }
+    }
+    if (
+      !/\b(?:scatter|correlat\w*|summari[sz]e|group means?|count categories|average|mean|median)\b/i.test(
+        analysis,
+      )
+    )
+      return
+    const steps = suggestsWorkflow(analysis)
+    return {
+      kind: 'table',
+      id: steps ? 'plan_workflow' : 'plan_browser',
+      name: steps ? 'Multi-step table analysis' : 'Descriptive analysis',
+      requires: 'A rectangular table with labeled measurement or category columns',
+      evidence: literature,
+    }
+  }
+  if (
+    input ||
+    !/\b(?:find|search|identify|look up|check|review|investigate|compare|show|which|what|list|summari[sz]e)\b/i.test(
+      q,
+    )
+  )
+    return
+  const candidates = [
+    ...(literature ? ['PubMed'] : []),
+    ...(/\b(?:clinical trials?|clinicaltrials\.gov|recruiting trials?)\b/i.test(q)
+      ? ['ClinicalTrials.gov']
+      : []),
+    ...(/\b(?:NIH (?:grants?|funding|awards?|reporter))\b/i.test(q) ? ['NIH RePORTER'] : []),
+  ]
+  if (!candidates.length || candidates.some((source) => !enabled.includes(source))) return
+  if (
+    literature &&
+    /\b(?:conflicting|contradictory|disagree|disagreement|counterevidence|inconsistent|opposing|conflicts)\b/i.test(
+      q,
+    )
+  ) {
+    return {
+      kind: 'investigation',
+      sources: ['PubMed', 'PubMed Central', 'ClinicalTrials.gov', 'NIH RePORTER', 'GEO'].filter(
+        (s) => enabled.includes(s),
+      ),
+    }
+  }
+  return { kind: 'search', sources: candidates }
+}
+
+// Keep the literature request out of the calculation planner when separable.
+// The researcher reviews this editable draft before sharing any column labels.
+export function analysisGoal(goal: string) {
+  const parts = goal.split(
+    /\s*(?:[.;]|,?\s+and(?: then)?\s+|,?\s+then\s+)\s*(?=(?:compare|check|find|search|look|review|investigate|relate|contrast|assess)\b)/i,
+  )
+  const split = parts.findIndex(
+    (p, i) => i > 0 && /\b(pubmed|literature|papers|published|studies|publications)\b/i.test(p),
+  )
+  return split > 0 ? parts.slice(0, split).join(' and ').trim() : goal
+}
+
+// An underspecified analysis of the researcher's own table belongs with the
+// method planner, not the public literature query generator.
+export function needsAnalysisPlan(text: string) {
+  const q = text.trim().replace(/\s+/g, ' ')
+  return (
+    q.length <= 2000 &&
+    !q.startsWith('/') &&
+    !/^(?:please )?(?:how|why|explain|teach|define|describe how|rewrite|draft|write|what (?:is|does))\b/i.test(
+      q,
+    ) &&
+    !/\b(?:no|without|don['’]t|do not|never|avoid|nextflow|pipeline|nf-core|write code|find papers|find studies|search pubmed)\b/i.test(
+      q,
+    ) &&
+    /\b(?:analy[sz]e|test|plot|visuali[sz]e|graph|fit|compute|calculate|compare|estimate|analysis|statistics|statistical (?:method|test)|assess|summari[sz]e)\b/i.test(
+      q,
+    ) &&
+    /\b(?:csv|tsv|spreadsheet|(?:my|our|this|uploaded|attached) (?:[\w-]+ ){0,4}(?:data|dataset|table|measurements|observations|cohort|samples|file))\b/i.test(
+      q,
+    )
+  )
+}

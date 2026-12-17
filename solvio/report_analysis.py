@@ -22,6 +22,7 @@ class Result(BaseModel):
     id: UUID
     created: str
     text: str = Field(min_length=1, max_length=4000)
+    goal: str | None = Field(default=None, min_length=1, max_length=2000)
     chart: ChartSummary
     figure: Figure | None = None
     run: AnalysisRecord | None = None
@@ -81,6 +82,10 @@ def collect(runs, selected, rounds):
             **({"figure": saved["figure"]} if include_figure else {}),
             **({"compare": comparison} if comparison else {}),
         )
+        if turn.plan.get("evidencePlan") and any(
+            r.get("analysisOrigin", {}).get("turn") == str(pk) for r in rounds
+        ):
+            item.goal = turn.question
         origin = turn.plan.get("investigationRef")
         if origin and any(r["id"] == origin for r in rounds):
             item.round_id = UUID(origin)
@@ -205,6 +210,7 @@ def section(raw, escape, comparisons, rounds):
                     if item.round_id
                     else []
                 ),
+                *([f"**Research goal** · {escape(item.goal)}"] if item.goal else []),
                 "**Saved summary**",
                 "\n".join(
                     "> " + escape(line) + "  " for line in item.text.splitlines() if line.strip()

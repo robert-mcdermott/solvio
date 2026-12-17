@@ -6,6 +6,8 @@ from collections import Counter
 from datetime import date, datetime
 from hashlib import sha256
 
+from . import publication_dates
+from .ncbi import NCBI
 from .publications import PMID, doi, publication_screen
 from .sources import plain, publication_year
 
@@ -158,7 +160,11 @@ def validate(spec):
         return ["Linked publications"]
     if "screen" in spec:
         screening_rules(spec["screen"])
-    if set(spec) - {"screen"} != {"affiliation", "topics", "years"}:
+    if "dates" in spec:
+        if spec.get("years") or not isinstance(spec["dates"], list):
+            raise ValueError
+        publication_dates.constrain("", NCBI, spec["dates"])
+    if set(spec) - {"screen", "dates"} != {"affiliation", "topics", "years"}:
         raise ValueError
     affiliation, topics, years = spec["affiliation"], spec["topics"], spec["years"]
     if (
@@ -187,10 +193,71 @@ def validate(spec):
     return terms
 
 
+def period(question):
+    # Retain the complete-calendar-year convention for existing annual charts.
+    if not RELATIVE.search(question) and not re.search(rf"\b{YEAR}\b", question):
+        if dates := publication_dates.window(question):
+            return {"years": [], "dates": dates}
+    return {"years": year_range(question)}
+
+
+def institution_request(question):
+    if not re.search(
+        r"\b(?:pubmed|papers?|publications?|published|articles?|studies|abstracts?)\b",
+        question,
+        re.I,
+    ):
+        return False
+    # Mentioning hospital stays or foundation models as a subject is not
+    # attribution. Require the organization to be part of the attribution.
+    organization = (
+        r"(?:university|institute|college|hospital|centre|center|institution|clinic|"
+        r"laborator(?:y|ies)|school|foundation)\b"
+    )
+    return bool(
+        re.search(r"\baffiliat\w*\b", question, re.I)
+        or re.search(r"\b(?:by|from|at) (?:the )?" + organization + r" of \w+", question, re.I)
+        or re.search(
+            r"\b(?:from|by|(?:researchers|scientists|authors|investigators|team) at)\s+"
+            r"(?:(?!(?:past|last|previous|this|in|on|about|regarding|during|among|the role)\b)"
+            r"[\w-]+\s+){1,9}"
+            + organization
+            + r"(?!\s+(?:models?|admissions?|stays?|readmissions?)\b)",
+            question,
+            re.I,
+        )
+        or re.search(
+            organization + r"\s+(?:researchers|scientists|authors|investigators)\b", question, re.I
+        )
+    )
+
+
+def affiliation_query(spec, service, *, full_text=False):
+    validate(spec)
+    if not spec["affiliation"]:
+        raise ValueError
+    if service == NCBI:
+        return describe(spec) + " AND hasabstract"
+    if service != "Europe PMC":
+        raise ValueError
+    parts = [
+        f'AFF:"{spec["affiliation"]}"',
+        "SRC:MED",
+        "OPEN_ACCESS:Y" if full_text else "HAS_ABSTRACT:Y",
+    ]
+    parts.extend(f'TITLE_ABS:"{t}"' for t in spec["topics"])
+    if years := spec["years"]:
+        parts.append(f"PUB_YEAR:[{years[0]} TO {years[1]}]")
+    query = " AND ".join(parts)
+    if dates := spec.get("dates"):
+        return publication_dates.constrain(query, service, dates)
+    return query
+
+
 def scope(data, question, previous):
     if not isinstance(data, dict) or set(data) != {"affiliation", "topics"}:
         raise ValueError
-    spec = {**data, "years": year_range(question)}
+    spec = {**data, **period(question)}
     terms = validate(spec)
     if re.search(
         r"\b(?:excluding|except|without|or|with abstracts?|only abstracts?)\b", question, re.I
@@ -211,9 +278,10 @@ def scope(data, question, previous):
     if (
         len(references) > 1
         and not spec["years"]
+        and not spec.get("dates")
         and not re.search(r"\ball years\b", question, re.I)
     ):
-        spec["years"] = year_range(previous[-1])
+        spec.update(period(previous[-1]))
     return spec
 
 
@@ -227,7 +295,10 @@ def describe(spec):
     parts.extend(f'"{t}"[Title/Abstract]' for t in spec["topics"])
     if years := spec["years"]:
         parts.append(f"{years[0]}:{years[1]}[dp]")
-    return " AND ".join(parts)
+    query = " AND ".join(parts)
+    if dates := spec.get("dates"):
+        return publication_dates.constrain(query, NCBI, dates)
+    return query
 
 
 def identifiers(found):

@@ -3,20 +3,20 @@ import { Route, X } from 'lucide-react'
 import { request, type ResearchModel } from './api'
 import { providerNames } from './ResearchOptions'
 import { callLabel, type CallUsage } from './usage'
-import { skills, type TableSkill } from './skillCatalog'
+import { skills } from './skillCatalog'
+import type { Method, SearchPlan, SuggestedPlan } from './toolSuggestions'
 
-export type SearchPlan = { kind: 'search' | 'investigation'; sources: string[] }
-type Method = TableSkill | 'plan_browser' | 'plan_workflow'
 function needsColumns(id: Method): id is 'plan_browser' | 'plan_workflow' {
   return id === 'plan_browser' || id === 'plan_workflow'
 }
-type Plan =
-  | SearchPlan
-  | { kind: 'table'; id: Method; name: string; requires: string }
-  | { kind: 'clarify'; question: string; id: string }
+type Plan = SuggestedPlan | { kind: 'clarify'; question: string; id: string }
 
 export function ChatPlanner({
   model,
+  initial,
+  submitGoal,
+  source,
+  pubmed,
   reasoning,
   policy,
   goal,
@@ -26,6 +26,10 @@ export function ChatPlanner({
   analyze,
   methods,
 }: {
+  submitGoal?: boolean
+  initial?: SuggestedPlan
+  source?: File
+  pubmed: boolean
   model: ResearchModel
   reasoning: string
   policy: string
@@ -33,10 +37,11 @@ export function ChatPlanner({
   edit: (text: string) => void
   close: () => void
   review: (plan: SearchPlan) => void
-  analyze: (method: Method, file?: File) => void
+  analyze: (method: Method, file?: File, evidence?: boolean) => void
   methods: () => void
 }) {
-  const [plan, setPlan] = useState<Plan>()
+  const [plan, setPlan] = useState<Plan | undefined>(initial)
+  const [local, setLocal] = useState(!!initial)
   const [error, setError] = useState('')
   const [usage, setUsage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -45,12 +50,18 @@ export function ChatPlanner({
   const input = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     input.current?.focus({ preventScroll: true })
-    return () => controller.current?.abort()
+    // Only a direct Send enables this. Preview, edits and retries stay manual.
+    const start = submitGoal ? window.setTimeout(() => void suggest(), 0) : undefined
+    return () => {
+      window.clearTimeout(start)
+      controller.current?.abort()
+    }
   }, [])
   async function suggest() {
     if (busy || plan || !goal.trim() || goal.length > 2000) return
     const token = new AbortController()
     controller.current = token
+    setLocal(false)
     setBusy(true)
     setPlan(undefined)
     setUsage('')
@@ -71,9 +82,13 @@ export function ChatPlanner({
         },
         token.signal,
       )
-      const reply: { toolId: string; toolVersion: number; plan: Plan; usage: CallUsage[] } =
-        await response.json()
-      if (reply.toolId !== 'plan_chat' || reply.toolVersion !== 1)
+      const reply: {
+        toolId: string
+        toolVersion: number
+        plan: Plan
+        usage: CallUsage[]
+      } = await response.json()
+      if (reply.toolId !== 'plan_chat' || reply.toolVersion !== 2)
         throw new Error('The planner changed. Refresh before trying again.')
       setPlan(reply.plan)
       setUsage(reply.usage.map(callLabel).join(' · '))
@@ -87,7 +102,7 @@ export function ChatPlanner({
     if (plan?.kind !== 'table') return
     const ok = plan.id === 'association' ? /\.(csv|tsv)(\.gz)?$/i : /\.(csv|tsv)$/i
     if (!ok.test(source.name)) return setError('Choose a CSV or TSV table for this method.')
-    analyze(plan.id, source)
+    analyze(plan.id, source, plan.evidence)
   }
   return (
     <section className="task-plan" aria-label="Plan a task">
@@ -121,11 +136,20 @@ export function ChatPlanner({
           }
         }}
       />
-      <small>
-        One call to {providerNames[model.provider] || model.provider} / {model.model} with this goal
-        and available tools. No files or chat history. The planner considers approved databases
-        across modes and excludes general web search.
-      </small>
+      {plan && local ? (
+        <small>
+          Suggested in this browser · No model call.{' '}
+          <button className="link" onClick={() => setPlan(undefined)}>
+            Use model planning instead
+          </button>
+        </small>
+      ) : (
+        <small>
+          One call to {providerNames[model.provider] || model.provider} / {model.model} with this
+          goal and available tools. No files or chat history. The planner considers approved
+          research databases and excludes general web search.
+        </small>
+      )}
       {goal.length > 2000 && <p role="alert">Shorten the goal to 2,000 characters.</p>}
       {!plan && (
         <div className="task-actions">
@@ -145,7 +169,10 @@ export function ChatPlanner({
       )}
       <div aria-live="polite">
         {plan && (
-          <small>Proposed only · No search or calculation has run{usage && ' · ' + usage}</small>
+          <small>
+            Proposed only · No search or calculation has run
+            {usage && ' · ' + usage}
+          </small>
         )}
         {plan?.kind === 'clarify' && (
           <div className="task-step">
@@ -179,10 +206,7 @@ export function ChatPlanner({
                   : plan.name}
             </strong>
             <ol>
-              <li>
-                Choose or drop a CSV or TSV here. Include{' '}
-                {plan.requires[0].toLowerCase() + plan.requires.slice(1)}.
-              </li>
+              <li>Choose or drop a CSV or TSV here. {plan.requires.replace(/\.$/, '')}.</li>
               <li>
                 {needsColumns(plan.id)
                   ? 'Review the column labels and types before asking the model for specific steps. Rows stay in the browser.'
@@ -190,13 +214,29 @@ export function ChatPlanner({
               </li>
               <li>
                 Run in this browser and inspect the results.
-                {!needsColumns(plan.id) && (
+                {!plan.evidence && !needsColumns(plan.id) && (
                   <div>
                     <small>{skills[plan.id].output}</small>
                   </div>
                 )}
               </li>
+              {plan.evidence && (
+                <li>
+                  Save the result and goal to this chat. Pick one finding, review two public search
+                  terms and approve a PubMed comparison. The file stays in this browser.
+                </li>
+              )}
             </ol>
+            {pubmed && (
+              <label className="task-evidence">
+                <input
+                  type="checkbox"
+                  checked={!!plan.evidence}
+                  onChange={(event) => setPlan({ ...plan, evidence: event.target.checked })}
+                />
+                Compare a saved finding with published evidence
+              </label>
+            )}
             <div className="task-actions">
               <input
                 hidden
@@ -210,10 +250,18 @@ export function ChatPlanner({
                   if (source) select(source)
                 }}
               />
-              <button className="primary" onClick={() => file.current?.click()}>
+              {source && (
+                <button className="primary" onClick={() => select(source)}>
+                  Use {source.name}
+                </button>
+              )}
+              <button
+                className={source ? 'subtle' : 'primary'}
+                onClick={() => file.current?.click()}
+              >
                 Choose CSV or TSV
               </button>
-              {!needsColumns(plan.id) && (
+              {!plan.evidence && !needsColumns(plan.id) && (
                 <button className="subtle" onClick={() => analyze(plan.id)}>
                   Try synthetic data
                 </button>

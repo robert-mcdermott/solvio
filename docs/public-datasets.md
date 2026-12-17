@@ -1,10 +1,10 @@
 # Import a public dataset
 
-Use **Data → Import a public dataset** to bring a verified table into [Data Chat](chat-analysis.md). This preview supports two teaching datasets. It works without a model or a container runtime. The option appears only when the current workspace has access.
+Use **Tools → Data → Import a public dataset** to bring a verified table into [Data Chat](chat-analysis.md). This preview supports two teaching datasets. It works without a model or a container runtime. The option appears only when the current workspace has access.
 
 ## Ask for a table in chat
 
-In Fast chat or the default research composer with no sources selected, try “Load Palmer penguins and plot body_mass_g versus flipper_length_mm. Treat NA as missing.” When **Public data** appears, pressing Enter opens a review. Solvio can recognize named tables locally. **Use regular chat** sends the next submission through your selected chat mode instead. For projects, attachments or other modes, open the picker with **Data → Import a public dataset**.
+In **Auto**, try “Load Palmer penguins and plot body_mass_g versus flipper_length_mm. Treat NA as missing.” When **Public data** appears, pressing Enter opens a review. Solvio can recognize named tables locally. **Use regular chat** sends the next submission through your selected chat mode instead. For projects, attachments or other modes, open the picker with **Tools → Data → Import a public dataset**.
 
 To find a table by its measurements, try “Find a public dataset and compare petal length by species. Show a grouped box plot.”
 
@@ -16,7 +16,7 @@ To find a table by its measurements, try “Find a public dataset and compare pe
 
 After a browser summary, count, grouped comparison or scatter plot, choose **Public analysis JSON** under the result. This file includes the full public CSV, version, retrieval time, source credit, license, checksums, calculation and saved results. It omits your question, chat history and approval. Figure settings are included for grouped comparisons and scatter plots. For Python runs, use their separate run records.
 
-To reopen, go to **Data → Import a public dataset → Replay a public analysis from JSON** and select the file. The workspace must still list the same registered version. The browser checks the CSV against the catalog fingerprint and the saved input, recalculates the results and flags differences. Source links and attribution come from the workspace catalog. The saved retrieval time and user-selected settings are editable metadata. A matching result confirms reproducibility for those settings. It does not authenticate the author or establish that the method was appropriate. No table download, model request or upload is needed for replay.
+To reopen, go to **Tools → Data → Import a public dataset → Replay a public analysis from JSON** and select the file. The workspace must still list the same registered version. The browser checks the CSV against the catalog fingerprint and the saved input, recalculates the results and flags differences. Source links and attribution come from the workspace catalog. The saved retrieval time and user-selected settings are editable metadata. A matching result confirms reproducibility for those settings. It does not authenticate the author or establish that the method was appropriate. No table download, model request or upload is needed for replay.
 
 ## Try it
 

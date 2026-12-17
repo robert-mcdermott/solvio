@@ -62,6 +62,9 @@ def test_bounded_handoff(client, monkeypatch, key):
         '{"tools":["search_pubmed","search_pubmed"]}',
         '{"tools":["search_pubmed","investigate"]}',
         '{"tools":["search_pubmed","proteomics"]}',
+        '{"tools":["plan_browser","search_trials"]}',
+        '{"tools":["plan_browser","search_pubmed","search_trials"]}',
+        '{"tools":["plan_browser","investigate"]}',
         '{"tools":["input","design"]}',
         '{"tools":["search_trials"],"code":"execute"}',
         '{"tools":["search_trials"],"tools":["input"]}',
@@ -122,3 +125,21 @@ def test_only_authorized_sources_and_recheck_at_completion(client, monkeypatch, 
 
     monkeypatch.setattr(analysis_plans, "request_plan", blocked)
     assert propose(client, searchPolicy=signature(Lab.objects.get(pk=lab_id))).status_code == 502
+
+
+@pytest.mark.parametrize("method", list(chat_planning.TABLES))
+def test_table_then_pubmed_only_proposes_steps(client, monkeypatch, method):
+    async def fake(*args):
+        return json.dumps({"tools": [method, "search_pubmed"]})
+
+    monkeypatch.setattr(analysis_plans, "request_plan", fake)
+    response = propose(client)
+    assert response.status_code == 200
+    assert response.json()["toolVersion"] == 2
+    plan = response.json()["plan"]
+    assert plan["kind"] == "table" and plan["evidence"] is True and plan["id"] == method
+    assert not Turn.objects.exists()
+    menu = chat_planning.menu(None)
+    del menu["search_pubmed"]
+    with pytest.raises(ValueError):
+        chat_planning.resolve(chat_planning.ChatChoice(tools=[method, "search_pubmed"]), menu)

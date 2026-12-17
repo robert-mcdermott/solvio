@@ -1685,29 +1685,38 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   font-size: 13px;
 }
 
-.composer:has(.web-toggle) { container-type: inline-size; }
-@container (max-width: 740px) {
-  .compose-actions .source-button {
-    padding-inline: 6px;
-  }
-  .compose-actions .source-button:not(.web-toggle, [title="Choose research sources"]) span {
-    display: none;
-  }
+.composer .mode[data-active='false'] {
+  background: transparent;
+  color: var(--body-text);
+  padding-inline: 8px;
 }
-@container (max-width: 540px) {
-  .compose-actions .source-button:not(.web-toggle) span { display:none; }
+.composer .mode[data-active='false']:is(:hover, [aria-expanded='true']),
+.composer .mode-menu button[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--strong-accent);
 }
-.compose-actions:has(.web-toggle) {
-  flex-wrap: wrap;
-  gap: 3px;
+.composer .mode-menu button {
+  text-align: left;
+  white-space: normal;
+  padding: 10px 12px;
 }
-.compose-actions:has(.web-toggle) .source-button {
-  padding-inline: 6px;
-  gap: 5px;
+.composer .search-heading {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 10px 12px 4px;
+  border-top: 1px solid var(--line);
+  margin-top: 5px;
 }
-.compose-actions .web-toggle {
-  border: 1px solid var(--line);
-  white-space: nowrap;
+.composer .tool-preview {
+  padding: 6px 10px;
+  font-size: 13px;
+  gap: 6px 12px;
+}
+@media (max-width: 540px) {
+  .composer .compose-actions { gap: 4px; }
+  .composer .menu-anchor .mode { padding-inline: 6px; gap: 4px; }
+  .composer .menu-anchor .mode svg:first-child { display: none; }
 }
 .web-toggle[aria-pressed='true'],
 .cite[data-web='true'],

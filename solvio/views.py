@@ -483,6 +483,7 @@ class Question(BaseModel):
         screening_synthesis.Selection | screening_synthesis.CombinedSelection | None
     ) = Field(default=None, alias="screeningReview")
     shared_ref: shared_chats.SharedRef | None = Field(default=None, alias="sharedRef")
+    evidence_plan: bool = Field(default=False, alias="evidencePlan", strict=True)
     investigation_ref: uuid.UUID | None = Field(default=None, alias="investigationRef")
     replay_of: uuid.UUID | None = Field(default=None, alias="replayOf")
     analysis_focus: int | None = Field(
@@ -522,6 +523,7 @@ class Question(BaseModel):
     inventory_from: Literal["research", "deep", "chat"] | None = Field(
         default=None, alias="inventoryFrom"
     )
+    no_search: bool = Field(default=False, alias="noSearch", strict=True)
     review_search: bool = Field(default=False, alias="reviewSearch", strict=True)
     search_policy: str | None = Field(default=None, alias="searchPolicy", max_length=64)
     tools: list[str] = Field(default_factory=list, max_length=5)
@@ -564,7 +566,7 @@ def chat(request):
         or data.model_fields_set
         - {"pipeline", "question", "mode", "project", "thread", "route", "reasoning"}
     ):
-        return error("Review a pipeline in Fast chat without other context.")
+        return error("Review a pipeline in No search without other context.")
     cohort = data.cohort_ref
     if cohort:
         if (
@@ -648,7 +650,7 @@ def chat(request):
             or data.model_fields_set
             - {"project", "mode", "question", "route", "reasoning", "shared_ref"}
         ):
-            return error("Start a new private Fast chat with just the selected project excerpt.")
+            return error("Start a new private No search with just the selected project excerpt.")
         if target.fingerprint != data.shared_ref.version:
             return error("The model changed. Review the destination again.", 409)
     screening = data.screening_review
@@ -676,6 +678,24 @@ def chat(request):
     context_actions = sum(map(bool, (data.brief, data.brief_ref, data.fresh)))
     chart = data.attachment and data.attachment.chart
     run_record = data.attachment and data.attachment.run
+    if data.evidence_plan and (
+        not chart
+        or chart.synthetic
+        or data.mode != "chat"
+        or len(data.question) > 2000
+        or data.model_fields_set
+        - {
+            "question",
+            "thread",
+            "project",
+            "mode",
+            "attachment",
+            "evidence_plan",
+            "route",
+            "reasoning",
+        }
+    ):
+        return error("Start the evidence step from one uploaded analysis in this chat.")
     if data.investigation_ref and (
         not chart
         or not data.thread
@@ -717,7 +737,7 @@ def chat(request):
             or data.tools
         ):
             return error(
-                "Use Fast chat without a project selection or public search for this context."
+                "Use No search without a project selection or public search for this context."
             )
         if chart and context_actions:
             return error("Save the analysis separately from changing chat context.")
@@ -735,7 +755,7 @@ def chat(request):
     if len(data.tools) != len(set(data.tools)):
         return error("Choose up to five different research sources.")
     if not permitted_search(data.mode, data.tools):
-        return error("Search unavailable. Choose enabled sources or switch to Fast chat.")
+        return error("Search unavailable. Choose enabled sources or discuss without search.")
     search = data.mode not in ("chat", "collection")
     combined = data.combined_review
     if combined and (
@@ -875,6 +895,8 @@ def chat(request):
         )
     ):
         return error("Review one inventory search with current settings and no attachments.")
+    if data.no_search and data.mode != "chat":
+        return error("No search is incompatible with a public lookup.")
     if data.review_search and not search:
         return error("Plan review requires a public search mode.")
     if (
@@ -885,7 +907,7 @@ def chat(request):
         return error("Choose one to five papers from this project for a collection question.")
     if data.context and data.mode not in ("collection", "chat"):
         return error(
-            "Choose Fast chat or a collection to use project context without public search."
+            "Choose No search or a collection to use project context without public search."
         )
     scope(request)
     if not ensure_user(request, not data.thread and not data.project and not data.pipeline):
@@ -981,6 +1003,7 @@ def chat(request):
                         data.project,
                         finding.turn,
                         finding.index,
+                        statistic=finding.statistic,
                         genomic=finding.genomic,
                         reference=finding.reference,
                         curated=finding.curated,
@@ -1412,6 +1435,8 @@ def chat(request):
                     title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
             plan = {"policy": signature(lab)} if search else memory
+            if data.no_search:
+                plan["noSearch"] = True
             if cohort:
                 plan.update(
                     cohortEvidence=evidence_context,
@@ -1427,6 +1452,9 @@ def chat(request):
                     plan["analysisFocus"] = data.analysis_focus
             if saving:
                 plan["savedAnalysis"] = True
+                if data.evidence_plan:
+                    # A saved intention grants no permission to retrieve or send data.
+                    plan["evidencePlan"] = True
                 if data.investigation_ref:
                     plan["investigationRef"] = str(data.investigation_ref)
                 if data.replay_of:

@@ -678,6 +678,7 @@ export type Turn = {
       source: number | null
     }
     savedAnalysis?: boolean
+    evidencePlan?: boolean
     cohortEvidence?: import('./CohortLiterature').CohortEvidence
     pipelineReview?: PipelineReview
     recoveredRef?: RecoveredRef
@@ -775,6 +776,9 @@ export type Turn = {
     studyReview?: boolean
     studyTemplate?: StudyTemplate
     registry?: { role: string; status: string; overallRecruiting?: boolean }
+    noSearch?: boolean
+    affiliationSearch?: { affiliation: string }
+    publicationDates?: [string, string]
     inventoryFrom?: 'research' | 'deep' | 'chat'
     portfolio?: { recipient: string; years: number[] }
     bibliography?: { screen?: PublicationScreen; linkedIds?: string[] }

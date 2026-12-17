@@ -551,3 +551,46 @@ dialog:has(.result-card) {
 .task-plan > .link {
   justify-self: start;
 }
+
+.task-evidence,
+.task-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.task-evidence input {
+  accent-color: var(--accent);
+}
+.task-progress {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--body-text);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.task-progress strong {
+  color: var(--strong-accent);
+}
+.task-progress small {
+  width: 100%;
+}
+
+.pubmed-results {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 8px 0;
+  color: var(--body-text);
+  font-size: 14px;
+}
+.pubmed-results a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--strong-accent);
+  font-weight: 600;
+}

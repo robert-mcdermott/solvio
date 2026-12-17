@@ -1601,3 +1601,70 @@ def test_reference_honors_disabled_tool(saved_finding, client, settings):
     params["searchPolicy"] = signature(Lab.objects.get(pk=client.defaults["HTTP_X_SOLVIO_LAB"]))
     params["findingRef"].update(genomic=True, reference=True, curated=[UNIPROT])
     assert post(client, "chat", **params).status_code == 403
+
+
+def test_evidence_goal_and_coefficient_are_bound_to_the_saved_table(saved_finding, client):
+    original, params = saved_finding
+    attachment = {
+        "name": "analysis.txt",
+        "text": "Three paired measurements",
+        "chart": {
+            "title": "Correlation",
+            "axis": "Correlation coefficient",
+            "rows": [{"label": "Pearson r", "value": 1.0}, {"label": "Spearman ρ", "value": 1.0}],
+            "synthetic": False,
+        },
+        "figure": {
+            "kind": "scatter",
+            "x": "Exercise",
+            "y": "Sleep",
+            "pairs": [[101, 2], [202, 4], [303, 6]],
+        },
+    }
+    body = dict(
+        question="Plot the correlation in my CSV and compare with published studies.",
+        thread=str(original.thread_id),
+        mode="chat",
+        attachment=attachment,
+        evidencePlan=True,
+    )
+    for change in [
+        dict(attachment=None),
+        dict(question="x" * 2001),
+        dict(evidencePlan=1),
+        dict(mode="investigation"),
+        dict(attachment=attachment | {"chart": attachment["chart"] | {"synthetic": True}}),
+    ]:
+        assert post(client, "chat", **(body | change)).status_code == 400
+    response = post(client, "chat", **body)
+    assert response.status_code == 202, response.content
+    saved = Turn.objects.get(pk=response.json()["id"])
+    finish(saved)
+    assert saved.plan["evidencePlan"] and saved.question == body["question"]
+    assert not saved.usage and not saved.searches
+    params["initialTerms"] = ["exercise", "sleep"]
+    ref = params["findingRef"] | {"statistic": True, "turn": str(saved.pk), "index": 1}
+    for invalid in [
+        {"index": 2},
+        {"turn": str(original.pk)},
+        {"value": 0.4},
+        {"genomic": True},
+        {"statistic": 1},
+        {"statistic": False},
+    ]:
+        assert post(client, "chat", **(params | {"findingRef": ref | invalid})).status_code in (
+            400,
+            409,
+        )
+    response = post(client, "chat", **(params | {"findingRef": ref}))
+    assert response.status_code == 202, response.content
+    turn = Turn.objects.get(pk=response.json()["id"])
+    advance(turn)
+    link = turn.plan["findingRef"]
+    assert link["kind"] == "statistic" and link["observation"]["label"] == "Spearman ρ"
+    assert "101" not in str(link["observation"]) and "Pearson" not in str(link["observation"])
+    assert approve(client, turn).status_code == 200
+    saved.attachment["chart"]["rows"][1]["value"] = 0.5
+    saved.save()
+    advance(turn)
+    assert turn.status != "complete" and not turn.searches and not turn.usage

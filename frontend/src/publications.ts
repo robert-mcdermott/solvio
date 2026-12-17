@@ -72,3 +72,25 @@ export function searchCoverage(searches: Search[], retained: number) {
     return retained + ' retained from ' + last.count.toLocaleString() + ' query matches'
   return null
 }
+
+// Use the exact executed query, including any date and affiliation filters.
+// Linked-ID searches and label-only traces aren't PubMed queries.
+export function fullPubMedSearch(searches: Search[]) {
+  const records = searches.filter(
+    (s) =>
+      s.kind === 'PubMed' &&
+      s.service === 'NCBI' &&
+      !s.focus &&
+      s.count !== null &&
+      s.count > 0 &&
+      !s.error &&
+      (s.query.includes('hasabstract') || (s.bibliography && s.query.includes('['))),
+  )
+  if (records.length !== 1) return
+  const { query, count, kept } = records[0]
+  return {
+    href: 'https://pubmed.ncbi.nlm.nih.gov/?term=' + encodeURIComponent(query),
+    count: count!,
+    kept,
+  }
+}

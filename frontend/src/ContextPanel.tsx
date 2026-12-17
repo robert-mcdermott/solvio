@@ -32,7 +32,7 @@ export function ContextPanel({
   const n = history.basis.length
   return (
     <section className="context-panel">
-      <h3>{model?.model} · Fast chat estimate</h3>
+      <h3>{model?.model} · Chat estimate</h3>
       <p>
         {(estimate.base + estimate.prior).toLocaleString()} input + {reserve.toLocaleString()} reply
         reserve · {limit ? limit.toLocaleString() + ' token window' : 'Window not configured'}
@@ -52,7 +52,7 @@ export function ContextPanel({
         can change the total. Each answer records the history used.
       </p>
       <p>
-        {history.total} completed {history.total === 1 ? 'exchange' : 'exchanges'}. Fast chat
+        {history.total} completed {history.total === 1 ? 'exchange' : 'exchanges'}. Chat
         considers up to five on this model configuration, up to 5,000 characters per prior answer
         and 4,000 per prior attachment. Solvio drops the oldest whole exchanges first when space
         runs short.
@@ -97,8 +97,8 @@ export function ContextPanel({
             ))}
           </details>
           <p>
-            Sending your next Fast chat question saves this brief in place of earlier model context.
-            The full transcript stays here. Subsequent Fast chat replies can use it until you clear
+            Sending your next Chat question saves this brief in place of earlier model context.
+            The full transcript stays here. Subsequent Chat replies can use it until you clear
             it or change context.
           </p>
           <button

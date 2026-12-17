@@ -8,16 +8,19 @@ For a single PubMed or ClinicalTrials.gov query, **Search history** shows how ma
 
 ## Suggested database searches
 
-Start in **Research** or **Deep research** with automatic sources, or in **Fast chat**. For a clear request to count publications, list registered trials or review institutional awards, the composer can suggest a database. Recognition happens in your browser. Sending may use the selected model to extract search terms. For a suggested lookup, Solvio shows the exact filters and waits for **Approve and search** before contacting the database.
+Ask directly in chat. **Search options** defaults to **Auto**. Ask for published work, registered trials or NIH awards in the same conversation. Press Send to run a focused lookup. For example, ask “What papers have been published on AI in medical imaging in the past year?” After retrieval, follow the numbered citations or choose **View all … PubMed matches** to repeat the executed search on PubMed. Counts can change as PubMed updates its index.
 
-- Choose **Stay in Fast chat** or **Use regular search** to dismiss the suggestion. Manual source selections in Research and Deep research take precedence. A suggestion applies to one turn. Reopening the conversation restores your original mode.
-- Solvio offers only inventories enabled in the workspace. If it cannot confirm a suggested inventory’s filters, it asks for clarification. Ordinary searches can still return a ranked sample.
-- For a previous Fast chat answer or failed search, clear the composer and look for **Review** with the database name below the answer. This starts a new reviewed search in the same thread.
-- Direct facility recruitment questions in Research continue to follow the workspace’s normal review policy. [Check how site and overall status differ](#clinical-trial-inventories).
+For an institutional search, try “What research articles have been published by researchers from Stanford University in the past year?” Check **Author affiliation** and the publication dates in the plan. An affiliation can belong to any author. The exact name can miss other spellings, earlier names and incomplete records. An indexed match does not establish author seniority or current employment.
+
+- **Past year** uses the same date one year earlier through the day the query is planned, in UTC. **Last year** uses the preceding calendar year. Solvio keeps both bounds on retries. PubMed uses the [publication date field](https://pubmed.ncbi.nlm.nih.gov/help/). Europe PMC uses the first publication date. Print and electronic dates can differ.
+- **Skip search** dismisses a suggestion for the current draft. **No search** keeps discussion with the model. Attachments and selected project context stay out of automatic public lookups.
+- **Search options → Sources** lets you constrain retrieval. Select **Search options → Review searches** to see the proposed query before it leaves Solvio. Required lab approvals still apply. Suggested inventories and investigations ask for approval before searching.
+- For an earlier unsourced answer or a failed lookup, clear the composer and look for **Review** with the database name below that answer. The new search appears in the same chat.
+- A narrower tool choice such as **Clinical trials** applies to the next request. Afterward the composer returns to **Auto**. [Check how site and overall status differ](#clinical-trial-inventories).
 
 ## PubMed inventories
 
-Choose **Literature**, or select **PubMed** alone in Research or Deep research. This requires the direct NCBI provider. Ask “How many melanoma papers list Fred Hutchinson Cancer Center as an affiliation from 2021 to 2025? Graph by year.” Use **Review searches** to check the terms and dates before sending the search.
+Ask for a count in **Auto** or choose **Literature**. This requires the direct NCBI provider. Ask “How many melanoma papers list Stanford University as an affiliation from 2021 to 2025? Graph by year.” Use **Review searches** to check the terms and dates before sending the search.
 
 - **Search scope.** Solvio combines one optional institution in the affiliation field and up to three quoted topic phrases in the title/abstract field. All supplied phrases must match. Check the [PubMed field definitions](https://pubmed.ncbi.nlm.nih.gov/help/) and the exact query in chat. Any author’s affiliation can match. Earlier institutional names, missing affiliations and variants affect coverage. This count says nothing about where participants received care.
 - **Dates.** Give a publication year, an inclusive range or the past one to ten years. “Past five years” uses the five most recently completed calendar years. With no date filter, all years are eligible. The query uses publication dates. The chart uses the year in the returned citation, preferring the journal issue year when available. Online and issue years can differ, including at the edges of the selected range.
@@ -193,7 +196,7 @@ In a lab project, open a chat you started and choose **Share chat with project**
 
 Only completed text turns and supported public records from PubMed, ClinicalTrials.gov and NIH RePORTER are eligible. The preview stops before an attachment, saved chart, project context, moved history from a different project, screening, unsupported record or unfinished answer. This also keeps later answers that might quote them private. The limit is 20 turns or 120,000 serialized characters and 100 shared chats per project. Solvio flags some possible identifiers. Review every turn yourself, including quoted material and source excerpts.
 
-In **Shared chats**, search the author, question, answer or source. Open a version and choose **Follow up on answer** or expand a citation and choose **Follow up on source**. Check the exact excerpt, model and reasoning level, then ask a question in a new private Fast chat. Solvio sends this excerpt once, without a public search. Verify any claims against the original publication. Use the **Shared by** link to reopen the original shared version while available.
+In **Shared chats**, search the author, question, answer or source. Open a version and choose **Follow up on answer** or expand a citation and choose **Follow up on source**. Check the exact excerpt, model and reasoning level, then ask a question in a new private chat. Solvio sends this excerpt once, without a public search. Verify any claims against the original publication. Use the **Shared by** link to reopen the original shared version while available.
 
 New messages stay private until the author chooses **Replace shared version**. The author or lab owner can use **Manage sharing → Unshare from project**. Replacement, unsharing, moving the chat to another project or deleting the original ends access to that version. Losing project access or disabling a required source also blocks access. Private follow-ups retain the selected text under their own project permissions and retention rules. Unsharing cannot recall downloaded copies or material sent to a provider.
 
@@ -205,11 +208,11 @@ Stopping a search cancels it. A damaged checkpoint, policy change, exhausted ret
 
 ## Clinical trial inventories
 
-Ask “What clinical trials are currently active and recruiting at the Fred Hutchinson Cancer Center?” in **Research**, **Deep research** or **Clinical trials**. With automatic source selection and registry access, Solvio recognizes a facility lookup and shows the count, searchable study list and CSV in chat. Lab review rules still apply. Explicit source selections take precedence.
+Ask “What clinical trials are currently active and recruiting at Stanford University?” in **Auto**, **Deep research** or **Clinical trials**. With automatic source selection and registry access, Solvio recognizes a facility lookup and shows the count, searchable study list and CSV in chat. Lab review rules still apply. Explicit source selections take precedence.
 
-In **Fast chat**, send a recognized recruitment question to preview the search. Check the site and status, then choose **Approve and search**. Choose **Stay in Fast chat** before sending to keep the discussion unsourced. For an earlier unsourced answer or failed request, clear the composer and choose **Review ClinicalTrials.gov search** under the answer when available.
+Enable **Review searches** to check the site and status before choosing **Approve and search**. For an earlier unsourced answer or failed request, clear the composer and choose **Review ClinicalTrials.gov search** under the answer when available.
 
-For other inventories, choose **Clinical trials** or select only **ClinicalTrials.gov** in Research or Deep research. Ask for a count, breakdown or export. For example, try “How many clinical trials has Fred Hutchinson Cancer Center sponsored? Graph the breakdown by status.” Then try “How many trials are recruiting at Fred Hutchinson Cancer Center?” These questions use different registry fields. Check the displayed filters before comparing counts.
+For other inventories, choose **Clinical trials** or select only **ClinicalTrials.gov** in Auto or Deep research. Ask for a count, breakdown or export. For example, try “How many clinical trials has Stanford University sponsored? Graph the breakdown by status.” Then try “How many trials are recruiting at Stanford University?” These questions use different registry fields. Check the displayed filters before comparing counts.
 
 - **Scope.** “Trials” selects interventional studies. “Studies” allows all registered study types. Specify one condition, one organization, or both. Name the organization's role as lead sponsor, collaborator or facility. A phrase may match a longer organization name and miss an earlier name or spelling. The condition uses the registry's condition search.
 - **Recruitment.** Choose one explicit status such as recruiting, completed or active, not recruiting. Facility searches require the name and status at the same location. “Recruiting at” checks the site. “Active and recruiting at” additionally requires overall recruiting status. “Active, not recruiting” is a separate status. Sponsor and collaborator searches use overall study status. The chart always groups by overall status. A listed location can have a different status, and registry updates may lag. Open the original study before relying on site availability.
@@ -222,7 +225,7 @@ Endpoint and eligibility comparisons still use the ordinary sample of registry d
 
 ### Recipient awards
 
-Ask for active grants using the institution’s full name. Review the suggested **NIH RePORTER** search or select it as the only source. After a completed recipient search, try “Graph those for the past five years.” Verify the recipient and years before approving. This retrieves the recipient’s entire matching portfolio in each completed federal fiscal year, including projects that have ended. Try “Which active grants does Fred Hutchinson Cancer Center have?” or “Graph grant counts and funding at Fred Hutchinson Cancer Center for the past five years.” **Review searches** shows the exact recipient, period and limits before a search runs.
+Ask for active grants using the institution’s full name. Review the suggested **NIH RePORTER** search or select it as the only source. After a completed recipient search, try “Graph those for the past five years.” Verify the recipient and years before approving. This retrieves the recipient’s entire matching portfolio in each completed federal fiscal year, including projects that have ended. Try “Which active grants does Stanford University have?” or “Graph grant counts and funding at Stanford University for the past five years.” **Review searches** shows the exact recipient, period and limits before a search runs.
 
 - **Active projects** uses RePORTER’s active filter. An award can remain active after its last funded year. Search the table by project, investigator, year or application ID. Follow a title to the original record.
 - **Past one to five years** means completed US federal fiscal years ending September 30. Solvio counts distinct core project numbers within each year and adds the reported dollar amount once per application ID. A continuing award can appear in several years. Supplements can add funding without adding a new core project. A year with missing amounts has no dollar total. A year without records is labeled separately.
@@ -232,7 +235,7 @@ Ask for active grants using the institution’s full name. Review the suggested 
 
 ### Topic discovery
 
-In **Research** or **Deep research**, choose **Sources → NIH RePORTER → Apply sources**. Try “Which projects study cancer-related fatigue in survivorship? Compare the recipients, contact investigators and fiscal-year amounts.” To look for related publications as well, select **PubMed** alongside RePORTER. A shared topic does not prove that an award funded a paper.
+In **Auto** or **Deep research**, choose **Sources → NIH RePORTER → Apply sources**. Try “Which projects study cancer-related fatigue in survivorship? Compare the recipients, contact investigators and fiscal-year amounts.” To look for related publications as well, select **PubMed** alongside RePORTER. A shared topic does not prove that an award funded a paper.
 
 Solvio sends the generated terms to the [RePORTER project API](https://api.reporter.nih.gov/) only when selected. It searches project titles, terms and descriptions with the AND operator and requests up to five records in descending order of award notice date. Use **Review searches** to inspect the generated query. Topic searches do not filter by investigator, recipient, activity status or fiscal year.
 
@@ -244,7 +247,7 @@ Open **NIH RePORTER awards** below the answer. Select a title to inspect the sou
 
 ### Find papers linked to a project
 
-Open a completed recipient inventory or funding topic search. Choose **Find papers** beside one award or **Compare projects** to select up to five distinct core projects. In Fast chat or Research with automatic sources, try “Find papers for UM1AI069481” or “Compare publications for UM1AI069481 and UM1AI068617” after a search that returned those projects. If several applications share a core, choose a row or use the application ID.
+Open a completed recipient inventory or funding topic search. Choose **Find papers** beside one award or **Compare projects** to select up to five distinct core projects. In **Auto**, try “Find papers for UM1AI069481” or “Compare publications for UM1AI069481 and UM1AI068617” after a search that returned those projects. If several applications share a core, choose a row or use the application ID.
 
 1. Review the core numbers and choose **Approve and search**. Only the core project numbers go to the [RePORTER publication search](https://api.reporter.nih.gov/). Solvio checks up to 2,000 links per project in descending PMID order, across award years. It checks offsets, totals and ordering across pages and stops on inconsistent results. **Partial** means the reported total exceeds the checked rows. Duplicate or unmatched rows can further reduce the number of distinct IDs.
 2. **Linked publications** groups records by exact PMID. Filter by project or **Shared** to inspect overlap. **All links (CSV)** exports every retained ID with all matching core projects, regardless of the filter. Choose **PubMed** beside an ID to open the paper on the external site.
@@ -268,7 +271,7 @@ In the report, follow the citation numbers under each project to the contributin
 
 ### Check a registration from a saved paper
 
-Look for **Check a trial registration** below a completed PubMed search or a set of linked papers. Choose **Review** beside an NCT number. In Fast chat or Research with automatic sources, you can also ask “Check registration for paper 2” using the citation number from the last answer.
+Look for **Check a trial registration** below a completed PubMed search or a set of linked papers. Choose **Review** beside an NCT number. In **Auto**, you can also ask “Check registration for paper 2” using the citation number from the last answer.
 
 1. Check the highlighted ID and the abstract that mentions it. Solvio needs exactly one distinct, complete NCT number in the saved excerpt and no publication alerts. If a paper mentions multiple trials or the excerpt omits the ID, check the paper directly.
 2. Choose **Look up trial**. Only the NCT number goes to ClinicalTrials.gov. Solvio reuses the saved abstract without refreshing its publication status. If the exact registration is unavailable, Solvio stops before generating a comparison.
@@ -278,7 +281,7 @@ An ID mention alone cannot establish that a publication reports that trial or th
 
 ## General web search
 
-**Web starts off.** In **Research** or **Deep research**, click **Web off** to add discovery for one question. With automatic sources, this selects PubMed and, in Deep research, PubMed Central when available. To include a study registry or choose another combination, use **Sources**. You can choose **Web search** alone. The switch returns to off after submission and when you reopen a chat. Fast chat, Literature, Clinical trials and Investigation never add a general web lookup.
+**Web starts off.** In **Auto** or **Deep research**, open the search menu and click **General web search · Off** to add discovery for one question. With automatic sources, this selects PubMed and, in Deep research, PubMed Central when available. To include a study registry or choose another combination, use **Sources**. You can choose **Web search** alone. The switch returns to off after submission and when you reopen a chat. No search, Literature, Clinical trials and Investigation never add a general web lookup.
 
 For example, ask “Where does the funding agency post changes to grant reporting requirements? Point me to the original notices and identify what I still need to check.” Use the resulting links to read the full notices and confirm their effective dates.
 
@@ -366,7 +369,7 @@ When you inspect an answer, open **Sources** and look for an amber notice above 
 
 ## Research activity
 
-Open **Research activity** from the sidebar to follow your own work in the current personal or lab workspace. It includes Fast chat and project questions. Lab owners have a separate [activity log](activity.md) for workspace administration.
+Open **Research activity** from the sidebar to follow your own work in the current personal or lab workspace. It includes model-only and project questions. Lab owners have a separate [activity log](activity.md) for workspace administration.
 
 - **Queued** lists questions waiting for a worker, including saved searches waiting to resume. The list shows your own submissions in this workspace. The order here does not predict dispatch order across labs.
 - **Running** lists questions a worker has claimed. Select a queued or running question to follow progress or stop the run.
@@ -402,13 +405,13 @@ The same chat tracks each search, **Compare findings** and **Review citations**.
 
 If a worker stops between stages, another worker can pick up the queued stage. A worker lost during retrieval can [recover once](#recover-an-interrupted-search). If citation review is interrupted, the saved answer remains available with the failure notice. Check its citations yourself. Solvio never automatically repeats a model call whose charge is uncertain.
 
-An investigation always starts a fresh plan, even for a numbered follow-up. Switch to **Research** and reference a record by number to discuss the previous evidence. The Markdown transcript includes the proposed searches, actual queries and record numbers for each focus.
+An investigation always starts a fresh plan, even for a numbered follow-up. Reference a record by number to discuss the previous evidence. The Markdown transcript includes the proposed searches, actual queries and record numbers for each focus.
 
 API clients send `"mode": "investigation"` to `POST /api/chat`. Approval is mandatory even if `reviewSearch` is false. Use the [decision endpoint](#review-a-search-plan) below. Match `plan.queries[].focus` to `plan.finished` during retrieval. Between stages, the run stays in `running` status and `plan.resumeAt` identifies the queued work as `search`, `synthesis` or `review`. The final attempt for each focus includes `citations`, a list of one-based record numbers.
 
 ### Auto investigation
 
-In a new chat, try **“Investigate what published studies report about walking distance after pulmonary rehabilitation for COPD, and what follow-up periods registered trials use.”** Default Research mode recognizes direct requests starting with “Investigate”. Choose **Use regular chat** to opt out. Fast chat keeps its usual behavior unless you explicitly invoke the command.
+In a new chat, try **“Investigate what published studies report about walking distance after pulmonary rehabilitation for COPD, and what follow-up periods registered trials use.”** **Auto** recognizes direct requests starting with “Investigate”. Choose **Use regular chat** to opt out. The plan waits for approval before any public lookup.
 
 1. Select **/investigate** in the slash menu or choose **Investigation → Auto** for any standalone question. Use public, non-sensitive information. Auto requires PubMed access. For a new plan, only the current question goes to the planning model. Omit attachments, project selections and references to earlier turns.
 2. Leave **Follow evidence** off for a fixed plan, or [let Solvio develop follow-up searches](#follow-evidence) before sending. Inspect **Review Auto investigation**. The fixed plan contains two or three exact queries, their destinations and request limits. Choose **Approve investigation** once to allow this set, or cancel to change the question. No external lookup happens before approval. The model call to prepare the plan can incur a charge.
@@ -416,7 +419,7 @@ In a new chat, try **“Investigate what published studies report about walking 
 4. Follow the decision log in the same chat. **Option** identifies the original query and **Step** shows execution order. Open the numbered records and check **Search history** for gaps or failures. A skipped or empty lookup cannot establish that evidence is absent. **Refine question and plan again** returns the question to an empty composer when clarification is requested. A new plan requires a fresh approval.
 5. Check the answer and [claim review](#review-multi-step-claims) against the originals. The reviewer can select up to three numbered passages from the same record, for example a population description and a result. Solvio restores their text in source order. Measurements and their visit must appear together. **Unclear** means you should inspect the original. If the reviewer abstains or fails, Solvio may highlight up to two text matches for manual review. Shared terms and numbers can occur in opposing findings. These matches never count as support.
 
-In default Research, “Do a literature review on pulmonary rehabilitation and walking distance” also starts a plan. Fast chat offers **Plan an investigation** so you can opt in without rewriting the question.
+In **Auto**, “Do a literature review on pulmonary rehabilitation and walking distance” also starts a plan.
 
 With **Follow evidence** and direct PubMed enabled, include the study name or author, publication year and a specific outcome in the question. For example, ask “What did the 2015 SPRINT trial report about blood pressure?” Solvio recognizes some citation patterns and builds a first query using the year and, for surnames, the [PubMed author field](https://pubmed.ncbi.nlm.nih.gov/help/). Check the query before approval. An ambiguous question goes through the usual planner. The study name and year apply only to the initial lookup. The topic stays available to look for independent evidence. Verify the study identity against the returned paper.
 
@@ -528,7 +531,7 @@ Solvio compares which rows contributed observations, even when counts match. Row
 
 **Review next checks** appears when the results suggest an eligible check and fewer than four steps have run. You can start with a single calculation. To ask for help, choose **Ask model to choose** and review **Preview model input**. Only **Send for suggestion** sends the follow-up question, counts, missing-value rule and selected options with the reviewed labels. Omitted columns stay excluded. You decide whether to run the extra calculation. It uses the original rows in your browser and leaves completed steps intact.
 
-API clients can send `investigationRef` with the original Auto turn ID when saving a new chart in Fast chat. The server checks the chat, project of origin and approved, completed round. When the round belongs to the exported branch, the report records its number. Selecting results for export is always explicit.
+API clients can send `investigationRef` with the original Auto turn ID when saving a new chart in model-only chat. The server checks the chat, project of origin and approved, completed round. When the round belongs to the exported branch, the report records its number. Selecting results for export is always explicit.
 
 #### Include analyses from this chat
 
@@ -779,7 +782,7 @@ The SVG embeds a JSON metadata block with original citation numbers grouped by y
 
 Turn on **Review searches** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first), general web search and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. Auto investigation uses only the current question. This step can incur a model charge. Use only public, non-sensitive material.
 
-Solvio pauses before contacting any public search service. Review each destination, the query and any shorter query that may run if the first returns zero matches. Approval also allows fetching records and available excerpts from the listed services. Choose **Approve and search** to resume or **Cancel search** to stop. To change a plan, cancel and edit the question. Follow-ups that reuse an existing set of numbered sources skip public retrieval and need no approval. Fast chat and project-only questions have no public search step.
+Solvio pauses before contacting any public search service. Review each destination, the query and any shorter query that may run if the first returns zero matches. Approval also allows fetching records and available excerpts from the listed services. Choose **Approve and search** to resume or **Cancel search** to stop. To change a plan, cancel and edit the question. Follow-ups that reuse an existing set of numbered sources skip public retrieval and need no approval. No search and project-only questions have no public search step.
 
 The plan belongs to the chat author. Return to the saved chat within 24 hours of the worker starting the plan. The chat accepts another question once the pending run ends. A different chat can run while this one waits. Approval rechecks access, model, search settings and budget. It resumes the same run without repeating planning or counting a second request against the lab limit. Canceling leaves the original request and planning usage on record. Lab activity records decisions with run, model route and source names, excluding questions and queries.
 
@@ -871,7 +874,7 @@ Drain queued work and restart every web and worker process together. Refresh ope
 
 ### Allowed services
 
-Omitting `SOLVIO_SEARCH_SERVICES` enables the supported databases and the selected web provider. An empty value disables all public searches. Use a comma-separated list to enable specific services. Unknown entries prevent startup. Only the selected PubMed provider can supply abstracts. If it is excluded, Literature and automatic research are unavailable. Researchers can still explicitly choose enabled tools in Research and Deep research. With no tools enabled, use Fast chat or project context.
+Omitting `SOLVIO_SEARCH_SERVICES` enables the supported databases and the selected web provider. An empty value disables all public searches. Use a comma-separated list to enable specific services. Unknown entries prevent startup. Only the selected PubMed provider can supply abstracts. If it is excluded, Literature and automatic research are unavailable. Researchers can still explicitly choose enabled tools in Auto and Deep research. With no tools enabled, use No search or project context.
 
 | Service | Enabled sources |
 | --- | --- |
@@ -896,8 +899,8 @@ These controls apply to Solvio's retrieval requests across the deployment. Model
 A lab owner can set lab-wide permissions in **Workspaces → Limits**. This affects every member, including the owner. Personal workspaces remain independent. The server settings above always apply.
 
 - **Follow server settings** includes sources added later. This is the default for new and existing labs.
-- **Only selected sources** pins each approved source to its current service. A server change from Europe PMC to NCBI removes PubMed access until the owner approves the new route. Full-text excerpts require a separate PubMed Central approval. Without PubMed, researchers can select other approved sources manually. Clear all sources to disable public search while retaining Fast chat and project context.
-- Changing source access or review rules stops the lab’s queued, running and pending public searches. Fast chat and project collection jobs continue. Workers check permissions at each outbound research request, including secondary fetches. An already dispatched request cannot be recalled. Previously saved evidence remains readable under the existing chat and project access rules.
+- **Only selected sources** pins each approved source to its current service. A server change from Europe PMC to NCBI removes PubMed access until the owner approves the new route. Full-text excerpts require a separate PubMed Central approval. Without PubMed, researchers can select other approved sources manually. Clear all sources to disable public search while retaining No search and project context.
+- Changing source access or review rules stops the lab’s queued, running and pending public searches. Model-only and project collection jobs continue. Workers check permissions at each outbound research request, including secondary fetches. An already dispatched request cannot be recalled. Previously saved evidence remains readable under the existing chat and project access rules.
 - **Daily lab limit** counts accepted questions in all modes, model analysis plans and related terms requests across all members. A single question counts once even when it entails several model or database calls. Failed, stopped and deleted requests still count. Rejected submissions do not count. The count starts at deployment of migration 0009 and resets at midnight UTC. Reopen the panel for the latest count.
 - Leave the limit blank for unlimited use. Zero blocks new questions, model analysis plans and related terms requests. A limit change alone preserves running requests and the day's count. The limit measures requests, so it cannot guarantee a maximum token count or dollar spend.
 

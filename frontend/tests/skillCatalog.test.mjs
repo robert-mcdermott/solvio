@@ -48,6 +48,7 @@ test('ordinary chat offers a single clear local analysis or an explicit shortcut
   for (const [question, skill] of [
     ['Create a volcano plot', 'differential_expression'],
     ['Which genes are differentially expressed between my groups?', 'differential_expression'],
+    ['Plot survival by cohort with numbers at risk', 'kaplan_meier'],
     ['Fit a Cox model', 'kaplan_meier'],
     ['Draw a forest plot', 'forest_plot'],
     ['Compare my saved publications', 'compare_studies'],
@@ -57,6 +58,7 @@ test('ordinary chat offers a single clear local analysis or an explicit shortcut
     assert.equal(chatSkill(question, true), undefined)
   }
   for (const q of [
+    'Plot survival by cohort with competing risks',
     'Explain how to make a volcano plot',
     'What does a volcano plot show?',
     'Find papers about survival analysis',
@@ -133,7 +135,11 @@ test('standalone review requests can be planned without silently changing Fast c
 })
 
 test('plan is offered only when a standalone goal can be reviewed', () => {
-  const menu = (enabled) => chatMenu('/pl', false, false, true, false, true, true, true, true, enabled)
-  assert.deepEqual(menu(true).map(([id]) => id), ['/plan'])
+  const menu = (enabled) =>
+    chatMenu('/pl', false, false, true, false, true, true, true, true, enabled)
+  assert.deepEqual(
+    menu(true).map(([id]) => id),
+    ['/plan'],
+  )
   assert.deepEqual(menu(false), [])
 })

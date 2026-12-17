@@ -956,7 +956,7 @@ function Conversation({
                 <div className="public-tables">
                   <strong>Reproduce this analysis</strong>
                   <p>
-                    Save the verified public CSV, settings and results together. Reopen under Data →
+                    Save the verified public CSV, settings and results together. Reopen under Tools → Data →
                     Import a public dataset. The question and chat are omitted.
                   </p>
                   <button
@@ -1213,7 +1213,7 @@ function Artifacts({
         <p>
           Unsaved versions stay in this tab. Download results before leaving.
           {versions.some((v) => v.visits) &&
-            ' Saved Python runs are available under Data → Recent runs for 24 hours.'}
+            ' Saved Python runs are available under Tools → Data → Recent runs for 24 hours.'}
         </p>
         {!dataOnly && (
           <div className="analysis-mode">

@@ -29,15 +29,28 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 
 ### Wave 2 · Tool selection and planning
 
-**In progress.** Start with [Plan task](research.md#plan-a-task-in-chat) in any chat mode. The first release of the planner is opt-in. Ordinary messages continue to use the existing mode and shortcuts.
+**In progress.** Start in the chat composer. Send a question to retrieve evidence or open a calculation plan. Choose [Tools → Plan a task](research.md#plan-a-task-in-chat) in any chat mode for model-assisted routing.
 
 - [x] Build the menu from enabled research sources and supported table methods. Validate the model’s selection, recheck policy, and exclude general web access, arbitrary code and job launches.
 - [x] Ask for missing information, explain the input requirements and hand off to the analysis in chat. Reject invalid steps before calculation and support manual recovery.
 - [x] Route focused searches and adaptive investigations through search review before any public lookup. Display proposals separately from results.
+- [x] Suggest tools locally for ordinary drafts. Let researchers preview the plan or dismiss the suggestion without sending the draft.
+- [x] Connect a [table analysis and PubMed investigation](research.md#compare-an-uploaded-result-with-published-evidence) in one chat. Keep the goal with the saved result, review one finding and search scope, and open a report including the linked summary.
+- [x] Route ordinary questions on Send. Verify date-limited PubMed searches, author affiliation filters and recovery when a second source fails. Repeat the live browser tests on a development installation with `SOLVIO_CLOUD_ONLY=1 SOLVIO_TEST_LIVE_PUBLICATIONS=1 uv run --group website pytest benchmarks/chat_journey.py -k live_publications`. This uses public example questions, a test database and the cloud model.
 - [ ] Evaluate unseen paraphrases and ambiguous requests across providers and modes. Track incorrect choices, unnecessary clarifications and recovery after failed steps.
-- [ ] Connect reviewed steps across data analysis and evidence retrieval. Preserve the goal, decisions and completed outputs across interruptions. Evaluate automatic suggestions on ordinary messages without silently expanding data access.
+- [ ] Test recovery before the first save and during interrupted searches, including permission changes. Evaluate how often suggestions distract researchers or miss their goal in real conversations.
 
-**Development checks.** The [cloud routing check](../benchmarks/chat_routing.py) uses ten fixed prompts with no public lookups. Repeat on a local guest-enabled test installation with a cloud default using `SOLVIO_CLOUD_ONLY=1 SOLVIO_TEST_CHAT_ROUTING=1 uv run --group website pytest benchmarks/chat_routing.py`. All ten matched the expected choice in one run on `ergo:cloud`. This measures routing on known prompts only. The [browser checks](../benchmarks/chat_journey.py) use scripted model replies and an isolated database to verify the handoffs and run real browser calculations.
+**Research task checks.** Use the [chat journeys](../benchmarks/chat_journey.py) to exercise the composer, numerical results and exported files. Include a natural description without tool names. Keep each failure as a repeatable case. A routing check alone cannot establish that an analysis or answer is correct.
+
+| Research task | Current automated check | Still needed |
+| --- | --- | --- |
+| Find recent work by topic or affiliation | Live date bounds, PubMed results, citations and link to all matches | Independent relevance review, aliases and coverage of missing abstracts |
+| Review clinical and prevention studies | Registry handoff and conflicting evidence with simulated services, forest plot row exclusions and SVG | Compare actual coverage to a manually reviewed set of trials and papers |
+| Examine follow-up by cohort | Survival curves, risk table and median estimates on synthetic data | Different censoring patterns and independent reanalysis |
+| Inspect genomic and protein results | File input, linked association plots, rank and cutoff, sample missingness, effect direction and editable SVGs | Larger unfamiliar tables, replicate designs and external statistical review |
+| Prepare a report for a research meeting | Save and reopen a correlation, review one finding, link a simulated evidence search and check report contents | Independent review of live claims, cited passages and reproducibility from original inputs |
+
+**Development checks.** The [cloud routing check](../benchmarks/chat_routing.py) uses twelve fixed prompts with no public lookups. Repeat on a local guest-enabled test installation with a cloud default using `SOLVIO_CLOUD_ONLY=1 SOLVIO_TEST_CHAT_ROUTING=1 uv run --group website pytest benchmarks/chat_routing.py`. All twelve matched the expected choice in one run on `ergo:cloud`. This measures routing on known prompts only. The [browser checks](../benchmarks/chat_journey.py) use scripted model replies and an isolated database to verify the handoffs and run real browser calculations. One case uploads a generated CSV, saves a correlation, reloads the chat, selects Spearman ρ and checks the approved query and summary-only report. It simulates PubMed results and synthesis. Independent scientific validation remains open.
 
 ### Following waves
 
@@ -162,7 +175,7 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 [Follow an award to a trial](search.md#find-papers-linked-to-a-project) in the same chat. Choose up to five projects from a recipient inventory or topic search. Review up to 2,000 RePORTER links per core project, export distinct PubMed IDs with shared associations and select up to ten abstracts for a cited Markdown report. A saved abstract with one distinct trial ID can start a [registered outcome comparison](search.md#check-a-registration-from-a-saved-paper). Each database transfer needs approval. The links preserve the original records without implying trial funding.
 
-[Facility recruitment searches](search.md#clinical-trial-inventories) recognize plain-language questions in Research and Clinical trials. Fast chat offers a reviewed registry lookup in the same conversation.
+[Facility recruitment searches](search.md#clinical-trial-inventories) recognize plain-language questions in Auto and Clinical trials. Earlier unsourced answers can offer a reviewed lookup in the same conversation.
 
 [Multi-round report evaluation](investigation-evaluation.md#multi-round-public-reports) tracks which reference studies Solvio retrieves, cites and includes in report findings. Independent reviewer scoring is available.
 
@@ -172,7 +185,7 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 | Research task | What works now |
 | --- | --- |
-| Review a cohort in chat | Open **Data → Try cohort review**. [Compare baseline characteristics and visit coverage](chat-analysis.md#compare-baseline-characteristics-and-visit-coverage), inspect standardized differences and missing measurements, export Table 1 and save the chart to chat. [Reference checks against R](chat-analysis.md#check-cohort-results-against-r) cover two public datasets and a modified case. |
+| Review a cohort in chat | Open **Tools → Data → Try cohort review**. [Compare baseline characteristics and visit coverage](chat-analysis.md#compare-baseline-characteristics-and-visit-coverage), inspect standardized differences and missing measurements, export Table 1 and save the chart to chat. [Reference checks against R](chat-analysis.md#check-cohort-results-against-r) cover two public datasets and a modified case. |
 | Reproduce a table analysis | [Download a workflow file](chat-analysis.md#verify-or-reuse-a-workflow-file), verify individual steps against the original data or map a second table and compare coverage. [Manual analysis and replay](analysis.md) start in the current chat. |
 | Resume an analysis | [AnnData checkpoints](anndata.md#resume-a-paired-analysis) restore a personal donor summary. [Background bootstrap jobs](bootstrap-pilot.md#resume-a-histogram) show progress and prevent overlapping duplicates. After a plotting failure, a reviewed retry can reuse the saved estimate. Both require optional local runners. |
 | Evaluate evidence review | The [public trial benchmark](investigation-evaluation.md#public-trial-review) includes four study pairs, 16 development claims and two-reviewer scoring. Independent assessment remains open. |

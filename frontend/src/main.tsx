@@ -2,6 +2,7 @@ import { FastaPreview } from './FastaPreview'
 import { fastaFile, fastaSummary, fastaTypes } from './fasta'
 import type { PaperRequest } from './projectLinks'
 import { composerOrigin, evidenceLink, type GrantChoice, type PaperChoice } from './evidenceLinks'
+import { conversationRoute, noLookup, resumeMode } from './conversationRoute'
 import { inventoryRoute } from './inventoryRouting'
 import { investigationOrigins } from './investigationPlan'
 import { measurementIntent } from './measurementPlan'
@@ -44,7 +45,14 @@ import { ContextPanel } from './ContextPanel'
 import { historyFor, estimateInput, type MemoryChange } from './contextWindow'
 import { chatSkill, investigationRequest, type Skill, type TableSkill } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
-import { ChatPlanner, type SearchPlan } from './ChatPlanner'
+import { ChatPlanner } from './ChatPlanner'
+import {
+  analysisGoal,
+  needsAnalysisPlan,
+  suggestTool,
+  type SearchPlan,
+  type SuggestedPlan,
+} from './toolSuggestions'
 import { ResearchSkills, skillExample } from './ResearchSkills'
 import type { ReusedWorkflow } from './workflowHistory'
 import type { Reopened } from './artifacts'
@@ -190,7 +198,11 @@ function App() {
   }, [])
   const acknowledge = useCallback(
     async (items: Receipt[]) => {
-      const receipts = items.map(({ id, status, delivered }) => ({ id, status, delivered }))
+      const receipts = items.map(({ id, status, delivered }) => ({
+        id,
+        status,
+        delivered,
+      }))
       const result = await api<{ unread: number }>('notifications/read', 'POST', {
         items: receipts,
       })
@@ -237,6 +249,7 @@ function App() {
     initial: string
     sample: boolean
     columnPlan?: 'browser' | 'workflow'
+    evidenceGoal?: string
     tableSkill?: TableSkill
     publicSession?: PublicSession
     restored?: Restored
@@ -249,12 +262,18 @@ function App() {
   const [startSkill, setStartSkill] = useState<Skill>()
   const [measuring, setMeasuring] = useState<
     | false
-    | { analysis: 'visits' | 'paired' | 'mean'; question: string; table?: Dataset }
+    | {
+        analysis: 'visits' | 'paired' | 'mean'
+        question: string
+        table?: Dataset
+      }
     | { artifact?: string; visits?: boolean }
   >(false)
   // Hold only the latest explicitly replayable input while this chat stays open.
   const localInput = useRef<{ hash: string; file: File } | undefined>(undefined)
-  const [planning, setPlanning] = useState(false)
+  const [planning, setPlanning] = useState<
+    false | { initial?: SuggestedPlan; source?: File; submitGoal?: boolean }
+  >(false)
   const [inventoryQuery, setInventoryQuery] = useState<string | null>()
   const [choosingData, setChoosingData] = useState<boolean | Pick<Turn, 'id' | 'question'>>(false)
   const [dragging, setDragging] = useState(false)
@@ -275,7 +294,10 @@ function App() {
   function jumpToResult(id: string, index?: number) {
     setResultList(undefined)
     if (index !== undefined)
-      setChartLinks((old) => ({ ...old, [id]: { index, revision: (old[id]?.revision ?? 0) + 1 } }))
+      setChartLinks((old) => ({
+        ...old,
+        [id]: { index, revision: (old[id]?.revision ?? 0) + 1 },
+      }))
     setJump(id)
   }
   const [progress, setProgress] = useState('')
@@ -293,7 +315,10 @@ function App() {
   const [reviewSearch, setReviewSearch] = useState(false)
   const [deciding, setDeciding] = useState('')
   const [error, setError] = useState('')
-  const [reading, setReading] = useState<{ turn: string; index: number } | null>(null)
+  const [reading, setReading] = useState<{
+    turn: string
+    index: number
+  } | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const atEnd = useRef(true)
@@ -316,7 +341,10 @@ function App() {
       : pairedRequest(q)
         ? 'paired'
         : (measurementIntent(q) ?? (q && !measurementRequest(q) ? 'paired' : 'mean'))
-    setMeasuring({ analysis, question: canPlanMeasurement && !measurementRequest(q) ? q : '' })
+    setMeasuring({
+      analysis,
+      question: canPlanMeasurement && !measurementRequest(q) ? q : '',
+    })
     if (!choosingData) setText('')
     setChoosingData(false)
   }
@@ -349,11 +377,35 @@ function App() {
   const [plotSource, setPlotSource] = useState<PlotSource>()
   const [skipDataset, setSkipDataset] = useState('')
   const allowInvestigation = !!(pubmed && ws.searchPolicy && planReady && !file)
+  const automatic = mode === 'research' && !sources.length
+  const discussionOnly = mode === 'chat' || noLookup(text)
+  const canPlan = planReady && !file && target && ws.searchPolicy && (ws.name || ws.guests)
+  const hint =
+    canPlan && !info.active && skipDataset !== text && automatic && !discussionOnly
+      ? suggestTool(
+          text,
+          ws.tools.map((tool) => tool.name),
+        )
+      : undefined
+  const combined = hint?.kind === 'table' && hint.evidence
+  const needsMethod =
+    canPlan &&
+    automatic &&
+    !discussionOnly &&
+    !info.active &&
+    skipDataset !== text &&
+    hint?.kind !== 'table' &&
+    needsAnalysisPlan(text)
   const autoQuestion =
+    !needsMethod &&
+    !combined &&
+    !info.active &&
+    !discussionOnly &&
     allowInvestigation &&
     skipDataset !== text &&
-    (mode === 'chat' || mode === 'investigation' || (mode === 'research' && !sources.length))
-      ? investigationRequest(text, mode === 'research')
+    (mode === 'investigation' || automatic)
+      ? (investigationRequest(text, mode === 'research') ??
+        (hint?.kind === 'investigation' ? text.trim() : undefined))
       : undefined
   const activeInvestigation = autoQuestion ? 'auto' : investigation
   const pilot =
@@ -384,6 +436,13 @@ function App() {
       ),
     [saved],
   )
+  const linkedInvestigations = useMemo(() => {
+    const links = new Map<string, Turn>()
+    for (const turn of turns) {
+      if (turn.plan.findingRef && !turn.plan.reviewOf) links.set(turn.plan.findingRef.turn, turn)
+    }
+    return links
+  }, [turns])
   const reportOrigins = useMemo(
     () => investigationOrigins(turns, reportChoices, project?.id),
     [turns, reportChoices, project?.id],
@@ -490,11 +549,8 @@ function App() {
   const allowSkill =
     !busy && !pending && !file && !selection && !scatter && !intent && skipDataset !== text
   const suggestedSkill =
-    allowSkill && !autoQuestion && !recall && !pipelineHint
-      ? chatSkill(
-          text,
-          mode !== 'chat' && (mode !== 'research' || !!sources.length || reviewSearch),
-        )
+    allowSkill && !combined && !autoQuestion && !recall && !pipelineHint
+      ? chatSkill(text, mode !== 'chat' && !automatic)
       : undefined
   const implicit =
     !autoQuestion &&
@@ -544,6 +600,7 @@ function App() {
     pubmed === 'NCBI'
   const canSuggest =
     ws.searchPolicy &&
+    !discussionOnly &&
     planReady &&
     !file &&
     !info.active &&
@@ -558,10 +615,7 @@ function App() {
     skipDataset !== text
   const lastResult = turns.at(-1)
   const linkIntent =
-    canSuggest &&
-    lastResult &&
-    lastResult === info.basis[0] &&
-    (mode === 'chat' || (mode === 'research' && !sources.length))
+    canSuggest && lastResult && lastResult === info.basis[0] && automatic
       ? evidenceLink(text, lastResult)
       : undefined
   const linkPreview =
@@ -571,9 +625,64 @@ function App() {
       ? linkIntent
       : undefined
   const inventoryPreview =
-    canSuggest && !linkPreview
+    canSuggest && !combined && !linkPreview
       ? inventoryRoute(text, ws.tools, mode, sources, info.basis[0])
       : undefined
+  // Dispatch the displayed route on Send. Previewing a plan is optional.
+  const routeChoice =
+    automatic &&
+    !file &&
+    !selection &&
+    !memory &&
+    !scatter &&
+    !inventoryPreview &&
+    !autoQuestion &&
+    !linkPreview
+      ? info.active || skipDataset === text || discussionOnly
+        ? { mode: 'chat' as const, tools: [], unavailable: undefined }
+        : conversationRoute(
+            text,
+            ws.tools.map((tool) => tool.name),
+            hint,
+            info.basis[0],
+          )
+      : undefined
+  const offerTool =
+    !inventoryPreview &&
+    !linkPreview &&
+    !matchedSkill &&
+    !autoQuestion &&
+    !pipelineHint &&
+    !intent &&
+    !proposal &&
+    !recall &&
+    !scatter &&
+    !publicationScreen
+  const suggestion =
+    offerTool && needsMethod
+      ? {
+          label: 'Plan an analysis',
+          table: true,
+          search: false,
+          submit: () => setPlanning({ submitGoal: true }),
+          open: () => setPlanning({}),
+        }
+      : offerTool && hint && (hint.kind === 'table' || (routeChoice && routeChoice.mode !== 'chat'))
+        ? {
+            label:
+              hint.kind === 'table'
+                ? hint.name + (hint.evidence ? ' → PubMed comparison' : '')
+                : hint.kind === 'investigation'
+                  ? 'Investigate conflicting evidence'
+                  : 'Search ' + hint.sources.join(' + '),
+            table: hint.kind === 'table',
+            search: hint.kind === 'search',
+            open: () => {
+              setError('')
+              setPlanning({ initial: hint })
+            },
+          }
+        : undefined
   const requestMode = inventoryPreview
     ? inventoryPreview.mode
     : autoQuestion
@@ -584,12 +693,15 @@ function App() {
           ? selection.papers.length
             ? 'collection'
             : 'chat'
-          : mode
+          : (file && automatic) || (discussionOnly && mode !== 'investigation')
+            ? 'chat'
+            : (routeChoice?.mode ?? mode)
   const reviewMode = requestMode === 'deep' || requestMode === 'investigation'
   useEffect(() => {
     if (!reviewMode) setReviewer(undefined)
   }, [reviewMode])
-  const tools = requestMode === 'research' || requestMode === 'deep' ? sources : []
+  const tools =
+    requestMode === 'research' || requestMode === 'deep' ? (routeChoice?.tools ?? sources) : []
   const selected = turns.find((t) => t.id === reading?.turn)
   const report = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
   const [signinFailed, setSigninFailed] = useState(false)
@@ -729,7 +841,11 @@ function App() {
         list.map((t) =>
           t.id !== runID
             ? t
-            : { ...t, ...data, answer: data.answer ?? t.answer + (data.delta || '') },
+            : {
+                ...t,
+                ...data,
+                answer: data.answer ?? t.answer + (data.delta || ''),
+              },
         ),
       )
       if (data.status === 'awaiting' && (data.plan?.screening || data.plan?.claimRef))
@@ -795,7 +911,11 @@ function App() {
             threads: w.threads.map((t) =>
               t.id === thread
                 ? t
-                : { ...t, awaiting: open[t.id] === 'awaiting', running: open[t.id] === 'running' },
+                : {
+                    ...t,
+                    awaiting: open[t.id] === 'awaiting',
+                    running: open[t.id] === 'running',
+                  },
             ),
           }))
         } catch {
@@ -1041,16 +1161,12 @@ function App() {
               : ''),
         )
         const origin = composerOrigin(data.turns)
-        setMode(
-          origin?.mode === 'collection' || Object.keys(origin?.project_context || {}).length
-            ? 'chat'
-            : (origin?.plan.inventoryFrom ?? origin?.mode ?? 'research'),
-        )
+        setMode(resumeMode(origin))
         if (origin && last) {
           setInvestigation(investigationType(origin.plan))
           setStudyTemplate(origin.plan.studyTemplate ?? 'general')
           if (requestedReview(origin)) setReviewSearch(true)
-          setSources(origin.plan.inventoryFrom ? [] : withoutWeb(origin.tools))
+          setSources([])
           setRoute(last.route)
           setReasoning(last.reasoning)
         }
@@ -1097,7 +1213,11 @@ function App() {
   async function toggle(source: Source) {
     const remove = ws.bookmarks.some((s) => s.key === source.key)
     try {
-      await api('bookmarks', 'POST', { turn: selected?.id, key: source.key, remove })
+      await api('bookmarks', 'POST', {
+        turn: selected?.id,
+        key: source.key,
+        remove,
+      })
       setWs((w) => ({
         ...w,
         bookmarks: remove
@@ -1119,7 +1239,6 @@ function App() {
     selectResult(turn.id)
     if (turn.plan.recoveredRef) setFile(recoveredDraft(turn.plan.recoveredRef, point))
     else if (turn.attachment?.chart) setFile(modelSummary(turn.attachment, point))
-    setMode('chat')
     focus()
   }
   function openReplay(turn: Turn, source: File, run: Omit<ReopenedRun, 'source'>) {
@@ -1155,6 +1274,10 @@ function App() {
       if (serial === generation.current)
         localInput.current = result.run ? { hash: result.run.input, file: dataset.file } : undefined
     }
+    if (dataset.evidenceGoal && !result.chart.synthetic)
+      return persistResult(result, dataset.evidenceGoal, '', undefined, undefined, true).then(
+        remember,
+      )
     if (dataset.investigation)
       return persistResult(
         result,
@@ -1229,6 +1352,7 @@ function App() {
     draftText: string,
     replayOf?: string,
     investigationRef?: string,
+    evidencePlan?: boolean,
   ) {
     if (!target || busy || pending)
       throw Error('Choose a model and finish active requests before saving.')
@@ -1238,7 +1362,11 @@ function App() {
     const expressionResult = 'expressionResult' in result ? result.expressionResult : undefined
     const pipeline = 'pipeline' in result ? result.pipeline : undefined
     const saved = await api<
-      Accepted & { pipelineReview?: PipelineReview; question?: string; attachment?: ChartSnapshot }
+      Accepted & {
+        pipelineReview?: PipelineReview
+        question?: string
+        attachment?: ChartSnapshot
+      }
     >('chat', 'POST', {
       question,
       pipeline,
@@ -1247,6 +1375,7 @@ function App() {
       attachment: 'chart' in result ? result : undefined,
       replayOf,
       investigationRef,
+      evidencePlan,
       mode: 'chat',
       route,
       reasoning,
@@ -1295,6 +1424,7 @@ function App() {
         tools: [],
         plan: {
           savedAnalysis: true,
+          evidencePlan,
           replayOf,
           investigationRef,
           recoveredRef: ref,
@@ -1315,7 +1445,6 @@ function App() {
     setProjectHome('')
     setThread(saved.thread)
     setReading(null)
-    setMode('chat')
     setError('')
     if (
       pipeline?.action === 'measure' ||
@@ -1353,7 +1482,31 @@ function App() {
       t.searches.some((s) => s.registry || s.portfolio || s.bibliography)
     )
       return
-    const suggestion = inventoryRoute(t.question, ws.tools, 'chat', [])
+    if (
+      t.plan.noSearch ||
+      noLookup(t.question) ||
+      t.mode === 'collection' ||
+      Object.keys(t.project_context ?? {}).length
+    )
+      return
+    const inventory = inventoryRoute(t.question, ws.tools, 'chat', [])
+    const lookup = conversationRoute(
+      t.question,
+      ws.tools.map((tool) => tool.name),
+    )
+    const suggestion =
+      inventory ??
+      (lookup.mode === 'papers' || lookup.mode === 'trials' || lookup.tools.length
+        ? {
+            ...lookup,
+            source:
+              lookup.mode === 'papers'
+                ? 'PubMed'
+                : lookup.mode === 'trials'
+                  ? 'ClinicalTrials.gov'
+                  : lookup.tools.join(' + '),
+          }
+        : undefined)
     if (!suggestion) return
     return {
       source: suggestion.source,
@@ -1362,7 +1515,7 @@ function App() {
           question: t.question,
           mode: suggestion.mode,
           tools: suggestion.tools,
-          inventoryFrom: t.mode === 'chat' ? 'chat' : 'research',
+          inventoryFrom: inventory ? (t.mode === 'chat' ? 'chat' : 'research') : undefined,
           reviewSearch: true,
           project: project?.id || null,
           thread,
@@ -1403,7 +1556,10 @@ function App() {
                 ? choice.preview
                   ? { turn: parent.id, previewIds: choice.pmids }
                   : { turn: parent.id, pmids: choice.pmids }
-                : { turn: parent.id, applicationIds: grants.map((p) => p.applicationId) },
+                : {
+                    turn: parent.id,
+                    applicationIds: grants.map((p) => p.applicationId),
+                  },
             question:
               'pmids' in choice
                 ? choice.question
@@ -1432,9 +1588,7 @@ function App() {
       )
     setResultList(undefined)
     if (!batch && /^\/investigate\b/i.test(text.trim()) && !autoQuestion)
-      return report(
-        'Use /investigate with a question in Fast chat or default Research, without files or project context.',
-      )
+      return report('Use /investigate with a question in Auto, without files or project context.')
     if (!batch && wantsDiscussion && discussionParent) {
       setText('')
       setError('')
@@ -1500,6 +1654,11 @@ function App() {
     }
     const requestedTools = batch ? [] : (inventoryPreview?.tools ?? tools)
     if (intent && !pending && !busy) return startData()
+    if (!batch && routeChoice?.unavailable)
+      return report(
+        routeChoice.unavailable +
+          ' is unavailable in this workspace. No search was sent. Check workspace access or choose an enabled source.',
+      )
     if (!ws.model) return report('Workspace unavailable. Refresh and try again.')
     if (ws.lab && !ws.models.length)
       return report('No models are enabled for this lab. Contact the owner.')
@@ -1510,7 +1669,8 @@ function App() {
       ((!pubmed && !requestedTools.length) ||
         requestedTools.some((name) => !ws.tools.some((t) => t.name === name)))
     ) {
-      if (!ws.tools.length) return report('Public searches are disabled. Select Fast chat.')
+      if (!ws.tools.length)
+        return report('Public searches are disabled. Choose No search to discuss without sources.')
       return show('sources')
     }
     if (!ws.name && !ws.guests) return show('account')
@@ -1537,6 +1697,7 @@ function App() {
       )
     return postTurn(question, submissionMode, requestedTools, !!batch, {
       ...context,
+      noSearch: mode === 'chat' && fast && !file && !memory && !info.active ? true : undefined,
       analysisRef: hasResult ? resultId : undefined,
       analysisFocus: file?.selection?.index,
       attachment: hasResult ? undefined : file,
@@ -1700,7 +1861,10 @@ function App() {
       setDiscovery(undefined)
       setInitialTerms(undefined)
       setPlanFrom(undefined)
-      if (selection) setMode('chat')
+      if (mode !== 'chat' && mode !== 'research') {
+        setMode('research')
+        setSources([])
+      }
       setDraft(undefined)
       setProjectHome('')
       setThread(target.id)
@@ -1717,7 +1881,6 @@ function App() {
 
   function chooseContext(value?: Selection) {
     changeMemory(undefined)
-    setMode('chat')
     setDraft(value)
     focus()
   }
@@ -1727,6 +1890,7 @@ function App() {
     restored?: Restored,
     publicSession?: PublicSession,
     tableSkill?: TableSkill,
+    task?: { columnPlan?: 'workflow' | 'browser'; evidence?: boolean },
   ) {
     setDragging(false)
     if (tableBlocked || (browsing && !tableSkill))
@@ -1735,10 +1899,30 @@ function App() {
       setChoosingData(true)
       return
     }
+    if (
+      !task &&
+      !sample &&
+      !restored &&
+      !publicSession &&
+      !tableSkill &&
+      !choosingData &&
+      suggestion?.table &&
+      hint?.kind === 'table' &&
+      /\.(csv|tsv)(\.gz)?$/i.test(source.name)
+    ) {
+      setError('')
+      setPlanning({ initial: hint, source })
+      return
+    }
     if (typeof choosingData === 'object') {
       if (!/\.(csv|tsv)$/i.test(source.name))
         return report('Choose a CSV or TSV table for this investigation.')
-      setDataset({ file: source, initial: text, sample, investigation: choosingData })
+      setDataset({
+        file: source,
+        initial: text,
+        sample,
+        investigation: choosingData,
+      })
       setChoosingData(false)
       setText('')
       setError('')
@@ -1772,7 +1956,17 @@ function App() {
         ? matchedSkill
         : undefined)
     if (browsing) setInventoryQuery(undefined)
-    setDataset({ file: source, initial: text, sample, restored, publicSession, tableSkill: routed })
+    const evidenceGoal = task?.evidence && !sample ? text.trim() : undefined
+    setDataset({
+      file: source,
+      initial: evidenceGoal ? analysisGoal(evidenceGoal) : text,
+      sample,
+      restored,
+      publicSession,
+      tableSkill: task?.columnPlan ? undefined : routed,
+      columnPlan: task?.columnPlan,
+      evidenceGoal,
+    })
     setText('')
   }
   async function useText(question: string) {
@@ -1819,7 +2013,6 @@ function App() {
       close={() => setFasta(undefined)}
       attach={(summary) => {
         setFasta(undefined)
-        setMode('chat')
         setFile(fastaSummary(summary))
         if (!text.trim())
           setText('Summarize this FASTA inventory and explain any limitations of these counts.')
@@ -1852,12 +2045,13 @@ function App() {
         <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
       <Composer
+        suggestion={suggestion}
         plan={
-          planReady && !file && target && ws.searchPolicy && (ws.name || ws.guests)
+          canPlan
             ? () => {
                 setText(text.trim().replace(/^\/plan\b\s*/i, ''))
                 setError('')
-                setPlanning(true)
+                setPlanning({})
               }
             : undefined
         }
@@ -1952,8 +2146,8 @@ function App() {
         }
         dismissScatter={scatter ? () => setSkipScatter(true) : undefined}
         privateMode={
-          hasResult || memory
-            ? 'Fast chat'
+          hasResult || memory || (file && automatic) || (info.active && automatic)
+            ? 'No public search'
             : pipelineHint
               ? 'Workflow review'
               : matchedSkill
@@ -1976,7 +2170,11 @@ function App() {
           selectResult(undefined)
           setFile(next)
         }}
-        {...{ input, text, mode, setMode, file, busy, send, report }}
+        {...{ input, text, mode, file, busy, send, report }}
+        setMode={(next) => {
+          setSources([])
+          setMode(next)
+        }}
         investigation={!trials && investigation === 'trial' ? 'compare' : investigation}
         setInvestigation={setInvestigation}
         discovery={discovery}
@@ -2003,7 +2201,7 @@ function App() {
         }
         stop={stop}
         tools={ws.tools}
-        selectedSources={tools}
+        selectedSources={sources}
         toggleWeb={() =>
           sources.includes(WEB) ? setSources(withoutWeb(chosenSources)) : addDiscovery(true)
         }
@@ -2015,7 +2213,7 @@ function App() {
   const [resultDock, setResultDock] = useState<HTMLDivElement | null>(null)
   function closeAnalysis() {
     if (!dataset) return
-    setText(dataset.initial)
+    setText(dataset.evidenceGoal ?? dataset.initial)
     setDataset(undefined)
     focus()
   }
@@ -2068,7 +2266,9 @@ function App() {
           model={target}
           reasoning={reasoning}
           exit={closeAnalysis}
-          attachText={dataset.sample || dataset.investigation ? undefined : useText}
+          attachText={
+            dataset.sample || dataset.evidenceGoal || dataset.investigation ? undefined : useText
+          }
         />
       )}
     </ResultBridge.Provider>
@@ -2105,7 +2305,7 @@ function App() {
     (!!file && !file.chart) ||
     !!selection ||
     !!memory
-  const blockTable = tableBlocked || browsing || planning
+  const blockTable = tableBlocked || browsing || !!planning
   function reportOptions(turn: Turn) {
     const origin = reportOrigins.get(turn.id)
     const ready = origin && !blockTable && !choosingData
@@ -2560,7 +2760,6 @@ function App() {
                         canReviewPipeline && !text.trim()
                           ? (question) => {
                               setText(question)
-                              setMode('chat')
                               focus()
                             }
                           : undefined
@@ -2587,7 +2786,11 @@ function App() {
                               setInitialTerms(undefined)
                               setPlanFrom(t.id)
                               setDiscovery(
-                                t.plan.discovery ?? { limit: 3, priority: 'gaps', review: false },
+                                t.plan.discovery ?? {
+                                  limit: 3,
+                                  priority: 'gaps',
+                                  review: false,
+                                },
                               )
                               setText(t.question + '\n')
                               focus()
@@ -2595,13 +2798,18 @@ function App() {
                           : undefined
                       }
                       findingAction={
-                        allowInvestigation &&
+                        planReady &&
+                        ws.searchPolicy &&
+                        (!file || resultId === t.id) &&
                         target &&
                         pubmed &&
                         thread &&
                         reportChoices.some((r) => r.turn.id === t.id) &&
                         t.status === 'complete'
                           ? {
+                              planned: t.plan.evidencePlan,
+                              linked: linkedInvestigations.get(t.id),
+                              jump: jumpToResult,
                               service: pubmed,
                               model: target.model,
                               databases: ws.tools.map((t) => t.name),
@@ -2615,6 +2823,7 @@ function App() {
                                 reference,
                                 curated,
                                 mechanism,
+                                statistic,
                               ) =>
                                 queueRelated('chat', {
                                   thread,
@@ -2625,17 +2834,25 @@ function App() {
                                   mode: 'investigation',
                                   orchestrated: true,
                                   searchPolicy: ws.searchPolicy,
-                                  discovery: { priority: 'conflicts', limit, review },
+                                  discovery: {
+                                    priority: 'conflicts',
+                                    limit,
+                                    review,
+                                  },
                                   initialTerms,
                                   findingRef: {
                                     turn: t.id,
                                     index,
+                                    statistic,
                                     version: target.version,
                                     genomic,
                                     reference,
                                     curated,
                                     mechanism,
                                   },
+                                }).then((sent) => {
+                                  if (sent && resultId === t.id) clearSelection()
+                                  return sent
                                 }),
                             }
                           : undefined
@@ -2691,7 +2908,10 @@ function App() {
                         !pending &&
                         t.plan.policy === ws.searchPolicy &&
                         hasReviewableClaims(t)
-                          ? { models: ws.models, submit: (choice) => void recheck(t, choice) }
+                          ? {
+                              models: ws.models,
+                              submit: (choice) => void recheck(t, choice),
+                            }
                           : undefined
                       }
                       screeningProject={
@@ -2776,7 +2996,13 @@ function App() {
                         setReviewer(t.reviewer ?? undefined)
                         setSources(t.plan.inventoryFrom ? [] : withoutWeb(t.tools))
                         setDraft(undefined)
-                        setMode(t.mode === 'collection' ? 'chat' : (t.plan.inventoryFrom ?? t.mode))
+                        setMode(
+                          t.mode === 'chat'
+                            ? resumeMode(t)
+                            : t.mode === 'collection'
+                              ? 'chat'
+                              : (t.plan.inventoryFrom ?? t.mode),
+                        )
                         if (t.mode === 'collection' || Object.keys(t.project_context || {}).length)
                           report('Select project context again before asking to include it.')
                         focus()
@@ -2853,6 +3079,10 @@ function App() {
                           reasoning,
                           ws.searchPolicy,
                         ])}
+                        submitGoal={planning.submitGoal}
+                        initial={planning.initial}
+                        source={planning.source}
+                        pubmed={!!pubmed}
                         model={target}
                         reasoning={reasoning}
                         policy={ws.searchPolicy}
@@ -2867,25 +3097,23 @@ function App() {
                           setPlanning(false)
                           setInventoryQuery(null)
                         }}
-                        analyze={(method, file) => {
+                        analyze={(method, source, evidence) => {
                           if (tableBlocked) return
                           setPlanning(false)
                           if (method === 'plan_workflow' || method === 'plan_browser') {
-                            if (!file) return
-                            setDataset({
-                              file,
-                              initial: text,
-                              sample: false,
+                            if (!source) return
+                            startData(source, false, undefined, undefined, undefined, {
                               columnPlan: method === 'plan_workflow' ? 'workflow' : 'browser',
+                              evidence,
                             })
-                            setText('')
                           } else {
                             startData(
-                              file ?? skillExample(method),
-                              !file,
+                              source ?? skillExample(method),
+                              !source,
                               undefined,
                               undefined,
                               method,
+                              { evidence },
                             )
                           }
                         }}
@@ -2965,7 +3193,10 @@ function App() {
                       attached?.attachment?.chart && (
                         <RevisionDialog
                           key={revisionKey}
-                          source={{ ...attached.attachment, chart: attached.attachment.chart }}
+                          source={{
+                            ...attached.attachment,
+                            chart: attached.attachment.chart,
+                          }}
                           localFile={
                             localInput.current?.hash === savedRun?.input
                               ? localInput.current?.file
@@ -3148,7 +3379,6 @@ function App() {
                                   className="sample-data"
                                   onClick={() => {
                                     setChoosingData(false)
-                                    setMode('chat')
                                     setSkipScatter(false)
                                     setText(
                                       'Simulate 1,000 fluorescent bead positions in a 3D scatter plot for an imaging calibration demo. Use seed 42, independent standard normal X and Y, and Z = 0.65 X plus Gaussian noise with SD 0.7. Use arbitrary units.',
@@ -3181,6 +3411,16 @@ function App() {
                       dataset.initial.trim() &&
                       !dataset.fromChat && <div className="question">{dataset.initial}</div>}
                     {restore?.question && <div className="question">{restore.question}</div>}
+                    {dataset?.evidenceGoal && (
+                      <div className="task-progress">
+                        <strong>Table analysis → PubMed</strong>
+                        <span>{dataset.evidenceGoal}</span>
+                        <small>
+                          Save the result to keep this goal in chat. Public searches require a
+                          separate review. Built-in examples are excluded.
+                        </small>
+                      </div>
+                    )}
                     <ResultDock.Provider value={resultDock}>{tableView}</ResultDock.Provider>
                     {restore &&
                       restoring &&
@@ -3285,7 +3525,6 @@ function App() {
               }}
               apply={(change) => {
                 changeMemory(change)
-                setMode('chat')
                 close()
                 focus()
               }}

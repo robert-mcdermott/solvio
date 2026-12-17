@@ -13,7 +13,7 @@ function publicationYear(source: Source) {
     const year = source.publicationYear
     return typeof year === 'number' && yearPattern.test(String(year)) ? year : null
   }
-  const fields = source.detail.split(' · ')
+  const fields = (source.detail ?? '').split(' · ')
   const candidate = source.kind === 'PubMed' ? fields.at(-1) : fields[0]
   return candidate && yearPattern.test(candidate) ? Number(candidate) : null
 }

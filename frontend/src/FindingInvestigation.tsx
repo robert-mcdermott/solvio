@@ -1,9 +1,13 @@
 import { useState } from 'react'
 import { BookOpenCheck } from 'lucide-react'
 import { conceptError } from './followup'
+import type { Turn } from './api'
 import type { Focus } from './chatFigures'
 
 export type FindingAction = {
+  planned?: boolean
+  linked?: Turn
+  jump: (id: string) => void
   databases: string[]
   service: string
   model: string
@@ -17,18 +21,23 @@ export type FindingAction = {
     reference: boolean,
     curated: string[],
     mechanism: boolean,
+    statistic: boolean,
   ) => Promise<boolean>
 }
 
 export function FindingInvestigation({
   action,
-  point,
+  point: selection,
+  statistics,
   variant,
 }: {
   action: FindingAction
   point: Focus
+  statistics?: Focus[]
   variant: boolean
 }) {
+  const [coefficient, chooseCoefficient] = useState(0)
+  const point = statistics?.[coefficient] ?? selection
   const id = variant && /^rs[1-9]\d{0,11}$/i.test(point.label) ? point.label : ''
   const [mechanism, compare] = useState(false)
   const [genomic, include] = useState(false)
@@ -54,10 +63,26 @@ export function FindingInvestigation({
       ? 'Use public concepts. Only the selected rsID can contain a long number.'
       : '')
   return (
-    <details className="finding-investigation">
+    <details className="finding-investigation" open={action.planned && !action.linked}>
       <summary>
-        <BookOpenCheck size={16} /> Investigate in PubMed
+        <BookOpenCheck size={16} />{' '}
+        {action.planned ? 'Compare with published evidence' : 'Investigate in PubMed'}
       </summary>
+      {statistics && (
+        <label>
+          Statistic for comparison
+          <select
+            value={coefficient}
+            onChange={(event) => chooseCoefficient(Number(event.target.value))}
+          >
+            {statistics.map((s, i) => (
+              <option key={i} value={i}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <p>
         <b>{point.label}</b> · {point.detail}
       </p>
@@ -240,6 +265,7 @@ export function FindingInvestigation({
             reference,
             curated,
             mechanism,
+            !!statistics,
           )
         }
       >

@@ -569,7 +569,7 @@ function Limits({
           </div>
           <small>
             {!names.length
-              ? 'Public search is off. Fast chat and project context are still available.'
+              ? 'Public search is off. Chat and project context are still available.'
               : !names.includes('PubMed')
                 ? 'Without PubMed, researchers must choose sources manually in research modes.'
                 : 'New sources and changes to the PubMed provider require your approval.'}

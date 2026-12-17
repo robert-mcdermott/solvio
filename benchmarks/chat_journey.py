@@ -2,7 +2,9 @@
 uv run --group website pytest benchmarks/chat_journey.py
 """
 
+import csv
 import json
+import os
 import random
 import socket
 import threading
@@ -14,6 +16,17 @@ from django.contrib.auth.models import User
 from playwright.sync_api import sync_playwright
 
 from solvio.asgi import application
+
+
+@pytest.fixture(scope="session")
+def django_db_modify_db_settings(tmp_path_factory, django_db_modify_db_settings_parallel_suffix):
+    # Threaded browser requests need SQLite's normal file lock timeouts.
+    # Shared in-memory SQLite fails immediately when two requests overlap.
+    from django.db import connections
+
+    database = connections["default"].settings_dict
+    if database["ENGINE"].endswith(".sqlite3"):
+        database["TEST"]["NAME"] = str(tmp_path_factory.mktemp("chat") / "journey.sqlite3")
 
 
 @pytest.fixture
@@ -265,7 +278,7 @@ def test_chat_planner_routes_and_runs_reviewed_steps(chat, monkeypatch):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_chat_planner_fast_chat_to_investigation(chat, monkeypatch):
+def test_chat_planner_to_investigation(chat, monkeypatch):
     page, posts = chat
     calls = []
 
@@ -313,9 +326,11 @@ def test_chat_planner_fast_chat_to_investigation(chat, monkeypatch):
         route.continue_()
 
     page.route("**/api/chat", review_first)
-    page.locator("button.mode").click()
-    page.locator(".mode-menu button").filter(has_text="Fast chat").click()
-    page.get_by_role("textbox", name="Ask Solvio").fill("Investigate mobility after stroke")
+    page.get_by_role("button", name="Search options", exact=True).wait_for()
+    page.get_by_role("textbox", name="Ask Solvio").fill(
+        "Review conflicting published studies on mobility after stroke"
+    )
+    page.get_by_role("button", name="Tools", exact=True).click()
     page.get_by_role("button", name="Plan a task").click()
     page.get_by_role("button", name="Suggest a plan").click()
     prepare = page.get_by_role("button", name="Prepare searches for review")
@@ -327,6 +342,7 @@ def test_chat_planner_fast_chat_to_investigation(chat, monkeypatch):
     assert "Registered outcomes" in page.locator("body").inner_text()
     page.get_by_role("button", name="Approve investigation").click()
     page.get_by_text("No usable records", exact=False).first.wait_for(timeout=15000)
+    page.locator("button.send[title='Stop generating']").wait_for(state="hidden", timeout=15000)
     assert calls == ["router", "investigation", "PubMed", "adapt", "ClinicalTrials.gov"]
 
 
@@ -350,11 +366,11 @@ def test_plan_recruiting_trials_from_literature_mode(chat, monkeypatch):
         route.continue_()
 
     page.route("**/api/chat", review_first)
-    page.locator("button.mode").click()
+    page.locator("button.mode").last.click()
     page.locator(".mode-menu button").filter(has_text="Literature").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill(
-        "/plan What clinical trials are currently active and recruiting at the Fred Hutchinson Cancer Center?"
+        "/plan What clinical trials are currently active and recruiting at Stanford University?"
     )
     box.press("Enter")
     page.get_by_role("button", name="Suggest a plan").click()
@@ -362,4 +378,365 @@ def test_plan_recruiting_trials_from_literature_mode(chat, monkeypatch):
     assert not posts
     page.get_by_role("button", name="Prepare searches for review").click()
     page.get_by_role("button", name="Approve and search").wait_for()
-    assert len(posts) == 1 and "Fred Hutchinson Cancer Center" in page.locator("body").inner_text()
+    assert len(posts) == 1 and "Stanford University" in page.locator("body").inner_text()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_from_csv_to_reviewed_pubmed_report(chat, monkeypatch):
+    page, posts = chat
+    planned, lookups, synthesis = [], [], []
+    goal = "Plot the correlation between exercise and sleep in my CSV, then compare with published studies."
+
+    async def columns(prompt, payload, planner, *args):
+        assert planner.id == "plan_browser"
+        planned.append(payload)
+        return '{"operation":"scatter","x":"c1","y":"c2","missing":"blank"}'
+
+    async def records(kind, terms):
+        assert kind == "PubMed"
+        lookups.append(terms)
+        return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
+            {
+                "kind": kind,
+                "key": "PMID 1234",
+                "detail": "Example journal · 2024",
+                "title": "Example study",
+                "excerpt": "Exercise and sleep were measured in a small cohort.",
+                "url": "https://pubmed.ncbi.nlm.nih.gov/1234/",
+            }
+        ]
+
+    async def stop(system, messages, **kwargs):
+        assert "savedObservation" not in str(messages)
+        yield '{"action":"finish"}'
+
+    async def answer(system, messages, **kwargs):
+        synthesis.append(json.loads(messages[0]["content"]))
+        yield "Exercise and sleep were measured in a small cohort {{source 1}}."
+
+    async def checks(*args):
+        return [], ""
+
+    monkeypatch.setattr("solvio.analysis_plans.request_plan", columns)
+    monkeypatch.setattr("solvio.evidence.retrieve", records)
+    monkeypatch.setattr("solvio.agent.generate", answer)
+    monkeypatch.setattr("solvio.orchestrator.generate", stop)
+    monkeypatch.setattr("solvio.agent.assess", checks)
+
+    def guard(route):
+        data = route.request.post_data_json
+        if not data.get("evidencePlan"):
+            assert data["findingRef"]["statistic"] and not data.get("attachment")
+        posts.append(data)
+        route.continue_()
+
+    page.route("**/api/chat", guard)
+
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(goal)
+    button("Preview plan").wait_for()
+    assert not planned and not posts
+    box.press("Enter")
+    button("Choose CSV or TSV").wait_for()
+    assert page.get_by_label("Compare a saved finding").is_checked()
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(
+            name="example.csv",
+            mimeType="text/csv",
+            buffer=b"exercise,sleep\n9123,7\n4124,3\n5034,5\n2132,2\n",
+        )
+    )
+    button("Send for planning").wait_for()
+    assert not planned and not posts
+    button("Send for planning").click()
+    button("Run analysis").click()
+    button("Save chart and settings").click()
+    select = page.get_by_label("Statistic for comparison")
+    select.wait_for()
+    assert len(planned) == 1 and "9123" not in str(planned) and "published" not in str(planned)
+    assert posts[0]["question"] == goal and len(posts) == 1
+    page.reload()
+    select.select_option(label="Spearman ρ")
+    page.get_by_label("Fixed topic").fill("exercise")
+    page.get_by_label("Initial search term").fill("sleep")
+    button("Review investigation").click()
+    approve = button("Approve investigation")
+    approve.wait_for()
+    assert len(posts) == 2 and not lookups and not synthesis
+    approve.click()
+    combined = button("Report with goal and analysis summary")
+    combined.wait_for(timeout=15000)
+    assert lookups == [["exercise", "sleep"]]
+    assert len(synthesis) == 1 and "9123" not in str(synthesis)
+    assert synthesis[0]["savedObservation"]["label"] == "Spearman ρ"
+    assert "Pearson" not in str(synthesis[0]["savedObservation"])
+    with page.expect_response("**/api/runs/*/report?analysis=*") as response:
+        combined.click()
+    page.get_by_text("Research goal", exact=True).wait_for()
+    report = response.value.json()
+    assert "Spearman" in report["markdown"] and "9123" not in str(report)
+    (analysis,) = report["replay"]["snapshot"]["analyses"]
+    assert analysis["goal"] == goal and "figure" not in analysis
+
+
+@pytest.mark.django_db(transaction=True)
+def test_auto_preview_is_local_and_dismissible(chat):
+    page, posts = chat
+    requests = []
+    page.on("request", lambda req: requests.append(req.url) if req.method == "POST" else None)
+    page.get_by_role("button", name="Search options", exact=True).wait_for()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    goal = "Find published studies on sleep duration and exercise."
+    box.fill(goal)
+    hint = page.get_by_role("group", name="Suggested research tools")
+    hint.wait_for()
+    hint.get_by_role("button", name="Preview plan").click()
+    page.get_by_text("Prepare terms for PubMed", exact=False).wait_for()
+    page.get_by_role("button", name="Back to chat", exact=True).click()
+    assert box.input_value() == goal
+    hint.get_by_role("button", name="Skip search").click()
+    hint.wait_for(state="hidden")
+    assert box.input_value() == goal
+    box.fill("Plot a survival curve in my CSV, then compare with the literature.")
+    hint.wait_for()
+    box.press("Enter")
+    evidence = page.get_by_label("Compare a saved finding")
+    assert evidence.is_checked()
+    evidence.uncheck()
+    page.get_by_role("button", name="Try synthetic data", exact=True).wait_for()
+    assert not posts and not [u for u in requests if "/api/analysis/" in u]
+
+
+IMAGING = "what papers have been published on the use of AI with medical imaging in the past year?"
+INSTITUTION = "what research articles have been published by researchers from Stanford University in the past year?"
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    ("question", "review"),
+    [(IMAGING, False), (INSTITUTION, False), (INSTITUTION, True)],
+    ids=["imaging", "affiliation", "two_sources"],
+)
+@pytest.mark.skipif(
+    os.environ.get("SOLVIO_TEST_LIVE_PUBLICATIONS") != "1", reason="live PubMed and cloud model"
+)
+def test_live_publications_from_composer(chat, question, review):
+    from solvio.catalog import routes
+
+    page, posts = chat
+    target = routes()["default"]
+    assert target.cloud and target.model == "ergo:cloud"
+
+    def allow(route):
+        data = route.request.post_data_json
+        assert data["question"] == question and not data.get("attachment")
+        assert data["mode"] == ("research" if review else "papers")
+        assert set(data["tools"]) == ({"PubMed", "PubMed Central"} if review else set())
+        posts.append(data)
+        route.continue_()
+
+    page.route("**/api/chat", allow)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    if review:
+        page.locator("button.mode").last.click()
+        page.locator('button[title="Choose research sources"]').click()
+        buttons = page.locator(".source-choices button")
+        buttons.filter(has_text="PubMed Central").click()
+        buttons.filter(has_text="PubMed inventory").click()
+        page.get_by_role("button", name="Apply sources").click()
+        page.locator("button.mode").last.click()
+        page.get_by_role("button", name="Review searches before public lookup").click()
+    box.fill(question)
+    box.press("Enter")
+    if review:
+        approval = page.get_by_role("button", name="Approve and search")
+        approval.wait_for(timeout=45000)
+        assert "[Affiliation]" in page.locator(".search-review").inner_text()
+        approval.click()
+    page.get_by_text("Publication dates", exact=False).first.wait_for(timeout=45000)
+    from types import SimpleNamespace
+
+    page.locator("button.send[title='Stop generating']").wait_for(state="hidden", timeout=120000)
+    for _ in range(20):
+        page.wait_for_timeout(400)
+        response = page.request.get(
+            page.url.split("#")[0] + "api/conversations/" + page.url.split("#")[1]
+        )
+        turn = SimpleNamespace(**response.json()["turns"][-1])
+        if turn.status in ("complete", "failed"):
+            break
+    print(
+        turn.status,
+        turn.notice,
+        [(s["kind"], s["query"], s["count"], s["kept"]) for s in turn.searches],
+        turn.answer[:500],
+    )
+    assert len(posts) == 1 and turn.status == "complete" and turn.sources
+    pubmed = next(s for s in turn.searches if s["kind"] == "PubMed")
+    assert "[dp]" in pubmed["query"] and pubmed["kept"] > 0
+    if question == INSTITUTION:
+        assert '"Stanford University"[Affiliation]' in pubmed["query"]
+    page.locator(".markdown .cite").first.wait_for()
+    link = page.locator(".pubmed-results a")
+    from urllib.parse import parse_qs, urlsplit
+
+    assert parse_qs(urlsplit(link.get_attribute("href")).query)["term"] == [pubmed["query"]]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_no_search_then_public_lookup_in_one_thread(chat, monkeypatch):
+    page, posts = chat
+    plans = []
+
+    async def reply(*args, **kwargs):
+        yield "Discussion only."
+
+    async def plan(prompt, messages, **kwargs):
+        plans.append(json.loads(messages[0]["content"]))
+        yield '{"terms":["artificial intelligence","medical imaging"],"trials":false}'
+
+    def allow(route):
+        data = route.request.post_data_json
+        if not posts:
+            assert data["mode"] == "chat" and data["noSearch"]
+        else:
+            assert data["mode"] == "papers" and data["reviewSearch"]
+        posts.append(data)
+        route.continue_()
+
+    monkeypatch.setattr("solvio.agent.generate", reply)
+    monkeypatch.setattr("solvio.evidence.generate", plan)
+    monkeypatch.setattr(
+        "solvio.evidence.retrieve", lambda *a, **kw: pytest.fail("Unapproved lookup")
+    )
+    page.route("**/api/chat", allow)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    page.locator("button.mode").last.click()
+    page.locator(".mode-menu button").filter(has_text="No search").click()
+    box.fill("What papers relate to private notes?")
+    box.press("Enter")
+    page.get_by_text("Discussion only.", exact=True).wait_for()
+    assert not plans and len(posts) == 1
+    page.reload()
+    page.get_by_text("Discussion only.", exact=True).wait_for()
+    assert "No search" in page.locator("button.mode").last.inner_text()
+    page.locator("button.mode").last.click()
+    page.locator(".mode-menu button").filter(has_text="Choose tools and research sources").click()
+    page.locator("button.mode").last.click()
+    page.get_by_role("button", name="Review searches before public lookup").click()
+    box.fill(IMAGING)
+    box.press("Enter")
+    page.get_by_role("button", name="Approve and search").wait_for()
+    assert len(posts) == 2 and plans == [{"previous": [], "latest": IMAGING}]
+    assert "[dp]" in page.locator(".search-review").inner_text()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_plain_language_analysis_plans_once_and_does_not_search(chat, monkeypatch):
+    page, posts = chat
+    questions = []
+
+    async def propose(prompt, payload, planner, *args):
+        assert planner.id == "plan_chat" and set(payload) == {"question", "menu"}
+        questions.append(payload["question"])
+        return '{"tools":["plan_workflow"]}'
+
+    monkeypatch.setattr("solvio.analysis_plans.request_plan", propose)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    goal = "Can you analyze my cohort data and help me choose an appropriate comparison?"
+    box.fill(goal)
+    page.get_by_text("Plan an analysis", exact=True).wait_for()
+    assert not questions and not posts
+    box.press("Enter")
+    page.get_by_role("button", name="Choose CSV or TSV").wait_for()
+    assert questions == [goal] and not posts
+    page.get_by_role("button", name="Back to chat", exact=True).click()
+    assert box.input_value() == goal
+    page.set_viewport_size({"width": 390, "height": 820})
+    page.get_by_role("button", name="Tools", exact=True).click()
+    page.get_by_role("button", name="Data", exact=True).click()
+    page.get_by_role("heading", name="Start an analysis").wait_for()
+    assert questions == [goal] and not posts
+
+
+def download(page, label):
+    with page.expect_download() as exported:
+        page.get_by_role("button", name=label, exact=True).click()
+    return exported.value.path().read_text(encoding="utf-8-sig")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    ("task", "goal"),
+    [
+        ("survival", "Plot survival by cohort, with numbers at risk and confidence intervals."),
+        ("forest", "Show the reported risk ratios and confidence intervals in a forest plot."),
+        ("gwas", "Make Manhattan and Q-Q plots from my GWAS summary statistics."),
+        ("protein", "Check sample quality and compare protein intensities across the two groups."),
+    ],
+)
+def test_research_artifacts_from_conversation(chat, task, goal):
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(goal)
+
+    def click(name):
+        page.get_by_role("button", name=name, exact=True).click()
+
+    def upload(data):
+        page.get_by_label("Choose a skill table").set_input_files(
+            dict(name="public.csv", mimeType="text/csv", buffer=data.encode())
+        )
+
+    def rows(name):
+        return list(csv.DictReader(download(page, name).splitlines()))
+
+    if task == "survival":
+        click("Try synthetic data")
+        page.get_by_role("checkbox", name="I checked the time origin").check()
+        click("Estimate survival")
+        page.get_by_role("checkbox", name="Show 95% intervals").check()
+        assert "Number at risk" in download(page, "Export SVG")
+        assert [c["median"] for c in json.loads(download(page, "Run JSON"))["curves"]] == [14, 22]
+    elif task == "forest":
+        click("Try synthetic data")
+        page.get_by_role("checkbox", name="I checked the included sources").check()
+        click("Create forest plot")
+        page.get_by_role("checkbox", name="Include row 4").uncheck()
+        assert download(page, "Export SVG").count("<circle") == 5
+        assert "Missing estimate or interval" in download(page, "Row review CSV")
+    elif task == "gwas":
+        upload("id,chr,pos,p\nv1,1,100,0.7\nv2,5,121,0.0004\nv3,5,378,NA\nv4,9,845,0.04\n")
+        page.get_by_label("Genome build").select_option("GRCh38")
+        page.get_by_role("checkbox", name="This table contains").check()
+        click("Plot associations")
+        for plot in ("Manhattan plot", "Q–Q plot"):
+            page.locator(f'svg[aria-label="{plot}"]').wait_for()
+        for label in ("Export Manhattan SVG", "Export Q–Q SVG"):
+            svg = download(page, label)
+            assert "3 of 3 observed tests" in svg and "GRCh38" in svg
+            assert "var(" not in svg and "currentColor" not in svg and "data-inspector" not in svg
+        page.get_by_label("Regional window").select_option("10000")
+        assert "Window · 1 of 3" in download(page, "Export Manhattan SVG")
+        data = {r["ID"]: r for r in rows("Export all tests and exclusions")}
+        assert len(data) == 4 and data["v3"]["Excluded"] == "Missing p"
+        assert data["v2"]["Rank"] == "1" and float(data["v2"]["Bonferroni cutoff"]) == 0.0125
+    else:
+        upload("protein,R1,R2,R3,T1,T2,T3\nP1,5,6,7,7,8,9\nP2,3,4,5,4,5,6\nP3,2,NA,NA,4,6,8\n")
+        page.locator(".protein-map").wait_for()
+        for i, field in enumerate(page.locator(".protein-map select").all()):
+            field.select_option("A" if i < 3 else "B")
+        page.get_by_role("checkbox", name="Normalized log").check()
+        click("Check samples and compare")
+        page.locator('svg[aria-label="Protein abundance MA plot"]').wait_for()
+        svg = download(page, "Export MA SVG")
+        assert "2 of 2 tests shown · 1 excluded" in svg and "Benjamini" in svg
+        assert "P1" not in svg and "data-inspector" not in svg and "var(" not in svg
+        qc = {r["Sample"]: r for r in rows("Export sample QC")}
+        assert len(qc) == 6 and qc["R2"]["Missing"] == "1"
+        results = {r["Protein"]: r for r in rows("Export all results and exclusions")}
+        assert float(results["P1"]["Mean log2 B minus A"]) == 2 and results["P3"]["Exclusion"]
+    assert not posts

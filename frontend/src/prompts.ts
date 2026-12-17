@@ -12,7 +12,11 @@ import type { StudyTemplate } from './reviewTable'
 import type { Mode, Tool } from './api'
 
 export const modes = {
-  research: { label: 'Research', icon: Microscope, detail: 'Search selected public sources' },
+  research: {
+    label: 'Auto',
+    icon: Microscope,
+    detail: 'Choose tools and research sources for each question',
+  },
   deep: { label: 'Deep research', icon: Network, detail: 'Compare sources and check cited claims' },
   investigation: {
     label: 'Investigation',
@@ -26,9 +30,9 @@ export const modes = {
     detail: 'Search the ClinicalTrials.gov registry',
   },
   chat: {
-    label: 'Fast chat',
+    label: 'No search',
     icon: ChartNoAxesCombined,
-    detail: 'Discuss without an external search',
+    detail: 'Discuss with the model only. Keep public lookups off.',
   },
 }
 

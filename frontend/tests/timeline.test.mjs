@@ -84,3 +84,8 @@ test('does not invent dates from other record types or from publication titles',
   assert.equal(data.excluded, 1)
   assert.deepEqual(timelineData({ sources: [], searches: [] }).years, [])
 })
+
+test('records without publication dates or display metadata still appear', () => {
+  const data = timelineData({ sources: [paper(1, { detail: undefined })], searches: [search] })
+  assert.deepEqual(data.years, [[null, 1]])
+})

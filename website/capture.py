@@ -362,6 +362,7 @@ def check_table_manifest(page):
         page.reload()
         # Wait for the original thread before opening Data, as in scene().
         page.locator("button.cite").first.wait_for()
+        button("Tools").click()
         button("Data").click()
         if same:
             page.get_by_role("button", name="Try sample data").click()
@@ -691,6 +692,7 @@ def scene(page, name):
                 assert not page.get_by_role("dialog").count()
                 start(".de-focus")
     elif name in {"survival", "cox"}:
+        button("Tools").click()
         button("Research skills").click()
         page.locator(".skill-item").filter(has_text="Kaplan–Meier survival").click()
         button("Try 36 synthetic participants").click()
@@ -718,6 +720,7 @@ def scene(page, name):
                 return box.top >= 0 && box.bottom <= innerHeight
             }""")
     elif name == "forest":
+        button("Tools").click()
         button("Research skills").click()
         page.locator(".skill-item").filter(has_text="Forest plot").click()
         button("Try seven synthetic studies").click()
@@ -728,6 +731,7 @@ def scene(page, name):
         page.get_by_role("button", name="Cedar 2022 · 1.08").click()
         page.locator(".forest-detail").filter(has_text="Fictional report C").wait_for()
     elif name == "skills":
+        button("Tools").click()
         button("Research skills").click()
         page.get_by_role("textbox", name="Research question").fill(
             "What was the mean change in fatigue from baseline to week 8 for the same participants?"
@@ -870,6 +874,7 @@ def scene(page, name):
             "el=>{el.style.scrollMarginBottom='48px'; el.scrollIntoView({block:'center'})}"
         )
     elif name == "cohort":
+        button("Tools").click()
         button("Data").click()
         page.get_by_role("button", name="Try cohort review").click()
         button("Run cohort review").click()
@@ -923,6 +928,7 @@ def scene(page, name):
         page.get_by_text("Review the web query", exact=False).wait_for()
         choices.evaluate("el => el.scrollTop = 0")
     else:
+        button("Tools").click()
         button("Data").click()
         page.get_by_role("button", name="Try sample data").click()
         field = page.get_by_role("textbox", name="Ask about this table")
@@ -1176,6 +1182,7 @@ def check_plot_recall(page, thread, summary, plot, record):
     button("Cancel").click()
     page.reload()
     page.get_by_text("Saved in chat · No model call", exact=False).wait_for()
+    button("Tools").click()
     button("Data").click()
     page.get_by_role("heading", name="Add data to this chat").wait_for()
     assert page.url.endswith("#" + thread)

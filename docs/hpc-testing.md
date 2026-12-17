@@ -34,7 +34,7 @@ Start with `/pipeline` in a chat. Choose a method and a public CSV or TSV, or tr
 | Test a personal developer runner | `/pipeline` → **Review developer test** | Only offered outside a project with an [available personal runner](#launch-the-synthetic-workflow-from-chat). Review the fixed input before approving and authorizing the test separately. |
 | Test a lab project runner | `/nfcore differentialabundance` → **Propose test run in chat** | Requires an editable lab project, the approved synthetic configuration and an available local runner. [Check readiness and authorize the run](#run-a-confirmed-proposal). |
 
-In Fast chat or Research with automatic sources, try “Run a Nextflow demo with sample data” or “Run nf-core/differentialabundance”. These open options in the chat. No search or model call is required. Use **Refresh availability** after the operator enables a runner. The initial status check reserves nothing. The dedicated developer tests use fixed synthetic inputs. For project measurements on your own public table, see [project measurements](#reuse-a-project-measurement).
+In **Auto**, try “Run a Nextflow demo with sample data” or “Run nf-core/differentialabundance”. These open options in the chat. No search or model call is required. Use **Refresh availability** after the operator enables a runner. The initial status check reserves nothing. The dedicated developer tests use fixed synthetic inputs. For project measurements on your own public table, see [project measurements](#reuse-a-project-measurement).
 
 ## Browse nf-core pipelines
 
@@ -247,7 +247,7 @@ The inputs, configuration, comparison statistics and full table digests must mat
 
 **Local development in alpha.4.** For example, estimate the mean fatigue score at week 8 in two independent cohorts. Use one score per participant in each table. **Cohort mean** assumes independent rows. For two measurements from the same participant, use [Paired change](#analyze-paired-visits). Neither approach adjusts for related participants or selection bias from missing assessments.
 
-1. Sign in, open a **project** and type `/workflow` in its chat, or choose **Data → Project workflow**. You can also ask “Run my project workflow with a CSV” in Fast chat or Research with automatic sources. Clear any other attachments or selected context first.
+1. Sign in, open a **project** and type `/workflow` in its chat, or choose **Tools → Data → Project workflow**. You can also ask “Run my project workflow with a CSV” in **Auto**. Clear any other attachments or selected context first.
 2. Choose **New workflow**. Drop a public, non-sensitive UTF-8 CSV or TSV into the workflow card. Select a measurement column, name the workflow (for example, “Week 8 fatigue”) and specify units such as “points”. Check the observed and missing counts.
 3. Choose **Save to project and review**. This saves the name, column header, units, ordered numeric values and missing positions in the project. Anyone with project access can download this input from **Artifacts**. Other columns stay in your browser. The lab owner creates the first version. Editors can add versions. In personal projects you control the series.
 4. Check the input version, units, missing count and runner details. **Review only** means you can inspect the plan but cannot launch it. After [runner setup](#enable-the-measurement-runner), choose **Refresh review** or reopen the saved version. **Approve and run** authorizes one attempt. The review must be the latest turn and expires after 30 minutes. A change to the execution policy, project revision, method, input or runner can invalidate it.
@@ -292,7 +292,7 @@ For a verified run, use `methods-nextflow-v1.json`. For a plan, use `methods-pla
 
 ### Plan a visit analysis
 
-In a personal project or as the lab owner, start a new workflow from a question in **Fast chat** or **Research** with automatic sources. Try this request in a local development chat.
+In a personal project or as the lab owner, start a new workflow from a question in **Auto**. Try this request in a local development chat.
 
 > Track absolute lymphocyte count on days 0, 14, 28, 56 (±2 days). Compare day 56 with baseline.
 
@@ -423,7 +423,7 @@ The intervals describe individual means. Their overlap cannot establish a betwee
 
 ### Interpret verified cohorts with PubMed
 
-In a local project chat, [compare verified cohorts](#compare-verified-cohorts) and select a reference group. Use **Interpret with PubMed** below the comparison table. In Fast chat or default Research mode, try “Compare these results with the literature” or “Draft a discussion using PubMed on walking distance, rehabilitation”. This opens the latest verified comparison in this chat and lets you edit the terms. To use an earlier comparison, open its own control. This requires PubMed access and an editable project. Saved visit reviews alone do not qualify.
+In a local project chat, [compare verified cohorts](#compare-verified-cohorts) and select a reference group. Use **Interpret with PubMed** below the comparison table. In **Auto**, try “Compare these results with the literature” or “Draft a discussion using PubMed on walking distance, rehabilitation”. This opens the latest verified comparison in this chat and lets you edit the terms. To use an earlier comparison, open its own control. This requires PubMed access and an editable project. Saved visit reviews alone do not qualify.
 
 1. Enter up to three public search phrases separated by commas. For a walking-distance study, try `six minute walk, pulmonary rehabilitation`. Describe the population, measurement scale or follow-up in the model question if needed. Keep both fields free of private information.
 2. Confirm the numbered groups and whether the comparison uses synthetic data. Choose **Review PubMed query**. Solvio rechecks the original comparison against the saved inputs and verified results. A missing input or changed result blocks a new request.
@@ -652,7 +652,7 @@ This development test requires a signed-in project member, an enabled model and 
 
 The histogram appears in the transcript without calling a model. Try asking *How many scores contributed to the estimate, and what would we need to know about the missing scores before interpreting the mean?*
 
-While the figure is selected, each Fast chat question sends the verified summary and bin counts to your selected model. The model can also see recent discussion of that same result. The PNG, individual scores and run files stay out of the prompt. Remove the selection with **×** to ask an unrelated question. After reopening the thread, choose **Ask about this figure** to select it again.
+While the figure is selected, each follow-up question sends the verified summary and bin counts to your selected model. The model can also see recent discussion of that same result. The PNG, individual scores and run files stay out of the prompt. Remove the selection with **×** to ask an unrelated question. After reopening the thread, choose **Ask about this figure** to select it again.
 
 The chat stores a link to the project artifact and its manifest digest. Solvio checks access and integrity again when loading the figure, downloading it or preparing an answer. Moving the chat to another project or deleting the artifact prevents further use of the link. Previous answers may quote values and remain in the private transcript. Solvio excludes these exchanges from automatic history for unrelated questions, compact briefs and shared chat previews.
 

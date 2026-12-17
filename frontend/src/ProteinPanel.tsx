@@ -192,6 +192,7 @@ export function ProteinPanel({
               <p>{coverage}</p>
               <p>{missing}</p>
               <ProteinPlots
+                  synthetic={synthetic}
                 data={{ ...r, tested }}
                 index={index}
                 select={select}

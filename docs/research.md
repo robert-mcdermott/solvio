@@ -6,24 +6,39 @@ The example records are fictional. The calculations run in your browser without 
 
 ## Plan a task in chat
 
-When you know the question but are unsure which tool to use, choose **Plan task** beside **Skills** in the main composer. You can also enter `/plan` followed by a goal. This works in any chat mode. Clear attachments and selected project context first. Use public, non-sensitive text and describe the comparison you need.
+Type the question or drop a public, non-sensitive file into chat. Solvio chooses tools for each message. You can ask for papers, a figure or a comparison with published evidence in the same thread. **Search options** defaults to **Auto**. Use it to restrict sources, review searches or turn public lookup off. General web search starts off.
+
+A suggestion appears as you type when Solvio recognizes a task. Typing makes no network request. For a specific method, check the requested input and choose a table. If you see **Plan an analysis**, Send asks the selected model to suggest a method using just the goal and the available tools. You can edit the goal first. Solvio waits for your review before running calculations or searching from a proposed plan.
+
+For other questions, choose **Tools → Plan a task** in the main composer. You can also enter `/plan` followed by a goal. This works in any chat mode. Clear attachments and selected project context first. Use public, non-sensitive text and describe the comparison you need.
 
 | Try a goal | What to check before continuing |
 | --- | --- |
 | `/plan Summarize baseline, count sites and plot baseline against final scores in my CSV.` | Choose a table, then omit or rename sensitive column labels. Check the steps and missing-value rules. Run the reviewed steps in this browser. |
 | `/plan Which transcripts stand out between my two independent sets of normalized log2 samples?` | Check that the proposed method fits your data. Supply a table or explicitly choose synthetic data. Review group assignments before calculating. |
-| `/plan What trials are recruiting at Fred Hutchinson Cancer Center?` | Prepare the search for review. Verify the facility and recruitment status before approving the lookup. |
+| `/plan What trials are recruiting at Stanford University?` | Prepare the search for review. Verify the facility and recruitment status before approving the lookup. |
 | `/plan Investigate conflicting published results on exercise and sleep duration and follow up on gaps.` | Inspect the proposed sources and search terms. After approval, the [investigation](search.md#auto-investigation) can select among those searches based on what it finds. |
 
 **Suggest a plan** sends the current goal (up to 2,000 characters) and the permitted tool descriptions to the displayed model once. This selection step excludes files, chat history and the general web. It considers the workspace’s available research databases independently of the current mode and source picker. If you need a particular source, name it in the goal and check the proposal. To keep research strictly within a manual selection, use the regular search controls instead.
 
 A proposed method is a draft. Edit the goal to clarify it or try another approach. You can also choose a table method yourself. For descriptive analyses a second request can propose calculations from your question and reviewed column labels, IDs and types. No rows are sent. If the steps are invalid, retry or choose **Build steps manually** for a workflow. Review the calculated results and [save to chat](#bring-a-result-to-chat) to retain them.
 
-**Prepare searches for review** creates a research turn. Standard search planning can use prior questions in this chat. Inspect the queries before approving any public lookup. Decline if the proposed scope is wrong. This planner cannot launch a pipeline, run arbitrary code or combine file analysis and literature review in one approval.
+**Prepare searches for review** creates a research turn. Standard search planning can use prior questions in this chat. Inspect the queries before approving any public lookup. Decline if the proposed scope is wrong. The planner cannot launch pipelines or execute arbitrary code.
+
+### Compare an uploaded result with published evidence
+
+Try “Plot the correlation between exercise and sleep in my CSV, then compare with published studies.” Use a public, non-sensitive table with numeric measurements. Start with the question before selecting the table.
+
+1. Press Enter when the suggestion says it will open a plan. If it misses the request, try **Tools → Plan a task** and **Suggest a plan**. Check that **Compare a saved finding with published evidence** is selected. Clear it for analysis alone.
+2. Choose or drop a CSV or TSV. Check the analysis question, column labels and types before **Send for planning**. Check the proposed variables and missing-value rule before **Run analysis**. Calculations run in the browser.
+3. Inspect the result and choose **Save chart and settings** to keep the goal and result in this chat. This can store plotted measurements and settings on the server. Review the disclosure before saving. Unsaved work can be lost on reload. Built-in synthetic examples are excluded from this comparison.
+4. Under **Compare with published evidence**, pick one finding. For a scatter plot, choose Pearson r or Spearman ρ. Enter two public concepts, such as “exercise” and “sleep”. Add study context for interpretation if useful. Choose the search limit and whether to review each follow-up.
+5. Choose **Review investigation**, check the public query and the scope for additional searches, then **Approve investigation**. PubMed receives search terms. Follow-ups can use concepts from retrieved records. The model can use the selected finding, analysis title and optional context to interpret the evidence. Check the underlying study designs and measurements before comparing effects.
+6. Open **Report with goal and analysis summary** for the linked report. This starts with a summary. Including the plotted data is a separate choice. **Investigation report** starts with the evidence alone.
 
 ## Choose a research skill
 
-Open **Skills** beside **Data** in the chat composer. You can choose a workflow directly. If you want help choosing, review the question and select **Suggest a skill**. Solvio sends just that question (up to 2,000 characters) in one call to the displayed model. Files, project records and chat history stay out of the request. Editing this question leaves your chat draft unchanged. The model can suggest a skill or report no clear match. You decide whether to proceed.
+Open **Tools → Research skills** in the chat composer. You can choose a workflow directly. If you want help choosing, review the question and select **Suggest a skill**. Solvio sends just that question (up to 2,000 characters) in one call to the displayed model. Files, project records and chat history stay out of the request. Editing this question leaves your chat draft unchanged. The model can suggest a skill or report no clear match. You decide whether to proceed.
 
 **[Variant associations](#explore-variant-associations)** links Manhattan and Q–Q plots for a single trait. Inspect one variant across both plots and return to it by ID in chat.
 
@@ -47,9 +62,9 @@ Use another method for independent groups, clustered samples, adjusted estimates
 
 ## Start a skill in chat
 
-In a new or existing chat, try “Create a volcano plot comparing basal-like and luminal breast tumor profiles.” Solvio matches clear requests locally in Fast chat and default Research. Choose **Try synthetic data**, **Choose a table** or **Use regular chat**. Opening a skill makes no model call. Review the settings and run the analysis in the conversation. **Close analysis** restores the draft. Export the full run before leaving.
+In a new or existing chat, try “Create a volcano plot comparing basal-like and luminal breast tumor profiles.” Solvio matches clear requests locally in **Auto**. Choose **Try synthetic data**, **Choose a table** or **Use regular chat**. Opening a skill makes no model call. Review the settings and run the analysis in the conversation. **Close analysis** restores the draft. Export the full run before leaving.
 
-Type `/` at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use `/gwas`, `/proteomics`, `/expression`, `/survival`, `/forest`, `/paired` or `/compare`. The last one opens the project publication picker. You can also open **Skills** for an optional model suggestion.
+Type `/` at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use `/gwas`, `/proteomics`, `/expression`, `/survival`, `/forest`, `/paired` or `/compare`. The last one opens the project publication picker. You can also open **Tools → Research skills** for an optional model suggestion.
 
 Use `/pipeline` to choose a browser analysis, review what it needs and supply a public table or try synthetic data. The [Nextflow section](hpc-testing.md#try-a-sample-in-chat) checks runner availability separately. Only configured development runners can run fixed synthetic tests.
 
@@ -64,7 +79,7 @@ Try `/expression` with synthetic data. Review the groups, run the analysis and s
 1. Open **Review summary and settings**. Check the contrast direction, test count, correction, cutoffs and selected gene. Sensitive information can appear in labels and small counts. Use public or synthetic data only.
 2. For a supported chart from your own table, choose **Save chart and settings** to revise the analysis later. This saves settings and fingerprints alongside the chart. **Save chart only** omits replay settings. The separate **Save settings for replay** checkbox inside the disclosure applies to both chart and summary saves and starts checked for synthetic examples. Keep your original file and download any full results you need.
 3. Choose **Save chart to chat** to keep the full interactive plot and summary, or **Save summary only** to keep a short summary with up to eight estimates. Read the data disclosure first. Scatter plots contain individual pairs and survival curves can reveal individual events. The original file stays in your browser. Saving stores the result on your Solvio server under chat access and retention rules and calls no model.
-4. Ask a follow-up in the same chat. The composer selects the summary for Fast chat. Clear the attachment to skip sending it. After reopening the conversation, use **Ask about this result** to select it again.
+4. Ask a follow-up in the same chat. The composer selects the summary for discussion. Clear the attachment to skip sending it. After reopening the conversation, use **Ask about this result** to select it again.
 
 Try “Show the volcano plot again” to return to the saved figure. For an older summary, **Restore volcano plot** can reconstruct the default synthetic example when the recomputed summary, estimates and selected gene agree. With saved settings, use the original file to verify and rebuild a plot. Without them, bring the original table back for a new analysis. Solvio never fills in missing genes from a short list of estimates.
 
@@ -91,7 +106,7 @@ Open **Results** in the chat toolbar or type `@result` at the end of a draft. Se
 2. Choose **Show** to jump to the original chart. To ask a question, choose **Ask about selection** on the chart or in the search results. **Ask about result** selects the summary alone. Choosing a result for a question replaces a previously selected chart and keeps your draft.
 3. Check the label above the composer. Sending the question shares the saved summary and any selected values with the model. Searching and viewing make no model call.
 
-You can also type “Show ESR1 on the volcano plot” in Fast chat. Solvio prefers the active chart. If several earlier charts match and none is active, choose one from the list. For a new calculation, open the analysis or request a revision.
+You can also type “Show ESR1 on the volcano plot” in **Auto**. Solvio prefers the active chart. If several earlier charts match and none is active, choose one from the list. For a new calculation, open the analysis or request a revision.
 
 ### Reproduce and revise an analysis
 
@@ -112,9 +127,9 @@ Solvio normalizes derived non-integer values to ten significant digits for the f
 
 After saving a chart with settings, ask for one change in the main composer. Try “Can you tighten the FDR to 1% and redraw the plot?” on a volcano plot using Benjamini–Hochberg correction. Choose **Use table from this tab** for the most recent available input, or reselect the unchanged original file after leaving the chat or reloading. Solvio verifies the fingerprint before recalculating. Choose **Verify and preview change**, then **Save revision to chat** to retain both versions.
 
-Ask for one setting at a time. For example, type “Change the fold-change cutoff to 2 and regenerate the volcano plot.” Check that **Review analysis change** appears before pressing Enter. Solvio interprets these short requests in the browser. An ordinary **Send message** goes to the model. Choose **Use Fast chat instead** to discuss a proposed change.
+Ask for one setting at a time. For example, type “Change the fold-change cutoff to 2 and regenerate the volcano plot.” Check that **Review analysis change** appears before pressing Enter. Solvio interprets these short requests in the browser. An ordinary **Send message** goes to the model. Choose **Discuss this result** to discuss a proposed change.
 
-In Fast chat or Research with automatic sources, Solvio can use the last saved result or the result referenced by the most recent follow-up. For an earlier analysis, select **Ask about this result** on its card. An attached result takes priority. Revisions start from the settings saved with the result, even if you have since clicked another point in the chart.
+In **Auto**, Solvio can use the last saved result or the result referenced by the most recent follow-up. For an earlier analysis, select **Ask about this result** on its card. An attached result takes priority. Revisions start from the settings saved with the result, even if you have since clicked another point in the chart.
 
 | Saved analysis | Example request | Check before saving |
 | --- | --- | --- |
@@ -133,13 +148,13 @@ Review the proposed settings, choose the original table or built-in example and 
 
 ### What the model sees
 
-Type `/context` or click the context indicator to check estimated Fast chat input and the reply reserve. If an administrator [configures a window](models.md#context-windows), Solvio also displays the limit and warns when the estimate exceeds it. Actual counts vary by model. **Model usage** shows provider counts when available. **Chat context** below an answer shows how many prior exchanges went into synthesis and how many were dropped to fit.
+Type `/context` or click the context indicator to check estimated model input and the reply reserve. If an administrator [configures a window](models.md#context-windows), Solvio also displays the limit and warns when the estimate exceeds it. Actual counts vary by model. **Model usage** shows provider counts when available. **Chat context** below an answer shows how many prior exchanges went into synthesis and how many were dropped to fit.
 
-For ordinary answers Solvio considers up to five recent completed turns with the same model configuration, excluding citation rechecks and saved charts. After you ask about a chart, its summary can appear as prior attachment text in later Fast chat turns. Prior answers are clipped to 5,000 characters each and prior attachment text to 4,000 each. Earlier citation numbers are removed. Changing the model, turning web search off or selecting project material can further limit history. Selecting project context starts a separate question without prior dialogue. Study review synthesis uses the checked records for that review.
+For ordinary answers Solvio considers up to five recent completed turns with the same model configuration, excluding citation rechecks and saved charts. After you ask about a chart, its summary can appear as prior attachment text in later model-only turns. Prior answers are clipped to 5,000 characters each and prior attachment text to 4,000 each. Earlier citation numbers are removed. Changing the model, turning web search off or selecting project material can further limit history. Selecting project context starts a separate question without prior dialogue. Study review synthesis uses the checked records for that review.
 
 Type `/compact` for a draft made locally from excerpts of up to 20 recent eligible exchanges. Review the originals and edit the brief. Preserve the endpoint, reference group, units, exclusions, denominators, conflicting evidence and unresolved questions. Attachment contents and source passages are omitted, though answers can quote them. The draft is limited to 4,000 characters. Changing models, web searches, plot drafts and project selections can limit the available history.
 
-Choose **Use reviewed brief**. Sending the next Fast chat question saves the brief and uses it in place of earlier dialogue. The original transcript stays intact. Further Fast chat questions can use the brief plus recent exchanges while **Brief active** is visible. Choose **Start fresh on next question** in `/context` to omit the brief and earlier dialogue. A separately attached result will still be sent. Verify conclusions against the original data and sources.
+Choose **Use reviewed brief**. Sending the next model-only question saves the brief and uses it in place of earlier dialogue. The original transcript stays intact. Further model-only questions can use the brief plus recent exchanges while **Brief active** is visible. Choose **Start fresh on next question** in `/context` to omit the brief and earlier dialogue. A separately attached result will still be sent. Verify conclusions against the original data and sources.
 
 ## Explore variant associations
 
@@ -158,6 +173,8 @@ Use **Choose a table** with public, non-sensitive CSV or TSV summary statistics 
 The Manhattan plot places tests along the represented chromosomes and shows −log₁₀ p vertically. Use **Window around selection** to inspect ±10 kb to ±10 Mb around a variant. Selecting a different point recenters the window. The Q–Q plot keeps the original ranks. Regional extracts have no significance line and describe only the input subset. For complete test sets, the dashed line marks a Bonferroni threshold of 0.05 divided by all input rows, including missing tests. The Q–Q plot uses the observed tests alone. For ascending rank *r* among *m* observations, the expected value is −log₁₀((r − 0.5) / m), matching [R plotting positions](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/ppoints.html) with a = 0.5. Ties retain input order. The dashed line represents equality. Investigate study design, relatedness, population structure and [quality control](https://pmc.ncbi.nlm.nih.gov/articles/PMC13528262/) before interpreting departures. Association alone cannot establish causality.
 
 For more than 500,000 observed tests the browser keeps the full ranking in a worker. The plot displays the top 20,000 ranks, a spread of 20,000 ranks across the distribution, the strongest point per occupied 100 kb interval and the ranks needed for saving. **Find exact ID in all tests** adds an observed variant outside that display. Window counts and point density describe displayed marks only. Use all observations for calibration assessment. Counts, gene annotation and enrichment still use the full input, subject to the two-million-overlap annotation limit. Memory use depends on the number of variants, label lengths and browser.
+
+Use **Export Manhattan SVG** or **Export Q–Q SVG** for editable figures. The Manhattan export follows the selected region. The Q–Q export retains the displayed ranks across regions. Read the counts in the figure before using it, especially for saved or sampled views. Keep the results CSV with the figure.
 
 **Export all tests and exclusions** saves the full ranked results and IDs with missing p-values. **Save summary only** includes counts, the selected variant and up to seven other scores. **Save chart to chat** adds mapped details for up to 600 variants. Larger inputs retain the first 50 ranks, evenly spaced later ranks and the selected point. The saved subset uses the original test counts and ranks. Keep the export for complete coverage. Review any IDs before saving. Only use public results.
 
@@ -201,19 +218,20 @@ Review the summary before saving. It can include up to five selected gene overla
 
 Type `/proteomics` in the chat composer and choose **Try synthetic data**. Select **Check samples and compare**. The example contains 80 synthetic protein groups across eight samples. Select B4 to inspect its lower coverage. Search for PG-021 or select a point on the MA plot. Choose **Save chart to chat** to explore it again after a reload. You can also type “Show PG-021 on the MA plot” to locate a saved protein. **Ask about selection** includes the selected protein and summary in your next question.
 
-For your own public, non-sensitive data, choose **Choose a table** after typing the command. You can also ask “Compare protein abundance between groups” in Fast chat and select a CSV or TSV. Use UTF-8, up to 16 MiB, 100 columns, 50,000 rows and one million data cells. Use one unique ID per protein or protein group. Prepare one normalized log₂ intensity column per independent biological sample. Assign reference samples to A, comparison samples to B and leave metadata on **Ignore**. Confirm the design and scale. This workflow assumes two independent groups. Raw spectra, peptides, counts, paired designs, technical replicates and batch adjustment require other methods.
+For your own public, non-sensitive data, choose **Choose a table** after typing the command. You can also ask “Compare protein abundance between groups” in **Auto** and select a CSV or TSV. Use UTF-8, up to 16 MiB, 100 columns, 50,000 rows and one million data cells. Use one unique ID per protein or protein group. Prepare one normalized log₂ intensity column per independent biological sample. Assign reference samples to A, comparison samples to B and leave metadata on **Ignore**. Confirm the design and scale. This workflow assumes two independent groups. Raw spectra, peptides, counts, paired designs, technical replicates and batch adjustment require other methods.
 
 - **Sample quality** shows recorded values divided by all input proteins, with a second bar spanning the 25th to 75th percentiles of observed intensities. The tick marks the median. Select any sample for exact counts and quartiles. Check group imbalance and sample quality before interpreting results. Blank cells, NA, N/A and null are missing. Zero is observed. Convert missing-value codes before upload.
 - **Protein abundance** plots the average of the two group means horizontally and B minus A vertically, both on the log₂ scale. No values are imputed. Each group needs at least two observations for the protein. The estimated difference needs a positive, numerically stable standard error. Exclusions remain in the results CSV. Two-sided [Welch tests](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html) use the observed samples per protein. [Benjamini–Hochberg adjustment](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/p.adjust.html) covers all testable rows before filtering or display. The 0.05 highlight is exploratory. Differential missingness and confounding can bias estimates.
+- **Export MA SVG** saves the displayed protein comparison with group sizes, exclusions and the adjusted p-value legend. The file omits selection rings and tooltips. If you reopened a saved subset, the export shows how many tests are displayed.
 - **Export sample QC** preserves sample names and assignments locally. **Export all results and exclusions** preserves observed denominators, estimates, probabilities and reasons for exclusion. Keep both with the original file. The saved summary includes group sizes, missingness, the selected result and up to seven other differences. Saving a chart adds per-sample counts and quartiles in input order, plus up to 500 protein results ranked by raw p-value, always including the selected row. Review the labels before saving. Sample names and the original matrix stay in the browser. A saved chart cannot refit the tests.
 
 ## Inspect a FASTA file
 
-Drop one public FASTA file into the chat or choose **+** or **Data → Choose file**. Use an uncompressed UTF-8 file with a `.fa`, `.fasta`, `.fna` or `.faa` extension, up to 5 MiB and 50,000 records. The browser accepts multiline records with letters and optional `*` symbols. Gaps, embedded spaces, digits and empty records stop the preview.
+Drop one public FASTA file into the chat or choose **+** or **Tools → Data → Choose file**. Use an uncompressed UTF-8 file with a `.fa`, `.fasta`, `.fna` or `.faa` extension, up to 5 MiB and 50,000 records. The browser accepts multiline records with letters and optional `*` symbols. Gaps, embedded spaces, digits and empty records stop the preview.
 
 The inventory shows the number of records, repeated identifiers, total symbols and shortest, median and longest lengths. A repeated identifier is an occurrence after the first, using the first case-sensitive field after `>`. Records sharing an identifier still count separately. Lengths include `*`. This check cannot establish molecule type, sequence quality or biological validity.
 
-Choose **Close** to discard the preview or **Attach summary to chat** to prepare a Fast chat question. Only the aggregate counts and definitions are attached. The input filename, headers and sequences stay in the browser. Review your draft before sending. Use public or synthetic data only.
+Choose **Close** to discard the preview or **Attach summary to chat** to prepare a model-only question. Only the aggregate counts and definitions are attached. The input filename, headers and sequences stay in the browser. Review your draft before sending. Use public or synthetic data only.
 
 ## Explore differential expression
 
@@ -247,7 +265,7 @@ Solvio [adjusts raw p-values](https://stat.ethz.ch/R-manual/R-devel/library/stat
 
 ## Estimate survival over time
 
-How many participants were still under observation at 12 months, and what was estimated overall survival then? Choose **Skills → Kaplan–Meier survival → Try 36 synthetic participants**. The two fictional oncology cohorts each start with 18 participants. You can also open a public CSV or TSV in Data Chat and ask “Plot Kaplan–Meier curves by cohort with numbers at risk.” Review and calculation run in this browser.
+How many participants were still under observation at 12 months, and what was estimated overall survival then? Choose **Tools → Research skills → Kaplan–Meier survival → Try 36 synthetic participants**. The two fictional oncology cohorts each start with 18 participants. You can also open a public CSV or TSV in Data Chat and ask “Plot Kaplan–Meier curves by cohort with numbers at risk.” Review and calculation run in this browser.
 
 1. Check the ID, elapsed time, status and optional cohort. Use a single row per participant, up to 10,000 data rows and 1 MiB. **Example CSV** gives the input format. Use nonnegative times in one unit, measured from a common origin. The skill stops on missing or repeated IDs, invalid times, incomplete mapped fields or more than two status codes. IDs are trimmed, case sensitive and checked across cohorts.
 2. Check the event definition and codebook. In the example, follow-up starts at enrollment. **1** means death from any cause and **0** means the participant was last observed alive. Choose the codes explicitly for your own table. If there is only one code, assign it to the correct status and leave the other as **None observed**. Check the counts before selecting **Estimate survival**.
@@ -262,7 +280,7 @@ Use this preview for independent participants with a single event endpoint, comm
 
 ## Compare survival across cohorts
 
-Do the two synthetic oncology cohorts differ in overall survival? How does the estimated association change after adjusting for baseline age? Open **Skills → Kaplan–Meier survival → Try 36 synthetic participants**. From the curve view, select **Review settings**. For your own public table, a Data Chat prompt such as “Compare these cohorts with a log-rank test and fit a Cox proportional hazards model adjusting for age” opens the same review. You choose the tests, reference and predictors explicitly.
+Do the two synthetic oncology cohorts differ in overall survival? How does the estimated association change after adjusting for baseline age? Open **Tools → Research skills → Kaplan–Meier survival → Try 36 synthetic participants**. From the curve view, select **Review settings**. For your own public table, a Data Chat prompt such as “Compare these cohorts with a log-rank test and fit a Cox proportional hazards model adjusting for age” opens the same review. You choose the tests, reference and predictors explicitly.
 
 1. Check the event coding and cohort counts. Under **Compare survival**, select **Global log-rank test** and **Cox proportional hazards**. Choose **Cohort A** as the reference. Leave the age field unchecked for a cohort-only model. Confirm the review and choose **Estimate survival**.
 2. Inspect **Comparisons**. The [global log-rank test](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/survdiff.html) compares two to four unadjusted curves. The example gives χ²(1) = 2.082 and p = 0.1491. Cohort A had 12 events versus 8.825 expected under the null. The test uses the full risk set before each event time, including tied censorings, with a finite-population correction for tied events. Crossing curves or sparse expected counts warrant particular care.
@@ -278,7 +296,7 @@ The example illustrates associations only. This preview does not support time-va
 
 ## Compare reported estimates
 
-How do the reported risk ratios for moderate or severe fatigue at week 12 vary across studies of an exercise program versus usual care? Choose **Skills → Forest plot → Try seven synthetic studies**. You can also open a public CSV or TSV in Data Chat and ask for a forest plot. The review and figure run in your browser without a model call.
+How do the reported risk ratios for moderate or severe fatigue at week 12 vary across studies of an exercise program versus usual care? Choose **Tools → Research skills → Forest plot → Try seven synthetic studies**. You can also open a public CSV or TSV in Data Chat and ask for a forest plot. The review and figure run in your browser without a model call.
 
 1. Check the study label, point estimate, lower bound and upper bound columns. Use one row per study, up to 100 rows and 1 MiB. **Example CSV** downloads the template. Include a source locator such as a publication identifier and table number, sample size, measure and confidence level when available.
 2. Confirm the outcome, time point and comparison direction. Use one measure and one confidence level (90%, 95% or 99%). Report ratios on their original scale. Risk ratios (RR), odds ratios (OR) and hazard ratios (HR) use a logarithmic axis with a reference line at 1. Mean differences (MD) and standardized mean differences (SMD) use a linear axis with a reference line at 0. Specify the common unit for MD. See the [Cochrane Handbook on effect measures](https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-06).
@@ -341,7 +359,7 @@ Personal projects keep the single-review workflow. No model call or external sea
 
 ## Measure within-person change
 
-Choose **Data → Try sample data → Review paired change**. Check **Mean paired change**, **Baseline fatigue** before, **Week 8 fatigue** after, common missing markers, points and seed 42. Inspect the Python. Select **Review browser run → Approve & run in browser**.
+Choose **Tools → Data → Try sample data → Review paired change**. Check **Mean paired change**, **Baseline fatigue** before, **Week 8 fatigue** after, common missing markers, points and seed 42. Inspect the Python. Select **Review browser run → Approve & run in browser**.
 
 Follow a line or a bar with the pointer, or focus the plot and use the arrow keys. The first person went from 62 to 46, a change of −16 points. Bars are sorted by change. Each participant with both scores contributes one difference to the mean.
 
@@ -353,7 +371,7 @@ Download the SVG, Python, run record and numeric input before leaving. The figur
 
 Open **View data**. Row 4 lacks baseline fatigue. Rows 5 and 14 lack week 8 fatigue. All three are from South. The missingness pattern is a reason to check follow-up procedures before generalizing the result.
 
-Choose **Data → Try sample data** in a fresh chat. Select **Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.** and press Enter. Confirm baseline on X, week 8 on Y and the common missing markers. The built-in calculation stays in this tab. [Model planning has a separate disclosure](chat-analysis.md#what-leaves-the-tab).
+Choose **Tools → Data → Try sample data** in a fresh chat. Select **Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.** and press Enter. Confirm baseline on X, week 8 on Y and the common missing markers. The built-in calculation stays in this tab. [Model planning has a separate disclosure](chat-analysis.md#what-leaves-the-tab).
 
 ## Inspect the plot
 

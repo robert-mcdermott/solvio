@@ -32,7 +32,7 @@ Solvio shows a dataset card with the columns, types, dimensions and missingness.
 
 ## 1. Ask about a table
 
-Use public, non-sensitive data only. In any new or existing chat, choose **Data** next to the plus button or type `@data`, then select **Try sample data**. You can also drop one UTF-8 CSV or TSV into the chat. The plus button also opens this workflow for tables. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. See [file rules and methods](analysis.md).
+Use public, non-sensitive data only. In any new or existing chat, choose **Tools → Data** in chat or type `@data`, then select **Try sample data**. You can also drop one UTF-8 CSV or TSV into the chat. The plus button also opens this workflow for tables. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. See [file rules and methods](analysis.md).
 
 1. Choose **Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.** or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison, [baseline comparison by follow-up status](#compare-baseline-values-by-follow-up-status) or scatter plot with correlation. Unrecognized questions may need manual choices. For a fitted line, use the separate [reviewed regression workflow](#fit-a-line-in-the-browser).
 2. Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 participants.
@@ -42,7 +42,7 @@ Use public, non-sensitive data only. In any new or existing chat, choose **Data*
 
 ### Plan a table workflow
 
-Use **Data → Try sample data → Build workflow** to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, **Build workflow** starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons, baseline comparisons by follow-up status or scatter plots. Each step reads the same original table independently. A [follow-up check](#review-next-checks) can use earlier results to choose the next calculation. Each calculation still starts with the full table.
+Use **Tools → Data → Try sample data → Build workflow** to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, **Build workflow** starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons, baseline comparisons by follow-up status or scatter plots. Each step reads the same original table independently. A [follow-up check](#review-next-checks) can use earlier results to choose the next calculation. Each calculation still starts with the full table.
 
 For optional model assistance, select the sample question or type your own in Data Chat.
 
@@ -73,7 +73,7 @@ Review the summary before saving. Chat includes the triggering step, observed co
 
 ### Compare baseline values by follow-up status
 
-In **Data → Try sample data**, ask “Compare Baseline fatigue by whether Week 8 fatigue is missing. Treat NA as missing.” You can also start with the week 8 summary above and use **Review next checks** to compare baseline fatigue. Solvio can suggest this check after a scatter plot with incomplete pairs. Confirm that each row represents one participant, the visits are in order and both columns are numeric. Run the comparison in the browser.
+In **Tools → Data → Try sample data**, ask “Compare Baseline fatigue by whether Week 8 fatigue is missing. Treat NA as missing.” You can also start with the week 8 summary above and use **Review next checks** to compare baseline fatigue. Solvio can suggest this check after a scatter plot with incomplete pairs. Confirm that each row represents one participant, the visits are in order and both columns are numeric. Run the comparison in the browser.
 
 | Week 8 fatigue | Participants | Available baseline scores | Mean baseline fatigue | Median |
 | --- | ---: | ---: | ---: | ---: |
@@ -86,7 +86,7 @@ Select **Save chart to chat** to keep the box plot. The chart stores the column 
 
 ### Compare baseline characteristics and visit coverage
 
-**New in alpha.3.** Choose **Data → Try cohort review → Run cohort review**. The synthetic example compares age, baseline fatigue and site across two groups defined by whether week 12 fatigue was recorded. It also checks scores at weeks 4, 8 and 12.
+**New in alpha.3.** Choose **Tools → Data → Try cohort review → Run cohort review**. The synthetic example compares age, baseline fatigue and site across two groups defined by whether week 12 fatigue was recorded. It also checks scores at weeks 4, 8 and 12.
 
 | Coverage pattern | Participants |
 | --- | ---: |
@@ -150,9 +150,9 @@ Keep the source files. Workflow saves omit table rows, plotted pairs, unused hea
 
 For a colleague who has their own copy of a table, you can share a small JSON file called a **run manifest**. No project membership or model call is needed. Use public, non-sensitive data and review the file before sharing it.
 
-1. In chat, choose **Data → Try sample data → Build workflow**. Check the three steps, approve them and choose **Run 3 steps**.
+1. In chat, choose **Tools → Data → Try sample data → Build workflow**. Check the three steps, approve them and choose **Run 3 steps**.
 2. Expand **Reuse this workflow · Run manifest** below the summaries. Review the counts and choose **Download workflow manifest**. Keep the original CSV or TSV separately.
-3. Open a table in chat. For the example, choose **Data → Try sample data** again. Select **Reuse workflow** and choose the JSON file. **Replay analysis** accepts a different format for individual analyses.
+3. Open a table in chat. For the example, choose **Tools → Data → Try sample data** again. Select **Reuse workflow** and choose the JSON file. **Replay analysis** accepts a different format for individual analyses.
 4. Select **Review mapped steps**. Check each measurement, unit, missing-value rule and denominator. Approve the steps to calculate in the browser. Saving a chart or summary to chat remains a separate choice.
 
 **Same table.** Solvio locks the column mapping, recalculates every step and checks each report against its fingerprint. With the example, both week 8 summaries use 14 of 16 rows, while the scatter plot has 13 complete pairs. A mismatch stops the comparison and identifies the step. Successful verification confirms the calculations agree with the file. It cannot establish whether the study design or interpretation is sound.
@@ -203,7 +203,7 @@ Projects hold up to 50 saved versions in total. Use localhost or HTTPS for finge
 
 ## Fit a line in the browser
 
-Choose **Data → Try sample data → Fit line**. You can also type “Fit a line for Week 8 fatigue versus Baseline fatigue. Treat NA as missing.” For help choosing a method, select **Ask model to plan → Python fit** and review the metadata before sending. The model can suggest settings. Solvio assembles the Python program locally.
+Choose **Tools → Data → Try sample data → Fit line**. You can also type “Fit a line for Week 8 fatigue versus Baseline fatigue. Treat NA as missing.” For help choosing a method, select **Ask model to plan → Python fit** and review the metadata before sending. The model can suggest settings. Solvio assembles the Python program locally.
 
 1. Confirm X (predictor), Y (response), and the missing rule. With common missing markers, the sample has 13 complete pairs and three exclusions. Blanks, NA, N/A and NULL count as missing under this rule. Every complete row counts once, even for repeated visits.
 2. Choose linear or base-10 log independently for each axis. All included values on a logged axis must be positive. X must vary. Expand **Review generated Python** and select **Approve and run fit**. Use localhost or HTTPS. The browser loads the bundled Python runtime and passes complete numeric pairs to a temporary worker. Cancel to stop the worker.
@@ -229,13 +229,13 @@ For a simulation without a file, the [imaging example](scatter-pilot.md#try-it) 
 
 ### Paired measurements
 
-Choose **Data → Try sample data → Review paired change**. Inspect the proposed method and select **Review browser run → Approve & run in browser**. The [oncology tutorial](research.md#measure-within-person-change) explains why the calculation uses 13 matched participants while the week 8 mean below uses 14.
+Choose **Tools → Data → Try sample data → Review paired change**. Inspect the proposed method and select **Review browser run → Approve & run in browser**. The [oncology tutorial](research.md#measure-within-person-change) explains why the calculation uses 13 matched participants while the week 8 mean below uses 14.
 
 For your own table choose **Bootstrap → Mean paired change**. Each row must represent an independent pair with measurements in the same units. Solvio subtracts before from after and reports missing baseline, missing follow-up and both missing separately. For up to 60 complete pairs, the SVG links measurements to ranked changes. Hover or use the arrow keys to inspect original row numbers. Larger runs use the change distribution plot. The SVG includes individual data. The numeric export masks both values of incomplete rows.
 
 ### Browser bootstrap
 
-1. Choose **Data → Try sample data → Bootstrap**. Keep **This browser** selected if a server container is available.
+1. Choose **Tools → Data → Try sample data → Bootstrap**. Keep **This browser** selected if a server container is available.
 2. Select **Mean**, **Week 8 fatigue** and **Blanks, NA, N/A, NULL**. Enter `points` and keep seed 42. Check that 14 rows are complete and two excluded.
 3. Inspect the generated script. Select **Review browser run**, check the settings and fingerprints, then **Approve & run in browser**. The first run loads about 13 MiB of runtime files. Use **Cancel run** to stop the worker. A changed setting, script or destination requires another review.
 4. The synthetic mean is **44.571 points** with a 95% percentile interval of **37.214 to 52.216**. Hover over a dot for the original row number and value. Choose **Revise analysis** and try **Median** to get 43 points with an interval of 38 to 53.
@@ -247,7 +247,7 @@ The [browser worker](execution-portability.md#browser-execution) takes a fixed m
 
 Keep the original CSV or TSV and the **Run JSON** download from a completed bootstrap analysis. You can check a browser or container run after its session ends, even without a container runner or a model. Use public, non-sensitive data.
 
-1. Reopen the original table in Data Chat. For the example above, choose **Data → Try sample data** again. Select **Replay a bootstrap run** on the welcome screen or under **Artifacts → Python runs**.
+1. Reopen the original table in Data Chat. For the example above, choose **Tools → Data → Try sample data** again. Select **Replay a bootstrap run** on the welcome screen or under **Artifacts → Python runs**.
 2. Choose the matching **Run JSON** file, up to 256 KiB. Solvio checks the exact table bytes, projected numeric values, row counts and Python against the installed template. A different delimiter, edited cell or changed line ending can break the match. If a check fails, use the original files or start a new analysis. The separate numeric input, draft review and public analysis downloads serve different purposes.
 3. Review the method, columns, unit, missing rule, exclusions, seed and saved results. Inspect the bundled Python and fingerprints. Check for a changed Python version, Pyodide build or execution environment. Fingerprints establish consistency with the open table and template. They do not authenticate an author or establish that saved results are correct.
 4. Choose **Approve & replay in browser**. The browser runs only Solvio’s fixed routine and keeps both files on device. No embedded code runs. A container histogram is skipped. Canceling leaves previous results intact.

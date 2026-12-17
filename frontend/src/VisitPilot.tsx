@@ -203,7 +203,7 @@ export function VisitReview({
               : job
                 ? 'Queued'
                 : 'Submitting'}{' '}
-            · Reopen from Data → Recent runs after leaving.
+            · Reopen from Tools → Data → Recent runs after leaving.
           </p>
         )}
         <div className="analysis-actions">

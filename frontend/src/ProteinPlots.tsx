@@ -1,18 +1,22 @@
-import { useMemo, useState } from 'react'
+import { savePlot } from './plotExport'
+import { useMemo, useRef, useState } from 'react'
 import { proteinDetail, type ProteinFigure } from './proteomics'
 import './proteomics.css'
 
 export function ProteinPlots({
   data,
   index,
+  synthetic,
   select,
   labels,
 }: {
   data: Pick<ProteinFigure, 'qc' | 'proteins' | 'total' | 'tested'>
+  synthetic: boolean
   index: number
   select: (i: number) => void
   labels?: string[]
 }) {
+  const plot = useRef<SVGSVGElement>(null)
   const [sample, setSample] = useState(0)
   const [search, find] = useState('')
   const { qc, proteins, total, tested } = data
@@ -98,7 +102,12 @@ export function ProteinPlots({
                 tested +
                 ' tests, ranked by raw p with the saved selection included.'}
           </p>
-          <svg viewBox="-10 0 660 274" role="group" aria-label="Protein abundance MA plot">
+          <svg
+            ref={plot}
+            viewBox="-10 0 660 274"
+            role="group"
+            aria-label="Protein abundance MA plot"
+          >
             <g fill="currentColor" fontSize="12" textAnchor="middle">
               <text x="342" y="258">
                 Average of group means (log₂ intensity)
@@ -128,6 +137,7 @@ export function ProteinPlots({
                 <path opacity="0.28" d={dense[0]} />
                 <path d={dense[1]} />
                 <rect
+                  data-inspector=""
                   x="64"
                   y="20"
                   width="556"
@@ -187,9 +197,38 @@ export function ProteinPlots({
               fill="none"
               stroke="currentColor"
               strokeWidth="1.5"
+              data-inspector=""
               pointerEvents="none"
             />
           </svg>
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              savePlot(
+                plot.current,
+                'protein-ma',
+                'Protein abundance · MA plot',
+                [
+                  proteins.length +
+                    ' of ' +
+                    tested +
+                    ' tests shown · ' +
+                    (total - tested) +
+                    ' excluded · ' +
+                    qc.filter((s) => s.group === 'A').length +
+                    ' samples in A and ' +
+                    qc.filter((s) => s.group === 'B').length +
+                    ' in B',
+                  (dense ? 'Darker' : 'Filled') +
+                    ' points · Benjamini–Hochberg adjusted p ≤ 0.05 (Welch test)',
+                ],
+                synthetic,
+              )
+            }
+          >
+            Export MA SVG
+          </button>
           <div className="chart-controls">
             <input
               type="search"

@@ -313,6 +313,7 @@ PLANNERS = {
         ChatChoice,
         inputs=QuestionInput,
         transfer="Standalone question and available tool descriptions",
+        version=2,
     ),
     "anndata": Planner(
         "plan_anndata",

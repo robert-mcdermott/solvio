@@ -140,6 +140,16 @@ export function ResultCard({
   const [picked, select] = useState<number | undefined>(initial)
   const index = picked ?? (figure ? initialIndex(figure) : 0)
   const point = selectedValue(chart, figure, index)
+  const coefficients =
+    figure?.kind === 'scatter' &&
+    chart.rows.length > 0 &&
+    chart.rows.every((r) => ['Pearson r', 'Spearman ρ'].includes(r.label) && Math.abs(r.value) <= 1)
+      ? chart.rows.map(({ label, value }, i) => ({
+          index: i,
+          label,
+          detail: figure.x + ' vs ' + figure.y + ' · ' + label + ' = ' + value,
+        }))
+      : undefined
   const lo = Math.min(0, ...chart.rows.map((r) => r.value)),
     hi = Math.max(0, ...chart.rows.map((r) => r.value))
   const percent = (v: number) => (100 * (v - lo)) / (hi - lo || 1)
@@ -218,12 +228,34 @@ export function ResultCard({
           </div>
         )}
       </div>
+      {investigate?.planned && !chart.synthetic && (
+        <div className="task-progress">
+          <strong>Analysis saved</strong>
+          {investigate.linked ? (
+            <button className="link" onClick={() => investigate.jump(investigate.linked!.id)}>
+              PubMed investigation ·{' '}
+              {investigate.linked.status === 'complete' && !investigate.linked.sources.length
+                ? 'No records retained'
+                : investigate.linked.status}{' '}
+              ↗
+            </button>
+          ) : figure?.kind === 'scatter' && !coefficients ? (
+            <span>
+              No correlation coefficient is available. Save a summary with an estimate to compare.
+            </span>
+          ) : (
+            <span>Next · Review a finding and choose public search terms.</span>
+          )}
+        </div>
+      )}
       {investigate &&
         !chart.synthetic &&
-        (figure || picked !== undefined || chart.rows.length === 1) && (
+        (figure?.kind !== 'scatter' || !!coefficients) &&
+        (figure || picked !== undefined || chart.rows.length === 1 || investigate.planned) && (
           <FindingInvestigation
-            key={index}
+            key={coefficients ? 'coefficients' : index}
             action={investigate}
+            statistics={coefficients}
             point={point}
             variant={figure?.kind === 'association'}
           />

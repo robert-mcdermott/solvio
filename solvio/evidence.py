@@ -19,6 +19,7 @@ from . import (
     named_studies,
     orchestrator,
     project_papers,
+    publication_dates,
     pubmed_inventory,
     screening_synthesis,
     trial_registry,
@@ -74,6 +75,8 @@ PLANNER = """Extract search concepts from the latest biomedical question, using 
 questions only to resolve references. Put an exact human gene symbol or compound name first when relevant. Return only JSON with this shape:
 {"terms":["melanoma","immunotherapy","survival"],"trials":false}
 Choose 2 or 3 short, specific, complementary search terms, most important first.
+For publication searches omit publication dates, relative time periods and database names.
+Expand ambiguous abbreviations when the intended scientific concept is clear.
 Prefer common scientific terms, avoid redundant synonyms, punctuation, operators and generic words.
 For institution-wide active grant lists or funding by year, return the full recipient
 institution copied verbatim from the question as the ONLY term. Reuse it on follow-ups.
@@ -245,6 +248,8 @@ async def search(
     named_study=None,
     strict_ids=False,
     created=None,
+    published=None,
+    affiliation=None,
     portfolio=None,
     registry=None,
     bibliography=None,
@@ -260,6 +265,20 @@ async def search(
         query = ",".join(terms) if linked else query_for(kind, terms, service=service)
     if named_study is not None:
         query = named_studies.query(kind, service, terms, named_study)
+    if affiliation and service:
+        if (
+            linked
+            or created
+            or published
+            or kind not in (PUBMED, PMC)
+            or pubmed_inventory.validate(affiliation) != terms
+        ):
+            raise ValueError("Invalid affiliation query")
+        query = pubmed_inventory.affiliation_query(affiliation, service, full_text=kind == PMC)
+    if published and query and service:
+        if linked or created or kind not in (PUBMED, PMC):
+            raise ValueError("Invalid publication query")
+        query = publication_dates.constrain(query, service, published)
     if created and query:
         if linked or kind != PUBMED or service != NCBI:
             raise ValueError("Date windows require direct PubMed search.")
@@ -276,7 +295,7 @@ async def search(
     }
     key = inventory_key(inventories)
     if key and service:
-        if linked or created:
+        if linked or created or published or affiliation:
             raise ValueError("Incompatible inventory mode")
         query = inventory_query(key, inventories[key], kind, service, terms)
     trace = {
@@ -740,8 +759,22 @@ def preview_search(plan, available):
             preview["query"] = named_studies.query(kind, service, terms, plan["namedStudy"])
         if "steps" in plan:
             preview["focus"] = name
-        if can_relax(kind, terms):
+        if kind in (PUBMED, PMC) and (scope := plan.get("affiliationSearch")):
+            if pubmed_inventory.validate(scope) != terms:
+                raise ValueError
+            preview["query"] = pubmed_inventory.affiliation_query(
+                scope, service, full_text=kind == PMC
+            )
+        elif can_relax(kind, terms):
             preview["retry"] = query_for(kind, terms[:2], service=service)
+        if (
+            not plan.get("affiliationSearch")
+            and kind in (PUBMED, PMC)
+            and (dates := plan.get("publicationDates"))
+        ):
+            for key in ("query", "retry"):
+                if key in preview:
+                    preview[key] = publication_dates.constrain(preview[key], service, dates)
         queries.append(preview)
     return queries
 
@@ -758,14 +791,17 @@ async def retrieve_link(kind, terms, *, strict_ids=False, project_inventory=Fals
         )
 
 
-async def retrieve(kind, terms, *, named_study=None):
+async def retrieve(kind, terms, *, named_study=None, published=None, affiliation=None):
+    options = {"published": published} if published else {}
+    if affiliation:
+        options["affiliation"] = affiliation
     async with httpx.AsyncClient(timeout=TOOLS[kind].timeout) as client:
         trace, records = await search(
-            client, kind, terms, **({"named_study": named_study} if named_study else {})
+            client, kind, terms, **options, **({"named_study": named_study} if named_study else {})
         )
         attempts = [trace]
-        if trace["count"] == 0 and can_relax(kind, terms):
-            relaxed, records = await search(client, kind, terms[:2])
+        if not affiliation and trace["count"] == 0 and can_relax(kind, terms):
+            relaxed, records = await search(client, kind, terms[:2], **options)
             attempts.append(relaxed)
         return attempts, records
 
@@ -801,6 +837,24 @@ async def prepare(mode, question, previous, tools, route):
         except ValueError:
             return {}
         return {"terms": terms, "sources": [PUBMED], "bibliography": spec}
+    if (
+        mode in ("papers", "research", "deep")
+        and set(tools) <= {PUBMED, PMC}
+        and pubmed_inventory.institution_request(question)
+    ):
+        data = await proposal(pubmed_inventory.PROMPT, question, previous, route)
+        try:
+            spec = pubmed_inventory.scope(data, question, previous)
+            if not spec["affiliation"]:
+                return {}
+            terms = pubmed_inventory.validate(spec)
+        except ValueError:
+            return {}
+        kinds = tools or ([PMC, PUBMED] if mode == "deep" and PMC in services() else [PUBMED])
+        result = {"terms": terms, "sources": kinds, "affiliationSearch": spec}
+        if "dates" in spec:
+            result["publicationDates"] = spec["dates"]
+        return result
     registry_mode = mode == "trials" or (
         mode in ("research", "deep")
         and (
@@ -835,7 +889,10 @@ async def prepare(mode, question, previous, tools, route):
             kinds = tools
     if kinds == [REPORTER] and (spec := funding.scope(question, previous, terms)):
         return {"terms": [spec["recipient"]], "sources": kinds, "portfolio": spec}
-    return {"terms": terms, "sources": kinds}
+    result = {"terms": terms, "sources": kinds}
+    if (PUBMED in kinds or PMC in kinds) and (dates := publication_dates.window(question)):
+        result["publicationDates"] = dates
+    return result
 
 
 def retained_reads(turn, finished):
@@ -970,6 +1027,10 @@ async def collect(plan, completed, *, fetch=None, save_batch=None):
         return
 
     async def lookup(kind):
+        if kind in (PUBMED, PMC) and (scope := plan.get("affiliationSearch")):
+            return kind, await fetch(kind, plan["terms"], affiliation=scope)
+        if kind in (PUBMED, PMC) and (dates := plan.get("publicationDates")):
+            return kind, await fetch(kind, plan["terms"], published=dates)
         return kind, await fetch(kind, plan["terms"])
 
     tasks = [asyncio.create_task(lookup(kind)) for kind in plan["sources"] if kind not in completed]

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { savePlot } from './plotExport'
+import { useMemo, useRef, useState } from 'react'
 import {
   chrLabel,
   expected,
@@ -14,18 +15,22 @@ import './association.css'
 export function AssociationPlots({
   data: f,
   index,
+  synthetic,
   select,
   local = false,
   requestId,
   annotation,
 }: {
   data: AssociationFigure
+  synthetic: boolean
   index: number
   select: (i: number) => void
   local?: boolean
   requestId?: (id: string) => void
   annotation?: Annotation
 }) {
+  const manhattan = useRef<SVGSVGElement>(null)
+  const quantiles = useRef<SVGSVGElement>(null)
   const [search, find] = useState({ text: '', index })
   const query = search.index === index ? search.text : ''
   const { variants } = f
@@ -107,6 +112,7 @@ export function AssociationPlots({
     const current = points[index]
     return (
       <svg
+        ref={isQQ ? quantiles : manhattan}
         viewBox={isQQ ? '0 0 274 248' : '0 0 710 248'}
         role="img"
         aria-label={isQQ ? 'Q–Q plot' : 'Manhattan plot'}
@@ -195,7 +201,14 @@ export function AssociationPlots({
               <path d={paths[2]} stroke="var(--warning)" strokeWidth="6" />
             </>
           )}
-          <circle cx={current[axis]} cy={current.y} r="7" stroke="currentColor" strokeWidth="2" />
+          <circle
+            data-inspector=""
+            cx={current[axis]}
+            cy={current.y}
+            r="7"
+            stroke="currentColor"
+            strokeWidth="2"
+          />
         </g>
       </svg>
     )
@@ -242,6 +255,32 @@ export function AssociationPlots({
         </small>
       )}
       {plot(false)}
+      <button
+        type="button"
+        className="link"
+        onClick={() =>
+          savePlot(
+            manhattan.current,
+            'associations',
+            'Manhattan plot',
+            [
+              (locus ? 'Window · ' : '') +
+                (locus?.indices.length ?? variants.length) +
+                ' of ' +
+                f.tested +
+                ' observed tests shown · ' +
+                (f.total - f.tested) +
+                ' missing p-values',
+              f.regional
+                ? 'Regional extract only · No genome-wide threshold'
+                : 'Orange and dashed line · Bonferroni threshold p ≤ 0.05 / ' + f.total,
+            ],
+            synthetic,
+          )
+        }
+      >
+        Export Manhattan SVG
+      </button>
       {annotation && (
         <div className="gene-overlap">
           <b>Overlapping genes · {selected.name}</b>{' '}
@@ -262,6 +301,25 @@ export function AssociationPlots({
         <div>
           <h3>Q–Q plot</h3>
           {plot(true)}
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              savePlot(
+                quantiles.current,
+                'association-qq',
+                'Q–Q plot',
+                [
+                  f.build + (f.regional ? ' · Regional extract only' : ' · Original ranks'),
+                  variants.length + ' of ' + f.tested + ' observed tests shown',
+                  'Dashed line · Observed = expected',
+                ],
+                synthetic,
+              )
+            }
+          >
+            Export Q–Q SVG
+          </button>
         </div>
         <div>
           <h3>Inspect a variant</h3>

@@ -31,9 +31,9 @@ export const ChatFigureView = memo(function ChatFigureView({
     [figure],
   )
   if (figure.kind === 'association')
-    return <AssociationPlots data={figure} index={index} select={select} />
+    return <AssociationPlots synthetic={synthetic} data={figure} index={index} select={select} />
   if (figure.kind === 'proteomics')
-    return <ProteinPlots data={figure} index={index} select={select} />
+    return <ProteinPlots synthetic={synthetic} data={figure} index={index} select={select} />
   if (figure.kind === 'cohort') return <CohortChart data={figure} index={index} select={select} />
   if (figure.kind === 'volcano') {
     const matches = genes.filter((g) =>

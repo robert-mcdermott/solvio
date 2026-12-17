@@ -1,0 +1,71 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { conversationRoute, resumeMode } from '../src/conversationRoute.ts'
+import { suggestTool } from '../src/toolSuggestions.ts'
+import { fullPubMedSearch } from '../src/publications.ts'
+
+const sources = ['PubMed', 'ClinicalTrials.gov', 'NIH RePORTER', 'Web search']
+const route = (question, prior) =>
+  conversationRoute(question, sources, suggestTool(question, sources), prior)
+
+test('lookup requests work without a slash command or planner click', () => {
+  for (const question of [
+    'what papers have been published on the use of AI with medical imaging in the past year?',
+    'what research articles have been published by researchers from Stanford University in the past year?',
+    'Use only the PubMed database for papers on imaging',
+    'Any recent systematic reviews on continuity of care?',
+    'Recent journal articles on adherence?',
+  ])
+    assert.equal(route(question).mode, 'papers', question)
+  assert.equal(route('Which studies are enrolling in Seattle?').mode, 'trials')
+  assert.deepEqual(route('Show me NIH grants for imaging').tools, ['NIH RePORTER'])
+  assert.deepEqual(route('Find papers and clinical trials on melanoma').tools, [
+    'PubMed',
+    'ClinicalTrials.gov',
+  ])
+  assert.equal(conversationRoute('Find papers on sleep', ['Web search']).unavailable, 'PubMed')
+})
+
+test('source changes follow the new question and model-only requests stay private', () => {
+  const trial = {
+    status: 'complete',
+    searches: [{ kind: 'ClinicalTrials.gov' }],
+  }
+  assert.equal(route('Only phase 3?', trial).mode, 'trials')
+  assert.equal(route('What publications cover this?', trial).mode, 'papers')
+  for (const question of [
+    'Thank you!',
+    'Rewrite my abstract',
+    'Do not search for clinical trials',
+    'Explain this without searching PubMed',
+    'No external search, what is AI?',
+  ]) {
+    assert.deepEqual(route(question, trial), { mode: 'chat', tools: [] })
+  }
+  assert.equal(resumeMode({ mode: 'chat', plan: {} }), 'research')
+  assert.equal(resumeMode({ mode: 'papers', plan: {} }), 'research')
+  assert.equal(resumeMode({ mode: 'chat', plan: { noSearch: true } }), 'chat')
+  assert.equal(resumeMode({ mode: 'collection', plan: {} }), 'chat')
+})
+
+test('open results uses the same PubMed query and ignores linked ID and failed lookups', () => {
+  const search = {
+    kind: 'PubMed',
+    service: 'NCBI',
+    query: '"A & B"[Affiliation] AND hasabstract AND 2025/01/01:2026/01/01[dp]',
+    count: 1234,
+    kept: 6,
+  }
+  const result = fullPubMedSearch([{ kind: 'PubMed Central', count: null }, search])
+  const url = new URL(result.href)
+  assert.equal(url.hostname, 'pubmed.ncbi.nlm.nih.gov')
+  assert.equal(url.searchParams.get('term'), search.query)
+  assert.equal(result.count, 1234)
+  for (const patch of [
+    { service: 'Europe PMC' },
+    { count: null },
+    { query: '123,456' },
+    { focus: 'Paper #1' },
+  ])
+    assert.equal(fullPubMedSearch([{ ...search, ...patch }]), undefined)
+})

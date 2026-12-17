@@ -26,7 +26,7 @@ export const skills = {
     title: 'Variant associations',
     description:
       'Explore public GWAS results with linked Manhattan and Q–Q plots, gene overlaps and pathways.',
-    output: 'Interactive plots, selected variant details and CSV export',
+    output: 'Interactive plots, editable SVGs, selected variant details and CSV export',
     reason: 'This question asks to visualize existing variant association tests.',
   },
   proteomics: {
@@ -34,7 +34,7 @@ export const skills = {
     title: 'Protein abundance',
     description:
       'Review sample coverage and compare normalized log₂ protein intensities between two independent groups.',
-    output: 'Sample QC, interactive MA plot, adjusted p-values and CSV exports',
+    output: 'Sample QC, interactive MA plot, editable SVG, adjusted p-values and CSV exports',
     reason: 'This question asks for protein abundance comparisons or sample quality checks.',
   },
   differential_expression: {
@@ -123,11 +123,16 @@ export function chatSkill(text: string, explicitOnly = false): Skill | undefined
   )
     return
   if (
-    !/\b(run|draw|make|create|compare|check|plot|generate|analy[sz]e|fit|estimate|calculate|perform|show|test|build|visuali[sz]e|which genes are differentially expressed|my (data|table|csv))\b/.test(
+    !/\b(run|draw|make|create|compare|check|plot|graph|generate|analy[sz]e|fit|estimate|calculate|perform|show|test|build|visuali[sz]e|which genes are differentially expressed|my (data|table|csv))\b/.test(
       q,
     )
   )
     return
+  return matchSkill(q)
+}
+
+// Shared by direct commands and the local combined-plan preview.
+export function matchSkill(q: string): Skill | undefined {
   const matches: Skill[] = []
   if (
     /\b(manhattan plots?|gwas (?:results|summary|plots?|data)|variant associations?|association (?:summary statistics|plots?))\b/.test(
@@ -150,9 +155,10 @@ export function chatSkill(text: string, explicitOnly = false): Skill | undefined
   )
     matches.push('differential_expression')
   if (
-    /\b(kaplan[\s–—-]*meier|km curves?|survival (?:analysis|curves?)|log[ -]?rank|cox (?:regression|model|proportional hazards))\b/.test(
+    /\b(kaplan[\s–—-]*meier|km curves?|survival (?:analysis|curves?|by|across|plots?|probabilities)|(?:plot|estimate|graph) (?:overall |progression[- ]free )?survival|log[ -]?rank|cox (?:regression|model|proportional hazards))\b/.test(
       q,
-    )
+    ) &&
+    !/\b(?:competing risks?|recurrent events?|interval[- ]censored|delayed entry)\b/.test(q)
   )
     matches.push('kaplan_meier')
   if (/\bforest[ -]?plots?\b/.test(q)) matches.push('forest_plot')
@@ -205,7 +211,7 @@ export function checkParticipants(table: Dataset, key: string, plan: PythonPlan)
   return ''
 }
 
-// Fast chat only switches to public research on an explicit command.
+// Natural investigation requests use Auto. Explicit commands also work in the investigation editor.
 export function investigationRequest(text: string, research: boolean) {
   const question = text.trim()
   if (/^\/investigate\s+/i.test(question)) return question.replace(/^\/investigate\s+/i, '')

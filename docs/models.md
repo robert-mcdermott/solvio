@@ -54,7 +54,7 @@ Set `SOLVIO_CLOUD_ONLY=1` in the deployment's ignored `.env` for machines withou
 
 ### Server deployments with local inference
 
-Model IDs come from the deployment catalog. Solvio accepts arbitrary model IDs supported by the configured text streaming protocol. It does not require a specific vendor or install model weights. A model that cannot follow structured planning instructions may still be used in Fast chat. For a separately provisioned server, test the actual model's streaming and search behavior first. For example, the following optional route uses the server’s own Ollama instance.
+Model IDs come from the deployment catalog. Solvio accepts arbitrary model IDs supported by the configured text streaming protocol. It does not require a specific vendor or install model weights. A model that cannot follow structured planning instructions may still be used in model-only chat. For a separately provisioned server, test the actual model's streaming and search behavior first. For example, the following optional route uses the server’s own Ollama instance.
 
 ```toml
 [[models]]

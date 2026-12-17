@@ -1,14 +1,7 @@
-import {
-  chatSkill,
-  chatMenu,
-  skills,
-  investigationRequest,
-  type Skill,
-  type TableSkill,
-} from './skillCatalog'
+import { chatSkill, chatMenu, skills, type Skill, type TableSkill } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import {
   ArrowUp,
   Check,
@@ -19,6 +12,8 @@ import {
   Library,
   Plus,
   Table2,
+  SlidersHorizontal,
+  Wrench,
   Database,
   ListChecks,
   Route,
@@ -30,6 +25,103 @@ import type { Attachment, Mode, Tool, Investigation, Discovery, PublicationScree
 import { fastaFile, fastaTypes } from './fasta'
 import { readDocument, fileTypes } from './documents'
 import { labReview, modes, searchOptions, WEB } from './prompts'
+
+function ComposerMenu({
+  label,
+  icon,
+  children,
+  active = false,
+}: {
+  label: string
+  icon: ReactNode
+  children: ReactNode
+  active?: boolean
+}) {
+  const menu = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  useLayoutEffect(() => {
+    const anchor = menu.current
+    const home = anchor?.closest('.home')
+    const popup = anchor?.querySelector<HTMLElement>('.mode-menu')
+    if (!open || !anchor || !popup) return
+    const position = () => {
+      const bounds = home?.getBoundingClientRect() ?? {
+        top: 0,
+        bottom: window.innerHeight,
+      }
+      const button = anchor.getBoundingClientRect()
+      popup.style.left =
+        Math.max(
+          12 - button.left,
+          Math.min(0, window.innerWidth - 12 - popup.offsetWidth - button.left),
+        ) + 'px'
+      const above = button.top - bounds.top - 18
+      const below = bounds.bottom - button.bottom - 18
+      const down = above < popup.scrollHeight && below > above
+      popup.style.bottom = down ? 'auto' : '46px'
+      popup.style.top = down ? '46px' : 'auto'
+      popup.style.maxHeight = Math.min(360, down ? below : above) + 'px'
+    }
+    position()
+    window.addEventListener('resize', position)
+    home?.addEventListener('scroll', position)
+    return () => {
+      window.removeEventListener('resize', position)
+      home?.removeEventListener('scroll', position)
+    }
+  }, [open, children])
+  useEffect(() => {
+    const outside = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const esc = (e: KeyboardEvent) => {
+      if (open && e.key === 'Escape') {
+        setOpen(false)
+        menu.current?.querySelector('button')?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+  return (
+    <div
+      ref={menu}
+      className="menu-anchor"
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
+          setOpen(false)
+      }}
+    >
+      <button
+        type="button"
+        className="mode"
+        data-active={active}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {icon}
+        {label}
+        <ChevronDown size={14} />
+      </button>
+      {open && (
+        <div
+          className="mode-menu"
+          role="group"
+          aria-label={label}
+          onClick={(event) => {
+            if ((event.target as HTMLElement).closest('button')) setOpen(false)
+          }}
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function Composer({
   input,
@@ -46,6 +138,7 @@ export function Composer({
   anndataPilot,
   openSkills,
   plan,
+  suggestion,
   skill,
   revision,
   localAction,
@@ -117,6 +210,13 @@ export function Composer({
   startData: (file?: File) => void
   openSkills: () => void
   plan?: () => void
+  suggestion?: {
+    label: string
+    table: boolean
+    search: boolean
+    open: () => void
+    submit?: () => void
+  }
   localAction?: string
   revision?: {
     title: string
@@ -196,6 +296,7 @@ export function Composer({
   function submit() {
     if (busy || parsing || !text.trim()) return
     if (choices.length) return choose(choices[selected][0])
+    if (suggestion?.table) return (suggestion.submit ?? suggestion.open)()
     if (/^\/plan\b/i.test(text.trim())) {
       if (plan) return plan()
       return report(
@@ -235,8 +336,6 @@ export function Composer({
     send()
   }
   const picker = useRef<HTMLInputElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
   const { pubmed, trials, available } = searchOptions(tools)
   const { required, conditional } = labReview(tools, mode, selectedSources)
   const adaptive = investigation === 'adaptive' || investigation === 'multi'
@@ -251,48 +350,21 @@ export function Composer({
   )
   const auto = autoQuestion || (mode === 'investigation' && investigation === 'auto')
   const Icon = modes[mode].icon
-  useLayoutEffect(() => {
-    const anchor = menu.current
-    const home = anchor?.closest('.home')
-    const popup = anchor?.querySelector<HTMLElement>('.mode-menu')
-    if (!open || !anchor || !home || !popup) return
-    const position = () => {
-      const bounds = home.getBoundingClientRect()
-      const button = anchor.getBoundingClientRect()
-      const above = button.top - bounds.top - 18
-      const below = bounds.bottom - button.bottom - 18
-      const down = above < popup.scrollHeight && below > above
-      popup.style.bottom = down ? 'auto' : '46px'
-      popup.style.top = down ? '46px' : 'auto'
-      popup.style.maxHeight = Math.min(360, down ? below : above) + 'px'
-    }
-    position()
-    window.addEventListener('resize', position)
-    home.addEventListener('scroll', position)
-    return () => {
-      window.removeEventListener('resize', position)
-      home.removeEventListener('scroll', position)
-    }
-  }, [open])
+  const manual = mode === 'research' && selectedSources.length > 0
+  const optionsLabel = webOn
+    ? 'Web on'
+    : manual
+      ? 'Sources · ' + selectedSources.length
+      : mode !== 'research'
+        ? modes[mode].label
+        : reviewSearch
+          ? 'Review searches'
+          : 'Search options'
   useEffect(() => {
     const el = input.current!
     el.style.height = 'auto'
     el.style.height = Math.min(200, el.scrollHeight) + 'px'
   }, [input, text])
-  useEffect(() => {
-    const outside = (e: PointerEvent) => {
-      if (!menu.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('keydown', esc)
-    }
-  }, [])
   async function attach(f?: File) {
     if (!f) return
     if (fastaFile(f.name) || /\.((csv|tsv)(\.gz)?|h5ad)$/i.test(f.name)) {
@@ -304,7 +376,6 @@ export function Composer({
       const result = await readDocument(f)
       if (!picker.current) return
       setFile(result)
-      if (!text.trim() && /\.pdf$/i.test(result.name)) setMode('chat')
       input.current?.focus()
     } catch (e) {
       report((e as Error).message)
@@ -344,6 +415,25 @@ export function Composer({
               <strong>{cmd}</strong> {label}
             </button>
           ))}
+        </div>
+      )}
+      {suggestion && !choices.length && !parsing && (
+        <div className="chat-skill tool-preview" role="group" aria-label="Suggested research tools">
+          <strong>
+            <Route size={16} /> {suggestion.label}
+          </strong>
+          <button type="button" className="link" onClick={regular}>
+            {suggestion.search ? 'Skip search' : 'Use regular chat'}
+          </button>
+          <button type="button" className="subtle" onClick={suggestion.open}>
+            {suggestion.submit ? 'Edit goal' : 'Preview plan'}
+          </button>
+          {suggestion.submit && (
+            <small>
+              Send asks the model to choose a method using only this goal. No files or database
+              searches.
+            </small>
+          )}
         </div>
       )}
       {skill && !choices.length && (
@@ -397,31 +487,10 @@ export function Composer({
           <strong>{inventoryPreview.source}</strong> · {inventoryPreview.purpose}. Send to review
           filters before lookup.{' '}
           <button type="button" className="link" onClick={regular}>
-            {mode === 'chat' ? 'Stay in Fast chat' : 'Use regular search'}
+            Skip search
           </button>
         </div>
       )}
-      {mode === 'chat' &&
-        allowInvestigation &&
-        !autoQuestion &&
-        !privateMode &&
-        !inventoryPreview &&
-        investigationRequest(text, true) && (
-          <div className="plot-hint" role="status">
-            Fast chat won’t search databases.
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                setMode('investigation')
-                setInvestigation('auto')
-                input.current?.focus()
-              }}
-            >
-              Plan an investigation
-            </button>
-          </div>
-        )}
       {autoQuestion && (
         <div className="plot-hint" role="status">
           Auto investigation · Review the search plan before any lookup.{' '}
@@ -493,7 +562,7 @@ export function Composer({
                 </button>
               )}
               <button type="button" className="link" onClick={revision.skip}>
-                Use Fast chat instead
+                Discuss this result
               </button>
             </>
           ) : (
@@ -519,7 +588,7 @@ export function Composer({
         rows={2}
         maxLength={6000}
         aria-label="Ask Solvio"
-        placeholder="Ask a research question, / for actions, @ for context…"
+        placeholder="Ask a research question or drop a file to analyze…"
         onChange={(e) => {
           highlight(0)
           dismiss(undefined)
@@ -571,150 +640,144 @@ export function Composer({
         >
           <Plus size={20} />
         </button>
-        <button
-          type="button"
-          className="source-button data-trigger"
-          disabled={busy || parsing || (!!file && !file.chart)}
-          aria-label="Data"
-          title="Analyze a table in this chat"
-          onClick={() => startData()}
-        >
-          <Table2 size={17} />
-          <span>Data</span>
-        </button>
-        <button
-          type="button"
-          className="source-button"
-          title="Research skills"
-          aria-label="Research skills"
-          disabled={busy || parsing || !!file}
-          onClick={openSkills}
-        >
-          <ListChecks size={17} />
-          <span>Skills</span>
-        </button>
-        {plan && (
+        <ComposerMenu label="Tools" icon={<Wrench size={16} />}>
           <button
             type="button"
-            className="source-button"
-            disabled={busy || parsing}
-            onClick={plan}
-            aria-label="Plan a task"
-            title="Choose a tool for a standalone question"
+
+            disabled={busy || parsing || (!!file && !file.chart)}
+            aria-label="Data"
+            title="Analyze a table in this chat"
+            onClick={() => startData()}
           >
-            <Route size={17} />
-            <span>Plan task</span>
+            <Table2 size={17} />
+            <span>
+              Data<small>Analyze a table or try sample data</small>
+            </span>
           </button>
-        )}
+          <button
+            type="button"
+
+            title="Research skills"
+            aria-label="Research skills"
+            disabled={busy || parsing || !!file}
+            onClick={openSkills}
+          >
+            <ListChecks size={17} />
+            <span>
+              Research skills
+              <small>Choose a statistical method or figure</small>
+            </span>
+          </button>
+          {plan && (
+            <button
+              type="button"
+
+              disabled={busy || parsing}
+              onClick={plan}
+              aria-label="Plan a task"
+              title="Choose a tool for a standalone question"
+            >
+              <Route size={17} />
+              <span>
+                Plan a task<small>Ask Solvio to propose the steps</small>
+              </span>
+            </button>
+          )}
+        </ComposerMenu>
         {privateMode ? (
           <span className="mode fixed-mode">
             <Library size={16} />
             {privateMode}
           </span>
         ) : (
-          <div ref={menu} className="menu-anchor">
-            <button
-              type="button"
-              className="mode"
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
-            >
-              <Icon size={17} />
-              {modes[mode].label}
-              <ChevronDown size={14} />
-            </button>
-            {open && (
-              <div className="mode-menu">
-                {(Object.keys(modes) as Mode[]).filter(available).map((m) => {
-                  const item = modes[m]
-                  return (
-                    <button
-                      type="button"
-                      key={m}
-                      onClick={() => {
-                        if (m !== mode) setPublicationScreen(undefined)
-                        setMode(m)
-                        setOpen(false)
-                        input.current?.focus()
-                      }}
-                    >
-                      <item.icon size={18} />
-                      <span>
-                        {item.label}
-                        <small>
-                          {m === 'papers' ? item.detail + ' via ' + pubmed : item.detail}
-                        </small>
-                      </span>
-                      {m === mode && <Check size={16} />}
-                    </button>
-                  )
-                })}
-              </div>
+          <ComposerMenu
+            label={optionsLabel}
+            active={optionsLabel !== 'Search options'}
+            icon={mode === 'research' ? <SlidersHorizontal size={16} /> : <Icon size={16} />}
+          >
+            {(mode === 'research' || mode === 'deep') && (
+              <button title="Choose research sources" type="button" onClick={chooseSources}>
+                <Database size={16} />
+                <span>
+                  Sources {selectedSources.length || null}
+                  <small>{selectedSources.join(', ') || 'Choose research databases'}</small>
+                </span>
+              </button>
             )}
-          </div>
-        )}
-        {!privateMode && (mode === 'research' || mode === 'deep') && (
-          <button
-            className="source-button"
-            title="Choose research sources"
-            type="button"
-            onClick={chooseSources}
-          >
-            <Database size={16} />
-            <span>Sources</span>
-            {selectedSources.length || null}
-          </button>
-        )}
-        {!privateMode && (mode === 'research' || mode === 'deep') && web && (
-          <button
-            type="button"
-            className="source-button web-toggle"
-            aria-label="Include general web search for this question"
-            aria-pressed={webOn}
-            title={
-              !webOn && selectedSources.length >= 5
-                ? 'Select fewer than five sources to add web search'
-                : (webOn ? 'Remove' : 'Add') +
-                  ' general web search via ' +
-                  web.service +
-                  ' for this question'
-            }
-            disabled={busy || (!webOn && selectedSources.length >= 5)}
-            onClick={toggleWeb}
-          >
-            <Globe size={16} />
-            <span>Web {webOn ? 'on' : 'off'}</span>
-          </button>
-        )}
-        {!privateMode && !file && mode === 'papers' && tools.some((t) => t.publicationSearch) && (
-          <button
-            type="button"
-            className="source-button"
-            title="Screen PubMed titles and abstracts by phrase"
-            aria-label="Screen PubMed titles and abstracts by phrase"
-            disabled={busy}
-            aria-pressed={!!publicationScreen}
-            onClick={() =>
-              setPublicationScreen(publicationScreen ? undefined : { priority: '', flag: '' })
-            }
-          >
-            <ListChecks size={16} />
-            <span>Screen phrases</span>
-          </button>
-        )}
-        {!privateMode && mode !== 'chat' && !mandatory && !inventoryPreview && (
-          <button
-            type="button"
-            title="Review plan before public search"
-            aria-label="Review searches before public lookup"
-            disabled={busy}
-            aria-pressed={reviewSearch}
-            className="source-button"
-            onClick={() => setReviewSearch(!reviewSearch)}
-          >
-            <ClipboardCheck size={16} />
-            <span>Review searches</span>
-          </button>
+            {(mode === 'research' || mode === 'deep') && web && (
+              <button
+                type="button"
+                className="web-toggle"
+                aria-label="Include general web search for this question"
+                aria-pressed={webOn}
+                title={
+                  !webOn && selectedSources.length >= 5
+                    ? 'Select fewer than five sources to add web search'
+                    : (webOn ? 'Remove' : 'Add') +
+                      ' general web search via ' +
+                      web.service +
+                      ' for this question'
+                }
+                disabled={busy || (!webOn && selectedSources.length >= 5)}
+                onClick={toggleWeb}
+              >
+                <Globe size={16} />
+                <span>General web search · {webOn ? 'On' : 'Off'}</span>
+              </button>
+            )}
+            {!file && mode === 'papers' && tools.some((t) => t.publicationSearch) && (
+              <button
+                type="button"
+
+                title="Screen PubMed titles and abstracts by phrase"
+                aria-label="Screen PubMed titles and abstracts by phrase"
+                disabled={busy}
+                aria-pressed={!!publicationScreen}
+                onClick={() =>
+                  setPublicationScreen(publicationScreen ? undefined : { priority: '', flag: '' })
+                }
+              >
+                <ListChecks size={16} />
+                <span>Screen phrases</span>
+              </button>
+            )}
+            {mode !== 'chat' && !mandatory && !inventoryPreview && (
+              <button
+                type="button"
+                title="Review plan before public search"
+                aria-label="Review searches before public lookup"
+                disabled={busy}
+                aria-pressed={reviewSearch}
+
+                onClick={() => setReviewSearch(!reviewSearch)}
+              >
+                <ClipboardCheck size={16} />
+                <span>Review searches · {reviewSearch ? 'On' : 'Off'}</span>
+              </button>
+            )}
+            <div className="search-heading">Search preference</div>
+            {(Object.keys(modes) as Mode[]).filter(available).map((m) => {
+              const item = modes[m]
+              return (
+                <button
+                  type="button"
+                  key={m}
+                  onClick={() => {
+                    if (m !== mode) setPublicationScreen(undefined)
+                    setMode(m)
+                    input.current?.focus()
+                  }}
+                >
+                  <item.icon size={18} />
+                  <span>
+                    {item.label}
+                    <small>{m === 'papers' ? item.detail + ' via ' + pubmed : item.detail}</small>
+                  </span>
+                  {m === mode && !manual && <Check size={16} />}
+                </button>
+              )
+            })}
+          </ComposerMenu>
         )}
         {busy ? (
           <button
@@ -840,7 +903,10 @@ export function Composer({
               placeholder="immunotherapy, checkpoint blockade"
               value={publicationScreen.priority}
               onChange={(e) =>
-                setPublicationScreen({ ...publicationScreen, priority: e.target.value })
+                setPublicationScreen({
+                  ...publicationScreen,
+                  priority: e.target.value,
+                })
               }
             />
           </label>
@@ -850,7 +916,12 @@ export function Composer({
               maxLength={300}
               placeholder="mouse model, in vitro"
               value={publicationScreen.flag}
-              onChange={(e) => setPublicationScreen({ ...publicationScreen, flag: e.target.value })}
+              onChange={(e) =>
+                setPublicationScreen({
+                  ...publicationScreen,
+                  flag: e.target.value,
+                })
+              }
             />
           </label>
           <small>
@@ -899,7 +970,10 @@ export function Composer({
                 aria-label="Search limit"
                 value={discovery.limit}
                 onChange={(e) =>
-                  setDiscovery({ ...discovery, limit: e.target.value === '2' ? 2 : 3 })
+                  setDiscovery({
+                    ...discovery,
+                    limit: e.target.value === '2' ? 2 : 3,
+                  })
                 }
               >
                 <option value="2">2 searches max</option>

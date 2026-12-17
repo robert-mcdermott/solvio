@@ -22,7 +22,7 @@ import { StudyScreen, ScreeningLog } from './StudyScreen'
 import { StudyReview } from './StudyReview'
 import { ReviewActions } from './ReviewActions'
 import { revisionLabel, type ReviewChoice } from './followup'
-import { exclusionText, sourceLabel, referenceLine, searchCoverage } from './publications'
+import { exclusionText, sourceLabel, referenceLine, searchCoverage, fullPubMedSearch } from './publications'
 import { PublicationAlerts } from './PublicationAlerts'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
@@ -285,7 +285,11 @@ export function Exchange({
 }) {
   useVisibleRead(turn, visible && !!turn.unread, acknowledge)
   const [copied, setCopied] = useState(false)
-  const [reportOpen, setReportOpen] = useState(false)
+  const pubmedResults = !turn.plan.reviewOf && fullPubMedSearch(turn.searches)
+  const [reportOpen, setReportOpen] = useState<boolean | 'combined'>(false)
+  const linkedAnalysis = turn.plan.findingRef && reportOptions.choices.find(
+    ({turn: source}) => source.id === turn.plan.findingRef?.turn && source.plan.evidencePlan,
+  )
   const investigationReport = reportOpen && (
     <Suspense fallback={<span role="status">Opening report…</span>}>
       <InvestigationReport
@@ -294,7 +298,7 @@ export function Exchange({
         choices={reportOptions.choices}
         analyze={reportOptions.analyze}
         plan={reportOptions.plan}
-        initial={reportOptions.destination ? turn.id : undefined}
+        initial={reportOptions.destination ? turn.id : reportOpen === 'combined' ? linkedAnalysis?.turn.id : undefined}
         close={() => setReportOpen(false)}
       />
     </Suspense>
@@ -449,6 +453,9 @@ export function Exchange({
             </div>
           </div>
         )}
+        {turn.plan.evidencePlan && !findingAction && turn.status === 'complete' && !busy && (
+          <p className="fine">Analysis saved. To continue with PubMed, finish any pending review, clear other context and check that PubMed is enabled.</p>
+        )}
         <ResultCard
           investigate={findingAction}
           restore={turn.status === 'complete' ? restoreChart : undefined}
@@ -530,7 +537,7 @@ export function Exchange({
           <div>
             <button
               className="link"
-              onClick={() => jump(turn.plan.findingRef!.turn, turn.plan.findingRef!.index)}
+              onClick={() => jump(turn.plan.findingRef!.turn, turn.plan.findingRef!.kind === 'statistic' ? undefined : turn.plan.findingRef!.index)}
             >
               ↗ {turn.plan.findingRef.observation.analysis} ·{' '}
               {turn.plan.findingRef.observation.label}
@@ -565,7 +572,7 @@ export function Exchange({
             ? 'Citation recheck'
             : turn.mode === 'collection'
               ? 'Project library'
-              : modes[turn.mode].label}{' '}
+              : turn.mode === 'research' ? 'Research' : turn.mode === 'chat' ? 'Chat' : modes[turn.mode].label}{' '}
           · {providerNames[turn.provider]} / {turn.model}{' '}
           {turn.reasoning !== 'default' && ' · Reasoning ' + effortName(turn.reasoning)}
         </span>
@@ -1180,7 +1187,11 @@ export function Exchange({
               Back to publication inventory
             </button>
           )}
+          {turn.plan.affiliationSearch && 'Author affiliation · '}
           {turn.plan.terms?.join(' · ')}
+          {turn.plan.publicationDates && (
+            <div>Publication dates · {turn.plan.publicationDates.join(' to ')}</div>
+          )}
           {turn.mode === 'investigation' ? (
             <ol className="investigation-steps" aria-label="Investigation progress">
               {turn.plan.queries?.map((q, i) => {
@@ -1323,6 +1334,14 @@ export function Exchange({
             </p>
           ))}
         </details>
+      )}
+      {pubmedResults && !running && (
+        <p className="pubmed-results">
+          <a href={pubmedResults.href} target="_blank" rel="noopener noreferrer">
+            View all {pubmedResults.count.toLocaleString()} PubMed matches <ArrowUpRight size={15} />
+          </a>
+          <span>{pubmedResults.kept.toLocaleString()} retained in chat</span>
+        </p>
       )}
       {!!turn.usage?.length && (
         <details className="trace">
@@ -1583,6 +1602,11 @@ export function Exchange({
                 {turn.plan.findingRef?.genomic ? 'Genomic evidence report' : 'Investigation report'}
                 {turn.plan.continuation && ' · ' + turn.plan.continuation.round + ' rounds'}
               </button>
+              {linkedAnalysis && (
+                <button className="subtle" onClick={() => setReportOpen('combined')}>
+                  <FileText /> Report with goal and analysis summary
+                </button>
+              )}
               {reportOptions.plan && (
                 <button className="subtle" onClick={reportOptions.plan}>
                   <ArrowUpRight /> Plan analysis with my data

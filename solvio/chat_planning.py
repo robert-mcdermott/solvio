@@ -15,7 +15,10 @@ or spectra are normalized. For research about a method or results
 in the literature choose a public search instead of a calculation. Select one to three
 distinct search IDs only if each is needed. For a registry count or funding inventory use
 only its specific source. For an adaptive investigation of conflicting evidence, choose
-investigate alone. Never combine different kinds of tools. Ask for clarification when the
+investigate alone. When the user explicitly wants to analyze their own table AND compare
+its results to published studies, select the table tool FIRST followed by search_pubmed,
+only when it is available. This is the only allowed combination of different tool kinds.
+Do not request published evidence just because the data are biomedical. Ask for clarification when the
 goal, data type or design would change the choice. For unavailable actions, unsupported
 methods, code execution or pipeline launches choose unsupported. Never substitute a demo."""
 
@@ -91,6 +94,8 @@ def resolve(choice: ChatChoice, options):
     first = options[keys[0]]
     if all(options[key]["kind"] == "search" for key in keys):
         return {"kind": "search", "sources": [options[key]["name"] for key in keys]}
+    if first["kind"] == "table" and keys[1:] == [TOOLS[PUBMED].id]:
+        return {"id": keys[0], **first, "evidence": True}
     if len(keys) != 1:
         raise ValueError
     return {"id": keys[0], **first}

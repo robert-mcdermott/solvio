@@ -375,7 +375,7 @@ export function Catalog({
 export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
   const { pubmed, trials, fullText } = searchOptions(ws.tools)
   const automatic = pubmed
-    ? 'Research searches PubMed via ' +
+    ? 'Auto can search PubMed via ' +
       pubmed +
       (trials ? ' and adds ClinicalTrials.gov when relevant.' : '.')
     : ws.tools.length
@@ -395,7 +395,8 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
           before sending. Use Shift + Enter for a new line.
         </p>
         <p>
-          Type / to start a skill or /context to see how much chat history can accompany a question.
+          Ask for a plot or describe a comparison in your own words. Tools lets you pick a
+          method or plan a task. Type /context to see how much history fits with your question.
           Type @ to choose a file, open Data Chat or add context from the current project. Use the
           arrow keys and Enter to select an action.
         </p>
@@ -413,13 +414,13 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
           {pubmed && trials &&
             'If a saved abstract mentions one trial ID, choose Review next to that ID to compare registered and published outcomes. '}
           {ws.tools.some((t) => t.toolId === 'search_web') &&
-            'For current announcements, choose Sources → Web search in Research or Deep research and approve the generated query. Verify snippets on the original sites. '}
-          Fast chat can suggest a database for a count or list. You can review the search or
-          stay in Fast chat without retrieval. Use the plus button to attach a public, text-based PDF.
+            'For current announcements, choose General web search in the search menu and approve the generated query. Verify snippets on the original sites. '}
+          Ask directly for papers, trials or grants. Search options lets you limit sources,
+          review queries or choose No search. Use the plus button to attach a public, text-based PDF.
         </p>
         <h3>Explore a table</h3>
         <p>
-          In a new or existing chat, choose Data next to the plus button, type @data or drop a
+          In a new or existing chat, choose Tools → Data, type @data or drop a
           public CSV or TSV into the conversation. Ask a question or choose columns manually. Check
           the columns and missing values before running. Save a chart or summary to keep it in this
           chat. To replay a saved calculation, open the original table and choose Replay analysis
@@ -430,7 +431,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
           In Deep research and Investigation, choose a citation reviewer and reasoning level above
           the question. The answer model reviews citations by default. Select a citation to read the
           retrieved excerpt. Review search history for terms, retrieval services and result counts.
-          To reuse the same evidence, select Research and refer to “study 2” or “[2]” in your next
+          To reuse the same evidence, select Auto and refer to “study 2” or “[2]” in your next
           message. Download a chat to keep a Markdown copy with its records.
         </p>
         <p>
@@ -467,7 +468,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         {ws.scatterPilot &&
           'The 3D pilot sends the plot request to the model. Revisions also share the selected program and store it in chat. Check any earlier request quoted in the composer. Coordinates stay local. '}
         {ws.visitPilot &&
-          'The repeated visits runner saves numbered pairs locally until the job ends. Run settings and results are available for 24 hours under Data → Recent runs.'}
+          'The repeated visits runner saves numbered pairs locally until the job ends. Run settings and results are available for 24 hours under Tools → Data → Recent runs.'}
       </p>
       {ws.anndataPilot && (
         <p>
@@ -497,7 +498,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
           'NIH RePORTER receives terms when selected or a recipient and period when you approve a suggested funding search. '}
         {ws.tools.some((t) => t.toolId === 'search_web') &&
           'General web search starts off. Enabling it sends approved search terms to the listed provider for this question. Result snippets go to the model. '}
-        Fast chat skips those searches. The configured model still processes your request. Selecting
+        No search skips those lookups. The configured model still processes your request. Selecting
         project context turns off public searches for that question. Project materials and the
         answers that used them are excluded from automatic follow-up context.
       </p>

@@ -4,7 +4,7 @@ This optional development pilot runs one [reviewable Python script](../deploy/an
 
 ## Try the example
 
-1. Choose **Data → Try repeated visits**. In this separate synthetic activity diary, several visits can belong to the same participant. The survey records self-reported fatigue, with higher scores indicating more fatigue. Choose the suggestion to plot Survey score versus Activity, with NA treated as missing. Review the axes and choose **Run analysis**. The browser identifies 15 complete pairs among 17 visits.
+1. Choose **Tools → Data → Try repeated visits**. In this separate synthetic activity diary, several visits can belong to the same participant. The survey records self-reported fatigue, with higher scores indicating more fatigue. Choose the suggestion to plot Survey score versus Activity, with NA treated as missing. Review the axes and choose **Run analysis**. The browser identifies 15 complete pairs among 17 visits.
 2. Select **Compare participant means** or type that follow-up in the data chat. Confirm the participant ID column. Review the proposed numeric input, Python source, libraries and limits. Opening the review fetches the runner profile without submitting a table.
 3. Choose **Run in Podman** to send the reviewed measurements and temporary participant numbers to the local server. The pilot makes no model request. Watch the queued and running states, choose **Continue in background** or select **Cancel run**. Closing the review or leaving the page after submission keeps the job running.
 4. Compare the plots on common axes. Choose a point or brush a region to highlight the matching visits, participant means and source row numbers. Use the arrow keys and Enter for point selection. The selections change the display only.
@@ -12,7 +12,7 @@ This optional development pilot runs one [reviewable Python script](../deploy/an
 
 ## Recent runs
 
-Open **Data → Recent runs** in the original personal workspace. A signed-in account can reopen its runs from another browser on the same installation. Guest history requires the original browser session. Signing out, clearing cookies or changing accounts can make guest results inaccessible. This local pilot has no lab sharing.
+Open **Tools → Data → Recent runs** in the original personal workspace. A signed-in account can reopen its runs from another browser on the same installation. Guest history requires the original browser session. Signing out, clearing cookies or changing accounts can make guest results inaccessible. This local pilot has no lab sharing.
 
 - **Queued** and **running** entries update automatically while the list is open. Cancel a pending job here. If a connection drops during submission, check the list before starting another run.
 - **Completed** entries offer **Open sample** for the built-in example or **Choose original file** for your own table. Solvio verifies the file and numeric projection fingerprints, script hash, counts and correlations. The browser reconstructs the original scatter plot and the linked comparison without a new Podman run or another upload. Display preferences and other chat turns are outside this record.
