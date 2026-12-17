@@ -1,3 +1,5 @@
+import { asksForGuidance, inspectTable, privateColumn, type Advice } from './tableGuide'
+import { analysisGoal } from './toolSuggestions'
 import { InvestigationAnalysis } from './InvestigationAnalysis'
 import { measurementIntent } from './measurementPlan'
 import { ImportWorkflow } from './WorkflowManifest'
@@ -71,7 +73,7 @@ import {
   modelPlan,
   operations,
   projection,
-  schema,
+  fieldsFromProfile,
   type Field,
   type Plan,
   type Revision,
@@ -81,6 +83,7 @@ import { tools, pythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
+  linkEvidence?: (goal: string) => void
   investigation?: { id: string; question: string }
   fromChat?: ReopenedRun
   tableSkill?: TableSkill
@@ -256,7 +259,93 @@ function recover({ data, artifact }: Restored): Version[] {
   ]
 }
 
+function TableReview({
+  guide,
+  primary,
+  secondary,
+  choose,
+  notice,
+  openAdvice,
+}: {
+  guide: ReturnType<typeof inspectTable>
+  primary?: number
+  secondary?: number
+  choose: (primary?: number, secondary?: number) => void
+  notice: string
+  openAdvice: (advice: Advice) => void
+}) {
+  return (
+    <section className="table-guide" aria-label="Table review">
+      <h2>
+        {guide.options.length > 1
+          ? 'Suggested analyses'
+          : guide.options.length
+            ? 'Suggested analysis'
+            : 'What would you like to explore?'}
+      </h2>
+      <small>
+        Checked in this browser · {guide.missing.toLocaleString()} missing cells (blank, NA, N/A or
+        NULL)
+      </small>
+      {guide.warnings.map((w) => (
+        <p className="notice" key={w}>
+          {w}
+        </p>
+      ))}
+      {notice && <p role="status">{notice}</p>}
+      {guide.focusable.length > 0 && (
+        <div className="guide-focus">
+          {['Primary measurement', 'Second measurement (optional)'].map((label, i) =>
+            i && primary === undefined ? null : (
+              <label key={label}>
+                {label}
+                <select
+                  value={(i ? secondary : primary) ?? ''}
+                  onChange={(e) => {
+                    const index = e.target.value === '' ? undefined : Number(e.target.value)
+                    if (i) choose(primary, index)
+                    else choose(index)
+                  }}
+                >
+                  <option value="">{i ? 'One measurement only' : 'Choose a measurement…'}</option>
+                  {guide.focusable
+                    .filter((c) => !i || c.index !== primary)
+                    .map((c) => (
+                      <option key={c.index} value={c.index}>
+                        {c.name} · {c.missing} missing
+                      </option>
+                    ))}
+                </select>
+              </label>
+            ),
+          )}
+        </div>
+      )}
+      {guide.options.map((option) => (
+        <button className="table-suggestion" key={option.title} onClick={() => openAdvice(option)}>
+          <ChartNoAxesCombined size={20} />
+          <span>
+            <strong>{option.title}</strong>
+            <small>{option.reason}</small>
+          </span>
+          <ArrowRight size={17} />
+        </button>
+      ))}
+      {!guide.options.length && !notice && (
+        <p>
+          Describe the outcome and variables you want to compare. You can review the method before
+          running it.
+        </p>
+      )}
+      {guide.options.length > 0 && (
+        <small>Choose a suggestion to review it, or ask your own question below.</small>
+      )}
+    </section>
+  )
+}
+
 function Conversation({
+  linkEvidence,
   columnPlan,
   fromChat,
   projectWorkflow,
@@ -294,7 +383,22 @@ function Conversation({
     !publicSession &&
     !restored &&
     file.name === 'synthetic-oncology-fatigue.csv'
-  const fields = useMemo(() => schema(table), [table])
+  const common = useMemo(() => profile(table, 'common'), [table])
+  const fields = useMemo(() => fieldsFromProfile(common), [common])
+  const [[primary, secondary], setFocus] = useState<[number?, number?]>([])
+  const guideEnabled = !(
+    sample ||
+    fromChat ||
+    restored ||
+    reopened ||
+    projectWorkflow ||
+    publicSession ||
+    tableSkill
+  )
+  const guide = useMemo(
+    () => (guideEnabled ? inspectTable(table, primary, secondary, common) : undefined),
+    [table, common, guideEnabled, primary, secondary],
+  )
   const [manual, setManual] = useState<'columns' | Replay>()
   const [cohort, showCohort] = useState(
     () =>
@@ -394,8 +498,11 @@ function Conversation({
   const scroll = useRef<HTMLDivElement>(null)
   const revision = current === null ? undefined : versions[current]
   const [result, setResult] = useState<Result | undefined>(restored?.data ?? replay?.result)
-  const missing = draft?.plan.missing ?? revision?.plan.missing ?? 'blank'
-  const columns = useMemo(() => profile(table, missing), [table, missing])
+  const missing = draft?.plan.missing ?? revision?.plan.missing ?? 'common'
+  const columns = useMemo(
+    () => (missing === 'common' ? common : profile(table, missing)),
+    [table, common, missing],
+  )
   const problem = draft ? checkPlan(table, draft.plan, columns) : ''
   useEffect(() => {
     scroll.current?.closest('.analysis-draft')?.scrollIntoView({ block: 'start' })
@@ -439,9 +546,29 @@ function Conversation({
     setFitDraft({ question: text || 'Fit a line', source: 'Browser suggestion', plan })
     setPanel('fit')
   }
+  function openAdvice(advice: Advice, goal = advice.title) {
+    if ('skill' in advice) return showSkillView(advice.skill)
+    const source = 'Suggested from this table'
+    if ('workflow' in advice) return setWorkflow({ question: goal, source, plan: advice.workflow })
+    review(goal, advice.plan, source, advice.reason)
+  }
   function propose() {
-    const text = question.trim()
-    if (!text) return
+    const goal = question.trim()
+    if (!goal) return
+    const text = intro && linkEvidence && goal.length <= 2000 ? analysisGoal(goal) : goal
+    if (text !== goal) {
+      linkEvidence?.(goal)
+      setQuestion(text)
+    }
+    if (intro && guide && asksForGuidance(text)) {
+      if (guide.options.length === 1) return openAdvice(guide.options[0], text)
+      setNotice(
+        guide.options.length
+          ? 'Choose the question that best fits your study below.'
+          : 'Which outcome or comparison matters to you? Name the columns you want to explore.',
+      )
+      return
+    }
     if (planMeasurement && intro && measurementIntent(text)) return planMeasurement(table, text)
     if (example && text === exampleQuestion) return setWorkflow(startWorkflow(true))
     if (wantsCohort(text)) return showCohort(true)
@@ -711,116 +838,133 @@ function Conversation({
           {publicSession && <Provenance data={publicSession.snapshot} replayed={!!replay} />}
           {intro && (
             <>
-              <h2>What would you like to explore?</h2>
-              {example ? (
-                <p>
-                  How did fatigue change over eight weeks in this synthetic oncology cohort? Each
-                  row represents one participant. Higher scores indicate more fatigue on a fictional
-                  0–100 scale.
-                </p>
+              {guide ? (
+                <TableReview
+                  {...{ guide, primary, secondary, notice, openAdvice }}
+                  choose={(a, b) => {
+                    setFocus([a, b])
+                    setNotice('')
+                  }}
+                />
               ) : (
-                <p>
-                  Ask for a summary, group comparison, scatter plot or line fit. You’ll review the
-                  columns and missing values before anything runs.
-                </p>
+                <>
+                  <h2>What would you like to explore?</h2>
+                  {example ? (
+                    <p>
+                      How did fatigue change over eight weeks in this synthetic oncology cohort?
+                      Each row represents one participant. Higher scores indicate more fatigue on a
+                      fictional 0–100 scale.
+                    </p>
+                  ) : (
+                    <p>
+                      Ask for a summary, group comparison, scatter plot or line fit. You’ll review
+                      the columns and missing values before anything runs.
+                    </p>
+                  )}
+                </>
               )}
-              <div className="table-methods">
-                <button className="subtle" onClick={() => setManual('columns')}>
-                  Choose columns manually
-                </button>
-                {fields.length >= 2 && (
-                  <button className="subtle" onClick={() => showCohort(true)}>
-                    Table 1 & visit coverage
+              <details className="table-alternatives" open={!guide}>
+                <summary>All analysis methods and replay options</summary>
+                <div className="table-methods">
+                  <button className="subtle" onClick={() => setManual('columns')}>
+                    Choose columns manually
                   </button>
-                )}
-                {!example && fields.length >= 3 && (
-                  <button
-                    className="subtle"
-                    onClick={() => showSkillView('differential_expression')}
-                  >
-                    Differential expression
-                  </button>
-                )}
-                {!example && fields.length >= 3 && (
-                  <button className="subtle" onClick={() => showSkillView('association')}>
-                    Variant associations
-                  </button>
-                )}
-                {!example && fields.length >= 5 && (
-                  <button className="subtle" onClick={() => showSkillView('proteomics')}>
-                    Protein abundance
-                  </button>
-                )}
-                {!example && fields.length >= 3 && (
-                  <button className="subtle" onClick={() => showSkillView('kaplan_meier')}>
-                    Kaplan–Meier survival
-                  </button>
-                )}
-                {!example && fields.length >= 4 && (
-                  <button className="subtle" onClick={() => showSkillView('forest_plot')}>
-                    Forest plot
-                  </button>
-                )}
-                {!example && fields.filter((f) => f.kind === 'number').length >= 2 && (
-                  <button
-                    className="subtle"
-                    onClick={() => {
-                      setScript({ version: script.version + 1, pairedSkill: true })
-                      setPanel('script')
-                    }}
-                  >
-                    Check paired outcomes
-                  </button>
-                )}
+                  {fields.length >= 2 && (
+                    <button className="subtle" onClick={() => showCohort(true)}>
+                      Table 1 & visit coverage
+                    </button>
+                  )}
+                  {!example && fields.length >= 3 && (
+                    <button
+                      className="subtle"
+                      onClick={() => showSkillView('differential_expression')}
+                    >
+                      Differential expression
+                    </button>
+                  )}
+                  {!example && fields.length >= 3 && (
+                    <button className="subtle" onClick={() => showSkillView('association')}>
+                      Variant associations
+                    </button>
+                  )}
+                  {!example && fields.length >= 5 && (
+                    <button className="subtle" onClick={() => showSkillView('proteomics')}>
+                      Protein abundance
+                    </button>
+                  )}
+                  {!example && fields.length >= 3 && (
+                    <button className="subtle" onClick={() => showSkillView('kaplan_meier')}>
+                      Kaplan–Meier survival
+                    </button>
+                  )}
+                  {!example && fields.length >= 4 && (
+                    <button className="subtle" onClick={() => showSkillView('forest_plot')}>
+                      Forest plot
+                    </button>
+                  )}
+                  {!example && fields.filter((f) => f.kind === 'number').length >= 2 && (
+                    <button
+                      className="subtle"
+                      onClick={() => {
+                        setScript({ version: script.version + 1, pairedSkill: true })
+                        setPanel('script')
+                      }}
+                    >
+                      Check paired outcomes
+                    </button>
+                  )}
 
-                {example && (
-                  <button
-                    className="subtle"
-                    onClick={() => {
-                      setScript({ version: script.version + 1, pairedExample: true, pairedSkill })
-                      setPanel('script')
-                    }}
-                  >
-                    Review paired change
+                  {example && (
+                    <button
+                      className="subtle"
+                      onClick={() => {
+                        setScript({ version: script.version + 1, pairedExample: true, pairedSkill })
+                        setPanel('script')
+                      }}
+                    >
+                      Review paired change
+                    </button>
+                  )}
+                </div>
+                <div className="table-replays">
+                  <ImportWorkflow table={table} open={setWorkflow} />
+                  <ReplayAnalysis table={table} open={setManual} />
+                  <button className="link" onClick={() => setPanel('replay')}>
+                    Replay a bootstrap run
                   </button>
-                )}
-              </div>
-              <div className="table-replays">
-                <ImportWorkflow table={table} open={setWorkflow} />
-                <ReplayAnalysis table={table} open={setManual} />
-                <button className="link" onClick={() => setPanel('replay')}>
-                  Replay a bootstrap run
-                </button>
-              </div>
+                </div>
+              </details>
               <div className="dataset-columns">
                 {fields.slice(0, 8).map((f) => (
                   <span key={f.id}>{f.label}</span>
                 ))}
                 {fields.length > 8 && <span>+{fields.length - 8} more</span>}
               </div>
-              <div className="dataset-examples">
-                {[
-                  ...promptExamples(fields),
-                  ...(example
-                    ? [
-                        'Compare Baseline fatigue by whether Week 8 fatigue is missing. Treat NA as missing.',
-                        exampleQuestion,
-                      ]
-                    : []),
-                ].map((q, i) => (
-                  <button
-                    key={i}
-                    onClick={() => {
-                      setQuestion(q)
-                      input.current?.focus()
-                    }}
-                  >
-                    <ChartNoAxesCombined size={17} />
-                    <span>{q}</span>
-                    <ArrowUp size={16} />
-                  </button>
-                ))}
-              </div>
+              {!guide && (
+                <div className="dataset-examples">
+                  {[
+                    ...promptExamples(fields),
+                    ...(example
+                      ? [
+                          'Compare Baseline fatigue by whether Week 8 fatigue is missing. Treat NA as missing.',
+                          exampleQuestion,
+                        ]
+                      : []),
+                  ].map((q, i) => (
+                    <button
+                      key={i}
+                      onClick={() => {
+                        setQuestion(q)
+                        input.current?.focus()
+                      }}
+                    >
+                      <ChartNoAxesCombined size={17} />
+                      <span>{q}</span>
+                      <ArrowUp size={16} />
+                    </button>
+                  ))}
+                </div>
+              )}
               <small>
                 Leaving or reloading clears unsaved results.{' '}
                 {(visitPilot || bootstrapPilot) &&
@@ -863,6 +1007,11 @@ function Conversation({
               </div>
               <small>{draft.source} · Calculation in this browser</small>
               {notice && <p role="status">{notice}</p>}
+              {guide?.warnings.map((w) => (
+                <p className="notice" key={w}>
+                  {w}
+                </p>
+              ))}
               <PlanControls {...{ fields, plan, change }} />
               {problem || error ? (
                 <p role="alert" className="notice">
@@ -878,6 +1027,7 @@ function Conversation({
                 <button
                   className="link"
                   onClick={() => {
+                    setNotice('')
                     setQuestion(draft.question)
                     setDraft(undefined)
                   }}
@@ -957,8 +1107,8 @@ function Conversation({
                 <div className="public-tables">
                   <strong>Reproduce this analysis</strong>
                   <p>
-                    Save the verified public CSV, settings and results together. Reopen under Tools → Data →
-                    Import a public dataset. The question and chat are omitted.
+                    Save the verified public CSV, settings and results together. Reopen under Tools
+                    → Data → Import a public dataset. The question and chat are omitted.
                   </p>
                   <button
                     className="subtle"
@@ -1482,7 +1632,9 @@ function ModelReview({
   )
   const python = target === 'python'
   const [text, setText] = useState(question)
-  const [columns, setColumns] = useState(fields)
+  const [columns, setColumns] = useState(() =>
+    fields.map((f) => (privateColumn(f.label) ? { ...f, label: '' } : f)),
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const abort = useRef<AbortController | null>(null)
@@ -1622,8 +1774,8 @@ function ModelReview({
         <p role="alert">Shorten the question to 2,000 characters for model planning.</p>
       )}
       <p>
-        Rename a label or clear it to omit that column. Check the question for the original names
-        too.
+        Rename a label or clear it to omit that column. Likely identifiers start blank. Check the
+        question and labels for sensitive information.
       </p>
       <div className="field-projection">
         {columns.map((f, i) => (

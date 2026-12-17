@@ -215,6 +215,84 @@ def test_screening_participation(chat):
     evidence = md.split("### Published evidence", 1)[1].split("\n##", 1)[0]
     _, mapping = index_sources(snapshot["rounds"])
     assert any(
-        record["key"] in {"PMID 38015219", "PMID 35313763"} and f"[E{mapping[0][i]}](#e{mapping[0][i]})" in evidence
+        record["key"] in {"PMID 38015219", "PMID 35313763"}
+        and f"[E{mapping[0][i]}](#e{mapping[0][i]})" in evidence
         for i, record in enumerate(investigation["sources"], 1)
     ), evidence
+
+
+@pytest.mark.django_db(transaction=True)
+def test_table_first(chat, reference):
+    page, posts = chat
+    plans = []
+    page.route("**/api/analysis/plan", lambda r: (plans.append(True), r.abort()))
+
+    def upload(name):
+        button(page, "Tools").click()
+        button(page, "Data").click()
+        page.get_by_label("Choose file", exact=True).set_input_files(OUTPUT / name)
+        return page.get_by_role("region", name="Table review").inner_text()
+
+    sleep = upload("sleep.csv")
+    assert "Repeated values in ID" in sleep and "Compare extra" not in sleep
+    page.get_by_label("Ask about this table").fill("Compare extra by group")
+    button(page, "Ask model to plan").click()
+    assert page.get_by_label("Label for c3", exact=True).input_value() == ""
+    button(page, "Keep in browser").click()
+    button(page, "Close analysis").click()
+    trial = upload("trial.csv")
+    assert "Review survival analysis" in trial and "protein" not in trial.lower()
+    page.get_by_label("Ask about this table").fill("Can you analyze this?")
+    page.get_by_label("Ask about this table").press("Enter")
+    page.get_by_label("Time origin").wait_for()
+    button(page, "Close analysis").click()
+    upload("air-full.csv")
+    page.get_by_label("Primary measurement").select_option("3")
+    page.get_by_label("Second measurement").select_option("0")
+    air = page.get_by_role("region", name="Table review").inner_text()
+    assert "116 of 153 complete pairs" in air
+    page.locator(".dataset-body").screenshot(path=OUTPUT / "air-guide.png")
+    page.get_by_role("button", name="Summarize and plot both measurements").click()
+    page.get_by_text("I reviewed all steps", exact=False).click()
+    button(page, "Run 3 steps").click()
+    button(page, "Save chart and settings").click()
+    page.locator(".chat-figure").first.wait_for()
+    assert len(posts) == 1 and not plans
+    result = posts[0]["attachment"]
+    assert result["run"]["settings"]["kind"] == "workflow"
+    assert len(result["figure"]["pairs"]) == reference["complete"]
+    assert [r["value"] for r in result["chart"]["rows"]] == pytest.approx(
+        [reference["pearson"], reference["spearman"]], abs=1e-10
+    )
+    box = page.get_by_label("Ask Solvio")
+    box.fill("Prepare a report with methods and figures from my latest result.")
+    page.get_by_title("Preview report from saved results").wait_for()
+    box.press("Enter")
+    page.get_by_role("region", name="Report preview").locator(".investigation-plot svg").wait_for()
+    html = save(page, "HTML", "air-local-report.html")
+    assert "Recalculated from 116 complete pairs" in html and "<svg" in html
+    assert not plans and len(posts) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_file_then_literature_question(chat, reference):
+    page, posts = chat
+    button(page, "Tools").click()
+    button(page, "Data").click()
+    page.get_by_label("Choose file", exact=True).set_input_files(OUTPUT / "air.csv")
+    box = page.get_by_label("Ask about this table")
+    goal = (
+        "Plot ozone against temperature and treat NA as missing. Compare with published evidence."
+    )
+    box.fill(goal)
+    box.press("Enter")
+    button(page, "Remove evidence step").wait_for()
+    assert not posts
+    button(page, "Run analysis").click()
+    button(page, "Save chart and settings").click()
+    page.get_by_label("Statistic for comparison").wait_for()
+    assert len(posts) == 1 and posts[0]["evidencePlan"] and posts[0]["question"] == goal
+    assert len(posts[0]["attachment"]["figure"]["pairs"]) == reference["complete"]
+    page.reload()
+    page.get_by_label("Statistic for comparison").wait_for()
+    assert len(posts) == 1

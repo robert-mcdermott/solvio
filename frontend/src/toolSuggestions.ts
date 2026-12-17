@@ -15,6 +15,11 @@ export type TablePlan = {
 }
 export type SuggestedPlan = SearchPlan | TablePlan
 
+const excludesTools = (q: string) =>
+  /\b(?:do not|don['’]t|never|without|no (?:search|web|pubmed|external|literature|lookups?|papers)|avoid|instead of|only explain|offline|nextflow|nf-core|pipeline|raw counts|raw spectra|genotypes?|write code)\b/i.test(
+    q,
+  )
+
 // Advisory only. Keystrokes never trigger inference, uploads, or lookups.
 export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | undefined {
   const q = draft.trim().replace(/\s+/g, ' ')
@@ -22,9 +27,7 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
     !q ||
     q.startsWith('/') ||
     q.length > 2000 ||
-    /\b(?:do not|don['’]t|never|without|no (?:search|web|pubmed|external|literature|lookups?|papers)|avoid|instead of|only explain|offline|nextflow|nf-core|pipeline|raw counts|raw spectra|genotypes?|write code)\b/i.test(
-      q,
-    ) ||
+    excludesTools(q) ||
     /^(?:please )?(?:explain|teach|define|describe how|what (?:is|does)|how (?:does|is|are)|how (?:do|can|would|should) I|why)\b/i.test(
       q,
     )
@@ -113,6 +116,7 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
 // Keep the literature request out of the calculation planner when separable.
 // The researcher reviews this editable draft before sharing any column labels.
 export function analysisGoal(goal: string) {
+  if (excludesTools(goal)) return goal
   const parts = goal.split(
     /\s*(?:[.;]|,?\s+and(?: then)?\s+|,?\s+then\s+)\s*(?=(?:compare|check|find|search|look|review|investigate|relate|contrast|assess)\b)/i,
   )

@@ -25,9 +25,21 @@ A proposed method is a draft. Edit the goal to clarify it or try another approac
 
 **Prepare searches for review** creates a research turn. Standard search planning can use prior questions in this chat. Inspect the queries before approving any public lookup. Decline if the proposed scope is wrong. The planner cannot launch pipelines or execute arbitrary code.
 
+### Start with a table in chat
+
+Drop a CSV or TSV into chat. Solvio checks column names, types, missing cells and repeated participant IDs in the browser. Use public, non-sensitive data. These checks can miss identifiers or misunderstand codes. Check the study design, units and missing-value rule before running anything. In particular, check whether “NA” is a category in your table.
+
+- Ask “What can we learn from this table?” or choose a suggestion to review the method. A table with follow-up time and event status can open survival review. Repeated participant IDs prompt a warning before group comparisons. Repeated visits may need a paired or longitudinal method.
+- For a table with several numeric measurements, choose one or two to focus on. For example, select temperature and ozone to see how many days have both readings. **Summarize and plot both measurements** proposes two separate summaries and a scatter plot with Pearson and Spearman correlations. The summaries can use different numbers of days. Check seasonal effects and whether observations are independent.
+- Ask your own question or expand **All analysis methods and replay options** to change methods. If you choose **Ask model to plan**, review the proposed labels and question first. Some likely identifiers start blank. Automatic suggestions require no model call.
+
 ### Compare an uploaded result with published evidence
 
-Try “Plot the correlation between exercise and sleep in my CSV, then compare with published studies.” Use a public, non-sensitive table with numeric measurements. Start with the question before selecting the table.
+Try “Plot the correlation between exercise and sleep in my CSV, then compare with published studies.” Use a public, non-sensitive table with numeric measurements. You can start with the question or the file.
+
+If the table is already open, ask “Plot exercise against sleep and treat NA as missing. Compare with published evidence.” When PubMed is enabled and Solvio recognizes both steps, the goal appears above the analysis. **Remove evidence step** keeps the analysis alone. Review the variables and missing-value rule, choose **Run analysis** and continue at step 3. A saved goal does not start a public search.
+
+If you start with the question, follow these steps.
 
 1. Press Enter when the suggestion says it will open a plan. If it misses the request, try **Tools → Plan a task** and **Suggest a plan**. Check that **Compare a saved finding with published evidence** is selected. Clear it for analysis alone.
 2. Choose or drop a CSV or TSV. Check the analysis question, column labels and types before **Send for planning**. Check the proposed variables and missing-value rule before **Run analysis**. Calculations run in the browser.

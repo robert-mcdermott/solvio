@@ -31,7 +31,11 @@ export function columnKind(c: ReturnType<typeof profile>[number]): Field['kind']
 }
 
 export function schema(data: Dataset): Field[] {
-  return profile(data, 'common').map((c) => ({
+  return fieldsFromProfile(profile(data, 'common'))
+}
+
+export function fieldsFromProfile(columns: ReturnType<typeof profile>): Field[] {
+  return columns.map((c) => ({
     id: id(c.index),
     label: c.name,
     kind: columnKind(c),

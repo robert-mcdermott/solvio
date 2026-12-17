@@ -355,3 +355,61 @@ dialog:has(.dialog-body > .artifact-drawer .data-analysis) {
     padding-inline: 3px;
   }
 }
+
+.table-guide {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0;
+}
+.table-guide h2,
+.table-guide p {
+  margin: 0;
+}
+.table-suggestion {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: left;
+  gap: 14px;
+  padding: 15px;
+  background: var(--soft);
+  color: var(--strong-accent);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.table-suggestion:hover,
+.table-suggestion:focus-visible {
+  background: var(--selected);
+  border-color: var(--accent);
+}
+.table-suggestion small {
+  margin-top: 5px;
+}
+.table-alternatives summary {
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+
+.guide-focus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.guide-focus label {
+  display: grid;
+  gap: 5px;
+  flex: 1 1 210px;
+  min-width: 0;
+}
+.guide-focus select {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--page);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  min-width: 0;
+}

@@ -2,7 +2,9 @@
 suppressPackageStartupMessages(library(survival))
 out <- commandArgs(trailingOnly = TRUE)[1]
 stopifnot(dir.exists(out))
+write.csv(datasets::sleep, file.path(out, "sleep.csv"), row.names = FALSE)
 air <- datasets::airquality
+write.csv(air, file.path(out, "air-full.csv"), row.names = FALSE)
 write.csv(data.frame("Daily high temperature (°F)" = air$Temp, "Afternoon ozone (ppb)" = air$Ozone,
   check.names = FALSE), file.path(out, "air.csv"), row.names = FALSE, fileEncoding = "UTF-8")
 observed <- air[complete.cases(air[c("Temp", "Ozone")]), ]

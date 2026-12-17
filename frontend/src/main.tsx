@@ -2304,6 +2304,14 @@ function App() {
       ) : (
         <DatasetChat
           {...dataset}
+          linkEvidence={
+            target && pubmed && ws.searchPolicy && !dataset.sample && !dataset.evidenceGoal &&
+            !dataset.restored && !dataset.reopened && !dataset.fromChat &&
+            !dataset.publicSession && !dataset.investigation && !dataset.columnPlan &&
+            !dataset.projectWorkflow && !dataset.projectSkill && !dataset.tableSkill
+              ? (goal) => setDataset({ ...dataset, evidenceGoal: goal })
+              : undefined
+          }
           planMeasurement={
             canPlanMeasurement &&
             !dataset.fromChat &&
@@ -3495,6 +3503,9 @@ function App() {
                       <div className="task-progress">
                         <strong>Table analysis → PubMed</strong>
                         <span>{dataset.evidenceGoal}</span>
+                        <button className="link" onClick={() => setDataset({ ...dataset, evidenceGoal: undefined })}>
+                          Remove evidence step
+                        </button>
                         <small>
                           Save the result to keep this goal in chat. Public searches require a
                           separate review. Built-in examples are excluded.
