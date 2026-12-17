@@ -78,7 +78,8 @@ from .oidc import providers
 from .outbound import AccessChanged
 from .review import can_recheck
 from .search_policy import enabled_services, permitted_search, public_tools, signature
-from .sources import PUBMED, REPORTER
+from .sources import PUBMED, REPORTER, TRIALS
+from .tool_registry import SearchArguments
 
 
 def identity(user, lab=None):
@@ -458,6 +459,50 @@ def recheck(request, pk):
     return JsonResponse({"id": turn.pk}, status=202)
 
 
+class RetrySearch(SearchArguments):
+    turn: uuid.UUID = Field(strict=False)
+
+
+def replay_search(data, thread):
+    """Build a clean preview from a prior single-source topic lookup."""
+    source = PUBMED if data.mode == "papers" else TRIALS
+    original = thread.turns.filter(
+        pk=data.retry_search.turn, status__in=("failed", "complete")
+    ).first()
+    if (
+        not original
+        or original.project_origin != thread.project_id
+        or original.mode not in ("papers", "trials", "research")
+        or original.question != data.question
+        or (original.status == "failed" and original.sources)
+        or original.attachment
+        or not original.searches
+        or any(s.get("kind") != source for s in original.searches)
+        or original.plan.get("sources") != [source]
+        or original.plan.get("policy") != data.search_policy
+        or set(original.plan)
+        - {
+            "sources",
+            "terms",
+            "policy",
+            "checkpoint",
+            "reviewTools",
+            "reviewRequested",
+            "queries",
+            "expires",
+            "finished",
+            "publicationDates",
+            "window",
+            "retryOf",
+        }
+    ):
+        return None
+    plan = {"sources": [source], "terms": data.retry_search.terms, "retryOf": str(original.pk)}
+    if "publicationDates" in original.plan:
+        plan["publicationDates"] = original.plan["publicationDates"]
+    return plan
+
+
 class Question(BaseModel):
     expression_result: expression_results.Selection | None = Field(
         default=None, alias="expressionResult"
@@ -524,6 +569,7 @@ class Question(BaseModel):
         default=None, alias="inventoryFrom"
     )
     no_search: bool = Field(default=False, alias="noSearch", strict=True)
+    retry_search: RetrySearch | None = Field(default=None, alias="retrySearch")
     review_search: bool = Field(default=False, alias="reviewSearch", strict=True)
     search_policy: str | None = Field(default=None, alias="searchPolicy", max_length=64)
     tools: list[str] = Field(default_factory=list, max_length=5)
@@ -555,6 +601,31 @@ def chat(request):
     target = routes().get(data.route)
     if not target or not target.accepts(data.reasoning):
         return error("Select an available model and supported reasoning setting.")
+    if data.retry_search and (
+        not data.thread
+        or not data.review_search
+        or not data.search_policy
+        or data.mode not in ("papers", "trials")
+        or data.tools
+        or data.model_fields_set
+        - {
+            "question",
+            "thread",
+            "project",
+            "mode",
+            "tools",
+            "route",
+            "reasoning",
+            "search_policy",
+            "review_search",
+            "retry_search",
+        }
+        or any(
+            not re.search(r"[^\W_]", t) or re.search(r"\b(?:AND|OR|NOT)\b", t, re.I)
+            for t in data.retry_search.terms
+        )
+    ):
+        return error("Review one topic search with public concepts in the original chat.")
     if data.expression_result and (
         data.mode != "chat"
         or data.model_fields_set
@@ -996,6 +1067,13 @@ def chat(request):
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
                     )
+            if data.retry_search:
+                retry_plan = replay_search(data, thread)
+                if retry_plan is None:
+                    return error(
+                        "This search cannot be revised in the current workspace. Check the original question and search settings.",
+                        409,
+                    )
             if finding:
                 try:
                     finding_link = finding_evidence.resolve(
@@ -1435,6 +1513,8 @@ def chat(request):
                     title=title[:72] + ("…" if len(title) > 72 else ""),
                 )
             plan = {"policy": signature(lab)} if search else memory
+            if data.retry_search:
+                plan.update(retry_plan)
             if data.no_search:
                 plan["noSearch"] = True
             if cohort:

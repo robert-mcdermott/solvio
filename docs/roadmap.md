@@ -1,6 +1,6 @@
 # Solvio roadmap
 
-Updated December 16, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
+Updated December 17, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
@@ -39,6 +39,8 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 - [x] Route ordinary questions on Send. Verify date-limited PubMed searches, author affiliation filters and recovery when a second source fails. Repeat the live browser tests on a development installation with `SOLVIO_CLOUD_ONLY=1 SOLVIO_TEST_LIVE_PUBLICATIONS=1 uv run --group website pytest benchmarks/chat_journey.py -k live_publications`. This uses public example questions, a test database and the cloud model.
 - [x] [Prepare reports in chat](research.md#prepare-a-report-in-chat) using up to four saved analyses. Include requested figures, switch between completed investigations and data alone, and verify downloaded Markdown against replay JSON.
 - [x] [Start with a table in chat](research.md#start-with-a-table-in-chat). Suggest methods from column roles and missingness, flag repeated participant IDs, and let researchers choose measurements for a report or append a reviewed literature comparison. Check the browser results against [independent R calculations](../benchmarks/public_research.md).
+- [x] [Clarify cohort questions](research.md#resolve-an-unclear-analysis-request) in chat. Keep the question after a failed method proposal, ask about ambiguous measurements and offer a reviewed missing-value correction.
+- [x] [Revise or retry a topic search](search.md#revise-or-retry-a-topic-search) in PubMed or ClinicalTrials.gov. Distinguish outages from empty results, preserve dates and require approval of the new query. Exercise failures with simulated services in [browser tests](../benchmarks/chat_journey.py).
 - [ ] Evaluate unseen paraphrases and ambiguous requests across providers and modes. Track incorrect choices, unnecessary clarifications and recovery after failed steps.
 - [ ] Test recovery before the first save and during interrupted searches, including permission changes. Evaluate how often suggestions distract researchers or miss their goal in real conversations.
 

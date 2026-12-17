@@ -663,6 +663,12 @@ async def search(
         pause_for_review(turn)
         yield turn
         return
+    elif "retryOf" in turn.plan:
+        if checkpoint != "requested" or turn.mode not in ("papers", "trials"):
+            raise AccessChanged
+        pause_for_review(turn)
+        yield turn
+        return
     elif "cohortEvidence" in turn.plan:
         if checkpoint != "requested" or turn.mode != "research" or turn.tools != [PUBMED]:
             raise AccessChanged
@@ -1343,7 +1349,15 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                 if turn.mode != "chat" and not turn.sources:
                     turn.status = "failed"
                     if not turn.answer:
-                        if turn.mode == "trials" or turn.tools == [TRIALS]:
+                        if turn.searches and all(t.get("count") is None for t in turn.searches):
+                            turn.answer = "The lookup failed before I could verify any records. The number of matches is unknown. Try again when the service is available."
+                        elif turn.searches and any(t.get("count") is None for t in turn.searches):
+                            turn.answer = "Part of the search failed. The completed lookups returned no usable records. Coverage is incomplete."
+                        elif turn.searches and any(t["count"] for t in turn.searches):
+                            turn.answer = "The search found matches, but none could be used as evidence. Check the search history for exclusions or try different terms."
+                        elif turn.searches and all(t["count"] == 0 for t in turn.searches):
+                            turn.answer = "These search terms returned no matches. Try a synonym or remove a less important concept."
+                        elif turn.mode == "trials" or turn.tools == [TRIALS]:
                             turn.answer = (
                                 "I couldn’t verify any matching ClinicalTrials.gov records. "
                                 "Check the search details and try the facility’s full name or a broader condition."

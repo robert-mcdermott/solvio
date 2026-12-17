@@ -530,8 +530,16 @@ INSTITUTION = "what research articles have been published by researchers from St
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(
     ("question", "review"),
-    [(IMAGING, False), (INSTITUTION, False), (INSTITUTION, True)],
-    ids=["imaging", "affiliation", "two_sources"],
+    [
+        (IMAGING, False),
+        (INSTITUTION, False),
+        (INSTITUTION, True),
+        (
+            "What papers in the past year examined transportation barriers to colorectal cancer screening?",
+            False,
+        ),
+    ],
+    ids=["imaging", "affiliation", "two_sources", "transportation"],
 )
 @pytest.mark.skipif(
     os.environ.get("SOLVIO_TEST_LIVE_PUBLICATIONS") != "1", reason="live PubMed and cloud model"
@@ -792,3 +800,144 @@ def test_workspace_retry_before_first_message(chat):
     page.get_by_label("Ask Solvio").wait_for()
     assert page.get_by_role("button", name="Search options", exact=True).is_visible()
     assert not posts
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "outage,trials",
+    [(False, False), (True, False), (True, True)],
+    ids=["empty", "offline", "registry"],
+)
+def test_revise_topic_search(chat, monkeypatch, outage, trials):
+    page, posts = chat
+    calls = []
+    original = ["transportation barriers", "screening"]
+    revised = original if outage else ["travel time", "screening"]
+
+    async def plan(*args, **kwargs):
+        calls.append("plan")
+        yield json.dumps({"terms": original, "trials": False})
+
+    async def lookup(kind, terms, **kwargs):
+        assert kind == ("ClinicalTrials.gov" if trials else "PubMed")
+        assert bool(kwargs.get("published")) != trials
+        calls.append((terms, kwargs.get("published")))
+        if len(calls) == 2:
+            failed = (
+                dict(count=None, failure="timeout", error="Timed out") if outage else dict(count=0)
+            )
+            return [dict(kind=kind, query=" AND ".join(terms), **failed)], []
+        return [dict(kind=kind, query=" AND ".join(terms), count=1)], [
+            dict(
+                kind=kind,
+                key="NCT00004321" if trials else "PMID 4321",
+                title="Example study",
+                detail="Example journal",
+                excerpt="Travel time was recorded.",
+                url="https://clinicaltrials.gov/study/NCT00004321"
+                if trials
+                else "https://pubmed.ncbi.nlm.nih.gov/4321/",
+            )
+        ]
+
+    async def reply(*args, **kwargs):
+        calls.append("answer")
+        yield "Travel time was recorded {{source 1}}."
+
+    def allow(route):
+        data = route.request.post_data_json
+        assert data["mode"] == ("trials" if trials else "papers") and not data.get("attachment")
+        posts.append(data)
+        route.continue_()
+
+    page.route("**/api/chat", allow)
+    monkeypatch.setattr("solvio.evidence.generate", plan)
+    monkeypatch.setattr("solvio.evidence.retrieve", lookup)
+    monkeypatch.setattr("solvio.agent.generate", reply)
+    box = page.get_by_label("Ask Solvio")
+    box.fill(
+        "Find clinical trials studying transportation barriers to screening."
+        if trials
+        else "Which papers examined transportation barriers to screening in the past year?"
+    )
+    box.press("Enter")
+    page.get_by_text(
+        "number of matches is unknown" if outage else "returned no matches", exact=False
+    ).first.wait_for()
+    page.reload()
+    page.get_by_role("button", name="Review retry" if outage else "Revise search terms").click()
+    preview = page.get_by_role("button", name="Preview search", exact=True)
+    assert preview.is_enabled() == outage
+    assert page.get_by_label("Concept 1").input_value() == original[0]
+    if not outage:
+        page.get_by_label("Concept 1").fill("travel OR distance")
+        assert preview.is_disabled()
+        page.get_by_label("Concept 1").fill(revised[0])
+    preview.click()
+    approve = page.get_by_role("button", name="Approve and search")
+    approve.wait_for()
+    assert len(calls) == 2 and calls[0] == "plan" and calls[1][0] == original
+    assert posts[-1]["reviewSearch"] and posts[-1]["retrySearch"]["terms"] == revised
+    assert posts[0]["question"] == posts[-1]["question"]
+    approve.click()
+    page.get_by_text("Travel time was recorded", exact=False).first.wait_for()
+    assert calls[2:] == [(revised, calls[1][1]), "answer"]
+    assert len(posts) == 2
+    # An answer can still be too narrow. Keep the source and refine it again.
+    page.get_by_text("Search history", exact=False).last.click()
+    page.get_by_role("button", name="Revise search terms").last.click()
+    page.get_by_label("Concept 2").fill("")
+    preview.click()
+    approve.wait_for()
+    assert len(calls) == 4 and posts[-1]["retrySearch"]["terms"] == revised[:1]
+    page.get_by_role("button", name="Cancel search", exact=True).click()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("planner_failure", [False, True], ids=["unfamiliar", "invalid-plan"])
+def test_recover_analysis_in_chat(chat, monkeypatch, planner_failure):
+    page, posts = chat
+    plans = []
+
+    async def invalid(*args):
+        plans.append(True)
+        return '{"tools":["unknown"]}'
+
+    monkeypatch.setattr("solvio.analysis_plans.request_plan", invalid)
+    goal = (
+        "Can you analyze my cohort data?"
+        if planner_failure
+        else "Do pulse and activity track together in our cohort?"
+    )
+    box = page.get_by_label("Ask Solvio")
+    box.fill(goal)
+    box.press("Enter")
+    if planner_failure:
+        page.get_by_role("button", name="Retry planning").wait_for()
+    page.get_by_label("Table for local review").set_input_files(
+        dict(
+            name="visits.csv",
+            mimeType="text/csv",
+            buffer=b"id,pulse,activity baseline,activity followup\n1,64,50,41\n2,63,NA,49\n3,78,42,45\n4,71,39,59\n",
+        )
+    )
+    box = page.get_by_label("Ask about this table")
+    assert box.input_value() == goal
+    if planner_failure:
+        box.fill("How strongly is pulse associated with activity?")
+    box.press("Enter")
+    page.get_by_role("button", name="Compare with activity baseline").click()
+    run = page.get_by_role("button", name="Run analysis", exact=True)
+    assert run.is_disabled()
+    page.get_by_role("button", name="Treat NA as missing (1 cell)").click()
+    page.get_by_text("3 of 4 complete pairs", exact=False).wait_for()
+    run.click()
+    page.get_by_role("button", name="Save chart and settings").click()
+    page.locator(".chat-figure").first.wait_for()
+    assert len(plans) == int(planner_failure)
+    assert len(posts) == 1
+    result = posts[0]["attachment"]
+    assert len(result["figure"]["pairs"]) == 3
+    assert result["figure"]["y"] == "activity baseline"
+    assert result["figure"]["pairs"] == [[64, 50], [78, 42], [71, 39]]
+    assert result["chart"]["rows"][1]["value"] == pytest.approx(-0.5)

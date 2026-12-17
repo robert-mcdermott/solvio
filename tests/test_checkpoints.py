@@ -245,3 +245,45 @@ def test_read_plan_does_not_approve_or_dismiss_next_answer(client, paused):
     execute(claim())
     assert seen("awaiting") == 1
     assert seen("complete") == 0
+
+
+def test_retry_preview_frozen_scope(client, paused):
+    turn, _, calls = paused
+    turn.status = "failed"
+    turn.searches = [{"kind": "PubMed", "count": 0}]
+    dates = ["2025-01-01", "2025-12-31"]
+    turn.plan.update(publicationDates=dates, checkpoint="approved")
+    turn.save()
+    body = dict(
+        question=turn.question,
+        mode="papers",
+        thread=str(turn.thread_id),
+        searchPolicy=turn.plan["policy"],
+        retrySearch={"turn": str(turn.pk), "terms": ["new topic", "outcomes"]},
+        reviewSearch=True,
+    )
+    for patch in [
+        {"thread": None},
+        {"question": "changed"},
+        {"mode": "trials"},
+        {"reviewSearch": False},
+        {"searchPolicy": "old"},
+        {"context": ["notes"]},
+        {"retrySearch": {"turn": str(turn.pk), "terms": ["term OR other"]}},
+        {"retrySearch": {"turn": str(turn.thread_id), "terms": ["term"]}},
+    ]:
+        assert post(client, "chat", **(body | patch)).status_code in (400, 409)
+    for field in ["bibliography", "affiliationSearch", "projectLink", "steps", "cohortEvidence"]:
+        Turn.objects.filter(pk=turn.pk).update(plan=turn.plan | {field: {}})
+        assert post(client, "chat", **body).status_code == 409
+    turn.save()
+    accepted = post(client, "chat", **body)
+    assert accepted.status_code == 202, accepted.content
+    execute(claim())
+    retry = Turn.objects.get(pk=accepted.json()["id"])
+    assert retry.status == "awaiting" and retry.plan["retryOf"] == str(turn.pk)
+    assert retry.plan["publicationDates"] == dates
+    assert "new topic" in retry.plan["queries"][0]["query"]
+    assert calls == ["model"] and not retry.usage and not retry.searches
+    assert decide(client, retry, "cancel").status_code == 200
+    assert claim() is None and calls == ["model"]

@@ -134,7 +134,7 @@ export function localPlan(
     (/ (by whether|by availability of|by presence of|with and without) /.test(text) &&
       / (missing|recorded|available|availability|presence|follow up) /.test(text))
   const scatter =
-    / (scatter\w*|correlat\w*|association|relat\w*|pearson|spearman|versus|vs|against) /.test(
+    / (scatter\w*|correlat\w*|associat\w*|relat\w*|linked|(?:track|move|vary|change) (?:together|in tandem)|pearson|spearman|versus|vs|against) /.test(
       text,
     ) ||
     (numbers.length === 2 && / (plot|graph) /.test(text) && !/ (by|across) /.test(text))
@@ -217,9 +217,21 @@ export function localPlan(
   }
   const notice = unknown
     ? 'This request may need a different method. Choose a supported analysis or revise the question.'
-    : ambiguous || !x || (paired(op) && !y)
-      ? 'Choose the intended columns before running.'
-      : ''
+    : ambiguous
+      ? 'Several columns match the question. Choose the measurements you meant.'
+      : op === 'scatter' && (!x || !y)
+        ? x
+          ? 'Which other measurement should I compare with ' +
+            fields.find((f) => f.id === x)?.label +
+            '?'
+          : 'Which two measurements should I compare?'
+        : op === 'groups' && (!x || !y)
+          ? x
+            ? 'Which column defines the groups?'
+            : 'Which measurement should I compare across groups?'
+          : !x || (paired(op) && !y)
+            ? 'Choose the intended columns before running.'
+            : ''
   return {
     plan: {
       operation: op,

@@ -1,4 +1,11 @@
-import { asksForGuidance, inspectTable, privateColumn, type Advice } from './tableGuide'
+import {
+  asksForGuidance,
+  clarificationChoices,
+  inspectTable,
+  missingRepair,
+  privateColumn,
+  type Advice,
+} from './tableGuide'
 import { analysisGoal } from './toolSuggestions'
 import { InvestigationAnalysis } from './InvestigationAnalysis'
 import { measurementIntent } from './measurementPlan'
@@ -683,6 +690,7 @@ function Conversation({
       ))
     )
   const plan = draft?.plan
+  const repair = problem && plan && missingRepair(table, plan, common)
   const questionShown = draft?.question ?? revision?.question
   const intro = !draft && !revision && !bootstrap
   if (manual)
@@ -1007,12 +1015,30 @@ function Conversation({
               </div>
               <small>{draft.source} · Calculation in this browser</small>
               {notice && <p role="status">{notice}</p>}
+              {plan.operation === 'scatter' && plan.x && !plan.y && (
+                <div className="analysis-actions">
+                  {clarificationChoices(fields, plan, draft.question).map((f) => (
+                    <button
+                      className="subtle"
+                      key={f.id}
+                      onClick={() => change({ y: f.id, yUnit: '' })}
+                    >
+                      Compare with {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {guide?.warnings.map((w) => (
                 <p className="notice" key={w}>
                   {w}
                 </p>
               ))}
               <PlanControls {...{ fields, plan, change }} />
+              {repair && (
+                <button className="subtle" onClick={() => change({ missing: 'common' })}>
+                  {repair}
+                </button>
+              )}
               {problem || error ? (
                 <p role="alert" className="notice">
                   {problem || error}

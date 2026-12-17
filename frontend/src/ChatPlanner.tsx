@@ -4,6 +4,7 @@ import { request, type ResearchModel } from './api'
 import { providerNames } from './ResearchOptions'
 import { callLabel, type CallUsage } from './usage'
 import { skills } from './skillCatalog'
+import { asksAboutData } from './toolSuggestions'
 import type { Method, SearchPlan, SuggestedPlan } from './toolSuggestions'
 
 function needsColumns(id: Method): id is 'plan_browser' | 'plan_workflow' {
@@ -14,6 +15,7 @@ type Plan = SuggestedPlan | { kind: 'clarify'; question: string; id: string }
 export function ChatPlanner({
   model,
   initial,
+  inspectTable,
   submitGoal,
   source,
   pubmed,
@@ -26,6 +28,7 @@ export function ChatPlanner({
   analyze,
   methods,
 }: {
+  inspectTable: (file: File) => void
   submitGoal?: boolean
   initial?: SuggestedPlan
   source?: File
@@ -40,8 +43,10 @@ export function ChatPlanner({
   analyze: (method: Method, file?: File, evidence?: boolean) => void
   methods: () => void
 }) {
+  const picker = useRef<HTMLInputElement>(null)
   const [plan, setPlan] = useState<Plan | undefined>(initial)
   const [local, setLocal] = useState(!!initial)
+  const offerTable = !plan || plan.kind === 'clarify'
   const [error, setError] = useState('')
   const [usage, setUsage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -136,6 +141,45 @@ export function ChatPlanner({
           }
         }}
       />
+      {offerTable && !busy && (asksAboutData(goal) || error || plan?.kind === 'clarify') && (
+        <div className="task-step">
+          <strong>Are you working from a table?</strong>
+          <p>
+            Start with a public CSV or TSV. Solvio checks the columns and missing values in your
+            browser. You can review the method before running it.
+          </p>
+          <input
+            ref={picker}
+            hidden
+            type="file"
+            aria-label="Table for local review"
+            accept=".csv,.tsv"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (file) inspectTable(file)
+            }}
+          />
+          <div className="task-actions">
+            <button className="primary" onClick={() => picker.current?.click()}>
+              Check my table
+            </button>
+            {pubmed && goal.trim() && goal.length <= 2000 && asksAboutData(goal) && (
+              <button
+                className="subtle"
+                onClick={() => {
+                  setPlan({ kind: 'search', sources: ['PubMed'] })
+                  setLocal(true)
+                  setError('')
+                  setUsage('')
+                }}
+              >
+                Look for published evidence instead
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {plan && local ? (
         <small>
           Suggested in this browser · No model call.{' '}

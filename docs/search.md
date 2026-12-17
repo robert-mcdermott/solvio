@@ -15,8 +15,19 @@ For an institutional search, try “What research articles have been published b
 - **Past year** uses the same date one year earlier through the day the query is planned, in UTC. **Last year** uses the preceding calendar year. Solvio keeps both bounds on retries. PubMed uses the [publication date field](https://pubmed.ncbi.nlm.nih.gov/help/). Europe PMC uses the first publication date. Print and electronic dates can differ.
 - **Skip search** dismisses a suggestion for the current draft. **No search** keeps discussion with the model. Attachments and selected project context stay out of automatic public lookups.
 - **Search options → Sources** lets you constrain retrieval. Select **Search options → Review searches** to see the proposed query before it leaves Solvio. Required lab approvals still apply. Suggested inventories and investigations ask for approval before searching.
-- For an earlier unsourced answer or a failed lookup, clear the composer and look for **Review** with the database name below that answer. The new search appears in the same chat.
+- For an earlier unsourced answer, clear the composer and look for **Review** with the database name below that answer. The new search appears in the same chat.
 - A narrower tool choice such as **Clinical trials** applies to the next request. Afterward the composer returns to **Auto**. [Check how site and overall status differ](#clinical-trial-inventories).
+
+## Revise or retry a topic search
+
+Clear the composer and return to the answer in the original chat. If a successful search was too narrow, expand **Search history** and choose **Revise search terms**. For a single PubMed or ClinicalTrials.gov topic search, check **Search history** and the action below the answer.
+
+- **Review retry** appears after a service failure. The match count is unknown. You can keep the original terms and try again later.
+- **Revise search terms** appears when the search finished without usable evidence. Check whether the database found no matches or Solvio excluded the records. Replace a term with a synonym or clear a box to remove a concept. For example, try “travel time” in place of “transportation barriers” and keep “screening”.
+
+**Preview search** adds a new turn with the original question, source and any publication date bounds. Review the exact query, including any fallback, then choose **Approve and search** or **Cancel search**. The preview skips model planning. A successful search can use the selected model to synthesize the returned records.
+
+This editor requires unchanged search permissions and settings. For an affiliation, inventory, multi-source search or investigation, use the original question and review its filters before trying again.
 
 ## PubMed inventories
 

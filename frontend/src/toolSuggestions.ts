@@ -147,3 +147,31 @@ export function needsAnalysisPlan(text: string) {
     )
   )
 }
+
+// A researcher describing their own observations may never use a command verb.
+// Ask for the table before generating terms that could leave the workspace.
+export function asksAboutData(text: string) {
+  const q = text.trim().replace(/\s+/g, ' ')
+  if (
+    !q ||
+    q.startsWith('/') ||
+    q.length > 2000 ||
+    /\b(?:papers?|published|publications?|literature|pubmed|clinicaltrials\.gov|nih reporter|search|trials? recruiting|nextflow|pipeline|nf-core|do not|don['’]t|never|instead of)\b/i.test(
+      q,
+    ) ||
+    /^(?:please )?(?:explain|teach|define|rewrite|proofread|translate|draft|write|how (?:do|can|should|would) (?:i|we)|what (?:is|does) (?:a|an|the term))\b/i.test(
+      q,
+    )
+  )
+    return false
+  const owned =
+    /\b(?:(?:my|our|this|attached|uploaded) (?:[\w-]+ ){0,5}(?:cohort|datasets?|spreadsheet|tables?|csv|tsv|data|measurements|observations|samples|results|files?)|(?:csv|tsv|spreadsheet) (?:i|we) (?:uploaded|attached))\b/i.test(
+      q,
+    )
+  return (
+    owned &&
+    /\b(?:are|does|do|did|is|has|have|was|were|how|what|which|whether|track|vary|relat\w+|associat\w+|differ\w*|trend\w*|missing|link\w*|pattern\w*|look at|make sense of|explore|check|inspect|analy[sz]e|visuali[sz]e|graph|show|summari[sz]e|compare|plot|correlat\w+)\b/i.test(
+      q,
+    )
+  )
+}

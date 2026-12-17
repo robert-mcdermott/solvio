@@ -33,6 +33,12 @@ Drop a CSV or TSV into chat. Solvio checks column names, types, missing cells an
 - For a table with several numeric measurements, choose one or two to focus on. For example, select temperature and ozone to see how many days have both readings. **Summarize and plot both measurements** proposes two separate summaries and a scatter plot with Pearson and Spearman correlations. The summaries can use different numbers of days. Check seasonal effects and whether observations are independent.
 - Ask your own question or expand **All analysis methods and replay options** to change methods. If you choose **Ask model to plan**, review the proposed labels and question first. Some likely identifiers start blank. Automatic suggestions require no model call.
 
+### Resolve an unclear analysis request
+
+Try “Do pulse and activity track together in our cohort?” in **Auto**. Choose **Check my table** and select a public CSV or TSV. If you meant a literature question, choose **Look for published evidence instead** and check the public terms before approval. You can also choose **Check my table** after a planning error.
+
+Submit the question with the table open. If two columns represent activity at different visits, choose the intended measurement. When a missing-value marker prevents calculation, Solvio can offer a change with an affected cell count. Confirm that the codes mean missing data and check the complete-pair count before running. Solvio leaves other nonnumeric entries for review. A scatter plot summarizes an association. It cannot estimate an adjusted effect or a change between visits.
+
 ### Compare an uploaded result with published evidence
 
 Try “Plot the correlation between exercise and sleep in my CSV, then compare with published studies.” Use a public, non-sensitive table with numeric measurements. You can start with the question or the file.

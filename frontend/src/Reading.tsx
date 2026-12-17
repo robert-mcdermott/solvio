@@ -1,3 +1,4 @@
+import { SearchRecovery, type Recovery } from './SearchRecovery'
 import { ProjectPublications } from './ProjectPublications'
 import type { FindPapers } from './GrantPicker'
 import { fundedCitations, type PaperRequest } from './projectLinks'
@@ -228,6 +229,7 @@ export function Exchange({
   inspect,
   retry,
   suggestedSearch,
+  searchRecovery,
   recheck,
   investigate,
   original,
@@ -274,6 +276,7 @@ export function Exchange({
   progress: string
   inspect: (index: number) => void
   retry: () => void
+  searchRecovery?: Recovery
   suggestedSearch?: { source: string; review: () => void }
   recheck?: RecheckOptions
   investigate?: InvestigateOptions
@@ -1343,6 +1346,9 @@ export function Exchange({
               {!!s.duplicates && ' · ' + s.duplicates + ' duplicate(s) removed'}
             </p>
           ))}
+          {searchRecovery && turn.status === 'complete' && (
+            <SearchRecovery recovery={searchRecovery} turn={turn} />
+          )}
         </details>
       )}
       {pubmedResults && !running && (
@@ -1567,7 +1573,10 @@ export function Exchange({
           no publication alerts. No registry search was sent.
         </p>
       )}
-      {suggestedSearch && !running && (
+      {searchRecovery && turn.status === 'failed' && (
+        <SearchRecovery recovery={searchRecovery} turn={turn} />
+      )}
+      {!searchRecovery && suggestedSearch && !running && (
         <button type="button" className="subtle" onClick={suggestedSearch.review}>
           Review {suggestedSearch.source} search
         </button>

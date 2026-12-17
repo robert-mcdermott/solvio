@@ -2,9 +2,15 @@ import { analysisGoal } from '../src/toolSuggestions.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseTable } from '../src/dataset.ts'
-import { inspectTable, asksForGuidance, privateColumn } from '../src/tableGuide.ts'
+import {
+  clarificationChoices,
+  missingRepair,
+  inspectTable,
+  asksForGuidance,
+  privateColumn,
+} from '../src/tableGuide.ts'
 import { runWorkflow } from '../src/tableWorkflow.ts'
-import { calculate } from '../src/dataPlans.ts'
+import { calculate, localPlan, schema, checkPlan } from '../src/dataPlans.ts'
 
 const inspect = (csv) => inspectTable(parseTable(csv, ','))
 test('method choices reflect column roles rather than column count', () => {
@@ -90,4 +96,53 @@ test('flag missing status and invalid times before survival review', () => {
     assert.equal(result.options.length, 0)
     assert.ok(result.warnings.length)
   }
+})
+
+test('ask about the ambiguous measurement and only offer a verified missing-value repair', () => {
+  const table = parseTable(
+    'pulse,activity baseline,activity followup\n50,NA,60\n80,70,90\n70,71,93\n90,81,95',
+    ',',
+  )
+  const fields = schema(table)
+  for (const q of [
+    'Do pulse and activity track together?',
+    'How strongly is pulse associated with activity?',
+    'Do pulse and activity move in tandem?',
+  ]) {
+    const { plan, notice } = localPlan(q, fields)
+    assert.match(notice, /Which other measurement.*pulse/)
+    assert.equal(plan.x, 'c1')
+    assert.equal(plan.y, null)
+    assert.ok(checkPlan(table, plan))
+    assert.equal(missingRepair(table, plan), undefined)
+    const resolved = { ...plan, y: 'c2' }
+    assert.equal(missingRepair(table, resolved), 'Treat NA as missing (1 cell)')
+    assert.equal(resolved.missing, 'blank')
+    assert.equal(calculate(table, { ...resolved, missing: 'common' }).report.observed, 3)
+    const invalid = parseTable(
+      'pulse,activity baseline,activity followup\n50,NA,60\n80,<LOD,90\n70,71,93\n90,81,95',
+      ',',
+    )
+    assert.equal(missingRepair(invalid, resolved), undefined)
+  }
+})
+
+test('clarification choices prioritize ambiguous terms and omit coded identifiers', () => {
+  const labels = [
+    'ID',
+    'age',
+    'height',
+    'weight',
+    'arm',
+    'pulse',
+    'activity baseline',
+    'activity followup',
+  ]
+  const fields = labels.map((label, i) => ({ id: 'c' + (i + 1), label, kind: 'number' }))
+  const question = 'Are pulse and activity linked?'
+  const { plan } = localPlan(question, fields)
+  assert.deepEqual(
+    clarificationChoices(fields, plan, question).map((f) => f.label),
+    labels.slice(-2),
+  )
 })

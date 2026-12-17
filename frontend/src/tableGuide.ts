@@ -1,7 +1,15 @@
 import { identifier } from './adaptiveAnalysis.ts'
 import { suggestColumns } from './association.ts'
 import { groupProblem } from './comparison.ts'
-import { baselineLabel, columnKind, id, type Plan } from './dataPlans.ts'
+import {
+  baselineLabel,
+  checkPlan,
+  columnKind,
+  id,
+  index,
+  type Field,
+  type Plan,
+} from './dataPlans.ts'
 import type { Dataset } from './dataset.ts'
 import { isMissing, profile } from './descriptive.ts'
 import { initialExpression } from './expression.ts'
@@ -251,4 +259,52 @@ export function asksForGuidance(question: string) {
   return /^(?:(?:could|can|would) you )?(?:please )?(?:(?:analy[sz]e|explore|inspect|review|make sense of|look at) (?:this|my|our|the)(?: (?:uploaded |attached )?(?:data|dataset|table|file|csv|tsv))?|what (?:can|could|should) (?:i|we|you) (?:do|learn|analy[sz]e|explore) (?:with|from|in) (?:this|my|our|the)(?: (?:data|dataset|table|file|csv|tsv))?|(?:suggest|recommend) (?:an? )?(?:analysis|method|workflow))[.?!]*$/i.test(
     question.trim(),
   )
+}
+
+// Offer a reversible change only when it resolves the validation error.
+// Never coerce an unrecognized value, change the method or run the calculation.
+export function missingRepair(table: Dataset, plan: Plan, common = profile(table, 'common')) {
+  if (plan.missing !== 'blank' || checkPlan(table, { ...plan, missing: 'common' }, common)) return
+  const indices = [index(plan.x), ...(plan.y ? [index(plan.y)] : [])]
+  const markers = new Set<string>()
+  let count = 0
+  for (const row of table.rows) {
+    for (const i of indices) {
+      if (row[i] && isMissing(row[i], 'common')) {
+        markers.add(row[i].toUpperCase())
+        count++
+      }
+    }
+  }
+  if (!count) return
+  return (
+    'Treat ' +
+    [...markers].join(', ') +
+    ' as missing (' +
+    count +
+    (count === 1 ? ' cell)' : ' cells)')
+  )
+}
+
+// Clarify the missing field using shared words (e.g. baseline vs follow-up
+// activity). Keep the full selectors available for corrections and synonyms.
+export function clarificationChoices(fields: Field[], plan: Plan, question: string) {
+  if (plan.operation !== 'scatter' || !plan.x || plan.y) return []
+  const candidates = fields.filter(
+    (f) =>
+      f.kind === 'number' &&
+      f.id !== plan.x &&
+      !privateColumn(f.label) &&
+      !design(f.label) &&
+      !groupName(f.label),
+  )
+  const tokens = (s: string) =>
+    s
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => w.length >= 3)
+  const asked = new Set(tokens(question))
+  const related = candidates.filter((f) => tokens(f.label).some((w) => asked.has(w)))
+  const options = related.length ? related : candidates
+  return options.length <= 5 ? options : []
 }

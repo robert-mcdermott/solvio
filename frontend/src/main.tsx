@@ -48,6 +48,7 @@ import type { StudyTemplate } from './reviewTable'
 import { ChatPlanner } from './ChatPlanner'
 import {
   analysisGoal,
+  asksAboutData,
   needsAnalysisPlan,
   suggestTool,
   type SearchPlan,
@@ -391,6 +392,8 @@ function App() {
         )
       : undefined
   const combined = hint?.kind === 'table' && hint.evidence
+  const planAnalysis = needsAnalysisPlan(text)
+  const askForTable = !planAnalysis && asksAboutData(text)
   const needsMethod =
     canPlan &&
     automatic &&
@@ -398,7 +401,7 @@ function App() {
     !info.active &&
     skipDataset !== text &&
     hint?.kind !== 'table' &&
-    needsAnalysisPlan(text)
+    (askForTable || planAnalysis)
   const autoQuestion =
     !needsMethod &&
     !combined &&
@@ -687,10 +690,10 @@ function App() {
   const suggestion =
     offerTool && needsMethod
       ? {
-          label: 'Plan an analysis',
+          label: askForTable ? 'Start with your table' : 'Plan an analysis',
           table: true,
           search: false,
-          submit: () => setPlanning({ submitGoal: true }),
+          submit: askForTable ? undefined : () => setPlanning({ submitGoal: true }),
           open: () => setPlanning({}),
         }
       : offerTool && hint && (hint.kind === 'table' || (routeChoice && routeChoice.mode !== 'chat'))
@@ -1495,6 +1498,38 @@ function App() {
     atEnd.current = true
     history.replaceState(null, '', '#' + saved.thread)
     focus()
+  }
+
+  function recoverSearch(t: Turn) {
+    if (
+      !planReady || file || text.trim() || awaiting || !target || !thread ||
+      !ws.searchPolicy || t.plan.policy !== ws.searchPolicy ||
+      (t.project_origin ?? undefined) !== project?.id ||
+      (t.status !== 'complete' && t.status !== 'failed') ||
+      !['papers', 'trials', 'research'].includes(t.mode) ||
+      !t.plan.terms?.length || (t.status === 'failed' && t.sources.length) || !t.searches.length ||
+      t.plan.sources?.length !== 1 || t.attachment || t.plan.affiliationSearch ||
+      t.plan.registry || t.plan.portfolio || t.plan.bibliography || t.plan.inventoryFrom ||
+      t.plan.projectLink || t.plan.cohortEvidence || t.plan.steps || t.plan.paperTrial
+    ) return
+    const source = t.plan.sources[0]
+    if (
+      !['PubMed', 'ClinicalTrials.gov'].includes(source) ||
+      !ws.tools.some((tool) => tool.name === source) ||
+      t.searches.some((s) => s.kind !== source)
+    ) return
+    return {
+      source,
+      preview: (terms: string[]) => queueRelated('chat', {
+        question: t.question,
+        mode: source === 'PubMed' ? 'papers' : 'trials',
+        tools: [],
+        retrySearch: { turn: t.id, terms },
+        reviewSearch: true,
+        project: project?.id || null,
+        thread, route, reasoning, searchPolicy: ws.searchPolicy,
+      }),
+    }
   }
 
   function suggestedSearch(t: Turn) {
@@ -3039,6 +3074,7 @@ function App() {
                       decide={decide}
                       deciding={!!deciding}
                       inspect={(index) => setReading({ turn: t.id, index })}
+                      searchRecovery={recoverSearch(t)}
                       suggestedSearch={suggestedSearch(t)}
                       retry={() => {
                         setPublicationScreen(t.plan.bibliography?.screen)
@@ -3167,6 +3203,11 @@ function App() {
                           reasoning,
                           ws.searchPolicy,
                         ])}
+                        inspectTable={(source) => {
+                          if (tableBlocked) return
+                          setPlanning(false)
+                          startData(source, false, undefined, undefined, undefined, {})
+                        }}
                         submitGoal={planning.submitGoal}
                         initial={planning.initial}
                         source={planning.source}

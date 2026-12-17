@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { analysisGoal, needsAnalysisPlan, suggestTool } from '../src/toolSuggestions.ts'
+import {
+  asksAboutData,
+  analysisGoal,
+  needsAnalysisPlan,
+  suggestTool,
+} from '../src/toolSuggestions.ts'
 
 const sources = ['PubMed', 'NIH RePORTER', 'ClinicalTrials.gov', 'Web']
 
@@ -88,4 +93,26 @@ test('analysis questions about owned data stay out of literature retrieval', () 
     '/plan analyze my data',
   ])
     assert.ok(!needsAnalysisPlan(q), q)
+})
+
+test('non-command questions about an owned table invite local review', () => {
+  for (const q of [
+    'Do resting pulse and activity track together in our cohort?',
+    'Is retention lower at rural sites in this spreadsheet?',
+    'What stands out in my longitudinal measurements?',
+    'Which visits are missing in our follow-up data?',
+    'How strongly is waist circumference associated with age in my CSV?',
+    'Can you make sense of our results?',
+  ])
+    assert.equal(asksAboutData(q), true, q)
+  for (const q of [
+    'Which publications cite our cohort?',
+    'What is a cohort study?',
+    'Do not analyze my dataset.',
+    'Write a data dictionary for my table.',
+    'How do I prepare my measurements?',
+    '/plan Explore my data',
+    'Are rural patients underrepresented in asthma studies?',
+  ])
+    assert.equal(asksAboutData(q), false, q)
 })
