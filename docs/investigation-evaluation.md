@@ -337,3 +337,43 @@ uv run -m benchmarks.relevance --holdout
 ```
 
 The last two commands work offline. Inspect `output/relevance/audit.json` and `output/relevance/holdout.json` for ordered PMIDs, shortlist changes, false matches and missed abstract positives. Changed publication metadata stops the fixed replay. Use `--fresh --collect` with either set to run new queries in a separate cache. PubMed indexing, text and relevance order can change.
+
+### Batched screening benchmark
+
+Four additional diagnostic reviews from the same [CLEF TAR collection](https://github.com/CLEF-TAR/tar/tree/dbc13d02bb3e2f8ebc90e62ff47f5eb591e5ca20/2017-TAR/testing) test model screening. The [candidate manifest](../benchmarks/screening_pools.json) freezes the questions, terms, PubMed order and hashes. Each query yielded 48 judged candidates under the retrieval rules above. Each model received the question and up to 24 ranked papers in three batches. It received no review labels. The [replay](../benchmarks/screening.py) checks the prompt and numbered passages, validates saved decisions, reproduces selection and then joins the independent judgments.
+
+| Review | Advanced / finally included in 48 | Usable assessments of 24 | Advanced / finally included in six selected |
+| --- | ---: | ---: | ---: |
+| CD009372 · Vascular malformations on brain imaging | 8 / 6 | 24 | 5 / 4 |
+| CD009647 · Water-loss dehydration in older adults | 10 / 4 | 22 | 3 / 2 |
+| CD010173 · Oral cancer screening | 5 / 2 | 21 | 1 / 1 |
+| CD010783 · Cognitive assessment and progression to dementia | 1 / 0 | 24 | 1 / 0 |
+| Total | 24 / 12 | 91 | 10 / 7 |
+
+The initial ranking put 17 of 24 advanced papers and 9 of 12 included papers inside the screening budget. The model marked 22 of 91 usable assessments as direct matches. Of those 22, reviewers advanced 12 and ultimately included 9. Three possible direct matches fell outside the answer, including two finally included papers. Further reading exposes these as leads. Three other finally included papers never reached screening. A zero in the candidate pool says nothing about the full review.
+
+| Development run | Usable assessments of 96 | Advanced among 24 selected | Finally included among 24 selected |
+| --- | ---: | ---: | ---: |
+| PubMed order | — | 1 | 0 |
+| Topic ranking | — | 4 | 2 |
+| ergo:cloud during gateway failures | 16 | 7 | 4 |
+| glm-5.3-flash:cloud with default reasoning | 8 | 4 | 2 |
+| Flash with reasoning disabled for structured calls | 80 | 8 | 4 |
+| [Flash general screening replay](../benchmarks/screening_baseline.json) | 83 | 14 | 7 |
+| [Flash diagnostic guidance replay](../benchmarks/screening_decisions.json) | 91 | 10 | 7 |
+
+The first attempts exposed gateway failures and exhausted generation budgets. The last two runs used the same structured call settings and response validation. Diagnostic guidance yielded more usable responses but fewer advanced papers in the answer. One run per configuration cannot separate prompt effects from model variability. These are development cases with independently sourced labels. We adjusted the implementation after seeing results. No independent reader graded the quotations, contradictions or conclusions. The benchmark cannot establish clinical accuracy or replace independent full-text review.
+
+Use the first command once to fetch public records and judgments. Replays need no model or service after collection. A changed record, prompt or judgment file stops replay. The audit JSON under `output/relevance/screening/` lists PMIDs missed at each stage. The final selection omissions include misses from earlier stages.
+
+```sh
+uv run -m benchmarks.screening --collect
+uv run -m benchmarks.screening --baseline
+uv run -m benchmarks.screening
+```
+
+To repeat with a configured cloud route, use a new decisions file. Running again with the same path resumes saved batches including failures. This sends public titles and numbered abstract passages to the selected provider.
+
+```sh
+SOLVIO_CLOUD_ONLY=1 SOLVIO_MODEL=glm-5.3-flash:cloud uv run -m benchmarks.screening --live --decisions output/relevance/screening/repeat.json
+```

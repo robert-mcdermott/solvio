@@ -309,3 +309,53 @@
     max-width: 300px;
   }
 }
+
+.investigation-paper .sr-table-scroll th {
+  background: #e5f2f0;
+  color: #164541;
+  border-bottom: 2px solid #729d99;
+}
+.investigation-paper .sr-table-scroll tr:nth-child(even) {
+  background: #f6f9fa;
+}
+.investigation-paper .sr-table-scroll td {
+  color: #19323f;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.investigation-paper .sr-table-scroll td:first-child {
+  min-width: 6em;
+}
+@media screen {
+  .sr-table-scroll {
+    overflow-x: auto;
+  }
+  .sr-table-scroll table {
+    min-width: 610px;
+  }
+}
+@media print {
+  .sr-table-scroll thead {
+    display: table-header-group;
+  }
+  .sr-table-scroll th {
+    overflow-wrap: anywhere;
+  }
+}
+
+.sr-table-scroll th:first-child:nth-last-child(4) {
+  width: 15%;
+}
+.sr-table-scroll th:nth-child(2):nth-last-child(3) {
+  width: 25%;
+}
+.sr-table-scroll th:nth-child(4):last-child {
+  width: 22%;
+}
+@page {
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font: 9pt system-ui, sans-serif;
+    color: #496174;
+  }
+}

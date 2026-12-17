@@ -133,6 +133,10 @@ async def ask(prompt, payload, route, stage, model, *, passages=False):
             raw += chunk
             if len(raw) > 2400:
                 raise ValueError
+    if stage.startswith("screen") and (
+        fence := re.fullmatch(r"\s*```(?:json)?\s*(\{.*\})\s*```\s*", raw, re.S | re.I)
+    ):
+        raw = fence[1]
     return json.loads(raw, object_pairs_hook=unique_object)
 
 
@@ -316,6 +320,11 @@ If there is no relevant new phrase, finish."""
             raw = await ask(prompt, payload, route, stage, model, passages=True)
             choice = discovery.CHOICE.validate_python(raw)
             if isinstance(choice, Finish):
+                if check := discovery.design_check(turn, p["steps"]):
+                    decision, query = check
+                    p["steps"].append(query)
+                    p["sources"].append(PUBMED)
+                    return decision
                 return choice.model_dump()
             if choice.gap not in discovery.GAPS:
                 raise ValueError

@@ -290,3 +290,39 @@ def test_comparison_replays_and_later_alert_withholds_quotes():
     assert "Results · “Participants returned for reassessment.”" in markdown
     second["sources"] = [PAPER | {"publicationAlerts": [{"kind": "concern"}]}]
     assert "Participants returned for reassessment" not in package(data)["markdown"]
+
+
+def test_evidence_tables_link_exact_selections_and_withhold_later_alerts():
+    from types import SimpleNamespace
+
+    from solvio.investigation_report import review_leads
+
+    data = sample() | {"studyMapVersion": 2}
+    first, second = data["rounds"]
+    first["plan"]["steps"] = [{"terms": ["activity", "mobility"]}]
+    first["sources"][0]["excerpt"] += " METHODS: Walking | standing was observed."
+    first["screeningPassages"] = {
+        PAPER["key"]: {"result": STATEMENT, "limit": "Invented sentence."}
+    }
+    candidates = [
+        dict(pmid=uid, title="Paper " + uid, flagged=False, screen={"fit": "direct"})
+        for uid in ("123", "234", "345")
+    ]
+    first["searches"][0].update(
+        topicScreen=candidates,
+        abstractsRanked=3,
+        citations=[1],
+        abstractScreen=dict(attempted=3, screened=3, batches=1, incomplete=0, direct=3, promoted=0),
+    )
+    second["searches"][0]["topicScreen"] = [dict(candidates[1], flagged=True)]
+    data["reviewLeads"] = review_leads([SimpleNamespace(**r) for r in data["rounds"]])
+    assert data["reviewLeads"] == [dict(pmid="345", title="Paper 345")]
+    markdown = package(data)["markdown"]
+    assert "https://pubmed.ncbi.nlm.nih.gov/345/" in markdown
+    assert "| 1.1 | 3 | 3 | 3 | 3 | [E1](#e1) |" in markdown
+    assert r"Walking \| standing was observed." in markdown
+    assert "Model selection · Result" in markdown and "Invented sentence" not in markdown
+    second["sources"] = [PAPER | {"publicationAlerts": [{"kind": "concern"}]}]
+    markdown = package(data)["markdown"]
+    assert "Model selection · Result" not in markdown
+    assert "standing was observed" not in markdown

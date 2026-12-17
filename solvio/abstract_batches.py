@@ -40,6 +40,29 @@ Select a methods or population passage, a primary observed result with uncertain
 where available, and an explicit limitation. Never select planned results. For
 unrelated records use unclear and three nulls. No quotes, reasoning or other fields."""
 
+DIAGNOSTIC = re.compile(
+    r"\b(?:diagnostic accuracy|test accuracy|sensitivity and specificity|specificity and sensitivity|how accurate(?:ly)?)\b",
+    re.I,
+)
+ACCURACY = """
+For diagnostic accuracy, distinguish the index test from the target diagnosis and
+reference standard. Match the requested clinical setting, symptoms, age and timing.
+For direct evidence require observed test performance in that population. Select the
+passage giving the performance measure and the methods sentence identifying the sample
+or reference standard. A protocol, prevalence report, association with severity, or a
+different use of the same instrument is context at most. Use uncertain when eligibility
+is unclear. Use unclear for direction unless a comparator is explicitly reported.
+Sensitivity and specificity are distinct measures, not opposing results.
+When there is no directional comparison, example: ["direct","unclear",2,4,null].
+Only choose passage numbers present under that same paper ID. Never use zero or a
+number from a different paper. Use JSON null for missing passages. Return all
+paper IDs in one JSON object with no code fences. No explanation."""
+
+
+def prompt_for(question):
+    return PROMPT + (ACCURACY if DIAGNOSTIC.search(question) else "")
+
+
 GUIDANCE = """
 abstractScreen contains provisional screening cues for numbered records. Verify each
 against the original excerpt. Use relevant null, mixed and opposing findings to test
@@ -94,6 +117,24 @@ def documents(batch):
     return papers
 
 
+# A chosen passage is not necessarily a limitation. Require an explicit
+# caution cue before labelling it, even when the model chose a valid ID.
+CAUTION = re.compile(
+    r"\b(?:limitations?|limit(?:ing|s) (?:the )?generali[sz]ability|caution\w*|bias\w*|"
+    r"confound\w*|heterogeneity|uncertain\w*|imprecis\w*|insufficient|lacking|underpowered|"
+    r"missing data|small sample|low certainty|wide confidence|loss to follow.up|"
+    r"short follow.up|follow.up (?:was short|lasted only)|cannot exclude|"
+    r"(?:further|more) (?:research|studies|trials) (?:are|is) needed)\b",
+    re.I,
+)
+
+
+def limitation(quote, selected):
+    return quote not in (selected.get("method"), selected.get("result")) and bool(
+        CAUTION.search(quote)
+    )
+
+
 def checked(raw, papers):
     if not isinstance(raw, dict) or not raw.keys() <= papers.keys():
         raise ValueError
@@ -121,6 +162,8 @@ def checked(raw, papers):
             sentence = paper["passages"][str(ref)]
             if field == "result" and PLANNED.search(sentence):
                 continue
+            if field == "limit" and not limitation(sentence, output):
+                continue
             output[field] = sentence
         if "result" not in output:
             output["signal"] = "unclear"
@@ -134,7 +177,12 @@ async def screen(batch, question, route, stage, ask):
     papers = documents(batch)
     try:
         raw = await ask(
-            PROMPT, {"question": question, "papers": papers}, route, stage, None, passages=True
+            prompt_for(question),
+            {"question": question, "papers": papers},
+            route,
+            stage,
+            None,
+            passages=True,
         )
         return checked(raw, papers)
     except (ValueError, RecursionError, ProviderError, TimeoutError):

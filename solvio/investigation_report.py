@@ -117,6 +117,21 @@ def assessment(run):
     }
 
 
+def review_leads(chain):
+    # A later source or publication notice supersedes earlier suggestions.
+    excluded = {pmid(s) for turn in chain for s in turn.sources}
+    leads = {}
+    for turn in chain:
+        for search in turn.searches:
+            for row in search.get("topicScreen", []):
+                uid = row["pmid"]
+                if row["flagged"]:
+                    excluded.add(uid)
+                elif row.get("screen", {}).get("fit") == "direct":
+                    leads.setdefault(uid, row["title"])
+    return [{"pmid": uid, "title": title} for uid, title in leads.items() if uid not in excluded]
+
+
 def snapshot(chain, repeats):
     rounds = []
     for turn in chain:
@@ -170,7 +185,13 @@ def snapshot(chain, repeats):
                 "assessments": reviews,
             }
         )
-    return {"schema": SCHEMA, "rounds": rounds, "comparisonVersion": 2, "studyMapVersion": 1}
+    return {
+        "schema": SCHEMA,
+        "rounds": rounds,
+        "comparisonVersion": 2,
+        "studyMapVersion": 2,
+        "reviewLeads": review_leads(chain),
+    }
 
 
 def index_sources(rounds):
@@ -461,6 +482,11 @@ def history(rounds, mapping):
                 lines.append(
                     f"Option {decision['option']} · {md(decision['gap'])}"
                     + (f" · Term source {md(basis)}" if basis else "")
+                    + (
+                        " · Limited variation in provisional findings. Both initial terms retained for a design check."
+                        if decision.get("designCheck")
+                        else ""
+                    )
                 )
         for search in r["searches"]:
             screening = ""
@@ -779,7 +805,37 @@ def genomic_report(ref, entries):
     return lines, appendix
 
 
-def reading_guide(rounds, entries, mapping):
+def screening_flow(rounds, mapping):
+    rows = []
+    for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
+        for j, search in enumerate(r["searches"], 1):
+            if not (batch := search.get("abstractScreen")):
+                continue
+            refs = dict.fromkeys(local[n] for n in search.get("citations", []))
+            citations = ", ".join(map(link, refs)) or "None"
+            rows.append(
+                f"| {i}.{j} | {search.get('abstractsRanked', '—')} | {batch['attempted']} "
+                f"| {batch['screened']} | {batch['direct']} | {citations} |"
+            )
+    if not rows:
+        return []
+    return [
+        "## Screening flow",
+        "Search numbers follow the round and position in search history. Ranked abstracts "
+        "can exceed the screening budget. Assessed counts only usable model responses. "
+        "Direct matches are provisional. Retained records can include context or fallback "
+        "selections. Searches may overlap. These counts do not establish study eligibility.",
+        "\n".join(
+            [
+                "| Search | Ranked | Attempted | Assessed | Direct | Retained records |",
+                "| --- | --- | --- | --- | --- | --- |",
+                *rows,
+            ]
+        ),
+    ]
+
+
+def reading_guide(rounds, entries, mapping, *, tables=False):
     """Regenerate the map from saved text, applying later notices across all rounds."""
     lines = []
     for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
@@ -804,32 +860,72 @@ def reading_guide(rounds, entries, mapping):
             refs = dict.fromkeys(local[n] for n in ids)
             if len(refs) > 1:
                 lines.append("Check for overlapping participants in " + ", ".join(map(link, refs)))
+        rows = []
         for row in index["papers"]:
             match = (
                 "Missing topic words from " + ", ".join(map(md, row["missing"]))
                 if row["missing"]
                 else "All topic words present"
             )
-            lines.append(f"- {link(local[row['number']])} · {match}")
+            ref = f"{link(local[row['number']])} · {match}"
+            passages = []
             for field, quote in row["sections"].items():
-                lines.append(f"  - {field.title()} · “{md(quote)}”")
+                column = {"results": 1, "limitations": 2}.get(field, 0)
+                passages.append((column, f"{field.title()} · “{md(quote)}”"))
             source = safe[row["number"] - 1]
             selected = r.get("screeningPassages", {}).get(source.get("key"), {})
-            for key, label in (
-                ("method", "Methods or population"),
-                ("result", "Result"),
-                ("limit", "Limitation"),
+            for column, (key, label) in enumerate(
+                (
+                    ("method", "Methods or population"),
+                    ("result", "Result"),
+                    ("limit", "Limitation"),
+                )
             ):
                 if (
                     (quote := selected.get(key))
                     and quote in source["excerpt"]
                     and quote not in row["sections"].values()
+                    and (
+                        not tables or key != "limit" or abstract_batches.limitation(quote, selected)
+                    )
+                    and (
+                        not tables
+                        or not any(
+                            section in quote or quote in section
+                            for section in row["sections"].values()
+                        )
+                    )
                 ):
-                    lines.append(f"  - Model selection · {label} · “{md(quote)}”")
+                    passages.append((column, f"Model selection · {label} · “{md(quote)}”"))
+            if tables:
+                cells = [
+                    " ".join(text for c, text in passages if c == slot) or "—" for slot in range(3)
+                ]
+                rows.append("| " + " | ".join([ref, *cells]) + " |")
+            else:
+                lines.append("- " + ref)
+                lines.extend("  - " + text for _, text in passages)
+        if rows:
+            lines.append(
+                "\n".join(
+                    [
+                        "| Record and topic match | Methods or population | Reported results | Limitations |",
+                        "| --- | --- | --- | --- |",
+                        *rows,
+                    ]
+                )
+            )
     if not lines:
         return []
     return [
         "## Study comparison",
+        *(
+            [
+                "A dash indicates no passage selected. Model-selected limitations require caution wording and may miss other caveats."
+            ]
+            if tables
+            else []
+        ),
         "Reading guide to retained excerpts. Word matches can miss synonyms. Quotes come "
         "from labelled sections and may omit relevant context. Check each original paper "
         "for eligibility, denominators and uncertainty. Shared identifiers can signal overlap.",
@@ -856,6 +952,7 @@ def render(data):
     if (
         (not combined and data["schema"] != SCHEMA)
         or data.get("comparisonVersion", 1) not in (1, 2)
+        or data.get("studyMapVersion", 1) not in (1, 2)
         or not rounds
         or combined != ("analyses" in data)
     ):
@@ -924,8 +1021,24 @@ def render(data):
                 digest = fingerprint([title, evidence])
                 comparisons_by_id[digest] = (key, title)
             appendix.extend(["### " + key, title, *evidence])
-    if data.get("studyMapVersion") == 1:
-        lines.extend(reading_guide(rounds, entries, mapping))
+    if data.get("studyMapVersion") == 2:
+        lines.extend(screening_flow(rounds, mapping))
+        if leads := data.get("reviewLeads"):
+            lines.extend(
+                [
+                    f"### Further reading · {len(leads)} possible matches outside the synthesis",
+                    "Screening flagged these papers for review. They are separate from the numbered evidence and do not support claims in this report.",
+                ]
+            )
+            for lead in leads:
+                uid = lead["pmid"]
+                if not re.fullmatch(r"[1-9][0-9]{0,10}", uid):
+                    raise ValueError
+                lines.append(
+                    f"- [PMID {uid}](https://pubmed.ncbi.nlm.nih.gov/{uid}/) · " + md(lead["title"])
+                )
+    if data.get("studyMapVersion"):
+        lines.extend(reading_guide(rounds, entries, mapping, tables=data["studyMapVersion"] == 2))
     lines.extend(trial_links(entries))
     if combined:
         lines.extend(

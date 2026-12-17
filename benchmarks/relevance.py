@@ -43,10 +43,10 @@ MANIFEST = Path(__file__).with_name("relevance_pools.json")
 BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
 
 
-def judgments(raw, expected=SHA):
+def judgments(raw, expected=SHA, *, topics=None):
     if hashlib.sha256(raw).hexdigest() != expected:
         raise ValueError("Unexpected CLEF TAR file")
-    labels = {key: {} for key in TOPICS | HOLDOUT}
+    labels = {key: {} for key in (TOPICS | HOLDOUT if topics is None else topics)}
     for line in raw.decode().splitlines():
         topic, _, uid, value = line.split()
         if topic in labels:

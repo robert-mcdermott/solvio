@@ -71,3 +71,18 @@ def test_passage_budget_accounts_for_reasoning_and_small_contexts():
     assert providers.output_limit(route, True, "low", passages=True) == 3000
     route.levels = []
     assert providers.output_limit(route, True, "default", passages=True) == 2048
+
+
+def test_flash_cloud_disables_thinking_for_structured_calls_only():
+    route = SimpleNamespace(
+        provider="ollama",
+        model="glm-5.3-flash:cloud",
+        levels=(),
+        context_window=None,
+        api_key="",
+        accepts=lambda effort: True,
+    )
+    assert providers.request_data("system", [], True, route)[2]["think"] is False
+    assert "think" not in providers.request_data("system", [], False, route)[2]
+    route.model = "other:cloud"
+    assert "think" not in providers.request_data("system", [], True, route)[2]

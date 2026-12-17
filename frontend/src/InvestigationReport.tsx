@@ -4,6 +4,7 @@ import { disclosure, type ChatFigure } from './chatFigures'
 import type { SavedResult } from './chartRecall'
 import { Download } from 'lucide-react'
 import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { download, request } from './api'
 import { Modal } from './Dialogs'
 import './synthesis.css'
@@ -31,9 +32,18 @@ function Paper({ report }: { report: Report }) {
       </div>
       <Markdown
         skipHtml
-        allowedElements={['h1', 'h2', 'h3', 'p', 'strong', 'a', 'blockquote', 'hr']}
+        remarkPlugins={[remarkGfm]}
+        allowedElements={[
+          'h1', 'h2', 'h3', 'p', 'strong', 'a', 'blockquote', 'hr', 'ul', 'ol', 'li',
+          'table', 'thead', 'tbody', 'tr', 'th', 'td',
+        ]}
         unwrapDisallowed
         components={{
+          table: ({ children }) => (
+            <div className="sr-table-scroll" tabIndex={0} role="region" aria-label="Evidence table">
+              <table>{children}</table>
+            </div>
+          ),
           h1: ({ children }) => (
             <>
               <h1>{children}</h1>

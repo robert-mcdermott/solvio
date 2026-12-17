@@ -887,6 +887,10 @@ export function Exchange({
                       : turn.plan.steps?.[0].terms[0]}
                   </strong>{' '}
                   and adds a phrase from a newly retrieved title or excerpt.{' '}
+                  {turn.plan.queries?.[0]?.allowDesignCheck && (
+                    <>If the evidence looks one-sided, Solvio may keep both original terms and add a
+                    study design from a paper for one check within this limit. </>
+                  )}
                   {discovery.review
                     ? 'You approve each query separately.'
                     : 'Approval allows Solvio to send those new queries automatically to the selected databases.'}

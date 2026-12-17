@@ -145,3 +145,14 @@ def test_failed_batch_can_recover_one_labelled_result_without_a_model_rating():
     assert index[13]["sectionResult"] == result
     assert "screen" not in index[13]
     assert "sectionResult" not in index[14]
+
+
+def test_limits_need_a_distinct_caution_passage():
+    rows = papers()[:3]
+    rows[0]["excerpt"] += " Sleep was better after treatment."
+    rows[1]["excerpt"] = "We enrolled participants. Follow-up was short."
+    rows[2]["excerpt"] += " Small sample size limits interpretation."
+    choices = {str(i): ["direct", "unclear", 1, 2, ref] for i, ref in enumerate([4, 2, 4], 1)}
+    results = batches.checked(choices, batches.documents(rows))
+    assert "limit" not in results[0] and "limit" not in results[1]
+    assert results[2]["limit"] == "Small sample size limits interpretation."

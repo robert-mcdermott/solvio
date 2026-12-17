@@ -15,6 +15,7 @@ from . import (
     abstract_batches,
     adaptive,
     combined_review,
+    discovery,
     funding,
     inventory_review,
     named_studies,
@@ -848,6 +849,8 @@ def preview_search(plan, available):
             preview["candidateLimit"] = topic_screen.LIMIT
             preview["screeningLimit"] = abstract_batches.LIMIT
             preview["screeningBatches"] = abstract_batches.BATCHES
+            if not index and discovery.can_check(plan):
+                preview["allowDesignCheck"] = True
         if not index and "namedStudy" in plan:
             preview["query"] = named_studies.query(kind, service, terms, plan["namedStudy"])
         if "steps" in plan:
@@ -858,6 +861,8 @@ def preview_search(plan, available):
             preview["query"] = pubmed_inventory.affiliation_query(
                 scope, service, full_text=kind == PMC
             )
+        elif "steps" in plan and plan["steps"][index].get("designCheck"):
+            pass  # Dropping the design would repeat the initial query.
         elif retry := retry_terms(kind, terms, plan.get("optionalTerm")):
             preview["retry"] = query_for(kind, retry, service=service)
             if plan.get("optionalTerm"):
@@ -1186,6 +1191,8 @@ async def collect(plan, completed, *, fetch=None, save_batch=None):
                 prior = set(plan.get("continuation", {}).get("keys", []))
                 prior.update(row["key"] for _, batch in completed.values() for row in batch)
                 options = {"screen": True, "prior": prior}
+                if plan["steps"][index].get("designCheck"):
+                    options["optional"] = ""
                 if plan.get("checkpoint") == "approved":
                     options["screen_pool"] = True
                     skip = set()

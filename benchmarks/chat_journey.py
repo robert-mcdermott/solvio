@@ -1198,3 +1198,27 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     papers.get_by_text("Provisional", exact=False).click()
     assert "Sleep did not improve." in papers.inner_text()
     assert "Follow-up lasted only one week." in papers.inner_text()
+    page.get_by_label("Filter screening results").select_option("additional")
+    assert papers.get_by_role("link").count() == 18
+    page.get_by_role("button", name="Investigation report", exact=True).click()
+    report = page.locator(".investigation-paper")
+    report.get_by_role("heading", name="Screening flow").wait_for()
+    tables = report.get_by_role("table")
+    assert tables.count() == 2
+    assert [c.inner_text() for c in tables.first.locator("td").all()[:5]] == [
+        "1.1",
+        "48",
+        "24",
+        "24",
+        "24",
+    ]
+    row = tables.last.get_by_role("row").filter(has_text="Sleep did not improve.")
+    assert "Follow-up lasted only one week." in row.inner_text()
+    assert row.get_by_role("link", name="E2").get_attribute("href") == "#e2"
+    with page.expect_download() as event:
+        page.get_by_role("button", name="HTML", exact=True).click()
+    html = event.value.path().read_text()
+    assert "18 possible matches outside the synthesis" in html
+    assert "https://pubmed.ncbi.nlm.nih.gov/24/" in html
+    assert html.count("<table>") == 2 and '<h3 id="e2">' in html
+    assert "<script" not in html and "Sleep did not improve." in html

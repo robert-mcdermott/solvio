@@ -137,8 +137,8 @@ class Lead(Contract):
 CHOICE = TypeAdapter(Lead | adaptive.Finish | adaptive.Clarify)
 
 
-def step(terms, n, gap=None, kind=PUBMED, *, finding=None):
-    size = 3 if n > 1 and finding and finding["kind"] == "statistic" else 2
+def step(terms, n, gap=None, kind=PUBMED, *, finding=None, design=False):
+    size = 3 if n > 1 and (design or (finding and finding["kind"] == "statistic")) else 2
     # Only the exact, explicitly selected rsID can be the fixed public topic.
     variant = (
         finding
@@ -286,6 +286,101 @@ def derive(turn, lead, previous):
     return decision, query
 
 
+# An optional independent check stays narrower than the original PubMed query.
+# Only these literal study designs can come from an untrusted record.
+DESIGNS = (
+    "external validation",
+    "independent cohort",
+    "randomized controlled trial",
+    "randomised controlled trial",
+    "prospective cohort",
+    "population-based",
+    "multicenter",
+    "multicentre",
+    "longitudinal",
+    "systematic review",
+    "meta-analysis",
+)
+
+
+def can_check(plan):
+    return (
+        (plan.get("discovery") or {}).get("priority") == "conflicts"
+        and not plan.get("namedStudy")
+        and not plan.get("findingRef")
+    )
+
+
+def design_check(turn, previous):
+    """On early finish, test a narrow evidence base once within approved limits."""
+    plan = turn.plan
+    if (
+        not can_check(plan)
+        or len(previous) >= plan["discovery"]["limit"]
+        or plan["sources"][len(previous) - 1] != PUBMED
+        or any(step.get("designCheck") for step in previous)
+    ):
+        return None
+    if not turn.searches:
+        return None
+    latest = turn.searches[-1]
+    if not latest.get("abstractScreen") or latest.get("focus") != previous[-1]["focus"]:
+        return None
+    fresh = set(eligible(turn, previous[-1]["focus"]))
+    papers = records(turn)
+    signals = set()
+    leads = set()
+    for search in turn.searches:
+        for row in search.get("topicScreen", []):
+            n = row.get("citation")
+            rating = row.get("screen", {})
+            if row["flagged"] or rating.get("fit") != "direct":
+                continue
+            # A contrary result outside the shortlist also breaks the pattern,
+            # but only a new retained citation can supply a search phrase.
+            if rating["signal"] != "unclear":
+                signals.add(rating["signal"])
+            if search is latest and n in fresh and n in search.get("citations", []):
+                leads.add(n)
+    if not leads or len(signals) != 1 or "mixed" in signals:
+        return None
+    initial = previous[0]["terms"]
+    prior = {
+        "searches": [
+            {"kind": kind, "terms": item["terms"]}
+            for kind, item in zip(plan["sources"][: len(previous)], previous, strict=True)
+        ]
+    }
+    for phrase in DESIGNS:
+        pattern = r"(?<!\w)" + re.escape(phrase) + r"(?!\w)"
+        if any(re.search(pattern, term, re.I) for term in initial):
+            continue
+        for n in sorted(leads):
+            paper = papers[n]
+            match = re.search(pattern, paper["title"] + "\n" + paper["excerpt"], re.I)
+            if not match:
+                continue
+            terms = [*initial, match[0]]
+            if len(adaptive.normalized(terms)) != 3:
+                continue
+            if any(
+                duplicate(scope, PUBMED, terms) for scope in (prior, plan.get("continuation", {}))
+            ):
+                continue
+            option = len(previous) + 1
+            query = step(terms, option, "methods", design=True)
+            query["designCheck"] = True
+            return {
+                "action": "search",
+                "gap": "methods",
+                "designCheck": True,
+                "basisKey": turn.sources[n - 1]["key"],
+                "option": option,
+                "concept": match[0],
+            }, query
+    return None
+
+
 def matches(turn):
     p = turn.plan
     limits = Limits.model_validate(p["discovery"])
@@ -317,6 +412,28 @@ def matches(turn):
             or destination != decision.get("destination", PUBMED)
         ):
             return False
+        if decision.get("designCheck") or steps[idx].get("designCheck"):
+            concept = decision["concept"]
+            if (
+                not can_check(p)
+                or destination != PUBMED
+                or concept.casefold() not in DESIGNS
+                or decision.get("designCheck") is not True
+                or decision.get("gap") != "methods"
+                or any(item.get("designCheck") for item in steps[:idx])
+                or steps[idx]
+                != {
+                    **step([*steps[0]["terms"], concept], idx + 1, "methods", design=True),
+                    "designCheck": True,
+                }
+            ):
+                return False
+            if idx >= len(p.get("finished", [])) and design_check(turn, steps[:idx]) != (
+                decision,
+                steps[idx],
+            ):
+                return False
+            continue
         if steps[idx] != step(
             follow_terms(steps[0]["terms"], decision["concept"], p.get("findingRef")),
             idx + 1,

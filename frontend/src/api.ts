@@ -61,6 +61,7 @@ export type EvidenceDecision =
       basisKey: string | null
       concept?: string
       contrastKey?: string
+      designCheck?: boolean
       destination?: string
     }
 
@@ -78,6 +79,9 @@ export function decisionLabel(d?: EvidenceDecision) {
     case 'clarify':
       return d.question
     case 'search':
+      if (d.option !== undefined && d.designCheck)
+        return 'Screening found one result pattern. Check both original terms with “' +
+          d.concept + '” from ' + d.basisKey + '.'
       if (d.option !== undefined && d.concept)
         return (
           (d.destination ? 'Search ' + d.destination + ' for “' : 'Follow “') +
@@ -511,6 +515,7 @@ type SearchPolicy = ToolVersion & {
   candidateLimit?: number
   screeningLimit?: number
   screeningBatches?: number
+  allowDesignCheck?: boolean
   transfer?: 'first term' | 'search terms' | 'core project number' | 'PubMed IDs'
   timeoutSeconds?: number
   destination?: string

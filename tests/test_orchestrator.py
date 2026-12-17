@@ -1824,3 +1824,120 @@ def test_larger_screen_resumes_and_cites_second_batch(start, client, monkeypatch
     assert (
         "Model selection · Result · “No difference in walking speed.”" in result.json()["markdown"]
     )
+
+
+@pytest.mark.parametrize("per_query", [False, True])
+def test_one_sided_screen_prompts_a_single_scoped_design_check(
+    start, client, monkeypatch, per_query
+):
+    from solvio import topic_screen
+
+    ratings = {str(n): ["direct", "higher", 1, 2, None] for n in range(1, 9)}
+    turn, state = explore(
+        start,
+        limits=LIMITS | {"review": per_query},
+        screen1_1=ratings,
+        followup={"action": "finish"},
+        followup2={"action": "finish"},
+    )
+    requests = []
+
+    async def search(kind, terms, **options):
+        requests.append(terms)
+        if len(requests) == 1:
+            rows = [
+                article(n, f"Prospective cohort {n}. Mobility increased after stroke in group {n}.")
+                for n in range(1, 9)
+            ]
+            ranked, index = topic_screen.rank(rows, terms)
+            return [
+                dict(
+                    kind=kind,
+                    count=8,
+                    query="stroke AND mobility",
+                    topicScreen=index,
+                    _pool=ranked,
+                    _batches=[],
+                )
+            ], ranked[:6]
+        assert options["optional"] == ""
+        assert options["skip_screen"] == {str(i) for i in range(1, 9)}
+        return [dict(kind=kind, count=1, query=" AND ".join(terms))], [
+            article(9, "Prospective cohort with no clear mobility difference after stroke.")
+        ]
+
+    monkeypatch.setattr(evidence, "retrieve", search)
+    assert turn.plan["queries"][0]["allowDesignCheck"] is True
+    assert approve(client, turn).status_code == 200
+    for _ in range(3):
+        advance(turn)
+    assert requests == [["stroke", "mobility"]]
+    assert "retry" not in turn.plan["queries"][1]
+    assert turn.plan["decision"]["designCheck"] and turn.plan["decision"]["basisKey"] == "PMID 1"
+    if per_query:
+        assert turn.status == "awaiting"
+        assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert requests == [["stroke", "mobility"], ["stroke", "mobility", "Prospective cohort"]]
+    assert turn.plan["stopReason"] == "finish"
+    assert len(turn.sources) == 7
+    assert state["calls"].count("followup2") == 1
+
+
+def test_design_check_requires_new_one_sided_evidence_and_unused_budget():
+    from types import SimpleNamespace
+
+    from solvio import discovery
+
+    seed = discovery.step(["stroke", "mobility"], 1)
+    steps = [seed]
+    rows = [
+        dict(citation=n, flagged=False, screen={"fit": "direct", "signal": "higher"})
+        for n in (1, 2)
+    ]
+    plan = dict(
+        discovery=LIMITS, sources=[PUBMED], steps=steps, searchOrder=[1], checkpoint="approved"
+    )
+    turn = SimpleNamespace(
+        plan=plan,
+        sources=[article(n, "Prospective cohort. Mobility increased.") for n in (1, 2)],
+        searches=[
+            dict(
+                focus=seed["focus"],
+                abstractScreen={"direct": 2},
+                citations=[1, 2],
+                topicScreen=rows,
+            )
+        ],
+    )
+    decision, query = discovery.design_check(turn, steps)
+    assert decision["concept"] == "Prospective cohort"
+    for signal in ("lower", "mixed", "null"):
+        rows[0]["screen"]["signal"] = signal
+        assert discovery.design_check(turn, steps) is None
+    rows[0]["screen"]["signal"] = "higher"
+    rows.append(dict(citation=None, flagged=False, screen={"fit": "direct", "signal": "null"}))
+    assert discovery.design_check(turn, steps) is None
+    rows.pop()
+    for override in (
+        dict(discovery=LIMITS | {"priority": "gaps"}),
+        dict(continuation={"searches": [{"kind": PUBMED, "terms": query["terms"]}]}),
+        dict(continuation={"keys": [r["key"] for r in turn.sources]}),
+        dict(namedStudy={"name": "TRIAL"}),
+        dict(findingRef={"kind": "statistic"}),
+    ):
+        turn.plan = plan | override
+        assert discovery.design_check(turn, steps) is None
+    turn.plan = plan | dict(
+        sources=[PUBMED, PUBMED],
+        steps=[seed, query],
+        decision=decision,
+        searchOrder=[1, 2],
+        finished=[seed["focus"]],
+    )
+    assert discovery.matches(turn)
+    assert discovery.design_check(turn, turn.plan["steps"]) is None
+    turn.plan["decision"] = decision | dict(basisKey="PMID 3")
+    assert not discovery.matches(turn)
+    turn.plan["discovery"] = LIMITS | {"limit": 2}
+    assert discovery.design_check(turn, [seed, dict(seed, focus="Other")]) is None

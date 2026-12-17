@@ -92,7 +92,13 @@ def request_data(system, messages, planning, route=None, effort="default", limit
     if route.api_key:
         headers["Authorization"] = f"Bearer {route.api_key}"
     if provider == "ollama":
-        if planning and "off" in route.levels and effort == "default":
+        # The flash cloud endpoint otherwise spends the whole structured
+        # planning allowance before emitting JSON. Keep answer settings intact.
+        if (
+            planning
+            and effort == "default"
+            and ("off" in route.levels or route.model == "glm-5.3-flash:cloud")
+        ):
             body["think"] = False
         body["options"] = {"num_predict": limit}
         return "/api/chat", headers, body

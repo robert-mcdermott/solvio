@@ -46,7 +46,10 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 - [x] [Compare ranking with external screening decisions](investigation-evaluation.md#publication-relevance-benchmark) on 14 diagnostic review topics. Separate abstract screening from full-text inclusion and record missed papers.
 - [x] [Compare retained studies in chat](search.md#compare-retained-studies-in-chat) and in reproducible reports. Use section labels, missing terms and possible study overlap to guide approved follow-ups.
 - [x] [Screen and synthesize larger abstract sets from chat](search.md#explore-ranked-pubmed-abstracts). Compare up to 24 new PubMed abstracts per approved topic search, surface contrary findings and show source passages, limitations and screening gaps.
-- [ ] Test broader automatic screening beyond six papers per query against new review topics, including synonyms and counterevidence. Measure missed studies and have independent readers grade the synthesis.
+- [x] [Replay model screening against four additional externally judged review topics](investigation-evaluation.md#batched-screening-benchmark). Track missed records before screening, during assessment and after selection.
+- [x] Use an approved follow-up to check one-sided results against a study design found in a new paper. Keep both original concepts and the researcher's search limits.
+- [x] Show possible matches beyond the answer and export screening flow and linked study tables in [investigation reports](search.md#compare-retained-studies-in-chat).
+- [ ] Raise coverage before shortlisting. Test synonyms, counterevidence and incomplete screening on fresh review topics across providers. Have independent readers grade extracted passages and synthesis accuracy.
 - [ ] Evaluate unseen paraphrases and ambiguous requests across providers and modes. Track incorrect choices, unnecessary clarifications and recovery after failed steps.
 - [ ] Test recovery before the first save and during interrupted searches, including permission changes. Evaluate how often suggestions distract researchers or miss their goal in real conversations.
 

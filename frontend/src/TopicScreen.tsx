@@ -48,10 +48,12 @@ export function TopicScreen({
   const rows = Array.from(unique.values())
   if (!rows.length) return null
   const labelled = rows.filter((r) => r.sectionResult && !r.screen).length
+  const additional = rows.filter((r) => !r.flagged && !r.citation && r.screen?.fit === 'direct')
   const shown = rows.filter(
     (r) =>
       (scope === 'all' ||
         (scope === 'direct' && r.screen?.fit === 'direct') ||
+        (scope === 'additional' && additional.includes(r)) ||
         (scope === 'mixed' && ['null', 'mixed'].includes(r.screen?.signal ?? '')) ||
         (scope === 'other' && !r.citation && r.screen) ||
         (scope === 'labelled' && r.sectionResult && !r.screen) ||
@@ -84,6 +86,7 @@ export function TopicScreen({
         <small>
           {screens.length > 0 && rows.filter((r) => r.screen).length + ' screened · '}
           {retained} retained in chat
+          {additional.length > 0 && ' · ' + additional.length + ' more possible matches'}
         </small>
         <ChevronDown size={16} />
       </summary>
@@ -110,6 +113,9 @@ export function TopicScreen({
             >
               <option value="all">All ranked papers</option>
               <option value="direct">Possible direct matches</option>
+              {additional.length > 0 && (
+                <option value="additional">Possible direct matches outside the answer ({additional.length})</option>
+              )}
               <option value="mixed">Possible null or mixed findings</option>
               <option value="higher">Higher endpoint values</option>
               <option value="lower">Lower endpoint values</option>
