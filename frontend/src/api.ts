@@ -508,6 +508,7 @@ export type ResearchModel = {
 }
 export type ToolVersion = { toolId?: string; toolVersion?: number }
 type SearchPolicy = ToolVersion & {
+  candidateLimit?: number
   transfer?: 'first term' | 'search terms' | 'core project number' | 'PubMed IDs'
   timeoutSeconds?: number
   destination?: string
@@ -602,7 +603,20 @@ export type Bibliography = {
     alerts: PublicationAlert[]
   }[]
 }
+export type TopicCandidate = {
+  pmid: string
+  title: string
+  type: string
+  year: number | null
+  citation: number | null
+  rank: number
+  repeat: boolean
+  flagged: boolean
+  match: 'title' | 'sentence' | 'distributed' | 'partial'
+  missing: string[]
+}
 export type Search = ToolVersion & {
+  topicScreen?: TopicCandidate[]
   expandedWithout?: string
   additionalRecords?: number[]
   partialTextMatches?: number[]
@@ -782,6 +796,7 @@ export type Turn = {
     noSearch?: boolean
     affiliationSearch?: { affiliation: string }
     publicationDates?: [string, string]
+    topicScreen?: boolean
     inventoryFrom?: 'research' | 'deep' | 'chat'
     portfolio?: { recipient: string; years: number[] }
     bibliography?: { screen?: PublicationScreen; linkedIds?: string[] }
@@ -1004,7 +1019,7 @@ export function transferLabel(p: SearchPolicy) {
     ' to ' +
     p.destination +
     ' · Up to ' +
-    records +
+    (p.candidateLimit ? p.candidateLimit + ' candidates for topic searches, ' + records + ' retained' : records) +
     ' and ' +
     requests +
     ' per attempt' +
@@ -1291,6 +1306,7 @@ export function chatMarkdown(title: string, turns: Turn[]) {
             s.time +
             ' · ' +
             searchLabel(s) +
+            (s.topicScreen ? ' · ' + s.topicScreen.length + ' abstracts ranked by topic word overlap' : '') +
             (s.expandedWithout ? ' · Broader search without “' + s.expandedWithout + '”' : '') +
             (s.partialTextMatches?.length
               ? ' · Partial word overlap in ' + s.partialTextMatches.map((n) => '[' + n + ']').join(' ')

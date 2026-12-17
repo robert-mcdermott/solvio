@@ -18,13 +18,25 @@ For an institutional search, try “What research articles have been published b
 - For an earlier unsourced answer, clear the composer and look for **Review** with the database name below that answer. The new search appears in the same chat.
 - A narrower tool choice such as **Clinical trials** applies to the next request. Afterward the composer returns to **Auto**. [Check how site and overall status differ](#clinical-trial-inventories).
 
+## Explore ranked PubMed abstracts
+
+Ask “What evidence links shift work to sleep duration?” Open **Explore ranked abstracts** under the answer. The database match count covers the full query. Solvio inspects up to 48 candidates per eligible PubMed topic query and keeps up to six for the answer. The list shows the usable candidates once per PMID, with links to PubMed. Numbers identify papers retained for the answer. Filter by title, year, publication type or PMID.
+
+Solvio checks the topic words in each title and abstract excerpt. It favors complete matches, especially when the words occur together in the title or one sentence. It marks incomplete terms. Publication alerts lower priority and block selection for review. An alert found in a later query also applies to earlier copies in the same search. The ranking can miss synonyms, overlook text beyond the excerpt and favor papers that mention a topic only in passing. Check study design, population, outcomes and direction of findings before drawing conclusions.
+
+In an approved investigation, each eligible PubMed topic step can retain up to six abstracts. Among complete matches without alerts, Solvio prefers papers it has not already retained in the investigation. Each search has its own ranking. A follow-up may reuse a paper when the alternatives match only part of the question. The investigation report records how many candidates each step ranked.
+
+For a single topic search using direct NCBI, select up to ten papers, including papers beyond the first six. **Select top unreviewed** uses the current filter. Choose **Suggest decisions with AI** or **Review selection in chat** and check the exact PMIDs before approving the lookup. Save your decisions in the thread and use **Unreviewed only** for the next batch. Europe PMC and multi-step investigations provide the ranked list and links only.
+
+This first pass covers a limited part of the database. For a larger, reproducible list with export, use [PubMed inventories](#pubmed-inventories). Affiliation searches, watches and exact record lookups retain their separate limits.
+
 ## When a PubMed search is too narrow
 
 For a single PubMed topic search, Solvio can make one additional query if the first finds at most two matches. For example, ask “What papers in the past year examined transportation barriers to colorectal cancer screening?” If the planner also suggests “screening adherence”, Solvio can repeat the search without that phrase. Both queries keep the same publication dates and use the same provider.
 
 This applies to three-term plans where two phrases appear in the question and account for its substantive wording. Solvio keeps all three terms when it cannot identify an extra one. Edited searches keep every term you enter. Inventories, affiliations, investigations and multi-source searches have separate rules.
 
-**Review searches** shows both queries before approval. Each can request six abstracts. The chat keeps up to six distinct records overall, prioritizing the original results after publication checks. Among additional papers, Solvio prioritizes those with all the substantive query words in their combined title and excerpt. Search history identifies new citations and flags partial word matches. Synonyms and truncated abstracts can hide relevant evidence, and word overlap alone cannot establish relevance. If the second search fails, the first results stay available. Choose **Retry broader search** to preview just the failed query.
+**Review searches** shows both queries before approval. Each can request up to 48 candidates. The chat keeps up to six distinct records overall, prioritizing the original results after publication checks. Among additional papers, Solvio prioritizes those with all the substantive query words in their combined title and excerpt. Search history identifies new citations and flags partial word matches. Synonyms and truncated abstracts can hide relevant evidence, and word overlap alone cannot establish relevance. If the second search fails, the first results stay available. Choose **Retry broader search** to preview just the failed query.
 
 ## Revise or retry a topic search
 
@@ -416,7 +428,7 @@ The inbox shows the chat title, which can contain the beginning of the question.
 Choose **Investigation → Compare searches** when a question has multiple outcomes or perspectives. For example, ask “How do studies of cancer survivorship measure return to work and quality of life?” The selected model receives your question and up to two earlier questions. It proposes two or three distinct PubMed abstract searches. This mode requires an enabled PubMed route and accepts no extra source selections.
 
 1. Review each focus, destination, exact query and possible fallback. Approval covers the whole plan. Cancel and revise the question if anything looks sensitive or off topic. No public lookup runs before approval.
-2. Follow progress in the chat. Solvio saves each response before starting the next search. A three-term search with zero matches can retry once with its first two terms. Each step retrieves up to six abstracts. The [recovery rules](#recover-an-interrupted-search) apply to unfinished steps.
+2. Follow progress in the chat. Solvio saves each response before starting the next search. A three-term search with zero matches can retry once with its first two terms. Each PubMed step retains up to six abstracts. Eligible topic steps [rank up to 48 candidates per query](#explore-ranked-pubmed-abstracts). The [recovery rules](#recover-an-interrupted-search) apply to unfinished steps.
 3. Open the numbered records beside each focus. A paper found by two searches keeps one number across both. Search history reports how many new records each search contributed. Empty results and service failures remain visible. If all searches yield no usable evidence, the run ends without synthesis.
 4. Compare the answer with the excerpts. Solvio requests one synthesis across the results and a model-assisted review of up to eight claim and citation pairs. Planning, synthesis and review can each incur a charge. This small sample can miss important papers. It cannot establish whether an effect is absent or replace a systematic review.
 
@@ -813,9 +825,9 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 
 | Search | What the service receives per attempt |
 | --- | --- |
-| PubMed via Europe PMC | One query for up to six abstracts and up to one repeat on transient failure |
+| PubMed via Europe PMC | One query for up to 48 abstracts for ranked topics or six for standard lookups, with one repeat on transient failure |
 | Scheduled PubMed watch | One query and up to ten batches of six PubMed IDs, with one transient retry per check |
-| PubMed via NCBI | One query and, if records match, one request with up to six PubMed IDs. At most one of these requests can repeat on transient failure |
+| PubMed via NCBI | One query and, if records match, one request with up to 48 PubMed IDs for ranked topics or six for standard lookups. At most one of these requests can repeat on transient failure |
 | PubMed inventory via NCBI | One fielded query and up to 40 batches of 50 PMIDs. Up to 43 requests including one transient retry and an interrupted request. Retrieval budget of 120 seconds, carrying forward saved elapsed time on recovery |
 | Selected PubMed abstracts | One or two NCBI requests of up to five selected PMIDs each, with at most one transient retry per request |
 | NIH RePORTER topic | One topic query for up to five project records |
@@ -937,7 +949,7 @@ For API clients, `GET /api/workspace` includes `reviewRequired` on each enabled 
 
 ## Interpret a search
 
-- The direct route uses [ESearch and EFetch](https://www.ncbi.nlm.nih.gov/books/NBK25501/) with the [PubMed abstract filter](https://pubmed.ncbi.nlm.nih.gov/help/), relevance sorting and up to six PMIDs. One XML response supplies the abstracts. Solvio verifies returned PMIDs against the requested set and restores their search order.
+- The direct route uses [ESearch and EFetch](https://www.ncbi.nlm.nih.gov/books/NBK25501/) with the [PubMed abstract filter](https://pubmed.ncbi.nlm.nih.gov/help/), relevance sorting and up to 48 PMIDs for ranked topics or six for standard lookups. One XML response supplies the abstracts. Solvio verifies returned PMIDs against the requested set and restores their search order.
 - The [Europe PMC route](https://europepmc.org/RestfulWebService) uses `SRC:MED` and `HAS_ABSTRACT:Y` for abstracts. Open-access excerpts use a separate search and up to two article downloads. Disabling Europe PMC removes both paths.
 - Within the 25-second PubMed topic discovery deadline, Solvio can repeat one failed request to the same provider after a transport error, timeout or HTTP 502, 503 or 504. It respects Retry-After by stopping, and stops on rate limits. An expired overall deadline ends the attempt. A failed abstract fetch can retry with the same PMIDs without repeating the search. Each request rechecks access. Search history includes elapsed time and shows if the worker retried.
 - A zero-hit query with more than two concepts can retry once with the first two, except for single-term tools and general web search. Search history and Markdown exports show the actual queries, services, timestamps and retention counts. Records with missing titles or abstracts and detected retractions are excluded from PubMed results. Always verify the original publication and its current status.

@@ -42,6 +42,8 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 - [x] [Clarify cohort questions](research.md#resolve-an-unclear-analysis-request) in chat. Keep the question after a failed method proposal, ask about ambiguous measurements and offer a reviewed missing-value correction.
 - [x] [Revise or retry a topic search](search.md#revise-or-retry-a-topic-search) in PubMed or ClinicalTrials.gov. Distinguish outages from empty results, preserve dates and require approval of the new query. Exercise failures with simulated services in [browser tests](../benchmarks/chat_journey.py).
 - [x] [Broaden sparse PubMed searches](search.md#when-a-pubmed-search-is-too-narrow) when the planner added an extra term. Show both queries, retain original evidence and identify additional papers in chat.
+- [x] [Rank larger PubMed candidate sets](search.md#explore-ranked-pubmed-abstracts) in chat and approved investigations. Prefer new matching papers on later steps, explain word overlap, and support batch review beyond the six retained abstracts on direct NCBI topic searches.
+- [ ] Compare ranking with provider order on independently screened questions. Measure relevant papers retrieved, false matches and missed studies, including synonyms and conflicting findings.
 - [ ] Evaluate unseen paraphrases and ambiguous requests across providers and modes. Track incorrect choices, unnecessary clarifications and recovery after failed steps.
 - [ ] Test recovery before the first save and during interrupted searches, including permission changes. Evaluate how often suggestions distract researchers or miss their goal in real conversations.
 

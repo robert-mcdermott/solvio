@@ -3044,7 +3044,7 @@ function App() {
                       }
                       inventoryTurns={t.searches[0]?.bibliography ? turns : undefined}
                       decisions={
-                        t.searches[0]?.bibliography ? latestDecisions(t.id, turns) : undefined
+                        t.searches[0]?.bibliography || t.plan.topicScreen ? latestDecisions(t.id, turns) : undefined
                       }
                       findPapers={
                         canFindPapers(t)

@@ -338,7 +338,35 @@ def combined(inventory):
     }
 
 
-def test_combined_review_reuses_verified_excerpts(client, combined, inventory, monkeypatch):
+def ranked_parent(parent):
+    parent.plan = {"topicScreen": True, "sources": [PUBMED]}
+    parent.searches = [
+        {
+            "kind": PUBMED,
+            "service": ncbi.NCBI,
+            "topicScreen": [{"pmid": str(i), "flagged": i == 12} for i in range(1, 13)],
+        }
+    ]
+    parent.save()
+
+
+def test_ranked_candidates_to_screening(client, inventory):
+    parent = Turn.objects.get()
+    ranked_parent(parent)
+    payload = inventory["payload"]
+    batch = payload["inventoryReview"]
+    for invalid in ("12", "1234"):
+        request = payload | {"inventoryReview": batch | {"pmids": [invalid]}}
+        assert post(client, "chat", **request).status_code == 409
+    turn = screen(client, inventory)
+    assert turn.status == "awaiting" and len(turn.plan["suggestions"]) == 6
+
+
+@pytest.mark.parametrize("ranked", [False, True])
+def test_combined_review_reuses_verified_excerpts(client, combined, inventory, monkeypatch, ranked):
+    if ranked:
+        ranked_parent(Turn.objects.get(pk=combined["combinedReview"]["turn"]))
+
     async def answer(system, messages, **kw):
         assert (
             len(messages) == 1

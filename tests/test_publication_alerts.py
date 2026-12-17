@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from solvio import evidence, ncbi, review
+from solvio import evidence, ncbi, review, topic_screen
 from solvio.publications import publication_alerts
 from solvio.sources import PMC, PUBMED
 
@@ -42,6 +42,21 @@ def test_ncbi_and_europe_routes_agree(relation, label):
     expected = [{"kind": label, "pmid": "456"}]
     assert evidence.publication(row)["publicationAlerts"] == expected
     assert publication_alerts(linked(relation)) == expected
+
+
+def test_notice_outside_later_shortlist_still_flags_an_earlier_citation():
+    first = evidence.publication(ARTICLE)
+    other = [evidence.publication(ARTICLE | {"pmid": str(i)}) for i in range(1, 7)]
+    revised = evidence.publication(linked("ExpressionOfConcernIn"))
+    ranked, candidates = topic_screen.rank([revised, *other], ["survey"])
+    assert ranked[-1] == revised
+    base = {"kind": PUBMED, "count": 7}
+    traces, sources, warning = evidence.combine(
+        [([base.copy()], [first]), ([base | {"topicScreen": candidates}], ranked[:6])]
+    )
+    assert sources[0]["publicationAlerts"] == [{"kind": "concern", "pmid": "456"}]
+    assert "alerts on [1]" in warning
+    assert traces[1]["topicScreen"][-1]["citation"] == 1
 
 
 def test_links_are_directional_and_bounded():
@@ -89,7 +104,7 @@ async def test_status_screening_precedes_download_and_preserves_trace(kind, euro
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
         trace, records = await evidence.search(client, kind, ["survey"])
-    assert trace["toolVersion"] == (5 if kind == PUBMED else 2)
+    assert trace["toolVersion"] == (6 if kind == PUBMED else 2)
     assert trace["excludedPublications"] == (2 if kind == PUBMED else 1)
     assert trace["requests"] == (1 if kind == PUBMED else 2)
     assert records[0]["publicationAlerts"] == [{"kind": "correction", "pmid": "456"}]

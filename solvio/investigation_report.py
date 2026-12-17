@@ -53,6 +53,7 @@ SEARCH = (
     "time",
     "count",
     "kept",
+    "abstractsRanked",
     "duplicates",
     "citations",
     "error",
@@ -473,6 +474,9 @@ def history(rounds, mapping):
                             md(search.get("focus", "")),
                             md(search.get("query", "")),
                             md(summary),
+                            f"{search['abstractsRanked']} abstracts ranked by topic words"
+                            if "abstractsRanked" in search
+                            else "",
                             citations,
                         ],
                     )

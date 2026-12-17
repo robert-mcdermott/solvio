@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 import httpx
 from django.conf import settings
 
-from . import funding, ncbi, pubmed_inventory, reporter, trial_registry
+from . import funding, ncbi, pubmed_inventory, reporter, topic_screen, trial_registry
 from .ncbi import NCBI
 from .outbound import AccessChanged, before_request, services
 from .publications import PMID, add_alerts, publication_alerts
@@ -189,7 +189,9 @@ VARIATION = {
 class PublicSearch:
     """One attempt, including only follow-ups derived from its own search response."""
 
-    def __init__(self, client, kind, service, query, *, linked=False, watch=False):
+    def __init__(self, client, kind, service, query, *, linked=False, watch=False, screen=False):
+        if screen and (watch or linked or kind != PUBMED):
+            raise AccessChanged
         if watch and (linked or kind != PUBMED or service != NCBI):
             raise AccessChanged
         self.watch = watch
@@ -202,7 +204,7 @@ class PublicSearch:
         self.kind = kind
         self.service = service
         self.query = query
-        self.limit = WATCH_LIMIT if watch else TOOLS[kind].limit
+        self.limit = topic_screen.LIMIT if screen else WATCH_LIMIT if watch else TOOLS[kind].limit
         self.max_steps = 1 + WATCH_PAGES if watch else self.route.steps(kind)
         self.policy = watch_disclosure() if watch else self.route.disclosure(kind)
         self.requests = 0

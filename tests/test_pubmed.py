@@ -290,3 +290,122 @@ async def test_timeout_during_backoff_does_not_start_another_request(europe_pubm
         trace, rows = await evidence.search(c, PUBMED, ["example"])
     assert trace["requests"] == len(calls) == 1 and "retries" not in trace
     assert trace["failure"] == "timeout" and not rows
+
+
+async def test_topic_pool_is_separate_from_answer_and_standard_limits(direct, monkeypatch):
+    calls = []
+
+    async def propose(*args):
+        return ["shift work", "sleep duration"], False
+
+    monkeypatch.setattr(evidence, "plan", propose)
+
+    async def respond(self, req):
+        params = req.url.params
+        calls.append(req.url.path)
+        ids = [str(i) for i in range(1, 49)]
+        if req.url.path.endswith("esearch.fcgi"):
+            assert params["retmax"] == "48"
+            return httpx.Response(200, json={"esearchresult": {"count": "186", "idlist": ids}})
+        assert params["id"] == ",".join(ids)
+        rows = [
+            article(i, abstract="Shift work and sleep duration." if i >= 40 else "Work patterns.")
+            for i in range(1, 48)
+        ]
+        rows.append(article(48, "Retracted Publication"))
+        return httpx.Response(
+            200, content=f"<PubmedArticleSet>{''.join(reversed(rows))}</PubmedArticleSet>"
+        )
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+    plan = await evidence.prepare(
+        "papers", "Find studies of shift work and sleep duration", [], [], None
+    )
+    (disclosure,) = evidence.preview_search(plan, {PUBMED: ncbi.NCBI})
+    assert disclosure["candidateLimit"] == 48 and disclosure["limit"] == 6
+    assert disclosure["requestLimit"] == 3
+    results = [batch async for _, batch in evidence.collect(plan, {})]
+    (trace,), sources, _ = evidence.combine(results)
+    assert trace["requests"] == len(calls) == 2
+    assert trace["count"] == 186 and trace["kept"] == 6
+    assert [row["key"] for row in sources] == [f"PMID {i}" for i in range(40, 46)]
+    candidates = trace["topicScreen"]
+    assert len(candidates) == 47 and trace["excludedPmids"] == ["48"]
+    assert all("excerpt" not in row for row in candidates)
+    assert [row["citation"] for row in candidates[:7]] == [1, 2, 3, 4, 5, 6, None]
+    assert candidates[-1]["missing"] == ["shift work", "sleep duration"]
+    assert candidates[0]["match"] == "sentence"
+    assert evidence.topic_screen.coverage(trace)["termOverlap"] == dict.fromkeys(
+        range(1, 7), "sentence"
+    )
+
+
+async def test_investigation_looks_past_previously_retained_papers(direct, monkeypatch):
+    plan = {
+        "steps": [
+            {"focus": "First", "terms": ["exercise", "activity"]},
+            {"focus": "Comparison", "terms": ["exercise", "sleep"]},
+        ],
+        "sources": [PUBMED, PUBMED],
+        "orchestrated": True,
+        "adaptive": True,
+        "searchOrder": [1, 2],
+        "continuation": {"keys": ["PMID 14"]},
+    }
+    calls = []
+
+    async def run(self):
+        calls.append(self.limit)
+        return 28, [
+            dict(
+                pmid=str(i),
+                title=f"Paper {i}",
+                abstractText=(
+                    "Exercise increased activity and improved sleep."
+                    if i != 7
+                    else "Unrelated outcome."
+                ),
+            )
+            for i in range(1, 15)
+        ]
+
+    monkeypatch.setattr(evidence.PublicSearch, "run", run)
+    completed = {}
+    async for focus, batch in evidence.collect(plan, completed):
+        completed[focus] = batch
+    traces, sources, notice = evidence.combine(completed.values())
+    assert calls == [48, 48] and not notice
+    assert len(sources) == 12
+    assert [s["key"] for s in sources[6:]] == [f"PMID {i}" for i in range(8, 14)]
+    assert traces[1]["abstractsRanked"] == 14
+    assert traces[1]["citations"] == [7, 8, 9, 10, 11, 12]
+    assert [r["pmid"] for r in traces[1]["topicScreen"] if r["repeat"]] == [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "14",
+    ]
+    assert not [batch async for batch in evidence.collect(plan, completed)]
+
+
+async def test_topic_screen_europe_uses_single_page(europe_pubmed):
+    def respond(req):
+        assert req.url.params["pageSize"] == "48"
+        rows = [
+            dict(pmid=str(i), title=f"Study {i}", abstractText="Context only.") for i in range(1, 9)
+        ] + [
+            dict(
+                pmid="9", title="Atrial fibrillation and stroke risk", abstractText="Outcome data."
+            )
+        ]
+        return httpx.Response(200, json={"hitCount": 9, "resultList": {"result": rows}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        trace, rows = await evidence.search(
+            client, PUBMED, ["atrial fibrillation", "stroke"], screen=True
+        )
+    assert trace["requests"] == 1 and trace["kept"] == 6
+    assert len(trace["topicScreen"]) == 9 and rows[0]["key"] == "PMID 9"

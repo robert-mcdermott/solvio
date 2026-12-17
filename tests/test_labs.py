@@ -898,7 +898,8 @@ def test_planned_sources_drive_mandatory_review(team, monkeypatch, mode, tools, 
         calls.append("plan")
         return ["example", "terms"], trials
 
-    async def retrieve(kind, terms):
+    async def retrieve(kind, terms, *, screen=False):
+        assert screen == (mode == "research" and not tools and not trials)
         calls.append(kind)
         return [{"kind": kind, "count": 0}], []
 

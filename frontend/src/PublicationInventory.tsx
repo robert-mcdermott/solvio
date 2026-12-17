@@ -42,9 +42,6 @@ export function PublicationInventory({
 }) {
   const [choosing, setChoosing] = useState(false)
   const [pmids, select] = useState<string[]>([])
-  const [question, setQuestion] = useState('')
-  const [assist, setAssist] = useState(false)
-  const [template, setTemplate] = useState<ReviewSelection['template']>('general')
   const [year, setYear] = useState('')
   const [subset, setSubset] = useState<PublicationSubset>('retained')
   const [query, setQuery] = useState('')
@@ -282,75 +279,15 @@ export function PublicationInventory({
           submit={review}
         />
       )}
-      {choosing && review && (
-        <div className="inventory-select">
-          <label>
-            Review question
-            <textarea
-              rows={2}
-              maxLength={1000}
-              disabled={busy}
-              placeholder="Which studies report treatment outcomes in adults with melanoma?"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-            />
-          </label>
-          <div className="inventory-action">
-            <label>
-              <input
-                type="checkbox"
-                disabled={busy}
-                checked={assist}
-                onChange={(e) => setAssist(e.target.checked)}
-              />{' '}
-              Suggest decisions with AI
-            </label>
-            <select
-              aria-label="Extraction template"
-              disabled={busy}
-              value={template}
-              onChange={(e) => setTemplate(e.target.value === 'outcomes' ? 'outcomes' : 'general')}
-            >
-              <option value="general">General study review</option>
-              <option value="outcomes">Outcomes &amp; follow-up</option>
-            </select>
-          </div>
-          <small>
-            Choose up to 10 abstracts without publication alerts across filters. You can include up
-            to five in the synthesis and defer others for later review.
-          </small>
-          {!!pmids.length && (
-            <div className="inventory-picked">
-              {pmids.map((id) => (
-                <button
-                  key={id}
-                  disabled={busy}
-                  aria-label={'Remove PMID ' + id}
-                  onClick={() => select(pmids.filter((p) => p !== id))}
-                >
-                  {id} ×
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="inventory-action">
-            <strong>{pmids.length} of 10 selected</strong>
-            {!!pmids.length && (
-              <button className="link" disabled={busy} onClick={() => select([])}>
-                Clear selection
-              </button>
-            )}
-            <button
-              className="primary"
-              disabled={busy || !pmids.length || !question.trim()}
-              onClick={() =>
-                review({ turn: turn.id, pmids, assist, template, question: question.trim() })
-              }
-            >
-              Review selection in chat
-            </button>
-          </div>
-        </div>
+      {review && (
+        <ReviewPicker
+          active={choosing}
+          busy={busy}
+          turn={turn}
+          pmids={pmids}
+          select={select}
+          review={review}
+        />
       )}
       {rows.length > 0 && (
         <ul>
@@ -430,7 +367,7 @@ export function PublicationInventory({
   )
 }
 
-function CombineReviews({
+export function CombineReviews({
   turn,
   decisions,
   data,
@@ -439,7 +376,7 @@ function CombineReviews({
 }: {
   turn: string
   decisions: Decisions
-  data: Bibliography
+  data: { rows: { pmid: string; title: string }[] }
   busy: boolean
   submit: (selection: ReviewSelection) => void
 }) {
@@ -548,5 +485,98 @@ function CombineReviews({
         </button>
       </div>
     </details>
+  )
+}
+
+export function ReviewPicker({
+  active,
+  busy,
+  turn,
+  pmids,
+  select,
+  review,
+}: {
+  active: boolean
+  busy: boolean
+  turn: Turn
+  pmids: string[]
+  select: (ids: string[]) => void
+  review: (request: ReviewSelection) => void
+}) {
+  const [question, setQuestion] = useState(
+    turn.plan.topicScreen && turn.question.length <= 1000 ? turn.question : '',
+  )
+  const [assist, setAssist] = useState(false)
+  const [template, setTemplate] = useState<ReviewSelection['template']>('general')
+  if (!active) return null
+  return (
+    <div className="inventory-select">
+      <label>
+        Review question
+        <textarea
+          rows={2}
+          maxLength={1000}
+          disabled={busy}
+          placeholder="Which studies report treatment outcomes in adults with melanoma?"
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+        />
+      </label>
+      <div className="inventory-action">
+        <label>
+          <input
+            type="checkbox"
+            disabled={busy}
+            checked={assist}
+            onChange={(e) => setAssist(e.target.checked)}
+          />{' '}
+          Suggest decisions with AI
+        </label>
+        <select
+          aria-label="Extraction template"
+          disabled={busy}
+          value={template}
+          onChange={(e) => setTemplate(e.target.value === 'outcomes' ? 'outcomes' : 'general')}
+        >
+          <option value="general">General study review</option>
+          <option value="outcomes">Outcomes &amp; follow-up</option>
+        </select>
+      </div>
+      <small>
+        Choose up to 10 abstracts without publication alerts across filters. You can include up to
+        five in the synthesis and defer others for later review.
+      </small>
+      {!!pmids.length && (
+        <div className="inventory-picked">
+          {pmids.map((id) => (
+            <button
+              key={id}
+              disabled={busy}
+              aria-label={'Remove PMID ' + id}
+              onClick={() => select(pmids.filter((p) => p !== id))}
+            >
+              {id} ×
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="inventory-action">
+        <strong>{pmids.length} of 10 selected</strong>
+        {!!pmids.length && (
+          <button className="link" disabled={busy} onClick={() => select([])}>
+            Clear selection
+          </button>
+        )}
+        <button
+          className="primary"
+          disabled={busy || !pmids.length || !question.trim()}
+          onClick={() =>
+            review({ turn: turn.id, pmids, assist, template, question: question.trim() })
+          }
+        >
+          Review selection in chat
+        </button>
+      </div>
+    </div>
   )
 }

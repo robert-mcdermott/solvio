@@ -75,7 +75,7 @@ def start(client, monkeypatch):
         state[stage + "Input"] = json.loads(messages[0]["content"])
         yield json.dumps(state[stage])
 
-    async def fetch(kind, terms):
+    async def fetch(kind, terms, *, screen=False, prior=()):
         calls.append((kind, terms))
         if state.get("timeout") == kind:
             return [
@@ -137,6 +137,7 @@ def test_review_once_then_branch_and_checkpoint(client, start):
     turn, state = start()
     assert turn.status == "awaiting" and async_to_sync(worker.claim)() is None
     assert [q["kind"] for q in turn.plan["queries"]] == [PUBMED, TRIALS, PMC]
+    assert [q.get("candidateLimit") for q in turn.plan["queries"]] == [48, None, None]
     assert "search_web" not in state["planningInput"]["tools"]
     assert approve(client, turn, reviewId="stale").status_code == 409
     assert approve(client, turn).status_code == 200
@@ -1348,7 +1349,7 @@ def test_finding_investigation_separates_selection_from_public_search(
     saved, params = saved_finding
     calls = []
 
-    async def fetch(kind, terms):
+    async def fetch(kind, terms, *, screen=False, prior=()):
         calls.append(terms)
         text = "Lupus cohort with independent replication."
         return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
@@ -1453,7 +1454,7 @@ def test_genomic_report_is_opt_in_approved_and_bound_to_single_position(
     )
     calls = []
 
-    async def fetch(kind, terms):
+    async def fetch(kind, terms, *, screen=False, prior=()):
         calls.append(terms)
         return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
             article(
@@ -1561,7 +1562,7 @@ def test_approved_reference_investigation(
             ],
         )
 
-    async def fetch(kind, terms):
+    async def fetch(kind, terms, *, screen=False, prior=()):
         calls.append((kind, terms))
         if kind == PUBMED:
             return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [

@@ -29,8 +29,8 @@ def assemble(thread, project, request, template):
     if len(wanted) != len(request.papers) or len(set(wanted.values())) < 2:
         raise ValueError
     runs = thread.turns.filter(project_origin=project)
-    parent = runs.filter(pk=request.turn, status="complete", plan__has_key="bibliography").first()
-    if not parent:
+    parent = runs.filter(pk=request.turn, status="complete").first()
+    if not parent or not ("bibliography" in parent.plan or parent.plan.get("topicScreen") is True):
         raise ValueError
     reviewed = runs.filter(
         plan__inventoryReview__turn=str(request.turn), plan__screening__has_key="choices"

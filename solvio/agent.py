@@ -24,6 +24,7 @@ from . import (
     pubmed_inventory,
     scatter_repair,
     study_review,
+    topic_screen,
     trial_registry,
     variant_review,
 )
@@ -77,6 +78,11 @@ In evidence modes use only details explicitly present in the supplied records.
 When queryCoverage is present, distinguish database matches from the subset retained.
 For a count question state the exact query and the reported match count, including any
 abstract filter. This is a count before screening, not an eligible study or recipient count.
+abstractsRanked is the number of candidates ranked locally for that query. Only
+numbered records are available to you. termOverlap identifies word matches within
+a title, sentence, across the excerpt (distributed), or only some words (partial).
+Distinguish studies that address the question directly from background or indirect
+matches. Check design, population and outcome in the text before drawing conclusions.
 When expandedWithout is present, identify the broader search and distinguish its
 additionalRecords from the initial results. Check each abstract against the original
 question. partialTextMatches lack some query words in the title and excerpt. Only
@@ -175,6 +181,7 @@ def dialogue(turn, history):
                 "query": s["query"],
                 "matches": s["count"],
                 "retained": s["kept"],
+                **topic_screen.coverage(s),
                 **(
                     {
                         "expandedWithout": s["expandedWithout"],
@@ -240,7 +247,7 @@ def dialogue(turn, history):
             if (mentions := finding_evidence.mentions(finding, turn.sources)) is not None:
                 payload["exactVariantMentions"] = mentions
         payload["searches"] = [
-            {k: s[k] for k in ("focus", "citations", "error") if k in s}
+            {k: s[k] for k in ("focus", "citations", "error") if k in s} | topic_screen.coverage(s)
             for s in turn.searches
             if "citations" in s
         ]
@@ -889,6 +896,8 @@ async def search(
             if turn.mode == "investigation" and not turn.plan.get("reviewId")
             else "Searching sources"
         )
+        if turn.plan.get("topicScreen"):
+            label = "Searching PubMed and ranking abstracts"
         turn.stage = f"{label} · {len(turn.plan['finished'])} of {len(order)} finished"
 
     # Commit the plan and its usage before dispatching the first lookup.
@@ -1238,7 +1247,7 @@ Count a shared publication once. Explain gaps in selected evidence, and never in
 sponsorship, independent cohorts or project productivity from these associations."""
     if "combinedReview" in turn.plan:
         system += """
-These are selected saved excerpts from multiple reviews of one inventory.
+These are selected saved excerpts from multiple reviews of one publication list.
 Consider all records. Cite a representative subset when the eight-check limit applies.
 Disclose that coverage is selective and dates refer to the original lookups.
 Note possible overlapping cohorts. Do not count publications as independent participants."""

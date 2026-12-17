@@ -321,7 +321,7 @@ def test_chat_planner_to_investigation(chat, monkeypatch):
 
     monkeypatch.setattr("solvio.analysis_plans.request_plan", propose)
 
-    async def empty_records(kind, terms):
+    async def empty_records(kind, terms, *, screen=False, prior=()):
         calls.append(kind)
         return [{"kind": kind, "count": 0, "query": " AND ".join(terms)}], []
 
@@ -402,7 +402,7 @@ def test_from_csv_to_reviewed_pubmed_report(chat, monkeypatch):
         planned.append(payload)
         return '{"operation":"scatter","x":"c1","y":"c2","missing":"blank"}'
 
-    async def records(kind, terms):
+    async def records(kind, terms, *, screen=False, prior=()):
         assert kind == "PubMed"
         lookups.append(terms)
         return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
@@ -542,8 +542,9 @@ FOOD_ACCESS = "Which papers published in the past year examined food insecurity 
             False,
         ),
         (FOOD_ACCESS, False),
+        ("Which recent papers investigated shift work and sleep duration in the past year?", False),
     ],
-    ids=["imaging", "affiliation", "two_sources", "transportation", "food_access"],
+    ids=["imaging", "affiliation", "two_sources", "transportation", "food_access", "shift_work"],
 )
 @pytest.mark.skipif(
     os.environ.get("SOLVIO_TEST_LIVE_PUBLICATIONS") != "1", reason="live PubMed and cloud model"
@@ -602,6 +603,12 @@ def test_live_publications_from_composer(chat, question, review):
     assert len(posts) == 1 and turn.status == "complete" and turn.sources
     pubmed = next(s for s in turn.searches if s["kind"] == "PubMed" and s["kept"])
     assert "[dp]" in pubmed["query"] and pubmed["kept"] > 0
+    if question != INSTITUTION:
+        ranked = {r["pmid"] for t in turn.searches for r in t.get("topicScreen", [])}
+        print("Distinct candidates", len(ranked), "retained", [r["key"] for r in turn.sources])
+        assert ranked and len(turn.sources) <= 6
+        assert all(r["key"].removeprefix("PMID ") in ranked for r in turn.sources)
+        page.get_by_text(f"Explore {len(ranked)} ranked", exact=False).first.wait_for()
     if question == FOOD_ACCESS:
         for attempt in turn.searches:
             query = attempt["query"].casefold()
@@ -1039,4 +1046,60 @@ def test_review_sparse_topic_recovery(chat, monkeypatch, outage):
     page.get_by_role("button", name="Preview search", exact=True).click()
     approve.wait_for()
     assert seen == queries
+    page.get_by_role("button", name="Cancel search", exact=True).click()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ranked_topic_to_review_in_thread(chat, monkeypatch):
+    page, posts = chat
+    calls = []
+    question = "Which studies examined shift work and sleep duration?"
+
+    async def plan(*args, **kwargs):
+        yield json.dumps({"terms": ["shift work", "sleep duration"], "trials": False})
+
+    async def lookup(self):
+        calls.append(self.limit)
+        return 90, [
+            dict(
+                pmid=str(i),
+                title=f"Publication {i}",
+                abstractText=(
+                    "We assessed sleep duration in shift work." if i > 6 else "Background paper."
+                ),
+            )
+            for i in range(1, 19)
+        ]
+
+    async def reply(prompt, messages, **kwargs):
+        payload = json.loads(messages[-1]["content"])
+        assert payload["queryCoverage"][0]["abstractsRanked"] == 18
+        assert len(payload["records"]) == 6 and "Background paper" not in str(messages)
+        yield "Sleep duration was assessed [1]."
+
+    def allow(route):
+        posts.append(route.request.post_data_json)
+        route.continue_()
+
+    page.route("**/api/chat", allow)
+    monkeypatch.setattr("solvio.evidence.generate", plan)
+    monkeypatch.setattr("solvio.evidence.PublicSearch.run", lookup)
+    monkeypatch.setattr("solvio.agent.generate", reply)
+    box = page.get_by_label("Ask Solvio")
+    box.fill(question)
+    box.press("Enter")
+    page.get_by_text("Explore 18 ranked abstracts").click()
+    assert calls == [48] and len(posts) == 1
+    papers = page.get_by_role("list", name="Ranked papers")
+    assert "[1] Publication 7" in papers.get_by_role("link").first.inner_text()
+    page.reload()
+    page.get_by_text("Explore 18 ranked abstracts").click()
+    page.get_by_role("button", name="Select top 10 unreviewed").click()
+    assert page.get_by_label("Review question").input_value() == question
+    page.get_by_label("Suggest decisions with AI").check()
+    page.get_by_role("button", name="Review selection in chat").click()
+    page.get_by_role("button", name="Approve and search").wait_for()
+    assert len(posts) == 2 and calls == [48]
+    assert posts[1]["inventoryReview"]["pmids"] == [str(i) for i in range(7, 17)]
+    assert posts[1]["inventoryReview"]["assist"]
     page.get_by_role("button", name="Cancel search", exact=True).click()

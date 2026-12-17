@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from . import topic_screen
 from .ncbi import NCBI
 from .reporter import CORE
 from .search_http import (
@@ -92,8 +93,12 @@ class SearchResult(Contract):
     records: list[EvidenceRecord]
 
 
-def validate_result(kind, service, count, records, *, watch=False):
+def validate_result(kind, service, count, records, *, watch=False, screen=False):
     limit = WATCH_LIMIT if watch and kind == PUBMED and service == NCBI else TOOLS[kind].limit
+    if screen:
+        if kind != PUBMED or watch:
+            raise ValueError("Invalid candidate screen")
+        limit = topic_screen.LIMIT
     result = SearchResult(count=count, records=records)
     if len(result.records) > min(result.count, limit) or any(
         row.kind != kind or row.service != service or (kind == REPORTER) != (row.award is not None)
@@ -362,6 +367,7 @@ def search_manifest(name, service, review):
     return {
         "name": name,
         **route_for(name, service).disclosure(name),
+        **({"candidateLimit": topic_screen.LIMIT} if name == PUBMED else {}),
         **(
             {"publicationSearch": bibliography_disclosure()}
             if name == PUBMED and service == NCBI

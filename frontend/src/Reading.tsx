@@ -24,6 +24,7 @@ import { StudyReview } from './StudyReview'
 import { ReviewActions } from './ReviewActions'
 import { revisionLabel, type ReviewChoice } from './followup'
 import { exclusionText, sourceLabel, referenceLine, searchCoverage, fullPubMedSearch } from './publications'
+import { TopicScreen } from './TopicScreen'
 import { PublicationAlerts } from './PublicationAlerts'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
@@ -981,6 +982,12 @@ export function Exchange({
                 {searchPolicyLabel(d)}
               </p>
             ))}
+          {turn.plan.orchestrated && turn.plan.queries?.some((q) => q.candidateLimit) && (
+            <p>
+              Each PubMed topic search can check up to 48 candidates and retain six excerpts.
+              Follow-ups prioritize new papers with matching topic words.
+            </p>
+          )}
           {turn.plan.bibliography?.screen && (
             <p>
               Local title and abstract screen · {screenLabel(turn.plan.bibliography.screen)}. These
@@ -1205,7 +1212,7 @@ export function Exchange({
           )}
           {turn.plan.inventoryReview && (
             <button className="link" onClick={() => jump(turn.plan.inventoryReview!.turn)}>
-              Back to publication inventory
+              Back to paper list
             </button>
           )}
           {turn.plan.affiliationSearch && 'Author affiliation · '}
@@ -1338,6 +1345,7 @@ export function Exchange({
               {s.expandedWithout && <>Broader query · </>}
               {s.query}
               <br />
+              {!!s.topicScreen?.length && s.topicScreen.length + ' abstracts ranked · '}
               {s.count === null
                 ? s.error || 'Unavailable'
                 : s.bibliography?.countOnly
@@ -1568,6 +1576,16 @@ export function Exchange({
             Back to linked publications
           </button>
         </section>
+      )}
+      {(turn.plan.topicScreen || turn.plan.orchestrated) && !running && !turn.plan.reviewOf && (
+        <TopicScreen
+          key={turn.id}
+          turn={turn}
+          decisions={decisions}
+          review={turn.plan.topicScreen ? reviewInventory : undefined}
+          busy={busy}
+          jump={jump}
+        />
       )}
       {bibliography && !running && !turn.plan.reviewOf && (
         <PublicationInventory

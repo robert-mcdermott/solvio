@@ -43,12 +43,20 @@ class Selection(BaseModel):
         ]
 
     def from_inventory(self, parent):
-        if (
-            not parent
-            or parent.status != "complete"
-            or "bibliography" not in parent.plan
-            or len(parent.searches) != 1
-        ):
+        if not parent or parent.status != "complete" or not parent.searches:
+            return False
+        if parent.plan.get("topicScreen") is True:
+            if parent.plan.get("sources") != [PUBMED] or any(
+                t.get("kind") != PUBMED or t.get("service") != NCBI for t in parent.searches
+            ):
+                return False
+            allowed, blocked = set(), set()
+            for trace in parent.searches:
+                blocked.update(trace.get("excludedPmids", []))
+                for row in trace.get("topicScreen", []):
+                    (blocked if row["flagged"] else allowed).add(row["pmid"])
+            return set(self.pmids) <= allowed - blocked
+        if "bibliography" not in parent.plan or len(parent.searches) != 1:
             return False
         trace = parent.searches[0]
         if trace.get("kind") != PUBMED or trace.get("service") != NCBI:

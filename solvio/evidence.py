@@ -22,6 +22,7 @@ from . import (
     publication_dates,
     pubmed_inventory,
     screening_synthesis,
+    topic_screen,
     trial_registry,
 )
 from .cohort_reviews import digest
@@ -250,6 +251,8 @@ async def search(
     named_study=None,
     strict_ids=False,
     created=None,
+    screen=False,
+    prior=(),
     published=None,
     affiliation=None,
     portfolio=None,
@@ -320,7 +323,11 @@ async def search(
         return trace, []
     started = monotonic()
     previous_ms = 0
-    lookup = PublicSearch(client, kind, service, query, linked=linked, watch=created is not None)
+    if screen and (key or affiliation or named_study):
+        raise ValueError("Incompatible topic screen")
+    lookup = PublicSearch(
+        client, kind, service, query, linked=linked, watch=created is not None, screen=screen
+    )
     if project_inventory:
         if not linked or kind != REPORTER:
             raise ValueError
@@ -407,13 +414,19 @@ async def search(
             sources[key] = record
         for source in sources.values():
             source["service"] = service
-        result = validate_result(kind, service, count, list(sources.values()), watch=lookup.watch)
-        trace.update(count=result.count, kept=len(result.records))
+        result = validate_result(
+            kind, service, count, list(sources.values()), watch=lookup.watch, screen=screen
+        )
+        rows = [r.model_dump(exclude_unset=True) for r in result.records]
+        if screen:
+            rows, trace["topicScreen"] = topic_screen.rank(rows, terms, prior)
+            rows = rows[: tool.limit]
+        trace.update(count=result.count, kept=len(rows))
         if linked and kind == REPORTER:
             trace.update(linkedPmids=lookup.linked_pmids, kept=len(lookup.linked_pmids))
             if project_inventory:
                 trace["checked"] = lookup.checked
-        return trace, [r.model_dump(exclude_unset=True) for r in result.records]
+        return trace, rows
     except (funding.Incomplete, trial_registry.Incomplete, pubmed_inventory.Incomplete) as exc:
         trace.update(failure="invalid_response", error=str(exc))
     except (TimeoutError, httpx.TimeoutException):
@@ -784,6 +797,11 @@ def lookups(plan, *, preview=False):
             yield kind, kind, plan["terms"]
 
 
+def rank_step(plan, kind):
+    # Keep exact named study retrieval unchanged for the entire approved run.
+    return kind == PUBMED and plan.get("orchestrated") and not plan.get("namedStudy")
+
+
 def preview_search(plan, available):
     if "inventoryReview" in plan:
         return inventory_review.preview(plan, available)
@@ -814,6 +832,12 @@ def preview_search(plan, available):
             "query": query_for(kind, terms, service=service),
             **route_for(kind, service).disclosure(kind),
         }
+        if plan.get("topicScreen"):
+            if plan["sources"] != [PUBMED] or "steps" in plan or "affiliationSearch" in plan:
+                raise ValueError("Invalid topic screen")
+            preview["candidateLimit"] = topic_screen.LIMIT
+        elif rank_step(plan, kind):
+            preview["candidateLimit"] = topic_screen.LIMIT
         if not index and "namedStudy" in plan:
             preview["query"] = named_studies.query(kind, service, terms, plan["namedStudy"])
         if "steps" in plan:
@@ -853,9 +877,19 @@ async def retrieve_link(kind, terms, *, strict_ids=False, project_inventory=Fals
 
 
 async def retrieve(
-    kind, terms, *, named_study=None, published=None, affiliation=None, optional=None
+    kind,
+    terms,
+    *,
+    named_study=None,
+    published=None,
+    affiliation=None,
+    optional=None,
+    screen=False,
+    prior=(),
 ):
     options = {"published": published} if published else {}
+    if screen:
+        options.update(screen=True, prior=prior)
     if affiliation:
         options["affiliation"] = affiliation
     async with httpx.AsyncClient(timeout=TOOLS[kind].timeout) as client:
@@ -874,7 +908,8 @@ async def retrieve(
             if optional:
                 relaxed["expandedWithout"] = optional
                 relaxed["initialRecords"] = len(records)
-                extra, relaxed["completeTextMatches"] = prioritize_topic(extra, retry)
+                if not screen:
+                    extra, relaxed["completeTextMatches"] = prioritize_topic(extra, retry)
             attempts.append(relaxed)
             records = records + extra
         return attempts, records
@@ -966,7 +1001,9 @@ async def prepare(mode, question, previous, tools, route):
     result = {"terms": terms, "sources": kinds}
     if (PUBMED in kinds or PMC in kinds) and (dates := publication_dates.window(question)):
         result["publicationDates"] = dates
-    if mode in ("papers", "research") and kinds == [PUBMED] and len(terms) > 2:
+    if mode in ("papers", "research") and kinds == [PUBMED]:
+        result["topicScreen"] = True
+    if result.get("topicScreen") and len(terms) > 2:
         subject = (
             publication_dates.without_period(question) if "publicationDates" in result else question
         )
@@ -1005,7 +1042,13 @@ def combine(results, *, retained=()):
     ambiguous_dois, ambiguous_pmids = conflicting_ids(r for _, records in results for r in records)
     by_key, by_doi = {s["key"]: n for n, s in enumerate(sources, 1)}, {}
     alerts_by_pmid = {}
-    for _, records in results:
+    for attempts, records in results:
+        # A notice can push a paper below the cutoff in a later search.
+        # Keep the warning on any copy that made it into the answer.
+        for trace in attempts:
+            for candidate in trace.get("topicScreen", []):
+                if alerts := candidate.get("publicationAlerts"):
+                    alerts_by_pmid.setdefault(candidate["pmid"], []).extend(alerts)
         for record in records:
             if (uid := pmid(record)) and record.get("publicationAlerts"):
                 alerts_by_pmid.setdefault(uid, []).extend(record["publicationAlerts"])
@@ -1056,7 +1099,7 @@ def combine(results, *, retained=()):
                 sources.append(r)
                 kept += 1
                 number = len(sources)
-                if expanded and position >= last["completeTextMatches"]:
+                if expanded and position >= last.get("completeTextMatches", len(records)):
                     partial.append(number)
             elif r.get("publicationAlerts"):
                 sources[number - 1] = add_alerts(sources[number - 1], r["publicationAlerts"])
@@ -1084,6 +1127,8 @@ def combine(results, *, retained=()):
         warnings.append(
             f"Check publication alerts on {' '.join(flagged)} before relying on these records."
         )
+    if any("topicScreen" in t for t in traces):
+        topic_screen.finalize(traces, sources, excluded)
     return traces, sources, " ".join(warnings)
 
 
@@ -1116,6 +1161,10 @@ async def collect(plan, completed, *, fetch=None, save_batch=None):
                 attempts = [trace]
             elif not index and "namedStudy" in plan:
                 attempts, records = await fetch(kind, terms, named_study=plan["namedStudy"])
+            elif rank_step(plan, kind):
+                prior = set(plan.get("continuation", {}).get("keys", []))
+                prior.update(row["key"] for _, batch in completed.values() for row in batch)
+                attempts, records = await fetch(kind, terms, screen=True, prior=prior)
             else:
                 attempts, records = await fetch(kind, terms)
             if kind == TRIALS and name == TRIAL_FOCUS and plan.get("registration"):
@@ -1133,6 +1182,8 @@ async def collect(plan, completed, *, fetch=None, save_batch=None):
         options = {}
         if kind in (PUBMED, PMC) and (dates := plan.get("publicationDates")):
             options["published"] = dates
+        if plan.get("topicScreen"):
+            options["screen"] = True
         if "optionalTerm" in plan:
             options["optional"] = plan["optionalTerm"]
         return kind, await fetch(kind, plan["terms"], **options)

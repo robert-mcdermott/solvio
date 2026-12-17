@@ -493,12 +493,15 @@ def replay_search(data, thread):
             "finished",
             "publicationDates",
             "optionalTerm",
+            "topicScreen",
             "window",
             "retryOf",
         }
     ):
         return None
     plan = {"sources": [source], "terms": data.retry_search.terms, "retryOf": str(original.pk)}
+    if source == PUBMED:
+        plan["topicScreen"] = True
     if len(plan["terms"]) > 2:
         plan["optionalTerm"] = ""  # Never truncate a researcher's edited query.
     if "publicationDates" in original.plan:
