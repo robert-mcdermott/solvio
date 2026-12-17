@@ -57,6 +57,11 @@ def window(question: str, today: date | None = None):
     return [start.isoformat(), end.isoformat()]
 
 
+def without_period(question: str) -> str:
+    """Remove a publication period only after freezing it as a separate filter."""
+    return _PERIOD.sub(" ", question)
+
+
 def constrain(query, service, dates):
     # Reparse persisted bounds so raw strings cannot become query operators.
     start, end = (date.fromisoformat(item) for item in dates)

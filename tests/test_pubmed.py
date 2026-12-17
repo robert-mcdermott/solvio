@@ -171,7 +171,7 @@ async def test_shared_ncbi_budget(direct, monkeypatch):
             *(evidence.search(client, kind, ["sample"]) for kind in (PUBMED, GENE, GEO, PUBMED))
         )
     assert len(times) == 4
-    assert times[-1] - times[0] >= 1.0
+    assert all(b - a >= 0.50 for a, b in zip(times, times[1:], strict=False))
 
 
 @pytest.mark.django_db(transaction=True)

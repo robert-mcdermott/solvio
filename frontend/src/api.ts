@@ -603,6 +603,9 @@ export type Bibliography = {
   }[]
 }
 export type Search = ToolVersion & {
+  expandedWithout?: string
+  additionalRecords?: number[]
+  partialTextMatches?: number[]
   review?: string
   resumedRecords?: number
   bibliography?: Bibliography
@@ -832,6 +835,7 @@ export type Turn = {
       service: string
       query: string
       retry?: string
+      retryAtMost?: number
     })[]
     expires?: string
   }
@@ -1276,7 +1280,9 @@ export function chatMarkdown(title: string, turns: Turn[]) {
             (searchPolicyLabel(q) ? ' · ' + searchPolicyLabel(q) : '') +
             ' — ' +
             q.query +
-            (q.retry ? ' (if no matches, ' + q.retry + ')' : ''),
+            (q.retry
+              ? ' (if ' + (q.retryAtMost ? q.retryAtMost + ' or fewer' : 'no') + ' matches, ' + q.retry + ')'
+              : ''),
         ),
         t.searches.length ? (t.plan.reviewOf ? '### Original searches' : '### Searches') : '',
         ...t.searches.map(
@@ -1285,6 +1291,10 @@ export function chatMarkdown(title: string, turns: Turn[]) {
             s.time +
             ' · ' +
             searchLabel(s) +
+            (s.expandedWithout ? ' · Broader search without “' + s.expandedWithout + '”' : '') +
+            (s.partialTextMatches?.length
+              ? ' · Partial word overlap in ' + s.partialTextMatches.map((n) => '[' + n + ']').join(' ')
+              : '') +
             (requestLabel(s) ? ' · ' + requestLabel(s) : '') +
             ' · ' +
             s.query +

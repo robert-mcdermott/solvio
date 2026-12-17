@@ -4,7 +4,7 @@ Solvio sends PubMed abstract queries directly to NCBI by default. Administrators
 
 ## Understanding search counts
 
-For a single PubMed or ClinicalTrials.gov query, **Search history** shows how many records Solvio retained and how many the database matched. Expand it to check the exact query, limit, exclusions and any retries. A regular chat search requests up to six PubMed abstracts or five trial records. The match count is measured before screening. PubMed topic discovery requires an abstract. Trial keyword matches can describe a collaborator or site. Neither count establishes eligibility. Searches can overlap, so avoid adding the counts.
+For a single PubMed or ClinicalTrials.gov query, **Search history** shows how many records Solvio retained and how many the database matched. Expand it to check the exact query, limit, exclusions and any retries. A regular chat search retains up to six PubMed abstracts or five trial records. The match count is measured before screening. PubMed topic discovery requires an abstract. Trial keyword matches can describe a collaborator or site. Neither count establishes eligibility. Searches can overlap, so avoid adding the counts.
 
 ## Suggested database searches
 
@@ -17,6 +17,14 @@ For an institutional search, try “What research articles have been published b
 - **Search options → Sources** lets you constrain retrieval. Select **Search options → Review searches** to see the proposed query before it leaves Solvio. Required lab approvals still apply. Suggested inventories and investigations ask for approval before searching.
 - For an earlier unsourced answer, clear the composer and look for **Review** with the database name below that answer. The new search appears in the same chat.
 - A narrower tool choice such as **Clinical trials** applies to the next request. Afterward the composer returns to **Auto**. [Check how site and overall status differ](#clinical-trial-inventories).
+
+## When a PubMed search is too narrow
+
+For a single PubMed topic search, Solvio can make one additional query if the first finds at most two matches. For example, ask “What papers in the past year examined transportation barriers to colorectal cancer screening?” If the planner also suggests “screening adherence”, Solvio can repeat the search without that phrase. Both queries keep the same publication dates and use the same provider.
+
+This applies to three-term plans where two phrases appear in the question and account for its substantive wording. Solvio keeps all three terms when it cannot identify an extra one. Edited searches keep every term you enter. Inventories, affiliations, investigations and multi-source searches have separate rules.
+
+**Review searches** shows both queries before approval. Each can request six abstracts. The chat keeps up to six distinct records overall, prioritizing the original results after publication checks. Among additional papers, Solvio prioritizes those with all the substantive query words in their combined title and excerpt. Search history identifies new citations and flags partial word matches. Synonyms and truncated abstracts can hide relevant evidence, and word overlap alone cannot establish relevance. If the second search fails, the first results stay available. Choose **Retry broader search** to preview just the failed query.
 
 ## Revise or retry a topic search
 
@@ -793,7 +801,7 @@ The SVG embeds a JSON metadata block with original citation numbers grouped by y
 
 Turn on **Review searches** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first), general web search and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. Auto investigation uses only the current question. This step can incur a model charge. Use only public, non-sensitive material.
 
-Solvio pauses before contacting any public search service. Review each destination, the query and any shorter query that may run if the first returns zero matches. Approval also allows fetching records and available excerpts from the listed services. Choose **Approve and search** to resume or **Cancel search** to stop. To change a plan, cancel and edit the question. Follow-ups that reuse an existing set of numbered sources skip public retrieval and need no approval. No search and project-only questions have no public search step.
+Solvio pauses before contacting any public search service. Review each destination, the query and the conditions for any shorter query. Approval also allows fetching records and available excerpts from the listed services. Choose **Approve and search** to resume or **Cancel search** to stop. To change a plan, cancel and edit the question. Follow-ups that reuse an existing set of numbered sources skip public retrieval and need no approval. No search and project-only questions have no public search step.
 
 The plan belongs to the chat author. Return to the saved chat within 24 hours of the worker starting the plan. The chat accepts another question once the pending run ends. A different chat can run while this one waits. Approval rechecks access, model, search settings and budget. It resumes the same run without repeating planning or counting a second request against the lab limit. Canceling leaves the original request and planning usage on record. Lab activity records decisions with run, model route and source names, excluding questions and queries.
 
@@ -933,7 +941,7 @@ For API clients, `GET /api/workspace` includes `reviewRequired` on each enabled 
 - The [Europe PMC route](https://europepmc.org/RestfulWebService) uses `SRC:MED` and `HAS_ABSTRACT:Y` for abstracts. Open-access excerpts use a separate search and up to two article downloads. Disabling Europe PMC removes both paths.
 - Within the 25-second PubMed topic discovery deadline, Solvio can repeat one failed request to the same provider after a transport error, timeout or HTTP 502, 503 or 504. It respects Retry-After by stopping, and stops on rate limits. An expired overall deadline ends the attempt. A failed abstract fetch can retry with the same PMIDs without repeating the search. Each request rechecks access. Search history includes elapsed time and shows if the worker retried.
 - A zero-hit query with more than two concepts can retry once with the first two, except for single-term tools and general web search. Search history and Markdown exports show the actual queries, services, timestamps and retention counts. Records with missing titles or abstracts and detected retractions are excluded from PubMed results. Always verify the original publication and its current status.
-- PubMed, Gene and GEO share a minimum interval of 380 ms between NCBI request starts within one worker process. For multiple workers or other applications sharing an outgoing IP, coordinate the aggregate request rate externally or use a single retrieval worker. Solvio has no cross-process rate limiter.
+- PubMed, Gene and GEO share a minimum interval of 550 ms between NCBI request starts within one worker process. For multiple workers or other applications sharing an outgoing IP, coordinate the aggregate request rate externally or use a single retrieval worker. Solvio has no cross-process rate limiter.
 
 ### Small live comparison
 

@@ -527,6 +527,9 @@ IMAGING = "what papers have been published on the use of AI with medical imaging
 INSTITUTION = "what research articles have been published by researchers from Stanford University in the past year?"
 
 
+FOOD_ACCESS = "Which papers published in the past year examined food insecurity and medication adherence in adults with diabetes?"
+
+
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(
     ("question", "review"),
@@ -538,8 +541,9 @@ INSTITUTION = "what research articles have been published by researchers from St
             "What papers in the past year examined transportation barriers to colorectal cancer screening?",
             False,
         ),
+        (FOOD_ACCESS, False),
     ],
-    ids=["imaging", "affiliation", "two_sources", "transportation"],
+    ids=["imaging", "affiliation", "two_sources", "transportation", "food_access"],
 )
 @pytest.mark.skipif(
     os.environ.get("SOLVIO_TEST_LIVE_PUBLICATIONS") != "1", reason="live PubMed and cloud model"
@@ -596,12 +600,20 @@ def test_live_publications_from_composer(chat, question, review):
         turn.answer[:500],
     )
     assert len(posts) == 1 and turn.status == "complete" and turn.sources
-    pubmed = next(s for s in turn.searches if s["kind"] == "PubMed")
+    pubmed = next(s for s in turn.searches if s["kind"] == "PubMed" and s["kept"])
     assert "[dp]" in pubmed["query"] and pubmed["kept"] > 0
+    if question == FOOD_ACCESS:
+        for attempt in turn.searches:
+            query = attempt["query"].casefold()
+            assert "food" in query and "adherence" in query and "diabet" in query
     if question == INSTITUTION:
         assert '"Stanford University"[Affiliation]' in pubmed["query"]
     page.locator(".markdown .cite").first.wait_for()
-    link = page.locator(".pubmed-results a")
+    link = (
+        page.locator(".pubmed-results a").last
+        if pubmed.get("expandedWithout")
+        else page.locator(".pubmed-results a").first
+    )
     from urllib.parse import parse_qs, urlsplit
 
     assert parse_qs(urlsplit(link.get_attribute("href")).query)["term"] == [pubmed["query"]]
@@ -941,3 +953,90 @@ def test_recover_analysis_in_chat(chat, monkeypatch, planner_failure):
     assert result["figure"]["y"] == "activity baseline"
     assert result["figure"]["pairs"] == [[64, 50], [78, 42], [71, 39]]
     assert result["chart"]["rows"][1]["value"] == pytest.approx(-0.5)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("outage", [False, True])
+def test_review_sparse_topic_recovery(chat, monkeypatch, outage):
+    """Replay an over-specific plan through approval, retrieval, synthesis and reload."""
+    from urllib.parse import parse_qs, urlsplit
+
+    page, posts = chat
+    seen = []
+    coverage = []
+
+    async def plan(*args, **kwargs):
+        yield json.dumps(
+            {
+                "terms": [
+                    "colorectal cancer screening",
+                    "transportation barriers",
+                    "screening adherence",
+                ],
+                "trials": False,
+            }
+        )
+
+    async def lookup(self):
+        seen.append(self.query)
+        if outage and len(seen) == 2:
+            raise TimeoutError
+        ids = [1, 2] if len(seen) == 1 else [1, 3, 4, 5, 6, 7]
+        return (2 if len(seen) == 1 else 30), [
+            dict(pmid=str(n), title=f"Example study {n}", abstractText="Travel was recorded.")
+            for n in ids
+        ]
+
+    async def reply(prompt, messages, **kwargs):
+        coverage.extend(json.loads(messages[-1]["content"])["queryCoverage"])
+        yield "Travel was recorded [1]." if outage else "Travel was recorded [1] and [3]."
+
+    def allow(route):
+        posts.append(route.request.post_data_json)
+        route.continue_()
+
+    page.route("**/api/chat", allow)
+    monkeypatch.setattr("solvio.evidence.generate", plan)
+    monkeypatch.setattr("solvio.evidence.PublicSearch.run", lookup)
+    monkeypatch.setattr("solvio.agent.generate", reply)
+    page.locator("button.mode").last.click()
+    page.get_by_role("button", name="Review searches before public lookup").click()
+    box = page.get_by_label("Ask Solvio")
+    box.fill(
+        "What papers in the past year examined transportation barriers to colorectal cancer screening?"
+    )
+    box.press("Enter")
+    approve = page.get_by_role("button", name="Approve and search")
+    approve.wait_for()
+    review = page.locator(".search-review")
+    assert "2 or fewer matches" in review.inner_text()
+    queries = review.locator("code").all_text_contents()
+    assert not seen and len(queries) == 2
+    assert "screening adherence" in queries[0] and "screening adherence" not in queries[1]
+    approve.click()
+    if outage:
+        page.get_by_role("button", name="Retry broader search").click()
+        assert len(coverage) == 1 and coverage[0]["retained"] == 2
+        assert page.get_by_label("Concept 3").count() == 0
+        page.get_by_role("button", name="Preview search", exact=True).click()
+        approve.wait_for()
+        assert seen == queries and review.locator("code").all_text_contents() == queries[1:]
+        page.get_by_role("button", name="Cancel search", exact=True).click()
+        return
+    page.get_by_text("Added 4 abstracts", exact=False).first.wait_for()
+    assert seen == queries and len(posts) == 1
+    assert [s["retained"] for s in coverage] == [2, 4]
+    assert coverage[1]["additionalRecords"] == [3, 4, 5, 6]
+    page.reload()
+    links = page.locator(".pubmed-results a")
+    links.last.wait_for()
+    assert [
+        parse_qs(urlsplit(link.get_attribute("href")).query)["term"][0] for link in links.all()
+    ] == queries
+    page.get_by_text("Search history", exact=False).last.click()
+    page.get_by_role("button", name="Revise search terms").click()
+    page.get_by_label("Concept 3").fill("")
+    page.get_by_role("button", name="Preview search", exact=True).click()
+    approve.wait_for()
+    assert seen == queries
+    page.get_by_role("button", name="Cancel search", exact=True).click()

@@ -18,7 +18,8 @@ async def pace():
     global _next_request
     while (delay := _next_request - monotonic()) > 0:
         await asyncio.sleep(delay)
-    _next_request = monotonic() + 0.38
+    # Leave room for network jitter between back-to-back ID and abstract lookups.
+    _next_request = monotonic() + 0.55
 
 
 def text(node):

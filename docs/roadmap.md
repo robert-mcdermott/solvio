@@ -41,6 +41,7 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 - [x] [Start with a table in chat](research.md#start-with-a-table-in-chat). Suggest methods from column roles and missingness, flag repeated participant IDs, and let researchers choose measurements for a report or append a reviewed literature comparison. Check the browser results against [independent R calculations](../benchmarks/public_research.md).
 - [x] [Clarify cohort questions](research.md#resolve-an-unclear-analysis-request) in chat. Keep the question after a failed method proposal, ask about ambiguous measurements and offer a reviewed missing-value correction.
 - [x] [Revise or retry a topic search](search.md#revise-or-retry-a-topic-search) in PubMed or ClinicalTrials.gov. Distinguish outages from empty results, preserve dates and require approval of the new query. Exercise failures with simulated services in [browser tests](../benchmarks/chat_journey.py).
+- [x] [Broaden sparse PubMed searches](search.md#when-a-pubmed-search-is-too-narrow) when the planner added an extra term. Show both queries, retain original evidence and identify additional papers in chat.
 - [ ] Evaluate unseen paraphrases and ambiguous requests across providers and modes. Track incorrect choices, unnecessary clarifications and recovery after failed steps.
 - [ ] Test recovery before the first save and during interrupted searches, including permission changes. Evaluate how often suggestions distract researchers or miss their goal in real conversations.
 

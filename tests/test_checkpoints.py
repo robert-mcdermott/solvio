@@ -72,7 +72,13 @@ def paused(client, settings, monkeypatch, europe_pubmed):
         return httpx.Response(200, json={"hitCount": len(rows), "resultList": {"result": rows}})
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
-    job = post(client, "chat", mode="papers", question="Private question", reviewSearch=True).json()
+    job = post(
+        client,
+        "chat",
+        mode="papers",
+        question="Find papers about examples and outcomes",
+        reviewSearch=True,
+    ).json()
     first = claim()
     execute(first)
     assert claim() is None
@@ -259,7 +265,7 @@ def test_retry_preview_frozen_scope(client, paused):
         mode="papers",
         thread=str(turn.thread_id),
         searchPolicy=turn.plan["policy"],
-        retrySearch={"turn": str(turn.pk), "terms": ["new topic", "outcomes"]},
+        retrySearch={"turn": str(turn.pk), "terms": ["new topic", "outcomes", "children"]},
         reviewSearch=True,
     )
     for patch in [
@@ -284,6 +290,7 @@ def test_retry_preview_frozen_scope(client, paused):
     assert retry.status == "awaiting" and retry.plan["retryOf"] == str(turn.pk)
     assert retry.plan["publicationDates"] == dates
     assert "new topic" in retry.plan["queries"][0]["query"]
+    assert "retry" not in retry.plan["queries"][0]
     assert calls == ["model"] and not retry.usage and not retry.searches
     assert decide(client, retry, "cancel").status_code == 200
     assert claim() is None and calls == ["model"]

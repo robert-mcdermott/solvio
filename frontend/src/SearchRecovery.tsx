@@ -8,7 +8,8 @@ export type Recovery = {
 }
 
 export function SearchRecovery({ turn, recovery }: { turn: Turn; recovery: Recovery }) {
-  const original = turn.plan.terms!
+  const failedExpansion = turn.searches.find((s) => s.count === null && s.expandedWithout)
+  const original = turn.plan.terms!.filter((term) => term !== failedExpansion?.expandedWithout)
   const [terms, setTerms] = useState(original)
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -28,7 +29,7 @@ export function SearchRecovery({ turn, recovery }: { turn: Turn; recovery: Recov
   if (!open)
     return (
       <button className="subtle" type="button" onClick={() => setOpen(true)}>
-        {unavailable ? 'Review retry' : 'Revise search terms'} · {recovery.source}
+        {failedExpansion ? 'Retry broader search' : unavailable ? 'Review retry' : 'Revise search terms'} · {recovery.source}
       </button>
     )
   return (
@@ -48,7 +49,7 @@ export function SearchRecovery({ turn, recovery }: { turn: Turn; recovery: Recov
     >
       <strong>
         {recovery.source} ·{' '}
-        {unavailable ? 'Retry or edit the original search' : 'Try different terms'}
+        {failedExpansion ? 'Review the broader query' : unavailable ? 'Retry or edit the original search' : 'Try different terms'}
       </strong>
       <p>
         {unavailable

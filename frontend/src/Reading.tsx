@@ -289,7 +289,11 @@ export function Exchange({
 }) {
   useVisibleRead(turn, visible && !!turn.unread, acknowledge)
   const [copied, setCopied] = useState(false)
-  const pubmedResults = !turn.plan.reviewOf && fullPubMedSearch(turn.searches)
+  const expanded = turn.searches.find((s) => s.expandedWithout)
+  const pubmedResults = !turn.plan.reviewOf && fullPubMedSearch(
+    expanded ? turn.searches.filter((s) => s !== expanded) : turn.searches,
+  )
+  const broaderResults = !turn.plan.reviewOf && expanded && fullPubMedSearch([expanded])
   const [reportOpen, setReportOpen] = useState<boolean | 'combined'>(false)
   const linkedAnalysis = turn.plan.findingRef && reportOptions.choices.find(
     ({turn: source}) => source.id === turn.plan.findingRef?.turn && source.plan.evidencePlan,
@@ -1023,7 +1027,11 @@ export function Exchange({
                 )}
                 {q.retry && (
                   <>
-                    <small>If there are no matches, retry with</small>
+                    <small>
+                      {q.retryAtMost
+                        ? 'If there are ' + q.retryAtMost + ' or fewer matches, also search with the same request limits'
+                        : 'If there are no matches, retry with'}
+                    </small>
                     <code>{q.retry}</code>
                   </>
                 )}
@@ -1327,6 +1335,7 @@ export function Exchange({
                   <br />
                 </>
               )}
+              {s.expandedWithout && <>Broader query · </>}
               {s.query}
               <br />
               {s.count === null
@@ -1343,21 +1352,54 @@ export function Exchange({
                 ' · ' + s.pages + (s.pages === 1 ? ' batch' : ' batches')}
               {s.linkedPmids?.length ? <> · Linked PMIDs {s.linkedPmids.join(', ')}</> : null}
               {exclusionText(s)}
+              {!!s.additionalRecords?.length && (
+                <>
+                  <br />
+                  Added {s.additionalRecords.map((n) => '[' + n + ']').join(' ')}. Papers with all
+                  topic words in the title and excerpt came first.
+                  {!!s.partialTextMatches?.length && (
+                    <> Check {s.partialTextMatches.map((n) => '[' + n + ']').join(' ')} for relevance.
+                      Some topic words are missing.</>
+                  )}
+                </>
+              )}
               {!!s.duplicates && ' · ' + s.duplicates + ' duplicate(s) removed'}
             </p>
           ))}
-          {searchRecovery && turn.status === 'complete' && (
+          {searchRecovery && turn.status === 'complete' && expanded?.count !== null && (
             <SearchRecovery recovery={searchRecovery} turn={turn} />
           )}
         </details>
       )}
-      {pubmedResults && !running && (
+      {!running && (expanded || pubmedResults) && (
         <p className="pubmed-results">
-          <a href={pubmedResults.href} target="_blank" rel="noopener noreferrer">
-            View all {pubmedResults.count.toLocaleString()} PubMed matches <ArrowUpRight size={15} />
-          </a>
-          <span>{pubmedResults.kept.toLocaleString()} retained in chat</span>
+          {expanded && (
+            <span>
+              {turn.searches[0].kept} retained initially.{' '}
+              {expanded.count === null
+                ? 'Tried a broader search'
+                : 'Added ' + expanded.kept + (expanded.kept === 1 ? ' abstract' : ' abstracts')}
+              {' without the suggested term “'}{expanded.expandedWithout}”.
+            </span>
+          )}
+          {pubmedResults && (
+            <a href={pubmedResults.href} target="_blank" rel="noopener noreferrer">
+              {expanded ? 'Original search · ' : 'View all '}
+              {pubmedResults.count.toLocaleString()} PubMed {pubmedResults.count === 1 ? 'match' : 'matches'}
+              <ArrowUpRight size={15} />
+            </a>
+          )}
+          {pubmedResults && !expanded && <span>{pubmedResults.kept.toLocaleString()} retained in chat</span>}
+          {broaderResults && (
+            <a href={broaderResults.href} target="_blank" rel="noopener noreferrer">
+              Broader search · {broaderResults.count.toLocaleString()} {broaderResults.count === 1 ? 'match' : 'matches'}
+              <ArrowUpRight size={15} />
+            </a>
+          )}
         </p>
+      )}
+      {searchRecovery && turn.status === 'complete' && expanded?.count === null && (
+        <SearchRecovery recovery={searchRecovery} turn={turn} />
       )}
       {!!turn.usage?.length && (
         <details className="trace">

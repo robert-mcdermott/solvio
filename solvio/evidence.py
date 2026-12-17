@@ -76,6 +76,8 @@ questions only to resolve references. Put an exact human gene symbol or compound
 {"terms":["melanoma","immunotherapy","survival"],"trials":false}
 Choose 2 or 3 short, specific, complementary search terms, most important first.
 For publication searches omit publication dates, relative time periods and database names.
+Use two terms when two cover the question. Each extra term requires another match.
+Do not invent related outcomes, populations, study designs or other filters.
 Expand ambiguous abbreviations when the intended scientific concept is clear.
 Prefer common scientific terms, avoid redundant synonyms, punctuation, operators and generic words.
 For institution-wide active grant lists or funding by year, return the full recipient
@@ -450,6 +452,63 @@ def can_relax(kind, terms):
     return kind != WEB and len(terms) > 2 and not TOOLS[kind].single
 
 
+# A broader lookup must still contain both concepts and every substantive
+# word of the question. Prefer missing a retry to losing a real restriction.
+_REQUEST_WORDS = frozenset(
+    "a an the of about on from to for in during over with and between what which are "
+    "have has been were was find show me list summarize recent new published papers "
+    "research articles studies literature publications pubmed examined examining "
+    "investigated investigating evaluated evaluating explored exploring".split()
+)
+
+
+def optional_concept(question, terms):
+    """Identify a single planner-added qualifier, independent of term order."""
+    if len(terms) != 3 or re.search(r'\b(?:AND|OR|NOT)\b|["\[\]<>]', question):
+        return ""
+    words = re.findall(r"[\w+-]+", question.casefold())
+    concepts = [re.findall(r"[\w+-]+", t.casefold()) for t in terms]
+    if any(not set(c) - _REQUEST_WORDS for c in concepts):
+        return ""
+    # Literal phrases only. Never guess whether a synonym represents a requested filter.
+    padded = " " + " ".join(words) + " "
+    anchored = [c for c in concepts if " " + " ".join(c) + " " in padded]
+    if len(anchored) != 2:
+        return ""
+    first, second = (set(c) - _REQUEST_WORDS for c in anchored)
+    if first <= second or second <= first or set(words) - _REQUEST_WORDS - first - second:
+        return ""
+    for term, concept in zip(terms, concepts, strict=True):
+        if concept not in anchored and set(concept) - set(words):
+            return term
+    return ""
+
+
+def prioritize_topic(records, terms):
+    """Keep provider order within each group. Missing words can still have synonyms."""
+    required = set(re.findall(r"[\w+-]+", " ".join(terms).casefold())) - _REQUEST_WORDS
+    complete, partial = [], []
+    for row in records:
+        text = f"{row['title']} {row['excerpt']}".casefold()
+        group = complete if required <= set(re.findall(r"[\w+-]+", text)) else partial
+        group.append(row)
+    return complete + partial, len(complete)
+
+
+SPARSE_MATCHES = 2
+
+
+def retry_terms(kind, terms, optional=None):
+    """An empty optional term locks the query. Older and multi-step plans retry on zero."""
+    if not can_relax(kind, terms) or optional == "":
+        return []
+    if optional is None:
+        return terms[:2]
+    if kind != PUBMED or len(terms) != 3 or optional not in terms:
+        raise ValueError("Invalid topic retry")
+    return [term for term in terms if term != optional]
+
+
 PAPER_FOCUS = "Published evidence"
 TRIAL_FOCUS = "Trial registration"
 
@@ -765,8 +824,10 @@ def preview_search(plan, available):
             preview["query"] = pubmed_inventory.affiliation_query(
                 scope, service, full_text=kind == PMC
             )
-        elif can_relax(kind, terms):
-            preview["retry"] = query_for(kind, terms[:2], service=service)
+        elif retry := retry_terms(kind, terms, plan.get("optionalTerm")):
+            preview["retry"] = query_for(kind, retry, service=service)
+            if plan.get("optionalTerm"):
+                preview["retryAtMost"] = SPARSE_MATCHES
         if (
             not plan.get("affiliationSearch")
             and kind in (PUBMED, PMC)
@@ -791,7 +852,9 @@ async def retrieve_link(kind, terms, *, strict_ids=False, project_inventory=Fals
         )
 
 
-async def retrieve(kind, terms, *, named_study=None, published=None, affiliation=None):
+async def retrieve(
+    kind, terms, *, named_study=None, published=None, affiliation=None, optional=None
+):
     options = {"published": published} if published else {}
     if affiliation:
         options["affiliation"] = affiliation
@@ -800,9 +863,20 @@ async def retrieve(kind, terms, *, named_study=None, published=None, affiliation
             client, kind, terms, **options, **({"named_study": named_study} if named_study else {})
         )
         attempts = [trace]
-        if not affiliation and trace["count"] == 0 and can_relax(kind, terms):
-            relaxed, records = await search(client, kind, terms[:2], **options)
+        threshold = SPARSE_MATCHES if optional else 0
+        if (
+            not affiliation
+            and trace["count"] is not None
+            and trace["count"] <= threshold
+            and (retry := retry_terms(kind, terms, optional))
+        ):
+            relaxed, extra = await search(client, kind, retry, **options)
+            if optional:
+                relaxed["expandedWithout"] = optional
+                relaxed["initialRecords"] = len(records)
+                extra, relaxed["completeTextMatches"] = prioritize_topic(extra, retry)
             attempts.append(relaxed)
+            records = records + extra
         return attempts, records
 
 
@@ -892,6 +966,11 @@ async def prepare(mode, question, previous, tools, route):
     result = {"terms": terms, "sources": kinds}
     if (PUBMED in kinds or PMC in kinds) and (dates := publication_dates.window(question)):
         result["publicationDates"] = dates
+    if mode in ("papers", "research") and kinds == [PUBMED] and len(terms) > 2:
+        subject = (
+            publication_dates.without_period(question) if "publicationDates" in result else question
+        )
+        result["optionalTerm"] = optional_concept(subject, terms)
     return result
 
 
@@ -909,7 +988,17 @@ def retained_reads(turn, finished):
 
 def combine(results, *, retained=()):
     traces, sources, warnings = [], list(retained), []
-    results = list(results)
+    # Check alerts and exclusions across both queries before numbering either
+    # batch. The original papers have priority within the single chat limit.
+    batches = []
+    for attempts, records in results:
+        if attempts[-1].get("expandedWithout"):
+            split = attempts[-1]["initialRecords"]
+            if split:
+                batches.append((attempts[:-1], records[:split]))
+                attempts, records = attempts[-1:], records[split:]
+        batches.append((attempts, records))
+    results = batches
     excluded = {
         uid for attempts, _ in results for t in attempts for uid in t.get("excludedPmids", [])
     }
@@ -924,7 +1013,10 @@ def combine(results, *, retained=()):
         last = attempts[-1]
         traces.extend(attempts)
         label = f"Search for “{last['focus']}”" if "focus" in last else last["kind"]
-        if last["count"] is None and last.get("failure") == "timeout" and last.get("service"):
+        expanded = last.get("expandedWithout")
+        if expanded and last["count"] is None:
+            warnings.append("The broader PubMed search failed. Its match count is unknown.")
+        elif last["count"] is None and last.get("failure") == "timeout" and last.get("service"):
             route = last["kind"]
             if last["service"] != route:
                 route += f" via {last['service']}"
@@ -936,7 +1028,7 @@ def combine(results, *, retained=()):
             warnings.append(f"{label} was unavailable ({last.get('error', 'request failed')}).")
         elif INVENTORIES.keys() & last.keys():
             continue
-        elif not records:
+        elif not records and not (expanded and sources):
             warnings.append(
                 f"{label} returned no usable records."
                 if "focus" in last
@@ -944,8 +1036,9 @@ def combine(results, *, retained=()):
             )
         kept = 0
         citations = []
-        omitted = 0
-        for r in records:
+        omitted = skipped = 0
+        partial = []
+        for position, r in enumerate(records):
             identifier, uid = doi(r), pmid(r)
             if uid in excluded:
                 omitted += 1
@@ -957,9 +1050,14 @@ def combine(results, *, retained=()):
                 r = add_alerts(r, [{"kind": "identifier_conflict"}])
             number = by_key.get(r["key"]) or (not ambiguous and by_doi.get(identifier))
             if not number:
+                if expanded and len(sources) >= TOOLS[PUBMED].limit:
+                    skipped += 1
+                    continue
                 sources.append(r)
                 kept += 1
                 number = len(sources)
+                if expanded and position >= last["completeTextMatches"]:
+                    partial.append(number)
             elif r.get("publicationAlerts"):
                 sources[number - 1] = add_alerts(sources[number - 1], r["publicationAlerts"])
             by_key[r["key"]] = number
@@ -967,8 +1065,11 @@ def combine(results, *, retained=()):
                 by_doi[identifier] = number
             if number not in citations:
                 citations.append(number)
+        if expanded:
+            last["partialTextMatches"] = partial
+            last["additionalRecords"] = list(range(len(sources) - kept + 1, len(sources) + 1))
         last["citations"] = citations
-        last["duplicates"] = len(records) - kept - omitted
+        last["duplicates"] = len(records) - kept - omitted - skipped
         if omitted:
             last["excludedMatches"] = omitted
         last["kept"] = kept
@@ -1029,9 +1130,12 @@ async def collect(plan, completed, *, fetch=None, save_batch=None):
     async def lookup(kind):
         if kind in (PUBMED, PMC) and (scope := plan.get("affiliationSearch")):
             return kind, await fetch(kind, plan["terms"], affiliation=scope)
+        options = {}
         if kind in (PUBMED, PMC) and (dates := plan.get("publicationDates")):
-            return kind, await fetch(kind, plan["terms"], published=dates)
-        return kind, await fetch(kind, plan["terms"])
+            options["published"] = dates
+        if "optionalTerm" in plan:
+            options["optional"] = plan["optionalTerm"]
+        return kind, await fetch(kind, plan["terms"], **options)
 
     tasks = [asyncio.create_task(lookup(kind)) for kind in plan["sources"] if kind not in completed]
     try:

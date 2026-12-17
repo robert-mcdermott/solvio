@@ -77,6 +77,11 @@ In evidence modes use only details explicitly present in the supplied records.
 When queryCoverage is present, distinguish database matches from the subset retained.
 For a count question state the exact query and the reported match count, including any
 abstract filter. This is a count before screening, not an eligible study or recipient count.
+When expandedWithout is present, identify the broader search and distinguish its
+additionalRecords from the initial results. Check each abstract against the original
+question. partialTextMatches lack some query words in the title and excerpt. Only
+cite those if the text clearly supports the requested concepts, e.g. via synonyms.
+Word overlap alone does not establish relevance.
 Never add counts across searches. Never infer a time trend from the retained sample.
 Never supply a missing number, author or result from memory, even with a disclaimer.
 Web search records are discovery leads. Identify them as snippets, not verified findings.
@@ -165,7 +170,21 @@ def dialogue(turn, history):
     }
     if turn.mode in ("research", "deep", "papers", "trials") and "projectLink" not in turn.plan:
         coverage = [
-            {"source": s["kind"], "query": s["query"], "matches": s["count"], "retained": s["kept"]}
+            {
+                "source": s["kind"],
+                "query": s["query"],
+                "matches": s["count"],
+                "retained": s["kept"],
+                **(
+                    {
+                        "expandedWithout": s["expandedWithout"],
+                        "additionalRecords": s["additionalRecords"],
+                        "partialTextMatches": s["partialTextMatches"],
+                    }
+                    if s.get("expandedWithout")
+                    else {}
+                ),
+            }
             for s in getattr(turn, "searches", [])
             if s.get("kind") in (REPORTER, PUBMED, TRIALS)
             and "portfolio" not in s
