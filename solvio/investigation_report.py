@@ -533,6 +533,7 @@ def verified_comparison(r, local, entries):
         plan.get("secondReading", {}),
         r["assessments"][0]["checks"],
         plan.get("studyFindings"),
+        legacy=not isinstance(group, dict) or group.get("version", 1) == 1,
     )
     papers = conclusion_check.packet(r["question"], r["sources"], comparisons=True)["papers"]
     if not expected or expected != group or not ratio_comparison.verify(matches, papers, expected):
@@ -548,7 +549,7 @@ def verified_comparison(r, local, entries):
         ):
             return ["Comparison withheld following a publication alert or conflicting assessment."]
         lines.append(
-            f"{link(ref)} · {item['measure']} {item['point']} (95% CI {item['low']} to {item['high']})"
+            f"{link(ref)} · {item['measure']} {item['point']} ({item.get('level', '95')}% CI {item['low']} to {item['high']})"
         )
         lines.append("> " + md(item["text"]))
         if item.get("context"):

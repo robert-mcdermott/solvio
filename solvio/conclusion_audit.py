@@ -49,14 +49,16 @@ Check the opening summary as well. Later qualification does not fix an unsupport
 
 COMPARISON_PROMPT = """
 The displayed comparison is part of the answer. Check the arithmetic and the inference.
-The rows show 95% confidence intervals. Any context is a quotation from the cited
+Check each row's confidence level (95% if absent) and bounds separately.
+A shared primary outcome label does not imply matching definitions. Any context is a quotation from the cited
 study. Verify it against that publication. Use the requested outcome and population. Reject a subgroup substitution, an inverted
 reference group, a different endpoint presented as identical, or the wrong follow-up.
 Distinguish a descriptive comparison of ratios from a direct test of different effects.
 Judge completeness against what the question requests. Do not demand every secondary
 result in an abstract. A restatement of an estimate is not a missed result.
 Add a required JSON field "matches": a list of [paper number, integer passage ID] pairs,
-one per comparison row. Independently locate the original result for that endpoint with
+one per comparison row. Each pair must use the source number and a passage ID
+from inside that source in papers. The context is not the result. Independently locate the original result for that endpoint with
 the point estimate and both bounds in the same passage. Never guess. Return [] if any
 row cannot be matched. Use issue for a wrong estimate even when the arithmetic is right."""
 
@@ -222,6 +224,9 @@ async def audit(turn, route, *, revision=False, comparison=None):
             if route is None:
                 raise AccessChanged
             if comparison:
+                if index := conclusion_check.interval_index(data["papers"]):
+                    data["intervalPassages"] = index
+                    prompt += conclusion_check.INDEX_HINT
                 data["comparison"] = {
                     "summary": comparison["summary"],
                     "limits": comparison["limits"],

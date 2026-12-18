@@ -127,15 +127,15 @@ def check_round(r, entries, local, targets, key):
     }
 
 
-def score(folder, selected=None):
+def score(folder, selected=None, *, manifest=MANIFEST, key=REFERENCES):
     from solvio.cohort_reviews import digest
     from solvio.investigation_report import index_sources
     from solvio.management.commands.replay_investigation import verified_replay
     from solvio.management.report_benchmark import evaluate, load_cases
 
-    references = json.loads(REFERENCES.read_bytes())
-    baseline = evaluate(folder, selected=selected, manifest=MANIFEST)
-    cases = load_cases(MANIFEST, selected)
+    references = json.loads(key.read_bytes())
+    baseline = evaluate(folder, selected=selected, manifest=manifest)
+    cases = load_cases(manifest, selected)
     result = {"benchmark": baseline["version"], "references": digest(references), "cases": {}}
     for case, row in zip(cases, baseline["results"], strict=True):
         path = folder / (case["id"] + ".json")
@@ -168,12 +168,23 @@ if __name__ == "__main__":
         help="Check a JSON map of PMIDs to abstract text instead of a replay folder",
     )
     parser.add_argument("--case")
+    parser.add_argument(
+        "--comparisons", action="store_true", help="Score the cross-study comparison questions."
+    )
     args = parser.parse_args()
+    if args.comparisons and args.abstracts:
+        parser.error("The abstract challenge uses the original arm questions.")
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "solvio.settings")
     django.setup()
-    result = (
-        challenge(json.loads(args.path.read_bytes()))
-        if args.abstracts
-        else score(args.path, args.case)
-    )
+    if args.abstracts:
+        result = challenge(json.loads(args.path.read_bytes()))
+    elif args.comparisons:
+        result = score(
+            args.path,
+            args.case,
+            manifest=MANIFEST.with_name("comparison_questions.json"),
+            key=REFERENCES.with_name("comparison_references.json"),
+        )
+    else:
+        result = score(args.path, args.case)
     print(json.dumps(result, indent=2))

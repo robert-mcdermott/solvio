@@ -247,6 +247,14 @@ def unpack(raw):
     return choices
 
 
+def structured_route(route):
+    return (
+        getattr(route, "provider", None) == "anthropic"
+        and route.base_url == "https://api.anthropic.com/v1"
+        and route.model in ("claude-haiku-5-5", "claude-sonnet-5-5")
+    )
+
+
 def publication_details(sources, papers):
     return {
         n: {k: sources[n - 1][k][:500] for k in ("title", "type") if sources[n - 1].get(k)}
@@ -262,11 +270,7 @@ async def extract(question, sources, route, *, comparisons=True):
     if not payload["papers"]:
         return None
     try:
-        structured = (
-            getattr(route, "provider", None) == "anthropic"
-            and route.base_url == "https://api.anthropic.com/v1"
-            and route.model in ("claude-haiku-5-5", "claude-sonnet-5-5")
-        )
+        structured = structured_route(route)
         instruction = STRUCTURED_FORMAT if structured else FORMAT
         if comparisons and (details := publication_details(sources, payload["papers"])):
             payload["publications"] = details
@@ -314,6 +318,7 @@ def has_interval(text):
 
 async def recover(question, sources, route, findings, *, comparators=(), named=()):
     """One smaller result-only pass for missing or malformed paper entries."""
+    from . import ratio_comparison
     from .checked_ratios import endpoint
     from .conclusion_check import packet
     from .publications import pmid
@@ -330,8 +335,11 @@ async def recover(question, sources, route, findings, *, comparators=(), named=(
         return
     data = packet(question, sources, comparisons=True)
     outcome = endpoint(question)
+    focus = ratio_comparison.requested(question)
 
     def relevant_interval(text):
+        if focus:
+            return bool(ratio_comparison.target(text, focus))
         return (not outcome or endpoint(text) == outcome) and has_interval(text)
 
     candidates = []

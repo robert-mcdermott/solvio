@@ -147,6 +147,7 @@ async def ask(prompt, payload, route, stage, model, *, passages=False):
             "coverage",
             "gapSearch",
             "conclusionReview",
+            "conclusion",
             "answerCheck",
             "revision",
             "revisionCheck",

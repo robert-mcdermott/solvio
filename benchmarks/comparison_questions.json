@@ -1,0 +1,20 @@
+[
+  {
+    "id": "heartfailure",
+    "questions": [
+      "In the 2022 DELIVER trial of dapagliflozin in heart failure, what was the primary outcome hazard ratio and its confidence interval versus placebo?",
+      "Compare that with the 2021 EMPEROR-Preserved trial of empagliflozin for heart failure. Give each primary outcome hazard ratio and confidence interval versus placebo. Can we rank these treatments from those results?"
+    ],
+    "references": ["36027570", "34449189"],
+    "opposite": false
+  },
+  {
+    "id": "lipids",
+    "questions": [
+      "For the 2017 FOURIER trial of evolocumab, give the primary endpoint hazard ratio and confidence interval versus placebo. Keep it separate from the key secondary endpoint.",
+      "Compare the primary endpoint hazard ratios and confidence intervals with the 2018 ODYSSEY OUTCOMES trial of alirocumab after acute coronary syndrome. Did the primary composites include the same events? Can these results establish equal efficacy?"
+    ],
+    "references": ["28304224", "30403574"],
+    "opposite": false
+  }
+]

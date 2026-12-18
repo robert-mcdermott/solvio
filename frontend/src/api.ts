@@ -1388,7 +1388,7 @@ export function chatMarkdown(title: string, turns: Turn[]) {
           ...(t.plan.revision.comparison ? [
             'Checked ' + t.plan.revision.comparison.measure + ' estimates', t.plan.revision.comparison.summary, t.plan.revision.comparison.limits,
             ...t.plan.revision.comparison.items.flatMap(item => [
-              '- [' + item.source + '] ' + item.point + ' (95% CI ' + item.low + ' to ' + item.high + ')',
+              '- [' + item.source + '] ' + item.point + ' (' + (item.level ?? '95') + '% CI ' + item.low + ' to ' + item.high + ')',
               '  > ' + item.text, ...(item.context ? ['  > ' + item.context] : []),
             ]),
           ] : []),

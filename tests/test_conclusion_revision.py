@@ -123,8 +123,8 @@ def comparison_case():
     ]
     findings = dict(
         papers=[
-            dict(source=1, context="We enrolled 100 patients."),
-            dict(source=2, context="We enrolled 999 patients."),
+            dict(source=1, context="We enrolled 100 patients.", results=[texts[0]]),
+            dict(source=2, context="We enrolled 999 patients.", results=[texts[1]]),
         ]
     )
     return dict(
@@ -214,6 +214,7 @@ def test_wrong_endpoint_in_multi_result_sentence_blocks_comparison():
         quote=text, claim="Death from any cause HR 0.82 (95% CI 0.70 to 0.94) [1]."
     )
     case["sources"][0]["excerpt"] = text
+    case["findings"]["papers"][0]["results"] = [text]
     assert ratio_comparison.comparison(**case) is None
 
 
@@ -223,6 +224,7 @@ def test_three_study_comparison_requires_every_passage_and_preserves_late_alert(
     case = comparison_case()
     text = "The primary outcome had HR 1.00 (95% CI 0.93 to 1.07)."
     case["sources"].append(dict(case["sources"][0], key="PMID 3", excerpt=text))
+    case["findings"]["papers"].append(dict(source=3, results=[text]))
     case["reading"]["passages"].append(dict(source=3, result=True, text=text))
     case["checks"].append(dict(source=3, verdict="support", quote=text, claim=text[:-1] + " [3]."))
     group = ratio_comparison.comparison(**case)
@@ -245,3 +247,210 @@ def test_three_study_comparison_requires_every_passage_and_preserves_late_alert(
     proof["matches"].pop()
     with pytest.raises(ValueError):
         investigation_report.verified_comparison(r, {1: 1, 2: 2, 3: 3}, entries)
+
+
+def test_distinct_confidence_levels_survive_review_and_report():
+    from solvio import investigation_report, ratio_comparison
+
+    case = comparison_case()
+    text = case["reading"]["passages"][0]["text"].replace("95%", "96%")
+    case["reading"]["passages"][0]["text"] = text
+    case["sources"][0]["excerpt"] = text
+    case["checks"][0].update(quote=text, claim=text[:-1] + " [1].")
+    case["findings"]["papers"][0]["results"] = [text]
+    group = ratio_comparison.comparison(**case)
+    assert [item["level"] for item in group["items"]] == ["96", "95"]
+    assert "Confidence levels differ" in group["limits"]
+    r = dict(
+        question=case["question"],
+        sources=case["sources"],
+        assessments=[dict(checks=case["checks"])],
+        plan=dict(
+            secondReading=case["reading"],
+            studyFindings=case["findings"],
+            revision=dict(comparison=group),
+            conclusionAudit=dict(matches=[[1, 1], [2, 3]]),
+        ),
+    )
+
+    def render():
+        return investigation_report.verified_comparison(
+            r, {1: 1, 2: 2}, [dict(flags=[]), dict(flags=[])]
+        )
+
+    assert "0.82 (96% CI 0.70 to 0.94)" in " ".join(render())
+    group["items"][0]["level"] = "95"
+    with pytest.raises(ValueError):
+        render()
+    case["checks"][0]["claim"] = case["checks"][0]["claim"].replace("96%", "95%")
+    assert ratio_comparison.comparison(**case) is None
+
+
+def test_primary_result_keeps_its_own_bounds_even_when_two_estimates_match():
+    from solvio import ratio_comparison
+
+    case = comparison_case()
+    text = "The primary end point (HR 0.82, 95% CI 0.70 to 0.94) and the key secondary end point (HR 0.82, 95% CI 0.76 to 0.99) were assessed."
+    case["reading"]["passages"][0]["text"] = text
+    case["sources"][0]["excerpt"] = text
+    case["checks"][0]["quote"] = text
+    case["findings"]["papers"][0]["results"] = [text]
+    assert ratio_comparison.comparison(**case)["items"][0]["low"] == "0.70"
+    case["checks"][0]["claim"] = "Primary endpoint HR 0.82 (95% CI 0.76 to 0.99) [1]."
+    assert ratio_comparison.comparison(**case) is None
+
+
+def incomplete():
+    case = comparison_case()
+    first, second = case["checks"]
+    draft = first["claim"] + "\n\nThe other study established equivalence [2]."
+    turn = SimpleNamespace(
+        answer=draft,
+        question=case["question"],
+        sources=case["sources"],
+        review=[first, dict(second, verdict="unclear", claim=draft.splitlines()[-1], quote="")],
+        plan=dict(
+            studyFindings=case["findings"],
+            savedComparators=[1],
+            conclusionAudit=dict(issues=["Incomplete citation support"]),
+            namedStudy={"name": "Trial"},
+        ),
+        reviewer={"reasoning": "default"},
+        reasoning="default",
+    )
+    reading = case["reading"] | dict(direction="open", caution="none")
+    return turn, reading
+
+
+@pytest.mark.parametrize(
+    "change", ["none", "extraction", "blind", "source", "conflict", "held", "different request"]
+)
+def test_reconstruction_needs_both_original_results(change):
+    turn, reading = incomplete()
+    data = revision.packet(turn, reading)
+    if change == "extraction":
+        turn.plan["studyFindings"]["papers"][1]["results"] = []
+    elif change == "blind":
+        reading["passages"].pop()
+    elif change == "source":
+        data["missed"][0]["source"] = 1
+    elif change == "conflict":
+        turn.review[-1]["verdict"] = "conflict"
+    elif change == "held":
+        data["held"] = [2]
+    elif change == "different request":
+        turn.question += " Compare safety too."
+    text = revision.reconstruct(turn, data, reading)
+    if change == "none":
+        assert text == turn.review[0]["claim"] + "\n\n“" + reading["passages"][1]["text"] + "” [2]"
+    else:
+        assert text is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["support", "unclear", "unmatched", "issue"])
+async def test_reconstruction_never_publishes_before_both_fresh_reviews(monkeypatch, outcome):
+    turn, reading = incomplete()
+    original = turn.answer
+    calls = []
+
+    async def assess(trial, route, revision):
+        calls.append("citation")
+        assert revision and trial.answer != original
+        return [
+            turn.review[0],
+            dict(
+                source=2,
+                quote=reading["passages"][1]["text"],
+                claim=trial.answer.splitlines()[-1],
+                verdict="unclear" if outcome == "unclear" else "support",
+            ),
+        ], ""
+
+    async def audit(trial, route, revision, comparison):
+        calls.append("answer")
+        assert revision and comparison["version"] == 2
+        if outcome == "unmatched":
+            return dict(status="unmatched")
+        return dict(
+            status="checked",
+            checks={"coverage": "pass"},
+            missed=[],
+            matches=[[1, 2], [2, 4]],
+            issues=["coverage"] if outcome == "issue" else [],
+        )
+
+    monkeypatch.setattr(revision.review, "assess", assess)
+    monkeypatch.setattr(revision.conclusion_audit, "audit", audit)
+    async for step in revision.revise(turn, None, reading, lambda _: None, ""):
+        assert step.answer == original
+    assert calls == (["citation"] if outcome == "unclear" else ["citation", "answer"])
+    assert (turn.answer != original) == (outcome == "support")
+    assert turn.plan["revision"]["exact"]
+
+
+def test_repaired_survival_comparison_preserves_specific_arm_and_other_holds():
+    turn, reading = incomplete()
+    turn.question = (
+        "Compare overall survival hazard ratios and confidence intervals with the 2 mg/kg arm."
+    )
+    a = "Overall survival was longer in group A (hazard ratio for death, 0.80, 96% CI 0.70 to 0.90)."
+    b = "Overall survival improved for example 2 mg/kg versus control (hazard ratio 0.82, 95% CI 0.71 to 0.93) and for example 4 mg/kg versus control (0.75, 0.68 to 0.94, P<0.001)."
+    for i, text in enumerate((a, b)):
+        reading["passages"][i]["text"] = text
+        turn.plan["studyFindings"]["papers"][i]["results"] = [text]
+        turn.sources[i]["excerpt"] = text
+    turn.review = []
+    data = revision.packet(turn, reading)
+    data["held"] = [3]
+    candidate = revision.reconstruct(turn, data, reading)
+    assert "2 mg/kg" in candidate and "96% CI" in candidate and "4 mg/kg" not in candidate
+    assert candidate.endswith(revision.HOLD)
+    turn.question = turn.question.replace("2 mg/kg", "4 mg/kg")
+    assert revision.reconstruct(turn, data, reading) is None
+
+
+def test_rebuild_preserves_definitions_and_limits_without_guessing_when_ambiguous():
+    from solvio import ratio_comparison
+
+    case = comparison_case()
+    definitions = [
+        "The primary outcome was a composite of relapse or hospitalization.",
+        "The primary end point was a composite of relapse or death.",
+    ]
+    for source, definition in zip(case["sources"], definitions, strict=True):
+        source["excerpt"] += " " + definition
+    group = ratio_comparison.comparison(**case)
+    assert [item["context"] for item in group["items"]] == definitions
+    data = revision.conclusion_check.packet(case["question"], case["sources"], comparisons=True)
+    data.update(held=[], additionalDetails=[], supported=[])
+    draft = revision.comparison_draft(["Original [1]."], data, group)
+    for n, definition in enumerate(definitions, 1):
+        assert f"“{definition}” [{n}]" in draft
+    data["papers"][1][12] = definitions[1]
+    assert revision.comparison_draft(["Original [1]."], data, group) == "Original [1]."
+    assert not ratio_comparison.composite_definition([definitions[1].replace("death", "[2]")])
+
+
+def test_legacy_estimate_report_still_replays_without_a_level_or_extraction():
+    from solvio import investigation_report, ratio_comparison
+
+    case = comparison_case()
+    case["findings"] = None
+    group = ratio_comparison.comparison(**case, legacy=True)
+    assert "level" not in group["items"][0]
+    assert ratio_comparison.comparison(**case) is None
+    r = dict(
+        plan=dict(
+            secondReading=case["reading"],
+            revision=dict(comparison=group),
+            conclusionAudit=dict(matches=[[1, 2], [2, 4]]),
+        ),
+        question=case["question"],
+        sources=case["sources"],
+        assessments=[dict(checks=case["checks"])],
+    )
+    lines = investigation_report.verified_comparison(
+        r, {1: 1, 2: 2}, [dict(flags=[]), dict(flags=[])]
+    )
+    assert "0.82 (95% CI 0.70 to 0.94)" in " ".join(lines)

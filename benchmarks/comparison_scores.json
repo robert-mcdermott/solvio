@@ -1,0 +1,352 @@
+{
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "references": "593f7d4a47dae41de6f816a1556800ed4c3a9167727b49bd59dc0e0cb21de363",
+  "live": [
+    {
+      "case": "heartfailure",
+      "attempt": "first",
+      "manifest": "7a5606616f5306d48d7d41eef5a032af955d803d6348447b8efe46c7ba8f527c",
+      "calls": 35,
+      "report": "e42a9b3590e3761165c1c715f68e3002422fcb89ca897bdd8a0c93f6141fb4e4",
+      "complete": true,
+      "targets": [
+        "36027570",
+        "34449189"
+      ],
+      "retrieved": [
+        "36027570"
+      ],
+      "searches": 4,
+      "failedSearches": 0,
+      "rounds": [
+        {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "requested": [
+            "36027570"
+          ],
+          "printed": [
+            "36027570"
+          ],
+          "cited": [
+            "36027570"
+          ],
+          "accepted": [
+            "36027570"
+          ],
+          "revision": "unavailable",
+          "audit": "checked",
+          "issues": [
+            "Requested studies and outcomes",
+            "Claims without direct support",
+            "Incomplete citation support",
+            "Unresolved publication corrections"
+          ]
+        },
+        {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "requested": [
+            "36027570",
+            "34449189"
+          ],
+          "printed": [
+            "34449189",
+            "36027570"
+          ],
+          "cited": [
+            "36027570"
+          ],
+          "accepted": [],
+          "revision": "unavailable",
+          "audit": "checked",
+          "issues": [
+            "Requested studies and outcomes",
+            "Attribution to original studies",
+            "Comparability and conflicting evidence",
+            "Claims without direct support",
+            "Unresolved second reading",
+            "Incomplete citation support"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "lipids",
+      "attempt": "first",
+      "manifest": "75205616e444e7603c89867ae62df149d5ceab56db18504b12e4512427e55167",
+      "calls": 19,
+      "report": "73d82233ca2a09ff9c2bc42e67e8b2998d22031e761d5b654fefba91308ce43b",
+      "complete": true,
+      "targets": [
+        "28304224",
+        "30403574"
+      ],
+      "retrieved": [
+        "28304224",
+        "30403574"
+      ],
+      "searches": 2,
+      "failedSearches": 0,
+      "rounds": [
+        {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "requested": [
+            "28304224"
+          ],
+          "printed": [
+            "28304224"
+          ],
+          "cited": [
+            "28304224"
+          ],
+          "accepted": [
+            "28304224"
+          ],
+          "revision": "applied",
+          "audit": "checked",
+          "issues": []
+        },
+        {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "requested": [
+            "28304224",
+            "30403574"
+          ],
+          "printed": [
+            "28304224",
+            "30403574"
+          ],
+          "cited": [
+            "28304224",
+            "30403574"
+          ],
+          "accepted": [],
+          "revision": null,
+          "audit": "checked",
+          "issues": [
+            "Requested studies and outcomes",
+            "Claim checks incomplete",
+            "Unresolved second reading",
+            "Incomplete citation support"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "heartfailure",
+      "attempt": "repeat",
+      "manifest": "d8f649123619644482311fd5fdca3d5f675b4bce35759407da77b2246a8ec4ea",
+      "calls": 18,
+      "report": "07abdcdc6479df6991578646d159bb142b4c5c63d3f4423b21c3037c2ef1c1fe",
+      "complete": true,
+      "targets": [
+        "36027570",
+        "34449189"
+      ],
+      "retrieved": [
+        "34449189",
+        "36027570"
+      ],
+      "searches": 2,
+      "failedSearches": 0,
+      "rounds": [
+        {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "requested": [
+            "36027570"
+          ],
+          "printed": [
+            "36027570"
+          ],
+          "cited": [
+            "36027570"
+          ],
+          "accepted": [
+            "36027570"
+          ],
+          "revision": "unavailable",
+          "audit": "checked",
+          "issues": [
+            "Requested studies and outcomes",
+            "Unresolved publication corrections"
+          ]
+        },
+        {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "requested": [
+            "36027570",
+            "34449189"
+          ],
+          "printed": [
+            "34449189",
+            "36027570"
+          ],
+          "cited": [
+            "34449189",
+            "36027570"
+          ],
+          "accepted": [
+            "34449189",
+            "36027570"
+          ],
+          "revision": "unavailable",
+          "audit": "checked",
+          "issues": [
+            "Comparability and conflicting evidence",
+            "Requested studies and outcomes",
+            "Claims without direct support",
+            "Incomplete citation support"
+          ]
+        }
+      ]
+    }
+  ],
+  "diagnostics": [
+    {
+      "case": "lipids",
+      "run": "review-definitions",
+      "calls": 4,
+      "status": "withheld",
+      "reason": null,
+      "issues": [
+        "Requested studies and outcomes",
+        "Comparability and conflicting evidence"
+      ],
+      "matches": [
+        [
+          1,
+          8
+        ],
+        [
+          7,
+          58
+        ]
+      ],
+      "checks": {
+        "coverage": "issue",
+        "attribution": "pass",
+        "estimates": "pass",
+        "comparison": "issue",
+        "interpretation": "pass"
+      }
+    },
+    {
+      "case": "lipids",
+      "run": "review-orchestrated",
+      "calls": 4,
+      "status": "withheld",
+      "reason": null,
+      "issues": [
+        "Requested studies and outcomes",
+        "Comparability and conflicting evidence"
+      ],
+      "matches": [
+        [
+          1,
+          8
+        ],
+        [
+          7,
+          58
+        ]
+      ],
+      "checks": {
+        "coverage": "issue",
+        "attribution": "pass",
+        "estimates": "pass",
+        "comparison": "issue",
+        "interpretation": "pass"
+      }
+    },
+    {
+      "case": "lipids",
+      "run": "review-repeat",
+      "calls": 4,
+      "status": "withheld",
+      "reason": null,
+      "issues": [
+        "Incomplete citation support"
+      ],
+      "excluded": "Replay lacked orchestrated review settings"
+    },
+    {
+      "case": "heartfailure",
+      "run": "review-definitions",
+      "calls": 2,
+      "status": "withheld",
+      "reason": null,
+      "issues": [
+        "Requested studies and outcomes"
+      ],
+      "matches": [
+        [
+          1,
+          4
+        ],
+        [
+          7,
+          48
+        ]
+      ],
+      "checks": {
+        "coverage": "issue",
+        "attribution": "pass",
+        "estimates": "pass",
+        "comparison": "pass",
+        "interpretation": "pass"
+      }
+    },
+    {
+      "case": "heartfailure",
+      "run": "review-indexed",
+      "calls": 2,
+      "status": "withheld",
+      "reason": "passages",
+      "issues": [],
+      "excluded": "Replay lacked orchestrated review settings"
+    },
+    {
+      "case": "heartfailure",
+      "run": "review-orchestrated",
+      "calls": 2,
+      "status": "withheld",
+      "reason": null,
+      "issues": [
+        "Requested studies and outcomes",
+        "Comparability and conflicting evidence"
+      ],
+      "matches": [
+        [
+          1,
+          4
+        ],
+        [
+          7,
+          48
+        ]
+      ],
+      "checks": {
+        "coverage": "issue",
+        "attribution": "pass",
+        "estimates": "pass",
+        "comparison": "issue",
+        "interpretation": "pass"
+      }
+    },
+    {
+      "case": "heartfailure",
+      "run": "review-repeat",
+      "calls": 2,
+      "status": "withheld",
+      "reason": "passages",
+      "issues": [],
+      "excluded": "Replay lacked orchestrated review settings"
+    }
+  ]
+}

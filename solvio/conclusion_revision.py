@@ -42,6 +42,8 @@ For trial comparisons, give a parallel sentence per trial stating the direction,
 and uncertainty for the same outcome. Use HR, RR or OR followed immediately by the value.
 Do not combine two studies in one sentence. Explain the contrast by wording each finding
 relative to its own comparator. Use separate sentences for requested design details.
+When the question asks about primary outcomes, label each ratio as primary outcome.
+Keep definitions of the composite endpoints in separate cited sentences for each study.
 Never infer differences from significance alone. Omit speculation and generic advice.
 Use only the studies in papers. A correction may affect a secondary paper in the search
 rather than a requested study. Never infer an effect from a flagged study in the draft.
@@ -281,6 +283,10 @@ def candidate(raw, data):
         if line in lines or claim_audit.pairs(line) != [{"source": n, "claim": line}]:
             raise ValueError
         lines.append(line)
+    return with_details(lines, data)
+
+
+def with_details(lines, data):
     if data["held"]:
         lines.append(HOLD)
     if extra := data["additionalDetails"]:
@@ -309,6 +315,98 @@ def exact_repair(data):
     if data["held"]:
         lines.append(HOLD)
     return data["draft"] + "\n\n" + "\n\n".join(lines)
+
+
+def comparison_draft(lines, data, group):
+    # Show primary definitions beside each other, retaining any previously
+    # supported statement about that definition. Never crowd out a result.
+    if group["endpoint"] == "primary outcome":
+        additions = []
+        for row in group["items"]:
+            n = row["source"]
+            definition = ratio_comparison.composite_definition(data["papers"].get(n, {}).values())
+            if not definition or not completeness.usable(definition):
+                break
+            if any(c["source"] == n and c["evidence"] == definition for c in data["supported"]):
+                continue
+            line = f"“{definition}” [{n}]"
+            if claim_audit.pairs(line) != [dict(source=n, claim=line)]:
+                break
+            additions.append(line)
+        else:
+            if len(additions) + len(lines) + len(data["additionalDetails"]) <= claim_audit.LIMIT:
+                lines.extend(additions)
+    return with_details(lines, data)
+
+
+def reconstruct(turn, data, reading):
+    """Build a private candidate from intact citations and independently selected results."""
+    endpoint = ratio_comparison.requested(turn.question)
+    if (
+        not endpoint
+        or not ratio_comparison.INTERVAL_REQUEST.search(turn.question)
+        or not data["missed"]
+        or len(data["missed"]) > data["limit"]
+        or data.get("contrary")
+        or any(c["verdict"] == "conflict" for c in turn.review)
+        or re.search(
+            r"\b(?:why|define|components?|populations?|events?|safety|harms?|follow-up|adverse|subgroups?)\b",
+            turn.question,
+            re.I,
+        )
+    ):
+        return None
+    selected = {
+        (p["source"], text)
+        for p in (turn.plan.get("studyFindings") or {}).get("papers", [])
+        for text in p["results"]
+    }
+    blind = {(p["source"], p["text"]) for p in reading["passages"] if p["result"]}
+    if not blind <= selected or any(n in data["held"] for n, _ in blind):
+        return None
+    lines = [c["claim"] for c in data["supported"]]
+    proposed = [c for c in turn.review if c["verdict"] == "support"]
+    for item in data["missed"]:
+        n, text = item["source"], item["text"]
+        if (
+            (n, text) not in blind
+            or text not in data["papers"].get(n, {}).values()
+            or not completeness.usable(INEQUALITY.sub("", text))
+            or not ratio_comparison.target(text, endpoint)
+        ):
+            return None
+        # A second unlabelled dose in the same sentence would make the
+        # quoted claim ambiguous. Retain the complete first comparison
+        # only when its labelled estimate belongs to the requested dose.
+        quote = text
+        if len(stats.doses(stats.normalize(text))) > 1:
+            first, *rest = re.split(r"(?<=\)) and for (?=[a-zA-Z-]+ \d)", text)
+            requested = stats.doses(stats.normalize(turn.question))
+            if (
+                len(rest) != 1
+                or len(requested) != 1
+                or stats.doses(stats.normalize(first)) != requested
+                or ratio_comparison.target(first, endpoint)
+                != ratio_comparison.target(text, endpoint)
+            ):
+                return None
+            quote = first
+        line = f"“{quote}” [{n}]"
+        if claim_audit.pairs(line) != [{"source": n, "claim": line}] or line in lines:
+            return None
+        lines.append(line)
+        # Only a shape check for the private candidate. Both actual reviews run below.
+        proposed.append(dict(source=n, claim=line, verdict="support", quote=text))
+    group = ratio_comparison.comparison(
+        turn.question, turn.sources, reading, proposed, turn.plan["studyFindings"]
+    )
+    if group and set(turn.plan.get("savedComparators", [])) <= {
+        r["source"] for r in group["items"]
+    }:
+        if any(c["source"] in data["held"] for c in proposed + data["additionalDetails"]):
+            return None
+        return comparison_draft(lines, data, group)
+    return None
 
 
 def retained(old, new):
@@ -362,12 +460,13 @@ async def revise(turn, route, reading, authorize, original_note):
     state = {"status": "unavailable", "targets": len(data["missed"])}
     try:
         authorize(turn)
-        text = exact_repair(data)
+        reconstructed = reconstruct(turn, data, reading)
+        text = reconstructed or exact_repair(data)
         # When the original study statements already cover both results, repair
         # the inference separately. Do not ask a writer for redundant claims.
         rebuild = (
             not data["missed"]
-            and not data["additionalDetails"]
+            and not data.get("contrary")
             and not any(c["verdict"] == "conflict" for c in turn.review)
             and ratio_comparison.comparison(
                 turn.question,
@@ -378,9 +477,7 @@ async def revise(turn, route, reading, authorize, original_note):
             )
         )
         if rebuild:
-            text = "\n\n".join(c["claim"] for c in data["supported"])
-            if data["held"]:
-                text += "\n\n" + HOLD
+            text = comparison_draft([c["claim"] for c in data["supported"]], data, rebuild)
         if text is None:
             turn.stage = "Revising the conclusion against the original papers"
             yield turn
@@ -455,7 +552,7 @@ async def revise(turn, route, reading, authorize, original_note):
                 for i in data["missed"]
                 if (i["source"], " ".join(i["text"].split())) in support(trial.review)
             ]
-            if (rebuild and not comparison) or audit["status"] == "unmatched":
+            if ((rebuild or reconstructed) and not comparison) or audit["status"] == "unmatched":
                 state["reason"] = "passages"
             elif audit["status"] != "checked":
                 state["status"] = "unavailable"

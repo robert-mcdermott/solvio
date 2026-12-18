@@ -42,7 +42,7 @@ export type RatioComparison = {
   measure: string
   summary: string
   limits: string
-  items: { statement?: number; context?: string | null; source: number; point: string; low: string; high: string; text: string }[]
+  items: { level?: string; statement?: number; context?: string | null; source: number; point: string; low: string; high: string; text: string }[]
 }
 
 export type ClaimAudit = {
@@ -94,8 +94,8 @@ export function auditMarkdown(audit: ClaimAudit) {
     ...(audit.ratioComparisons ?? []).flatMap(({ measure, endpoint, summary, limits, items }) => [
       'Checked estimates · ' + measure + ' · ' + endpoint,
       summary + ' ' + limits,
-      ...items.map(({ statement, source, point, low, high, text }) =>
-        '- Statement ' + statement + ' [' + source + '] · ' + point + ' (95% CI ' + low + ' to ' + high + ')\n  > ' + text,
+      ...items.map(({ statement, source, point, low, high, text, level = '95' }) =>
+        '- Statement ' + statement + ' [' + source + '] · ' + point + ' (' + level + '% CI ' + low + ' to ' + high + ')\n  > ' + text,
       ),
     ]),
     ...(audit.recoveredEstimates ?? []).map(({ statement, source, text }) =>

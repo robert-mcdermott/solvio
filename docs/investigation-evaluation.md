@@ -899,3 +899,31 @@ The survival comparison still included a dose documented in methods and publicat
 The last column compares two renderings of the **same repeat snapshots**. We changed only `estimateRecoveryVersion` from 1 to 2 and verified the exported report hashes. The revised report can show a paper's exact result if extraction, citation review and the separate reading selected it. If the dose appears only in methods, the assigned treatments and the named groups in the result must match in order. Each counted passage contained the target estimate with its reported confidence level and bounds. A recovered passage leaves the original verdict unchanged.
 
 The [run log](../benchmarks/arm_scores.json) records the repeats as `passage-review` and keeps replay results separate. These were development runs. We refined the handling of author years, dose units and answer wording between them. A broader evaluation needs new studies with a fixed configuration.
+
+### Cross-study verification on new publications
+
+We chose four primary publications whose PubMed identifiers were absent from the earlier benchmark files. We recorded the [questions](../benchmarks/comparison_questions.json) and [reference estimates](../benchmarks/comparison_references.json) separately before the first run. The model could have encountered these papers in training.
+
+- [DELIVER](https://pubmed.ncbi.nlm.nih.gov/36027570/) and [EMPEROR-Preserved](https://pubmed.ncbi.nlm.nih.gov/34449189/) test whether the answer distinguishes urgent visits from hospitalizations and recognizes the limits of comparing separate placebo groups.
+- [FOURIER](https://pubmed.ncbi.nlm.nih.gov/28304224/) and [ODYSSEY OUTCOMES](https://pubmed.ncbi.nlm.nih.gov/30403574/) test whether the answer distinguishes two primary composites, retains the right interval for each identical point estimate and avoids inferring equivalence.
+
+We used two linked chat turns per case on December 18, 2026. All 72 full-run response streams identified `claude-haiku-5-5` through Anthropic. The [scores](../benchmarks/comparison_scores.json) include each attempt. The last three columns refer to the final turn. A matching citation requires the target ratio and both confidence limits with the correct confidence level and a single reference to the original paper. Acceptance also requires support in the report's claim review.
+
+| Case | Calls | PubMed searches | Original papers retrieved | Matching citations | Accepted estimates | Whole answer cleared |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Heart failure, first attempt | 35 | 4 | 1/2 | 1/2 | 0/2 | No |
+| Lipid lowering, first attempt | 19 | 2 | 2/2 | 2/2 | 0/2 | No |
+| Heart failure, repeat | 18 | 2 | 2/2 | 2/2 | 2/2 | No |
+
+The first heart failure search missed the original comparator and quoted a review. We improved recognition of hyphenated and multiword trial names before the lipid comparison and the repeat. In the repeat both estimates passed. A sentence describing two endpoint definitions still lacked support from either paper on its own. The initial single-study lipid answer passed after revision. Its follow-up cited both original reports, but the separate reading failed and the draft exceeded the claim review limit.
+
+**Additional checks on saved sources.** We used 20 more direct Haiku calls while investigating the failures. Eight preliminary calls used exported snapshots without the original orchestration settings and are excluded from the assessment. We restored the settings for the remaining twelve calls. The heart failure checks reused the saved second reading. The lipid checks repeated extraction for the missing comparator and obtained a fresh second reading. The index of interval passages was built from the papers independently of the draft.
+
+Both final candidates passed citation review and matched both original result passages. Both failed coverage. The heart failure comparison passed the comparability check after we added separate endpoint definitions. The lipid comparison still failed that check. Solvio retained the previous answers and warnings. The reviewer used the same model as the writer. These development checks measure specific failure cases and provide no general estimate of scientific accuracy.
+
+To repeat a full investigation, choose `heartfailure` or `lipids` and a new output directory. The first command uses the selected cloud provider. Scoring runs offline.
+
+~~~sh
+SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.run_reports --route "$route" --manifest benchmarks/comparison_questions.json --case "$case" --output "$run"
+SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.arm_verification "$run" --comparisons --case "$case"
+~~~

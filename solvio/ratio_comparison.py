@@ -54,7 +54,170 @@ def includes_estimate(checks, source, text):
     )
 
 
-def comparison(question, sources, reading, checks, findings):
+PRIMARY = re.compile(
+    r"\bprimary (?:efficacy |composite |cardiovascular )?(?:outcomes?|end[ -]?points?)\b", re.I
+)
+SECONDARY = re.compile(r"\b(?:key )?secondary (?:efficacy )?(?:outcomes?|end[ -]?points?)\b", re.I)
+SURVIVAL = re.compile(r"\boverall survival\b", re.I)
+SUBSET = re.compile(r"\b(?:subgroup|subset|post[- ]hoc|exploratory)\b", re.I)
+
+
+def requested(question):
+    if not REQUEST.search(question):
+        return None
+    if bool(PRIMARY.search(question)) == bool(SURVIVAL.search(question)):
+        return None
+    return "primary outcome" if PRIMARY.search(question) else "overall survival"
+
+
+def target(text, endpoint):
+    """Bind the requested endpoint to one labelled estimate, even alongside a secondary one."""
+    from .estimate_recovery import interval
+
+    if SUBSET.search(text) or not endpoint:
+        return None
+    if endpoint == "primary outcome":
+        primary = PRIMARY.search(text)
+        if not primary:
+            return None
+        if secondary := SECONDARY.search(text):
+            if secondary.start() < primary.end() or not re.search(
+                r"\)\s*(?:and|,|;)\s*(?:the )?$", text[: secondary.start()], re.I
+            ):
+                return None
+            text = text[: secondary.start()]
+    elif not SURVIVAL.search(text) or SECONDARY.search(text):
+        return None
+    marker = (PRIMARY if endpoint == "primary outcome" else SURVIVAL).search(text)
+    if statistical_support.trial_effects(statistical_support.normalize(text[: marker.end()])):
+        return None
+    effect = interval(text, qualified=True, trial=True)
+    if not effect:
+        return None
+    (kind, point), (_, low, high) = effect
+    if (
+        kind in RATIOS
+        and 0 < low < point < high
+        and low.adjusted() >= -12
+        and high.adjusted() <= 12
+    ):
+        return effect
+    return None
+
+
+def composite_definition(parts):
+    """Only quote a single explicit definition from this publication."""
+    definitions = [
+        text
+        for text in parts
+        if re.match(
+            r"^(?:The )?primary (?:efficacy )?(?:outcome|end[ -]?point) was (?:a |the )?composite of ",
+            text,
+            re.I,
+        )
+        and text.endswith(".")
+        and not text.endswith("...")
+        and len(text) <= 480
+        and not re.search(r"[\[\]<>#*{}\\\x60]|https?://", text, re.I)
+        and not SUBSET.search(text)
+    ]
+    return definitions[0] if len(definitions) == 1 else None
+
+
+def comparison(question, sources, reading, checks, findings, *, legacy=False):
+    endpoint = requested(question)
+    if legacy or not endpoint:
+        return original_comparison(question, sources, reading, checks, findings)
+    if any(c["verdict"] == "conflict" for c in checks):
+        return None
+    papers = {row["source"]: row for row in (findings or {}).get("papers", [])}
+    rows = []
+    for p in reading.get("passages", []):
+        if not p["result"]:
+            continue
+        n, text = p["source"], p["text"]
+        if type(n) is not int or not 1 <= n <= len(sources):
+            return None
+        source = sources[n - 1]
+        parts = split_passages(source.get("excerpt") or "", comparisons=True)
+        paper = papers.get(n, {})
+        if (
+            source.get("kind") not in (PUBMED, PMC)
+            or source.get("publicationAlerts")
+            or text not in parts
+            or text not in paper.get("results", [])
+        ):
+            return None
+        effect = target(text, endpoint)
+        if not effect:
+            return None
+        (kind, point), (level, low, high) = effect
+        claims = [
+            c
+            for c in checks
+            if c["source"] == n
+            and (PRIMARY if endpoint == "primary outcome" else SURVIVAL).search(c["claim"])
+            and statistical_support.trial_effects(statistical_support.normalize(c["claim"]))
+        ]
+        if not claims or any(
+            not bound(c, text)
+            or target(c["claim"], endpoint) != effect
+            or statistical_support.arm_mismatch(
+                statistical_support.normalize(c["claim"]), [statistical_support.normalize(text)]
+            )
+            for c in claims
+        ):
+            return None
+        context = paper.get("context")
+        if endpoint == "primary outcome":
+            context = composite_definition(parts) or context
+        rows.append(
+            dict(
+                source=n,
+                measure=kind,
+                point=str(point),
+                level=str(level),
+                low=str(low),
+                high=str(high),
+                includes=low <= 1 <= high,
+                text=text,
+                endpoint=endpoint,
+                context=context
+                if context in parts and context != text and len(context) <= 500
+                else None,
+            )
+        )
+    if not 2 <= len(rows) <= 3:
+        return None
+    group = describe(rows, sources)
+    if group:
+        group["version"] = 2
+        if endpoint == "primary outcome":
+            group["limits"] = "Each trial defined its own primary outcome. " + group["limits"]
+        if len({r["point"] for r in rows}) == 1:
+            group["summary"] += (
+                " Equal reported point estimates do not establish equivalent effects."
+            )
+        if all(
+            re.search(
+                r"\b(?:versus|vs\.?|relative to|compared (?:with|to)|in the) placebo(?: group)?\b",
+                r["text"],
+                re.I,
+            )
+            for r in rows
+        ):
+            group["limits"] = (
+                "These are separate comparisons with placebo. They cannot establish which treatment is superior or whether the treatments are equivalent. "
+                + group["limits"]
+            )
+        if len({r["level"] for r in rows}) > 1:
+            group["limits"] += (
+                " Confidence levels differ. Interval widths are not directly comparable."
+            )
+    return group
+
+
+def original_comparison(question, sources, reading, checks, findings):
     """Require a unique ratio per paper, confirmed by both readers, with no shared IDs."""
     if not REQUEST.search(question):
         return None
@@ -156,6 +319,10 @@ def comparison(question, sources, reading, checks, findings):
         label = "Reported outcomes (check definitions)"
     for row in rows:
         row["endpoint"] = label
+    return describe(rows, sources)
+
+
+def describe(rows, sources):
     records = {r["source"]: sources[r["source"] - 1] for r in rows}
     if len(records) != len(rows):
         return None

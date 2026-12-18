@@ -109,7 +109,7 @@ def identifies(source, acronym):
 def build(sources, terms, named=None):
     concepts = [words(t) for t in terms]
     name = (named or {}).get("name", "")
-    acronym = name if name.isupper() else ""
+    acronym = name if name.isupper() or (name[:3].isupper() and "-" in name) else ""
     required = set().union(*concepts)
     papers = []
     unmatched = []

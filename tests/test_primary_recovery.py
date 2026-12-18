@@ -352,3 +352,26 @@ def test_archive_rebinds_unordered_notices_and_ignores_unrelated_text():
         corrections.notice_texts(data.replace(article(2), article(1)), expected)
     with pytest.raises(ValueError):
         corrections.notice_texts(data.replace("PMC10", "PMC20"), expected)
+
+
+@pytest.mark.asyncio
+async def test_saved_comparator_recovers_primary_end_point_with_secondary_in_same_sentence(
+    monkeypatch,
+):
+    target = "The primary end point (HR 0.88, 95% CI 0.79 to 0.95) and the key secondary end point (HR 0.74, 95% CI 0.66 to 0.92) were lower."
+    other = "The secondary end point was lower (HR 0.74, 95% CI 0.66 to 0.92)."
+    sources = [dict(PAPER, excerpt=target + " " + other)]
+    findings = {"papers": [dict(source=1, results=[])], "skipped": []}
+
+    async def model(*args, **kwargs):
+        return {"1": [1, 2]}
+
+    monkeypatch.setattr(study_findings.orchestrator, "ask", model)
+    await study_findings.recover(
+        "Compare the primary endpoint hazard ratios and confidence intervals.",
+        sources,
+        None,
+        findings,
+        comparators=sources,
+    )
+    assert findings["papers"][0]["results"] == [target]

@@ -1436,7 +1436,8 @@ Omit publication year, sample size and other endpoints from this bullet.
 Do not add unrequested pooled or subgroup estimates to a named trial answer.
 Distinguish the total randomized from the number assigned to each arm.
 Describe non-significant results as inconclusive about a difference.
-State the requested endpoint definition separately. Cite
+For a primary endpoint comparison, label the result "primary outcome" in each bullet.
+State the requested endpoint definition separately for each trial. Cite
 follow-up separately if it comes from a different sentence than the comparator.
 When comparing studies, repeat this structure for the earlier paper if available,
 then answer the comparison question directly. Do not substitute a subgroup.

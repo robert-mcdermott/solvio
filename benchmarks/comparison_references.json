@@ -1,0 +1,6 @@
+{
+  "36027570": {"effect":"HR 0.82 (95% CI 0.73 to 0.92)", "conclusion":"Lower hazard for the composite. Worsening heart failure included urgent visits as well as unplanned hospitalization. The component alone has a different estimate."},
+  "34449189": {"effect":"HR 0.79 (95% CI 0.69 to 0.90)", "conclusion":"Lower hazard for cardiovascular death or heart failure hospitalization. Separate placebo comparisons cannot rank drugs."},
+  "28304224": {"effect":"HR 0.85 (95% CI 0.79 to 0.92)", "conclusion":"Lower hazard for the primary composite including coronary revascularization. The key secondary estimate is not the primary one."},
+  "30403574": {"effect":"HR 0.85 (95% CI 0.78 to 0.93)", "conclusion":"Lower hazard for a different composite excluding revascularization as a named component. Death alone has different bounds. Matching point estimates cannot establish equivalence."}
+}

@@ -220,3 +220,31 @@ def test_live_readings_match_complete_comparisons_while_legacy_ids_are_preserved
         }
     ]
     assert check.compare("Yes, the rates differed [1].", reading, review)["status"] == "agree"
+
+
+async def test_reader_interval_index_keeps_global_ids_and_includes_other_outcomes(monkeypatch):
+    from types import SimpleNamespace
+
+    ratio = "The primary outcome improved (HR 0.78, 96% CI 0.68 to 0.88)."
+    other = "The secondary endpoint was higher (HR 1.18, 95% CI 1.03 to 1.36)."
+    sources = [
+        dict(SOURCES[0], excerpt="BACKGROUND: The question was open. " + ratio),
+        dict(SOURCES[0], excerpt=other),
+    ]
+    route = SimpleNamespace(
+        provider="anthropic", model="claude-haiku-5-5", base_url="https://api.anthropic.com/v1"
+    )
+
+    async def generate(system, messages, **kwargs):
+        assert kwargs["response_schema"] == check.READING_SCHEMA
+        payload = json.loads(messages[0]["content"])
+        assert "draft" not in payload and "answer" not in payload
+        assert payload["intervalPassages"] == [
+            dict(paper=1, passage=2, opening=ratio),
+            dict(paper=2, passage=3, opening=other),
+        ]
+        yield json.dumps(dict(direction="open", results=[1], basis=None, caution="none"))
+
+    monkeypatch.setattr(check, "generate", generate)
+    assert await check.read("Compare primary endpoints", sources, route) == {"error": "unavailable"}
+    assert not check.interval_index({1: dict.fromkeys(range(25), ratio)})

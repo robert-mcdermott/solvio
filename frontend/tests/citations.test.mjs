@@ -255,3 +255,15 @@ test('a recovered estimate retains its source, statement and unresolved verdict 
   assert.equal(csv.split(text).length, 3)
   assert.match(csv, /Needs review/)
 })
+
+test('comparison exports retain each reported confidence level and support legacy rows', () => {
+  const item = { source: 1, statement: 1, point: '0.74', low: '0.6', high: '0.9', text: 'Result.' }
+  const audit = {
+    rows: [], omitted: 0,
+    ratioComparisons: [{
+      endpoint: 'overall survival', measure: 'hazard ratio', summary: '', limits: '',
+      items: [{ ...item, level: '96' }, { ...item, source: 2 }],
+    }],
+  }
+  assert.match(auditMarkdown(audit), /96% CI .*95% CI/s)
+})

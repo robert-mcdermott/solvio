@@ -15,8 +15,8 @@ export function EstimatePlot({ group, sources, inspect }: Props) {
     <section className="study-findings estimate-plot" aria-label={'Checked estimates · ' + measure}>
       <strong>Checked estimates · {measure} · {group.endpoint}</strong>
       <p>{summary}</p>
-      <p className="fine">Points and 95% confidence intervals · Log scale · Center line at 1</p>
-      {items.map(({ statement, source, point, low, high, text, context }) => (
+      <p className="fine">Points and reported confidence intervals · Log scale · Center line at 1</p>
+      {items.map(({ statement, source, point, low, high, text, context, level = '95' }) => (
         <div className="estimate-row" key={source}>
           <button type="button" className="link" onClick={() => inspect(source - 1)}>
             [{source}] {sources[source - 1]?.title}
@@ -26,7 +26,7 @@ export function EstimatePlot({ group, sources, inspect }: Props) {
               <span style={{ left: position(low) + '%', width: position(high) - position(low) + '%' }} />
               <i style={{ left: position(point) + '%' }} />
             </div>
-            <span>{point} (95% CI {low} to {high})</span>
+            <span>{point} ({level}% CI {low} to {high})</span>
           </div>
           <details className="fine">
             <summary>{statement ? 'Source passage for statement ' + statement : 'Check the original result'}</summary>

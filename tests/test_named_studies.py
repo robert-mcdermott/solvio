@@ -240,3 +240,31 @@ def test_named_intervention_search_preserves_year_when_no_endpoint_is_named():
         "The 2019 SAMPLE trial of exercise in 2015",
     ):
         assert named_studies.identify(question) is None
+
+
+@pytest.mark.parametrize(
+    "label,tail",
+    [
+        ("EXAMPLE-Preserved", "in heart failure"),
+        ("EXAMPLE OUTCOMES", "of exampledrug after discharge"),
+        ("EXAMPLE", "of exampledrug, give the hazard ratio"),
+    ],
+)
+def test_compound_trial_names_are_not_authors(label, tail):
+    question = f"Compare the 2020 {label} trial {tail}."
+    study = named_studies.identify(question)
+    assert study["name"] == label and not study["author"]
+    topic = "heart failure" if tail.startswith("in ") else "exampledrug"
+    assert (
+        named_studies.query(PUBMED, NCBI, [topic, label], study)
+        == f"({label} AND {topic} AND 2020[dp]) AND hasabstract"
+    )
+    result = study_map.build(
+        [paper("PMID 10", f"{label} trial report."), paper("PMID 20", "Unrelated report.")],
+        [topic, label],
+        study,
+    )
+    assert result["missingAcronym"] == [2]
+    assert (
+        named_studies.identify("The 2020 EXAMPLE OR trial of exampledrug after discharge.") is None
+    )

@@ -1,8 +1,9 @@
 """Read the approved literature again without exposing the draft or its citations."""
 
 import re
+from functools import partial
 
-from . import claim_audit, orchestrator, study_findings
+from . import claim_audit, orchestrator, statistical_support, study_findings
 from .providers import ProviderError, generate, interrupted
 from .sources import PMC, PUBMED
 from .study_passages import split_passages
@@ -31,7 +32,11 @@ PROMPT = (
     ORIGINAL_PROMPT
     + """
 For comparisons select results from each relevant
-study before selecting extra passages from the same paper. Compare estimates, precision,
+study before selecting extra passages from the same paper. Use titles only to identify the
+requested papers. For comparisons of a primary endpoint, select the sentence containing
+the primary effect estimate and both confidence limits from each original trial. Do not
+substitute background, a separate component, a secondary endpoint or a subgroup analysis.
+Compare estimates, precision,
 design, endpoint and follow-up. Different significance labels alone do not show a conflict.
 Separate failure to detect a difference from evidence that the effect is absent.
 Answer the exact proposition. A null test can answer no to whether a difference
@@ -46,6 +51,19 @@ CAUTIONS = {
     "precision": "Check whether the estimates rule out meaningful differences.",
     "indirect": "Check whether the outcome and comparator answer the question directly.",
     "none": "",
+}
+
+
+READING_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["direction", "results", "caution", "basis"],
+    "properties": {
+        "direction": {"type": "string", "enum": ["yes", "no", "maybe", "open"]},
+        "results": {"type": "array", "items": {"type": "integer"}},
+        "caution": {"type": "string", "enum": list(CAUTIONS)},
+        "basis": {"type": ["integer", "null"]},
+    },
 }
 
 
@@ -125,12 +143,47 @@ def validate(raw, papers):
     )
 
 
+INDEX_HINT = """
+intervalPassages is a navigation index of sentences with reported intervals.
+It includes other endpoints and does not imply relevance or support. Read the
+full papers. Use the global passage ID, never the paper number or its local
+sentence position. Background and methods cannot establish a result."""
+
+
+def interval_index(papers):
+    """Index all labelled intervals independently of the answer and reviewer selections."""
+    entries = []
+    for n, parts in papers.items():
+        for k, text in parts.items():
+            if not study_findings.result_candidate(text):
+                continue
+            ratios = statistical_support.trial_effects(statistical_support.normalize(text))
+            if any(bounds for _, bounds in ratios):
+                entries.append({"paper": n, "passage": k, "opening": text[:95]})
+    # Supply a complete index or none. Never truncate one side of a comparison.
+    return entries if len(entries) <= 24 else []
+
+
 async def request(payload, route):
     from .budget import BudgetDenied
 
     try:
-        raw = await orchestrator.ask(PROMPT, payload, route, "conclusion", generate, passages=True)
-        validate(raw, payload["papers"])
+        model = (
+            partial(generate, response_schema=READING_SCHEMA)
+            if study_findings.structured_route(route)
+            else generate
+        )
+        prompt = PROMPT
+        if payload.get("intervalPassages"):
+            prompt += INDEX_HINT + "\nIn results return only passage IDs, not pairs."
+        raw = await orchestrator.ask(prompt, payload, route, "conclusion", model, passages=True)
+        reading = validate(raw, payload["papers"])
+        if any(
+            p["result"]
+            and re.match(r"^(?:background|aims?|objectives?|methods?):", p["text"], re.I)
+            for p in reading["passages"]
+        ):
+            raise ValueError("The reader selected study context as a result.")
         return raw
     except BudgetDenied:
         return {"error": "budget"}
@@ -142,6 +195,10 @@ async def read(question, sources, route):
     payload = packet(question, sources, comparisons=True)
     if not payload["papers"]:
         return None
+    if details := study_findings.publication_details(sources, payload["papers"]):
+        payload["publications"] = details
+    if len(payload["papers"]) >= 2 and (index := interval_index(payload["papers"])):
+        payload["intervalPassages"] = index
     raw = await request(payload, route)
     if "error" in raw:
         return raw

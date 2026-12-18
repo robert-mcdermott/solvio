@@ -8,7 +8,7 @@ from .sources import PUBMED
 # A single year next to a bibliographic label. Never pull a name from chat history.
 YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
 LABEL = re.compile(
-    r"(?P<name>[A-Z][A-Z0-9-]{2,19}|[A-Z][a-z]+(?:['’]s?)?(?: [A-Z][a-z]+){0,4}"
+    r"(?P<name>[A-Z][A-Z0-9-]{2,19}(?:-[A-Z][a-z]{2,18}| [A-Z][A-Z0-9-]{2,19})?|[A-Z][a-z]+(?:['’]s?)?(?: [A-Z][a-z]+){0,4}"
     r"(?: (?:II|III|IV|V|VI|VII|VIII|IX|X))?)"
     r"(?= (?:[a-z-]+ ){0,4}(?:trial|study|cohort|analysis|paper|report)\b|"
     r" [A-Z][a-z]+['’]s? [A-Z][a-z]+ Study\b| et al\b)"
@@ -61,7 +61,9 @@ def identify(question):
         "RANDOMISED",
     }:
         return None
-    author = " " not in name and not name.isupper()
+    if set(name.split()) & {"AND", "OR", "NOT"}:
+        return None
+    author = " " not in name and not name.isupper() and "-" not in name
     # Keep the two words nearest a specific endpoint. Avoid an umbrella
     # "control" or "mortality" if the question supplies a more specific topic.
     topics = []
@@ -94,9 +96,9 @@ def identify(question):
             )
     # A prevention question may not name a disease. Preserve the trial
     # label and year when the question explicitly names its intervention.
-    if not topics and not fallback and name.isupper():
+    if not topics and not fallback and not author and name[:3].isupper():
         intervention = re.match(
-            r" trial of ([a-z][a-z-]{2,35}) (?:for|versus|vs\.?|compared with|in)\s",
+            r" trial of ([a-z][a-z-]{2,35})(?:[,?]| (?:for|versus|vs\.?|compared with|in|after)\s)",
             label.string[label.end() :],
         )
         if intervention and intervention[1] not in SKIP | {
