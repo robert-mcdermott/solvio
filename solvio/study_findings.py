@@ -77,7 +77,13 @@ Check the opening against the evidence. A small cohort with a clear association
 can support Yes for association while leaving causation unresolved. A null test
 can support No for detection while leaving equivalence unresolved. Preserve scope
 when asked about causation, safety, clinical necessity or recommendations. Never
-substitute a weaker question, surrogate or subgroup result for the requested claim."""
+substitute a weaker question, surrogate or subgroup result for the requested claim.
+
+Recheck the comparison in the order asked. If the paper reports the reference
+group first, preserve which group was higher or lower. State each outcome at its
+own time point. A decrease can establish an association while refuting an increase.
+For claims that rule out an important effect, compare the interval with the stated
+margin. If no margin is given, do not invent one."""
 
 GUIDANCE = """
 Read studyFindings first. sectionCandidates are automatic matches from labelled

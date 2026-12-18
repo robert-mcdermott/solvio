@@ -784,6 +784,19 @@ We wrote eight synthetic questions and an answer key covering ten claims before 
 
 The first three readers used cloud routes at default effort. The last three used an OpenAI-compatible cloud gateway at medium effort. Service interruptions and rate limits left four runs incomplete. Each denominator covers only the cases that reader completed. The two common cases tested different outcomes within one sentence and opposite directions across two cohorts. All six readers identified both conflicts. These small, uneven samples cannot rank models or establish accuracy on published studies.
 
-Every reader that reached the equivalence case flagged an imprecise result as contradictory. The excerpt left equivalence unresolved. Kimi also treated an observational association as evidence against causality. The updated instructions distinguish insufficient evidence from opposing evidence. Two further cases test imprecision and reversed comparison groups. Live evaluation of the revised instructions is pending.
+Every reader that reached the equivalence case flagged an imprecise result as contradictory. The excerpt left equivalence unresolved. Kimi also treated an observational association as evidence against causality. The updated instructions distinguish insufficient evidence from opposing evidence. Two further cases test imprecision and reversed comparison groups.
+
+### Revised claim verification
+
+Haiku 5.5 and Sonnet 5.5 each reviewed all ten synthetic drafts through an OpenAI-compatible gateway at medium effort. The requests ran sequentially. Each reader received only the question, draft, numbered claims and source excerpts. The model identifiers returned by the gateway matched the requested routes. We saved the [passage selections and assessments](../benchmarks/claim_verification_revised.json) separately from the initial runs.
+
+| Reader | Exact claim selections | Opposing passages | False alarms | Flawed drafts flagged | Supported drafts cleared | Interpretation marked as an issue on flawed drafts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Haiku 5.5 | 12/12 | 5/5 | 0 | 8/8 | 2/2 | 7/8 |
+| Sonnet 5.5 | 12/12 | 5/5 | 0 | 8/8 | 2/2 | 6/8 |
+
+A draft counts as flawed if any claim lacks direct support or has counterevidence in the key. A flag is any non-passing assessment or omitted result, scored separately from the selected passages. The last column counts explicit issues on one dimension only. Both models distinguished a nondetection from an equivalence claim. The two earlier Claude runs covered only two cases each, so these scores cannot quantify improvement. This is a small development set of invented examples. It tests review of supplied drafts and provides no estimate of accuracy on new research questions.
+
+Both readers found the passage contradicting a reversed group comparison. Both flagged the estimate but passed interpretation and returned an empty list of omitted results. Solvio now carries the opposing result into revision when a separate reading or extraction also selected it. In a follow-up test, we started from the stored Haiku assessment and an empty citation review. Haiku read the evidence without the draft, revised the sentence and checked the citation and revised conclusion in separate calls. The revision correctly placed the lower mobility score in the usual-care group. Both checks selected the original passage. This one correction used the same model throughout and still needs evaluation on independent papers.
 
 Run `uv run -m benchmarks.claim_verification` to replay stored passage selections offline. The replay checks the original inputs, binds each passage to its source and scores both sides. It does not regenerate model responses. In chat, a single selected reviewer performs the whole-answer check. The cross-model exercise runs separately.

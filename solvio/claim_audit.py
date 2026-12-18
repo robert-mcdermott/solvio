@@ -122,6 +122,44 @@ def guidance(result, text, citations, sources):
     return ""
 
 
+def review_focus(part):
+    """A reading prompt for a disputed clause, never a new factual assertion."""
+    if part["opposing"]:
+        if part["supporting"]:
+            return (
+                "Passages point both ways. Compare populations, reference groups, outcomes "
+                "and follow-up before treating the findings as inconsistent."
+            )
+        return (
+            "Check the direction against the original result. Which group had the higher "
+            "or lower value, for which outcome and at what time?"
+        )
+    if part["supporting"]:
+        return ""
+    text = part["text"].casefold()
+    if re.search(r"\b(?:equivalen\w*|non[- ]?inferior\w*|identical|equally effective)\b", text):
+        return (
+            "Check the prespecified margin and interval. A nonsignificant difference "
+            "alone cannot establish equivalence or noninferiority."
+        )
+    if re.search(
+        r"\b(?:caus(?:e[ds]?|al(?:ity|ly)?|ation|ing)|led to|attributable to|drove|responsible for)\b",
+        text,
+    ):
+        return (
+            "Which design or analysis supports causation? Report an observed association "
+            "separately from a proposed explanation."
+        )
+    if re.search(
+        r"\b(?:ruled? out|no (?:meaningful|important|effect|difference)|exclude[ds]?)\b", text
+    ):
+        return (
+            "Check what the interval still allows. Distinguish an undetected difference "
+            "from evidence excluding a meaningful effect."
+        )
+    return "Direct support is missing. Check whether this specific outcome was measured."
+
+
 def attach(turn, *, compare=True, qualified=True):
     """Use positional matches only. Never transfer a verdict to a different statement."""
     if turn["status"] != "complete" or not turn["plan"].get("multiStep") or not turn["sources"]:
@@ -136,6 +174,12 @@ def attach(turn, *, compare=True, qualified=True):
     rows, reviews = [], turn["review"]
     audit = turn["plan"].get("conclusionAudit") or {}
     parts = audit.get("claims")
+    if parts:
+        # Enrich only the display copy. The stored evidence stays replayable.
+        turn["plan"] = {
+            **turn["plan"],
+            "conclusionAudit": {**audit, "claims": [dict(p, focus=review_focus(p)) for p in parts]},
+        }
     disputed = {
         part["statement"] for part in parts or () if part["opposing"] or not part["supporting"]
     }

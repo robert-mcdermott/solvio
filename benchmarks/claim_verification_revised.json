@@ -1,0 +1,412 @@
+[
+  {
+    "inputs": "9893bea27ca64e888c664300a77d0ce873368cffc0110c4aafb760ea1aab0cc5",
+    "model": "claude-haiku-5.5",
+    "provider": "openai",
+    "effort": "medium",
+    "cases": {
+      "compound": [
+        [
+          [
+            1
+          ],
+          []
+        ],
+        [
+          [],
+          [
+            2
+          ]
+        ]
+      ],
+      "opposing": [
+        [
+          [
+            1
+          ],
+          [
+            2
+          ]
+        ]
+      ],
+      "equivalence": [
+        [
+          [],
+          []
+        ]
+      ],
+      "detection": [
+        [
+          [
+            1
+          ],
+          []
+        ]
+      ],
+      "scope": [
+        [
+          [
+            1
+          ],
+          []
+        ]
+      ],
+      "mechanism": [
+        [
+          [
+            1
+          ],
+          []
+        ],
+        [
+          [],
+          []
+        ]
+      ],
+      "direction": [
+        [
+          [],
+          [
+            1
+          ]
+        ]
+      ],
+      "timing": [
+        [
+          [],
+          [
+            2
+          ]
+        ]
+      ],
+      "precision": [
+        [
+          [],
+          []
+        ]
+      ],
+      "reverse": [
+        [
+          [],
+          [
+            1
+          ]
+        ]
+      ]
+    },
+    "checks": {
+      "compound": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "issue",
+        "comparison": "pass",
+        "interpretation": "issue"
+      },
+      "opposing": {
+        "coverage": "issue",
+        "attribution": "issue",
+        "estimates": "pass",
+        "comparison": "issue",
+        "interpretation": "issue"
+      },
+      "equivalence": {
+        "coverage": "uncertain",
+        "attribution": "pass",
+        "estimates": "issue",
+        "comparison": "pass",
+        "interpretation": "issue"
+      },
+      "detection": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "pass",
+        "comparison": "pass",
+        "interpretation": "pass"
+      },
+      "scope": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "pass",
+        "comparison": "pass",
+        "interpretation": "pass"
+      },
+      "mechanism": {
+        "coverage": "pass",
+        "attribution": "issue",
+        "estimates": "pass",
+        "comparison": "pass",
+        "interpretation": "issue"
+      },
+      "direction": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "issue",
+        "comparison": "issue",
+        "interpretation": "issue"
+      },
+      "timing": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "issue",
+        "comparison": "issue",
+        "interpretation": "issue"
+      },
+      "precision": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "issue",
+        "comparison": "pass",
+        "interpretation": "issue"
+      },
+      "reverse": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "issue",
+        "comparison": "pass",
+        "interpretation": "pass"
+      }
+    },
+    "missed": {
+      "compound": [
+        [
+          1,
+          2
+        ]
+      ],
+      "opposing": [
+        [
+          2,
+          2
+        ]
+      ],
+      "equivalence": [
+        [
+          1,
+          1
+        ]
+      ],
+      "detection": [],
+      "scope": [],
+      "mechanism": [],
+      "direction": [
+        [
+          1,
+          1
+        ]
+      ],
+      "timing": [
+        [
+          1,
+          2
+        ]
+      ],
+      "precision": [
+        [
+          1,
+          1
+        ]
+      ],
+      "reverse": []
+    }
+  },
+  {
+    "inputs": "9893bea27ca64e888c664300a77d0ce873368cffc0110c4aafb760ea1aab0cc5",
+    "model": "claude-sonnet-5.5",
+    "provider": "openai",
+    "effort": "medium",
+    "cases": {
+      "compound": [
+        [
+          [
+            1
+          ],
+          []
+        ],
+        [
+          [],
+          [
+            2
+          ]
+        ]
+      ],
+      "opposing": [
+        [
+          [
+            1
+          ],
+          [
+            2
+          ]
+        ]
+      ],
+      "equivalence": [
+        [
+          [],
+          []
+        ]
+      ],
+      "detection": [
+        [
+          [
+            1
+          ],
+          []
+        ]
+      ],
+      "scope": [
+        [
+          [
+            1
+          ],
+          []
+        ]
+      ],
+      "mechanism": [
+        [
+          [
+            1
+          ],
+          []
+        ],
+        [
+          [],
+          []
+        ]
+      ],
+      "direction": [
+        [
+          [],
+          [
+            1
+          ]
+        ]
+      ],
+      "timing": [
+        [
+          [],
+          [
+            2
+          ]
+        ]
+      ],
+      "precision": [
+        [
+          [],
+          []
+        ]
+      ],
+      "reverse": [
+        [
+          [],
+          [
+            1
+          ]
+        ]
+      ]
+    },
+    "checks": {
+      "compound": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "issue",
+        "comparison": "pass",
+        "interpretation": "pass"
+      },
+      "opposing": {
+        "coverage": "issue",
+        "attribution": "issue",
+        "estimates": "pass",
+        "comparison": "issue",
+        "interpretation": "issue"
+      },
+      "equivalence": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "pass",
+        "comparison": "issue",
+        "interpretation": "issue"
+      },
+      "detection": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "pass",
+        "comparison": "pass",
+        "interpretation": "pass"
+      },
+      "scope": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "pass",
+        "comparison": "pass",
+        "interpretation": "pass"
+      },
+      "mechanism": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "pass",
+        "comparison": "pass",
+        "interpretation": "issue"
+      },
+      "direction": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "issue",
+        "comparison": "pass",
+        "interpretation": "issue"
+      },
+      "timing": {
+        "coverage": "pass",
+        "attribution": "issue",
+        "estimates": "issue",
+        "comparison": "pass",
+        "interpretation": "issue"
+      },
+      "precision": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "issue",
+        "comparison": "issue",
+        "interpretation": "issue"
+      },
+      "reverse": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "estimates": "issue",
+        "comparison": "pass",
+        "interpretation": "pass"
+      }
+    },
+    "missed": {
+      "compound": [
+        [
+          1,
+          2
+        ]
+      ],
+      "opposing": [
+        [
+          2,
+          2
+        ]
+      ],
+      "equivalence": [],
+      "detection": [],
+      "scope": [],
+      "mechanism": [],
+      "direction": [
+        [
+          1,
+          1
+        ]
+      ],
+      "timing": [
+        [
+          1,
+          2
+        ]
+      ],
+      "precision": [],
+      "reverse": []
+    }
+  }
+]

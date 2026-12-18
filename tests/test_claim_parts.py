@@ -140,3 +140,154 @@ def test_replay_is_bound_to_inputs_and_partial_coverage():
         detected=5,
         false_alarms=0,
     )
+
+
+def test_revised_readers_grade_claims_separately_from_the_whole_draft():
+    readers = bench.read(bench.REVISED)
+    assert {r["model"] for r in readers} == {"claude-haiku-5.5", "claude-sonnet-5.5"}
+    for run in readers:
+        scores = bench.answer_score(run)
+        assert scores["correct"] == scores["claims"] == 12
+        assert scores["detected"] == scores["opposing"] == 5
+        assert scores["flagged"] == scores["flawed"] == 8
+        assert scores["cleared"] == scores["supported"] == 2
+        assert scores["interpretation_issues"] < scores["flawed"]
+        assert not run["missed"]["reverse"]
+        assert run["checks"]["reverse"]["interpretation"] == "pass"
+        with pytest.raises(ValueError):
+            bench.answer_score(dict(run, missed=dict(run["missed"], reverse=[[2, 1]])))
+
+
+def test_reverse_comparison_requires_same_source_even_when_missed_is_empty():
+    case = bench.CASES["reverse"]
+    question, answer, excerpts, _ = case
+    run = bench.read(bench.REVISED)[0]
+    rows = bench.replay(case, run["cases"]["reverse"])
+    result = dict(source=1, text=excerpts[0])
+    plan = dict(
+        conclusionAudit=dict(claims=rows, issues=["Potentially contradictory evidence"], missed=[])
+    )
+    turn = SimpleNamespace(
+        plan=plan,
+        question=question,
+        answer=answer,
+        reviewer={"route": "peer"},
+        sources=[dict(kind=PUBMED, excerpt=excerpts[0])],
+        review=[dict(source=1, claim=answer, verdict="conflict", quote=excerpts[0])],
+    )
+    reading = {"passages": [dict(result=True, **result)]}
+    data = conclusion_revision.packet(turn, reading)
+    assert data["missed"] == [result]
+    assert "direction" in data["claimReview"][0]["check"]
+    # A new conclusion cannot simply drop the contrary finding or mismap it.
+    corrected = "Mobility was higher in the program arm at discharge [1]."
+    check = dict(source=1, claim=corrected, quote=excerpts[0], verdict="support")
+    revised = dict(claims=[dict(statement=corrected, supporting=[result])])
+    verify = conclusion_revision.verified_disputed_evidence
+    assert verify(plan, reading, [check], revised)
+    assert not verify(plan, reading, [check], {"claims": []})
+    assert not verify(plan, reading, [dict(check, source=2)], revised)
+    assert not verify(plan, reading, [dict(check, claim=answer)], revised)
+    assert not verify(plan, reading, [dict(check, verdict="unclear")], revised)
+    turn.sources[0]["publicationAlerts"] = [{"kind": "correction"}]
+    assert conclusion_revision.packet(turn, reading) is None
+
+
+def test_keep_independently_selected_correct_part_of_a_disputed_sentence():
+    case = bench.CASES["compound"]
+    rows = bench.replay(case, bench.read(bench.REVISED)[0]["cases"]["compound"])
+    plan = {"conclusionAudit": {"claims": rows}}
+    one = rows[0]["supporting"][0]
+    two = rows[1]["opposing"][0]
+    reading = {"passages": [dict(two, result=True), dict(one, result=False)]}
+    assert conclusion_revision.disputed_evidence(plan, reading) == [(1, two["text"])]
+    plan["studyFindings"] = {"papers": [dict(source=1, results=[one["text"]])]}
+    assert set(conclusion_revision.disputed_evidence(plan, reading)) == {
+        (1, two["text"]),
+        (1, one["text"]),
+    }
+    assert not claim_audit.review_focus(rows[0])
+
+
+@pytest.mark.parametrize(
+    ("case", "phrase"),
+    [
+        ("mechanism", "association"),
+        ("precision", "interval"),
+        ("equivalence", "margin"),
+        ("opposing", "both ways"),
+    ],
+)
+def test_show_a_specific_review_question_without_altering_saved_evidence(case, phrase):
+    record = bench.CASES[case]
+    parts = bench.replay(record, bench.read(bench.REVISED)[0]["cases"][case])
+    saved = {"claims": parts}
+    turn = dict(
+        status="complete",
+        answer=record[1],
+        review=[],
+        plan={"multiStep": True, "conclusionAudit": saved},
+        sources=[dict(kind=PUBMED, excerpt=t) for t in record[2]],
+    )
+    claim_audit.attach(turn)
+    assert phrase in turn["plan"]["conclusionAudit"]["claims"][-1]["focus"]
+    assert "focus" not in saved["claims"][-1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("matches", [True, False])
+async def test_correction_needs_agreement_on_the_recovered_passage(monkeypatch, matches):
+    case = bench.CASES["reverse"]
+    question, original, excerpts, _ = case
+    run = bench.read(bench.REVISED)[0]
+    previous = dict(
+        claims=bench.replay(case, run["cases"]["reverse"]),
+        missed=[],
+        issues=["Potentially contradictory evidence"],
+    )
+    turn = SimpleNamespace(
+        plan=dict(conclusionAudit=previous, multiStep=True, claimVersion=3),
+        answer=original,
+        question=question,
+        sources=[dict(kind=PUBMED, excerpt=excerpts[0])],
+        review=[],
+        reviewer={"route": "peer"},
+        reasoning="medium",
+    )
+    reading = dict(
+        direction="open",
+        caution="none",
+        passages=[dict(source=1, text=excerpts[0], result=True, basis=False)],
+    )
+    corrected = "At discharge, the mean mobility score was significantly lower in usual care than in the program arm."
+
+    async def write(prompt, data, *args, **kwargs):
+        assert data["missed"] == [dict(source=1, text=excerpts[0])]
+        return {"statements": [[1, corrected]]}
+
+    async def check(trial, *args, **kwargs):
+        return [dict(source=1, claim=trial.answer, verdict="support", quote=excerpts[0])], ""
+
+    async def verify(trial, *args, **kwargs):
+        # Even a favorable overall grade cannot clear a missing passage match.
+        rows = bench.replay((question, trial.answer, excerpts, []), [[[1], []]]) if matches else []
+        return dict(
+            status="checked",
+            checks=dict.fromkeys(conclusion_audit.FIELDS, "pass"),
+            claims=rows,
+            issues=[],
+            missed=[],
+        )
+
+    monkeypatch.setattr(conclusion_revision.orchestrator, "ask", write)
+    monkeypatch.setattr(conclusion_revision.review, "assess", check)
+    monkeypatch.setattr(conclusion_audit, "audit", verify)
+    async for _ in conclusion_revision.revise(turn, None, reading, lambda _: None, ""):
+        pass
+    result = turn.plan["revision"]
+    if matches:
+        assert result["status"] == "applied" and result["targets"] == 1
+        assert turn.answer == corrected[:-1] + " [1]."
+    else:
+        assert result["status"] == "withheld" and result["reason"] == "passages"
+        assert turn.answer == original and turn.plan["conclusionAudit"] is previous

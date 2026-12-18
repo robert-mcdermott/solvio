@@ -33,7 +33,11 @@ PROMPT = (
 For comparisons select results from each relevant
 study before selecting extra passages from the same paper. Compare estimates, precision,
 design, endpoint and follow-up. Different significance labels alone do not show a conflict.
-Separate failure to detect a difference from evidence that the effect is absent."""
+Separate failure to detect a difference from evidence that the effect is absent.
+Answer the exact proposition. A null test can answer no to whether a difference
+was detected, but leaves equivalence unresolved without an appropriate margin
+and precision. An association alone leaves causality unresolved. Check which arm
+is the reference before judging direction and use the requested time point."""
 )
 
 CAUTIONS = {

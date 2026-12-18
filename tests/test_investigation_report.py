@@ -456,6 +456,7 @@ def test_report_holds_disputed_claim_and_rebinds_opposing_source():
     first["plan"]["conclusionAudit"] = audit
     markdown = package(data)["markdown"]
     assert "Potential contradiction" in markdown and other in markdown and "· partial" in markdown
+    assert "Passages point both ways" in markdown
     rows[0]["opposing"][0]["text"] = "Forged result."
     with pytest.raises(ValueError, match="Changed claim evidence"):
         package(data)

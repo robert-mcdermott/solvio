@@ -915,8 +915,8 @@ def history(rounds, mapping, entries):
                     lines.append(f"- {label} · {audit['checks'][k]}")
                 for claim in audit.get("claims", []):
                     lines.append("**Claim** · " + md(claim["text"]))
-                    if not claim["supporting"]:
-                        lines.append("No direct support selected.")
+                    if focus := claim_audit.review_focus(claim):
+                        lines.append(focus)
                     for side, label in (
                         ("supporting", "Supporting"),
                         ("opposing", "Potential contradiction"),

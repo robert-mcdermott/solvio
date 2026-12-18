@@ -927,6 +927,7 @@ export type Turn = {
         statement: string
         text: string
         citations: number[]
+        focus?: string
         supporting: {source: number; passage: number; text: string}[]
         opposing: {source: number; passage: number; text: string}[]
       }[]
@@ -1397,7 +1398,7 @@ export function chatMarkdown(title: string, turns: Turn[]) {
           t.plan.revision?.status === 'applied' || t.plan.conclusionAudit.claims ? '### Whole-answer check by the citation reviewer' : '### Whole-answer check by the answer model',
           ...(t.plan.conclusionAudit.claims ?? []).flatMap(item => [
             '- Claim · ' + item.text,
-            ...(!item.supporting.length ? ['  No direct support selected.'] : []),
+            ...(item.focus ? ['  ' + item.focus] : !item.supporting.length ? ['  No direct support selected.'] : []),
             ...item.supporting.map(p => '  > Supporting [' + p.source + '] · ' + p.text),
             ...item.opposing.map(p => '  > Potential contradiction [' + p.source + '] · ' + p.text),
           ]),

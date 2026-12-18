@@ -1612,7 +1612,7 @@ export function Exchange({
           {turn.status === 'complete' && turn.plan.revision && turn.plan.revision.status !== 'applied' && (
             <p className="notice" role="status">This answer needs review. Solvio could not verify a revision, so the original answer and its checks are shown below.
               {!!turn.plan.revision.issues?.length && <span> Review needed on {turn.plan.revision.issues.join(', ').toLowerCase()}.</span>}
-              {turn.plan.revision.reason === 'passages' && ' The reviewer could not match every estimate to its original passage.'}
+              {turn.plan.revision.reason === 'passages' && ' The reviewer could not match every required finding to its original passage.'}
               {turn.plan.revision.reason === 'estimates' && ' A requested estimate or interval was still missing.'}</p>
           )}
           {!turn.plan.reviewOf && <Answer turn={turn} inspect={inspect} />}
@@ -2084,7 +2084,8 @@ function ConclusionAudit({ audit, revision, sameModel, inspect }: {
         <div className="claim-part" key={index}>
           <strong>Claim {index + 1}</strong> · {part.text}
           {part.statement !== part.text && <details><summary>Original statement</summary>{part.statement}</details>}
-          <div className="claim-passages">
+          {part.focus ? <p>{part.focus}</p> : !part.supporting.length && !part.opposing.length && <p>No direct support or contradiction selected.</p>}
+          {(part.supporting.length > 0 || part.opposing.length > 0) && <div className="claim-passages">
             {(['supporting', 'opposing'] as const).map(side => (
               <div key={side}>
                 <strong>{side === 'supporting' ? 'Supporting evidence' : 'Potential contradiction'}</strong>
@@ -2099,7 +2100,7 @@ function ConclusionAudit({ audit, revision, sameModel, inspect }: {
                 {!part[side].length && <p className="fine">None selected from these excerpts.</p>}
               </div>
             ))}
-          </div>
+          </div>}
         </div>
       ))}
       {results.length > 0 && <strong>{revised ? 'Evidence recovered in this revision' : 'Additional results to review'}</strong>}

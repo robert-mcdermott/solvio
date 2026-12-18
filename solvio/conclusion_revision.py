@@ -98,6 +98,26 @@ def leads(plan, reading, checks, question):
     ][:3]
 
 
+def disputed_evidence(plan, reading):
+    """Keep both sides of a disputed sentence when another reading found them too."""
+    rows = plan["conclusionAudit"].get("claims", [])
+    disputed = {row["statement"] for row in rows if row["opposing"] or not row["supporting"]}
+    independent = {(p["source"], p["text"]) for p in reading["passages"] if p["result"]} | {
+        (p["source"], text)
+        for p in (plan.get("studyFindings") or {}).get("papers", [])
+        for text in p["results"]
+    }
+    return list(
+        dict.fromkeys(
+            (p["source"], p["text"])
+            for row in rows
+            if row["statement"] in disputed
+            for p in row["opposing"] + row["supporting"]
+            if (p["source"], p["text"]) in independent
+        )
+    )
+
+
 def packet(turn, reading):
     plan = turn.plan
     audit = plan["conclusionAudit"]
@@ -115,11 +135,20 @@ def packet(turn, reading):
     papers = {n: parts for n, parts in data["papers"].items() if n not in excluded}
     if not papers:
         return None
+    # A reviewer can identify a reversal in the claim check yet omit it from
+    # "missed". The old citation verdict is about the draft, not the paper.
+    required = disputed_evidence(plan, reading)
+    if any(text not in papers.get(n, {}).values() for n, text in required):
+        return None
+    used = support(turn.review)
     targets = [
-        i
-        for i in leads(plan, reading, turn.review, turn.question)
-        if i["text"] in papers.get(i["source"], {}).values()
+        dict(source=n, text=text) for n, text in required if (n, " ".join(text.split())) not in used
     ]
+    for item in leads(plan, reading, turn.review, turn.question):
+        if item["text"] in papers.get(item["source"], {}).values() and item not in targets:
+            targets.append(item)
+    if len(targets) > 3:
+        return None  # Never drop a corroborated finding to fit the revision limit.
     issues = audit.get("issues", [])
     # A linked erratum by itself is never a reason to recreate a missing estimate.
     if not targets and not any(i != "Unresolved publication corrections" for i in issues):
@@ -167,6 +196,12 @@ def packet(turn, reading):
     ]
     if contrary:
         data["contrary"] = contrary
+    if issues_to_fix := [
+        dict(claim=row["text"], check=claim_audit.review_focus(row))
+        for row in audit.get("claims", [])
+        if row["opposing"] or not row["supporting"]
+    ]:
+        data["claimReview"] = issues_to_fix
     return data
 
 
@@ -231,6 +266,26 @@ def retained(old, new):
     return all((c["source"], c["claim"]) in confirmed for c in old if c["verdict"] == "support")
 
 
+def verified_disputed_evidence(plan, reading, checks, audit):
+    """Bind each retained result to the same new claim in both fresh checks."""
+    required = disputed_evidence(plan, reading)
+    if not required:
+        return True
+    citations = {
+        (c["claim"], c["source"], " ".join(text.split()))
+        for c in checks
+        if c["verdict"] == "support"
+        for text in c.get("passages") or [c["quote"]]
+    }
+    confirmed = {
+        (p["source"], p["text"])
+        for row in audit.get("claims", [])
+        for p in row["supporting"]
+        if (row["statement"], p["source"], " ".join(p["text"].split())) in citations
+    }
+    return set(required) <= confirmed
+
+
 def accepted(audit, previous, added, held):
     if audit["status"] != "checked" or audit["missed"]:
         return False
@@ -281,9 +336,14 @@ async def revise(turn, route, reading, authorize, original_note):
             raw = await orchestrator.ask(
                 PROMPT
                 + (
-                    "\nCheck contrary leads against their original passages. Preserve genuine "
-                    "counterevidence with its scope. A flagged passage alone proves no conflict."
-                    if data.get("contrary")
+                    "\nUse claimReview as questions to check, never evidence. Check contrary "
+                    "leads against their original passages. Reconstruct each disputed comparison "
+                    "from the source, explicitly naming both groups in the reported order. "
+                    "Keep supported outcomes separate from unsupported inferences. Report a null "
+                    "test as no difference detected. Do not infer equivalence or exclude a "
+                    "meaningful effect without a margin and adequate precision. Preserve both "
+                    "sides of a genuine disagreement in separate cited statements."
+                    if data.get("claimReview")
                     else ""
                 ),
                 data,
@@ -335,6 +395,8 @@ async def revise(turn, route, reading, authorize, original_note):
                 state["reason"] = "passages"
             elif audit["status"] != "checked":
                 state["status"] = "unavailable"
+            elif not verified_disputed_evidence(turn.plan, reading, trial.review, audit):
+                state["reason"] = "passages"
             elif ratio_comparison.INTERVAL_REQUEST.search(turn.question) and any(
                 ratio_comparison.single(i["text"])
                 and not ratio_comparison.includes_estimate(trial.review, i["source"], i["text"])

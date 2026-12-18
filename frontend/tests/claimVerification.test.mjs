@@ -28,6 +28,8 @@ test('transcripts distinguish support, counterevidence and missing support', () 
   assert.ok(text.includes('Supporting [1] · Scores rose.'))
   assert.ok(text.includes('Potential contradiction [2] · Scores fell.'))
   assert.match(text, /Sleep improved\.[\s\S]*No direct support selected/)
+  conclusionAudit.claims[1].focus = 'Check the timing of the sleep outcome.'
+  assert.ok(chatMarkdown('Outcomes', [turn]).includes(conclusionAudit.claims[1].focus))
   delete conclusionAudit.claims
   assert.ok(chatMarkdown('Outcomes', [turn]).includes('Whole-answer check by the answer model'))
 })

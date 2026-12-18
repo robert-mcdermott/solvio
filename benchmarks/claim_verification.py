@@ -8,6 +8,7 @@ from solvio import claim_parts, conclusion_check
 from solvio.sources import PUBMED
 
 SCORES = Path(__file__).with_name("claim_verification_scores.json")
+REVISED = SCORES.with_name("claim_verification_revised.json")
 
 # Expected pairs are global passage IDs for support and contradiction respectively.
 # These invented reports test reasoning, not actual treatment effects.
@@ -117,6 +118,17 @@ def digest(*, baseline=False):
     return fingerprint([conclusion_audit.PROMPT, prompt, [inputs(c)[1] for c in cases]])
 
 
+def replay(case, predictions):
+    """Rebuild the original paper numbers for saved global passage IDs."""
+    parts, data = inputs(case)
+    owner = {k: n for n, passages in data["papers"].items() for k in passages}
+    refs = {
+        str(i): [[[owner.get(k), k] for k in side] for side in pair]
+        for i, pair in enumerate(predictions, 1)
+    }
+    return claim_parts.bind(parts, refs, data["papers"])
+
+
 def score(run):
     baseline = run["inputs"] == BASELINE
     names = list(CASES)[:8] if baseline else list(CASES)
@@ -136,14 +148,7 @@ def score(run):
         predictions = run["cases"][name]
         if predictions is None:
             continue
-        # Rebuild paper numbers and validate the stored IDs with the production checker.
-        _, data = inputs(case)
-        owner = {k: n for n, parts in data["papers"].items() for k in parts}
-        refs = {
-            str(i): [[[owner.get(k), k] for k in side] for side in pair]
-            for i, pair in enumerate(predictions, 1)
-        }
-        claim_parts.bind(claim_parts.split(case[1], 3), refs, data["papers"])
+        replay(case, predictions)
         valid += 1
         matches = []
         for sides, target in zip(predictions, expected, strict=True):
@@ -165,6 +170,40 @@ def score(run):
     )
 
 
+def answer_score(run):
+    """Score the review of each complete draft separately from passage selection.
+
+    Check whether the reviewer identified a problem anywhere, before any other
+    Solvio checks. Only the detection and adult-only claims are fully supported.
+    """
+    from solvio import conclusion_audit
+
+    metrics = score(run)
+    if run["inputs"] != digest() or list(run["cases"]) != list(CASES):
+        raise ValueError("Expected the complete revised evaluation")
+    supported = flagged = clear = overreach = 0
+    for name, case in CASES.items():
+        adequate = all(pro and not con for pro, con in case[-1])
+        supported += adequate
+        if run["cases"][name] is None:
+            continue
+        _, data = inputs(case)
+        raw = dict(run["checks"][name], missed=run["missed"][name])
+        review = conclusion_audit.validate(raw, data["papers"])
+        warning = bool(review["missed"]) or any(v != "pass" for v in review["checks"].values())
+        clear += adequate and not warning
+        flagged += not adequate and warning
+        overreach += not adequate and review["checks"]["interpretation"] == "issue"
+    return dict(
+        **metrics,
+        flawed=len(CASES) - supported,
+        flagged=flagged,
+        supported=supported,
+        cleared=clear,
+        interpretation_issues=overreach,
+    )
+
+
 if __name__ == "__main__":
     import os
 
@@ -173,4 +212,6 @@ if __name__ == "__main__":
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "solvio.settings")
     django.setup()
     for result in read(SCORES):
-        print(result["model"], result["effort"], score(result))
+        print("initial", result["model"], result["effort"], score(result))
+    for result in read(REVISED):
+        print("revised", result["model"], result["effort"], answer_score(result))

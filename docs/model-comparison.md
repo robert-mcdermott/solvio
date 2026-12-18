@@ -91,3 +91,5 @@ We also replayed three saved second-round answers with their wider public eviden
 ## Full investigations
 
 In the latest [two three-study replays](investigation-evaluation.md#checking-complete-investigations), Ergo retrieved and cited 6/6 target papers, represented 4/6 in accepted findings and included 2/6 requested intervals in supported statements in the requested rounds. **Neither investigation passed every check.** These are results for the combined search, synthesis and review system. The other writers were not tested on those same investigations. Independent expert review remains open.
+
+[Revised claim verification](investigation-evaluation.md#revised-claim-verification) compares Haiku 5.5 and Sonnet 5.5 on ten short synthetic drafts. Both selected the expected passages for 12 of 12 claims. This separate test measures review of provided text. It does not count toward accuracy on the 60 research questions.
