@@ -171,6 +171,7 @@ def snapshot(chain, repeats):
                     (
                         "discovery",
                         "namedStudy",
+                        "studyFindings",
                         "secondReading",
                         "steps",
                         "sources",
@@ -534,6 +535,27 @@ def history(rounds, mapping):
             )
         reason = plan.get("stopReason", "")
         lines.append(md(STOP.get(reason, reason or "No stop reason saved")))
+        if findings := plan.get("studyFindings"):
+            lines.append(
+                "**Study findings before synthesis** · Model selections from publication excerpts. Check relevance and interpretation against each source."
+            )
+            if findings.get("omitted"):
+                lines.append("Only the original excerpts fit in the synthesis context.")
+            for row in findings["papers"]:
+                cite = link(local[row["source"]])
+                if row.get("context"):
+                    lines.append(f"Study context · {cite} · {md(row['context'])}")
+                for result in row["results"]:
+                    lines.append(f"Result · {cite} · {md(result)}")
+                if not row["results"]:
+                    lines.append(f"No result passage selected · {cite}")
+                if row.get("limitation"):
+                    lines.append(f"Limitation · {cite} · {md(row['limitation'])}")
+            if findings["skipped"]:
+                lines.append(
+                    "Extraction unavailable · "
+                    + " ".join(link(local[n]) for n in findings["skipped"])
+                )
         if second := plan.get("secondReading"):
             lines.append("Separate reading of publication excerpts · " + md(second["summary"]))
             if second.get("concern"):
@@ -550,6 +572,8 @@ def history(rounds, mapping):
                         if passage["result"]
                         else "Limitation"
                     )
+                    if passage.get("additional"):
+                        label += " · Additional result from second reading"
                     lines.append(
                         f"{label} · {link(local[passage['source']])} · {md(passage['text'])}"
                     )

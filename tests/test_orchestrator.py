@@ -116,6 +116,10 @@ def start(client, monkeypatch):
         state["readQuestion"] = question
         return state.get("reading")
 
+    async def extract(question, sources, route):
+        return None
+
+    monkeypatch.setattr(agent.study_findings, "extract", extract)
     monkeypatch.setattr(agent.conclusion_check, "read", reading)
     monkeypatch.setattr(agent, "assess", review)
 
@@ -1973,3 +1977,25 @@ def test_second_reading_bound_to_approval_and_saved(client, start, monkeypatch):
     assert (
         LabUsage.objects.filter(run_id=turn.pk, stage="conclusion", model=turn.model).count() == 1
     )
+
+
+def test_findings_approved_metered_and_used_only_before_synthesis(client, start, monkeypatch):
+    turn, state = start(followup={"action": "finish"})
+    assert turn.plan["queries"][0].pop("extractFindings")
+    assert orchestrator.approval_id(turn) != turn.plan["reviewId"]
+    turn.refresh_from_db()
+
+    async def extract(question, sources, route):
+        state["calls"].append("findings")
+        await before_inference("findings")
+        Meter(route, "findings").report(42, 15)
+        return agent.study_findings.decode(
+            {1: {1: "Mobility was unchanged."}}, {"1": [None, [1], None]}
+        )
+
+    monkeypatch.setattr(agent.study_findings, "extract", extract)
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert state["calls"][-3:] == ["findings", "answer", "review"]
+    assert state["answer"]["studyFindings"] == turn.plan["studyFindings"]
+    assert LabUsage.objects.filter(run_id=turn.pk, stage="findings", model=turn.model).count() == 1

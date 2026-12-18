@@ -78,7 +78,9 @@ Retain the default route in `.env`. Copy [models.example.toml](../models.example
 | [Bedrock Claude](https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html) | `additionalModelRequestFields` | Pass adaptive thinking and the model-specific effort setting through ConverseStream. |
 | [Bedrock Nova 2 Lite](https://docs.aws.amazon.com/nova/latest/nova2-userguide/extended-thinking.html) | `reasoningConfig.maxReasoningEffort` | Low, medium and high. Omit inference configuration for high. |
 
-The selected effort applies to answer synthesis. Planning and citation checks use separate budgets. Default omits the effort field for synthesis. Higher effort may increase latency and cost. The interface and Markdown transcript report the requested setting. No private reasoning tokens are rendered or saved. Set `levels=[]` on an extra model or an empty `SOLVIO_REASONING_LEVELS` on the primary route to hide controls. For unrecognized deployments, declare supported values explicitly. Treat this list as an operator assertion and verify it before rollout.
+For direct Anthropic routes, Solvio recognizes [Claude Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/overview) (`claude-haiku-5-5`) and [Claude Sonnet 5.5](https://platform.claude.com/docs/en/models/sonnet-5-5/overview) (`claude-sonnet-5-5`). Both offer low, medium, high, xhigh and max effort. Operators can restrict these per route.
+
+The selected effort applies to answer synthesis. Planning, passage selection and citation checks use separate budgets. Default omits the effort field for synthesis. Higher effort may increase latency and cost. The interface and Markdown transcript report the requested setting. No private reasoning tokens are rendered or saved. Set `levels=[]` on an extra model or an empty `SOLVIO_REASONING_LEVELS` on the primary route to hide controls. For unrecognized deployments, declare supported values explicitly. Treat this list as an operator assertion and verify it before rollout.
 
 ## Usage and cost estimates
 

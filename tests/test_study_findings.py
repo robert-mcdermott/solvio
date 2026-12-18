@@ -1,0 +1,205 @@
+import asyncio
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from benchmarks import evidence_first as bench
+from solvio import agent
+from solvio import study_findings as findings
+from solvio.budget import BudgetDenied
+from solvio.sources import PMC, PUBMED, TRIALS
+
+PAPERS = {
+    1: {
+        1: "We enrolled 80 adults.",
+        2: "Mean change was −2.2 (95% CI −3.1 to −1.3).",
+        3: "Follow-up lasted only two weeks.",
+    },
+    3: {4: "We will measure pain.", 5: "Pain did not improve.", 6: "The study…"},
+}
+
+
+def test_selects_verbatim_and_excludes_plans_incomplete_text_and_false_limitations():
+    selected = findings.decode(PAPERS, {"1": [1, [2], 3], "3": [None, [4, 5, 6], 5]})
+    assert selected == {
+        "papers": [
+            {
+                "source": 1,
+                "context": PAPERS[1][1],
+                "results": [PAPERS[1][2]],
+                "limitation": PAPERS[1][3],
+            },
+            {"source": 3, "results": [PAPERS[3][5]]},
+        ],
+        "skipped": [],
+    }
+    assert findings.guide(selected) == {"studyFindings": selected}
+
+
+@pytest.mark.parametrize(
+    "choice",
+    [
+        [None, [1, 1], None],
+        [None, [True], None],
+        [None, [4], None],
+        [4, [1], None],
+        [None, ["invented"], None],
+        [None, [1], 4],
+        [None, [1, 2, 3, 4], None],
+        {},
+        None,
+    ],
+)
+def test_invalid_paper_cannot_contaminate_others(choice):
+    selected = findings.decode(PAPERS, {"1": choice, "3": [None, [], None]})
+    assert selected == {"papers": [{"source": 3, "results": []}], "skipped": [1]}
+    with pytest.raises(ValueError):
+        findings.decode(PAPERS, {"10": [None, [], None]})
+
+
+def test_extraction_is_limited_to_eligible_publications(monkeypatch):
+    async def collect(system, messages, *, stage, **kwargs):
+        assert stage == "findings"
+        assert json.loads(messages[0]["content"]) == {
+            "question": "Q",
+            "papers": {"2": {"1": PAPERS[1][2]}, "4": {"2": PAPERS[3][5]}},
+        }
+        yield '{"2":[null,[1],null],"4":[null,[2],null]}'
+
+    monkeypatch.setattr(findings, "generate", collect)
+    sources = [
+        {"kind": TRIALS, "excerpt": "registered plan"},
+        {"kind": PUBMED, "excerpt": PAPERS[1][2]},
+        {"kind": PUBMED, "publicationAlerts": ["withdrawn"], "excerpt": "alert"},
+        {"kind": PMC, "excerpt": PAPERS[3][5]},
+        {"kind": "personal", "excerpt": "private"},
+    ]
+    assert asyncio.run(findings.extract("Q", sources[:1], None)) is None
+    selected = asyncio.run(findings.extract("Q", sources, None))
+    assert [r["source"] for r in selected["papers"]] == [2, 4]
+
+
+def test_duplicate_response_does_not_invent_findings_or_swallow_budget_denial(monkeypatch):
+    sources = [{"kind": PUBMED, "excerpt": PAPERS[1][2]}]
+
+    async def invalid(prompt, messages, **kwargs):
+        yield '{"1":[null,[1],null],"1":[null,[],null]}'
+
+    monkeypatch.setattr(findings, "generate", invalid)
+    skipped = asyncio.run(findings.extract("Q", sources, None))
+    assert skipped == {"papers": [], "skipped": [1]}
+    assert not findings.guide(skipped)
+
+    async def denied(*args, **kwargs):
+        raise BudgetDenied
+
+    monkeypatch.setattr(findings.orchestrator, "ask", denied)
+    with pytest.raises(BudgetDenied):
+        asyncio.run(findings.extract("Q", sources, None))
+
+
+def test_small_window_preserves_original_evidence(monkeypatch):
+    record = {"kind": PUBMED, "excerpt": PAPERS[1][2]}
+    turn = bench.qa.make_turn("Question", [record], [])
+    turn.plan["studyFindings"] = findings.decode(
+        {1: {1: record["excerpt"]}}, {"1": [None, [1], None]}
+    )
+
+    async def answer(system, messages, **kwargs):
+        assert findings.GUIDANCE not in system
+        payload = json.loads(messages[-1]["content"])
+        assert (
+            "studyFindings" not in payload and payload["records"][0]["excerpt"] == record["excerpt"]
+        )
+        yield "Observed {{source 1}}"
+
+    monkeypatch.setattr(agent, "generate", answer)
+    monkeypatch.setattr(agent, "output_limit", lambda *args: 500)
+
+    async def run():
+        async for _ in agent.synthesize(turn, [], SimpleNamespace(context_window=1)):
+            pass
+
+    asyncio.run(run())
+    assert turn.plan["studyFindings"]["omitted"]
+
+
+def test_pair_grades_all_cases_and_requires_complete_rationale():
+    source = {"kind": PUBMED, "excerpt": " ".join(PAPERS[1].values())}
+    case = ("Question", [source], [])
+    corpus = {"a": case, "b": case}
+    labels = {"a": "yes", "b": "no"}
+    gold = {"b": [[PAPERS[1][2], PAPERS[1][3]]]}
+    base = dict(
+        inputs=bench.fingerprint(corpus),
+        model="demo",
+        provider="test",
+        effort="default",
+        extract=False,
+        cases={"a": {"answer": "Yes."}, "b": {"answer": ""}},
+    )
+    selected = findings.decode({1: PAPERS[1]}, {"1": [1, [2], 3]})
+    new = base | dict(
+        extract=True,
+        cases={"a": {"answer": "Uncertain."}, "b": {"answer": "No.", "findings": selected}},
+    )
+    pair = bench.pair(corpus, base, new)
+    score = bench.score(corpus, labels, gold, pair)
+    assert score["PubMedQA"]["unparsedAfter"] == 1
+    assert score["PubMedQA"]["lost"] == score["PubMedQA"]["paired"] == 0
+    assert score["SciFact"]["failedBefore"] == 1
+    assert score["SciFact"]["gained"] == score["SciFact"]["paired"] == 0
+    assert score["SciFact"]["rationale"] == 0
+    pair["cases"]["b"]["results"] = [2, 3]
+    assert bench.score(corpus, labels, gold, pair)["SciFact"]["correctWithRationale"] == 1
+    pair["cases"]["b"]["results"] = [99]
+    with pytest.raises(ValueError):
+        bench.score(corpus, labels, gold, pair)
+    with pytest.raises(ValueError):
+        bench.pair(corpus, base, new | dict(model="other"))
+    with pytest.raises(ValueError):
+        bench.pair(corpus, base, new | dict(cases={}))
+
+
+def test_blind_check_can_highlight_new_text_from_an_already_cited_source():
+    first = findings.decode(PAPERS, {"1": [None, [2], None]})
+    blind = bench.conclusion_check.validate(
+        {"direction": "open", "results": [1, 2, 5], "caution": "scope", "basis": 3}, PAPERS
+    )
+    check = bench.conclusion_check.compare("Change [1] and pain [3].", blind, findings=first)
+    assert [p["text"] for p in check["passages"] if p.get("additional")] == [PAPERS[1][1]]
+    assert "additional result" in check["summary"]
+    assert check["status"] == "inspect"
+    assert not any("additional" in p for p in blind["passages"])
+
+
+@pytest.mark.asyncio
+async def test_do_not_retry_the_same_rate_limited_route(monkeypatch):
+    async def reject(*args, **kwargs):
+        raise findings.RateLimited()
+
+    monkeypatch.setattr(findings.orchestrator, "ask", reject)
+    with pytest.raises(findings.RateLimited):
+        await findings.extract("Q", [dict(kind=PUBMED, excerpt=PAPERS[1][1])], None)
+
+
+def test_score_separates_reversals_from_uncertainty():
+    corpus = {key: ("Question", [], []) for key in ("a", "b", "c")}
+    labels = dict(a="yes", b="no", c="maybe")
+    record = dict(
+        inputs=bench.fingerprint(corpus),
+        cases={
+            "a": dict(before="no", after="maybe", results=None),
+            "b": dict(before="yes", after="no", results=None),
+            "c": dict(before="maybe", after="yes", results=None),
+        },
+    )
+    summary = bench.score(corpus, labels, {}, record)["PubMedQA"]
+    assert summary["gained"] == summary["lost"] == 1
+    assert summary["disagreements"]["before"]["reversed"] == 2
+    assert summary["disagreements"]["after"] == {
+        "reversed": 0,
+        "maybeOnDefinite": 1,
+        "definiteOnMaybe": 1,
+    }

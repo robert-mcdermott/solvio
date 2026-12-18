@@ -1170,6 +1170,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
         else:
             assert data["abstractScreen"][0]["records"]["2"]["result"] == "Sleep did not improve."
         assert len(data["records"]) == 6
+        assert data["studyFindings"]["papers"][1]["results"][0].endswith("Sleep did not improve.")
         yield "Sleep did not improve {{source 2}}."
 
     async def review(*args):
@@ -1185,15 +1186,24 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
         data = json.loads(messages[0]["content"])
         assert set(data) == {"question", "papers"}
         assert data["papers"]["2"]["5"].endswith("Sleep did not improve.")
+        if stage == "findings":
+            yield json.dumps(
+                {
+                    k: [None, [] if k == "1" else [int(list(v)[1])], None]
+                    for k, v in data["papers"].items()
+                }
+            )
+            return
         yield '{"direction":"open","results":[5,2],"caution":"scope","basis":6}'
 
+    monkeypatch.setattr("solvio.study_findings.generate", check)
     monkeypatch.setattr("solvio.conclusion_check.generate", check)
     monkeypatch.setattr("solvio.agent.assess", review)
     box = page.get_by_label("Ask Solvio")
     box.fill("How consistent is the evidence that exercise improves sleep in adults?")
     page.get_by_text("I’ll screen studies", exact=False).wait_for()
     box.press("Enter")
-    page.get_by_text("24 model calls", exact=False).wait_for()
+    page.get_by_text("25 model calls", exact=False).wait_for()
     assert calls == ["planning"]
     assert posts[0]["discovery"]["priority"] == "conflicts"
     page.get_by_role("button", name="Approve investigation").click()
@@ -1203,10 +1213,18 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
         48,
         *(f"screen1_{n}" for n in range(1, 7 if extend else 4)),
         "followup",
+        "findings",
         "conclusion",
     ]
+    findings = page.locator(".study-findings")
+    findings.locator("summary").click()
+    assert "Sleep did not improve." in findings.inner_text()
+    assert findings.locator("button").count() == 6
+    assert f"[2] Exercise and sleep study {41 if extend else 17}" in findings.inner_text()
+    assert "No result passage selected" in findings.inner_text()
     second = page.locator(".second-reading")
     assert "uncited evidence" in second.inner_text()
+    assert "Additional result" in second.inner_text()
     assert "Sleep did not improve." in second.inner_text()
     assert "Follow-up lasted only one week." in second.inner_text()
     assert second.locator("button").count() == 3
@@ -1232,6 +1250,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     page.get_by_role("button", name="Investigation report", exact=True).click()
     report = page.locator(".investigation-paper")
     report.get_by_role("heading", name="Screening flow").wait_for()
+    assert "Study findings before synthesis" in report.inner_text()
     tables = report.get_by_role("table")
     assert tables.count() == 2
     assert [c.inner_text() for c in tables.first.locator("td").all()[:5]] == [

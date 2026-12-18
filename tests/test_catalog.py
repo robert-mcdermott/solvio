@@ -11,6 +11,18 @@ from solvio.models import Turn
 @pytest.mark.parametrize(
     ("provider", "model", "level", "fields"),
     [
+        (
+            "anthropic",
+            "claude-haiku-5-5",
+            "high",
+            {"thinking": {"type": "adaptive"}, "output_config": {"effort": "high"}},
+        ),
+        (
+            "anthropic",
+            "claude-sonnet-5-5",
+            "xhigh",
+            {"thinking": {"type": "adaptive"}, "output_config": {"effort": "xhigh"}},
+        ),
         ("openai", "gpt-5.4", "xhigh", {"reasoning_effort": "xhigh"}),
         (
             "anthropic",

@@ -36,6 +36,8 @@ def capabilities(provider, model):
             return ("minimal", *STANDARD)
         if model in ("gpt-5.2", "gpt-5.4", "gpt-5.5"):
             return ("none", *STANDARD, "xhigh")
+    if provider == "anthropic" and model in ("claude-haiku-5-5", "claude-sonnet-5-5"):
+        return (*STANDARD, "xhigh", "max")
     if provider in ("anthropic", "bedrock"):
         if re.search(r"claude-(opus|sonnet)-4-6\b", model):
             return (*STANDARD, "max") if "opus" in model or provider == "anthropic" else STANDARD

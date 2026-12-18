@@ -25,6 +25,7 @@ from . import (
     project_papers,
     pubmed_inventory,
     scatter_repair,
+    study_findings,
     study_map,
     study_review,
     topic_screen,
@@ -143,7 +144,7 @@ def attachment_excerpt(attachment):
     return (prefix + attachment["text"])[:4000]
 
 
-def dialogue(turn, history):
+def dialogue(turn, history, *, include_findings=True):
     messages = []
     for prior in reversed([] if turn.plan.get("orchestrated") else history):
         if (
@@ -284,6 +285,8 @@ def dialogue(turn, history):
             "limitations": turn.notice,
         }
     if turn.plan.get("adaptive"):
+        if include_findings:
+            payload.update(study_findings.guide(turn.plan.get("studyFindings")))
         payload.update(study_map.guide(turn.plan.get("studyMap")))
         payload.update(abstract_batches.guide(turn.searches, turn.sources))
         payload["adaptiveDecision"] = turn.plan.get("decision")
@@ -1287,6 +1290,8 @@ flag incomplete verification, selection bias and limited validation when support
 Do not infer reliable standalone performance from a single favorable threshold or
 a small pilot. State whether the estimates are consistent across independent studies.
 Cite any overall conclusion as well as its component results."""
+        if study_findings.guide(turn.plan.get("studyFindings")):
+            system += study_findings.GUIDANCE
         if turn.plan.get("studyMap"):
             system += study_map.SYNTHESIS
         if any(t.get("abstractScreen") for t in turn.searches):
@@ -1356,6 +1361,20 @@ Note possible overlapping cohorts. Do not count publications as independent part
         route.context_window,
         output_limit(route, False, turn.reasoning),
     )
+    if (
+        route.context_window
+        and usage["estimate"] + usage["reserve"] > route.context_window
+        and study_findings.GUIDANCE in system
+    ):
+        # Keep the original evidence intact even on routes with smaller windows.
+        turn.plan["studyFindings"]["omitted"] = True
+        system = system.replace(study_findings.GUIDANCE, "")
+        messages, usage = fit_history(
+            system,
+            dialogue(turn, history, include_findings=False),
+            route.context_window,
+            usage["reserve"],
+        )
     turn.plan["window"] = usage
     pending = ""
     async for part in generate(system, messages, route=route, effort=turn.reasoning):
@@ -1450,7 +1469,8 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                 if (
                     turn.answer
                     or turn.plan.get("synthesisSaved")
-                    or any(call["stage"] in ("answer", "review") for call in turn.usage)
+                    or "studyFindings" in turn.plan
+                    or any(call["stage"] in ("answer", "review", "findings") for call in turn.usage)
                 ):
                     raise AccessChanged
                 if turn.mode not in ("chat", "collection") and not (
@@ -1550,6 +1570,13 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                         ).strip()
                     yield turn
                     return
+                if turn.plan.get("orchestrated") and turn.plan["queries"][0].get("extractFindings"):
+                    verify_approval(turn)
+                    turn.stage = "Checking study findings against publication excerpts"
+                    yield turn
+                    findings = await study_findings.extract(turn.question, turn.sources, route)
+                    if findings is not None:
+                        turn.plan["studyFindings"] = findings
                 async with aclosing(synthesize(turn, history, route)) as parts:
                     async for part in parts:
                         yield part
@@ -1571,7 +1598,10 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                     reading = await conclusion_check.read(turn.question, turn.sources, route)
                     if reading:
                         turn.plan["secondReading"] = conclusion_check.compare(
-                            turn.answer, reading, turn.review
+                            turn.answer,
+                            reading,
+                            turn.review,
+                            findings=turn.plan.get("studyFindings"),
                         )
             turn.status = "complete"
             warning = (

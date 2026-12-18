@@ -891,6 +891,7 @@ def preview_search(plan, available):
                 if key in preview:
                     preview[key] = publication_dates.constrain(preview[key], service, dates)
         if not index and plan.get("orchestrated") and "findingRef" not in plan:
+            preview["extractFindings"] = True
             preview["secondReading"] = True
         queries.append(preview)
     return queries

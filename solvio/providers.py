@@ -20,6 +20,13 @@ class ProviderError(Exception):
     pass
 
 
+class RateLimited(ProviderError):
+    message = "Model rate limit reached. Try again later."
+
+    def __init__(self):
+        super().__init__(self.message)
+
+
 async def require_cloud(client, route):
     if not route.cloud:
         raise ProviderError("Local inference is disabled on this machine.")
@@ -274,7 +281,7 @@ async def generate(
                         "Model access denied. Check provider credentials or Ollama sign-in."
                     )
                 if response.status_code == 429:
-                    raise ProviderError("Model rate limit reached. Try again later.")
+                    raise RateLimited()
                 if response.status_code == 404:
                     raise ProviderError(
                         "Model or endpoint unavailable. Check the configured model name and URL."

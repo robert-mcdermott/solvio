@@ -472,3 +472,52 @@ To generate new answers and checks, use distinct paths for each route and prompt
 SOLVIO_CLOUD_ONLY=1 SOLVIO_MODEL=ergo:cloud uv run -m benchmarks.conclusions --confirmation --live --run output/relevance/qa/new-answers.json
 SOLVIO_CLOUD_ONLY=1 SOLVIO_MODEL=ergo:cloud uv run -m benchmarks.blind_reading --confirmation --live output/relevance/qa/new-checks.json --answers output/relevance/qa/new-answers.json
 ```
+
+## Evidence before synthesis
+
+The [paired evaluation](../benchmarks/evidence_first.py) compares the investigation writer with and without a preliminary call to select result passages. Both arms retain the same original excerpt. The second arm adds the selected passages and interpretation guidance when available. This comparison measures their combined effect. An invalid selection leaves the original evidence available. Neither arm sees expert answers, rationale labels or the other arm's output.
+
+- [PubMedQA](https://aclanthology.org/D19-1259/) contributed 36 new expert-labelled questions, 12 each for Yes, No and Maybe, after excluding the 72 questions in the earlier four blocks. The writer sees the question and abstract context without the authors’ concluding answer.
+- [SciFact](https://aclanthology.org/2020.emnlp-main.609/) contributed 24 development claims with a single annotated abstract, split evenly between support and contradiction. Solvio received the abstract without the title, using its publication excerpt format. The fixed selection uses distinct documents, excludes long or empty excerpts and applies a topic filter. The [public annotations](https://github.com/allenai/scifact) stay outside the model input.
+- Both arms request a short answer starting with Yes, No or Maybe. A Maybe on a two-class SciFact item scores as incorrect. The labels assess agreement on direction, without grading the full explanation. Unseen means unused in our earlier comparisons. Training exposure is unknown.
+
+### Cloud results
+
+GLM and Kimi used the Ollama cloud gateway at default effort. The session quota blocked 68 of their 240 planned answers. Claude Haiku 5.5 completed a separate run through the direct Anthropic API with [high effort](https://platform.claude.com/docs/en/build-with-claude/effort) for synthesis and default effort for selection. The table separates returned answers from accuracy on questions answered in both arms. A pair with invalid extraction still counts if the writer returned an answer. All returned answers had parseable opening labels.
+
+| Model | Dataset | Answers returned before / after | Matched questions | Correct before | Correct after | Gained / lost |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| GLM 5.4 | PubMedQA | 36 / 20 | 20 | 10 | 12 | 2 / 0 |
+| GLM 5.4 | SciFact | 24 / 12 | 12 | 8 | 7 | 0 / 1 |
+| Kimi K3.1 Pro | PubMedQA | 33 / 16 | 16 | 10 | 8 | 0 / 2 |
+| Kimi K3.1 Pro | SciFact | 21 / 10 | 10 | 7 | 6 | 0 / 1 |
+| Claude Haiku 5.5 | PubMedQA | 36 / 36 | 36 | 15 | 16 | 1 / 0 |
+| Claude Haiku 5.5 | SciFact | 24 / 24 | 24 | 17 | 19 | 2 / 0 |
+
+GLM selected a usable result passage in 32 of 32 answered extraction runs. Kimi did so in 16 of 26. On SciFact, GLM selected all sentences of at least one annotated rationale in 7 of 12 answered runs and got the direction right in 3 of those 7. Kimi covered a rationale in 2 of 10 and answered 1 of those 2 correctly. Coverage allows additional sentences. Selecting the right evidence can still lead to a wrong conclusion.
+
+Haiku returned valid selections on 46 of 60 questions, including two with no result selected. The writer still had the original excerpts on all 60 questions. On SciFact, selections covered a rationale in 11 of 24 cases, with the correct direction in 9 of those 11. All three corrected labels across both datasets changed from Maybe to the reference direction. Of the remaining 25 disagreements, 22 were Maybe on a definite reference and three were definite on a Maybe reference. None reversed Yes and No. Grading a response as too cautious by this rule does not establish that a more definitive scientific claim would be justified.
+
+The Haiku run comprised 60 baseline answers, 60 selections and 60 answers after the selection attempt. Estimated cost at the [short-prompt rates](https://platform.claude.com/docs/en/models/haiku-5-5/overview) was $0.19045 from reported token usage. This excludes retrieval, screening, citation checks and the separate reading.
+
+A separate offline check excluded those 24 SciFact claims and documents. On 162 further annotated claim–document pairs, at least one complete rationale per pair could pass the passage filters within three IDs when given the annotations. This tests whether the selection rules make the task possible. It measures neither autonomous selection nor scientific accuracy.
+
+These results do not establish an accuracy gain. Quota interruptions left different subsets for each model. A single generation per arm cannot distinguish sampling variation from an effect of the change. This test supplies one article per question. It cannot establish retrieval recall, clinical reliability, or the quality of multi-study synthesis. The next checks are to finish the missing pairs, reduce invalid selections and independently grade complete explanations, including overconfident answers and missed counterevidence.
+
+### Reproduce the comparison
+
+The [saved predictions](../benchmarks/evidence_first_scores.json) contain answer labels, hashes, result IDs and service failures. They omit generated prose and publication text. The first command downloads both public datasets if needed and checks their hashes. The second replays the scores from cache without model calls.
+
+```sh
+uv run -m benchmarks.evidence_first --collect
+uv run -m benchmarks.evidence_first
+```
+
+For a fresh paired run, use the same cloud route, settings and code revision for both commands. For the Ollama runs the configured reasoning levels were `off,on` and the requested effort was `default`. For direct Anthropic comparisons use the [server provider settings](models.md#configure-multiple-providers), a 32,768-token context window and `--effort high` on both live commands. High effort applies to synthesis. Passage selection uses the provider default. Keep the raw output in the ignored evaluation directory. Each arm saves progress after each question. After a rate limit, resume with the same command once quota is available. Solvio retries rate-limited or missing cases and retains the other responses. The last command accepts repeated pairs and writes a new compact file.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1
+uv run -m benchmarks.evidence_first --live output/relevance/qa/before.json
+uv run -m benchmarks.evidence_first --extract --live output/relevance/qa/after.json
+uv run -m benchmarks.evidence_first --pair output/relevance/qa/before.json output/relevance/qa/after.json --save output/relevance/qa/paired.json
+```

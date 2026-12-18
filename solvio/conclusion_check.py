@@ -107,7 +107,7 @@ async def read(question, sources, route):
     return validate(raw, payload["papers"])
 
 
-def compare(answer, reading, review=()):
+def compare(answer, reading, review=(), *, findings=None):
     if "error" in reading:
         reason = (
             "The model budget prevented a second reading."
@@ -159,6 +159,18 @@ def compare(answer, reading, review=()):
         )
     if omitted:
         summary += " The second reading flagged uncited evidence."
+    if findings:
+        # Compare only after the blind call. Different selections may be complementary.
+        selected = {row["source"]: row["results"] for row in findings["papers"]}
+        passages = [
+            {**p, "additional": True}
+            if p["result"] and p["source"] in selected and p["text"] not in selected[p["source"]]
+            else p
+            for p in reading["passages"]
+        ]
+        if any(p.get("additional") for p in passages):
+            reading = {**reading, "passages": passages}
+            summary += " The second reading selected additional result text."
     return dict(
         **reading,
         first=first,

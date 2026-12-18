@@ -1817,7 +1817,7 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   padding: 7px;
 }
 
-.second-reading {
+:is(.second-reading, .study-findings) {
   margin: 1rem 0;
   padding: .85rem 1rem;
   border: 1px solid var(--line);
@@ -1825,16 +1825,22 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.second-reading summary {
+:is(.second-reading, .study-findings) summary {
   color: var(--accent);
   cursor: pointer;
   font-weight: 600;
 }
-.second-reading p,
-.second-reading blockquote {
+:is(.second-reading, .study-findings) p,
+:is(.second-reading, .study-findings) blockquote {
   margin: .65rem 0 0;
 }
-.second-reading blockquote {
+:is(.second-reading, .study-findings) blockquote {
   padding-left: .85rem;
   border-left: 3px solid var(--line);
+}
+
+.study-findings blockquote .link {
+  text-align: left;
+  font-weight: 600;
+  white-space: normal;
 }

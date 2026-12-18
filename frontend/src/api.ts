@@ -515,6 +515,7 @@ type SearchPolicy = ToolVersion & {
   candidateLimit?: number
   screeningLimit?: number
   screeningBatches?: number
+  extractFindings?: boolean
   secondReading?: boolean
   allowDesignCheck?: boolean
   transfer?: 'first term' | 'search terms' | 'core project number' | 'PubMed IDs'
@@ -852,12 +853,17 @@ export type Turn = {
     continuation?: { turn: string; round: number; searches: { kind: string; terms: string[] }[] }
     repeated?: number[]
     steps?: { focus: string; terms: string[] }[]
+    studyFindings?: {
+      omitted?: boolean
+      skipped: number[]
+      papers: { source: number; context?: string; results: string[]; limitation?: string }[]
+    }
     secondReading?: {
       summary: string
       status: 'agree' | 'disagree' | 'unresolved' | 'insufficient' | 'inspect' | 'unavailable'
       concern?: string
       omitted?: number[]
-      passages?: { source: number; text: string; result: boolean; basis: boolean }[]
+      passages?: { source: number; text: string; result: boolean; basis: boolean; additional?: boolean }[]
     }
     studyMap?: {
       terms: string[]
@@ -1253,11 +1259,21 @@ export function chatMarkdown(title: string, turns: Turn[]) {
         ),
         t.answer,
         t.notice,
+        t.plan.studyFindings ? '### Study findings before synthesis' : '',
+        t.plan.studyFindings?.omitted ? 'Only the original excerpts fit in the synthesis context.' : '',
+        ...(t.plan.studyFindings?.papers ?? []).flatMap((paper) => [
+          'Publication [' + paper.source + ']',
+          paper.context ? '> Study context · ' + paper.context : '',
+          ...paper.results.map((text) => '> Result · ' + text),
+          paper.results.length ? '' : 'No result passage selected.',
+          paper.limitation ? '> Limitation · ' + paper.limitation : '',
+        ]),
+        ...(t.plan.studyFindings?.skipped ?? []).map((n) => 'Extraction unavailable [' + n + ']'),
         t.plan.secondReading ? '### Second reading' : '',
         t.plan.secondReading?.summary ?? '',
         t.plan.secondReading?.concern ?? '',
         ...(t.plan.secondReading?.passages ?? []).map((item) =>
-          '> [' + item.source + '] ' + item.text.replace(/[\r\n]+/g, ' ')),
+          '> [' + item.source + '] ' + (item.additional ? 'Additional result · ' : '') + item.text.replace(/[\r\n]+/g, ' ')),
         t.plan.scatterCode
           ? '### Original Python draft\n\n```python\n' + t.plan.scatterCode + '\n```'
           : '',

@@ -5,6 +5,7 @@ export type CallUsage = {
     | 'followup2'
     | 'answer'
     | 'review'
+    | 'findings'
     | 'conclusion'
     | 'terms'
     | 'analysis'
@@ -35,6 +36,7 @@ const labels = {
   followup2: 'Evidence reassessment',
   answer: 'Answer',
   review: 'Citation review',
+  findings: 'Study findings',
   conclusion: 'Second reading',
   terms: 'Related terms',
   extraction: 'Evidence extraction',

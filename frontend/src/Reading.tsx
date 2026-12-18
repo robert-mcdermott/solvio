@@ -160,7 +160,7 @@ function waitingForFollowUp(turn: Turn) {
   )
 }
 
-function InvestigationStages({ turn }: { turn: Turn }) {
+function InvestigationStages({ turn, progress }: { turn: Turn; progress: string }) {
   const { resumeAt, synthesisSaved } = turn.plan
   let synthesis =
     turn.sources.length && !waitingForFollowUp(turn) && (!turn.plan.adaptive || turn.plan.decision)
@@ -169,6 +169,7 @@ function InvestigationStages({ turn }: { turn: Turn }) {
   if (synthesisSaved) synthesis = 'Saved'
   else if (resumeAt === 'synthesis') synthesis = 'Queued'
   if (turn.plan.studyReview && !turn.plan.studyTable) synthesis = 'Pending'
+  if (progress === 'Checking study findings against publication excerpts') synthesis = 'Selecting results…'
   if (turn.plan.orchestrated && !turn.plan.stopReason) synthesis = 'Pending'
   let review = synthesisSaved ? 'Checking…' : 'Pending'
   if (resumeAt === 'review') review = 'Queued'
@@ -334,11 +335,12 @@ export function Exchange({
   const registration = turn.plan.registration
   const decision = turn.plan.nextDecision ?? turn.plan.decision
   const discovery = turn.plan.discovery
+  const findingCalls = turn.plan.queries?.[0]?.extractFindings ? 1 : 0
   const secondReadCalls = turn.plan.queries?.[0]?.secondReading ? 1 : 0
   const screeningCalls = discovery
     ? discovery.limit * (turn.plan.queries?.[0]?.screeningBatches ?? 0)
     : (turn.plan.queries?.reduce((n, q) => n + (q.screeningBatches ?? 0), 0) ?? 0)
-  const investigationCalls = (discovery ? discovery.limit + 2 : 5) + screeningCalls + secondReadCalls
+  const investigationCalls = (discovery ? discovery.limit + 2 : 5) + screeningCalls + findingCalls + secondReadCalls
   const proposal =
     decision?.action === 'search' && decision.option === undefined ? decision : undefined
   const basis = proposal && turn.sources[proposal.basis - 1]
@@ -994,7 +996,10 @@ export function Exchange({
               </p>
             ))}
           {turn.plan.queries?.[0]?.secondReading && (
-            <p>Your model may read the publication excerpts again without seeing its draft to check the conclusion.</p>
+            <p>
+              {turn.plan.queries[0].extractFindings && 'Solvio selects result passages before writing. '}
+              Your model may read the publication excerpts again without seeing its draft to check the conclusion.
+            </p>
           )}
           {turn.plan.orchestrated && turn.plan.queries?.some((q) => q.candidateLimit) && (
             <p>
@@ -1307,7 +1312,7 @@ export function Exchange({
                   </li>
                 )
               })}
-              {running && <InvestigationStages turn={turn} />}
+              {running && <InvestigationStages turn={turn} progress={progress} />}
             </ol>
           ) : searching ? (
             <ul className="source-progress" aria-label="Search progress">
@@ -1569,6 +1574,9 @@ export function Exchange({
             </>
           )}
         </>
+      )}
+      {turn.plan.studyFindings && (
+        <StudyFindings findings={turn.plan.studyFindings} sources={turn.sources} inspect={inspect} />
       )}
       {turn.status === 'complete' && turn.plan.secondReading && (
         <SecondReading check={turn.plan.secondReading} inspect={inspect} />
@@ -1871,6 +1879,46 @@ export function Records({
   )
 }
 
+function StudyFindings({ findings, sources, inspect }: {
+  sources: Turn['sources']
+  findings: NonNullable<Turn['plan']['studyFindings']>
+  inspect: (index: number) => void
+}) {
+  const matched = findings.papers.filter((paper) => paper.results.length).length
+  const total = findings.papers.length + findings.skipped.length
+  return (
+    <details className="study-findings">
+      <summary>
+        Study findings · {matched} of {total} {total === 1 ? 'paper' : 'papers'} with selected results
+        {findings.skipped.length > 0 && ' · Incomplete extraction'}
+      </summary>
+      <p className="fine">
+        Solvio matched these selections to source text before writing. Check the population, comparison and outcome.
+        A missing passage does not mean the study found no effect.
+      </p>
+      {findings.omitted && <p>Only the original excerpts fit in the synthesis context.</p>}
+      {findings.papers.map((paper) => (
+        <blockquote key={paper.source}>
+          <button type="button" className="link" onClick={() => inspect(paper.source - 1)}>
+            [{paper.source}] {sources[paper.source - 1]?.title || 'View publication'}
+          </button>
+          {paper.context && <p><strong>Study context</strong> · {paper.context}</p>}
+          {paper.results.map((text) => <p key={text}><strong>Result</strong> · {text}</p>)}
+          {!paper.results.length && <p>No result passage selected.</p>}
+          {paper.limitation && <p><strong>Limitation</strong> · {paper.limitation}</p>}
+        </blockquote>
+      ))}
+      {!!findings.skipped.length && (
+        <p>Extraction unavailable for {findings.skipped.map((n) => (
+          <button key={n} type="button" className="link" onClick={() => inspect(n - 1)}>
+            [{n}]
+          </button>
+        ))}. Check the original excerpts.</p>
+      )}
+    </details>
+  )
+}
+
 function SecondReading({ check, inspect }: {
   check: NonNullable<Turn['plan']['secondReading']>
   inspect: (index: number) => void
@@ -1886,6 +1934,7 @@ function SecondReading({ check, inspect }: {
         <blockquote key={i}>
           <button type="button" className="link" onClick={() => inspect(item.source - 1)}>
             {item.result ? (item.basis ? 'Result and limitation' : 'Result') : 'Limitation'} [{item.source}]
+            {item.additional && ' · Additional result'}
             {check.omitted?.includes(item.source) ? ' · Uncited in answer' : ''}
           </button>
           <div>{item.text}</div>
