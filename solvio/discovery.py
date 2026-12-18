@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field, TypeAdapter, field_validator
 
 from . import adaptive, ratio_signals, study_comparison, study_map
+from .publications import doi, pmid
 from .search_http import route_for
 from .sources import GEO, PMC, PUBMED, REPORTER, TOOLS, TRIALS
 from .study_passages import split_passages
@@ -56,6 +57,13 @@ This investigation follows new evidence. Address the selected priority. Check th
 records against the new findings. Put the requested endpoint first. Write short findings
 that a reader can verify directly. For an estimate, preserve its unit and uncertainty as
 reported together in one sentence. Keep essential design, population and timing qualifiers.
+Write one checkable result per bullet, immediately followed by its citation.
+Prefer a complete original result sentence, preserving qualifications and negation.
+Separate rates from a hazard ratio when they appear in different sentences. Give a
+subgroup result its own citation. Do not mix interpretation into a numeric claim.
+When a sentence lists multiple outcomes, report only the requested endpoint with
+the exact measure, estimate and interval. Keep absolute differences, follow-up
+duration and study details in separate statements with their own citations.
 Omit bibliographic years and unrelated numbers. Put enrollment, methods and secondary
 results in separate bullets only if needed. Never calculate or round values.
 Examine any candidate disagreements and alternative explanations. Report each side separately with its own source tag. Compare populations, visits,
@@ -116,6 +124,71 @@ def continuation(previous):
         "keys": list(dict.fromkeys(keys))[-72:],
         "round": parent.get("round", 1) + 1,
     }
+
+
+def comparison_scope(previous):
+    """Bind only public, freshly retrieved results to the next approval."""
+    cited = {row["source"] for row in previous.review}
+    fresh = {n for search in previous.searches for n in search.get("citations", [])}
+    extracted = {
+        row["source"]
+        for row in previous.plan.get("studyFindings", {}).get("papers", [])
+        if row["results"]
+    }
+    records = []
+    flagged = []
+    for n, record in enumerate(previous.sources, 1):
+        if n not in cited or n not in fresh or record.get("kind") != PUBMED or not pmid(record):
+            continue
+        if record.get("publicationAlerts"):
+            flagged.append(record["title"])
+            continue
+        if n in extracted and len(records) < 2 and record.get("excerpt"):
+            fields = (
+                "kind",
+                "key",
+                "title",
+                "url",
+                "excerpt",
+                "authors",
+                "detail",
+                "doi",
+                "pmid",
+                "publicationAlerts",
+            )
+            records.append({key: record[key] for key in fields if key in record})
+    return {"papers": records, "withheldTitles": flagged[:2]}
+
+
+def include_comparators(turn):
+    """Extend only final synthesis. Never replace an empty search or a new record."""
+    scope = turn.plan.get("comparisonScope")
+    if not scope or not turn.sources:
+        return
+    excluded = {uid for search in turn.searches for uid in search.get("excludedPmids", [])}
+    excluded.update(
+        row.get("pmid")
+        for search in turn.searches
+        for row in search.get("topicScreen", [])
+        if row.get("publicationAlerts")
+    )
+    carried = []
+    for record in scope["papers"]:
+        if len(turn.sources) >= 12 or pmid(record) in excluded:
+            continue
+        if any(
+            record["key"] == other["key"]
+            or pmid(record) == pmid(other)
+            or (doi(record) and doi(record) == doi(other))
+            for other in turn.sources
+            if other["kind"] in (PUBMED, PMC)
+        ):
+            continue
+        turn.sources.append(record)
+        carried.append(len(turn.sources))
+    if carried:
+        turn.plan["savedComparators"] = carried
+        turn.plan["repeated"].extend(carried)
 
 
 def duplicate(parent, kind, terms):
@@ -193,7 +266,10 @@ def records(turn):
         and not r.get("publicationAlerts")
         and r.get("excerpt")
         and (
-            r["kind"] not in (PUBMED, PMC) or not label.isupper() or study_map.identifies(r, label)
+            r["kind"] not in (PUBMED, PMC)
+            or not label.isupper()
+            or study_map.identifies(r, label)
+            or i in turn.plan.get("savedComparators", [])
         )
     }
 
@@ -469,12 +545,12 @@ def comparisons(turn):
             if change := study_comparison.change(row):
                 rows.append((row, change))
     checks = []
-    papers = (
+    papers = [
         (i, 1, {**turn.sources[i - 1], **r})
         for i, r in records(turn).items()
         if r["kind"] in (PUBMED, PMC)
-    )
-    for _, outcome, a, b, _, _, reason, x, y in ratio_signals.pairs(papers):
+    ]
+    for _, outcome, a, b, _, _, reason, x, y in ratio_signals.pairs(papers, explain=True):
         checks.append(
             dict(
                 left=a, right=b, signal="context", reason=outcome + " · " + reason, passages=[x, y]
@@ -493,4 +569,19 @@ def comparisons(turn):
         checks.append({**check, "passages": [r["quotes"]["1"] for r in (left, right)]})
         if len(checks) == 3:
             break
+    if len(checks) < 3:
+        for _, outcome, a, b, _, _, reason, x, y in ratio_signals.pairs(
+            papers, precision_only=True
+        ):
+            checks.append(
+                dict(
+                    left=a,
+                    right=b,
+                    signal="precision",
+                    reason=outcome + " · " + reason,
+                    passages=[x, y],
+                )
+            )
+            if len(checks) == 3:
+                break
     return checks

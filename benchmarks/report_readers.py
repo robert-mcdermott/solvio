@@ -39,7 +39,7 @@ async def read(packet, route):
     return packet | {"reviewer": "model_" + route.fingerprint[:16], "answers": answers}
 
 
-async def run(folder, readers, output):
+async def run(folder, readers, output, selected_case=None):
     from django.conf import settings
 
     from solvio.management.commands.replay_investigation import verified_replay
@@ -52,8 +52,8 @@ async def run(folder, readers, output):
     models = {route.model.casefold() for route in selected}
     if len(models) != 2:
         raise ValueError("Choose two distinct reviewer models.")
-    packet = evaluate(folder, packet=True, blind=True)
-    for case in load_cases():
+    packet = evaluate(folder, selected=selected_case, packet=True, blind=True)
+    for case in load_cases(selected=selected_case):
         replay = verified_replay(folder / (case["id"] + ".json"))["replay"]
         rounds = replay["snapshot"]["rounds"]
         if len(rounds) != 2 or any(r["model"]["model"].casefold() in models for r in rounds):
@@ -64,7 +64,7 @@ async def run(folder, readers, output):
         result = await read(packet, route)
         path.write_text(json.dumps(result, indent=2))
         print(result["reviewer"], route.model, len(result["answers"]), flush=True)
-    scores = evaluate(folder, reviews=paths, blind=True)["independent"]
+    scores = evaluate(folder, selected=selected_case, reviews=paths, blind=True)["independent"]
     record = dict(models=[r.model for r in selected], scores=scores)
     (output / "model-checks.json").write_text(json.dumps(record, indent=2))
     print(json.dumps(record))
@@ -82,8 +82,9 @@ if __name__ == "__main__":
         metavar=("FIRST", "SECOND"),
         help="Send the benchmark claims and public excerpts to both cloud routes.",
     )
+    parser.add_argument("--case", help="Review one completed public question pair only.")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "solvio.settings")
     django.setup()
-    asyncio.run(run(args.folder, args.live, args.output))
+    asyncio.run(run(args.folder, args.live, args.output, args.case))

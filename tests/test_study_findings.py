@@ -295,3 +295,30 @@ def test_comparison_requires_identical_baseline_answers():
     other["cases"]["a"]["hashes"] = ["different", "x"]
     with pytest.raises(ValueError):
         bench.compare_protocols({"a": "yes"}, first, other)
+
+
+def test_failed_extraction_recovers_only_labelled_result_candidates(monkeypatch):
+    text = "The risk ratio was 0.88 (95% CI 0.71-1.11)."
+    source = dict(
+        kind=PUBMED,
+        excerpt="Methods: The expected rate was 50%. RESULTS: We will compare 40%. "
+        + text
+        + " CONCLUSIONS: Assume 60%.",
+    )
+
+    async def invalid(*args, **kwargs):
+        yield "{"
+
+    monkeypatch.setattr(findings, "generate", invalid)
+    result = asyncio.run(
+        findings.extract("Q", [source, dict(source, publicationAlerts=["alert"])], None)
+    )
+    assert result == {
+        "papers": [],
+        "skipped": [1],
+        "sectionCandidates": [{"source": 1, "text": text}],
+    }
+    assert findings.guide(result)["studyFindings"] == result
+    assert not findings.narrower_results(
+        {"source": 1, "verdict": "unclear", "candidateQuote": text}, source, result
+    )

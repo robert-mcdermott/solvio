@@ -121,3 +121,25 @@ def test_ratio_scope_and_ambiguity():
     assert "coronary heart disease" in ratio_signals.estimates(
         "Coronary heart disease (CHD). Hazard ratios were: CHD, 1.20."
     )
+
+
+@pytest.mark.parametrize(
+    "second,expected",
+    [
+        ("HR 1.11 (95% CI 0.89-1.32)", "Both 95% intervals include 1"),
+        ("HR 1.11 (95% CI 1.01-1.32)", "first 95% interval includes 1 and the second excludes"),
+        ("HR 1.11 (90% CI 1.01-1.32)", "could not be isolated"),
+        ("HR 1.11 (95% CI 1.21-1.32)", "could not be isolated"),
+        ("RR 1.11 (95% CI 1.01-1.32)", "effect measures differ"),
+        ("HR 0.65 (95% CI 0.50-0.89)", "same side of 1"),
+    ],
+)
+def test_reconcile_precision_without_asserting_a_conflict(second, expected):
+    a = paper("a", "Overall survival HR 0.81 (95% CI 0.50-1.22).")
+    b = paper("b", "Overall survival " + second + ".")
+    turn = SimpleNamespace(plan={"discovery": LIMITS}, sources=[a, b])
+    (signal,) = discovery.comparisons(turn)
+    assert expected in signal["reason"]
+    assert (signal["signal"] == "precision") == second.startswith("HR 0.")
+    if signal["signal"] == "precision":
+        assert not list(ratio_signals.pairs([(1, 1, a), (2, 1, b)]))

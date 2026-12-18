@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, StrictInt
 from . import finding_checks, finding_evidence, genomic_evidence
 from .cohort_reviews import digest
 from .interpretation import PROTOCOL_CHANGE
-from .sources import TRIALS, WEB
+from .sources import PMC, PUBMED, TRIALS, WEB
 
 LIMIT = 8
 DISPLAY_LIMIT = 32
@@ -39,13 +39,21 @@ def prose_lines(answer):
             yield re.sub(r"`+[^`]*`+", "", line)
 
 
-def statements(answer, *, version=2):
+def statements(answer, *, version=3):
     # Preserve the original sentence boundaries for saved citation positions and replays.
     boundary = r"(?<=[.?!])\s+(?=[A-Z*0-9])"
-    if version == 2:
+    if version in (2, 3):
         boundary = r"(?i:(?<!\bvs\.))" + boundary
     for line in prose_lines(answer):
-        for part in re.split(boundary, line):
+        if version == 3:
+            # Keep trailing references with the sentence they follow. A subsequent
+            # sentence must supply its own sources, even within one bullet.
+            line = re.sub(
+                r'([.?!][”"’*]*(?:\s*\[\d{1,8}\](?!\())+)\s+(?=[A-Z*0-9])',
+                r"\1\n",
+                line,
+            )
+        for part in re.split(boundary + r"|\n", line):
             text = part.strip()
             if not text:
                 continue
@@ -63,7 +71,7 @@ def reviewable(text):
     return len(text) <= CLAIM_LENGTH and bool(re.search(r"\w", CITATION.sub("", text)))
 
 
-def pairs(answer, *, version=2):
+def pairs(answer, *, version=3):
     return [
         {"claim": text, "source": source}
         for text, refs in statements(answer, version=version)
@@ -147,6 +155,15 @@ def attach(turn):
                     return
                 item["review"] = index
                 item["result"] = reason or review["verdict"]
+                if (
+                    not reason
+                    and source["kind"] in (PUBMED, PMC)
+                    and turn["plan"].get("studyFindings")
+                ):
+                    from .study_findings import narrower_results
+
+                    if results := narrower_results(review, source, turn["plan"]["studyFindings"]):
+                        item["resultPassages"] = results
             else:
                 item["result"] = reason or ("manual" if not eligible else "unchecked")
             citations.append(item)

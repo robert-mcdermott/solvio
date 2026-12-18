@@ -53,14 +53,14 @@ def direction(answer):
     return match[1].lower() if match else None
 
 
-def packet(question, sources):
+def packet(question, sources, *, comparisons=False):
     """No history, prior decisions, draft, user files or private notes."""
     papers = {}
     n = 0
     for index, record in enumerate(sources, 1):
         if record.get("kind") not in (PUBMED, PMC) or record.get("publicationAlerts"):
             continue
-        parts = split_passages(record.get("excerpt") or "")
+        parts = split_passages(record.get("excerpt") or "", comparisons=comparisons)
         if parts:
             papers[index] = dict(enumerate(parts, n + 1))
             n += len(parts)
@@ -111,7 +111,7 @@ async def request(payload, route):
 
 
 async def read(question, sources, route):
-    payload = packet(question, sources)
+    payload = packet(question, sources, comparisons=True)
     if not payload["papers"]:
         return None
     raw = await request(payload, route)
@@ -154,7 +154,7 @@ def compare(answer, reading, review=(), *, findings=None):
         keys = {
             (row.get("source"), " ".join(part.split()))
             for q in quotes
-            for part in split_passages(q)
+            for part in [q, *split_passages(q)]
         }
         supported.update(keys)
         if lead.startswith(row["claim"]) and direction(row["claim"]) == first:

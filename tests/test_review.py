@@ -254,3 +254,26 @@ def test_record_label_does_not_mask_quantity_mismatches(label, points, expected)
     )
     assert rows[0]["verdict"] == expected
     assert rows[0]["claim"] == claim
+
+
+def test_only_passage_ids_can_recover_long_results_and_keep_quantity_checks():
+    quote = "The results included " + "multiple endpoints, " * 20 + "and 50 events."
+    sources = [{"kind": evidence.PUBMED, "excerpt": quote}]
+    claim = dict(source=1, claim="There were 50 events [1].")
+    raw = json.dumps([dict(index=0, verdict="support", quote=quote)])
+    assert review.validate_review([claim], sources, raw)[0]["verdict"] == "unclear"
+    selected = review.resolve_passages(
+        '{"0":{"support":1}}', [dict(claim, index=0)], review.numbered_sources({1: sources[0]})
+    )
+    (checked,) = review.validate_review([claim], sources, "", selections=selected)
+    assert checked["verdict"] == "support" and checked["quote"] == quote
+    claim["claim"] = "There were 80 events [1]."
+    (held,) = review.validate_review([claim], sources, "", selections=selected)
+    assert held["verdict"] == "unclear" and held["quantityChecks"]
+    selected[0]["verdict"] = "partial"
+    (held,) = review.validate_review([claim], sources, "", selections=selected)
+    assert held["candidateQuote"] == quote and held["quantityChecks"]
+    sources[0]["publicationAlerts"] = [{"kind": "correction"}]
+    assert not review.validate_review([claim], sources, "", selections=selected)[0].get(
+        "candidateQuote"
+    )

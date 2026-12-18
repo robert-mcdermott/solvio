@@ -114,7 +114,9 @@ def evaluate_case(case, path):
     pair = any(
         identifiers[a] | identifiers[b] == targets
         for _, _, a, b, *_ in report.comparisons(
-            entries, ratios=snapshot.get("comparisonVersion") == 2
+            entries,
+            ratios=snapshot.get("comparisonVersion", 1) >= 2,
+            explain=snapshot.get("comparisonVersion") == 3,
         )[:10]
     )
     searches = [s for r in rounds for s in r["searches"]]

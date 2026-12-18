@@ -225,3 +225,18 @@ test('unverified text stays separate from matched quotations in both exports', (
     assert.match(exported, /Walking distance declined\. \[…\] Walking distance was recorded/)
   }
 })
+
+test('a narrower result stays distinct from the broader claim in exports', () => {
+  const result = 'The mean changed by 4 points.'
+  const audit = {
+    rows: [{
+      claim: 'All groups improved [1].', status: 'unclear', guidance: 'Inspect the source.',
+      citations: [{ source: 1, review: 0, result: 'unclear', resultPassages: [result] }],
+    }],
+  }
+  assert.match(auditMarkdown(audit), /Result excerpt for review · The mean changed/)
+  const csv = citationCsv({ review: [row], claimAudit: audit, sources: [{ key: 'A' }] })
+  assert.match(csv, /Result excerpts for review/)
+  assert.ok(csv.includes(result))
+  assert.doesNotMatch(csv, /Possible support/)
+})

@@ -294,6 +294,9 @@ def dialogue(turn, history, *, include_findings=True):
             payload["priority"] = limits["priority"]
             if "continuation" in turn.plan:
                 payload["previouslyRetrieved"] = turn.plan["repeated"]
+                if scope := turn.plan.get("comparisonScope"):
+                    payload["savedComparators"] = turn.plan.get("savedComparators", [])
+                    payload["withheldTitles"] = scope["withheldTitles"]
             payload["candidateDifferences"] = turn.plan.get("evidenceChecks", [])
         if turn.plan.get("claimRef"):
             payload["previouslyRetrieved"] = claim_audit.repeated(turn)
@@ -1007,6 +1010,9 @@ async def search(
             ]
         async for snapshot in select_next_read(turn, route, followup_model, completed):
             yield snapshot
+        if turn.plan.get("stopReason") and turn.plan.get("comparisonScope"):
+            verify_approval(turn)
+            discovery.include_comparators(turn)
         if turn.plan.get("stopReason") and (index := study_map.for_turn(turn)):
             turn.plan["studyMap"] = index
         if turn.plan.get("discovery") and turn.plan.get("stopReason"):
@@ -1329,7 +1335,16 @@ database context. Do not invent results from those databases."""
                 system += """
 This is a continuation. previouslyRetrieved contains record numbers
 seen in previous searches. Do not treat them as independent corroboration. Use only this
-round's numbered evidence and distinguish new findings from repeated records."""
+round's numbered evidence and distinguish new findings from repeated records.
+savedComparators are earlier public abstracts reused for comparison without a fresh
+publication check. Cite their current numbers. withheldTitles identifies earlier papers
+with publication alerts for context only. Titles cannot support findings. When asked to
+compare with a previous result, identify the withheld comparator by title and explain
+that the notice needs review. Do not substitute a different study for it or reconstruct
+a missing estimate from memory. Still give the requested current study's direct result.
+Compare the two results directly when available. Explain whether direction, precision,
+or the comparison itself differs. Identify the specific study differences that limit
+interpretation. Do not assert they caused the discrepancy."""
     if "screeningReview" in turn.plan:
         system += """
 These saved abstract excerpts come from completed two-reviewer screening decisions.
@@ -1377,7 +1392,7 @@ Note possible overlapping cohorts. Do not count publications as independent part
         )
     turn.plan["window"] = usage
     if turn.plan.get("orchestrated"):
-        turn.plan["claimVersion"] = 2
+        turn.plan["claimVersion"] = 3
     for attempt in range(2):
         pending = ""
         options = {"stage": "answerRetry"} if attempt else {}

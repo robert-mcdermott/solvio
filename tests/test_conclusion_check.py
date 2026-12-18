@@ -181,3 +181,23 @@ def test_comparison_abbreviation_binds_rates_to_the_same_source():
     numbered = review.numbered_sources({1: record})
     assert numbered[1]["passages"][1] == text
     assert numbered[1]["passages"][2] == "More work is needed."
+
+
+def test_live_readings_match_complete_comparisons_while_legacy_ids_are_preserved():
+    result = "The rates were 12% vs. 15% at 30 days."
+    source = {"kind": PUBMED, "excerpt": result}
+    assert len(check.packet("Q", [source])["papers"][1]) == 2
+    packet = check.packet("Q", [source], comparisons=True)
+    assert packet["papers"][1] == {1: result}
+    reading = check.validate(
+        {"direction": "yes", "results": [1], "basis": None, "caution": "none"}, packet["papers"]
+    )
+    review = [
+        {
+            "source": 1,
+            "verdict": "support",
+            "claim": "Yes, the rates differed [1].",
+            "quote": result,
+        }
+    ]
+    assert check.compare("Yes, the rates differed [1].", reading, review)["status"] == "agree"

@@ -169,3 +169,11 @@ def test_private_review_is_consistent_across_stream_reload_and_export(client):
     client.force_login(User.objects.create_user("other"))
     assert client.get(url + "?review=1").status_code == 404
     assert async_to_sync(snapshot)(client.session.session_key, turn.id, True) is None
+
+
+def test_trailing_citations_do_not_cover_another_sentence():
+    first = "“Mortality was 8% vs. 9%.” [1] [2]"
+    next_claim = "Admissions fell by 10%."
+    text = first + " " + next_claim
+    assert list(claim_audit.statements(text)) == [(first, [1, 2]), (next_claim, [])]
+    assert list(claim_audit.statements(text, version=2)) == [(text, [1, 2])]

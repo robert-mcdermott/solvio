@@ -912,6 +912,29 @@ export function Exchange({
                 {investigationCalls} model
                 calls, including planning. Search {turn.plan.queries?.length} of {discovery.limit}.
               </p>
+              {!!turn.plan.comparisonScope?.papers.length && (
+                <div>
+                  <strong>Compare with earlier results</strong>
+                  <p>
+                    Approval also lets the model read these saved PubMed excerpts for comparison
+                    if the new search returns evidence. Publication status may have changed.
+                  </p>
+                  <ul>
+                    {turn.plan.comparisonScope.papers.map((paper) => (
+                      <li key={paper.key}>{paper.key} · {paper.title}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {!!turn.plan.comparisonScope?.withheldTitles.length && (
+                <div>
+                  <strong>Publication alert · Check the original notice</strong>
+                  <p>Approval shares only the title of each flagged paper so the model can identify the comparison.</p>
+                  <ul>
+                    {turn.plan.comparisonScope.withheldTitles.map((title, i) => <li key={i}>{title}</li>)}
+                  </ul>
+                </div>
+              )}
             </>
           ) : turn.plan.orchestrated ? (
             <>
@@ -1918,6 +1941,20 @@ function StudyFindings({ findings, sources, inspect }: {
           ))}
         </blockquote>
       ))}
+      {!!findings.sectionCandidates?.length && (
+        <>
+          <strong>Results sections to check</strong>
+          <p>Extraction was incomplete. These automatic text matches may describe other outcomes.</p>
+          {findings.sectionCandidates.map(({ source, text }, index) => (
+            <blockquote key={index}>
+              <button className="link" onClick={() => inspect(source - 1)}>
+                [{source}] {sources[source - 1]?.title}
+              </button>
+              <p>{text}</p>
+            </blockquote>
+          ))}
+        </>
+      )}
       {!!findings.skipped.length && (
         <p>Extraction unavailable for {findings.skipped.map((n) => (
           <button key={n} type="button" className="link" onClick={() => inspect(n - 1)}>

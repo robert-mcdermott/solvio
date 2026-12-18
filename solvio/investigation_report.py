@@ -3,7 +3,7 @@
 import hashlib
 import re
 from collections import defaultdict
-from itertools import combinations
+from itertools import combinations, islice
 from uuid import UUID
 
 from django.http import Http404, JsonResponse
@@ -19,6 +19,7 @@ from . import (
     ratio_signals,
     report_analysis,
     study_comparison,
+    study_findings,
     study_map,
 )
 from .access import error, workspace_transaction
@@ -136,6 +137,7 @@ def snapshot(chain, repeats):
     rounds = []
     for turn in chain:
         plan = turn.plan
+        titles = plan.get("comparisonScope", {}).get("withheldTitles", [])
         reviews = [assessment(turn)]
         for retry in repeats[str(turn.pk)]:
             if retry.sources != turn.sources or retry.searches != turn.searches:
@@ -163,6 +165,7 @@ def snapshot(chain, repeats):
                     if "genomic" in plan.get("findingRef", {})
                     else {}
                 ),
+                **({"withheldTitles": titles} if titles else {}),
                 "question": turn.question,
                 "answer": turn.answer,
                 "model": project_fields(vars(turn), MODEL),
@@ -174,6 +177,7 @@ def snapshot(chain, repeats):
                         "studyFindings",
                         "secondReading",
                         "claimVersion",
+                        "savedComparators",
                         "retried",
                         "steps",
                         "sources",
@@ -192,7 +196,7 @@ def snapshot(chain, repeats):
     return {
         "schema": SCHEMA,
         "rounds": rounds,
-        "comparisonVersion": 2,
+        "comparisonVersion": 3,
         "studyMapVersion": 2,
         "reviewLeads": review_leads(chain),
     }
@@ -245,7 +249,11 @@ def audit_round(r):
         checks = assessment["checks"]
         saved = dict(
             status="complete",
-            plan={"multiStep": True, "claimVersion": r["plan"].get("claimVersion", 1)},
+            plan={
+                "multiStep": True,
+                "claimVersion": r["plan"].get("claimVersion", 1),
+                "studyFindings": r["plan"].get("studyFindings"),
+            },
             answer=r["answer"],
             sources=r["sources"],
             review=checks,
@@ -297,7 +305,7 @@ def audit_round(r):
     return audits
 
 
-def comparisons(entries, *, ratios=False):
+def comparisons(entries, *, ratios=False, explain=False):
     # Look across all retained paper excerpts, even ones the model didn't cite.
     observations = defaultdict(list)
     for ref, entry in enumerate(entries, 1):
@@ -344,7 +352,7 @@ def comparisons(entries, *, ratios=False):
             for i, _, s in entry["occurrences"][:1]
             if s["kind"] in PAPERS
         )
-        for pair in ratio_signals.pairs(papers):
+        for pair in ratio_signals.pairs(papers, explain=explain):
             # Corrections can prompt manual checks, never promote a claim.
             if any(entries[ref - 1]["flags"] for ref in pair[2:4]):
                 pair = (
@@ -381,7 +389,24 @@ def claim_status(audits, index, entries, refs):
     return next(iter(statuses)) if len(statuses) == 1 else "reviewers disagree"
 
 
-def findings(rounds, entries, mapping):
+def narrower_evidence(audits, index, local, entries):
+    """Do not surface a passage over a conflicting, missing or changed assessment."""
+    row = audits[0]["rows"][index]
+    if row["status"] not in ("partial", "unclear") or row["omitted"]:
+        return
+    for pos, citation in enumerate(row["citations"]):
+        ref = local.get(citation["source"])
+        if not ref or entries[ref - 1]["flags"]:
+            continue
+        for text in citation.get("resultPassages", []):
+            if all(
+                text in other["rows"][index]["citations"][pos].get("resultPassages", [])
+                for other in audits[1:]
+            ):
+                yield ref, text
+
+
+def findings(rounds, entries, mapping, *, recovered=None):
     groups = defaultdict(dict)
     published = {}
     questions = {}
@@ -418,6 +443,9 @@ def findings(rounds, entries, mapping):
                         + check.get("interpretationChecks", [])
                     )
             status = claim_status(audits, k, entries, refs)
+            if recovered is not None and status in ("partial", "unclear"):
+                for ref, passage in narrower_evidence(audits, k, local, entries):
+                    recovered.setdefault((ref, passage), (i, k + 1))
             group = "Needs review"
             if status == "support":
                 group = (
@@ -474,6 +502,34 @@ def history(rounds, mapping):
             ]
         )
         lines.append(f"New records · {len(new)}   /   Repeat appearances · {len(local) - len(new)}")
+        for title in r.get("withheldTitles", []):
+            if i == 1 or not any(
+                source["title"] == title and source.get("publicationAlerts")
+                for source in rounds[i - 2]["sources"]
+            ):
+                raise ValueError
+            lines.append("Earlier publication alert · Title only for context · " + md(title))
+        if saved := plan.get("savedComparators"):
+            retrieved = {n for search in r["searches"] for n in search.get("citations", [])}
+            if (
+                i == 1
+                or len(saved) > 2
+                or len(set(saved)) != len(saved)
+                or any(
+                    type(n) is not int
+                    or not 1 <= n <= len(r["sources"])
+                    or n in retrieved
+                    or r["sources"][n - 1]["kind"] != PUBMED
+                    or r["sources"][n - 1].get("publicationAlerts")
+                    or r["sources"][n - 1] not in rounds[i - 2]["sources"]
+                    for n in saved
+                )
+            ):
+                raise ValueError
+            lines.append(
+                "Earlier PubMed excerpts reused without a fresh lookup · "
+                + ", ".join(link(local[n]) for n in saved)
+            )
         if origin := r.get("analysisOrigin"):
             item = "summary statistic" if origin.get("statistic") else "saved item"
             lines.append(
@@ -569,6 +625,18 @@ def history(rounds, mapping):
                 for cue in row.get("interpretationChecks", []):
                     lines.append(
                         f"Interpretation check · {cite} · {md(cue['prompt'])} “{md(cue['text'])}”"
+                    )
+            if candidates := findings.get("sectionCandidates"):
+                if candidates != study_findings.section_candidates(
+                    r["sources"], findings["skipped"]
+                ):
+                    raise ValueError
+                for candidate in candidates:
+                    n, text = candidate["source"], candidate["text"]
+                    if r["sources"][n - 1].get("publicationAlerts"):
+                        raise ValueError
+                    lines.append(
+                        f"Automatic Results section match for review · {link(local[n])} · {md(text)}"
                     )
             if findings["skipped"]:
                 lines.append(
@@ -1021,7 +1089,7 @@ def render(data):
     combined = data["schema"] == report_analysis.SCHEMA
     if (
         (not combined and data["schema"] != SCHEMA)
-        or data.get("comparisonVersion", 1) not in (1, 2)
+        or data.get("comparisonVersion", 1) not in (1, 2, 3)
         or data.get("studyMapVersion", 1) not in (1, 2)
         or not rounds
         or combined != ("analyses" in data)
@@ -1033,8 +1101,12 @@ def render(data):
             raise ValueError
         previous = r["id"]
     entries, mapping = index_sources(rounds)
-    groups, questions, published = findings(rounds, entries, mapping)
-    pairs = comparisons(entries, ratios=data.get("comparisonVersion") == 2)
+    version = data.get("comparisonVersion", 1)
+    recovered = {}
+    groups, questions, published = findings(
+        rounds, entries, mapping, recovered=recovered if version == 3 else None
+    )
+    pairs = comparisons(entries, ratios=version >= 2, explain=version == 3)
     failures = sum(bool(s.get("error") or s.get("failure")) for r in rounds for s in r["searches"])
     repeated = sum(len(e["occurrences"]) - 1 for e in entries)
     counts = {
@@ -1091,6 +1163,22 @@ def render(data):
                 digest = fingerprint([title, evidence])
                 comparisons_by_id[digest] = (key, title)
             appendix.extend(["### " + key, title, *evidence])
+    if recovered:
+        lines.extend(
+            [
+                "### Results within statements awaiting review",
+                "The extraction and citation checks selected the same source sentences. "
+                "These are excerpts for inspection. The broader claims remain under Needs review.",
+            ]
+        )
+        for (ref, passage), (i, statement) in recovered.items():
+            title = entries[ref - 1]["occurrences"][0][2]["title"]
+            lines.extend(
+                [
+                    f"Round {i} · Statement {statement} · {link(ref)} · {md(title)}",
+                    "> " + md(passage),
+                ]
+            )
     if data.get("studyMapVersion") == 2:
         lines.extend(screening_flow(rounds, mapping))
         if leads := data.get("reviewLeads"):
@@ -1122,7 +1210,17 @@ def render(data):
     )
     if not pairs:
         lines.append("No comparable opposing changes detected. Agreement remains uncertain.")
-    for _, outcome, a, b, i, j, reason, x, y in pairs[:10]:
+    shown = pairs[:10]
+    if version == 3 and len(pairs) < 10:
+        clean = (
+            (ref, i, s)
+            for ref, entry in enumerate(entries, 1)
+            if not entry["flags"]
+            for i, _, s in entry["occurrences"][:1]
+            if s["kind"] in PAPERS
+        )
+        shown.extend(islice(ratio_signals.pairs(clean, precision_only=True), 10 - len(shown)))
+    for _, outcome, a, b, i, j, reason, x, y in shown:
         lines.extend(
             [
                 f"**{md(outcome)}** · {md(reason)}",

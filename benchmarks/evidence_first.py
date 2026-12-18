@@ -168,7 +168,7 @@ async def generate(corpus, path, extract, effort, workers):
                 async with asyncio.timeout(185):
                     if extract:
                         result["findings"] = await study_findings.extract(
-                            turn.question, turn.sources, route
+                            turn.question, turn.sources, route, comparisons=False
                         )
                         turn.plan["studyFindings"] = result["findings"]
                     async for _ in synthesize(turn, [], route):

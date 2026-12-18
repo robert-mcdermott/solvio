@@ -33,7 +33,7 @@ export type Statement = {
   claim: string
   status: keyof typeof statementLabels
   guidance: string
-  citations: { source: number; review?: number; result: keyof typeof checkLabels }[]
+  citations: { source: number; review?: number; result: keyof typeof checkLabels; resultPassages?: string[] }[]
   omitted: number
 }
 
@@ -82,7 +82,10 @@ export function auditMarkdown(audit: ClaimAudit) {
       [
         statementLabels[row.status] + ' — ' + row.claim,
         row.guidance,
-        ...row.citations.map((c) => '- [' + c.source + '] ' + checkLabels[c.result]),
+        ...row.citations.flatMap((c) => [
+          '- [' + c.source + '] ' + checkLabels[c.result],
+          ...(c.resultPassages ?? []).map((text) => '  > Result excerpt for review · ' + text),
+        ]),
         row.omitted ? '- Additional citations omitted · ' + row.omitted : '',
       ]
         .filter(Boolean)
@@ -145,7 +148,8 @@ export function claimMarkdown(row: Claim) {
 
 export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer' | 'claimAudit'>) {
   const hasMatches = turn.review.some((row) => row.relatedPassages?.length)
-  function entry(claim: string, number?: number, row?: Claim, label?: string) {
+  const hasResults = turn.claimAudit?.rows.some((r) => r.citations.some((c) => c.resultPassages?.length))
+  function entry(claim: string, number?: number, row?: Claim, label?: string, results?: string[]) {
     const source = number ? turn.sources[number - 1] : undefined
     return [
       number,
@@ -166,6 +170,7 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer' |
       turn.reviewer?.provider,
       turn.reviewer?.model,
       turn.reviewer?.reasoning,
+      ...(hasResults ? [results?.join(' […] ')] : []),
       ...(hasMatches ? [row?.relatedPassages?.join(' […] ')] : []),
     ]
   }
@@ -178,6 +183,7 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer' |
             c.source,
             c.review === undefined ? undefined : turn.review[c.review],
             checkLabels[c.result],
+            c.resultPassages,
           ),
         )
         if (!checks.length)
@@ -211,6 +217,7 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer' |
     'Reviewer provider',
     'Reviewer model',
     'Reviewer reasoning',
+    ...(hasResults ? ['Result excerpts for review'] : []),
     ...(hasMatches ? ['Unverified text matches for manual review'] : []),
     ...(audit
       ? [

@@ -203,7 +203,22 @@ function Statements({
                   </div>
                   {check?.quote && <Passages row={check} />}
                   {check && <ManualMatches row={check} />}
-                  {check?.candidateQuote && (
+                  {citation.resultPassages?.length ? (
+                    <>
+                      <strong>What the paper reported</strong>
+                      <p className="fine">
+                        Extraction and citation review selected the same result. The full statement
+                        still needs review.
+                      </p>
+                      {citation.resultPassages.map((text, i) => <blockquote key={i}>{text}</blockquote>)}
+                      {check?.passages && check.passages.length > citation.resultPassages.length && (
+                        <details>
+                          <summary>All selected passages</summary>
+                          <Passages row={check} />
+                        </details>
+                      )}
+                    </>
+                  ) : check?.candidateQuote && (
                     <>
                       <strong>Passage to check</strong>
                       <Passages row={check} />
@@ -247,6 +262,7 @@ export function CitationReview({
 }) {
   const { save, error, exporting } = useEvidenceDownload(turn, true)
   const audit = turn.claimAudit
+  const narrower = audit?.rows.some((row) => row.citations.some((c) => c.resultPassages?.length))
   const attention = audit?.rows.filter((row) => row.status !== 'support').length
   const conflicts = turn.review.filter((c) => c.verdict === 'conflict').length
   const flagged = turn.review.filter((c) => reviewQuestions(c).length > 0).length
@@ -257,6 +273,7 @@ export function CitationReview({
           <>
             Claim review · {audit.rows.length}{' '}
             {audit.rows.length === 1 ? 'statement' : 'statements'}
+            {narrower && ' · Result excerpts available'}
             {!!attention && (
               <span>
                 {' '}

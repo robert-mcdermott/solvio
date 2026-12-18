@@ -2071,3 +2071,101 @@ def test_synthesis_and_review_share_one_extra_call(client, start, monkeypatch, a
     assert turn.review[0]["verdict"] == "unclear"
     assert ("Citation review unavailable" in turn.notice) == already_retried
     assert LabUsage.objects.filter(run_id=turn.pk, stage__in=expected).count() == 3
+
+
+def test_approved_continuation_reuses_cited_results_only_at_synthesis(start, client):
+    previous, state = explore(start)
+    assert approve(client, previous).status_code == 200
+    finish(previous)
+    result = "Mobility increased by 2 points at week 8."
+    previous.sources[0]["private"] = "not a publication field"
+    previous.sources[1]["publicationAlerts"] = [{"kind": "correction"}]
+    previous.review = [{"source": 1}, {"source": 2}]
+    previous.plan["studyFindings"] = {
+        "papers": [{"source": n, "results": [result]} for n in (1, 2, 3)]
+    }
+    previous.save()
+    state.update(
+        planning={"terms": ["stroke", "gait"]},
+        batches=[[article(10, "Mobility decreased by 2 points at week 8.")]],
+        followup={"action": "finish"},
+    )
+    current = Turn.objects.get(pk=continue_plan(client, previous).json()["id"])
+    advance(current)
+    assert current.status == "awaiting"
+    scope = current.plan["comparisonScope"]
+    assert scope["withheldTitles"] and [s["key"] for s in scope["papers"]] == ["PMID 1"]
+    assert "private" not in scope["papers"][0]
+    assert "PMID 1" not in str(state["planningInput"])
+    scope["papers"][0]["excerpt"] = "Modified"
+    assert orchestrator.approval_id(current) != current.plan["reviewId"]
+    current.refresh_from_db()
+    assert approve(client, current).status_code == 200
+    finish(current)
+    assert len(current.sources) == 2 and current.searches[0]["citations"] == [1]
+    assert list(state["followupInput"]["records"]) == ["1"]
+    assert state["answer"]["savedComparators"] == state["answer"]["previouslyRetrieved"] == [2]
+    assert state["answer"]["withheldTitles"] == ["Stroke study"]
+    assert state["answer"]["candidateDifferences"][0]["passages"][1] == result
+    assert previous.answer not in str(state["answer"])
+
+
+def test_saved_papers_do_not_displace_new_results_or_evade_alerts():
+    from types import SimpleNamespace
+
+    from solvio.discovery import include_comparators
+
+    saved = dict(article(10, "Earlier result."), doi="10.1234/key")
+    for sources, search in [
+        ([], {}),
+        ([article(10, "Current.")], {}),
+        ([dict(article(20, "Other."), doi="10.1234/KEY")], {}),
+        ([article(20, "Other.")], {"excludedPmids": ["10"]}),
+        (
+            [article(20, "Other.")],
+            {"topicScreen": [{"pmid": "10", "publicationAlerts": [{"kind": "correction"}]}]},
+        ),
+        ([article(n, "Current") for n in range(20, 32)], {}),
+    ]:
+        turn = SimpleNamespace(
+            sources=list(sources),
+            searches=[search],
+            plan={"comparisonScope": {"papers": [saved]}, "repeated": []},
+        )
+        include_comparators(turn)
+        assert turn.sources == sources
+        assert not turn.plan["repeated"]
+
+
+def test_review_recovers_narrower_result_but_holds_full_claim(monkeypatch):
+    from types import SimpleNamespace
+
+    from solvio import claim_audit, review
+
+    sentence = "Walking distance increased by 20 meters."
+    claim = "Walking distance increased by 20 meters in every age group. [1]"
+    turn = SimpleNamespace(
+        status="complete",
+        plan={
+            "orchestrated": True,
+            "multiStep": True,
+            "claimVersion": 3,
+            "studyFindings": {"papers": [{"source": 1, "results": [sentence]}]},
+        },
+        answer=claim + " Mobility was unchanged.",
+        sources=[article(1, "Methods. " + sentence)],
+    )
+
+    async def select(*args, **kw):
+        yield '{"0":{"partial":[2]}}'
+
+    monkeypatch.setattr(review, "generate", select)
+    turn.review, _ = async_to_sync(review.assess)(turn, None)
+    assert turn.review == [
+        dict(claim=claim, source=1, verdict="unclear", quote="", candidateQuote=sentence)
+    ]
+    claim_audit.attach(vars(turn))
+    first, second = turn.claimAudit["rows"]
+    assert first["citations"][0]["resultPassages"] == [sentence]
+    assert second["status"] == "uncited"
+    assert claim_audit.pairs(turn.answer, version=2)[0]["claim"] == turn.answer

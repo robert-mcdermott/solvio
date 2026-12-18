@@ -488,6 +488,10 @@ In an Auto literature investigation, Solvio asks the answer model to select stud
 
 Open **Study findings** below the answer. Select a publication number to check the passages against the original excerpt. Solvio resolves the model’s choices to text from that publication, rejects invalid IDs and filters some plans and clipped sentences. The passage may still be irrelevant or misclassified. An empty selection cannot establish a null result. If extraction is incomplete, check the indicated records directly. The writer receives the original excerpts as well. If the extra selections exceed the context window, Solvio leaves them out of the writing prompt and discloses this in the chat.
 
+If extraction fails for a paper, Solvio looks for quantitative sentences under explicit Results or Findings headings. **Results sections to check** shows up to four matches across the skipped papers. The model can use them to locate evidence in the original excerpts. These text matches do not count as successful extraction or citation support.
+
+Open **Claim review** and look for **What the paper reported**. A claim can join a measured result to an unsupported interpretation. If the extraction and the citation reviewer both selected the same complete result sentence, Solvio shows the sentence alongside the claim, with a link to inspect the source. The whole statement stays under review. The two selections can share a model and can both be mistaken. The Markdown transcript and Claim CSV preserve the distinction.
+
 Some papers show an **Interpretation check** with a question or caution tied to specific wording. Solvio checks for subgroup or interaction language, simulation, nonsignificant effects and adjusted estimates. It shows up to two prompts per paper with selected results, including relevant text outside the selection. A phrase match can miss context. Check whether the cited passage addresses the same outcome, time and population before applying a caution.
 
 For example, if the overall estimate is inconclusive and a subgroup estimate is positive, look for a direct test of whether the effect varies between groups. If the excerpt describes projected outcomes, check which outcomes were actually measured.
@@ -580,6 +584,10 @@ Open **Research activity**, check **Research plans** and select a completed Auto
 
 Each round has its own sources, citation numbers, spending checks and approval. Solvio carries forward up to 12 completed public searches for planning and tracks up to 72 record identifiers to flag repeats. An identical normalized search in the same database is rejected. Previously seen records can appear in the answer but cannot drive another lookup. Different wording can still retrieve overlapping evidence. Prior answers and private notes stay out of the new plan. The chat answer covers the current round. For the whole branch, open the [investigation report](#investigation-report).
 
+Before approval, **Compare with earlier results** lists up to two public PubMed papers cited and selected for results in the preceding round. Approval allows the model to use their saved excerpts during synthesis. For papers with publication alerts, Solvio can provide up to two titles to identify the comparison. It withholds the saved findings from those papers. Check the original notice before interpreting a discrepancy.
+
+A new search must return records first. Solvio keeps new records in place, skips duplicate and excluded papers, and adds earlier excerpts only while fewer than 12 records are present. Reused excerpts receive current citation numbers. The log identifies these separately from fresh lookups. Their publication status has not been refreshed. Reuse alone cannot trigger a further lookup.
+
 API clients include `planFrom` with the completed Auto turn ID plus `thread`, `discovery` and the current Auto request settings. The chat, project and search policy must still match. A changed policy requires a new investigation.
 
 ### Investigation report
@@ -589,7 +597,8 @@ After an **Auto** investigation finishes, choose **Investigation report** beneat
 For example, start with “Investigate walking distance after pulmonary rehabilitation for COPD.” Allow ClinicalTrials.gov under **Follow evidence**. Continue with “Which studies report six-month follow-up?” Check the report for differences in follow-up and whether the retrieved publications mention any retained trial identifiers.
 
 - **Evidence synthesis** groups the original statements by evidence type. A statement needs provisional support from all its citations across the saved checks. Select **Passages** to see the quotations. Follow **E1**, **E2** and other record links to the evidence index, which maps each appearance back to its round and original citation number.
-- **Differences and possible overlap** highlights up to ten pairs of simple, opposing changes from the retained publication excerpts. Inspect timing, units, populations and possible shared participants. A trial identifier in a paper is a lead to verify.
+- **Results within statements awaiting review** shows exact result sentences selected by both extraction and citation review. A linked alert, exclusion or unavailable match on a later review prevents recovery in the report.
+- **Differences and possible overlap** highlights up to ten pairs. Solvio looks for simple opposing changes and selected risk, odds and hazard ratios on the same named endpoint. When it can match a single adjacent 95% interval to each estimate of the same measure, it checks whether the intervals include 1. Estimates can point the same way while only one interval includes 1. This comparison cannot establish a difference between studies. Inspect comparator order, timing, populations and possible shared participants. A trial identifier in a paper is a lead to verify.
 - **Needs review** keeps uncertain, disputed, flagged and unchecked statements separate. Inspect the open questions, search failures and skipped evidence. Reports are limited to the saved sample. They cannot establish comprehensive coverage, independence of cohorts or a pooled estimate.
 - **Methods and search history** records queries, providers, model settings, available dates and stop reasons. Changes to saved reviews can change the report. Solvio checks access and compares the preview with the current version before downloading.
 

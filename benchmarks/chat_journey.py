@@ -1178,8 +1178,13 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
             raise IncompleteResponse()
         yield "Sleep did not improve {{source 2}}."
 
-    async def review(*args):
-        return [], ""
+    async def review(turn, route):
+        from solvio import claim_audit
+
+        claim = claim_audit.pairs(turn.answer)[0]
+        return [
+            dict(**claim, verdict="unclear", quote="", candidateQuote="Sleep did not improve.")
+        ], ""
 
     page.route("**/api/chat", allow)
     monkeypatch.setattr("solvio.orchestrator.generate", model)
@@ -1229,6 +1234,12 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     assert "No result passage selected" in findings.inner_text()
     assert "Check for an interaction test" in findings.inner_text()
     assert "A subgroup analysis found no significant difference" in findings.inner_text()
+    if not truncated:
+        audit = page.locator(".claim-review")
+        audit.locator("summary").first.click()
+        assert "What the paper reported" in audit.inner_text()
+        assert "full statement still needs review" in audit.inner_text()
+        audit.locator("summary").first.click()
     second = page.locator(".second-reading")
     if extend:
         assert "first draft was interrupted" in page.locator("body").inner_text()
@@ -1261,6 +1272,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     page.get_by_role("button", name="Investigation report", exact=True).click()
     report = page.locator(".investigation-paper")
     report.get_by_role("heading", name="Screening flow").wait_for()
+    assert "Results within statements awaiting review" in report.inner_text()
     assert "Study findings before synthesis" in report.inner_text()
     assert "Check for an interaction test" in report.inner_text()
     tables = report.get_by_role("table")

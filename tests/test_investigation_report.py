@@ -337,3 +337,56 @@ def test_disputed_conclusion_is_not_promoted_despite_supported_citation():
     text = package(data)["markdown"]
     assert "conclusion needs review" in text.split("## Needs review")[1]
     assert "The readings differed." in text
+
+
+def test_result_recovery_requires_two_selections_and_no_later_exclusions():
+    data = sample()
+    first, second = data["rounds"]
+    first["plan"]["studyFindings"] = {
+        "papers": [{"source": 1, "results": [STATEMENT]}],
+        "skipped": [],
+    }
+    check = first["assessments"][0]["checks"][0]
+    check.update(quote="", verdict="unclear", candidateQuote=STATEMENT)
+    heading = "### Results within statements awaiting review"
+    assert heading not in package(data)["markdown"]
+    data["comparisonVersion"] = 3
+    text = package(data)["markdown"]
+    assert heading in text and "No published finding met" in text
+    assert "Round 1 · Statement 1 · [E1]" in text
+    second["searches"][0]["excludedPmids"] = ["123"]
+    assert heading not in package(data)["markdown"]
+    second["searches"][0].pop("excludedPmids")
+    first["sources"][0]["excerpt"] = "It is incorrect that " + STATEMENT
+    assert heading not in package(data)["markdown"]
+    first["sources"][0]["excerpt"] = STATEMENT
+    first["assessments"].append(
+        dict(first["assessments"][0], id="other", checks=[dict(check, candidateQuote="")])
+    )
+    assert heading not in package(data)["markdown"]
+
+
+def test_saved_comparison_provenance_is_bound_to_previous_round():
+    data = sample()
+    later = data["rounds"][1]
+    later["sources"] = [PAPER.copy()]
+    later["plan"]["savedComparators"] = [1]
+    assert "reused without a fresh lookup" in package(data)["markdown"]
+    later["sources"][0]["excerpt"] = "Changed publication."
+    with pytest.raises(ValueError):
+        package(data)
+
+
+def test_report_distinguishes_section_matches_from_verified_results():
+    data = sample()
+    first = data["rounds"][0]
+    result = "RESULTS: Response was 42% with usual care."
+    first["sources"][0]["excerpt"] += " " + result
+    match = {"source": 1, "text": result}
+    first["plan"]["studyFindings"] = {"papers": [], "skipped": [1], "sectionCandidates": [match]}
+    report = package(data)["markdown"]
+    assert "Automatic Results section match for review" in report
+    assert result not in report.split("## Methods and search history")[0]
+    match["text"] = STATEMENT
+    with pytest.raises(ValueError):
+        package(data)

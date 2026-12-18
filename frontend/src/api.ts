@@ -134,9 +134,17 @@ export function investigationLog(plan?: Turn['plan']) {
         (plan.continuation.searches.length === 1 ? ' earlier search' : ' earlier searches'),
     )
   if (plan.discovery) log.push(discoveryLabel(plan.discovery))
-  if (plan.repeated?.length)
+  for (const title of plan.comparisonScope?.withheldTitles ?? [])
+    log.push('Earlier paper withheld for a publication alert · ' + title)
+  if (plan.savedComparators?.length)
     log.push(
-      'Also retrieved in earlier rounds · ' + plan.repeated.map((n) => '[' + n + ']').join(' '),
+      'Earlier PubMed excerpts reused without a fresh lookup · ' +
+        plan.savedComparators.map((n) => '[' + n + ']').join(' '),
+    )
+  const repeats = plan.repeated?.filter((n) => !plan.savedComparators?.includes(n))
+  if (repeats?.length)
+    log.push(
+      'Also retrieved in earlier rounds · ' + repeats.map((n) => '[' + n + ']').join(' '),
     )
   for (const [index, d] of [plan.decision, plan.nextDecision].entries()) {
     if (d) log.push('After search ' + (index + 1) + ' · ' + decisionLabel(d))
@@ -852,9 +860,12 @@ export type Turn = {
     discovery?: Discovery
     destinations?: (SearchPolicy & { kind: string; service: string })[]
     continuation?: { turn: string; round: number; searches: { kind: string; terms: string[] }[] }
+    comparisonScope?: { papers: { key: string; title: string }[]; withheldTitles: string[] }
+    savedComparators?: number[]
     repeated?: number[]
     steps?: { focus: string; terms: string[] }[]
     studyFindings?: {
+      sectionCandidates?: { source: number; text: string }[]
       omitted?: boolean
       skipped: number[]
       papers: {
@@ -1281,6 +1292,9 @@ export function chatMarkdown(title: string, turns: Turn[]) {
           ]),
         ]),
         ...(t.plan.studyFindings?.skipped ?? []).map((n) => 'Extraction unavailable [' + n + ']'),
+        ...(t.plan.studyFindings?.sectionCandidates ?? []).map(({ source, text }) =>
+          '> Automatic Results section match for review [' + source + '] · ' + text,
+        ),
         t.plan.secondReading ? '### Second reading' : '',
         t.plan.secondReading?.summary ?? '',
         t.plan.secondReading?.concern ?? '',

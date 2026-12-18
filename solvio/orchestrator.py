@@ -218,6 +218,8 @@ def approval_id(turn):
         parts = [str(turn.pk), turn.question, p["policy"], p["discovery"], queries]
         if "continuation" in p:
             parts.append(p["continuation"])
+            if "comparisonScope" in p:
+                parts.append(p["comparisonScope"])
         if "findingRef" in p:
             parts.append(p["findingRef"])
         return fingerprint(parts)[:32]

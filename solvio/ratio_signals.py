@@ -3,6 +3,7 @@
 import re
 from itertools import combinations
 
+from .statistical_support import effects, normalize
 from .study_comparison import overlap_keys
 from .study_passages import split_passages
 
@@ -71,7 +72,50 @@ def estimates(excerpt):
     return {key: item for key, item in found.items() if item}
 
 
-def pairs(records):
+def interval_side(measure, above, text):
+    """Only interpret a single, adjacent, internally consistent 95% interval."""
+    estimates = list(effects(normalize(text)))
+    if len(estimates) != 1 or TABLE.search(text):
+        return None
+    (name, point), bounds = estimates[0]
+    if name != measure or not bounds or bounds[0] != 95 or (point > 1) != above:
+        return None
+    _, low, high = bounds
+    if not 0 < low < point < high:
+        return None
+    return "includes" if low <= 1 <= high else "excludes"
+
+
+def reconcile(left, right):
+    m, n = left[0], right[0]
+    if m != n:
+        return (
+            "The effect measures differ. Check which event, exposure and reference group "
+            "each estimate describes before comparing directions."
+        )
+    a, b = interval_side(*left), interval_side(*right)
+    if not a or not b:
+        return (
+            "At least one matching 95% interval could not be isolated. "
+            "Check the precision and reference groups in both reports."
+        )
+    if a != b:
+        return (
+            f"The first 95% interval {a} 1 and the second {b} 1. "
+            "This difference alone does not show that the effects differ."
+        )
+    if a == "includes":
+        return (
+            "Both 95% intervals include 1. Both estimates remain compatible with "
+            "the null and neither establishes equivalence."
+        )
+    return (
+        "Both 95% intervals exclude 1 in opposite directions. Verify comparator order, "
+        "population and follow-up before considering a genuine disagreement."
+    )
+
+
+def pairs(records, *, explain=False, precision_only=False):
     candidates = []
     for ref, round_id, source in records:
         hits = estimates(source.get("excerpt", ""))
@@ -83,8 +127,28 @@ def pairs(records):
         for outcome in sorted(left.keys() & right.keys()):
             m, x, text = left[outcome]
             n, y, quote = right[outcome]
+            if precision_only:
+                if (
+                    x == y
+                    and m == n
+                    and {interval_side(*left[outcome]), interval_side(*right[outcome])}
+                    == {"includes", "excludes"}
+                ):
+                    reason = (
+                        f"Point estimates on the same side of 1 · {m}. "
+                        + reconcile(left[outcome], right[outcome])
+                        + " Check reference groups, populations and timing."
+                    )
+                    yield (i == j, outcome, a, b, i, j, reason, text, quote)
+                continue
             if x == y:
                 continue
             measures = m if m == n else m + " vs " + n + " (different measures)"
             reason = f"Point estimates on opposite sides of 1 · {measures}. Check reference groups, timing, design and intervals. Direction alone cannot establish a conflict."
+            if explain:
+                reason = (
+                    f"Point estimates on opposite sides of 1 · {measures}. "
+                    + reconcile(left[outcome], right[outcome])
+                    + " Solvio did not test for between-study differences."
+                )
             yield (i == j, outcome, a, b, i, j, reason, text, quote)

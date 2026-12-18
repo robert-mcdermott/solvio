@@ -957,9 +957,9 @@ export function Composer({
               <>
                 {continuing && (
                   <small role="status">
-                    Continuing this plan. Edit the question to set the next focus. The model
-                    receives earlier public queries, without prior answers. Turn off Follow evidence
-                    to start fresh.
+                    Edit the question to continue. Planning uses earlier public queries. Review
+                    any saved papers for comparison before approving. Turn off Follow evidence to
+                    start fresh.
                   </small>
                 )}
                 <select

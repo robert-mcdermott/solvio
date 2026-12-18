@@ -563,3 +563,23 @@ uv run manage.py benchmark_reports output/reports-new --blind --reviews output/r
 ```
 
 The last command works offline. Each review packet includes the evidence, a version identifier and model decisions. An invalid batch counts as skipped. The evaluator rejects a changed packet or mismatched report version. Store the outputs privately.
+
+### Claim recovery and cross-study comparisons
+
+The revised citation review can identify an exact result inside a statement that still needs review. Applying the rule offline to the three earlier saved reports surfaced four result sentences across three held statements in the positioning comparison. No statement changed verdict. All three original reports still reproduced their saved digests.
+
+Two public question pairs were repeated with `ergo:cloud` via PubMed and checked by `kimi-k3.1-pro:cloud` and `deepseek-v4.1-flash:cloud`. Each row below is a separate run. The blinded readers assessed cited statements against the supplied excerpts. Repeated statements in successive rounds count separately.
+
+| Two-round run | Target papers cited | Target papers in accepted findings | Cited statements accepted | Joint ratings | Accepted statements both readers supported |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Positioning | 2/2 | 2/2 | 6/7 | 7/7 | 6/6 |
+| Coronary comparison, initial | 2/2 | 0/2 | 0/6 | 3/6 | None accepted |
+| Coronary comparison, revised | 2/2 | 0/2 | 1/5 | 5/5 | 1/1 |
+
+Both readers supported the held positioning statement as well. Inspection showed that a trailing citation and the next sentence shared one assessment. New answers separate these sentences. The original score retains the old boundaries. The second search retrieved the earlier trial again, so a separate controlled worker test covers reuse when a paper is absent from the new results.
+
+Both coronary reports flagged opposing estimates. The earlier paper had a correction notice. In the first run the model discussed a different review in its place. After the approval preview began identifying withheld papers by title, the answer identified the missing comparison and requested verification of the notice. The accepted estimate came from a secondary source. The primary paper still had no accepted statement. The readers supported three held statements in the revised run. The check did not establish the scope of the correction.
+
+The revised coronary run lost all six second-round extractions and the second reading was unavailable. Running the subsequent Results section fallback offline on those saved abstracts found four candidate sentences, including the primary paper's 466-character estimate list. Their effect on a new synthesis remains unmeasured. These familiar questions and model judgments do not establish clinical validity, assess uncited omissions or grade the comparison as a whole.
+
+To repeat one case, pass the same `--case position` or `--case coronary` option to all three commands above. Use a fresh directory for each run. A packet for a single case cannot be scored against the whole set.

@@ -5,6 +5,7 @@ from functools import partial
 
 from . import abstract_batches, orchestrator
 from .providers import ProviderError, RateLimited, generate
+from .study_passages import split_passages
 
 FORMAT = """Return only one JSON object, keyed by every supplied paper number. Each value is
 [study design or population ID, [primary result ID, other relevant result ID], limitation ID].
@@ -54,8 +55,10 @@ and unsupported speculation. Use [] when no direct result is reported. For limit
 select only an explicit caution in the paper. No explanation or text."""
 
 GUIDANCE = """
-Read studyFindings first. These are passages from each numbered source, selected for
-the question before drafting. Verify them against that record's excerpt, especially
+Read studyFindings first. sectionCandidates are automatic matches from labelled
+Results sections when extraction failed. Check them against the primary source before
+using them. Prefer the original study over secondary summaries of its estimates.
+Verify selected results against each record's excerpt, especially
 omitted contrary results. Report what the primary comparison found in the actual
 population before discussing wider implications. A direct result answering the question
 can be informative despite study limitations. Respect negation in the question. Separate
@@ -213,10 +216,10 @@ def unpack(raw):
     return choices
 
 
-async def extract(question, sources, route):
+async def extract(question, sources, route, *, comparisons=True):
     from .conclusion_check import packet
 
-    payload = packet(question, sources)
+    payload = packet(question, sources, comparisons=comparisons)
     if not payload["papers"]:
         return None
     try:
@@ -231,15 +234,81 @@ async def extract(question, sources, route):
             PROMPT + "\n" + instruction, payload, route, "findings", model, passages=True
         )
         findings = decode(payload["papers"], unpack(raw) if structured else raw)
-        return annotate(findings, payload["papers"])
+        annotate(findings, payload["papers"])
     except RateLimited:
         # The same route will write the synthesis. Do not immediately retry it.
         raise
     except (ProviderError, TimeoutError, ValueError, RecursionError):
-        return {"papers": [], "skipped": list(payload["papers"])}
+        findings = {"papers": [], "skipped": list(payload["papers"])}
+    if comparisons and findings["skipped"]:
+        # Search the original text directly. Failed responses supply no selections.
+        sections = section_candidates(sources, findings["skipped"])
+        if sections:
+            findings["sectionCandidates"] = sections
+    return findings
+
+
+def section_candidates(sources, skipped):
+    """Offer labelled results for inspection without counting them as extractions."""
+    from .study_map import HEADER
+
+    candidates = []
+    for n in skipped:
+        excerpt = sources[n - 1].get("excerpt", "")
+        markers = list(HEADER.finditer(excerpt))
+        for k, marker in enumerate(markers):
+            if marker["label"].lower() not in ("results", "findings"):
+                continue
+            end = markers[k + 1].start() if k + 1 < len(markers) else len(excerpt)
+            parts = split_passages(excerpt[marker.start() : end], comparisons=True)
+            rank = 0
+            for text in parts:
+                if (
+                    result_candidate(text)
+                    and text.endswith(".")
+                    and not text.endswith("...")
+                    and re.search(
+                        r"\b(?:confidence intervals?|hazard ratios?|odds ratios?|relative risk|CI|HR|RR|p\s*[<=>]|absolute (?:risk|excess))\b|\d%",
+                        text,
+                        re.I,
+                    )
+                ):
+                    candidates.append((rank, {"source": n, "text": text}))
+                    rank += 1
+                    if rank == 4:
+                        break
+            break
+    # Prefer one candidate per paper before additional results from the same one.
+    candidates.sort(key=lambda item: item[0])
+    return [item for _, item in candidates[:4]]
 
 
 def guide(findings):
-    if not findings or not findings["papers"]:
+    if not findings or not (findings["papers"] or findings.get("sectionCandidates")):
         return {}
     return {"studyFindings": findings}
+
+
+def narrower_results(check, record, findings):
+    """Intersect two source-bound selections without upgrading the claim."""
+    if not check.get("candidateQuote") or check["verdict"] != "unclear":
+        return []
+    selected = {
+        text
+        for paper in findings.get("papers", [])
+        if paper["source"] == check["source"]
+        for text in paper["results"]
+    }
+    parts = check.get("passages") or [check["candidateQuote"]]
+    if not selected or " […] ".join(parts) != check["candidateQuote"]:
+        return []
+    # A substring could have lost a negation or the second half of a comparison.
+    return [
+        text
+        for text in split_passages(record["excerpt"], comparisons=True)
+        if text in selected
+        and " ".join(text.split()) in parts
+        and result_candidate(text)
+        and text.endswith((".", "!", "?"))
+        and not text.endswith("...")
+    ]

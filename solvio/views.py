@@ -68,7 +68,7 @@ from .combined_review import CombinedReview, assemble
 from .context_window import Brief, review_context, tokens
 from .db_scope import bind_workspace
 from .discovery import Limits as DiscoveryLimits
-from .discovery import continuation, seed
+from .discovery import comparison_scope, continuation, seed
 from .evidence import saved_trial
 from .inventory_review import Selection as InventorySelection
 from .labs import describe, permits, public_routes, reserve_request
@@ -1596,6 +1596,9 @@ def chat(request):
                         plan["initialTerms"] = data.initial_terms
                     if data.plan_from:
                         plan["continuation"] = parent
+                        comparators = comparison_scope(previous)
+                        if comparators["papers"] or comparators["withheldTitles"]:
+                            plan["comparisonScope"] = comparators
             if data.adaptive:
                 plan["adaptive"] = True
                 if data.multi_step:
