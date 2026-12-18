@@ -517,6 +517,7 @@ type SearchPolicy = ToolVersion & {
   screeningBatches?: number
   extractFindings?: boolean
   secondReading?: boolean
+  retryResponse?: boolean
   allowDesignCheck?: boolean
   transfer?: 'first term' | 'search terms' | 'core project number' | 'PubMed IDs'
   timeoutSeconds?: number
@@ -865,11 +866,12 @@ export type Turn = {
       }[]
     }
     secondReading?: {
+      holdLead?: boolean
       summary: string
       status: 'agree' | 'disagree' | 'unresolved' | 'insufficient' | 'inspect' | 'unavailable'
       concern?: string
       omitted?: number[]
-      passages?: { source: number; text: string; result: boolean; basis: boolean; additional?: boolean }[]
+      passages?: { source: number; text: string; result: boolean; basis: boolean; additional?: boolean; uncovered?: boolean }[]
     }
     studyMap?: {
       terms: string[]

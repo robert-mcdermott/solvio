@@ -69,9 +69,12 @@ def fields_for(template):
     return {"general": FIELDS, "outcomes": OUTCOME_FIELDS}[template]
 
 
-def split_passages(text):
+def split_passages(text, *, comparisons=False):
     # Keep punctuation, internal whitespace, units and negative signs unchanged.
-    return [s.strip() for s in re.split(r"(?<=[.!?])\s+|[\r\n]+", text) if s.strip()]
+    boundary = r"(?<=[.!?])\s+|[\r\n]+"
+    if comparisons:
+        boundary = r"(?i:(?<!\bvs\.))" + boundary
+    return [s.strip() for s in re.split(boundary, text) if s.strip()]
 
 
 # A numeric time or rate alone cannot establish a count. This is a conservative

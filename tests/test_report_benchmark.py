@@ -212,3 +212,32 @@ def test_invalid_private_cases_fail_before_replay(pair, tmp_path, change):
     bench.FIXTURE.write_text(json.dumps(data))
     with pytest.raises(CommandError):
         run(tmp_path)
+
+
+async def test_cloud_readers_see_only_blinded_evidence_and_skip_invalid_batches(monkeypatch):
+    from types import SimpleNamespace
+
+    from benchmarks import report_readers
+
+    packet = {
+        "version": "v",
+        "reviewer": "",
+        "evidence": {str(n): {"statement": "Public claim", "citations": []} for n in range(4)},
+        "answers": {str(n): {"claim": None} for n in range(4)},
+    }
+    calls = []
+
+    async def ask(prompt, payload, route, stage, model, **options):
+        assert stage == "review" and options == {"passages": True}
+        assert payload == {k: packet["evidence"][k] for k in payload}
+        calls.append(list(payload))
+        if len(calls) == 1:
+            return {"0": "flag", "1": "unknown", "2": "support"}
+        return {"3": "support", "extra": "support"}
+
+    monkeypatch.setattr(report_readers.orchestrator, "ask", ask)
+    result = await report_readers.read(packet, SimpleNamespace(fingerprint="abc"))
+    assert calls == [["0", "1", "2"], ["3"]]
+    assert result["reviewer"] == "model_abc"
+    assert [v["claim"] for v in result["answers"].values()] == ["flag", "skip", "support", "skip"]
+    assert packet["answers"]["0"]["claim"] is None

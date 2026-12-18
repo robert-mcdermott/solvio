@@ -893,6 +893,7 @@ def preview_search(plan, available):
         if not index and plan.get("orchestrated") and "findingRef" not in plan:
             preview["extractFindings"] = True
             preview["secondReading"] = True
+            preview["retryResponse"] = True
         queries.append(preview)
     return queries
 

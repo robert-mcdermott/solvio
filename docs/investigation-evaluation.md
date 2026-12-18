@@ -539,3 +539,27 @@ uv run -m benchmarks.evidence_first --live output/relevance/qa/before.json
 uv run -m benchmarks.evidence_first --extract --live output/relevance/qa/after.json
 uv run -m benchmarks.evidence_first --pair output/relevance/qa/before.json output/relevance/qa/after.json --save output/relevance/qa/paired.json
 ```
+
+### Blinded model checks of investigation reports
+
+The public report benchmark exercises the chat API, worker checkpoints, approved PubMed searches, synthesis, citation checks, second reading and report download. It uses a disposable database. The three question pairs cover blood pressure trials, patient positioning trials and observational versus randomized evidence on coronary outcomes. These are familiar regression cases.
+
+On one run with `ergo:cloud`, all three reports completed both rounds. Solvio retrieved and cited all six target papers across the reports. All 19 citation references resolved to records. Only two target papers contributed a statement accepted into the findings section. Two other targets carried correction alerts. The reports kept those records available for inspection. Every exported report regenerated with its original digest.
+
+For a separate check, `kimi-k3.1-pro:cloud` and `deepseek-v4.1-flash:cloud` received only the 18 cited statements and their associated excerpts in batches of up to three. They did not see Solvio's judgments, the reference list, other answers or each other's labels. Both gave a decision on 15 statements. They agreed on 13, supporting 12 and flagging one. The readings differed on two, including one statement Solvio had accepted. At least one reader skipped each of the other three.
+
+Solvio accepted two of the 12 jointly supported statements. The other ten warrant inspection. Some joined design details and multiple outcomes in one claim. Others came from flagged publications. A reader can find literal support in an excerpt without seeing a later correction. Agreement between models cannot establish scientific correctness or replace independent expert review. This check covers cited claims only. It cannot assess missing evidence or the adequacy of the overall comparison.
+
+The run exposed split comparisons at “vs.”, equivalent decimal notation for p-values and an interrupted citation check on a subsequent run. The final two-round positioning retest retrieved and cited both target papers. Each contributed an accepted finding. Three citation checks still raised numeric warnings and seven records had no validated passage selection. This single retest used a different set of retrieved papers and newly generated text. It does not establish an accuracy improvement.
+
+A separate offline regression streamed 60 saved Opus answers through the OpenAI-compatible parser in nine-character chunks with a normal stop marker. Four contained a gateway interruption message, including two after partial text. The parser rejected all four and preserved the other 56. Counting interrupted answers as misses reduced the matching labels from 41 to 40 out of 60. This exercise tested detection. Controlled worker and browser tests separately injected interruptions to check recovery and accounting.
+
+To repeat with configured cloud routes, use new output directories. The first command sends the built-in public questions through Solvio. The second explicitly sends the cited claims and excerpts from those runs to two additional models. Use only public benchmark output. These calls can incur charges. Regular chat does not send evidence to these additional routes.
+
+```sh
+SOLVIO_CLOUD_ONLY=1 uv run benchmarks/run_reports.py --route default --output output/reports-new
+SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.report_readers output/reports-new --live kimi deepseek --output output/reports-new/checks
+uv run manage.py benchmark_reports output/reports-new --blind --reviews output/reports-new/checks/reader-1.json output/reports-new/checks/reader-2.json
+```
+
+The last command works offline. Each review packet includes the evidence, a version identifier and model decisions. An invalid batch counts as skipped. The evaluator rejects a changed packet or mismatched report version. Store the outputs privately.

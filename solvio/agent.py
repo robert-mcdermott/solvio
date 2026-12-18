@@ -54,7 +54,7 @@ from .evidence import (
     trial_link,
 )
 from .outbound import AccessChanged, required_reviews, services
-from .providers import ProviderError, generate, output_limit
+from .providers import IncompleteResponse, ProviderError, generate, output_limit
 from .review import assess, can_recheck
 from .sources import REPORTER, WEB
 
@@ -1376,19 +1376,47 @@ Note possible overlapping cohorts. Do not count publications as independent part
             usage["reserve"],
         )
     turn.plan["window"] = usage
-    pending = ""
-    async for part in generate(system, messages, route=route, effort=turn.reasoning):
-        if len(turn.answer) + len(pending) + len(part) > 60000:
-            raise ProviderError("The response exceeded the display limit.")
-        if turn.plan.get("multiStep"):
-            part, pending = citation_chunk(pending + part)
-        turn.answer += part
-        yield turn
-    if pending:
-        turn.answer += pending
-        yield turn
-    if not turn.answer.strip():
-        raise ProviderError("The model returned no answer. Try again.")
+    if turn.plan.get("orchestrated"):
+        turn.plan["claimVersion"] = 2
+    for attempt in range(2):
+        pending = ""
+        options = {"stage": "answerRetry"} if attempt else {}
+        try:
+            async with aclosing(
+                generate(system, messages, route=route, effort=turn.reasoning, **options)
+            ) as stream:
+                async for part in stream:
+                    if len(turn.answer) + len(pending) + len(part) > 60000:
+                        raise ProviderError("The response exceeded the display limit.")
+                    if turn.plan.get("multiStep"):
+                        part, pending = citation_chunk(pending + part)
+                    turn.answer += part
+                    yield turn
+            if pending:
+                turn.answer += pending
+                yield turn
+            if not turn.answer.strip():
+                raise IncompleteResponse("The model returned no answer. Try again.")
+            return
+        except IncompleteResponse:
+            turn.answer = ""
+            if (
+                attempt
+                or not turn.plan.get("orchestrated")
+                or turn.plan.get("checkpoint") != "approved"
+                or turn.plan.get("retried")
+                or not turn.plan["queries"][0].get("retryResponse")
+            ):
+                raise
+            # Start over with the approved evidence only. Never replay searches or tools.
+            verify_approval(turn)
+            turn.plan["retried"] = "answer"
+            turn.stage = "Response interrupted · rewriting from the same evidence"
+            turn.notice = (turn.notice + " The first draft was interrupted and discarded.").strip()
+            yield turn
+        except (ProviderError, TimeoutError, asyncio.CancelledError):
+            turn.answer = ""
+            raise
 
 
 async def run(turn, history, route, *, subject=None, save_batch=None):
@@ -1460,7 +1488,10 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                     or not turn.sources
                     or turn.retrieval is not None
                     or turn.review
-                    or any(call["stage"] in ("review", "conclusion") for call in turn.usage)
+                    or any(
+                        call["stage"] in ("review", "reviewRetry", "conclusion")
+                        for call in turn.usage
+                    )
                     or "secondReading" in turn.plan
                 ):
                     raise AccessChanged
@@ -1470,7 +1501,11 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                     turn.answer
                     or turn.plan.get("synthesisSaved")
                     or "studyFindings" in turn.plan
-                    or any(call["stage"] in ("answer", "review", "findings") for call in turn.usage)
+                    or any(
+                        call["stage"]
+                        in ("answer", "answerRetry", "review", "reviewRetry", "findings")
+                        for call in turn.usage
+                    )
                 ):
                     raise AccessChanged
                 if turn.mode not in ("chat", "collection") and not (

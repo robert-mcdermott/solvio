@@ -86,3 +86,60 @@ def test_flash_cloud_disables_thinking_for_structured_calls_only():
     assert "think" not in providers.request_data("system", [], False, route)[2]
     route.model = "other:cloud"
     assert "think" not in providers.request_data("system", [], True, route)[2]
+
+
+@pytest.mark.parametrize(
+    ("provider", "wire"),
+    [
+        ("openai", 'data: {"choices":[{"delta":{"content":"Yes."},"finish_reason":"length"}]}'),
+        ("anthropic", 'data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}'),
+        ("ollama", '{"done":true,"done_reason":"length"}'),
+        ("openai", 'data: {"choices":[{"delta":{"content":"Yes."}}]}'),
+    ],
+)
+async def test_interruptions_are_distinct_from_refusals(provider, wire):
+    with pytest.raises(providers.IncompleteResponse):
+        async for _ in providers.read_stream(httpx.Response(200, text=wire), provider):
+            pass
+
+
+@pytest.mark.parametrize(
+    ("provider", "wire"),
+    [
+        ("openai", 'data: {"choices":[{"delta":{},"finish_reason":"content_filter"}]}'),
+        ("openai", 'data: {"choices":[{"delta":{"refusal":"Declined"}}]}'),
+        ("anthropic", 'data: {"type":"message_delta","delta":{"stop_reason":"refusal"}}'),
+        ("ollama", '{"done":true,"done_reason":"blocked"}'),
+    ],
+)
+async def test_blocked_answers_are_not_retryable(provider, wire):
+    with pytest.raises(providers.ProviderError) as exc:
+        async for _ in providers.read_stream(httpx.Response(200, text=wire), provider):
+            pass
+    assert not isinstance(exc.value, providers.IncompleteResponse)
+
+
+async def test_gateway_interruption_can_split_inside_a_successful_stream():
+    import json
+
+    from solvio.meter import Meter
+
+    route = SimpleNamespace(provider="openai", stream_usage=True, rates=None)
+    meter = Meter(route, "answer")
+    events = [
+        {"choices": [{"delta": {"content": text}}]}
+        for text in [
+            "Yes. An effect",
+            "The selected model cannot ",
+            "continue this",
+            " conversation.",
+        ]
+    ] + [
+        {"choices": [{"delta": {}, "finish_reason": "stop"}]},
+        {"choices": [], "usage": {"prompt_tokens": 24, "completion_tokens": 12}},
+    ]
+    wire = "".join("data: " + json.dumps(event) + "\n" for event in events) + "data: [DONE]"
+    with pytest.raises(providers.IncompleteResponse):
+        async for _ in providers.read_stream(httpx.Response(200, text=wire), "openai", meter):
+            pass
+    assert meter.entry["output"] == 12

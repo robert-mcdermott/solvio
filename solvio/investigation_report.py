@@ -173,6 +173,8 @@ def snapshot(chain, repeats):
                         "namedStudy",
                         "studyFindings",
                         "secondReading",
+                        "claimVersion",
+                        "retried",
                         "steps",
                         "sources",
                         "searchOrder",
@@ -243,7 +245,7 @@ def audit_round(r):
         checks = assessment["checks"]
         saved = dict(
             status="complete",
-            plan={"multiStep": True},
+            plan={"multiStep": True, "claimVersion": r["plan"].get("claimVersion", 1)},
             answer=r["answer"],
             sources=r["sources"],
             review=checks,
@@ -281,7 +283,17 @@ def audit_round(r):
             for text in [*parts, *check.get("relatedPassages", []), check.get("siteContext", "")]:
                 if normalize(text) not in excerpt:
                     raise ValueError
-        audits.append(saved.get("claimAudit", {"rows": [], "omitted": 0}))
+        audit = saved.get("claimAudit", {"rows": [], "omitted": 0})
+        if r["plan"].get("secondReading", {}).get("holdLead") and audit["rows"]:
+            lead = next(
+                (line.strip() for line in claim_audit.prose_lines(r["answer"]) if line.strip()), ""
+            )
+            if (
+                lead.startswith(audit["rows"][0]["claim"])
+                and audit["rows"][0]["status"] == "support"
+            ):
+                audit["rows"][0]["status"] = "conclusion needs review"
+        audits.append(audit)
     return audits
 
 
@@ -535,6 +547,9 @@ def history(rounds, mapping):
             )
         reason = plan.get("stopReason", "")
         lines.append(md(STOP.get(reason, reason or "No stop reason saved")))
+        if plan.get("retried") in ("answer", "review"):
+            step = "Synthesis" if plan["retried"] == "answer" else "Citation review"
+            lines.append(f"{step} was interrupted and retried once with the same evidence.")
         if findings := plan.get("studyFindings"):
             lines.append(
                 "**Study findings before synthesis** · Model selections from publication excerpts. Check relevance and interpretation against each source."
@@ -576,6 +591,8 @@ def history(rounds, mapping):
                         if passage["result"]
                         else "Limitation"
                     )
+                    if passage.get("uncovered"):
+                        label += " · Check against citation evidence"
                     if passage.get("additional"):
                         label += " · Additional result from second reading"
                     lines.append(

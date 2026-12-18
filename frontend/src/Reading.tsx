@@ -340,7 +340,8 @@ export function Exchange({
   const screeningCalls = discovery
     ? discovery.limit * (turn.plan.queries?.[0]?.screeningBatches ?? 0)
     : (turn.plan.queries?.reduce((n, q) => n + (q.screeningBatches ?? 0), 0) ?? 0)
-  const investigationCalls = (discovery ? discovery.limit + 2 : 5) + screeningCalls + findingCalls + secondReadCalls
+  const retryCalls = turn.plan.queries?.[0]?.retryResponse ? 1 : 0
+  const investigationCalls = (discovery ? discovery.limit + 2 : 5) + screeningCalls + findingCalls + secondReadCalls + retryCalls
   const proposal =
     decision?.action === 'search' && decision.option === undefined ? decision : undefined
   const basis = proposal && turn.sources[proposal.basis - 1]
@@ -997,6 +998,7 @@ export function Exchange({
             ))}
           {turn.plan.queries?.[0]?.secondReading && (
             <p>
+              {retryCalls > 0 && 'Solvio can retry writing or citation review once per investigation if interrupted. '}
               {turn.plan.queries[0].extractFindings && 'Solvio selects result passages before writing. '}
               Your model may read the publication excerpts again without seeing its draft to check the conclusion.
             </p>
@@ -1931,7 +1933,7 @@ function SecondReading({ check, inspect }: {
   check: NonNullable<Turn['plan']['secondReading']>
   inspect: (index: number) => void
 }) {
-  const flag = ['disagree', 'unresolved', 'insufficient'].includes(check.status) || !!check.omitted?.length
+  const flag = ['disagree', 'unresolved', 'insufficient'].includes(check.status) || !!check.omitted?.length || check.passages?.some(p => p.uncovered)
   if (check.status === 'unavailable') return <p className="fine">{check.summary}</p>
   return (
     <details className="second-reading" open={flag}>
@@ -1942,6 +1944,7 @@ function SecondReading({ check, inspect }: {
         <blockquote key={i}>
           <button type="button" className="link" onClick={() => inspect(item.source - 1)}>
             {item.result ? (item.basis ? 'Result and limitation' : 'Result') : 'Limitation'} [{item.source}]
+            {item.uncovered && ' · Check against citation evidence'}
             {item.additional && ' · Additional result'}
             {check.omitted?.includes(item.source) ? ' · Uncited in answer' : ''}
           </button>

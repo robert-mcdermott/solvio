@@ -326,3 +326,14 @@ def test_evidence_tables_link_exact_selections_and_withhold_later_alerts():
     markdown = package(data)["markdown"]
     assert "Model selection · Result" not in markdown
     assert "standing was observed" not in markdown
+
+
+def test_disputed_conclusion_is_not_promoted_despite_supported_citation():
+    data = sample()
+    first = data["rounds"][0]
+    first["plan"]["secondReading"] = dict(
+        status="disagree", summary="The readings differed.", holdLead=True
+    )
+    text = package(data)["markdown"]
+    assert "conclusion needs review" in text.split("## Needs review")[1]
+    assert "The readings differed." in text

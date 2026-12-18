@@ -38,9 +38,23 @@ NEGATIVE = re.compile(
 
 
 def normalize(text):
-    text = text.replace("**", "")
+    text = re.sub(r"\*([pP])\*", r"\1", text.replace("**", ""))
+    # Preserve the measure when abstracts repeat it in abbreviated form.
+    text = re.sub(r"\b(relative risk|risk ratio)\s*\[RR\]", r"\1", text, flags=re.I)
+    text = re.sub(r"\bhazard ratio\s*\[HR\]", "hazard ratio", text, flags=re.I)
+    text = re.sub(r"\bconfidence interval\s*\[CI\]", "confidence interval", text, flags=re.I)
     text = re.sub(r"\bOR\b(?=\s*(?:was |of |[,=:]?\s*[.\d]))", "odds ratio", text)
     return " ".join(text.lower().replace("−", "-").replace("≤", "<=").replace("≥", ">=").split())
+
+
+def probability_notation(text):
+    """Canonicalize .05 and 0.05 only for a labeled probability, never a measurement."""
+    return re.sub(
+        r"(?<!\w)(\*{0,2}p\*{0,2}(?:[ -]?value)?\s*(?:<=|>=|[≤≥<>:=]|was\b|of\b)\s*)\.(?=\d)",
+        r"\g<1>0.",
+        text,
+        flags=re.I,
+    )
 
 
 def effects(text):

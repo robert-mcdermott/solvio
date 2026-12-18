@@ -40,13 +40,16 @@ async def test_second_reading_omits_draft_reviewer_and_registry(monkeypatch):
     assert result["status"] == "disagree"
     assert result["omitted"] == [1]
     assert result["passages"][0] == dict(
-        source=1, text="No improvement was detected.", result=True, basis=False
+        source=1, text="No improvement was detected.", result=True, basis=False, uncovered=True
     )
     assert result["passages"][-1]["basis"] and result["concern"]
     assert "uncited" in result["summary"]
     lead = "Maybe — inconclusive [1] [3]"
     assert check.compare(lead, reading)["status"] == "unresolved"
-    reviews = [dict(claim=lead, verdict="support")]
+    reviews = [
+        dict(claim=lead, verdict="support", source=1, quote="No improvement was detected."),
+        dict(claim=lead, verdict="support", source=3, quote="A second cohort improved."),
+    ]
     assert check.compare(lead, reading, reviews)["status"] == "agree"
     assert (
         check.compare(lead, reading, reviews + [dict(claim="Other", verdict="conflict")])["status"]
@@ -138,3 +141,43 @@ def test_disjoint_question_sets_and_shared_error_accounting():
         flaggedErrors=1,
         agreedErrors=1,
     )
+
+
+def test_matching_direction_requires_covering_each_result_at_the_right_source():
+    reading = check.validate(READING, check.packet("Question", SOURCES)["papers"])
+    lead = "Maybe, results differ [1]."
+    other = "Participants improved [3]."
+    answer = lead + "\n" + other
+    review = [
+        dict(claim=lead, source=1, verdict="support", quote="No improvement was detected."),
+        dict(claim=other, source=3, verdict="support", quote="Follow-up was short."),
+    ]
+    for wrong in [{}, {"source": 1, "quote": "A second cohort improved."}]:
+        result = check.compare(answer, reading, [review[0], review[1] | wrong])
+        assert result["status"] == "unresolved" and result["holdLead"]
+        assert result["passages"][1]["uncovered"] and not result["omitted"]
+    review[1]["passages"] = ["A second cohort improved.", "Follow-up was short."]
+    result = check.compare(answer, reading, review)
+    assert result["status"] == "agree" and not result["holdLead"]
+    assert not any(p.get("uncovered") for p in result["passages"])
+
+
+def test_plans_and_incomplete_passages_cannot_confirm_conclusions():
+    for text in ["The trial will measure mobility.", "The primary outcome was…"]:
+        with pytest.raises(ValueError):
+            check.validate(READING | {"results": [1]}, {1: {1: text, 4: "Small sample."}})
+    interrupted = "Yes, scores increased [1].The selected model cannot continue this conversation."
+    assert conclusions.verdict(interrupted) == "unparsed"
+
+
+def test_comparison_abbreviation_binds_rates_to_the_same_source():
+    from solvio import claim_audit, review
+
+    claim = "Rates were 5.3% vs. 8.1% at day 14 [1]."
+    assert claim_audit.pairs(claim) == [{"claim": claim, "source": 1}]
+    assert claim_audit.pairs(claim, version=1)[0]["claim"].startswith("8.1%")
+    text = "Rates were 5.3% vs. 8.1% at day 14."
+    record = dict(kind=PUBMED, excerpt=text + " More work is needed.")
+    numbered = review.numbered_sources({1: record})
+    assert numbered[1]["passages"][1] == text
+    assert numbered[1]["passages"][2] == "More work is needed."

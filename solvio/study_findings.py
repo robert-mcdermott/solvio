@@ -3,7 +3,7 @@
 import re
 from functools import partial
 
-from . import abstract_batches, conclusion_check, orchestrator
+from . import abstract_batches, orchestrator
 from .providers import ProviderError, RateLimited, generate
 
 FORMAT = """Return only one JSON object, keyed by every supplied paper number. Each value is
@@ -73,6 +73,13 @@ alone cannot establish equivalence, absence, safety or that an intervention is u
 For a question about whether a study supports a claim, distinguish evidence against the
 claim from failure to study it. Separate modeled projections from observed outcomes.
 Do not infer an effect on a clinical outcome from a different endpoint.
+For each paper, identify the comparison, endpoint, timing and direction before combining
+results. Keep the reported estimate and its uncertainty together when available. If one
+study detects a difference and another does not, compare estimates, intervals and designs.
+Different significance labels alone do not show that effects differ. Do not count papers
+as votes. For a question about whether a study detected a difference, a reported null
+test answers that narrow question. For a question about whether an effect is absent,
+consider what effects the interval still permits. Do not convert uncertainty to certainty.
 Use interpretationChecks as prompts to examine the cited wording, never as evidence
 of an actual discrepancy."""
 
@@ -85,6 +92,10 @@ PLANS = re.compile(
 
 def eligible(text):
     return 10 <= len(text) <= 900 and not text.endswith("…")
+
+
+def result_candidate(text):
+    return eligible(text) and not abstract_batches.PLANNED.search(text) and not PLANS.search(text)
 
 
 def decode(papers, raw):
@@ -115,12 +126,7 @@ def decode(papers, raw):
             row["context"] = parts[method]
         for ref in sorted(results):
             text = parts[ref]
-            if (
-                eligible(text)
-                and not abstract_batches.PLANNED.search(text)
-                and not PLANS.search(text)
-                and text not in row["results"]
-            ):
+            if result_candidate(text) and text not in row["results"]:
                 row["results"].append(text)
         if (
             limit is not None
@@ -174,12 +180,7 @@ def annotate(findings, papers):
         # Prefer additional evidence omitted from the selection.
         for pattern, caution in CHECKS:
             matches = [
-                text
-                for text in parts.values()
-                if eligible(text)
-                and not abstract_batches.PLANNED.search(text)
-                and not PLANS.search(text)
-                and pattern.search(text)
+                text for text in parts.values() if result_candidate(text) and pattern.search(text)
             ]
             if matches:
                 text = min(matches, key=lambda t: t in row["results"])
@@ -213,7 +214,9 @@ def unpack(raw):
 
 
 async def extract(question, sources, route):
-    payload = conclusion_check.packet(question, sources)
+    from .conclusion_check import packet
+
+    payload = packet(question, sources)
     if not payload["papers"]:
         return None
     try:

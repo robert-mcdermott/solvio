@@ -1999,3 +1999,75 @@ def test_findings_approved_metered_and_used_only_before_synthesis(client, start,
     assert state["calls"][-3:] == ["findings", "answer", "review"]
     assert state["answer"]["studyFindings"] == turn.plan["studyFindings"]
     assert LabUsage.objects.filter(run_id=turn.pk, stage="findings", model=turn.model).count() == 1
+
+
+@pytest.mark.parametrize("recover", [True, False])
+def test_restart_synthesis_once_from_approved_sources(client, start, monkeypatch, recover):
+    turn, state = start(followup={"action": "finish"})
+    assert turn.plan["queries"][0].pop("retryResponse")
+    assert orchestrator.approval_id(turn) != turn.plan["reviewId"]
+    turn.refresh_from_db()
+    calls = []
+
+    async def interrupted(system, messages, *, route, stage="answer", **kw):
+        await before_inference(stage)
+        Meter(route, stage).report(27, 12)
+        calls.append((stage, messages))
+        if stage == "answer" or not recover:
+            yield "Discard this claim {{sour"
+            raise agent.IncompleteResponse()
+        yield "New claim {{source 1}}"
+
+    monkeypatch.setattr(agent, "generate", interrupted)
+    assert approve(client, turn).status_code == 200
+    turn.refresh_from_db()
+    for _ in range(8):
+        if turn.status != "running":
+            break
+        advance(turn)
+    assert [s for s, _ in calls] == ["answer", "answerRetry"]
+    assert calls[0][1] == calls[1][1] and "Discard" not in str(calls[1][1])
+    assert len([c for c in state["calls"] if isinstance(c, tuple)]) == 1
+    assert LabUsage.objects.filter(run_id=turn.pk, stage__in=["answer", "answerRetry"]).count() == 2
+    if recover:
+        assert turn.status == "complete" and turn.answer == "New claim [1]"
+        assert "discarded" in turn.notice and state["calls"].count("review") == 1
+    else:
+        assert turn.status == "failed" and not turn.answer
+        assert "review" not in state["calls"] and "synthesisSaved" not in turn.plan
+
+
+@pytest.mark.parametrize("already_retried", [True, False])
+def test_synthesis_and_review_share_one_extra_call(client, start, monkeypatch, already_retried):
+    from solvio import review
+
+    turn, _ = start(followup={"action": "finish"})
+    calls = []
+
+    async def model(system, messages, *, route, stage="answer", **kw):
+        await before_inference(stage)
+        Meter(route, stage).report(50, 10)
+        calls.append(stage)
+        if stage == "review" or (stage == "answer" and already_retried):
+            yield "Incomplete draft"
+            raise agent.IncompleteResponse()
+        if stage == "reviewRetry":
+            yield '{"0":null}'
+        else:
+            yield "Summary {{source 1}}"
+
+    monkeypatch.setattr(agent, "generate", model)
+    monkeypatch.setattr(agent, "assess", review.assess)
+    monkeypatch.setattr(review, "generate", model)
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    expected = (
+        ["answer", "answerRetry", "review"]
+        if already_retried
+        else ["answer", "review", "reviewRetry"]
+    )
+    assert calls == expected
+    assert turn.answer == "Summary [1]"
+    assert turn.review[0]["verdict"] == "unclear"
+    assert ("Citation review unavailable" in turn.notice) == already_retried
+    assert LabUsage.objects.filter(run_id=turn.pk, stage__in=expected).count() == 3

@@ -39,9 +39,13 @@ def prose_lines(answer):
             yield re.sub(r"`+[^`]*`+", "", line)
 
 
-def statements(answer):
+def statements(answer, *, version=2):
+    # Preserve the original sentence boundaries for saved citation positions and replays.
+    boundary = r"(?<=[.?!])\s+(?=[A-Z*0-9])"
+    if version == 2:
+        boundary = r"(?i:(?<!\bvs\.))" + boundary
     for line in prose_lines(answer):
-        for part in re.split(r"(?<=[.?!])\s+(?=[A-Z*0-9])", line):
+        for part in re.split(boundary, line):
             text = part.strip()
             if not text:
                 continue
@@ -59,10 +63,10 @@ def reviewable(text):
     return len(text) <= CLAIM_LENGTH and bool(re.search(r"\w", CITATION.sub("", text)))
 
 
-def pairs(answer):
+def pairs(answer, *, version=2):
     return [
         {"claim": text, "source": source}
-        for text, refs in statements(answer)
+        for text, refs in statements(answer, version=version)
         if refs and reviewable(text)
         for source in refs
     ]
@@ -124,7 +128,7 @@ def attach(turn):
     rows, reviews = [], turn["review"]
     index = 0
     skipped = 0
-    for text, refs in statements(turn["answer"]):
+    for text, refs in statements(turn["answer"], version=turn["plan"].get("claimVersion", 1)):
         eligible = bool(refs) and reviewable(text)
         # Keep every reviewed statement even after a long uncited preamble.
         if len(rows) >= DISPLAY_LIMIT and (not eligible or index >= len(reviews)):

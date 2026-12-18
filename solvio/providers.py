@@ -20,6 +20,23 @@ class ProviderError(Exception):
     pass
 
 
+class IncompleteResponse(ProviderError):
+    """Only an interrupted text generation is eligible for a bounded restart."""
+
+    def __init__(
+        self, message="The model response was interrupted. No complete answer was received."
+    ):
+        super().__init__(message)
+
+
+# Some compatible gateways put an error in the assistant text and still send "stop".
+INTERRUPTION = "the selected model cannot continue this conversation."
+
+
+def interrupted(text):
+    return INTERRUPTION in text.lower()
+
+
 class RateLimited(ProviderError):
     message = "Model rate limit reached. Try again later."
 
@@ -133,6 +150,25 @@ async def read_openai_usage(lines, meter):
 
 
 async def read_stream(response, provider, meter=None):
+    # Keep enough overlap for a gateway error split between arbitrary chunks.
+    tail = ""
+    failed = False
+    try:
+        async for chunk in stream_events(response, provider, meter):
+            joined = tail + chunk
+            if failed or interrupted(joined):
+                # Drain the stream to retain any usage trailer for the failed call.
+                failed = True
+                continue
+            tail = joined[-len(INTERRUPTION) :]
+            yield chunk
+    except (httpx.ReadError, httpx.ReadTimeout, httpx.RemoteProtocolError) as exc:
+        raise IncompleteResponse() from exc
+    if failed:
+        raise IncompleteResponse()
+
+
+async def stream_events(response, provider, meter):
     lines = response.aiter_lines()
     async for line in lines:
         if provider != "ollama":
@@ -141,7 +177,7 @@ async def read_stream(response, provider, meter=None):
             line = line[5:].strip()
         if not line:
             continue
-        if line == "[DONE]":
+        if line == "[DONE]" and provider == "openai":
             return
         event = json.loads(line)
         if "error" in event:
@@ -152,30 +188,38 @@ async def read_stream(response, provider, meter=None):
             if content := event.get("message", {}).get("content"):
                 yield content
             if event.get("done"):
-                if event.get("done_reason") == "length":
-                    raise ProviderError("The model reached its output limit.")
+                reason = event.get("done_reason")
+                if reason == "length":
+                    raise IncompleteResponse("The model reached its output limit.")
+                if reason not in (None, "stop"):
+                    raise ProviderError("Ollama stopped the response early.")
                 return
         elif provider == "anthropic":
             if event["type"] == "content_block_delta" and event["delta"]["type"] == "text_delta":
                 yield event["delta"]["text"]
-            if (
-                event["type"] == "message_delta"
-                and event["delta"].get("stop_reason") == "max_tokens"
-            ):
-                raise ProviderError("The model reached its output limit.")
+            if event["type"] == "message_delta":
+                reason = event.get("delta", {}).get("stop_reason")
+                if reason == "max_tokens":
+                    raise IncompleteResponse("The model reached its output limit.")
+                if reason not in (None, "end_turn", "stop_sequence"):
+                    raise ProviderError("Anthropic stopped the response early.")
             if event["type"] == "message_stop":
                 return
         elif choices := event.get("choices"):
             choice = choices[0]
+            if choice.get("delta", {}).get("refusal"):
+                raise ProviderError("The provider declined this response.")
             if content := choice.get("delta", {}).get("content"):
                 yield content
-            if choice.get("finish_reason") in ("stop", "length"):
+            if choice.get("finish_reason") is not None:
                 if meter and meter.route.stream_usage:
                     await read_openai_usage(lines, meter)
                 if choice["finish_reason"] == "length":
-                    raise ProviderError("The model reached its output limit.")
+                    raise IncompleteResponse("The model reached its output limit.")
+                if choice["finish_reason"] != "stop":
+                    raise ProviderError("The provider stopped the response early.")
                 return
-    raise ProviderError("The model stream ended unexpectedly.")
+    raise IncompleteResponse("The model stream ended unexpectedly.")
 
 
 def open_bedrock(system, messages, planning, route, effort, limit=None):
@@ -219,6 +263,8 @@ async def bedrock(system, messages, planning, route, effort, stage, limit):
                 continue
             if text := event.get("contentBlockDelta", {}).get("delta", {}).get("text"):
                 yield text
+        if stop in (None, "max_tokens"):
+            raise IncompleteResponse()
         if stop not in ("end_turn", "stop_sequence"):
             raise ProviderError("Bedrock stopped the response early.")
     finally:
@@ -267,7 +313,8 @@ async def generate(
     path, headers, body = request_data(system, messages, planning, route, effort, limit)
     if response_schema is not None and route.provider == "anthropic":
         body.setdefault("output_config", {})["format"] = {
-            "type": "json_schema", "schema": response_schema
+            "type": "json_schema",
+            "schema": response_schema,
         }
     try:
         async with httpx.AsyncClient(

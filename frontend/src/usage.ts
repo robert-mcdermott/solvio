@@ -4,7 +4,9 @@ export type CallUsage = {
     | 'followup'
     | 'followup2'
     | 'answer'
+    | 'answerRetry'
     | 'review'
+    | 'reviewRetry'
     | 'findings'
     | 'conclusion'
     | 'terms'
@@ -35,7 +37,9 @@ const labels = {
   followup: 'Follow-up planning',
   followup2: 'Evidence reassessment',
   answer: 'Answer',
+  answerRetry: 'Answer retry',
   review: 'Citation review',
+  reviewRetry: 'Citation review retry',
   findings: 'Study findings',
   conclusion: 'Second reading',
   terms: 'Related terms',

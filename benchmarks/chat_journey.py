@@ -1171,6 +1171,11 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
             assert data["abstractScreen"][0]["records"]["2"]["result"] == "Sleep did not improve."
         assert len(data["records"]) == 6
         assert data["studyFindings"]["papers"][1]["results"][0].endswith("Sleep did not improve.")
+        if extend and kwargs.get("stage") != "answerRetry":
+            from solvio.providers import IncompleteResponse
+
+            yield "Discarded draft {{source 1}}"
+            raise IncompleteResponse()
         yield "Sleep did not improve {{source 2}}."
 
     async def review(*args):
@@ -1203,7 +1208,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     box.fill("How consistent is the evidence that exercise improves sleep in adults?")
     page.get_by_text("I’ll screen studies", exact=False).wait_for()
     box.press("Enter")
-    page.get_by_text("25 model calls", exact=False).wait_for()
+    page.get_by_text("26 model calls", exact=False).wait_for()
     assert calls == ["planning"]
     assert posts[0]["discovery"]["priority"] == "conflicts"
     page.get_by_role("button", name="Approve investigation").click()
@@ -1225,6 +1230,10 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     assert "Check for an interaction test" in findings.inner_text()
     assert "A subgroup analysis found no significant difference" in findings.inner_text()
     second = page.locator(".second-reading")
+    if extend:
+        assert "first draft was interrupted" in page.locator("body").inner_text()
+        assert "Discarded draft" not in page.locator("body").inner_text()
+    assert "Check against citation evidence" in second.inner_text()
     assert "uncited evidence" in second.inner_text()
     assert "Additional result" in second.inner_text()
     assert "Sleep did not improve." in second.inner_text()

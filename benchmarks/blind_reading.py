@@ -11,9 +11,9 @@ from solvio import conclusion_check as check
 from solvio.catalog import routes
 
 
-def inputs(corpus):
+def inputs(corpus, prompt=check.PROMPT):
     return relevance.fingerprint(
-        [check.PROMPT, [check.packet(q, papers) for q, papers, _ in corpus.values()]]
+        [prompt, [check.packet(q, papers) for q, papers, _ in corpus.values()]]
     )
 
 
@@ -39,7 +39,11 @@ async def blind(corpus, path):
 
 
 def resolved(corpus, run):
-    if run["inputs"] != inputs(corpus) or run["readings"].keys() != corpus.keys():
+    # Only offline replay accepts the old prompt. Never resume it with new instructions.
+    if (
+        run["inputs"] not in (inputs(corpus), inputs(corpus, check.ORIGINAL_PROMPT))
+        or run["readings"].keys() != corpus.keys()
+    ):
         raise ValueError("Changed passages or incomplete check")
     verified = {}
     for key, (q, papers, _) in corpus.items():

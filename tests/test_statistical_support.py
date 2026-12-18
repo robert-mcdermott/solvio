@@ -51,3 +51,23 @@ def test_interval_cannot_be_assembled_from_unrelated_passages():
     assert row["verdict"] == "unclear"
     assert row["passages"] == parts
     assert any("confidence interval" in check for check in row["quantityChecks"])
+
+
+def test_leading_zero_in_p_values_does_not_hide_operator_or_measurement_mismatch():
+    from solvio.review import check_quantities
+
+    claim = "The 28-day rates were 32% versus 35% (*P*=0.31)."
+    parts = ["The 28-day rates were 32% versus 35% (P = .31).", "No other endpoints."]
+    assert not check_quantities(claim, parts)
+    assert not statistical_checks(claim, parts)
+    assert statistical_checks(claim.replace("*P*=", "*P*<"), parts)
+    assert statistical_checks(claim.replace("0.31", "0.031"), parts)
+    assert check_quantities(claim.replace("32%", "33%"), parts)
+
+
+def test_repeated_abbreviations_do_not_break_effect_or_interval_checks():
+    original = ["Relative risk [RR], 0.97; 95% confidence interval [CI], 0.84-1.13."]
+    claim = "RR 0.97, 95% CI 0.84–1.13"
+    assert not statistical_checks(claim, original)
+    assert statistical_checks(claim.replace("1.13", "1.09"), original)
+    assert statistical_checks(claim.replace("RR", "HR"), original)

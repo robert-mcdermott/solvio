@@ -9,11 +9,11 @@ from .budget import BudgetDenied
 from .catalog import reviewer_route
 from .interpretation import adjacent_site_limit, interpretation_checks
 from .outbound import AccessChanged
-from .providers import ProviderError, generate
+from .providers import IncompleteResponse, ProviderError, generate
 from .quantities import participant_counts, quantities, quantity_checks
 from .quantities import reported_numbers as reported_numbers
 from .sources import WEB
-from .statistical_support import statistical_checks
+from .statistical_support import probability_notation, statistical_checks
 from .study_passages import split_passages
 from .tool_registry import unique_object
 
@@ -48,7 +48,7 @@ def numbered_sources(excerpts):
     numbered = {}
     offset = 1
     for source, record in excerpts.items():
-        parts = split_passages(record["excerpt"])
+        parts = split_passages(record["excerpt"], comparisons=True)
         numbered[source] = {"kind": record["kind"], "passages": dict(enumerate(parts, offset))}
         offset += len(parts)
     return numbered
@@ -127,6 +127,8 @@ def text_matches(claim, passages):
 def check_quantities(statement, parts):
     # Context can supply participant counts separately, never assemble a
     # measured value, interval or visit from unrelated parts of the abstract.
+    statement = probability_notation(statement)
+    parts = [probability_notation(part) for part in parts]
     if len(parts) == 1:
         return quantity_checks(statement, parts[0])
     statement = participant_counts(statement)
@@ -258,7 +260,11 @@ def validate_review(pairs, sources, raw, *, selections=None):
 def review_inputs(turn):
     """Use the same eligibility rules when scheduling and performing a review."""
     plan = getattr(turn, "plan", {})
-    pairs = claim_audit.pairs(turn.answer) if plan.get("multiStep") else cited_claims(turn.answer)
+    pairs = (
+        claim_audit.pairs(turn.answer, version=plan.get("claimVersion", 1))
+        if plan.get("multiStep")
+        else cited_claims(turn.answer)
+    )
     sample = pairs[: claim_audit.LIMIT]
     table = plan.get("studyTable")
     covered = {r["source"] for r in table["rows"] if r["quotes"]} if table else None
@@ -302,6 +308,32 @@ def can_recheck(turn):
     ]
 
 
+async def review_text(turn, system, messages, **options):
+    for stage in ("review", "reviewRetry"):
+        raw = ""
+        try:
+            async for chunk in generate(system, messages, stage=stage, **options):
+                raw += chunk
+                if len(raw) > 12000:
+                    raise ProviderError("Citation review exceeded the response limit.")
+            if not raw.strip():
+                raise IncompleteResponse()
+            return raw
+        except IncompleteResponse:
+            plan = getattr(turn, "plan", {})
+            if (
+                stage != "review"
+                or getattr(turn, "status", None) != "running"
+                or not plan.get("orchestrated")
+                or plan.get("checkpoint") != "approved"
+                or plan.get("retried")
+                or not plan["queries"][0].get("retryResponse")
+            ):
+                raise
+            plan["retried"] = "review"
+            system += "\nKeep the response compact. Return only the required JSON with passage IDs."
+
+
 async def assess(turn, route):
     selection = getattr(turn, "reviewer", None)
     if selection is not None:
@@ -325,7 +357,8 @@ async def assess(turn, route):
     if checks:
         try:
             async with asyncio.timeout(75):
-                async for chunk in generate(
+                raw = await review_text(
+                    turn,
                     (PASSAGE_RUBRIC if auto else RUBRIC)
                     + (
                         "\nEvaluate each citation independently. Do not combine different sources to "
@@ -350,13 +383,9 @@ async def assess(turn, route):
                         }
                     ],
                     route=route,
-                    stage="review",
                     effort=effort,
                     **({"passages": True} if table or auto else {}),
-                ):
-                    raw += chunk
-                    if len(raw) > 12000:
-                        raise ProviderError("Citation review exceeded the response limit.")
+                )
                 if auto:
                     try:
                         selections = resolve_passages(raw, checks, excerpts)
@@ -371,6 +400,11 @@ async def assess(turn, route):
         except ProviderError as exc:
             raw = ""
             warning = f"Citation review unavailable. {exc} Check the sources manually."
+    if (
+        getattr(turn, "status", None) == "running"
+        and getattr(turn, "plan", {}).get("retried") == "review"
+    ):
+        warning = "Citation review was interrupted and retried. " + warning
     if any(
         1 <= p["source"] <= len(turn.sources)
         and turn.sources[p["source"] - 1].get("publicationAlerts")
