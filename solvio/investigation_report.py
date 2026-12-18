@@ -200,7 +200,7 @@ def snapshot(chain, repeats):
         "rounds": rounds,
         "comparisonVersion": 3,
         "estimateRecoveryVersion": 2,
-        "checkedRatioVersion": 1,
+        "checkedRatioVersion": 2,
         "studyMapVersion": 2,
         "reviewLeads": review_leads(chain),
     }
@@ -535,6 +535,7 @@ def verified_comparison(r, local, entries):
         r["assessments"][0]["checks"],
         plan.get("studyFindings"),
         legacy=not isinstance(group, dict) or group.get("version", 1) == 1,
+        explain=isinstance(group, dict) and group.get("version") == 3,
     )
     papers = conclusion_check.packet(r["question"], r["sources"], comparisons=True)["papers"]
     if not expected or expected != group or not ratio_comparison.verify(matches, papers, expected):
@@ -552,6 +553,8 @@ def verified_comparison(r, local, entries):
         lines.append(
             f"{link(ref)} · {item['measure']} {item['point']} ({item.get('level', '95')}% CI {item['low']} to {item['high']})"
         )
+        if item.get("range"):
+            lines.append("The reported interval covers ratios " + item["range"] + ".")
         lines.append("> " + md(item["text"]))
         if item.get("context"):
             lines.append("Study context · " + md(item["context"]))
@@ -1422,7 +1425,7 @@ def render(data):
         or data.get("comparisonVersion", 1) not in (1, 2, 3)
         or data.get("studyMapVersion", 1) not in (1, 2)
         or data.get("estimateRecoveryVersion", 0) not in (0, 1, 2)
-        or data.get("checkedRatioVersion", 0) not in (0, 1)
+        or data.get("checkedRatioVersion", 0) not in (0, 1, 2)
         or not rounds
         or combined != ("analyses" in data)
     ):
@@ -1511,7 +1514,9 @@ def render(data):
             appendix.extend(["### " + key, title, *evidence])
     if ratios:
         records = {ref: e["occurrences"][0][2] for ref, e in enumerate(entries, 1)}
-        for group in checked_ratios.comparisons(ratios, records):
+        for group in checked_ratios.comparisons(
+            ratios, records, explain=data.get("checkedRatioVersion") == 2
+        ):
             lines.extend(
                 [
                     "### Checked estimates · " + group["measure"] + " · " + group["endpoint"],
@@ -1525,6 +1530,11 @@ def render(data):
                     [
                         f"**{item['point']} (95% CI {item['low']} to {item['high']})** · {link(ref)} · "
                         f"{md(records[ref]['title'])} · Round {item['round']} · Statement {item['statement']}",
+                        *(
+                            ["The reported interval covers ratios " + item["range"] + "."]
+                            if "range" in item
+                            else []
+                        ),
                         "> " + md(item["text"]),
                     ]
                 )

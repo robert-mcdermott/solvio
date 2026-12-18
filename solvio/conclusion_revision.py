@@ -47,6 +47,9 @@ relative to its own comparator. Use separate sentences for requested design deta
 When the question asks about primary outcomes, label each ratio as primary outcome.
 Keep definitions of the composite endpoints in separate cited sentences for each study.
 Never infer differences from significance alone. Omit speculation and generic advice.
+Keep superiority and noninferiority findings separate. Preserve a reported null
+finding without claiming equal effects. A printed bound at the null is distinct
+from an interval spanning lower and higher ratios. Respect the stated reference arm.
 Use only the studies in papers. A correction may affect a secondary paper in the search
 rather than a requested study. Never infer an effect from a flagged study in the draft.
 Its hold will appear separately. Additional details

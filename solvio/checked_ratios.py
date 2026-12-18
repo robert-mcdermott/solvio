@@ -114,7 +114,36 @@ def checked(rows, checks, sources, plan):
             )
 
 
-def comparisons(items, records):
+def compatible(low, high):
+    """Describe only the printed range. The event and reference arm determine benefit."""
+    if high < 1:
+        return "below 1 throughout"
+    if low > 1:
+        return "above 1 throughout"
+    if high == 1:
+        return "below 1 up to and including 1"
+    if low == 1:
+        return "from 1 up to values above 1"
+    return "below, at and above 1"
+
+
+def explain_ranges(group):
+    """Annotate already checked rows without changing the saved source statements."""
+    rows = group["items"]
+    ranges = []
+    for row in rows:
+        row["range"] = compatible(Decimal(row["low"]), Decimal(row["high"]))
+    if min(Decimal(r["point"]) for r in rows) < 1 < max(Decimal(r["point"]) for r in rows):
+        ranges.append("Opposite point estimates alone do not show conflicting effects.")
+    if any(Decimal(r["low"]) <= 1 <= Decimal(r["high"]) for r in rows):
+        ranges.append(
+            "An interval containing 1 is compatible with no difference. It cannot establish equivalence on its own."
+        )
+    if ranges:
+        group["summary"] += " " + " ".join(ranges)
+
+
+def comparisons(items, records, *, explain=False):
     """One unambiguous result per publication. Suppress possible duplicates."""
     grouped = defaultdict(dict)
     for item in items:
@@ -151,4 +180,8 @@ def comparisons(items, records):
             summary = "At least one displayed point estimate equals 1."
         includes = sum(Decimal(r["low"]) <= 1 <= Decimal(r["high"]) for r in rows)
         summary += f" Intervals including 1 (the null value) · {includes} of {len(rows)}."
-        yield dict(measure=measure, endpoint=label, items=rows, summary=summary, limits=LIMITS)
+        group = dict(measure=measure, endpoint=label, items=rows, summary=summary, limits=LIMITS)
+        if explain:
+            group["items"] = [dict(row) for row in rows]
+            explain_ranges(group)
+        yield group

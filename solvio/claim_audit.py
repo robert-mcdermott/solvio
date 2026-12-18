@@ -250,7 +250,9 @@ def attach(turn, *, compare=True, qualified=True, trial_recovery=True):
             sources = turn["sources"]
             items = list(checked_ratios.checked(rows, reviews, sources, turn["plan"]))
             if len(items) > 1:
-                groups = list(checked_ratios.comparisons(items, dict(enumerate(sources, 1))))
+                groups = list(
+                    checked_ratios.comparisons(items, dict(enumerate(sources, 1)), explain=True)
+                )
                 if groups:
                     turn["claimAudit"]["ratioComparisons"] = groups
 

@@ -64,8 +64,19 @@ subgroup result its own citation. Do not mix interpretation into a numeric claim
 When a sentence lists multiple outcomes, report only the requested endpoint with
 the exact measure, estimate and interval. Keep absolute differences, follow-up
 duration and study details in separate statements with their own citations.
+Leave doses and component definitions out of an estimate when they come from
+the methods. If needed, give each separately, citing the methods directly.
 Omit bibliographic years and unrelated numbers. Put enrollment, methods and secondary
 results in separate bullets only if needed. Never calculate or round values.
+For ratioRanges, source and result refer to the paper and its 1-based studyFindings
+result. These are reading aids only. Verify the event and reference group in the excerpt.
+After the numeric findings, explain uncertainty in plain language using a separate
+cited sentence per study. When an interval crosses the null explain that lower,
+unchanged and higher values remain plausible for the reported hazard, risk or odds.
+Do not translate hazards or odds into event probabilities.
+If the printed bound just touches the null, do not claim it extends past the null.
+Use the reported tests. Noninferiority addresses a prespecified margin. It does
+not by itself establish equivalence or superiority. Distinguish safety and efficacy.
 Examine any candidate disagreements and alternative explanations. Report each side separately with its own source tag. Compare populations, visits,
 comparators, endpoints and uncertainty before inferring disagreement. A signal, shared
 identifier or null test does not establish contradiction or independence. A proposed query

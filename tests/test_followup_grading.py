@@ -85,3 +85,33 @@ def test_accurate_appendix_does_not_cancel_invented_confidence_level():
     assert grader.numerical_gate([row]) == "pass"
     assert grader.numerical_gate([row | {"exactInProse": []}]) == "incomplete"
     assert grader.numerical_gate([row | {"levelMismatch": ["42"]}]) == "fail"
+
+
+def test_interpretation_references_match_cases_and_record_opposite_directions():
+    manifest, key = grader.SUITES["interpretation"]
+    cases = load_cases(manifest)
+    references = json.loads(key.read_bytes())
+    assert set(references) == {uid for row in cases for uid in row["references"]}
+    for case in cases:
+        estimates = [grader.estimates(references[uid]["effect"]) for uid in case["references"]]
+        assert all(len(values) == 1 for values in estimates)
+        points = [next(iter(values))[0] for values in estimates]
+        assert (min(points) < 1 < max(points)) == case["opposite"]
+        for question in case["questions"]:
+            study = named_studies.identify(question)
+            assert study and not study["author"]
+            assert named_studies.query(
+                PUBMED, NCBI, [study["topic"], study["name"]], study
+            ).endswith("AND hasabstract")
+
+
+def test_journal_confidence_interval_abbreviation_precedes_bounds():
+    expected = grader.estimates("HR 1.07 (95% CI 0.87 to 1.33)")
+    assert expected
+    assert (
+        grader.estimates("hazard ratio, 1.07; 95% confidence interval [CI], 0.87 to 1.33; P=0.52")
+        == expected
+    )
+    assert not grader.estimates(
+        "HR 1.07 (95% confidence interval [CI] was missing). RR 0.87 to 1.33"
+    )

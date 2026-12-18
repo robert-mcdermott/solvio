@@ -47,6 +47,11 @@ def test_includes_independent_ratios_with_explicit_labels():
     (group,) = run["claimAudit"]["ratioComparisons"]
     assert group["measure"] == "hazard ratio"
     assert group["items"][0]["text"] == FIRST
+    assert [row["range"] for row in group["items"]] == [
+        "above 1 throughout",
+        "below, at and above 1",
+    ]
+    assert "Opposite point estimates alone" in group["summary"]
     assert "opposite sides" in group["summary"] and "1 of 2" in group["summary"]
     assert not conclusion_readers.measures("hazard ratio for 12 patients was 0.80")
     assert not conclusion_readers.measures("hazard ratio with treatment after 0.80")

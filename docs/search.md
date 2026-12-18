@@ -571,7 +571,11 @@ Open **Revised after checking the evidence** to inspect recovered passages. Solv
 
 ### Compare estimates during a revision
 
-Ask in chat, for example, “Compare the hazard ratios and confidence intervals across the trials. Do they disagree?” Review the proposed searches. For an eligible revision with two or three matching study results, Solvio can display a plot of hazard, risk or odds ratios in the answer. Select a study title or expand **Check the original result** to inspect the supporting text and any retained study context. A fresh reviewer must locate each result and both 95% confidence bounds in the cited publication. If a requested estimate is missing, citing the right passage alone cannot recover it.
+Ask in chat, for example, “Compare the hazard ratios and confidence intervals across the trials. Do they disagree?” Review the proposed searches. For an eligible revision with two or three matching study results, Solvio can display a plot of hazard, risk or odds ratios in the answer. Select a study title or expand **Check the original result** to inspect the supporting text and any retained study context. A fresh reviewer must locate each result and both confidence bounds in the cited publication. Check each study’s reported confidence level before comparing precision. If a requested estimate is missing, citing the right passage alone cannot recover it.
+
+The checked plot explains where each printed interval falls relative to 1, the ratio for no difference. If an upper bound is printed as 1.00, the label says the interval reaches 1. Rounding can hide additional precision. Consult the paper’s reported test before interpreting a boundary value. Check which outcome was measured and which group served as the reference before describing a lower ratio as a benefit.
+
+Solvio flags some explicit overstatements for review, including claims that noninferiority alone proves superiority or that opposing estimates alone prove a conflict. Check the prespecified margin, test and endpoint. These automated checks cannot establish that two trials measured the same effect.
 
 The comparison describes the reported estimates. It does not pool them, rank interventions or test for a difference across studies. Check outcome definitions, time points, treatment groups and populations. A difference in statistical significance alone cannot establish disagreement. A later publication alert or conflicting assessment can withhold the comparison in the investigation report.
 

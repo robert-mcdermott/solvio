@@ -44,6 +44,15 @@ missing from the answer. Include contrary findings. Never include background, me
 duplicate estimates, speculative explanations or results already stated. Return no prose."""
 
 
+RATIO_PROMPT = """
+For ratio comparisons independently check the event, reference arm, outcome definition
+and printed interval in each paper. Distinguish opposite point estimates from a
+demonstrated conflict. Neither a shared control nor interval overlap is a direct
+comparison. Check whether each bound touches or crosses the null. Require a clear
+explanation of plausible effects when requested. Noninferiority alone cannot establish
+equivalence or superiority. Check reported safety and efficacy tests separately.
+"""
+
 NAMED_STUDY_PROMPT = """
 Flag a total enrollment count attributed to one arm. Verify the confidence level for each estimate.
 A primary composite and a component are different outcomes. For a question limited
@@ -204,6 +213,12 @@ def summary(audit, plan, answer, sources, checks):
 
 async def audit(turn, route, *, revision=False, comparison=None):
     prompt = PROMPT + (NAMED_STUDY_PROMPT if turn.plan.get("namedStudy") else "")
+    if (
+        comparison
+        or ratio_comparison.INTERVAL_REQUEST.search(turn.question)
+        or ratio_comparison.INTERVAL_REQUEST.search(turn.answer)
+    ):
+        prompt += RATIO_PROMPT
     check_claims = (turn.plan.get("queries") or [{}])[0].get("claimChecks")
     unavailable = {"status": "unavailable"}
     if check_claims:

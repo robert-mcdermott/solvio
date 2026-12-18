@@ -181,3 +181,38 @@ def test_quantity_review_only_ignores_a_matching_record_label(label, change, sup
     (row,) = review.validate_review(review.cited_claims(claim), [source, source], raw)
     assert (row["verdict"] == "support") is supported
     assert ("quantityChecks" in row) is not supported
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Noninferiority proves equivalence.",
+        "Non-inferiority alone demonstrates superiority.",
+        "Opposite point estimates show a conflict.",
+        "Non-overlapping confidence intervals prove different effects.",
+        "Different significance levels establish a difference.",
+        "HR 0.82 (95% CI 0.70 to 1.00) crosses the null.",
+        "HR 0.82 (95% CI 0.70 to 1.00) excludes 1.",
+        "The interval includes the null for RR 1.32 (95% CI 1.10 to 1.72).",
+    ],
+)
+def test_explicit_overstatements_require_review(text):
+    assert interpretation_checks(text, "Results were reported separately.", PUBMED)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Noninferiority does not imply superiority.",
+        "Opposite point estimates alone cannot establish a difference.",
+        "The trial demonstrated both noninferiority and superiority.",
+        "HR 0.82 (95% CI 0.70 to 1.00) includes the null.",
+        "The study includes 1 participant with missing data. HR 0.82 (95% CI 0.70 to 0.93).",
+        "HR 1.12 (95% CI 0.90 to 1.59) crosses the null.",
+        "HR 0.82 (95% CI 0.70 to 0.90) excludes 1.0.",
+        "The mean difference 0.82 (95% CI 0.70 to 1.00) excludes the null.",
+        "The intervals include 1.1 and 1.2 for HR 1.20 (95% CI 1.05 to 1.40).",
+    ],
+)
+def test_qualified_or_supported_claims_do_not_trigger_comparison_warning(text):
+    assert not interpretation_checks(text, "Results were reported separately.", PUBMED)

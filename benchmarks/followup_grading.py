@@ -10,6 +10,13 @@ from pathlib import Path
 
 QUESTIONS = Path(__file__).with_name("followup_questions.json")
 KEY = QUESTIONS.with_name("followup_references.json")
+SUITES = {
+    "followup": (QUESTIONS, KEY),
+    "interpretation": (
+        QUESTIONS.with_name("interpretation_questions.json"),
+        QUESTIONS.with_name("interpretation_references.json"),
+    ),
+}
 # Separate from Solvio's evidence verifier. Only measure transcription of explicit HRs.
 NUMBER = r"(\d*\.\d+|\d+)(?!\w|\.\d)"
 INTERVAL = re.compile(
@@ -17,7 +24,7 @@ INTERVAL = re.compile(
     + NUMBER
     + r"[\s;,(\[]*(?:"
     + NUMBER
-    + r"\s*%)?\s*(?:CI|confidence interval(?: \[CI\])?)\b"
+    + r"\s*%)?\s*(?:CI\b|confidence interval\b(?: \[CI\])?)"
     + r"[\s,:=(\[]*"
     + NUMBER
     + r"\s*(?:to|[-–—,])\s*"
@@ -111,20 +118,21 @@ def numerical_gate(rounds):
     return "pass"
 
 
-async def grade(folder, case_id, route=None):
+async def grade(folder, case_id, route=None, *, suite="followup"):
     from solvio import investigation_report as report
     from solvio.cohort_reviews import digest
     from solvio.management.commands.replay_investigation import verified_replay
     from solvio.management.report_benchmark import evaluate, load_cases
 
-    case = load_cases(QUESTIONS, selected=case_id)[0]
-    baseline = evaluate(folder, selected=case_id, manifest=QUESTIONS)["results"][0]
+    manifest, references = SUITES[suite]
+    case = load_cases(manifest, selected=case_id)[0]
+    baseline = evaluate(folder, selected=case_id, manifest=manifest)["results"][0]
     replay = verified_replay(folder / (case_id + ".json"))["replay"]
     rounds = replay["snapshot"]["rounds"]
     if replay["sha256"] != baseline["reportSha256"] or len(rounds) != len(case["questions"]):
         raise ValueError("Expected the complete original replay.")
     entries, mapping = report.index_sources(rounds)
-    key = json.loads(KEY.read_bytes())
+    key = json.loads(references.read_bytes())
     targets = case["references"]
     result = {"case": case_id, "report": replay["sha256"], "key": digest(key), "rounds": []}
     data = {"references": {uid: key[uid] for uid in targets}, "answers": []}
@@ -162,6 +170,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--case", required=True)
+    parser.add_argument("--suite", choices=SUITES, default="followup")
     parser.add_argument(
         "--route", help="Send public questions, answers, excerpts and key for grading"
     )
@@ -171,4 +180,4 @@ if __name__ == "__main__":
     from solvio.catalog import routes
 
     route = routes()[args.route] if args.route else None
-    print(json.dumps(asyncio.run(grade(args.folder, args.case, route)), indent=2))
+    print(json.dumps(asyncio.run(grade(args.folder, args.case, route, suite=args.suite)), indent=2))

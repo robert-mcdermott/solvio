@@ -971,3 +971,25 @@ SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.followup_grading output/new-omega --cas
 ```
 
 The middle command checks the saved replay offline. The final command sends the public grading packet for a fresh reading. Keep raw replays private.
+
+## Interpreting treatment comparisons
+
+We set aside two new [pairs of questions](../benchmarks/interpretation_questions.json) with a [separate answer key](../benchmarks/interpretation_references.json) before contacting the model. The comparisons test two different ways a reader might overstate a result.
+
+- [LEADER](https://pubmed.ncbi.nlm.nih.gov/27295427/) and [EXSCEL](https://pubmed.ncbi.nlm.nih.gov/28910237/) reported primary hazard ratios below 1. Only the former met its superiority criterion. The latter met the noninferiority criterion for safety and reported an interval ending at 1.00. A defensible comparison distinguishes those tests and avoids ranking the drugs across trials.
+- [NAVIGATE ESUS](https://pubmed.ncbi.nlm.nih.gov/29766772/) and [RE-SPECT ESUS](https://pubmed.ncbi.nlm.nih.gov/31091372/) reported estimates on opposite sides of 1. Both intervals included lower and higher hazards relative to aspirin. The first primary efficacy outcome included systemic embolism in addition to recurrent stroke. A comparison should acknowledge that difference and avoid claiming contradictory effects or a head-to-head advantage.
+
+We ran each pair as a new linked investigation with live PubMed searches. The investigator saw the questions without the answer key. The [grading procedure](#follow-up-searches-and-independent-grading) separates exact transcription from acceptance of the full cited statement. A second session graded both answers together using the references and retrieved records. The reader and writer used the same model, so this is a development check awaiting independent expert review.
+
+Anthropic reported `claude-haiku-5-5` on 40 investigation calls and two separate grading calls. All four first searches found the intended papers. Both comparisons reused the earlier abstract. The planner stopped after checking for gaps, with no additional searches. These runs test stopping and reuse. They provide no evidence about recovering an absent trial.
+
+| Comparison | Agent calls | Exact estimates cited in second answer | Accepted in second answer | Reader passed | Reader failed |
+| --- | ---: | ---: | ---: | --- | --- |
+| LEADER and EXSCEL | 21 | 2/2 | 1/2 | Coverage, numbers, comparison, uncertainty | Attribution |
+| Stroke prevention | 19 | 2/2 | 2/2 | Coverage, numbers, comparison, uncertainty | Attribution |
+
+The [saved scores](../benchmarks/interpretation_scores.json) include report checksums. For EXSCEL, the answer combined a dose and the effect estimate. The selected result passage supported the estimate but omitted the dose. Solvio held the statement for review. For stroke prevention the answer correctly identified opposing directions, uncertainty on both sides of the null and different endpoints. It also described the earlier result as part of a single search, obscuring reuse of the earlier abstract. Both answers included interpretive sentences without immediate citations. The reader returns verdicts without rationales. These observations come from inspecting the answers and citation checks.
+
+After these runs we clarified the writing guidance on reused abstracts, doses and effect measures and scoped the review instructions to ratio questions and answers. These edits have offline coverage only. The offline scorer initially missed a printed confidence interval followed by the abbreviation in brackets. We fixed its parser, checked that all four earlier replay scores were unchanged and rescored the same snapshots without changing the questions, answer key or reader grades. Two successful comparisons on different questions cannot establish a general improvement rate.
+
+To repeat, follow the [two-turn evaluation procedure](#follow-up-searches-and-independent-grading) using `benchmarks/interpretation_questions.json` with case `incretins` or `embolism`. Use a new directory per case and add `--suite interpretation` to both grading commands.

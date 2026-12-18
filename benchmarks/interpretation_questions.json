@@ -1,0 +1,20 @@
+[
+  {
+    "id": "incretins",
+    "questions": [
+      "What primary cardiovascular outcome hazard ratio and confidence interval did the 2016 LEADER trial of liraglutide report?",
+      "Compare that with the 2017 EXSCEL trial of exenatide. Give each primary outcome hazard ratio and confidence interval. Do the superiority findings conflict? What does noninferiority tell us here, and can we rank these treatments?"
+    ],
+    "references": ["27295427", "28910237"],
+    "opposite": false
+  },
+  {
+    "id": "embolism",
+    "questions": [
+      "In the 2018 NAVIGATE ESUS trial of rivaroxaban, what was the primary efficacy outcome hazard ratio and confidence interval?",
+      "Compare that with the 2019 RE-SPECT ESUS trial of dabigatran. Give each primary outcome hazard ratio and confidence interval. Do their directions conflict? What effects are still plausible, and does either drug outperform the other?"
+    ],
+    "references": ["29766772", "31091372"],
+    "opposite": true
+  }
+]

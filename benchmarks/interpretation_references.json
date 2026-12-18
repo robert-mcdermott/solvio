@@ -1,0 +1,6 @@
+{
+  "27295427": {"effect":"HR 0.87 (95% CI 0.78 to 0.97)", "conclusion":"Liraglutide reduced the primary composite cardiovascular outcome versus placebo. Both noninferiority and superiority criteria were met."},
+  "28910237": {"effect":"HR 0.91 (95% CI 0.83 to 1.00)", "conclusion":"Exenatide met the placebo noninferiority safety criterion. Efficacy superiority was not established. The printed upper bound reaches the null. Neither equivalence nor a difference between the drugs follows. Both point estimates favor treatment and different significance labels alone do not imply a conflict."},
+  "29766772": {"effect":"HR 1.07 (95% CI 0.87 to 1.33)", "conclusion":"Recurrent stroke or systemic embolism versus aspirin. The point estimate favors aspirin but lower, unchanged and higher hazards remain compatible. No superiority for rivaroxaban."},
+  "31091372": {"effect":"HR 0.85 (95% CI 0.69 to 1.03)", "conclusion":"Recurrent stroke versus aspirin. The point estimate favors dabigatran but the interval also allows no difference or higher hazard. The endpoints differ. Opposite directions alone establish neither conflicting effects nor comparative superiority. No head-to-head test."}
+}

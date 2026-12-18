@@ -28,6 +28,7 @@ from . import (
     orchestrator,
     project_papers,
     pubmed_inventory,
+    ratio_comparison,
     research_questions,
     scatter_repair,
     study_findings,
@@ -335,6 +336,12 @@ def dialogue(turn, history, *, include_findings=True):
             ]
         if include_findings:
             payload.update(study_findings.guide(turn.plan.get("studyFindings")))
+            if turn.plan.get("discovery") and (
+                ranges := ratio_comparison.interval_guide(
+                    turn.plan.get("studyFindings"), turn.sources
+                )
+            ):
+                payload["ratioRanges"] = ranges
         payload.update(study_map.guide(turn.plan.get("studyMap")))
         payload.update(abstract_batches.guide(turn.searches, turn.sources))
         payload["adaptiveDecision"] = turn.plan.get("decision")
@@ -1414,7 +1421,9 @@ This is a continuation. previouslyRetrieved contains record numbers
 seen in previous searches. Do not treat them as independent corroboration. Use only this
 round's numbered evidence and distinguish new findings from repeated records.
 savedComparators are earlier public abstracts reused for comparison without a fresh
-publication check. refreshedComparators were retrieved again this round. Use their
+publication check. If citing one, explicitly identify the earlier abstract as reused
+in the limitations. Never count it as a new search result. refreshedComparators
+were retrieved again this round. Use their
 current text and citation numbers. withheldTitles identifies earlier papers
 with publication alerts for context only. Titles cannot support findings. When asked to
 compare with a previous result, identify the withheld comparator by title and explain
@@ -1423,9 +1432,12 @@ a missing estimate from memory. Still give the requested current study's direct 
 Compare the two results directly when available. Explain whether direction, precision,
 or the comparison itself differs. Identify the specific study differences that limit
 interpretation. Do not assert they caused the discrepancy. Describe shared control arms
-accurately. Cite each study's design separately. When a ratio interval includes 1,
-explain which directions of effect remain compatible with the data. A null result
-alone does not demonstrate equivalence or a difference between treatments."""
+accurately. Cite each study's design separately. Give a direct cross-study answer
+with citations to both records. State whether the point estimates align, then
+whether the evidence establishes a conflict. Different significance decisions
+or opposite point estimates alone cannot establish different effects. Do not use
+interval overlap as a test. A shared control in separate trials cannot rank drugs.
+If definitions differ, name the specific difference with a citation per trial."""
     if turn.plan.get("queries") and turn.plan["queries"][0].get("checkCoverage"):
         system += """
 Use requests as a checklist when present. Answer each in order, including any

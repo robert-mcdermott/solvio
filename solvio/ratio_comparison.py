@@ -124,7 +124,46 @@ def composite_definition(parts):
     return definitions[0] if len(definitions) == 1 else None
 
 
-def comparison(question, sources, reading, checks, findings, *, legacy=False):
+def interval_guide(findings, sources):
+    """Bounded arithmetic on result sentences already selected from an abstract."""
+    from .estimate_recovery import interval
+
+    hints = []
+    for paper in (findings or {}).get("papers", []):
+        n = paper["source"]
+        if not 1 <= n <= len(sources):
+            continue
+        source = sources[n - 1]
+        if source.get("publicationAlerts") or source.get("kind") not in (PUBMED, PMC):
+            continue
+        passages = split_passages(source.get("excerpt") or "", comparisons=True)
+        for i, text in enumerate(paper.get("results", []), 1):
+            if text not in passages:
+                continue
+            result = interval(text, qualified=True, trial=True)
+            if not result:
+                continue
+            (kind, point), (level, low, high) = result
+            if kind not in RATIOS or not 0 < low < point < high:
+                continue
+            hints.append(
+                dict(
+                    source=n,
+                    result=i,
+                    measure=kind,
+                    point=str(point),
+                    level=str(level),
+                    low=str(low),
+                    high=str(high),
+                    range=checked_ratios.compatible(low, high),
+                )
+            )
+            if len(hints) == 12:
+                return hints
+    return hints
+
+
+def comparison(question, sources, reading, checks, findings, *, legacy=False, explain=True):
     endpoint = requested(question)
     if legacy or not endpoint:
         return original_comparison(question, sources, reading, checks, findings)
@@ -191,7 +230,9 @@ def comparison(question, sources, reading, checks, findings, *, legacy=False):
         return None
     group = describe(rows, sources)
     if group:
-        group["version"] = 2
+        group["version"] = 3 if explain else 2
+        if explain:
+            checked_ratios.explain_ranges(group)
         if endpoint == "primary outcome":
             group["limits"] = "Each trial defined its own primary outcome. " + group["limits"]
         if len({r["point"] for r in rows}) == 1:

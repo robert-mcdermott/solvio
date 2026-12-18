@@ -369,7 +369,7 @@ async def test_reconstruction_never_publishes_before_both_fresh_reviews(monkeypa
 
     async def audit(trial, route, revision, comparison):
         calls.append("answer")
-        assert revision and comparison["version"] == 2
+        assert revision and comparison["version"] == 3
         if outcome == "unmatched":
             return dict(status="unmatched")
         return dict(
@@ -484,3 +484,83 @@ def test_replace_mixed_comparison_only_with_the_same_verified_definition():
     assert not revision.retained(old, [dict(new[0], quote=definitions[1])], comparison=True)
     data["papers"][2] = {}
     assert revision.comparison_draft([claim], data, group) == claim
+
+
+@pytest.mark.parametrize(
+    "low,point,high,description",
+    [
+        ("0.70", "0.8", "0.99", "below 1 throughout"),
+        ("0.80", "0.9", "1.00", "below 1 up to and including 1"),
+        ("0.80", "1.0", "1.01", "below, at and above 1"),
+        ("1.00", "1.1", "1.20", "from 1 up to values above 1"),
+        ("1.01", "1.1", "1.20", "above 1 throughout"),
+    ],
+)
+def test_arithmetic_guidance_is_bound_to_an_exact_unflagged_result(low, point, high, description):
+    from solvio.ratio_comparison import interval_guide
+
+    case = comparison_case()
+    paper = case["findings"]["papers"][0]
+    record = case["sources"][0]
+    sentence = f"The primary outcome was recorded (HR {point}, 95% CI {low} to {high})."
+    record["excerpt"] = sentence
+    paper["results"] = [sentence]
+    guide = interval_guide(case["findings"], [record])
+    assert guide == [
+        dict(
+            source=1,
+            result=1,
+            point=point,
+            measure="hazard ratio",
+            level="95",
+            low=low,
+            high=high,
+            range=description,
+        )
+    ]
+    for variant in [
+        dict(publicationAlerts=[{"kind": "correction"}]),
+        dict(excerpt="Other text."),
+        dict(kind="Web"),
+    ]:
+        assert not interval_guide(case["findings"], [record | variant])
+    for text in [
+        sentence.replace("95% ", ""),
+        sentence[:-1] + " and RR 0.81 (95% CI 0.70 to 0.91).",
+        sentence.replace("HR", "mean difference"),
+    ]:
+        paper["results"] = [text]
+        assert not interval_guide(case["findings"], [record | dict(excerpt=text)])
+
+
+@pytest.mark.parametrize("explain", [True, False])
+def test_comparison_replays_prior_version_and_checks_new_range_wording(explain):
+    from solvio import investigation_report, ratio_comparison
+
+    case = comparison_case()
+    group = ratio_comparison.comparison(**case, explain=explain)
+    assert group["version"] == (3 if explain else 2)
+    r = dict(
+        plan=dict(
+            secondReading=case["reading"],
+            studyFindings=case["findings"],
+            revision=dict(comparison=group),
+            conclusionAudit=dict(matches=[[1, 2], [2, 4]]),
+        ),
+        question=case["question"],
+        sources=case["sources"],
+        assessments=[dict(checks=case["checks"])],
+    )
+
+    def report():
+        return " ".join(
+            investigation_report.verified_comparison(
+                r, {1: 2, 2: 1}, [dict(flags=[]), dict(flags=[])]
+            )
+        )
+
+    assert ("below, at and above 1" in report()) == explain
+    assert ("Opposite point estimates alone" in report()) == explain
+    group["items"][0]["range"] = "above 1 throughout"
+    with pytest.raises(ValueError):
+        report()

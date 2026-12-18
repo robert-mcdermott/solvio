@@ -134,3 +134,28 @@ def test_comparator_between_ratio_and_number_checked_separately_from_frozen_scor
     assert not list(
         stats.comparison_effects(stats.normalize(answer.replace("control", "control at week 6")))
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "question,needs_ranges",
+    [("What did these hazard ratios show?", True), ("Did mobility improve?", False)],
+)
+async def test_ratio_review_is_scoped_and_blind_to_writing_guidance(
+    monkeypatch, question, needs_ranges
+):
+    turn = SimpleNamespace(
+        question=question,
+        answer="Outcomes were mixed.",
+        sources=[SOURCE],
+        plan={"studyFindings": {"papers": []}},
+        review=[],
+    )
+
+    async def model(prompt, data, *args, **kwargs):
+        assert (audit.RATIO_PROMPT in prompt) == needs_ranges
+        assert "ratioRanges" not in data and "studyFindings" not in data
+        return dict(REVIEW, missed=[])
+
+    monkeypatch.setattr(audit.orchestrator, "ask", model)
+    assert (await audit.audit(turn, None))["status"] == "checked"

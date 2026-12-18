@@ -3,6 +3,17 @@
 import re
 
 from .sources import REPORTER, TRIALS
+from .statistical_support import comparison_effects, normalize
+
+INFERENCE = r"(?:demonstrates?|demonstrated|proves?|proved|shows?|showed|establish(?:es|ed)?|impl(?:y|ies|ied))"
+RANKING = re.compile(
+    rf"\b(?:opposite point estimates|different significance (?:levels|results)|"
+    rf"(?:non[- ]?)?overlapping (?:confidence intervals|cis)) (?:alone )?{INFERENCE} "
+    r"(?:a |that )?(?:conflict|difference|different effects|equivalence|superiority|contradiction)\b"
+)
+MARGIN = re.compile(
+    rf"\bnon[- ]?inferiority (?:alone )?{INFERENCE} (?:clinical )?(?:superiority|equivalence)\b"
+)
 
 ASSOCIATION = re.compile(
     r"\b(?:associat(?:ed with|ion between|ion with)|correlat(?:ed with|ion between|ion with)|"
@@ -132,6 +143,16 @@ def interpretation_checks(claim, quote, kind):
     restricted = RESTRICTED.search(passage) and not GENERALIZED.search(passage)
 
     for clause in assertions(claim):
+        if RANKING.search(clause):
+            findings.append(
+                "Check the comparison. Point estimates, significance labels and interval "
+                "overlap alone cannot establish a difference or equivalence between treatments."
+            )
+        if MARGIN.search(clause):
+            findings.append(
+                "Check the trial margin. Noninferiority alone cannot establish superiority "
+                "or equivalence."
+            )
         causal = CAUSAL.search(clause) and not ASSOCIATION.search(clause)
         categorical = DEFINITIVE.search(clause) and not UNCERTAIN.search(clause)
         if PROTOCOL_CHANGE.search(clause) and (
@@ -178,4 +199,38 @@ def interpretation_checks(claim, quote, kind):
                 "Check for results. The passage describes a planned assessment. "
                 "Locate the measured outcome before reporting a finding."
             )
+    if interval_warning(claim):
+        findings.append(
+            "Check the reported bounds. The description of the null value disagrees with "
+            "the printed ratio interval."
+        )
     return list(dict.fromkeys(findings))
+
+
+def interval_warning(claim):
+    """Review an explicit interpretation of exactly one ratio, including rounding to 1."""
+    text = normalize(claim)
+    measures = list(comparison_effects(text))
+    if len(measures) != 1:
+        return False
+    (name, point), bounds = measures[0]
+    if name not in {"hazard ratio", "risk ratio", "odds ratio"} or not bounds:
+        return False
+    _, low, high = bounds
+    if not 0 < low < point < high:
+        return False
+    for clause in assertions(text):
+        for match in re.finditer(
+            r"\b(includes?|excludes?|cross(?:es)?|spans?) (?:the )?(?:null(?: value)?|1(?:\.0+)?(?=$|[),;:\]]|\.(?!\d)| \[))\b",
+            clause,
+        ):
+            verb = match[1]
+            if verb.startswith("excl"):
+                wrong = low <= 1 <= high
+            elif verb.startswith("incl"):
+                wrong = not low <= 1 <= high
+            else:
+                wrong = not low < 1 < high
+            if wrong:
+                return True
+    return False

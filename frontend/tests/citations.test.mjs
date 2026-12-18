@@ -262,8 +262,9 @@ test('comparison exports retain each reported confidence level and support legac
     rows: [], omitted: 0,
     ratioComparisons: [{
       endpoint: 'overall survival', measure: 'hazard ratio', summary: '', limits: '',
-      items: [{ ...item, level: '96' }, { ...item, source: 2 }],
+      items: [{ ...item, level: '96', range: 'below 1 throughout' }, { ...item, source: 2 }],
     }],
   }
-  assert.match(auditMarkdown(audit), /96% CI .*95% CI/s)
+  assert.match(auditMarkdown(audit), /96% CI .*below 1 throughout.*95% CI/s)
+  assert.equal(auditMarkdown(audit).split('The reported interval').length, 2)
 })

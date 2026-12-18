@@ -1,0 +1,117 @@
+{
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "runs": {
+    "incretins": {
+      "case": "incretins",
+      "report": "0cc7e8bb6e8ac79cbfe431ac750f2d6ce0509c0356f64a54aff271071e979a28",
+      "key": "000fd89b44aa2732cf0b31d1c05088d727dffb23cb66821d6a22d07113030652",
+      "rounds": [
+        {
+          "initial": [
+            "27295427"
+          ],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "27295427"
+          ],
+          "exactInProse": [
+            "27295427"
+          ],
+          "acceptedInProse": [
+            "27295427"
+          ],
+          "levelMismatch": []
+        },
+        {
+          "initial": [
+            "28910237"
+          ],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "27295427",
+            "28910237"
+          ],
+          "exactInProse": [
+            "27295427",
+            "28910237"
+          ],
+          "acceptedInProse": [
+            "27295427"
+          ],
+          "levelMismatch": []
+        }
+      ],
+      "proseCheck": "pass",
+      "reader": {
+        "coverage": "pass",
+        "attribution": "fail",
+        "numbers": "pass",
+        "comparison": "pass",
+        "uncertainty": "pass"
+      },
+      "agentCalls": 21,
+      "readerCalls": 1
+    },
+    "embolism": {
+      "case": "embolism",
+      "report": "3b491ba2a3a06589a9916ed56c84cebfa23b44512b3a258b4750f26de975ccf6",
+      "key": "000fd89b44aa2732cf0b31d1c05088d727dffb23cb66821d6a22d07113030652",
+      "rounds": [
+        {
+          "initial": [
+            "29766772"
+          ],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "29766772"
+          ],
+          "exactInProse": [
+            "29766772"
+          ],
+          "acceptedInProse": [
+            "29766772"
+          ],
+          "levelMismatch": []
+        },
+        {
+          "initial": [
+            "31091372"
+          ],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "29766772",
+            "31091372"
+          ],
+          "exactInProse": [
+            "29766772",
+            "31091372"
+          ],
+          "acceptedInProse": [
+            "29766772",
+            "31091372"
+          ],
+          "levelMismatch": []
+        }
+      ],
+      "proseCheck": "pass",
+      "reader": {
+        "coverage": "pass",
+        "attribution": "fail",
+        "numbers": "pass",
+        "comparison": "pass",
+        "uncertainty": "pass"
+      },
+      "agentCalls": 19,
+      "readerCalls": 1
+    }
+  }
+}
