@@ -1855,3 +1855,54 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
 .study-findings .interpretation-check strong {
   color: var(--accent);
 }
+
+.estimate-plot .estimate-row {
+  border-top: 1px solid var(--line);
+  padding-block: .8rem;
+}
+
+.estimate-row .link {
+  white-space: normal;
+  text-align: left;
+}
+
+.estimate-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16rem;
+  gap: 1rem;
+  align-items: center;
+  margin-block: .4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.estimate-scale {
+  position: relative;
+  height: 1.65rem;
+  background: linear-gradient(90deg, transparent calc(50% - 1px), currentColor 50%, transparent calc(50% + 1px));
+}
+
+.estimate-scale span,
+.estimate-scale i {
+  position: absolute;
+  top: 50%;
+  background: var(--accent);
+}
+
+.estimate-scale span {
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+.estimate-scale i {
+  width: .8rem;
+  height: .8rem;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+@media (max-width: 700px) {
+  .estimate-values {
+    grid-template-columns: 1fr;
+    gap: .25rem;
+  }
+}

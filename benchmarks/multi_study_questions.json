@@ -1,0 +1,22 @@
+[
+  {
+    "id": "glucose",
+    "questions": [
+      "What did the 2008 Gerstein trial of intensive glucose control in type 2 diabetes find about death from any cause? Give the hazard ratio and 95% confidence interval, and address early stopping.",
+      "Compare with the 2008 Patel trial of intensive glucose control in type 2 diabetes. Give the hazard ratio and 95% confidence interval for all-cause mortality in each study. Do the estimates point in different directions?",
+      "Add the 2009 Duckworth trial of intensive glucose control in veterans. Give the hazard ratios and 95% confidence intervals for death from any cause across all three trials. What disagreement remains after considering uncertainty, treatment targets and populations?"
+    ],
+    "references": ["18539917", "18539916", "19092145"],
+    "opposite": true
+  },
+  {
+    "id": "intensity",
+    "questions": [
+      "What was the primary cardiovascular outcome in the 2015 SPRINT trial of intensive blood pressure control? Give its hazard ratio and 95% confidence interval and describe who was eligible.",
+      "Compare that with the 2010 ACCORD trial of intensive blood pressure control in diabetes. Give both primary cardiovascular hazard ratios and 95% confidence intervals. Do the significance tests imply a difference?",
+      "Include the 2025 BPROAD trial of intensive blood pressure control. Compare all three trials' primary cardiovascular outcomes, hazard ratios and 95% confidence intervals. Do their findings conflict? Discuss differences in diabetes eligibility and endpoints."
+    ],
+    "references": ["26551272", "20228401", "39555827"],
+    "opposite": false
+  }
+]

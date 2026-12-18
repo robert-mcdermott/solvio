@@ -1,0 +1,184 @@
+{
+  "benchmark": "cbb85f155207ad2cef5734baedea31cc650f954960894bd2ac05a9483ca81025",
+  "rubric": "ca8308c517a1c0a8db4aa040f6328649702351970ad678bb64bb05fcadd8f1e0",
+  "cases": {
+    "glucose": {
+      "extracted": {
+        "18539917": true,
+        "18539916": true,
+        "19092145": false
+      },
+      "intervals": {
+        "18539917": true,
+        "18539916": true,
+        "19092145": false
+      },
+      "acceptedIntervals": {
+        "18539917": true,
+        "18539916": false,
+        "19092145": false
+      },
+      "recoveredEstimates": [],
+      "finalIntervals": {
+        "18539917": true,
+        "18539916": true,
+        "19092145": false
+      },
+      "recheck": {
+        "warnings": 7,
+        "clearedWarnings": 2,
+        "possibleDifferences": [
+          {
+            "papers": [
+              "18539917",
+              "18539916"
+            ],
+            "outcome": "Deaths · verify endpoint definitions",
+            "flagged": false
+          },
+          {
+            "papers": [
+              "18539916",
+              "19092145"
+            ],
+            "outcome": "Deaths · verify endpoint definitions",
+            "flagged": true
+          }
+        ],
+        "flaggedReferences": [
+          "19092145"
+        ]
+      }
+    },
+    "intensity": {
+      "extracted": {
+        "26551272": false,
+        "20228401": true,
+        "39555827": true
+      },
+      "intervals": {
+        "26551272": false,
+        "20228401": true,
+        "39555827": true
+      },
+      "acceptedIntervals": {
+        "26551272": false,
+        "20228401": false,
+        "39555827": true
+      },
+      "recoveredEstimates": [],
+      "finalIntervals": {
+        "26551272": false,
+        "20228401": true,
+        "39555827": true
+      },
+      "recheck": {
+        "warnings": 3,
+        "clearedWarnings": 1,
+        "possibleDifferences": [],
+        "flaggedReferences": [
+          "26551272"
+        ]
+      }
+    }
+  },
+  "reviewAttempts": [
+    {
+      "models": [
+        "kimi-k3.1-pro:cloud",
+        "deepseek-v4.1-flash:cloud"
+      ],
+      "cases": {
+        "glucose": {
+          "reviews": [
+            {
+              "coverage": "pass",
+              "attribution": "pass",
+              "numbers": "pass",
+              "comparison": "pass",
+              "uncertainty": "pass"
+            },
+            {
+              "coverage": "unavailable",
+              "attribution": "unavailable",
+              "numbers": "unavailable",
+              "comparison": "unavailable",
+              "uncertainty": "unavailable"
+            }
+          ],
+          "bothPass": [],
+          "passed": false
+        },
+        "intensity": {
+          "reviews": [
+            {
+              "coverage": "fail",
+              "attribution": "fail",
+              "numbers": "fail",
+              "comparison": "fail",
+              "uncertainty": "pass"
+            },
+            {
+              "coverage": "unavailable",
+              "attribution": "unavailable",
+              "numbers": "unavailable",
+              "comparison": "unavailable",
+              "uncertainty": "unavailable"
+            }
+          ],
+          "bothPass": [],
+          "passed": false
+        }
+      }
+    },
+    {
+      "models": [
+        "kimi-k3.1-pro:cloud",
+        "glm-5.3-flash:cloud"
+      ],
+      "cases": {
+        "glucose": {
+          "reviews": [
+            {
+              "coverage": "unavailable",
+              "attribution": "unavailable",
+              "numbers": "unavailable",
+              "comparison": "unavailable",
+              "uncertainty": "unavailable"
+            },
+            {
+              "coverage": "pass",
+              "attribution": "pass",
+              "numbers": "pass",
+              "comparison": "pass",
+              "uncertainty": "pass"
+            }
+          ],
+          "bothPass": [],
+          "passed": false
+        },
+        "intensity": {
+          "reviews": [
+            {
+              "coverage": "fail",
+              "attribution": "pass",
+              "numbers": "fail",
+              "comparison": "fail",
+              "uncertainty": "pass"
+            },
+            {
+              "coverage": "unavailable",
+              "attribution": "unavailable",
+              "numbers": "unavailable",
+              "comparison": "unavailable",
+              "uncertainty": "unavailable"
+            }
+          ],
+          "bothPass": [],
+          "passed": false
+        }
+      }
+    }
+  ],
+  "manifestSha256": "2e45c020d2400947f93ccc22e22be261ece34bbe8c6f8d7fc69123066bb17da1"
+}

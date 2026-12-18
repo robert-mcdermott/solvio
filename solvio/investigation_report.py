@@ -11,6 +11,7 @@ from django.views.decorators.http import require_GET
 
 from . import (
     abstract_batches,
+    checked_ratios,
     claim_audit,
     completeness,
     corrections,
@@ -192,6 +193,7 @@ def snapshot(chain, repeats):
         "rounds": rounds,
         "comparisonVersion": 3,
         "estimateRecoveryVersion": 1,
+        "checkedRatioVersion": 1,
         "studyMapVersion": 2,
         "reviewLeads": review_leads(chain),
     }
@@ -237,7 +239,7 @@ def index_sources(rounds):
     return entries, mapping
 
 
-def audit_round(r):
+def audit_round(r, *, qualified=False):
     """Rebind all assessments to the original statements and local source numbers."""
     audits = []
     for assessment in r["assessments"]:
@@ -254,7 +256,7 @@ def audit_round(r):
             sources=r["sources"],
             review=checks,
         )
-        claim_audit.attach(saved)
+        claim_audit.attach(saved, compare=False, qualified=qualified)
         if checks and "claimAudit" not in saved:
             raise ValueError
         for check in checks:
@@ -301,7 +303,7 @@ def audit_round(r):
     return audits
 
 
-def comparisons(entries, *, ratios=False, explain=False):
+def comparisons(entries, *, ratios=False, explain=False, endpoints=False):
     # Look across all retained paper excerpts, even ones the model didn't cite.
     observations = defaultdict(list)
     for ref, entry in enumerate(entries, 1):
@@ -348,7 +350,7 @@ def comparisons(entries, *, ratios=False, explain=False):
             for i, _, s in entry["occurrences"][:1]
             if s["kind"] in PAPERS
         )
-        for pair in ratio_signals.pairs(papers, explain=explain):
+        for pair in ratio_signals.pairs(papers, explain=explain, endpoints=endpoints):
             # Corrections can prompt manual checks, never promote a claim.
             if any(entries[ref - 1]["flags"] for ref in pair[2:4]):
                 pair = (
@@ -412,12 +414,25 @@ def recovered_estimates(audits, local, entries):
             yield result
 
 
-def findings(rounds, entries, mapping, *, recovered=None, estimates=None):
+def agreed_ratios(r, audits, local, entries):
+    by_check = [
+        list(checked_ratios.checked(audit["rows"], assessment["checks"], r["sources"], r["plan"]))
+        for audit, assessment in zip(audits, r["assessments"], strict=True)
+    ]
+    for item in by_check[0]:
+        ref = local[item["source"]]
+        if not entries[ref - 1]["flags"] and all(item in check for check in by_check[1:]):
+            yield dict(item, source=ref)
+
+
+def findings(rounds, entries, mapping, *, recovered=None, estimates=None, ratios=None):
     groups = defaultdict(dict)
     published = {}
     questions = {}
     for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
-        audits = audit_round(r)
+        audits = audit_round(r, qualified=ratios is not None)
+        if ratios is not None:
+            ratios.extend(dict(item, round=i) for item in agreed_ratios(r, audits, local, entries))
         if estimates is not None:
             for result in recovered_estimates(audits, local, entries):
                 ref = local[result["source"]]
@@ -1188,6 +1203,7 @@ def render(data):
         or data.get("comparisonVersion", 1) not in (1, 2, 3)
         or data.get("studyMapVersion", 1) not in (1, 2)
         or data.get("estimateRecoveryVersion", 0) not in (0, 1)
+        or data.get("checkedRatioVersion", 0) not in (0, 1)
         or not rounds
         or combined != ("analyses" in data)
     ):
@@ -1201,14 +1217,21 @@ def render(data):
     version = data.get("comparisonVersion", 1)
     recovered = {}
     estimates = {}
+    ratios = []
     groups, questions, published = findings(
         rounds,
         entries,
         mapping,
         recovered=recovered if version == 3 else None,
         estimates=estimates if data.get("estimateRecoveryVersion") else None,
+        ratios=ratios if data.get("checkedRatioVersion") else None,
     )
-    pairs = comparisons(entries, ratios=version >= 2, explain=version == 3)
+    pairs = comparisons(
+        entries,
+        ratios=version >= 2,
+        explain=version == 3,
+        endpoints=bool(data.get("checkedRatioVersion")),
+    )
     failures = sum(bool(s.get("error") or s.get("failure")) for r in rounds for s in r["searches"])
     repeated = sum(len(e["occurrences"]) - 1 for e in entries)
     counts = {
@@ -1265,6 +1288,25 @@ def render(data):
                 digest = fingerprint([title, evidence])
                 comparisons_by_id[digest] = (key, title)
             appendix.extend(["### " + key, title, *evidence])
+    if ratios:
+        records = {ref: e["occurrences"][0][2] for ref, e in enumerate(entries, 1)}
+        for group in checked_ratios.comparisons(ratios, records):
+            lines.extend(
+                [
+                    "### Checked estimates · " + group["measure"] + " · " + group["endpoint"],
+                    group["summary"],
+                    group["limits"],
+                ]
+            )
+            for item in group["items"]:
+                ref = item["source"]
+                lines.extend(
+                    [
+                        f"**{item['point']} (95% CI {item['low']} to {item['high']})** · {link(ref)} · "
+                        f"{md(records[ref]['title'])} · Round {item['round']} · Statement {item['statement']}",
+                        "> " + md(item["text"]),
+                    ]
+                )
     if estimates:
         lines.extend(
             [

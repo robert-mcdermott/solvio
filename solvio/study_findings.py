@@ -272,7 +272,7 @@ SECONDARY = re.compile(
 )
 
 
-async def recover(question, sources, route, findings):
+async def recover(question, sources, route, findings, *, comparators=()):
     """One smaller result-only pass for missing or malformed paper entries."""
     from .conclusion_check import packet
 
@@ -289,6 +289,15 @@ async def recover(question, sources, route, findings):
             continue
         if PRIMARY.search(kind) or section_candidates(sources, [n]):
             candidates.append(n)
+    # A fresh search can also return the approved comparator (with a new
+    # local number). Reserve space for one fresh primary when available.
+    if comparators:
+        from .publications import pmid
+
+        approved = {pmid(p) for p in comparators if pmid(p)}
+        prior = [n for n in candidates if pmid(sources[n - 1]) in approved]
+        fresh = [n for n in candidates if n not in prior]
+        candidates = fresh[:1] + prior + fresh[1:]
     attempted = candidates[:2]
     if not attempted:
         return

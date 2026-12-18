@@ -142,25 +142,41 @@ COMPARISON_FIELDS = (
 
 
 def comparison_scope(previous):
-    """Bind only public, freshly retrieved results to the next approval."""
-    cited = {row["source"] for row in previous.review}
+    """Give the new comparison a fresh study and a previously used comparator."""
+    # Order cited studies by first mention rather than search rank.
+    cited = dict.fromkeys(row["source"] for row in previous.review)
     fresh = {n for search in previous.searches for n in search.get("citations", [])}
     extracted = {
         row["source"]
         for row in previous.plan.get("studyFindings", {}).get("papers", [])
         if row["results"]
     }
-    records = []
-    flagged = []
-    for n, record in enumerate(previous.sources, 1):
-        if n not in cited or n not in fresh or record.get("kind") != PUBMED or not pmid(record):
+    carried = set(previous.plan.get("savedComparators", []))
+    blocked = {uid for search in previous.searches for uid in search.get("excludedPmids", [])}
+    blocked.update(pmid(r) for r in previous.sources if r.get("publicationAlerts"))
+    records, earlier, flagged = [], [], []
+    for n in cited:
+        if not 1 <= n <= len(previous.sources) or n not in fresh | carried:
             continue
-        if record.get("publicationAlerts"):
+        record = previous.sources[n - 1]
+        uid = pmid(record) if record.get("kind") == PUBMED else ""
+        if not uid:
+            continue
+        if uid in blocked:
             flagged.append(record["title"])
             continue
-        if n in extracted and len(records) < 2 and record.get("excerpt"):
-            records.append({key: record[key] for key in COMPARISON_FIELDS if key in record})
-    return {"papers": records, "withheldTitles": flagged[:2]}
+        if n in extracted and record.get("excerpt"):
+            bucket = records if n in fresh else earlier
+            bucket.append({key: record[key] for key in COMPARISON_FIELDS if key in record})
+    # Keep at most two explicitly disclosed papers. Reuse requires a citation
+    # and a new extraction in the immediately preceding round.
+    selected = []
+    for paper in records[:1] + earlier + records[1:]:
+        if not any(pmid(s) == pmid(paper) or (doi(s) and doi(s) == doi(paper)) for s in selected):
+            selected.append(paper)
+        if len(selected) == 2:
+            break
+    return {"papers": selected, "withheldTitles": flagged[:2]}
 
 
 def include_comparators(turn):
@@ -555,7 +571,9 @@ def comparisons(turn):
         for i, r in records(turn).items()
         if r["kind"] in (PUBMED, PMC)
     ]
-    for _, outcome, a, b, _, _, reason, x, y in ratio_signals.pairs(papers, explain=True):
+    for _, outcome, a, b, _, _, reason, x, y in ratio_signals.pairs(
+        papers, explain=True, endpoints=True
+    ):
         checks.append(
             dict(
                 left=a, right=b, signal="context", reason=outcome + " · " + reason, passages=[x, y]

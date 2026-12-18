@@ -1130,6 +1130,12 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
         else "Sleep did not improve"
     )
 
+    ratios = [
+        "The primary outcome improved (RR 1.21, 95% CI 1.07 to 1.35).",
+        "The primary outcome was uncertain (RR 0.95, 95% CI 0.80 to 1.13).",
+    ]
+    draft += " {{source 2}}."
+
     def allow(route):
         posts.append(route.request.post_data_json)
         route.continue_()
@@ -1164,7 +1170,13 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
                 title=f"Exercise and sleep study {i}",
                 abstractText=f"Exercise and sleep in group {i}. "
                 + ("RESULTS: " if truncated and i == 17 else "")
-                + (result if i == (41 if extend else 17) else f"Sleep improved in group {i}.")
+                + (
+                    result
+                    if i == (41 if extend else 17)
+                    else ratios[i % 2]
+                    if extend
+                    else f"Sleep improved in group {i}."
+                )
                 + " Follow-up lasted only one week. A subgroup analysis found no significant difference.",
             )
             for i in range(1, 49)
@@ -1183,13 +1195,26 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
 
             yield "Discarded draft {{source 1}}"
             raise IncompleteResponse()
-        yield draft + " {{source 2}}."
+        yield draft
+        if extend:
+            for n, paper in enumerate(data["studyFindings"]["papers"][2:4], 3):
+                yield "\n" + paper["results"][0][:-1] + " {{source " + str(n) + "}}."
 
     async def review(turn, route):
         from solvio import claim_audit
 
-        claim = claim_audit.pairs(turn.answer)[0]
-        return [dict(**claim, verdict="unclear", quote="", candidateQuote=result)], ""
+        first, *others = claim_audit.pairs(turn.answer)
+        return [
+            dict(**first, verdict="unclear", quote="", candidateQuote=result),
+            *[
+                dict(
+                    **claim,
+                    verdict="support",
+                    quote=turn.plan["studyFindings"]["papers"][claim["source"] - 1]["results"][0],
+                )
+                for claim in others
+            ],
+        ], ""
 
     page.route("**/api/chat", allow)
     monkeypatch.setattr("solvio.orchestrator.generate", model)
@@ -1221,7 +1246,9 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
             yield '{"action":"finish"}'
         else:
             assert stage == "coverage"
-            assert json.loads(messages[0]["content"])["draft"] == draft + " [2]."
+            assert json.loads(messages[0]["content"])["draft"].splitlines()[0] == draft.replace(
+                "{{source ", "["
+            ).replace("}}", "]")
             yield json.dumps(dict.fromkeys(FIELDS, "covered") | {"population": "missing"})
 
     monkeypatch.setattr("solvio.completeness.generate", coverage_model)
@@ -1253,6 +1280,11 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
         assert result in recovered.inner_text()
         assert "broader statement still needs review" in recovered.inner_text()
         assert "Statement 1 · [2]" in recovered.inner_text()
+        plot = page.get_by_role("region", name="Checked estimates · risk ratio")
+        assert plot.locator(".estimate-scale").count() == 2
+        assert "opposite sides" in plot.inner_text()
+        plot.locator("summary").first.click()
+        assert any(text in plot.inner_text() for text in ratios)
     findings = page.locator("details.study-findings")
     findings.locator("summary").click()
     assert result in findings.inner_text()
@@ -1301,6 +1333,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     report.get_by_role("heading", name="Screening flow").wait_for()
     if extend:
         assert "Recovered study estimates" in report.inner_text()
+        assert "Checked estimates · risk ratio" in report.inner_text()
     else:
         assert "Results within statements awaiting review" in report.inner_text()
     assert "Study findings before synthesis" in report.inner_text()

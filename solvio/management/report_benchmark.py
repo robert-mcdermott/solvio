@@ -23,7 +23,7 @@ def load_cases(manifest=None, selected=None):
     """Validate a complete question set before constructing paths or contacting a model."""
     cases = json.loads((manifest or FIXTURE).read_bytes(), object_pairs_hook=unique_object)
     if not isinstance(cases, list) or not 1 <= len(cases) <= 50:
-        raise ValueError("Expected 1–50 case pairs.")
+        raise ValueError("Expected 1–50 investigations.")
     names = {"attempts", "manifest"}
     for case in cases:
         if not isinstance(case, dict) or set(case) != {"id", "questions", "references", "opposite"}:
@@ -34,16 +34,16 @@ def load_cases(manifest=None, selected=None):
             or not re.fullmatch(r"[a-z][a-z0-9_-]{0,47}", key)
             or key in names
             or not isinstance(questions, list)
-            or len(questions) != 2
+            or not 2 <= len(questions) <= 3
             or not all(
                 isinstance(q, str) and 0 < len(q.strip()) <= 2000 and q == q.strip()
                 for q in questions
             )
-            or questions[0] == questions[1]
+            or len(set(questions)) != len(questions)
             or not isinstance(papers, list)
-            or len(papers) != 2
+            or len(papers) != len(questions)
             or not all(isinstance(p, str) and re.fullmatch(r"[1-9][0-9]{0,10}", p) for p in papers)
-            or papers[0] == papers[1]
+            or len(set(papers)) != len(papers)
             or type(case["opposite"]) is not bool
         ):
             raise ValueError("Invalid case.")
@@ -112,11 +112,16 @@ def evaluate_case(case, path):
             }
     # Only compare pairs actually shown by the report, never inferred from a co-citation.
     pair = any(
-        identifiers[a] | identifiers[b] == targets
+        bool(
+            identifiers[a] & targets
+            and identifiers[b] & targets
+            and (identifiers[a] & targets).isdisjoint(identifiers[b] & targets)
+        )
         for _, _, a, b, *_ in report.comparisons(
             entries,
             ratios=snapshot.get("comparisonVersion", 1) >= 2,
             explain=snapshot.get("comparisonVersion") == 3,
+            endpoints=bool(snapshot.get("checkedRatioVersion")),
         )[:10]
     )
     searches = [s for r in rounds for s in r["searches"]]
@@ -250,8 +255,8 @@ def evaluate(folder, selected=None, packet=False, reviews=None, *, blind=False, 
             "Review independently. Edit only reviewer (a pseudonymous code) and answers. "
             "For each claim, select support only if all material details are supported by its cited "
             "excerpts together, each citation contributes and no citations are missing. Otherwise flag. "
-            "For comparison, consult both reference PMIDs. Select support only if the listed findings "
-            "accurately give both requested outcomes and estimates, convey uncertainty, and distinguish "
+            "For comparison, consult all reference PMIDs. Select support only if the listed findings "
+            "accurately give all requested outcomes and estimates, convey uncertainty, and distinguish "
             "opposite directions from differences in significance, populations or study designs. "
             "Flag an absent or inadequate comparison. Enter skip if unable to judge."
         ),
@@ -280,8 +285,14 @@ def evaluate(folder, selected=None, packet=False, reviews=None, *, blind=False, 
 
     summary = {
         "completed": rate(sum(r["complete"] for r in results), len(results)),
-        "roundsWithEvidence": rate(sum(evidence_rounds.values()), 2 * len(cases)),
-        "bothRoundsWithEvidence": rate(sum(n == 2 for n in evidence_rounds.values()), len(cases)),
+        "roundsWithEvidence": rate(
+            sum(evidence_rounds.values()), sum(len(c["questions"]) for c in cases)
+        ),
+        (
+            "bothRoundsWithEvidence"
+            if all(len(c["questions"]) == 2 for c in cases)
+            else "allRoundsWithEvidence"
+        ): rate(sum(evidence_rounds[c["id"]] == len(c["questions"]) for c in cases), len(cases)),
         "retrieved": coverage("retrieved"),
         "cited": coverage("cited"),
         "inFindings": coverage("inFindings"),

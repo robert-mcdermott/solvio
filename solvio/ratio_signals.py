@@ -115,15 +115,78 @@ def reconcile(left, right):
     )
 
 
-def pairs(records, *, explain=False, precision_only=False):
+# Death may be reported as an explicit endpoint in a list of estimates or
+# as two group counts. A bare count does not establish cause of death.
+DEATH = re.compile(
+    r"\b(?:deaths? (?:from|due to) any cause|all[- ]cause mortality|"
+    r"\d+ (?:patients|participants) [^();.]{0,80}\bdied, (?:as )?compared with "
+    r"\d+ (?:patients|participants) [^();.]{0,80})\s*\((?P<ratio>[^()]{1,180})\)",
+    re.I,
+)
+
+
+def death_lead(excerpt):
+    """Bind only the immediately following estimate, preserving the full sentence."""
+    from .study_findings import result_candidate
+
+    hits = []
+    for text in split_passages(excerpt, comparisons=True):
+        if not result_candidate(text) or re.search(
+            r"\b(?:hypothetical|assumed|expected|powered|simulated|planned|predicted)\b", text, re.I
+        ):
+            continue
+        for match in DEATH.finditer(text):
+            part = normalize(match["ratio"])
+            if not re.match(r"(?:hazard ratio|risk ratio|odds ratio|relative risk|hr|rr)\b", part):
+                continue
+            values = list(effects(part, qualified=True))
+            if len(values) != 1:
+                continue
+            (kind, point), bounds = values[0]
+            if not bounds or bounds[0] != 95 or not 0 < bounds[1] < point < bounds[2] or point == 1:
+                continue
+            hits.append((kind, point > 1, text, point, bounds))
+    return hits[0] if len(hits) == 1 else None
+
+
+def pairs(records, *, explain=False, precision_only=False, endpoints=False):
     candidates = []
     for ref, round_id, source in records:
         hits = estimates(source.get("excerpt", ""))
-        if hits:
-            candidates.append((ref, round_id, overlap_keys(source), hits))
-    for (a, i, keys, left), (b, j, other, right) in combinations(candidates, 2):
+        death = death_lead(source.get("excerpt", "")) if endpoints and not precision_only else None
+        if hits or death:
+            candidates.append((ref, round_id, overlap_keys(source), hits, death))
+    for (a, i, keys, left, first), (b, j, other, right, second) in combinations(candidates, 2):
         if a == b or keys & other:
             continue
+        if (
+            first
+            and second
+            and first[0] == second[0]
+            and first[1] != second[1]
+            and "all cause mortality" not in left.keys() & right.keys()
+        ):
+
+            def describe(hit):
+                _, low, high = hit[4]
+                return f"{hit[3]} (95% CI {low} to {high})"
+
+            reason = (
+                f"Reported {first[0]} estimates fall on opposite sides of 1 · {describe(first)} and {describe(second)}. "
+                "Verify cause of death, arm order, population and timing. Death counts can lack a cause definition. "
+                "This signal alone cannot establish a difference between studies."
+            )
+            yield (
+                i == j,
+                "Deaths · verify endpoint definitions",
+                a,
+                b,
+                i,
+                j,
+                reason,
+                first[2],
+                second[2],
+            )
         for outcome in sorted(left.keys() & right.keys()):
             m, x, text = left[outcome]
             n, y, quote = right[outcome]

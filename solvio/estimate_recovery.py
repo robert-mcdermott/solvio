@@ -3,9 +3,9 @@
 from .statistical_support import effects, normalize
 
 
-def interval(text):
+def interval(text, *, qualified=False):
     """Require one unambiguous labelled estimate with an adjacent two-sided interval."""
-    matches = list(effects(normalize(text)))
+    matches = list(effects(normalize(text), qualified=qualified))
     if len(matches) != 1 or matches[0][1] is None:
         return None
     (kind, point), (level, low, high) = matches[0]
@@ -16,7 +16,7 @@ def interval(text):
     return matches[0]
 
 
-def recover(rows, reading, reviews):
+def recover(rows, reading, reviews, *, qualified=False):
     """Use the overlap of extraction, claim review and a draft-blind reading.
 
     resultPassages has already been rebound to the full, unflagged source
@@ -27,7 +27,7 @@ def recover(rows, reading, reviews):
     blind = {(p["source"], p["text"]) for p in reading["passages"] if p["result"]}
     conflicts = {c["source"] for c in reviews if c["verdict"] == "conflict"}
     seen = {
-        (c["source"], interval(row["claim"]))
+        (c["source"], interval(row["claim"], qualified=qualified))
         for row in rows
         if row["status"] == "support"
         for c in row["citations"]
@@ -38,7 +38,7 @@ def recover(rows, reading, reviews):
             continue
         if n == 1 and reading.get("holdLead"):
             continue
-        estimate = interval(row["claim"])
+        estimate = interval(row["claim"], qualified=qualified)
         if not estimate:
             continue
         for c in row["citations"]:
@@ -51,7 +51,7 @@ def recover(rows, reading, reviews):
             matches = [
                 text
                 for text in c["resultPassages"]
-                if (source, text) in blind and interval(text) == estimate
+                if (source, text) in blind and interval(text, qualified=qualified) == estimate
             ]
             if len(matches) != 1:
                 continue

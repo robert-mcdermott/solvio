@@ -241,3 +241,19 @@ async def test_cloud_readers_see_only_blinded_evidence_and_skip_invalid_batches(
     assert result["reviewer"] == "model_abc"
     assert [v["claim"] for v in result["answers"].values()] == ["flag", "skip", "support", "skip"]
     assert packet["answers"]["0"]["claim"] is None
+
+
+def test_three_round_denominators_and_partial_replay(pair, tmp_path):
+    a, b = pair
+    c = part(3, "Mobility increased by 2 points at week 8.")
+    case = bench.load_cases()[0]
+    case["questions"].append(c["question"])
+    case["references"].append("3")
+    bench.FIXTURE.write_text(json.dumps([case]))
+    before = run(tmp_path)["summary"]
+    assert before["roundsWithEvidence"]["total"] == 3
+    assert before["allRoundsWithEvidence"]["hits"] == 0
+    save(tmp_path, [a, b, c])
+    after = run(tmp_path)["summary"]
+    assert after["allRoundsWithEvidence"]["hits"] == 1
+    assert after["retrieved"]["total"] == 3

@@ -9,6 +9,7 @@ import { ScreeningFlow } from './ScreeningFlow'
 import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory } from './screeningDecisions'
 import { SharedOrigin } from './SharedChats'
+import { EstimatePlot } from './EstimatePlot'
 import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
 import { CohortSource, Discussion, type LiteratureAction } from './CohortLiterature'
@@ -1605,6 +1606,9 @@ export function Exchange({
           )}
         </>
       )}
+      {turn.claimAudit?.ratioComparisons?.map((group) => (
+        <EstimatePlot key={group.measure + group.endpoint} group={group} sources={turn.sources} inspect={inspect} />
+      ))}
       {!!turn.claimAudit?.recoveredEstimates?.length && (
         <section className="study-findings" aria-label="Recovered study estimates">
           <strong>Recovered study estimates</strong>

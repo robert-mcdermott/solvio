@@ -1339,7 +1339,9 @@ Cite any overall conclusion as well as its component results."""
             system += (
                 "\nMention the unresolved correction in the limitations if relevant. "
                 "Checks are notice lookup statuses only. Never infer the change or use "
-                "the affected result as verified evidence."
+                "the affected result as verified evidence. Separate any requested estimate "
+                "from a flagged paper under 'Needs verification' and cite the notice status. "
+                "Draw the conclusion from the other papers first."
             )
         if study_findings.guide(turn.plan.get("studyFindings")):
             system += study_findings.GUIDANCE
@@ -1392,20 +1394,26 @@ or the comparison itself differs. Identify the specific study differences that l
 interpretation. Do not assert they caused the discrepancy."""
     if turn.plan.get("queries") and turn.plan["queries"][0].get("checkCoverage"):
         system += """
-Before finishing, check each part of the question against the original studies. In
-comparisons give EACH study its own brief, cited context sentence with population,
-intervention, control and follow-up time. State exactly which of those details were
-unavailable when relevant. Put the requested outcome and uncertainty for EACH study
-in a separate cited sentence. Do not omit the earlier study or pool its results.
-Keep method details out of estimate sentences. Reserve citations for direct findings."""
+Before finishing, check each part of the question against the original studies.
+Use the first bullets for the requested results, one study per line, including
+each available earlier comparator. Give a short endpoint label, the measure,
+estimate and its reported uncertainty. Use the original study as the citation.
+Then give any requested context separately. Keep each factual sentence
+verifiable from one source passage. In particular, give follow-up time its
+own cited sentence if it appears separately from methods. Omit unrequested
+numeric details. For comparisons, explain differences in populations, arms
+and endpoints without pooling. Distinguish estimates on opposite sides of
+the null from intervals that include it. If a study is missing, name it.
+Use up to eight citations. Prioritize contrary findings over background."""
     if turn.plan.get("namedStudy"):
         system += """
 For this named study, put the requested outcome first, before secondary outcomes.
 Write each estimate as its own short bullet. Use this structure, replacing placeholders:
 - Study name, outcome: measure estimate (confidence level CI lower to upper) {{source N}}.
 The citation must immediately follow the interval in the SAME sentence. Omit publication
-year, dose, sample size and other endpoints from this bullet. Give the requested
-follow-up time and comparator in another cited sentence if separately reported.
+year, dose, component definitions, visit, sample size and other endpoints
+from this bullet. State the requested endpoint definition separately. Cite
+follow-up separately if it comes from a different sentence than the comparator.
 When comparing studies, repeat this structure for the earlier paper if available,
 then answer the comparison question directly. Do not substitute a subgroup."""
     if "screeningReview" in turn.plan:
@@ -1714,7 +1722,11 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                     if findings is not None:
                         if scope.get("recoverPrimary"):
                             await study_findings.recover(
-                                turn.question, turn.sources, route, findings
+                                turn.question,
+                                turn.sources,
+                                route,
+                                findings,
+                                comparators=turn.plan.get("comparisonScope", {}).get("papers", ()),
                             )
                         turn.plan["studyFindings"] = findings
                 async with aclosing(synthesize(turn, history, route)) as parts:

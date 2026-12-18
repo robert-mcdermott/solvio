@@ -15,7 +15,9 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("folder", type=Path)
-        parser.add_argument("--manifest", type=Path, help="Private, preregistered question pairs.")
+        parser.add_argument(
+            "--manifest", type=Path, help="Preregistered two- or three-round investigations."
+        )
         parser.add_argument(
             "--blind", action="store_true", help="Mask finding status for claim review."
         )

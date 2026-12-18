@@ -122,7 +122,7 @@ def guidance(result, text, citations, sources):
     return ""
 
 
-def attach(turn):
+def attach(turn, *, compare=True, qualified=True):
     """Use positional matches only. Never transfer a verdict to a different statement."""
     if turn["status"] != "complete" or not turn["plan"].get("multiStep") or not turn["sources"]:
         return
@@ -185,8 +185,19 @@ def attach(turn):
     if rows and index >= len(reviews):
         turn["claimAudit"] = {"rows": rows, "omitted": skipped}
         reading = turn["plan"].get("secondReading")
-        if reading and (matches := estimate_recovery.recover(rows, reading, reviews)):
+        if reading and (
+            matches := estimate_recovery.recover(rows, reading, reviews, qualified=qualified)
+        ):
             turn["claimAudit"]["recoveredEstimates"] = matches
+        if compare and turn["plan"].get("studyFindings"):
+            from . import checked_ratios
+
+            sources = turn["sources"]
+            items = list(checked_ratios.checked(rows, reviews, sources, turn["plan"]))
+            if len(items) > 1:
+                groups = list(checked_ratios.comparisons(items, dict(enumerate(sources, 1))))
+                if groups:
+                    turn["claimAudit"]["ratioComparisons"] = groups
 
 
 class Selection(BaseModel):

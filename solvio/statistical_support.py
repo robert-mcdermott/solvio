@@ -63,7 +63,17 @@ def probability_notation(text):
     )
 
 
-def effects(text):
+QUALIFIED_RATIO = re.compile(
+    r"\b(hazard ratio|risk ratio|odds ratio|relative risk) (?:with|for) (?:the )?"
+    r"(?:intensive|standard) (?:treatment|control|therapy)(?=\s*[,=:]?\s*\d)"
+)
+
+
+def effects(text, *, qualified=False):
+    # Preserve the original parser for saved report versions. Keep all
+    # treatment qualifiers in the source and in the actual citation review.
+    if qualified:
+        text = QUALIFIED_RATIO.sub(r"\1", text)
     for m in EFFECT.finditer(text):
         kind = m["kind"]
         ci = INTERVAL.match(text, m.end())
@@ -85,8 +95,8 @@ def statistical_checks(claim, parts):
     claim = normalize(claim)
     parts = [normalize(s) for s in parts]
     notes = []
-    results = {entry for part in parts for entry in effects(part)}
-    for effect, interval in effects(claim):
+    results = {entry for part in parts for entry in effects(part, qualified=True)}
+    for effect, interval in effects(claim, qualified=True):
         if not any(pair == effect for pair, _ in results):
             notes.append(
                 "Check the effect measure. The selected text does not pair that estimate with the same statistical measure."

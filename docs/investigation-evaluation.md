@@ -655,3 +655,34 @@ uv run manage.py benchmark_reports "$run" --manifest benchmarks/recovery_questio
 uv run -m benchmarks.conclusion_readers "$run" --recovery
 uv run -m benchmarks.conclusion_readers "$run" --recovery --live kimi deepseek --output "$run/grades.json"
 ```
+
+## Three-trial investigations
+
+The [questions](../benchmarks/multi_study_questions.json) add a third publication after an initial answer and comparison. The glucose-control investigation asks about mortality in [ACCORD](https://pubmed.ncbi.nlm.nih.gov/18539917/), [ADVANCE](https://pubmed.ncbi.nlm.nih.gov/18539916/) and [VADT](https://pubmed.ncbi.nlm.nih.gov/19092145/). The blood-pressure investigation compares the primary cardiovascular outcomes of [SPRINT](https://pubmed.ncbi.nlm.nih.gov/26551272/), [ACCORD BP](https://pubmed.ncbi.nlm.nih.gov/20228401/) and [BPROAD](https://pubmed.ncbi.nlm.nih.gov/39555827/). The two ACCORD questions address different interventions and use different publications. The reference estimates stay outside the writer's prompt.
+
+The initial cloud run used `ergo:cloud` and the revised drafting instructions. Both investigations completed. The [saved scores](../benchmarks/multi_study_scores.json) separate citation presence, exact interval matches and accepted statements. Each interval check requires the requested measure and bounds in a statement citing the original paper and in its unflagged record. This mechanical match cannot establish that the writer identified the right endpoint.
+
+| Check | Glucose control | Blood pressure |
+| --- | ---: | ---: |
+| Target papers retrieved and cited somewhere | 3/3 | 3/3 |
+| Extracted target intervals in the requested rounds | 2/3 | 2/3 |
+| Matching intervals cited in the final answer | 2/3 | 2/3 |
+| Target intervals in supported statements in their requested rounds | 1/3 | 1/3 |
+| Numeric warnings across all citation checks | 7 | 3 |
+
+The [VADT correction](https://pubmed.ncbi.nlm.nih.gov/19726779/) and [SPRINT correction](https://pubmed.ncbi.nlm.nih.gov/29262284/) triggered holds. We did not determine whether either notice affected the requested estimate. The last blood-pressure answer acknowledged the missing SPRINT estimate. An alert can legitimately prevent a complete numerical comparison. Neither investigation met the full acceptance criterion.
+
+In the first blinded review, Kimi passed the glucose answers and identified omissions in the blood-pressure comparison. DeepSeek returned incomplete responses for both. A second attempt with Kimi and GLM produced one usable review per case. The rubric requires two complete reviews in the same attempt. No unavailable judgment counts as agreement. There was no human adjudication.
+
+Rechecking the saved quotations with the revised parser cleared three numeric warnings involving treatment qualifiers. The initial report missed opposing mortality estimates. The new comparison check identified a possible difference between two unflagged records and a second pair involving a flagged paper. It requires inspection of the cause of death and reference groups. The blood-pressure records produced no opposing target pair. This offline recheck preserves original verdicts. It does not measure how a new live answer would perform.
+
+To score an existing run locally, use the two scoring commands below. The first command creates a new run and contacts public databases and a cloud model. The last command sends public questions, answers and excerpts to two additional cloud models. Use a fresh private directory for each live run.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1
+run=output/relevance/three-trials
+uv run benchmarks/run_reports.py --route default --manifest benchmarks/multi_study_questions.json --output "$run"
+uv run manage.py benchmark_reports "$run" --manifest benchmarks/multi_study_questions.json
+uv run -m benchmarks.conclusion_readers "$run" --multi-study
+uv run -m benchmarks.conclusion_readers "$run" --multi-study --live kimi deepseek --output "$run/grades.json"
+```

@@ -37,7 +37,16 @@ export type Statement = {
   omitted: number
 }
 
+export type RatioComparison = {
+  endpoint: string
+  measure: string
+  summary: string
+  limits: string
+  items: { statement: number; source: number; point: string; low: string; high: string; text: string }[]
+}
+
 export type ClaimAudit = {
+  ratioComparisons?: RatioComparison[]
   rows: Statement[]
   omitted: number
   recoveredEstimates?: { statement: number; source: number; text: string }[]
@@ -82,6 +91,13 @@ export function auditMarkdown(audit: ClaimAudit) {
   return [
     '### Claim review',
     'Provisional assessments of cited excerpts. Uncited statements are flagged by wording.',
+    ...(audit.ratioComparisons ?? []).flatMap(({ measure, endpoint, summary, limits, items }) => [
+      'Checked estimates · ' + measure + ' · ' + endpoint,
+      summary + ' ' + limits,
+      ...items.map(({ statement, source, point, low, high, text }) =>
+        '- Statement ' + statement + ' [' + source + '] · ' + point + ' (95% CI ' + low + ' to ' + high + ')\n  > ' + text,
+      ),
+    ]),
     ...(audit.recoveredEstimates ?? []).map(({ statement, source, text }) =>
       'Recovered study estimate · Statement ' + statement + ' [' + source + '] · Broader statement needs review.\n> ' + text,
     ),
