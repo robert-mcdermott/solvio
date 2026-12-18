@@ -18,6 +18,7 @@ import {
   auditMarkdown,
   claimOrigin,
   type ClaimAudit,
+  type RatioComparison,
   type Statement,
 } from './citations.ts'
 import {
@@ -910,8 +911,9 @@ export type Turn = {
           missing: QuestionField[]
           added: { field: QuestionField; source: number; text: string }[]
         }
-    revision?: { status: 'withheld' | 'unavailable'; targets: number } | {
+    revision?: { status: 'withheld' | 'unavailable'; targets: number; reason?: 'passages' | 'estimates'; issues?: string[] } | {
       status: 'applied'
+      comparison?: RatioComparison
       targets: number
       priorIssues: string[]
       recovered: { source: number; text: string }[]
@@ -1374,10 +1376,17 @@ export function chatMarkdown(title: string, turns: Turn[]) {
         ...(t.plan.revision?.status === 'applied' ? [
           '### Revised after verification',
           'Revised citations and conclusion checked by ' + t.reviewer?.model + '.',
+          ...(t.plan.revision.comparison ? [
+            'Checked ' + t.plan.revision.comparison.measure + ' estimates', t.plan.revision.comparison.summary, t.plan.revision.comparison.limits,
+            ...t.plan.revision.comparison.items.flatMap(item => [
+              '- [' + item.source + '] ' + item.point + ' (95% CI ' + item.low + ' to ' + item.high + ')',
+              '  > ' + item.text, ...(item.context ? ['  > ' + item.context] : []),
+            ]),
+          ] : []),
           ...t.plan.revision.recovered.map((p) => 'Recovered passage [' + p.source + '] · ' + p.text),
         ] : t.plan.revision ? ['The proposed revision could not be verified. Review the original answer.'] : []),
         ...(t.plan.conclusionAudit?.status === 'checked' ? [
-          '### Whole-answer check by the answer model',
+          t.plan.revision?.status === 'applied' ? '### Whole-answer check by the citation reviewer' : '### Whole-answer check by the answer model',
           t.plan.conclusionAudit.issues.join(' · ') || 'No additional gaps flagged.',
           ...Object.entries(t.plan.conclusionAudit.checks).map(([key, verdict]) => '- ' + key + ' · ' + verdict),
           ...t.plan.conclusionAudit.recovered.map((item) =>

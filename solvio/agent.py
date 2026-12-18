@@ -166,6 +166,10 @@ def prior_answer(prior, current_sources):
             if source in current_sources:
                 replacement += " Only the study estimate matched. Source text: " + result["text"]
             answer = answer.replace(claim, replacement)
+    revision = plan.get("revision", {})
+    if revision.get("status") == "applied" and (group := revision.get("comparison")):
+        if all(prior.sources[row["source"] - 1] in current_sources for row in group["items"]):
+            answer += "\n" + group["summary"] + " " + group["limits"]
     return re.sub(r"\[\d+\]", "", answer[:5000])
 
 

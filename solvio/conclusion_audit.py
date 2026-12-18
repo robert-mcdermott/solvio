@@ -2,7 +2,7 @@
 
 from functools import partial
 
-from . import claim_audit, conclusion_check, orchestrator, study_findings
+from . import claim_audit, conclusion_check, orchestrator, ratio_comparison, study_findings
 from .budget import BudgetDenied
 from .providers import ProviderError, generate
 from .sources import PMC, PUBMED
@@ -33,6 +33,20 @@ direct finding or treating different significance labels as a between-study diff
 missed: zero to three [paper number, integer passage ID] pairs of direct observed findings
 missing from the answer. Include contrary findings. Never include background, methods, plans,
 duplicate estimates, speculative explanations or results already stated. Return no prose."""
+
+
+COMPARISON_PROMPT = """
+The displayed comparison is part of the answer. Check the arithmetic and the inference.
+The rows show 95% confidence intervals. Any context is a quotation from the cited
+study. Verify it against that publication. Use the requested outcome and population. Reject a subgroup substitution, an inverted
+reference group, a different endpoint presented as identical, or the wrong follow-up.
+Distinguish a descriptive comparison of ratios from a direct test of different effects.
+Judge completeness against what the question requests. Do not demand every secondary
+result in an abstract. A restatement of an estimate is not a missed result.
+Add a required JSON field "matches": a list of [paper number, integer passage ID] pairs,
+one per comparison row. Independently locate the original result for that endpoint with
+the point estimate and both bounds in the same passage. Never guess. Return [] if any
+row cannot be matched. Use issue for a wrong estimate even when the arithmetic is right."""
 
 
 def withhold_draft(row):
@@ -167,7 +181,7 @@ def summary(audit, plan, answer, sources, checks):
     return issues
 
 
-async def audit(turn, route, *, revision=False):
+async def audit(turn, route, *, revision=False, comparison=None):
     data = conclusion_check.packet(turn.question, turn.sources, comparisons=True)
     if not data["papers"]:
         return {"status": "unavailable"}
@@ -185,8 +199,16 @@ async def audit(turn, route, *, revision=False):
             route = reviewer_route(selection)
             if route is None:
                 raise AccessChanged
+            if comparison:
+                data["comparison"] = {
+                    "summary": comparison["summary"],
+                    "limits": comparison["limits"],
+                    "rows": [
+                        {k: v for k, v in row.items() if k != "text"} for row in comparison["items"]
+                    ],
+                }
             raw = await orchestrator.ask(
-                PROMPT,
+                PROMPT + (COMPARISON_PROMPT if comparison else ""),
                 data,
                 route,
                 "revisionCheck",
@@ -197,7 +219,15 @@ async def audit(turn, route, *, revision=False):
             raw = await orchestrator.ask(
                 PROMPT, data, route, "answerCheck", generate, passages=True
             )
+        if comparison:
+            if not isinstance(raw, dict) or "matches" not in raw:
+                raise ValueError
+            matches = raw.pop("matches")
+            if not ratio_comparison.verify(matches, data["papers"], comparison):
+                return {"status": "unmatched"}
         result = validate(raw, data["papers"])
+        if comparison:
+            result["matches"] = matches
     except (ProviderError, TimeoutError, ValueError, RecursionError, BudgetDenied):
         return {"status": "unavailable"}
     result["issues"] = summary(result, turn.plan, turn.answer, turn.sources, turn.review)

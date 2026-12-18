@@ -16,7 +16,7 @@ export function EstimatePlot({ group, sources, inspect }: Props) {
       <strong>Checked estimates · {measure} · {group.endpoint}</strong>
       <p>{summary}</p>
       <p className="fine">Points and 95% confidence intervals · Log scale · Center line at 1</p>
-      {items.map(({ statement, source, point, low, high, text }) => (
+      {items.map(({ statement, source, point, low, high, text, context }) => (
         <div className="estimate-row" key={source}>
           <button type="button" className="link" onClick={() => inspect(source - 1)}>
             [{source}] {sources[source - 1]?.title}
@@ -29,8 +29,9 @@ export function EstimatePlot({ group, sources, inspect }: Props) {
             <span>{point} (95% CI {low} to {high})</span>
           </div>
           <details className="fine">
-            <summary>Source passage for statement {statement}</summary>
+            <summary>{statement ? 'Source passage for statement ' + statement : 'Check the original result'}</summary>
             <blockquote>{text}</blockquote>
+            {context && <><strong>Study context</strong><blockquote>{context}</blockquote></>}
           </details>
         </div>
       ))}

@@ -1,4 +1,4 @@
-"""Replay evidence selection and answer direction on the same 60 public cases."""
+"""Replay the shared 60 cases and separately summarize earlier PubMedQA blocks."""
 
 import os
 from pathlib import Path
@@ -32,6 +32,34 @@ def compare(corpus, labels, gold, run):
     return totals
 
 
+def ergo_cases():
+    """Keep one original answer per question, excluding reruns and review topics."""
+    blocks = ef.qa.read(Path(__file__).with_name("conclusion_scores.json"))
+    readings = ef.qa.read(Path(__file__).with_name("blind_scores.json"))
+    answers = {}
+    for run in (
+        blocks["development"],
+        blocks["held_out"],
+        readings["fresh"]["answers"]["ergo"]["initial"],
+        readings["confirmation"]["answers"]["ergo"]["default"],
+    ):
+        batch = {k: (r["expected"], r["predicted"]) for k, r in run["audit"].items() if k.isdigit()}
+        if run["model"] != "ergo:cloud" or len(batch) != 18 or answers.keys() & batch.keys():
+            raise ValueError("Expected four disjoint Ergo blocks")
+        answers.update(batch)
+    return answers
+
+
+def by_label(rows):
+    return {
+        label: (
+            sum(y == x == label for y, x in rows.values()),
+            sum(y == label for y, x in rows.values()),
+        )
+        for label in ("yes", "no", "maybe")
+    } | {"maybeOnDefinite": sum(y in ("yes", "no") and x == "maybe" for y, x in rows.values())}
+
+
 def main():
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "solvio.settings")
     django.setup()
@@ -41,6 +69,14 @@ def main():
     for run in runs:
         totals = compare(corpus, labels, gold, run)
         print(run["model"], run["protocol"], totals)
+    earlier = ergo_cases()
+    if earlier.keys() & corpus.keys():
+        raise ValueError("Unexpected overlap with the earlier Ergo runs")
+    print("PubMedQA only. Separate questions and prompts for Ergo.")
+    print("ergo:cloud", by_label(earlier))
+    for run in runs:
+        answers = {k: (labels[k], v["after"]) for k, v in run["cases"].items() if k not in gold}
+        print(run["model"], run["protocol"], by_label(answers))
 
 
 if __name__ == "__main__":

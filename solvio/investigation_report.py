@@ -15,12 +15,14 @@ from . import (
     claim_audit,
     completeness,
     conclusion_audit,
+    conclusion_check,
     conclusion_revision,
     corrections,
     discovery,
     finding_checks,
     genomic_evidence,
     orchestrator,
+    ratio_comparison,
     ratio_signals,
     report_analysis,
     study_comparison,
@@ -516,6 +518,41 @@ def findings(rounds, entries, mapping, *, recovered=None, estimates=None, ratios
     return groups, questions, published
 
 
+def verified_comparison(r, local, entries):
+    plan = r["plan"]
+    group = plan["revision"].get("comparison")
+    matches = plan["conclusionAudit"].get("matches")
+    if group is None and matches is None:
+        return []
+    expected = ratio_comparison.comparison(
+        r["question"],
+        r["sources"],
+        plan.get("secondReading", {}),
+        r["assessments"][0]["checks"],
+        plan.get("studyFindings"),
+    )
+    papers = conclusion_check.packet(r["question"], r["sources"], comparisons=True)["papers"]
+    if not expected or expected != group or not ratio_comparison.verify(matches, papers, expected):
+        raise ValueError("Invalid comparison evidence")
+    lines = ["**Verified ratio comparison**", md(group["summary"]), md(group["limits"])]
+    for item in group["items"]:
+        n = item["source"]
+        ref = local[n]
+        if entries[ref - 1]["flags"] or any(
+            c["source"] == n and c["verdict"] == "conflict"
+            for a in r["assessments"]
+            for c in a["checks"]
+        ):
+            return ["Comparison withheld following a publication alert or conflicting assessment."]
+        lines.append(
+            f"{link(ref)} · {item['measure']} {item['point']} (95% CI {item['low']} to {item['high']})"
+        )
+        lines.append("> " + md(item["text"]))
+        if item.get("context"):
+            lines.append("Study context · " + md(item["context"]))
+    return lines
+
+
 def history(rounds, mapping, entries):
     lines = ["## Methods and search history"]
     prior = set()
@@ -825,6 +862,7 @@ def history(rounds, mapping, entries):
                     "**Revised after evidence review** · Original concerns · "
                     + md(", ".join(revision["priorIssues"]) or "Missing evidence")
                 )
+                lines.extend(verified_comparison(r, local, entries))
                 bound = conclusion_revision.support(checks)
                 for item in recovered:
                     n = item["source"]

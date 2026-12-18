@@ -551,6 +551,12 @@ Approval allows up to three additional model calls. The selected citation review
 
 Open **Revised after checking the evidence** to inspect recovered passages. Solvio requires support for the revised statements, retention of previously supported claims and evidence that the answer improved. A correction can still leave coverage uncertain. If verification fails, the original answer appears with a warning. An incomplete or unavailable review never clears a correction. Review the sources and outstanding concerns before using a conclusion. The [model comparison](model-comparison.md) shows where automated checks can disagree.
 
+### Compare estimates during a revision
+
+Ask in chat, for example, “Compare the hazard ratios and confidence intervals across the trials. Do they disagree?” Review the proposed searches. For an eligible revision with two or three matching study results, Solvio can display a plot of hazard, risk or odds ratios in the answer. Select a study title or expand **Check the original result** to inspect the supporting text and any retained study context. A fresh reviewer must locate each result and both 95% confidence bounds in the cited publication. If a requested estimate is missing, citing the right passage alone cannot recover it.
+
+The comparison describes the reported estimates. It does not pool them, rank interventions or test for a difference across studies. Check outcome definitions, time points, treatment groups and populations. A difference in statistical significance alone cannot establish disagreement. A later publication alert or conflicting assessment can withhold the comparison in the investigation report.
+
 ### Compare retained studies in chat
 
 After an Auto investigation, open **Study comparison** under the answer. Use the numbered buttons to check each paper. Filter to papers containing every initial topic word or those with a selected result. Solvio selects up to one passage each for methods, participants, results and limitations from explicitly labelled sections. It favors primary endpoints in results. Unstructured abstracts, abbreviations and truncated excerpts can hide findings. A missing passage says nothing about whether the authors studied that outcome.

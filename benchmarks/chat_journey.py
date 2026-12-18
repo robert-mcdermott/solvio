@@ -1361,19 +1361,31 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("adopt", [False, True])
-def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt):
+@pytest.mark.parametrize("adopt,compare", [(False, False), (True, False), (True, True)])
+def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt, compare):
     from solvio import claim_audit, completeness, conclusion_audit
 
     page, posts = chat
     result = "Walking distance increased by 25 m."
     other = "Walking speed did not improve."
+    if compare:
+        result = "The primary outcome was less frequent (HR 0.82, 95% CI 0.70 to 0.94)."
+        other = "The primary outcome was more frequent (HR 1.13, 95% CI 0.91 to 1.42)."
 
     def allow(route):
         posts.append(route.request.post_data_json)
         route.continue_()
 
     async def lookup(self):
+        if compare:
+            return 2, [
+                dict(
+                    pmid=str(32 + i),
+                    title=f"SAMPLE stroke rehabilitation study {i}",
+                    abstractText=text,
+                )
+                for i, text in enumerate((result, other))
+            ]
         return 1, [
             dict(
                 pmid="32",
@@ -1386,9 +1398,13 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt):
         if stage in ("followup", "gapSearch"):
             yield '{"action":"finish"}'
         elif stage == "findings":
-            yield '{"1":[null,[1,2],null]}'
+            yield (
+                '{"1":[null,[1],null],"2":[null,[2],null]}'
+                if compare
+                else '{"1":[null,[1,2],null]}'
+            )
         elif stage == "answer":
-            yield "Walking distance increased by 25 m {{source 1}}."
+            yield result[:-1] + " {{source 1}}."
         elif stage == "coverage":
             yield json.dumps(dict.fromkeys(completeness.FIELDS, "covered"))
         elif stage == "conclusion":
@@ -1399,17 +1415,21 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt):
             yield '{"0":{"support":[1]},"1":{"support":[2]}}'
         elif stage == "revisionCheck":
             payload = json.loads(messages[0]["content"])
-            assert "Walking speed did not improve" in payload["answer"]
+            assert other[:-1] in payload["answer"]
+            if compare:
+                assert "opposite sides" in payload["comparison"]["summary"]
+                assert "matches" not in payload and "text" not in payload["comparison"]["rows"][0]
             assert "draft" not in payload and "issues" not in payload
             yield json.dumps(
                 dict.fromkeys(conclusion_audit.FIELDS, "pass")
                 | {"missed": [], "coverage": "pass" if adopt else "issue"}
+                | ({"matches": [[1, 1], [2, 2]]} if compare else {})
             )
         else:
             assert stage == "answerCheck"
             yield json.dumps(
                 dict.fromkeys(conclusion_audit.FIELDS, "pass")
-                | {"coverage": "issue", "missed": [[1, 2]]}
+                | {"coverage": "issue", "missed": [[2 if compare else 1, 2]]}
             )
 
     async def review(turn, route):
@@ -1431,7 +1451,9 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt):
     monkeypatch.setattr("solvio.agent.assess", review)
     box = page.get_by_label("Ask Solvio")
     box.fill(
-        "How consistent is the evidence from the 2018 SAMPLE trial of stroke rehabilitation on walking speed and distance?"
+        "Compare the primary outcome hazard ratios and 95% confidence intervals from the 2018 SAMPLE trial of stroke rehabilitation and its replication."
+        if compare
+        else "How consistent is the evidence from the 2018 SAMPLE trial of stroke rehabilitation on walking speed and distance?"
     )
     box.press("Enter")
     approve = page.get_by_role("button", name="Approve investigation")
@@ -1441,6 +1463,10 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt):
     label = "Revised after checking the evidence" if adopt else "Whole-answer check"
     panel = page.locator("details.study-findings").filter(has_text=label)
     panel.wait_for(timeout=15000)
+    if compare:
+        plot = page.get_by_label("Checked estimates · hazard ratio")
+        assert "opposite sides" in plot.inner_text()
+        assert "1.13 (95% CI 0.91 to 1.42)" in plot.inner_text()
     if adopt:
         panel.locator("summary").click()
         assert "Evidence recovered in this revision" in panel.inner_text()
@@ -1448,5 +1474,7 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt):
         assert "could not verify a revision" in page.locator("body").inner_text()
     assert other in panel.inner_text()
     assert "Requested studies and outcomes" in panel.inner_text()
-    panel.get_by_role("button", name="Inspect paper [1]").click()
+    panel.get_by_role(
+        "button", name="Inspect paper [2]" if compare else "Inspect paper [1]"
+    ).click()
     page.get_by_text("SAMPLE stroke rehabilitation study", exact=False).last.wait_for()

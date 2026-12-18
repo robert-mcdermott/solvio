@@ -151,6 +151,8 @@ test('a comparison can follow the evidence directly from the composer', () => {
     'Synthesize the literature on shift work and metabolic risk.',
     'Are there null findings for air pollution and asthma?',
     'Do studies agree on the duration of benefit?',
+    'Compare the primary outcome hazard ratios and 95% confidence intervals from the 2018 SAMPLE trial of stroke rehabilitation and its replication.',
+    'Do the effect estimates differ across trials?',
   ]) {
     assert.equal(investigationRequest(text, true), text)
     assert.equal(investigationRequest(text, false), undefined)
@@ -164,6 +166,8 @@ test('a comparison can follow the evidence directly from the composer', () => {
     'Review studies published in the past year',
     'Do not search. Compare published findings.',
     'Find papers on lung cancer',
+    'Compare hazard ratios across our private cohorts.',
+    'How can I compare confidence intervals between trials?',
     'Review studies on ClinicalTrials.gov',
   ])
     assert.equal(automaticFollowup(text), false)

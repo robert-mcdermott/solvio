@@ -10,6 +10,7 @@ from . import (
     conclusion_audit,
     conclusion_check,
     orchestrator,
+    ratio_comparison,
     review,
     study_findings,
 )
@@ -29,6 +30,13 @@ available. Only include numbers from the same result sentence.
 Describe direction with lower or higher. Use 'includes the null' or 'excludes the null'
 for intervals. Do not write the numeric null value, add thresholds or compute new values.
 Omit author names, publication years, labels from metadata and unrelated numbers.
+Stay within the requested endpoints. Do not add other outcomes, harms, exploratory
+or subgroup findings to answer a question about one specified result. Do not fill
+unused rows. When an estimate is requested preserve all confidence bounds even if the
+original statement already cited the result. Write a single supported estimate sentence
+per source, with its endpoint. Avoid multiple effects per sentence.
+Use a separate statement for follow-up time only if requested. No secondary statistics
+unless requested. Write P values as reported, including inequalities.
 For trial comparisons, give a parallel sentence per trial stating the direction, estimate
 and uncertainty for the same outcome. Use HR, RR or OR followed immediately by the value.
 Do not combine two studies in one sentence. Explain the contrast by wording each finding
@@ -44,6 +52,11 @@ HOLD = "Publication correction pending review. This comparison excludes affected
 UNSAFE = re.compile(r"[\[\]{}<>*#~|\\\x00-\x1f\x60]|https?://", re.I)
 
 
+# Permit an inequality only in a numeric context. Keep the original characters for
+# matching the cited statistic and preserve the prohibition on HTML and blockquotes.
+INEQUALITY = re.compile(r"(?<=\w) *[<>](?==? *\.?\d)")
+
+
 def support(checks):
     return {
         (c["source"], " ".join(text.split()))
@@ -53,7 +66,7 @@ def support(checks):
     }
 
 
-def leads(plan, reading, checks):
+def leads(plan, reading, checks, question):
     # The second reader saw no draft. A matching first extraction gives another
     # recovery opportunity even when the answer model overlooked the omission.
     selected = {
@@ -68,10 +81,20 @@ def leads(plan, reading, checks):
         if p["result"] and (p["source"], p["text"]) in selected
     )
     used = support(checks)
+    conflicts = {c["source"] for c in checks if c["verdict"] == "conflict"}
     return [
         dict(source=n, text=text)
         for n, text in dict.fromkeys(items)
-        if (n, " ".join(text.split())) not in used and conclusion_audit.complete_result(text)
+        if n not in conflicts
+        and conclusion_audit.complete_result(text)
+        and (
+            (n, " ".join(text.split())) not in used
+            or (
+                ratio_comparison.INTERVAL_REQUEST.search(question)
+                and ratio_comparison.single(text)
+                and not ratio_comparison.includes_estimate(checks, n, text)
+            )
+        )
     ][:3]
 
 
@@ -94,7 +117,7 @@ def packet(turn, reading):
         return None
     targets = [
         i
-        for i in leads(plan, reading, turn.review)
+        for i in leads(plan, reading, turn.review, turn.question)
         if i["text"] in papers.get(i["source"], {}).values()
     ]
     issues = audit.get("issues", [])
@@ -150,7 +173,7 @@ def candidate(raw, data):
             or n not in data["papers"]
             or not isinstance(text, str)
             or not 10 <= len(text) <= 500
-            or UNSAFE.search(text)
+            or UNSAFE.search(INEQUALITY.sub("", text))
             or not text.endswith(".")
             or text.endswith("...")
         ):
@@ -217,6 +240,24 @@ async def revise(turn, route, reading, authorize, original_note):
     try:
         authorize(turn)
         text = exact_repair(data)
+        # When the original study statements already cover both results, repair
+        # the inference separately. Do not ask a writer for redundant claims.
+        rebuild = (
+            not data["missed"]
+            and not data["additionalDetails"]
+            and not any(c["verdict"] == "conflict" for c in turn.review)
+            and ratio_comparison.comparison(
+                turn.question,
+                turn.sources,
+                reading,
+                [c for c in turn.review if c["verdict"] == "support"],
+                turn.plan.get("studyFindings"),
+            )
+        )
+        if rebuild:
+            text = "\n\n".join(c["claim"] for c in data["supported"])
+            if data["held"]:
+                text += "\n\n" + HOLD
         if text is None:
             turn.stage = "Revising the conclusion against the original papers"
             yield turn
@@ -231,7 +272,7 @@ async def revise(turn, route, reading, authorize, original_note):
             text = candidate(raw, data)
         else:
             state["exact"] = True
-        if text == turn.answer:
+        if text == turn.answer and not rebuild:
             raise ValueError
         trial = SimpleNamespace(
             answer=text,
@@ -258,14 +299,25 @@ async def revise(turn, route, reading, authorize, original_note):
             authorize(turn)
             turn.stage = "Verifying the revised conclusion independently"
             yield turn
-            audit = await conclusion_audit.audit(trial, route, revision=True)
+            comparison = ratio_comparison.comparison(
+                turn.question, turn.sources, reading, trial.review, trial.plan.get("studyFindings")
+            )
+            audit = await conclusion_audit.audit(trial, route, revision=True, comparison=comparison)
             added = [
                 i
                 for i in data["missed"]
                 if (i["source"], " ".join(i["text"].split())) in support(trial.review)
             ]
-            if audit["status"] != "checked":
+            if (rebuild and not comparison) or audit["status"] == "unmatched":
+                state["reason"] = "passages"
+            elif audit["status"] != "checked":
                 state["status"] = "unavailable"
+            elif ratio_comparison.INTERVAL_REQUEST.search(turn.question) and any(
+                ratio_comparison.single(i["text"])
+                and not ratio_comparison.includes_estimate(trial.review, i["source"], i["text"])
+                for i in added
+            ):
+                state["reason"] = "estimates"
             elif len(added) == len(data["missed"]) and accepted(
                 audit, previous, added, data["held"]
             ):
@@ -273,11 +325,21 @@ async def revise(turn, route, reading, authorize, original_note):
                 state.update(
                     status="applied", recovered=added, priorIssues=previous.get("issues", [])
                 )
+                if comparison:
+                    state["comparison"] = comparison
                 turn.answer = text
                 turn.review = trial.review
                 turn.plan.update(secondReading=trial.plan["secondReading"], conclusionAudit=audit)
                 if original_note:
                     turn.notice = turn.notice.removesuffix(original_note).rstrip()
+            elif len(added) != len(data["missed"]):
+                state["reason"] = "passages"
+            elif audit.get("issues"):
+                state["issues"] = audit["issues"]
+        elif note:
+            state["status"] = "unavailable"
+        else:
+            state["issues"] = ["Incomplete citation support"]
     except (BudgetDenied, ProviderError, TimeoutError, ValueError, RecursionError):
         state["status"] = "unavailable"
     turn.plan["revision"] = state

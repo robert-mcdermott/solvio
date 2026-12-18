@@ -336,6 +336,7 @@ export function Exchange({
   const bibliography = turn.searches[0]?.bibliography
   const registration = turn.plan.registration
   const decision = turn.plan.nextDecision ?? turn.plan.decision
+  const revisedComparison = turn.plan.revision?.status === 'applied' ? turn.plan.revision.comparison : undefined
   const discovery = turn.plan.discovery
   const findingCalls = turn.plan.queries?.[0]?.extractFindings ? 1 : 0
   const secondReadCalls = turn.plan.queries?.[0]?.secondReading ? 1 : 0
@@ -1605,7 +1606,10 @@ export function Exchange({
       ) : (
         <>
           {turn.status === 'complete' && turn.plan.revision && turn.plan.revision.status !== 'applied' && (
-            <p className="notice" role="status">This answer needs review. Solvio could not verify a revision, so the original answer and its checks are shown below.</p>
+            <p className="notice" role="status">This answer needs review. Solvio could not verify a revision, so the original answer and its checks are shown below.
+              {!!turn.plan.revision.issues?.length && <span> Review needed on {turn.plan.revision.issues.join(', ').toLowerCase()}.</span>}
+              {turn.plan.revision.reason === 'passages' && ' The reviewer could not match every estimate to its original passage.'}
+              {turn.plan.revision.reason === 'estimates' && ' A requested estimate or interval was still missing.'}</p>
           )}
           {!turn.plan.reviewOf && <Answer turn={turn} inspect={inspect} />}
           {turn.status === 'complete' && turn.plan.scatterCode && (
@@ -1616,7 +1620,12 @@ export function Exchange({
           )}
         </>
       )}
-      {turn.claimAudit?.ratioComparisons?.map((group) => (
+      {revisedComparison && (
+        <EstimatePlot group={revisedComparison} sources={turn.sources} inspect={inspect} />
+      )}
+      {turn.claimAudit?.ratioComparisons?.filter(group =>
+        group.measure !== revisedComparison?.measure || group.endpoint !== revisedComparison.endpoint
+      ).map((group) => (
         <EstimatePlot key={group.measure + group.endpoint} group={group} sources={turn.sources} inspect={inspect} />
       ))}
       {!!turn.claimAudit?.recoveredEstimates?.length && (

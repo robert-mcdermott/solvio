@@ -225,6 +225,10 @@ export function evidenceSynthesis(text: string) {
   )
     return false
   return (
+    (/\b(?:compare|contrast|reconcile|differ|disagree)\b/i.test(q) &&
+      /\b(?:hazard ratios?|risk ratios?|relative risks?|odds ratios?|confidence intervals?|effect estimates?)\b/i.test(q) &&
+      /\b(?:trials|studies|cohorts|replication|(?:trial|study|cohort) (?:and|with|versus|vs\.?))\b/i.test(q) &&
+      !/\b(?:our|my|these|this study|private|without searching)\b/i.test(q)) ||
     /\b(?:synthesi[sz]e|weigh|review|reconcile|compare|contrast|assess|evaluate)\b.{0,64}\b(?:published (?:research|findings)|studies|evidence|literature|papers|publications|trial results)\b/i.test(
       q,
     ) ||

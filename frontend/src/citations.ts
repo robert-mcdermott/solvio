@@ -42,7 +42,7 @@ export type RatioComparison = {
   measure: string
   summary: string
   limits: string
-  items: { statement: number; source: number; point: string; low: string; high: string; text: string }[]
+  items: { statement?: number; context?: string | null; source: number; point: string; low: string; high: string; text: string }[]
 }
 
 export type ClaimAudit = {
