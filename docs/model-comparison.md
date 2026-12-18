@@ -40,6 +40,10 @@ Ergo, GLM and Kimi used Ollama cloud at default effort. We first tried `amazon-e
 
 Replay the [paired records](../benchmarks/evidence_first_scores.json), [Opus predictions](../benchmarks/opus_extraction_scores.json) and [Ergo predictions](../benchmarks/ergo_extraction_scores.json) with `uv run -m benchmarks.model_comparison` after [preparing the public data cache](investigation-evaluation.md#reproduce-the-comparison). Only the passage selection and synthesis arm was run for Opus and Ergo.
 
+### Follow-up on uncertain answers
+
+A [separate test of revised conclusion guidance](investigation-evaluation.md#distinguishing-study-findings-from-broader-uncertainty) reused the same selections. Ergo matched 36/60 labels, up from 32/60. It still covered the annotated rationale with a correct answer on 14/24 SciFact claims. On 24 additional PubMedQA questions, the revised investigation writer matched 17 labels versus 15 previously. A separate research chat variant regressed on its own confirmation set and was withheld. The six-model table preserves the original runs because only Ergo received this follow-up.
+
 ### Earlier Ergo results
 
 Ergo matched 40/72 labels (55.6%) on four earlier PubMedQA blocks with different prompts and no overlapping question IDs. It matched 11/24 Yes, 10/24 No and 19/24 Maybe labels. Of 27 misses on definite labels, 26 were Maybe and one was unparsed.

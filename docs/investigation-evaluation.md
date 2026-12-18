@@ -551,6 +551,45 @@ SOLVIO_CLOUD_ONLY=1 SOLVIO_PROVIDER=ollama SOLVIO_MODEL=ergo:cloud uv run -m ben
 uv run -m benchmarks.model_comparison --compact output/relevance/qa/ergo-repeat.json
 ```
 
+### Distinguishing study findings from broader uncertainty
+
+We tested whether the writer could answer the question at the scope studied, then explain which broader conclusions remained uncertain. The main failure to watch was turning a result for one subgroup into a definite answer for the entire population. These tests used `ergo:cloud` through Ollama at default effort throughout, matching the original complete run. Each arm received the same public excerpts without reference labels. No extra inference call is needed in chat.
+
+**Investigation replay.** We held all 60 questions and the complete saved passage selections fixed, including failed selections. Only the writing step ran again. The first revision separated the observation from generalizability. The second asked for the direction in the setting tested, followed by the evidence and then the limitations.
+
+| Writer instructions | Total matches | PubMedQA | Maybe on a definite PubMedQA question | Correct Maybe | SciFact | Direct Yes/No reversals |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 32/60 | 14/36 | 18/24 | 8/12 | 18/24 | 3 |
+| First revision | 33/60 | 15/36 | 17/24 | 8/12 | 18/24 | 0 |
+| Finding first | 36/60 | 17/36 | 14/24 | 7/12 | 19/24 | 0 |
+
+The final investigation run gained five matches and lost one. All three previous reversals became Maybe. On SciFact the number of Maybe answers rose from three to five, and correct labels with complete rationale coverage stayed at 14/24. Only the PubMedQA subset had uncertain reference answers.
+
+**Research chat.** We sampled the next ten PubMedQA questions per label after excluding the earlier 72 and the shared 36. A single supplied abstract stood in for retrieval. We alternated which prompt ran first across questions, with no history, draft or separate extraction. On this set the new guidance lost five previously correct Maybe answers. We therefore added a scope check in chat that asks whether qualifying a direct answer changes the population or outcome, then repeated the revised arm on all 30 cases. We tested that final prompt against the original on another eight questions per label, excluded from all previous blocks. No further changes were made using the confirmation results.
+
+| Set | Instructions | Total matches | Maybe on a definite question | Correct Maybe | Unparsed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Development | Original | 16/30 | 11/20 | 8/10 | 1 |
+| Development | Finding first | 18/30 | 4/20 | 3/10 | 1 |
+| Development | With scope check | 20/30 | 5/20 | 6/10 | 1 |
+| Confirmation | Original | 11/24 | 8/16 | 4/8 | 1 |
+| Confirmation | With scope check | 10/24 | 5/16 | 2/8 | 1 |
+
+We withheld this change from regular research chat. In confirmation, the new instructions gained two matches, lost three and introduced two direct reversals. For example, one answer interpreted a question about any association as asking about an increase. A decrease can support the former while contradicting the latter. The review panel now highlights the comparison direction when the two readings disagree between Yes and No.
+
+**Investigation confirmation.** We retained the finding-first guidance only for orchestrated investigations. We tested the original and revised investigation writers on a further 24 disjoint PubMedQA questions, eight per reference label. We extracted passages once per question and reused them in both arms, alternating the order of the two writers. The original used the instructions from `4c60045`. The revised writer gained three matches and lost one.
+
+| Investigation writer | Total matches | Yes | No | Maybe | Maybe on a definite question | Direct Yes/No reversals |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 15/24 | 4/8 | 6/8 | 5/8 | 6/16 | 0 |
+| Finding first | 17/24 | 6/8 | 6/8 | 5/8 | 4/16 | 0 |
+
+All 24 answers in each arm were parseable. Matching the uncertain reference on five of eight questions still leaves three cases in which the writer chose a definite answer.
+
+The scorer counts only a recognizable opening label and treats unparsed answers as misses. A qualified answer can differ from the reference even if it describes the excerpt faithfully. These small, balanced samples measure label agreement. They do not grade clinical appropriateness, retrieval, complete explanations or generalization to other models. The investigation and research chat tests used different prompts, so keep their scores separate.
+
+After [preparing the public cache](#reproduce-the-comparison), run `uv run -m benchmarks.conclusion_scope` to replay the [saved decisions](../benchmarks/conclusion_scope_scores.json) offline. The replay checks input fingerprints, question IDs, route settings and the retained investigation result IDs.
+
 ### Blinded model checks of investigation reports
 
 The public report benchmark exercises the chat API, worker checkpoints, approved PubMed searches, synthesis, citation checks, second reading and report download. It uses a disposable database. The three question pairs cover blood pressure trials, patient positioning trials and observational versus randomized evidence on coronary outcomes. These are familiar regression cases.

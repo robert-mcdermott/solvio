@@ -54,6 +54,31 @@ claim from a negative result. Skip background, objectives, procedures, planned o
 and unsupported speculation. Use [] when no direct result is reported. For limitations
 select only an explicit caution in the paper. No explanation or text."""
 
+CONCLUSION = """
+For scientific conclusions, first decide what the supplied study actually found.
+Use the question's polarity, population, comparator, primary endpoint and time point.
+Check adjusted results and contrary evidence before deciding. Then separate the
+study answer from limits on generalization. For an open question lead with the result.
+
+For a yes/no question about research findings, answer as a reader of the study:
+"Did the reported results support this proposition in the setting tested?"
+Lead with the direction in that setting. Give the evidence immediately. Place
+caveats in the next sentence. Do not silently require proof in every population.
+- Yes, in this sample, when the reported outcome supports the proposition. A
+demonstration may establish feasibility under tested conditions even in a small study.
+- No, in this analysis, when results contradict the proposition. If asked whether
+a difference or benefit was detected and the comparison was null, answer No and
+say "no difference detected". This leaves the true effect uncertain.
+- Maybe requires a specific unresolved part of the proposition itself. Identify
+the missing direct result, imprecision that prevents deciding, or comparable
+findings that conflict. Limited generalizability alone is not a reason for Maybe.
+
+Check the opening against the evidence. A small cohort with a clear association
+can support Yes for association while leaving causation unresolved. A null test
+can support No for detection while leaving equivalence unresolved. Preserve scope
+when asked about causation, safety, clinical necessity or recommendations. Never
+substitute a weaker question, surrogate or subgroup result for the requested claim."""
+
 GUIDANCE = """
 Read studyFindings first. sectionCandidates are automatic matches from labelled
 Results sections when extraction failed. Check them against the primary source before

@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from benchmarks import conclusion_scope, model_comparison
 from benchmarks import evidence_first as bench
-from benchmarks import model_comparison
 from solvio import agent
 from solvio import study_findings as findings
 from solvio.budget import BudgetDenied
@@ -101,6 +101,26 @@ def test_duplicate_response_does_not_invent_findings_or_swallow_budget_denial(mo
         asyncio.run(findings.extract("Q", sources, None))
 
 
+async def test_research_chat_keeps_its_original_instructions(monkeypatch):
+    record = {"kind": PUBMED, "excerpt": PAPERS[1][2]}
+    turn = bench.qa.make_turn("Was a difference detected?", [record], [])
+    turn.mode = "research"
+    turn.plan = {}
+    turn.searches = []
+    calls = []
+
+    async def answer(system, messages, **kwargs):
+        calls.append(system)
+        assert json.loads(messages[-1]["content"])["records"] == [{"number": 1, **record}]
+        yield "The study reported a difference [1]."
+
+    monkeypatch.setattr(agent, "generate", answer)
+    monkeypatch.setattr(agent, "output_limit", lambda *args: 500)
+    async for _ in agent.synthesize(turn, [], SimpleNamespace(context_window=None)):
+        pass
+    assert calls == [agent.SYSTEM]
+
+
 def test_small_window_preserves_original_evidence(monkeypatch):
     record = {"kind": PUBMED, "excerpt": PAPERS[1][2]}
     turn = bench.qa.make_turn("Question", [record], [])
@@ -110,6 +130,7 @@ def test_small_window_preserves_original_evidence(monkeypatch):
 
     async def answer(system, messages, **kwargs):
         assert findings.GUIDANCE not in system
+        assert system.count(findings.CONCLUSION) == 1
         payload = json.loads(messages[-1]["content"])
         assert (
             "studyFindings" not in payload and payload["records"][0]["excerpt"] == record["excerpt"]
@@ -199,6 +220,20 @@ def test_compact_extraction_requires_all_cases_and_rejects_interrupted_labels():
     for mismatch in (dict(inputs="changed"), dict(cases={}), dict(extract=False)):
         with pytest.raises(ValueError):
             model_comparison.compact(corpus, run | mismatch)
+
+
+def test_scope_scoring_reports_overconfidence_and_hedging_separately():
+    labels = dict(a="yes", b="no", c="maybe", d="yes")
+    old = dict(a="maybe", b="maybe", c="maybe", d="yes")
+    new = dict(a="yes", b="yes", c="no", d="failed")
+    stats = conclusion_scope.changes(labels, old, new)
+    assert stats["gained"] == 1 and stats["lost"] == 2
+    assert stats["before"]["maybeOnDefinite"] == 2
+    assert stats["after"]["maybeOnDefinite"] == 0
+    assert stats["after"]["maybe"] == (0, 1)
+    assert stats["after"]["unanswered"] == stats["after"]["reversed"] == 1
+    with pytest.raises(ValueError):
+        conclusion_scope.changes(labels, old, {})
 
 
 def test_saved_ergo_comparison_uses_shared_cases_and_excludes_earlier_blocks():

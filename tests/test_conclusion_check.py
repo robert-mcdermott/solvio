@@ -17,6 +17,25 @@ SOURCES = [
 READING = dict(direction="maybe", results=[2, 3], caution="scope", basis=4)
 
 
+@pytest.mark.parametrize(
+    "a,b,focus",
+    [
+        ("no", "maybe", "null test"),
+        ("yes", "maybe", "narrower finding"),
+        ("yes", "no", "direction of the comparison"),
+    ],
+)
+def test_disagreement_explains_what_to_check_without_overriding_either_reading(a, b, focus):
+    papers = check.packet("Did function improve?", SOURCES)["papers"]
+    for first, other in ((a, b), (b, a)):
+        reading = check.validate(READING | dict(direction=other), papers)
+        result = check.compare(f"{first}, function was measured [1] [3].", reading)
+        assert result["status"] == "disagree" and result["holdLead"]
+        assert result["first"] == first and result["direction"] == other
+        assert focus in result["concern"]
+        assert check.CAUTIONS["scope"] in result["concern"]
+
+
 async def test_second_reading_omits_draft_reviewer_and_registry(monkeypatch):
     route = object()
 

@@ -1305,20 +1305,9 @@ publication and registration, present the outcomes on separate lines, each with
 its own source tag. Cite each time frame. Keep the comparison concise."""
     if turn.plan.get("orchestrated"):
         system += """
-Answer the precise question at the level the evidence addresses. Separate what was
-observed in the studied population from uncertainty about applying it elsewhere.
-For yes/no questions, distinguish an observed association from proof of causation.
-If the relevant analysis clearly supports an association, state it even if the
-design limits inference. State when that analysis found no support without claiming
-equivalence. Reserve an inconclusive answer for insufficient, ambiguous or conflicting
-evidence on the requested outcome. Do not turn every study caveat into an inconclusive
-finding. If the question requires a causal or clinical claim the data cannot support,
-say so. Respect a requested short answer format.
-For a direct yes/no question open with Yes, No or Maybe followed by a comma and
-the observed finding in context. Check the question's polarity, primary endpoint
-and adjusted analysis. Do not substitute a secondary endpoint for the requested effect.
-State what was tested before discussing generalizability. For an open question
-lead with the primary result without forcing a binary conclusion.
+For a direct yes/no question start the first finding with Yes, No or Maybe, a comma
+and the decisive observation in its study population. For open questions lead with
+the primary result without forcing a binary answer. Respect a requested short format.
 Select up to FOUR findings total, prioritizing distinct parts of the question and contrary
 evidence. For each write ONE self-contained sentence per bullet, supported by up to three sentences in ONE record, ending
 with one {{source N}}. Never bundle multiple results, studies or visits into a bullet.
@@ -1454,6 +1443,8 @@ Disclose that coverage is selective and dates refer to the original lookups.
 Note possible overlapping cohorts. Do not count publications as independent participants."""
     if turn.plan.get("studyTemplate") == "outcomes":
         system += study_review.OUTCOME_GUIDANCE
+    if turn.plan.get("orchestrated"):
+        system += study_findings.CONCLUSION
     messages, usage = fit_history(
         system,
         dialogue(turn, history),

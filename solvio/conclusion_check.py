@@ -45,6 +45,30 @@ CAUTIONS = {
 }
 
 
+def review_focus(first, other, caution):
+    """Tie a direction disagreement to the passages without picking a winner."""
+    concern = CAUTIONS[caution]
+    if {first, other} == {"no", "maybe"}:
+        focus = (
+            "Did the study test the requested comparison and detect no difference, "
+            "or was the evidence insufficient to answer it? A null test alone cannot establish equivalence."
+        )
+    elif {first, other} == {"yes", "maybe"}:
+        focus = (
+            "Does the result support the claim for the requested population and outcome, "
+            "or only a narrower finding? Check whether the uncertainty concerns the result "
+            "itself or its wider application."
+        )
+    elif {first, other} == {"yes", "no"}:
+        focus = (
+            "Check the direction of the comparison and any negative wording. "
+            "For example, a decrease can support an association while contradicting an increase."
+        )
+    else:
+        return concern
+    return f"{focus} {concern}".strip()
+
+
 def direction(answer):
     if interrupted(answer):
         return None
@@ -224,5 +248,7 @@ def compare(answer, reading, review=(), *, findings=None):
         omitted=omitted,
         status=status,
         summary=summary,
-        concern=CAUTIONS[reading["caution"]],
+        concern=review_focus(first, other, reading["caution"])
+        if status == "disagree"
+        else CAUTIONS[reading["caution"]],
     )

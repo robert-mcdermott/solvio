@@ -503,6 +503,8 @@ A new Auto literature investigation with **Follow evidence** includes two checks
 
 ### Check the conclusion in chat
 
+When the draft and a second reading disagree, expand **Review the conclusion** to see a question tailored to the disagreement and the selected passages. For example, “Did the study detect a difference?” and “Did the study rule out a meaningful difference?” require different evidence. A reported null result can answer the first question while leaving the second open. Check the comparator, outcome, time point and precision before relying on the answer. Neither reading automatically overrides the other.
+
 **Checked estimates** appears automatically when at least two publications have matching outcome labels and the same kind of ratio. Select a paper title to open the record or expand the source passage under the point. The horizontal lines show the reported 95% confidence intervals on a logarithmic scale. The center line marks a ratio of 1. The report can also bring together estimates from different rounds.
 
 Each point needs a supported statement citing a single publication. The selected study result and citation quotation must match a complete sentence containing the same recognized endpoint label, measure, estimate and bounds. Solvio omits ambiguous results, conflicting reviews, possible duplicate studies and records with alerts. A broader claim awaiting review cannot supply a point. The chart covers a limited set of English outcome labels. Its absence does not mean two studies agree.
