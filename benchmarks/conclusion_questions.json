@@ -1,0 +1,20 @@
+[
+  {
+    "id": "screening",
+    "questions": [
+      "What did the 2022 Bretthauer trial report for death from colorectal cancer at 10 years among people invited to colonoscopy versus usual care? Give the relative risk and 95% confidence interval.",
+      "Compare this with the 2012 Schoen trial of flexible sigmoidoscopy for colorectal cancer. Give the relative risk of death from colorectal cancer and its 95% confidence interval. Do these trials establish that one screening strategy is better?"
+    ],
+    "references": ["36214590", "22612596"],
+    "opposite": false
+  },
+  {
+    "id": "fractures",
+    "questions": [
+      "In the 2022 VITAL trial did daily vitamin D reduce overall fracture risk? Give the hazard ratio and 95% confidence interval for total fractures.",
+      "Compare with the 2023 Waterhouse trial of monthly vitamin D and fracture risk. Give the hazard ratio and 95% confidence interval for all fractures. Does this establish the two schedules are equivalent?"
+    ],
+    "references": ["35939577", "37011645"],
+    "opposite": false
+  }
+]

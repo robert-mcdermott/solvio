@@ -12,6 +12,7 @@ from django.views.decorators.http import require_GET
 from . import (
     abstract_batches,
     claim_audit,
+    corrections,
     discovery,
     finding_checks,
     genomic_evidence,
@@ -36,18 +37,7 @@ SCHEMA = "solvio.investigation.v1"
 PAPERS = (PUBMED, PMC)
 KINDS = (*PAPERS, TRIALS, REPORTER, GEO)
 MODEL = ("provider", "model", "reasoning", "route")
-SOURCE = (
-    "kind",
-    "key",
-    "title",
-    "url",
-    "excerpt",
-    "authors",
-    "detail",
-    "doi",
-    "pmid",
-    "publicationAlerts",
-)
+SOURCE = discovery.COMPARISON_FIELDS
 SEARCH = (
     "focus",
     "kind",
@@ -175,6 +165,7 @@ def snapshot(chain, repeats):
                         "discovery",
                         "namedStudy",
                         "studyFindings",
+                        "corrections",
                         "secondReading",
                         "claimVersion",
                         "savedComparators",
@@ -521,7 +512,16 @@ def history(rounds, mapping):
                     or n in retrieved
                     or r["sources"][n - 1]["kind"] != PUBMED
                     or r["sources"][n - 1].get("publicationAlerts")
-                    or r["sources"][n - 1] not in rounds[i - 2]["sources"]
+                    or not any(
+                        # Older saved comparators predate publication type metadata.
+                        r["sources"][n - 1] == prior_source
+                        or (
+                            "type" not in r["sources"][n - 1]
+                            and r["sources"][n - 1]
+                            == {k: v for k, v in prior_source.items() if k != "type"}
+                        )
+                        for prior_source in rounds[i - 2]["sources"]
+                    )
                     for n in saved
                 )
             ):
@@ -606,7 +606,39 @@ def history(rounds, mapping):
         if plan.get("retried") in ("answer", "review"):
             step = "Synthesis" if plan["retried"] == "answer" else "Citation review"
             lines.append(f"{step} was interrupted and retried once with the same evidence.")
+        if checks := plan.get("corrections"):
+            expected = corrections.targets(r["sources"])
+            if [project_fields(c, ("source", "pmid", "notice")) for c in checks] != expected:
+                raise ValueError("Unexpected correction targets")
+            lines.append(
+                "**PubMed corrections** · Impact unresolved. Check the publisher notice before relying on affected findings."
+            )
+            for c in checks:
+                uid = c["notice"]
+                notice = (
+                    f"[PMID {uid}](https://pubmed.ncbi.nlm.nih.gov/{uid}/)"
+                    if uid
+                    else "No linked PMID"
+                )
+                lines.append(
+                    " · ".join(
+                        filter(
+                            None,
+                            [
+                                link(local[c["source"]]),
+                                notice,
+                                md(c["status"]),
+                                md(c.get("title", "")),
+                                md(c.get("excerpt", "")),
+                            ],
+                        )
+                    )
+                )
         if findings := plan.get("studyFindings"):
+            if recovery := findings.get("recovery"):
+                lines.append(
+                    f"Primary paper retry · {len(recovery['recovered'])} of {len(recovery['attempted'])} papers yielded result passages."
+                )
             lines.append(
                 "**Study findings before synthesis** · Model selections from publication excerpts. Check relevance and interpretation against each source."
             )

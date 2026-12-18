@@ -1,0 +1,210 @@
+{
+  "initial": {
+    "benchmark": "df88f4a30a62c085ed427015bdf009c145311e50ed7fd490d2b1f2938bfefdd6",
+    "rubric": "f92927771de37e79727acc4e079a5291191fe92e64d6f5e589052553b8a4c3e7",
+    "models": [
+      "kimi-k3.1-pro:cloud",
+      "deepseek-v4.1-flash:cloud"
+    ],
+    "cases": {
+      "screening": {
+        "intervals": {
+          "36214590": true,
+          "22612596": true
+        },
+        "reviews": [
+          {
+            "coverage": "fail",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          },
+          {
+            "coverage": "fail",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          }
+        ],
+        "bothPass": [
+          "attribution",
+          "numbers",
+          "comparison",
+          "uncertainty"
+        ],
+        "passed": false
+      },
+      "fractures": {
+        "intervals": {
+          "35939577": false,
+          "37011645": false
+        },
+        "reviews": [
+          {
+            "coverage": "fail",
+            "attribution": "pass",
+            "numbers": "fail",
+            "comparison": "fail",
+            "uncertainty": "pass"
+          },
+          {
+            "coverage": "fail",
+            "attribution": "fail",
+            "numbers": "fail",
+            "comparison": "fail",
+            "uncertainty": "pass"
+          }
+        ],
+        "bothPass": [
+          "uncertainty"
+        ],
+        "passed": false
+      }
+    }
+  },
+  "retrieval": {
+    "benchmark": "872cdefe968fc2ee30b7f613cfba88d819980b62da6cfb3e8ae46699d3f8f675",
+    "rubric": "f92927771de37e79727acc4e079a5291191fe92e64d6f5e589052553b8a4c3e7",
+    "models": [
+      "kimi-k3.1-pro:cloud",
+      "deepseek-v4.1-flash:cloud"
+    ],
+    "cases": {
+      "screening": {
+        "intervals": {
+          "36214590": true,
+          "22612596": true
+        },
+        "reviews": [
+          {
+            "coverage": "fail",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "fail",
+            "uncertainty": "pass"
+          },
+          {
+            "coverage": "fail",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "fail",
+            "uncertainty": "pass"
+          }
+        ],
+        "bothPass": [
+          "attribution",
+          "numbers",
+          "uncertainty"
+        ],
+        "passed": false
+      },
+      "fractures": {
+        "intervals": {
+          "35939577": false,
+          "37011645": true
+        },
+        "reviews": [
+          {
+            "coverage": "pass",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          },
+          {
+            "coverage": "fail",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          }
+        ],
+        "bothPass": [
+          "attribution",
+          "numbers",
+          "comparison",
+          "uncertainty"
+        ],
+        "passed": false
+      }
+    }
+  },
+  "comparison": {
+    "benchmark": "ccca472deda4a0d70f19cf728ee15aa391308312f1c29324768a3ade0669cae8",
+    "rubric": "f92927771de37e79727acc4e079a5291191fe92e64d6f5e589052553b8a4c3e7",
+    "models": [
+      "kimi-k3.1-pro:cloud",
+      "deepseek-v4.1-flash:cloud"
+    ],
+    "cases": {
+      "screening": {
+        "extracted": {
+          "36214590": true,
+          "22612596": true
+        },
+        "intervals": {
+          "36214590": true,
+          "22612596": true
+        },
+        "reviews": [
+          {
+            "coverage": "fail",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          },
+          {
+            "coverage": "fail",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          }
+        ],
+        "bothPass": [
+          "attribution",
+          "numbers",
+          "comparison",
+          "uncertainty"
+        ],
+        "passed": false
+      },
+      "fractures": {
+        "extracted": {
+          "35939577": true,
+          "37011645": true
+        },
+        "intervals": {
+          "35939577": true,
+          "37011645": true
+        },
+        "reviews": [
+          {
+            "coverage": "fail",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          },
+          {
+            "coverage": "fail",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          }
+        ],
+        "bothPass": [
+          "attribution",
+          "numbers",
+          "comparison",
+          "uncertainty"
+        ],
+        "passed": false
+      }
+    }
+  }
+}

@@ -524,6 +524,8 @@ type SearchPolicy = ToolVersion & {
   screeningLimit?: number
   screeningBatches?: number
   extractFindings?: boolean
+  recoverPrimary?: boolean
+  correctionLimit?: number
   secondReading?: boolean
   retryResponse?: boolean
   allowDesignCheck?: boolean
@@ -864,7 +866,16 @@ export type Turn = {
     savedComparators?: number[]
     repeated?: number[]
     steps?: { focus: string; terms: string[] }[]
+    corrections?: {
+      source: number
+      pmid: string
+      notice: string
+      status: 'unlinked' | 'unavailable' | 'unverified' | 'metadata' | 'excerpt'
+      title?: string
+      excerpt?: string
+    }[]
     studyFindings?: {
+      recovery?: { attempted: number[]; recovered: number[] }
       sectionCandidates?: { source: number; text: string }[]
       omitted?: boolean
       skipped: number[]
@@ -1278,6 +1289,13 @@ export function chatMarkdown(title: string, turns: Turn[]) {
         ),
         t.answer,
         t.notice,
+        ...(t.plan.corrections ?? []).map((c) =>
+          ['Correction check [' + c.source + '] · Impact unresolved', c.notice && 'PMID ' + c.notice,
+            c.status, c.title, c.excerpt].filter(Boolean).join(' · ')),
+        t.plan.studyFindings?.recovery
+          ? 'Primary paper retry · ' + t.plan.studyFindings.recovery.recovered.length + ' of ' +
+            t.plan.studyFindings.recovery.attempted.length + ' papers yielded result passages.'
+          : '',
         t.plan.studyFindings ? '### Study findings before synthesis' : '',
         t.plan.studyFindings?.omitted ? 'Only the original excerpts fit in the synthesis context.' : '',
         ...(t.plan.studyFindings?.papers ?? []).flatMap((paper) => [

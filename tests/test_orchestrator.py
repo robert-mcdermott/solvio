@@ -2125,7 +2125,6 @@ def test_saved_papers_do_not_displace_new_results_or_evade_alerts():
             [article(20, "Other.")],
             {"topicScreen": [{"pmid": "10", "publicationAlerts": [{"kind": "correction"}]}]},
         ),
-        ([article(n, "Current") for n in range(20, 32)], {}),
     ]:
         turn = SimpleNamespace(
             sources=list(sources),
@@ -2135,6 +2134,24 @@ def test_saved_papers_do_not_displace_new_results_or_evade_alerts():
         include_comparators(turn)
         assert turn.sources == sources
         assert not turn.plan["repeated"]
+
+
+@pytest.mark.parametrize("count", [12, 18])
+def test_full_search_preserves_approved_comparators(count):
+    from types import SimpleNamespace
+
+    from solvio.discovery import include_comparators
+
+    fresh = [article(n, "Current.") for n in range(20, 20 + count)]
+    earlier = [article(n, "Previous.") for n in (1, 2)]
+    turn = SimpleNamespace(
+        sources=list(fresh),
+        searches=[],
+        plan={"comparisonScope": {"papers": earlier}, "repeated": []},
+    )
+    include_comparators(turn)
+    assert turn.sources == fresh + earlier
+    assert turn.plan["savedComparators"] == turn.plan["repeated"] == [count + 1, count + 2]
 
 
 def test_review_recovers_narrower_result_but_holds_full_claim(monkeypatch):
@@ -2169,3 +2186,40 @@ def test_review_recovers_narrower_result_but_holds_full_claim(monkeypatch):
     assert first["citations"][0]["resultPassages"] == [sentence]
     assert second["status"] == "uncited"
     assert claim_audit.pairs(turn.answer, version=2)[0]["claim"] == turn.answer
+
+
+def test_investigation_records_correction_separately_and_recovers_primary(
+    client, start, monkeypatch
+):
+    text = "Mobility improved by 23%."
+    source = dict(article(12, text), type="Clinical Trial")
+    alert = dict(
+        article(13, "A separate result."), publicationAlerts=[{"kind": "correction", "pmid": "87"}]
+    )
+    turn, state = start(batches=[[source, alert]], followup={"action": "finish"})
+
+    async def missed(*args):
+        return {"skipped": [1], "papers": []}
+
+    async def recover(prompt, messages, *, stage, route, **kw):
+        assert stage == "primary"
+        assert list(json.loads(messages[0]["content"])["papers"]) == ["1"]
+        await before_inference(stage)
+        Meter(route, stage).report(10, 10)
+        yield '{"1":[1]}'
+
+    async def lookup(targets):
+        assert targets == [dict(source=2, pmid="13", notice="87")]
+        return [targets[0] | dict(status="metadata", title="Separate notice", excerpt="")]
+
+    monkeypatch.setattr(agent.corrections, "check", lookup)
+    monkeypatch.setattr(agent.study_findings, "extract", missed)
+    monkeypatch.setattr(agent.study_findings, "generate", recover)
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert state["answer"]["correctionChecks"] == [dict(source=2, status="metadata")]
+    assert "Separate notice" not in str(state["answer"])
+    assert state["answer"]["studyFindings"]["papers"] == [dict(source=1, results=[text])]
+    assert LabUsage.objects.filter(run_id=turn.pk, stage="primary").count() == 1
+    report = client.get(f"/api/runs/{turn.pk}/report").json()["markdown"]
+    assert "Separate notice" in report and "Primary paper retry" in report

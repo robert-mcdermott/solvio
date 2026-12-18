@@ -411,6 +411,23 @@ class PublicSearch:
             raise ValueError("No article could be loaded")
         return count, [r for r in results if isinstance(r, dict)]
 
+    async def correction_records(self):
+        """One exact EFetch batch. Editorial notices never enter the evidence pool."""
+        ids = self.query.split(",")
+        if (
+            not self.linked
+            or self.requests
+            or self.kind != PUBMED
+            or self.service != NCBI
+            or not 1 <= len(ids) <= 3
+            or len(set(ids)) != len(ids)
+            or not all(PMID.fullmatch(uid) for uid in ids)
+        ):
+            raise AccessChanged
+        self.policy = {**self.policy, "requestLimit": 1, "transientRetries": 0}
+        raw = await self._send(params={"id": self.query}, xml=True)
+        return ncbi.articles(raw, ids, strict=True)
+
     async def _linked(self, strict=False):
         if self.kind == REPORTER:
             if not re.fullmatch(reporter.CORE, self.query):

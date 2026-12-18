@@ -126,6 +126,21 @@ def continuation(previous):
     }
 
 
+COMPARISON_FIELDS = (
+    "kind",
+    "key",
+    "title",
+    "url",
+    "excerpt",
+    "authors",
+    "detail",
+    "doi",
+    "pmid",
+    "type",
+    "publicationAlerts",
+)
+
+
 def comparison_scope(previous):
     """Bind only public, freshly retrieved results to the next approval."""
     cited = {row["source"] for row in previous.review}
@@ -144,19 +159,7 @@ def comparison_scope(previous):
             flagged.append(record["title"])
             continue
         if n in extracted and len(records) < 2 and record.get("excerpt"):
-            fields = (
-                "kind",
-                "key",
-                "title",
-                "url",
-                "excerpt",
-                "authors",
-                "detail",
-                "doi",
-                "pmid",
-                "publicationAlerts",
-            )
-            records.append({key: record[key] for key in fields if key in record})
+            records.append({key: record[key] for key in COMPARISON_FIELDS if key in record})
     return {"papers": records, "withheldTitles": flagged[:2]}
 
 
@@ -173,8 +176,10 @@ def include_comparators(turn):
         if row.get("publicationAlerts")
     )
     carried = []
-    for record in scope["papers"]:
-        if len(turn.sources) >= 12 or pmid(record) in excluded:
+    # Reserve two independent slots after the fresh results. A full search
+    # must not erase the approved comparison that motivated the follow-up.
+    for record in scope["papers"][:2]:
+        if pmid(record) in excluded:
             continue
         if any(
             record["key"] == other["key"]

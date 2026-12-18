@@ -91,6 +91,9 @@ def output_limit(
         # Multi-record extraction can exhaust the search planner's budget before
         # a reasoning model emits even the first structured field.
         limit = 2048 if planning else 4096
+        if planning and extended_planning:
+            # Explicit whole-answer benchmarks include multiple rounds and hidden reasoning.
+            limit = 8192
         if route.levels:
             # Abstract screening compares several studies in one request.
             limit = 16384 if screening else 8192

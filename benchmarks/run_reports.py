@@ -114,7 +114,18 @@ def run(args, db):
         if previous:
             report = client.get(f"/api/runs/{previous.pk}/report")
             if report.status_code != 200:
-                raise RuntimeError("Report unavailable.")
+                if report.status_code == 409:
+                    # Surface the failing verification in this disposable benchmark only.
+                    from collections import defaultdict
+
+                    from solvio import investigation_report
+                    from solvio.models import Turn
+
+                    chain = investigation_report.lineage(Turn.objects.all(), previous)
+                    investigation_report.package(
+                        investigation_report.snapshot(chain, defaultdict(list))
+                    )
+                raise RuntimeError(f"Report unavailable ({report.status_code}).")
             replay = report.json()["replay"]
             path = args.output / (case["id"] + ".json")
             path.write_text(json.dumps(replay, ensure_ascii=False, indent=2))

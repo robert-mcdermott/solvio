@@ -892,6 +892,9 @@ def preview_search(plan, available):
                     preview[key] = publication_dates.constrain(preview[key], service, dates)
         if not index and plan.get("orchestrated") and "findingRef" not in plan:
             preview["extractFindings"] = True
+            preview["recoverPrimary"] = True
+            if kind == PUBMED and service == NCBI and not plan.get("discovery", {}).get("review"):
+                preview["correctionLimit"] = 3
             preview["secondReading"] = True
             preview["retryResponse"] = True
         queries.append(preview)

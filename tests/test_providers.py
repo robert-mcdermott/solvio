@@ -71,6 +71,10 @@ def test_passage_budget_accounts_for_reasoning_and_small_contexts():
     assert providers.output_limit(route, True, "low", passages=True) == 3000
     route.levels = []
     assert providers.output_limit(route, True, "default", passages=True) == 2048
+    assert (
+        providers.output_limit(route, True, "default", passages=True, extended_planning=True)
+        == 3000
+    )
 
 
 def test_flash_cloud_disables_thinking_for_structured_calls_only():

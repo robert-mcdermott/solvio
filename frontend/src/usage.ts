@@ -8,6 +8,7 @@ export type CallUsage = {
     | 'review'
     | 'reviewRetry'
     | 'findings'
+    | 'primary'
     | 'conclusion'
     | 'terms'
     | 'analysis'
@@ -41,6 +42,7 @@ const labels = {
   review: 'Citation review',
   reviewRetry: 'Citation review retry',
   findings: 'Study findings',
+  primary: 'Primary paper retry',
   conclusion: 'Second reading',
   terms: 'Related terms',
   extraction: 'Evidence extraction',

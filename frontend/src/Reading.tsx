@@ -342,6 +342,7 @@ export function Exchange({
     : (turn.plan.queries?.reduce((n, q) => n + (q.screeningBatches ?? 0), 0) ?? 0)
   const retryCalls = turn.plan.queries?.[0]?.retryResponse ? 1 : 0
   const investigationCalls = (discovery ? discovery.limit + 2 : 5) + screeningCalls + findingCalls + secondReadCalls + retryCalls
+    + Number(!!turn.plan.queries?.[0]?.recoverPrimary)
   const proposal =
     decision?.action === 'search' && decision.option === undefined ? decision : undefined
   const basis = proposal && turn.sources[proposal.basis - 1]
@@ -1023,6 +1024,8 @@ export function Exchange({
             <p>
               {retryCalls > 0 && 'Solvio can retry writing or citation review once per investigation if interrupted. '}
               {turn.plan.queries[0].extractFindings && 'Solvio selects result passages before writing. '}
+              {turn.plan.queries[0].recoverPrimary && 'One retry can check up to two missed primary papers. '}
+              {turn.plan.queries[0].correctionLimit && 'One extra PubMed request may check up to three linked correction notices by ID. '}
               Your model may read the publication excerpts again without seeing its draft to check the conclusion.
             </p>
           )}
@@ -1600,6 +1603,31 @@ export function Exchange({
           )}
         </>
       )}
+      {!!turn.plan.corrections?.length && (
+        <details className="study-findings">
+          <summary>PubMed corrections · Impact unresolved</summary>
+          <p>Check the publisher’s notice before relying on these findings.</p>
+          {turn.plan.corrections.map((c) => (
+            <blockquote key={c.source + '-' + c.notice}>
+              <button type="button" className="link" onClick={() => inspect(c.source - 1)}>
+                [{c.source}] {turn.sources[c.source - 1]?.title || 'View publication'}
+              </button>
+              <p>{c.notice && <a href={'https://pubmed.ncbi.nlm.nih.gov/' + c.notice + '/'}
+                target="_blank" rel="noreferrer">PMID {c.notice} · </a>}
+                {{
+                  unlinked: 'No notice ID supplied.',
+                  unavailable: 'Notice lookup failed.',
+                  unverified: 'The notice could not be linked back to this article.',
+                  metadata: 'Link verified. PubMed has no abstract for this notice.',
+                  excerpt: 'Link verified. Notice excerpt below.',
+                }[c.status]}
+              </p>
+              {c.title && <strong>{c.title}</strong>}
+              {c.excerpt && <p>{c.excerpt}</p>}
+            </blockquote>
+          ))}
+        </details>
+      )}
       {turn.plan.studyFindings && (
         <StudyFindings findings={turn.plan.studyFindings} sources={turn.sources} inspect={inspect} />
       )}
@@ -1921,6 +1949,9 @@ function StudyFindings({ findings, sources, inspect }: {
         Solvio matched these selections to source text before writing. Check the population, comparison and outcome.
         A missing passage does not mean the study found no effect.
       </p>
+      {findings.recovery && (
+        <p>Primary paper retry · {findings.recovery.recovered.length} of {findings.recovery.attempted.length} papers yielded result passages.</p>
+      )}
       {findings.omitted && <p>Only the original excerpts fit in the synthesis context.</p>}
       {findings.papers.map((paper) => (
         <blockquote key={paper.source}>

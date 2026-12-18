@@ -48,7 +48,7 @@ important gap or difference affecting interpretation and target it in the next q
 For a named trial, never use a record missing the exact acronym to identify the trial.
 Do not replace a primary trial with a subgroup. If a primary record has a publication
 alert, flag the notice and leave its estimates pending verification.
-Use a separate finding for each result. For a quantitative result quote ONE complete
+Use a separate finding for each result. For a quantitative result use ONE complete
 results sentence verbatim with its citation. Do not merge it with sample size, follow-up
 duration, study design, eligibility or other sentences. If separate context is necessary,
 put it in another cited bullet."""

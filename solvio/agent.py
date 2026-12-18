@@ -16,6 +16,7 @@ from . import (
     cohort_evidence,
     cohort_reviews,
     conclusion_check,
+    corrections,
     discovery,
     finding_evidence,
     funding,
@@ -285,6 +286,10 @@ def dialogue(turn, history, *, include_findings=True):
             "limitations": turn.notice,
         }
     if turn.plan.get("adaptive"):
+        if checks := turn.plan.get("corrections"):
+            payload["correctionChecks"] = [
+                {"source": c["source"], "status": c["status"]} for c in checks
+            ]
         if include_findings:
             payload.update(study_findings.guide(turn.plan.get("studyFindings")))
         payload.update(study_map.guide(turn.plan.get("studyMap")))
@@ -1283,6 +1288,9 @@ comparator, outcome or follow-up as conflicting results. If comparable evidence 
 is missing, acknowledge that gap in the limitations. Avoid descriptive prefixes before findings.
 Use separate bullets for design and numeric results. Omit incidental publication years and sample sizes from result bullets.
 Never infer an estimate from rounded rates or mix a later update into the original result.
+When asked for a ratio and interval, give the measure name, estimate, confidence level
+and both bounds together with the specific outcome and a citation to the primary report.
+Never substitute an estimate for another endpoint if the requested value is missing.
 Preserve exact reported values, populations and assessment windows. Distinguish published
 findings from registration plans, funding descriptions and dataset metadata. Use only completed
 searches. End with a short search limitation and one useful next question, without new findings.
@@ -1296,6 +1304,12 @@ flag incomplete verification, selection bias and limited validation when support
 Do not infer reliable standalone performance from a single favorable threshold or
 a small pilot. State whether the estimates are consistent across independent studies.
 Cite any overall conclusion as well as its component results."""
+        if turn.plan.get("corrections"):
+            system += (
+                "\nMention the unresolved correction in the limitations if relevant. "
+                "Checks are notice lookup statuses only. Never infer the change or use "
+                "the affected result as verified evidence."
+            )
         if study_findings.guide(turn.plan.get("studyFindings")):
             system += study_findings.GUIDANCE
         if turn.plan.get("studyMap"):
@@ -1345,6 +1359,16 @@ a missing estimate from memory. Still give the requested current study's direct 
 Compare the two results directly when available. Explain whether direction, precision,
 or the comparison itself differs. Identify the specific study differences that limit
 interpretation. Do not assert they caused the discrepancy."""
+    if turn.plan.get("namedStudy"):
+        system += """
+For this named study, put the requested outcome first, before secondary outcomes.
+Write each estimate as its own short bullet. Use this structure, replacing placeholders:
+- Study name, outcome: measure estimate (confidence level CI lower to upper) {{source N}}.
+The citation must immediately follow the interval in the SAME sentence. Omit publication
+year, dose, sample size and other endpoints from this bullet. Give the requested
+follow-up time and comparator in another cited sentence if separately reported.
+When comparing studies, repeat this structure for the earlier paper if available,
+then answer the comparison question directly. Do not substitute a subgroup."""
     if "screeningReview" in turn.plan:
         system += """
 These saved abstract excerpts come from completed two-reviewer screening decisions.
@@ -1518,7 +1542,7 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                     or "studyFindings" in turn.plan
                     or any(
                         call["stage"]
-                        in ("answer", "answerRetry", "review", "reviewRetry", "findings")
+                        in ("answer", "answerRetry", "review", "reviewRetry", "findings", "primary")
                         for call in turn.usage
                     )
                 ):
@@ -1622,10 +1646,23 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                     return
                 if turn.plan.get("orchestrated") and turn.plan["queries"][0].get("extractFindings"):
                     verify_approval(turn)
+                    scope = turn.plan["queries"][0]
+                    if (
+                        "corrections" not in turn.plan
+                        and scope.get("correctionLimit")
+                        and (targets := corrections.targets(turn.sources))
+                    ):
+                        turn.stage = "Checking linked PubMed correction notices"
+                        yield turn
+                        turn.plan["corrections"] = await corrections.check(targets)
                     turn.stage = "Checking study findings against publication excerpts"
                     yield turn
                     findings = await study_findings.extract(turn.question, turn.sources, route)
                     if findings is not None:
+                        if scope.get("recoverPrimary"):
+                            await study_findings.recover(
+                                turn.question, turn.sources, route, findings
+                            )
                         turn.plan["studyFindings"] = findings
                 async with aclosing(synthesize(turn, history, route)) as parts:
                     async for part in parts:

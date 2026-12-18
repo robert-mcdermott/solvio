@@ -370,9 +370,26 @@ def test_saved_comparison_provenance_is_bound_to_previous_round():
     data = sample()
     later = data["rounds"][1]
     later["sources"] = [PAPER.copy()]
+    data["rounds"][0]["sources"][0]["type"] = "Clinical Trial"
     later["plan"]["savedComparators"] = [1]
     assert "reused without a fresh lookup" in package(data)["markdown"]
     later["sources"][0]["excerpt"] = "Changed publication."
+    with pytest.raises(ValueError):
+        package(data)
+
+
+def test_corrections_preserve_alerts_and_reject_substituted_notices():
+    data = sample()
+    first = data["rounds"][0]
+    first["assessments"][0]["checks"] = []
+    first["sources"][0]["publicationAlerts"] = [{"kind": "correction", "pmid": "678"}]
+    notice = dict(
+        source=1, pmid="123", notice="678", status="metadata", title="Correction", excerpt=""
+    )
+    first["plan"]["corrections"] = [notice]
+    text = package(data)["markdown"]
+    assert "Impact unresolved" in text and "https://pubmed.ncbi.nlm.nih.gov/678/" in text
+    notice["notice"] = "912"
     with pytest.raises(ValueError):
         package(data)
 

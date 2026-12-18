@@ -1194,6 +1194,8 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     async def check(prompt, messages, *, stage, **kwargs):
         calls.append(stage)
         data = json.loads(messages[0]["content"])
+        if stage == "findings":
+            assert data.pop("publications")["2"]["title"].startswith("Exercise and sleep study")
         assert set(data) == {"question", "papers"}
         assert data["papers"]["2"]["6"].endswith("Sleep did not improve.")
         if stage == "findings":
@@ -1213,7 +1215,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     box.fill("How consistent is the evidence that exercise improves sleep in adults?")
     page.get_by_text("I’ll screen studies", exact=False).wait_for()
     box.press("Enter")
-    page.get_by_text("26 model calls", exact=False).wait_for()
+    page.get_by_text("27 model calls", exact=False).wait_for()
     assert calls == ["planning"]
     assert posts[0]["discovery"]["priority"] == "conflicts"
     page.get_by_role("button", name="Approve investigation").click()

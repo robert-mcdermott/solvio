@@ -13,7 +13,7 @@ from .providers import IncompleteResponse, ProviderError, generate
 from .quantities import participant_counts, quantities, quantity_checks
 from .quantities import reported_numbers as reported_numbers
 from .sources import WEB
-from .statistical_support import probability_notation, statistical_checks
+from .statistical_support import decimal_notation, probability_notation, statistical_checks
 from .study_passages import split_passages
 from .tool_registry import unique_object
 
@@ -130,8 +130,8 @@ def text_matches(claim, passages):
 def check_quantities(statement, parts):
     # Context can supply participant counts separately, never assemble a
     # measured value, interval or visit from unrelated parts of the abstract.
-    statement = probability_notation(statement)
-    parts = [probability_notation(part) for part in parts]
+    statement = probability_notation(decimal_notation(statement))
+    parts = [probability_notation(decimal_notation(part)) for part in parts]
     if len(parts) == 1:
         return quantity_checks(statement, parts[0])
     statement = participant_counts(statement)

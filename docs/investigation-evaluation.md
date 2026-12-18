@@ -583,3 +583,34 @@ Both coronary reports flagged opposing estimates. The earlier paper had a correc
 The revised coronary run lost all six second-round extractions and the second reading was unavailable. Running the subsequent Results section fallback offline on those saved abstracts found four candidate sentences, including the primary paper's 466-character estimate list. Their effect on a new synthesis remains unmeasured. These familiar questions and model judgments do not establish clinical validity, assess uncited omissions or grade the comparison as a whole.
 
 To repeat one case, pass the same `--case position` or `--case coronary` option to all three commands above. Use a fresh directory for each run. A packet for a single case cannot be scored against the whole set.
+
+### Complete answers on new questions
+
+Two [new question pairs](../benchmarks/conclusion_questions.json) ask for a primary trial result, then a comparison against a different intervention or delivery schedule. The first pair concerns colorectal cancer mortality in [NordICC](https://pubmed.ncbi.nlm.nih.gov/36214590/) and [PLCO](https://pubmed.ncbi.nlm.nih.gov/22612596/). The second concerns overall fractures in [VITAL](https://pubmed.ncbi.nlm.nih.gov/35939577/) and [D-Health](https://pubmed.ncbi.nlm.nih.gov/37011645/). These questions were new to this benchmark at the first run. Repeats after inspecting failures are regression checks.
+
+The [evaluator](../benchmarks/conclusion_readers.py) checks whether each requested ratio, confidence level and both bounds appear together in a selected source passage. It separately checks for the estimate and interval in an answer sentence citing the requested primary paper. The reference values stay out of the agent and reviewer prompts. These checks cannot establish whether the text describes the correct endpoint.
+
+Two other cloud models read both questions, the full answers and the retrieved excerpts for cited and target papers. They do not see the writer’s identity, citation verdicts, reference values or each other’s grades. Each grades coverage, attribution, numbers, comparative reasoning and uncertainty. Passing requires both target intervals with citations and agreement on all five dimensions. A missing round, unavailable grade or uncertain judgment cannot pass. These models can share errors. This is a small engineering check with no human adjudication.
+
+| Completed run with ergo:cloud | Target papers retrieved and cited | Correct interval extracted | Interval with same-sentence primary citation | Target papers contributing an accepted finding |
+| --- | ---: | ---: | ---: | ---: |
+| First run | 2/4 | 2/4 | 2/4 | 2/4 |
+| Revised named-study searches | 4/4 | 4/4 | 3/4 | 2/4 |
+| Reserved comparator slots and revised answer instructions | 4/4 | 4/4 | 4/4 | 3/4 |
+
+The first run missed both fracture papers despite resolving every citation number. A repeat also exposed a report export failure when a carried article lacked publication type metadata. That incomplete attempt produced no report pair. After the metadata fix, one follow-up lost the earlier comparator when 12 fresh records filled the available places. The final screening follow-up retained the earlier trial as source 19 alongside 18 new records. Two linked corrections on other records had reciprocal PubMed links but no notice abstracts. Their impact remains unknown. A targeted extraction retry on two other papers yielded no additional passages.
+
+The [saved reader grades](../benchmarks/paired_conclusion_scores.json) contain hashes and decisions without article text or answers. The first review attempts exhausted the generation limit. The completed checks used an 8,192-token output allowance per judgment. On the final run Kimi and DeepSeek both passed attribution, numbers, comparison and uncertainty on both pairs. Both failed coverage on both pairs. **Neither investigation passed the whole-answer test.** The rubric combines outcomes, comparators and time frames into one coverage score. The reader labels do not identify the specific omission. Independent human review and more granular checks remain necessary.
+
+One fracture estimate in the final run was cited correctly in chat but held during report review. The answer combined dose and outcome, which appeared in separate passages. The citation checker also flagged journal decimal punctuation. A subsequent offline check covers centered decimal points. It leaves the requirement to verify measurements together unchanged. The table reports the actual saved verdicts. A paper may contribute an accepted statement on a different endpoint, so that last column alone does not measure answer quality.
+
+To run a fresh comparison, choose an unused output directory. The first command uses the chat API, a disposable database, live PubMed and a configured cloud writer. The next two commands operate offline. The last command sends the public benchmark answers and excerpts to two distinct cloud routes and can incur charges. Use only generated public benchmark replays.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1
+run=output/relevance/paired-conclusions
+uv run benchmarks/run_reports.py --route default --manifest benchmarks/conclusion_questions.json --output "$run"
+uv run manage.py benchmark_reports "$run" --manifest benchmarks/conclusion_questions.json
+uv run -m benchmarks.conclusion_readers "$run"
+uv run -m benchmarks.conclusion_readers "$run" --live kimi deepseek --output "$run/assessments.json"
+```

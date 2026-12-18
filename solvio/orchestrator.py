@@ -115,7 +115,11 @@ def validated(raw, available):
 async def ask(prompt, payload, route, stage, model, *, passages=False):
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
     raw = ""
-    timeout = 135 if stage.startswith("screen") else (75 if passages else 45)
+    timeout = (
+        135
+        if stage.startswith("screen") or stage == "conclusionReview"
+        else (75 if passages else 45)
+    )
     async with (
         asyncio.timeout(timeout),
         aclosing(
@@ -133,7 +137,7 @@ async def ask(prompt, payload, route, stage, model, *, passages=False):
             raw += chunk
             if len(raw) > 2400:
                 raise ValueError
-    if (stage.startswith("screen") or stage == "findings") and (
+    if (stage.startswith("screen") or stage in ("findings", "primary", "conclusionReview")) and (
         fence := re.fullmatch(r"\s*```(?:json)?\s*(\{.*\})\s*```\s*", raw, re.S | re.I)
     ):
         raw = fence[1]

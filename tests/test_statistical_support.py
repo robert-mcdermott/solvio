@@ -65,6 +65,17 @@ def test_leading_zero_in_p_values_does_not_hide_operator_or_measurement_mismatch
     assert check_quantities(claim.replace("32%", "33%"), parts)
 
 
+def test_journal_centred_decimals_match_with_interval_and_measure_intact():
+    from solvio.review import check_quantities
+
+    parts = ["Fracture risk overall (HR 0·94 [95% CI 0·84-1·06]), p=0·14."]
+    claim = "HR 0.94, 95% CI 0.84–1.06, p=0.14"
+    assert not check_quantities(claim, parts)
+    assert not statistical_checks(claim, parts)
+    assert check_quantities(claim.replace("1.06", "1.08"), parts)
+    assert statistical_checks(claim.replace("HR", "RR"), parts)
+
+
 def test_repeated_abbreviations_do_not_break_effect_or_interval_checks():
     original = ["Relative risk [RR], 0.97; 95% confidence interval [CI], 0.84-1.13."]
     claim = "RR 0.97, 95% CI 0.84–1.13"

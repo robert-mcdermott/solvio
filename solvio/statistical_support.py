@@ -37,7 +37,13 @@ NEGATIVE = re.compile(
 )
 
 
+def decimal_notation(text):
+    # Some journals use a centred decimal point. Preserve units and spaced products.
+    return re.sub(r"(?<=\d)·(?=\d)", ".", text)
+
+
 def normalize(text):
+    text = decimal_notation(text)
     text = re.sub(r"\*([pP])\*", r"\1", text.replace("**", ""))
     # Preserve the measure when abstracts repeat it in abbreviated form.
     text = re.sub(r"\b(relative risk|risk ratio)\s*\[RR\]", r"\1", text, flags=re.I)
