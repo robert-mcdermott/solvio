@@ -235,6 +235,7 @@ async def generate(
     route: Route | None = None,
     effort="default",
     stage="answer",
+    response_schema: dict | None = None,
 ) -> AsyncIterator[str]:
     route = route or routes()["default"]
     limit = output_limit(
@@ -264,6 +265,10 @@ async def generate(
         return
 
     path, headers, body = request_data(system, messages, planning, route, effort, limit)
+    if response_schema is not None and route.provider == "anthropic":
+        body.setdefault("output_config", {})["format"] = {
+            "type": "json_schema", "schema": response_schema
+        }
     try:
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(90, connect=8),

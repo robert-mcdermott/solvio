@@ -483,26 +483,44 @@ The [paired evaluation](../benchmarks/evidence_first.py) compares the investigat
 
 ### Cloud results
 
-GLM and Kimi used the Ollama cloud gateway at default effort. The session quota blocked 68 of their 240 planned answers. Claude Haiku 5.5 completed a separate run through the direct Anthropic API with [high effort](https://platform.claude.com/docs/en/build-with-claude/effort) for synthesis and default effort for selection. The table separates returned answers from accuracy on questions answered in both arms. A pair with invalid extraction still counts if the writer returned an answer. All returned answers had parseable opening labels.
+All four models returned a parseable answer to each of the 60 questions in both conditions. GLM and Kimi used the Ollama cloud gateway at default effort. We resumed only the 68 requests initially blocked by the gateway quota. Claude Haiku and Sonnet used the Anthropic API at [high effort](https://platform.claude.com/docs/en/build-with-claude/effort) for synthesis and default effort for passage selection. The unassisted baseline and original extraction use the prompts in commit `8123c56`.
 
-| Model | Dataset | Answers returned before / after | Matched questions | Correct before | Correct after | Gained / lost |
-| --- | --- | --- | ---: | ---: | ---: | --- |
-| GLM 5.4 | PubMedQA | 36 / 20 | 20 | 10 | 12 | 2 / 0 |
-| GLM 5.4 | SciFact | 24 / 12 | 12 | 8 | 7 | 0 / 1 |
-| Kimi K3.1 Pro | PubMedQA | 33 / 16 | 16 | 10 | 8 | 0 / 2 |
-| Kimi K3.1 Pro | SciFact | 21 / 10 | 10 | 7 | 6 | 0 / 1 |
-| Claude Haiku 5.5 | PubMedQA | 36 / 36 | 36 | 15 | 16 | 1 / 0 |
-| Claude Haiku 5.5 | SciFact | 24 / 24 | 24 | 17 | 19 | 2 / 0 |
+| Model | Correct without selection | Correct with selection | PubMedQA with selection | SciFact with selection | Corrected / newly wrong |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GLM 5.4 | 38/60 | 39/60 | 21/36 | 18/24 | 3 / 2 |
+| Kimi K3.1 Pro | 38/60 | 38/60 | 19/36 | 19/24 | 3 / 3 |
+| Claude Haiku 5.5 | 32/60 | 35/60 | 16/36 | 19/24 | 3 / 0 |
+| Claude Sonnet 5.5 | 36/60 | 37/60 | 19/36 | 18/24 | 2 / 1 |
 
-GLM selected a usable result passage in 32 of 32 answered extraction runs. Kimi did so in 16 of 26. On SciFact, GLM selected all sentences of at least one annotated rationale in 7 of 12 answered runs and got the direction right in 3 of those 7. Kimi covered a rationale in 2 of 10 and answered 1 of those 2 correctly. Coverage allows additional sentences. Selecting the right evidence can still lead to a wrong conclusion.
+A valid selection can explicitly indicate no direct result. A covered SciFact rationale contains all sentences from at least one annotated set, with extra sentences allowed. The last column requires both that coverage and the correct direction. Failed extraction still counts in the answer comparison because the writer retains the original excerpts.
 
-Haiku returned valid selections on 46 of 60 questions, including two with no result selected. The writer still had the original excerpts on all 60 questions. On SciFact, selections covered a rationale in 11 of 24 cases, with the correct direction in 9 of those 11. All three corrected labels across both datasets changed from Maybe to the reference direction. Of the remaining 25 disagreements, 22 were Maybe on a definite reference and three were definite on a Maybe reference. None reversed Yes and No. Grading a response as too cautious by this rule does not establish that a more definitive scientific claim would be justified.
+| Model | Valid selections | At least one result | SciFact rationale covered | Rationale and direction correct |
+| --- | ---: | ---: | ---: | ---: |
+| GLM 5.4 | 56/60 | 55/60 | 15/24 | 10/24 |
+| Kimi K3.1 Pro | 40/60 | 39/60 | 11/24 | 10/24 |
+| Claude Haiku 5.5 | 46/60 | 44/60 | 11/24 | 9/24 |
+| Claude Sonnet 5.5 | 60/60 | 59/60 | 17/24 | 12/24 |
 
-The Haiku run comprised 60 baseline answers, 60 selections and 60 answers after the selection attempt. Estimated cost at the [short-prompt rates](https://platform.claude.com/docs/en/models/haiku-5-5/overview) was $0.19045 from reported token usage. This excludes retrieval, screening, citation checks and the separate reading.
+Sonnet’s initial extraction run gave Maybe on 19 definite references, a definite answer on three Maybe references and the opposite direction on one claim. In some cases the excerpt lacked a comparator or measured a different endpoint. A label disagreement alone cannot establish that a stronger claim would be justified.
+
+### Revised extraction and interpretation
+
+We reran the extraction and writing steps on both direct Claude routes. The writer now distinguishes a measured comparison from a broader causal claim and checks the overall result against subgroup findings. Source-linked language checks highlight possible interpretation problems. The selector looks for sentences connecting measurements to a claim. [Structured output](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) constrains its response format. Solvio independently checks every selected passage against its source.
+
+We reused each model’s original baseline and compared the two versions of its extraction and writing steps. Every revised answer returned a parseable label.
+
+| Revised route | Valid selections | At least one result | PubMedQA correct | SciFact correct | Rationale covered | Rationale and direction correct |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Haiku 5.5 | 60/60 | 59/60 | 15/36 | 18/24 | 19/24 | 14/24 |
+| Sonnet 5.5 | 60/60 | 59/60 | 20/36 | 18/24 | 19/24 | 15/24 |
+
+Sonnet moved from 37 to 38 matches. One incorrect answer became correct and one reversal changed to Maybe, which still disagreed with the reference. Haiku recovered all 14 invalid selections but dropped from 35 to 33 matches. Both regressions changed No to Maybe while still reporting a nonsignificant finding. The revised answers had no direct Yes/No reversals on either route. A direct answer about what the analysis detected and appropriate caution about what the result rules out are both important. The next evaluation should grade them independently.
+
+Metered token estimates were $1.82 for the original Sonnet comparison and $1.09 for its retest, using [Sonnet rates](https://platform.claude.com/docs/en/models/sonnet-5-5/overview). Haiku cost approximately $0.19 and $0.11 respectively at [short-prompt rates](https://platform.claude.com/docs/en/models/haiku-5-5/overview). Each original comparison used 180 calls and each retest used 120. These costs exclude retrieval, screening, citation checks and the separate reading.
 
 A separate offline check excluded those 24 SciFact claims and documents. On 162 further annotated claim–document pairs, at least one complete rationale per pair could pass the passage filters within three IDs when given the annotations. This tests whether the selection rules make the task possible. It measures neither autonomous selection nor scientific accuracy.
 
-These results do not establish an accuracy gain. Quota interruptions left different subsets for each model. A single generation per arm cannot distinguish sampling variation from an effect of the change. This test supplies one article per question. It cannot establish retrieval recall, clinical reliability, or the quality of multi-study synthesis. The next checks are to finish the missing pairs, reduce invalid selections and independently grade complete explanations, including overconfident answers and missed counterevidence.
+These results do not establish an accuracy gain. We used these questions to diagnose the original run, so the revision comparison is a regression test on familiar examples. A single generation per arm cannot distinguish sampling variation from an effect of the change. This test supplies one article per question. It cannot establish retrieval recall, clinical reliability, or the quality of multi-study synthesis. The next checks are to repeat on new questions and independently grade complete explanations, including overconfident answers and missed counterevidence.
 
 ### Reproduce the comparison
 
@@ -513,7 +531,7 @@ uv run -m benchmarks.evidence_first --collect
 uv run -m benchmarks.evidence_first
 ```
 
-For a fresh paired run, use the same cloud route, settings and code revision for both commands. For the Ollama runs the configured reasoning levels were `off,on` and the requested effort was `default`. For direct Anthropic comparisons use the [server provider settings](models.md#configure-multiple-providers), a 32,768-token context window and `--effort high` on both live commands. High effort applies to synthesis. Passage selection uses the provider default. Keep the raw output in the ignored evaluation directory. Each arm saves progress after each question. After a rate limit, resume with the same command once quota is available. Solvio retries rate-limited or missing cases and retains the other responses. The last command accepts repeated pairs and writes a new compact file.
+The replay labels the original extraction protocol `initial` and the revision `checked`. It compares revisions only when the baseline answer hashes match. For a fresh paired run, use the same cloud route, settings and code revision for both commands. For the Ollama runs the configured reasoning levels were `off,on` and the requested effort was `default`. For direct Anthropic comparisons use the [server provider settings](models.md#configure-multiple-providers), a 32,768-token context window and `--effort high` on both live commands. High effort applies to synthesis. Passage selection uses the provider default. Keep the raw output in the ignored evaluation directory. Each arm saves progress after each question. After a rate limit, resume with the same command once quota is available. Solvio retries rate-limited or missing cases and retains the other responses. The last command accepts repeated pairs and writes a new compact file.
 
 ```sh
 export SOLVIO_CLOUD_ONLY=1

@@ -143,6 +143,7 @@ async def generate(corpus, path, extract, effort, workers):
         provider=route.provider,
         inputs=fingerprint(corpus),
         extract=extract,
+        protocol="checked" if extract else "baseline",
         effort=effort,
     )
     if path.exists():
@@ -204,7 +205,10 @@ def result_ids(case, findings):
         [ids[t] for t in row["results"]],
         ids.get(row.get("limitation")),
     ]
-    if study_findings.decode(papers, {"1": choice}) != findings:
+    expected = study_findings.decode(papers, {"1": choice})
+    if "interpretationChecks" in row:
+        study_findings.annotate(expected, papers)
+    if expected != findings:
         raise ValueError("Changed study findings")
     return choice[1]
 
@@ -240,7 +244,10 @@ def pair(corpus, base, extract):
             ),
             results=result_ids(case, b.get("findings")),
         )
-    return {k: base[k] for k in META} | {"cases": rows}
+    return {k: base[k] for k in META} | {
+        "protocol": extract.get("protocol", "initial"),
+        "cases": rows,
+    }
 
 
 def rationale_match(selected, rationales):
@@ -332,6 +339,32 @@ def score(corpus, labels, gold, record):
     return summary
 
 
+def compare_protocols(labels, initial, checked):
+    """Measure changes on the same questions, holding the unassisted answers fixed."""
+    if (
+        any(initial[k] != checked[k] for k in META)
+        or initial["cases"].keys() != checked["cases"].keys()
+        or initial.get("protocol", "initial") != "initial"
+        or checked["protocol"] != "checked"
+    ):
+        raise ValueError("Expected matching initial and revised runs")
+    counts = dict(paired=0, gained=0, lost=0, changed=0, validRecovered=0, validLost=0)
+    for key, a in initial["cases"].items():
+        b = checked["cases"][key]
+        if (a["before"], a["hashes"][0]) != (b["before"], b["hashes"][0]):
+            raise ValueError("Different baseline answers")
+        if a["after"] not in qa.LABELS or b["after"] not in qa.LABELS:
+            continue
+        counts["paired"] += 1
+        counts["validRecovered"] += a["results"] is None and b["results"] is not None
+        counts["validLost"] += a["results"] is not None and b["results"] is None
+        if a["after"] != b["after"]:
+            counts["changed"] += 1
+            counts["gained"] += b["after"] == labels[key]
+            counts["lost"] += a["after"] == labels[key]
+    return counts
+
+
 def main():
     import django
 
@@ -360,8 +393,14 @@ def main():
             parser.error("--save requires --pair")
         records = qa.read(SCORES)
     print("Held-out passage eligibility", selection_ceiling(corpus))
+    originals = {
+        tuple(r[k] for k in META): r for r in records if r.get("protocol", "initial") == "initial"
+    }
     for record in records:
-        print(record["model"], json.dumps(score(corpus, labels, gold, record), indent=2))
+        protocol = record.get("protocol", "initial")
+        print(record["model"], protocol, json.dumps(score(corpus, labels, gold, record), indent=2))
+        if protocol == "checked" and (first := originals.get(tuple(record[k] for k in META))):
+            print("Change from initial extraction", compare_protocols(labels, first, record))
     if args.save:
         with args.save.open("x") as out:
             json.dump(records, out, indent=2)

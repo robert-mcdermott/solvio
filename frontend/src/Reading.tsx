@@ -1906,6 +1906,14 @@ function StudyFindings({ findings, sources, inspect }: {
           {paper.results.map((text) => <p key={text}><strong>Result</strong> · {text}</p>)}
           {!paper.results.length && <p>No result passage selected.</p>}
           {paper.limitation && <p><strong>Limitation</strong> · {paper.limitation}</p>}
+          {paper.interpretationChecks?.map(({ text, prompt }) => (
+            <div className="interpretation-check" key={text}>
+              <strong>Interpretation check</strong> · {prompt}
+              {![paper.context, paper.limitation, ...paper.results].includes(text) && (
+                <p>“{text}”</p>
+              )}
+            </div>
+          ))}
         </blockquote>
       ))}
       {!!findings.skipped.length && (

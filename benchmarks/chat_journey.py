@@ -1158,7 +1158,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
                     if i == (41 if extend else 17)
                     else f"Sleep improved in group {i}."
                 )
-                + " Follow-up lasted only one week.",
+                + " Follow-up lasted only one week. A subgroup analysis found no significant difference.",
             )
             for i in range(1, 49)
         ]
@@ -1185,7 +1185,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
         calls.append(stage)
         data = json.loads(messages[0]["content"])
         assert set(data) == {"question", "papers"}
-        assert data["papers"]["2"]["5"].endswith("Sleep did not improve.")
+        assert data["papers"]["2"]["6"].endswith("Sleep did not improve.")
         if stage == "findings":
             yield json.dumps(
                 {
@@ -1194,7 +1194,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
                 }
             )
             return
-        yield '{"direction":"open","results":[5,2],"caution":"scope","basis":6}'
+        yield '{"direction":"open","results":[6,2],"caution":"scope","basis":7}'
 
     monkeypatch.setattr("solvio.study_findings.generate", check)
     monkeypatch.setattr("solvio.conclusion_check.generate", check)
@@ -1222,6 +1222,8 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     assert findings.locator("button").count() == 6
     assert f"[2] Exercise and sleep study {41 if extend else 17}" in findings.inner_text()
     assert "No result passage selected" in findings.inner_text()
+    assert "Check for an interaction test" in findings.inner_text()
+    assert "A subgroup analysis found no significant difference" in findings.inner_text()
     second = page.locator(".second-reading")
     assert "uncited evidence" in second.inner_text()
     assert "Additional result" in second.inner_text()
@@ -1251,6 +1253,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     report = page.locator(".investigation-paper")
     report.get_by_role("heading", name="Screening flow").wait_for()
     assert "Study findings before synthesis" in report.inner_text()
+    assert "Check for an interaction test" in report.inner_text()
     tables = report.get_by_role("table")
     assert tables.count() == 2
     assert [c.inner_text() for c in tables.first.locator("td").all()[:5]] == [

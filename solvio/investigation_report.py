@@ -551,6 +551,10 @@ def history(rounds, mapping):
                     lines.append(f"No result passage selected · {cite}")
                 if row.get("limitation"):
                     lines.append(f"Limitation · {cite} · {md(row['limitation'])}")
+                for cue in row.get("interpretationChecks", []):
+                    lines.append(
+                        f"Interpretation check · {cite} · {md(cue['prompt'])} “{md(cue['text'])}”"
+                    )
             if findings["skipped"]:
                 lines.append(
                     "Extraction unavailable · "

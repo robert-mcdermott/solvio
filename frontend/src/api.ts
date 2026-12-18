@@ -856,7 +856,13 @@ export type Turn = {
     studyFindings?: {
       omitted?: boolean
       skipped: number[]
-      papers: { source: number; context?: string; results: string[]; limitation?: string }[]
+      papers: {
+        source: number
+        context?: string
+        results: string[]
+        limitation?: string
+        interpretationChecks?: { text: string; prompt: string }[]
+      }[]
     }
     secondReading?: {
       summary: string
@@ -1267,6 +1273,10 @@ export function chatMarkdown(title: string, turns: Turn[]) {
           ...paper.results.map((text) => '> Result · ' + text),
           paper.results.length ? '' : 'No result passage selected.',
           paper.limitation ? '> Limitation · ' + paper.limitation : '',
+          ...(paper.interpretationChecks ?? []).flatMap((check) => [
+            'Interpretation check · ' + check.prompt,
+            '> ' + check.text,
+          ]),
         ]),
         ...(t.plan.studyFindings?.skipped ?? []).map((n) => 'Extraction unavailable [' + n + ']'),
         t.plan.secondReading ? '### Second reading' : '',

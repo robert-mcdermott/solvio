@@ -1844,3 +1844,14 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   font-weight: 600;
   white-space: normal;
 }
+
+.study-findings .interpretation-check {
+  margin-top: .75rem;
+  border-radius: .5rem;
+  padding: .65rem .85rem;
+  background: var(--soft);
+  font-size: .95em;
+}
+.study-findings .interpretation-check strong {
+  color: var(--accent);
+}

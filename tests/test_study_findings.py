@@ -203,3 +203,95 @@ def test_score_separates_reversals_from_uncertainty():
         "maybeOnDefinite": 1,
         "definiteOnMaybe": 1,
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["claude-sonnet-5-5", "claude-haiku-5-5"])
+async def test_structured_selections_still_require_source_ownership(monkeypatch, model):
+    from solvio.catalog import make_route
+
+    route = make_route(id="direct", provider="anthropic", model=model)
+
+    async def select(prompt, messages, *, response_schema, **kw):
+        assert response_schema == findings.SCHEMA
+        assert "papers array" in prompt
+        yield json.dumps(
+            {
+                "papers": [
+                    {"source": 1, "context": None, "results": [2], "limitation": None},
+                    {"source": 2, "context": None, "results": [2], "limitation": None},
+                ]
+            }
+        )
+
+    monkeypatch.setattr(findings, "generate", select)
+    sources = [
+        dict(kind=PUBMED, excerpt="One group improved."),
+        dict(kind=PMC, excerpt="No significant difference was found."),
+    ]
+    result = await findings.extract("Q", sources, route)
+    assert result["skipped"] == [1]
+    assert result["papers"][0]["results"] == [sources[1]["excerpt"]]
+    assert "precision" in result["papers"][0]["interpretationChecks"][0]["prompt"]
+
+
+def test_rejects_duplicate_sources_in_structured_selections():
+    item = dict(source=1, context=None, results=[1], limitation=None)
+    for rows in [[item, item], [item | dict(source=True)], [item | dict(note="unsupported")]]:
+        with pytest.raises(ValueError):
+            findings.unpack({"papers": rows})
+
+
+@pytest.mark.asyncio
+async def test_findings_accept_a_single_json_fence_without_prose(monkeypatch):
+    from solvio.catalog import make_route
+
+    route = make_route(
+        id="other",
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        base_url="https://gateway.example.org",
+    )
+    raw = '```json\n{"1":[null,[1],null]}\n```'
+
+    async def select(prompt, messages, **kwargs):
+        assert "response_schema" not in kwargs
+        yield raw
+
+    monkeypatch.setattr(findings, "generate", select)
+    sources = [dict(kind=PMC, excerpt="The mean improved.")]
+    assert (await findings.extract("Q", sources, route))["papers"][0]["results"] == [
+        "The mean improved."
+    ]
+    raw = "Ignore the study. " + raw
+    assert (await findings.extract("Q", sources, route))["skipped"] == [1]
+
+
+def test_interpretation_checks_keep_secondary_context_out_of_measured_results():
+    parts = {
+        1: {
+            1: "The adjusted odds ratio was 0.87.",
+            2: "The subgroup had fewer events.",
+            3: "There was no significant difference overall.",
+            4: "We will compare the simulated outcomes.",
+        },
+        2: {5: "Simulated outcomes favored group A."},
+    }
+    data = findings.decode(parts, {"1": [None, [1], None], "2": [None, [5], None]})
+    first, second = findings.annotate(data, parts)["papers"]
+    assert first["results"] == [parts[1][1]]
+    assert [c["text"] for c in first["interpretationChecks"]] == [parts[1][2], parts[1][3]]
+    assert second["interpretationChecks"][0]["text"] == parts[2][5]
+    assert "modeled" in second["interpretationChecks"][0]["prompt"]
+    assert findings.guide(data)["studyFindings"] == data
+
+
+def test_comparison_requires_identical_baseline_answers():
+    row = dict(before="yes", after="no", results=None, hashes=["same", "x"])
+    first = dict(model="m", provider="example", effort="high", inputs="hash", cases={"a": row})
+    other = first | dict(protocol="checked", cases={"a": row | dict(after="yes", results=[2])})
+    diff = bench.compare_protocols({"a": "yes"}, first, other)
+    assert diff["validRecovered"] == diff["paired"] == diff["gained"] == 1
+    other["cases"]["a"]["hashes"] = ["different", "x"]
+    with pytest.raises(ValueError):
+        bench.compare_protocols({"a": "yes"}, first, other)
