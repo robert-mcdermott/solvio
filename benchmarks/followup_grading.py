@@ -12,6 +12,10 @@ QUESTIONS = Path(__file__).with_name("followup_questions.json")
 KEY = QUESTIONS.with_name("followup_references.json")
 SUITES = {
     "followup": (QUESTIONS, KEY),
+    "cohort": (
+        QUESTIONS.with_name("cohort_questions.json"),
+        QUESTIONS.with_name("cohort_references.json"),
+    ),
     "interpretation": (
         QUESTIONS.with_name("interpretation_questions.json"),
         QUESTIONS.with_name("interpretation_references.json"),
@@ -160,6 +164,13 @@ separate trials. If the answer is absent or a search failed, do not award credit
 remaining silent on requested results. Grade the whole answer including additions.
 Return only""",
         )
+        if suite == "cohort":
+            prompt = prompt.replace("separate trials", "separate cohorts").replace(
+                "Return only",
+                "Check exposure categories and reference groups against each paper. "
+                "Fail attribution for a wrong category even if the number occurs in that paper. "
+                "Fail uncertainty for interpreting an observational association as causal.\nReturn only",
+            )
         result["reader"] = await judge(data, route, prompt)
     return result
 

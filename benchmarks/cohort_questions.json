@@ -1,0 +1,20 @@
+[
+  {
+    "id": "walking",
+    "questions": [
+      "In the 2019 Lee cohort study of steps and all-cause mortality in older women, what was the adjusted hazard ratio and confidence interval for the second versus lowest quartile?",
+      "Compare that with the 2020 Saint-Maurice study of steps and all-cause mortality in US adults at 8000 versus 4000 steps per day. Give both hazard ratios and confidence intervals. Are the contrasts comparable and do they establish causality?"
+    ],
+    "references": ["31141585", "32207799"],
+    "opposite": false
+  },
+  {
+    "id": "coffee",
+    "questions": [
+      "What was the adjusted hazard ratio and confidence interval for one cup per day versus none in the 2017 Park study of coffee consumption and total mortality?",
+      "Compare that with the 2018 Loftfield cohort study of coffee drinking and all-cause mortality in UK Biobank. Report both hazard ratios and confidence intervals for one cup daily versus none. Do these studies agree and can we infer causation?"
+    ],
+    "references": ["28693036", "29971434"],
+    "opposite": false
+  }
+]

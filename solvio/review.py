@@ -135,12 +135,21 @@ def text_matches(claim, passages):
 def check_quantities(statement, parts):
     # Context can supply participant counts separately, never assemble a
     # measured value, interval or visit from unrelated parts of the abstract.
-    statement = probability_notation(decimal_notation(statement))
-    parts = [probability_notation(decimal_notation(part)) for part in parts]
+    def normalized(value):
+        # Allow grouped integer counts immediately before explicit count units.
+        # Never join a decimal, a comma-delimited list or an interval.
+        value = re.sub(
+            r"(?<![\w.,+\-−])([1-9]\d{0,2})[ ,\u2009\u202f](\d{3})(?= (?:(?:versus|vs\.?) \d+ )?(?:steps|participants|patients|women|men|adults|people|individuals|deaths)\b)",
+            r"\1\2",
+            participant_counts(value),
+            flags=re.I,
+        )
+        return probability_notation(decimal_notation(value))
+
+    statement = normalized(statement)
+    parts = [normalized(part) for part in parts]
     if len(parts) == 1:
         return quantity_checks(statement, parts[0])
-    statement = participant_counts(statement)
-    parts = [participant_counts(part) for part in parts]
     checks = quantity_checks(statement, ". ".join(parts))
     result, candidates = trial_context.result_statement(statement, parts)
     measurements = {
@@ -193,6 +202,19 @@ def measurement_claim(statement, source):
     if source.get("kind") != PUBMED:
         return statement, []
     statement, issues = trial_context.identifiers(statement, source)
+    # Confirm the leading bibliographic label only. Preserve dates elsewhere
+    # and numerical results following the label for full quantitative review.
+    label = re.match(
+        r"^(?:[-*] )?([A-Z][\w'-]{2,})(?: et al\.?,?)? ((?:19|20)\d{2})(?=[:,] | (?:(?:women's |men's )?cohort|study|trial|reported)\b)",
+        statement,
+    )
+    if (
+        label
+        and (source.get("detail") or "").endswith(" · " + label[2])
+        and isinstance(source.get("authors"), str)
+        and re.fullmatch(re.escape(label[1]) + r" [A-Z]+", source["authors"].split(",")[0])
+    ):
+        statement = statement[: label.start(2)] + statement[label.end(2) :]
     title = source.get("title") or ""
     detail = source.get("detail") or ""
     label = re.match(r"^(?:[-*] )?([A-Z][A-Z0-9-]{2,19}) \(((?:19|20)\d{2})\)(?=[:,] )", statement)
@@ -272,6 +294,11 @@ def validate_review(pairs, sources, raw, *, selections=None):
             "",
             claim,
             flags=re.I,
+        )
+        statement = re.sub(
+            rf"^Source {row['source']} (?=(?:reports?|found|describes?|shows?)\b)",
+            "Source ",
+            statement,
         )
         statement, issues = measurement_claim(statement, source)
         parts = row.get("passages", [quote])

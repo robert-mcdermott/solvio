@@ -58,6 +58,15 @@ records against the new findings. Put the requested endpoint first. Write short 
 that a reader can verify directly. For an estimate, preserve its unit and uncertainty as
 reported together in one sentence. Keep essential design, population and timing qualifiers.
 Write one checkable result per bullet, immediately followed by its citation.
+Use one original study per estimate. Do not put a cluster of citations after several
+findings. Give each assertion its own source, including design and limitations. Cite
+both studies for a shared finding only when each supports the whole sentence.
+Place the citation immediately after the finding, including the opening answer.
+Do not add examples from other exposure levels. For HR, RR or OR, put the requested
+measure immediately before its estimate and confidence interval.
+For observational cohorts, identify the exposure category and reference group. Match
+ordered lists to their estimates before selecting a value. An adjusted association
+does not establish causation. Distinguish unlike exposure contrasts and populations.
 Prefer a complete original result sentence, preserving qualifications and negation.
 Separate rates from a hazard ratio when they appear in different sentences. Give a
 subgroup result its own citation. Do not mix interpretation into a numeric claim.

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from . import (
     claim_audit,
+    claim_parts,
     completeness,
     conclusion_audit,
     conclusion_check,
@@ -28,7 +29,10 @@ Respect the row limit. Address the question directly. Preserve supported finding
 Write only NEW statements supported by ONE source each. The supplied supported statements
 are locked. They will appear unchanged before your statements. Do not repeat them.
 Complete the comparison by including each missed result relevant to the requested outcome
-and narrowing unsupported claims. Include the estimate, confidence limits and P value when
+and narrowing unsupported claims. Split a partly supported statement into individual
+findings. Keep only parts verified in the original source. Cite each paper separately.
+For observational research, preserve the exposure and reference categories. Report
+associations without inferring causality. Include the estimate, confidence limits and P value when
 available. Only include numbers from the same result sentence.
 Describe direction with lower or higher. Use 'includes the null' or 'excludes the null'
 for intervals. Do not write the numeric null value, add thresholds or compute new values.
@@ -152,6 +156,55 @@ def disputed_evidence(plan, reading):
     )
 
 
+def locked_claim(claim, checks, papers, audit):
+    """Keep supported wording and bind every citation before editing a draft."""
+    pairs = claim_audit.pairs(claim)
+    if (
+        not pairs
+        or len(claim_audit.CITATION.findall(claim)) != len(pairs)
+        or any(p["claim"] != claim or p["source"] not in papers for p in pairs)
+        or any(s in claim for s in ("\n", "`", "](", "http://", "https://"))
+    ):
+        return None
+    rows = [c for c in checks if c["claim"] == claim]
+    if [c["source"] for c in rows] != [p["source"] for p in pairs]:
+        return None
+    if all(c["verdict"] == "support" for c in rows):
+        return claim
+    # Only trim an extraneous trailing citation when a single original paper
+    # supports the entire statement in both reviews. Never erase a disagreement.
+    kept = [c for c in rows if c["verdict"] == "support"]
+    parts = [r for r in audit.get("claims", []) if r["statement"] == claim]
+    tail = re.fullmatch(r"([^\[\]]+?)\s*(?:\s*\[\d+\]){2,}([.]?)", claim)
+    if (
+        not tail
+        or not parts
+        or len(kept) != 1
+        or any(c["verdict"] not in {"support", "unclear"} for c in rows)
+        or re.search(
+            r"\b(both|all|across|each|studies|trials|cohorts|papers|reports)\b", claim, re.I
+        )
+    ):
+        return None
+    source = kept[0]["source"]
+    evidence = support(kept)
+    if any(
+        r["opposing"]
+        or not any(
+            (p["source"], " ".join(p["text"].split())) in evidence
+            and papers[source].get(p["passage"]) == p["text"]
+            for p in r["supporting"]
+        )
+        for r in parts
+    ):
+        return None
+    return f"{tail[1]} [{source}]{tail[2]}"
+
+
+def fixed_lines(data):
+    return list(dict.fromkeys(c["claim"] for c in data["supported"]))
+
+
 def packet(turn, reading):
     plan = turn.plan
     audit = plan["conclusionAudit"]
@@ -190,18 +243,17 @@ def packet(turn, reading):
         return None
     details = {completeness.cited_detail(i["field"], i["text"], i["source"]) for i in extra}
     fixed = []
+    changes = {}
     for c in turn.review:
         if c["verdict"] != "support" or c["claim"] in details:
             continue
-        n, claim = c["source"], c["claim"]
-        # Preserve previously supported prose only when its full citation set is unambiguous.
-        if (
-            n not in papers
-            or claim_audit.pairs(claim) != [{"source": n, "claim": claim}]
-            or any(s in claim for s in ("\n", "`", "](", "http://", "https://"))
-        ):
+        original = c["claim"]
+        claim = locked_claim(original, turn.review, papers, audit)
+        if not claim:
             return None
-        fixed.append(dict(source=n, claim=claim, evidence=c["quote"]))
+        if claim != original:
+            changes[original] = claim
+        fixed.append(dict(source=c["source"], claim=claim, evidence=c["quote"]))
     # A statement locked by the original citation review cannot be rewritten.
     # Leave its counterevidence visible instead of paying for an unusable revision.
     locked = {item["claim"] for item in fixed}
@@ -220,6 +272,8 @@ def packet(turn, reading):
         limit=claim_audit.LIMIT - len(extra) - len(fixed),
         held=sorted({c["source"] for c in plan.get("corrections", [])}),
     )
+    if changes:
+        data["reattributed"] = changes
     if requests := research_questions.parts(turn.question):
         data["requests"] = requests
         completed = {
@@ -236,7 +290,7 @@ def packet(turn, reading):
     ]
     if contrary:
         data["contrary"] = contrary
-    if plan.get("namedStudy"):
+    if plan.get("namedStudy") or changes or any(c.get("candidateQuote") for c in turn.review):
         problems = [
             {
                 "claim": c["claim"],
@@ -249,6 +303,20 @@ def packet(turn, reading):
         ]
         if problems:
             data["unsupported"] = problems
+    # Preserve the source and passage of a supported clause even when the
+    # citation reader could not endorse the whole statement.
+    anchored = [
+        dict(clause=row["text"], source=p["source"], passage=p["passage"])
+        for row in audit.get("claims", [])
+        if row["statement"] not in locked
+        and row["statement"] not in changes
+        and not row["opposing"]
+        for p in row["supporting"]
+        if p["source"] in row.get("citations", [])
+        and papers.get(p["source"], {}).get(p["passage"]) == p["text"]
+    ]
+    if anchored:
+        data["supportedParts"] = anchored
     if issues_to_fix := [
         dict(claim=row["text"], check=claim_audit.review_focus(row))
         for row in audit.get("claims", [])
@@ -275,7 +343,7 @@ def candidate(raw, data):
         and not data["held"]
     ):
         raise ValueError
-    lines = [c["claim"] for c in data["supported"]]
+    lines = fixed_lines(data)
     for row in rows:
         if not isinstance(row, list) or len(row) != 2:
             raise ValueError
@@ -306,13 +374,57 @@ def with_details(lines, data):
     return "\n\n".join(lines)
 
 
+def narrow_partial(turn, data, reading):
+    """Propose just the independently located observation, never a guessed paraphrase."""
+    if (
+        not data.get("supportedParts")
+        or data["held"]
+        or data.get("contrary")
+        or data.get("openRequests")
+        or data["additionalDetails"]
+        or len(data["missed"]) > 1
+    ):
+        return None
+    unresolved = [c for c in turn.review if c["verdict"] != "support"]
+    if len(unresolved) != 1 or unresolved[0]["verdict"] != "unclear":
+        return None
+    check = unresolved[0]
+    n, original = check["source"], check["claim"]
+    if claim_audit.pairs(original) != [dict(source=n, claim=original)]:
+        return None
+    parts = [r for r in turn.plan["conclusionAudit"]["claims"] if r["statement"] == original]
+    if len(parts) < 2 or not any(not r["supporting"] for r in parts):
+        return None
+    matches = [p for r in parts for p in r["supporting"]]
+    if len(matches) != 1 or matches[0]["source"] != n:
+        return None
+    text = matches[0]["text"]
+    if (
+        data["papers"].get(n, {}).get(matches[0]["passage"]) != text
+        or not claim_parts.complete_result(text)
+        or not completeness.usable(text)
+        or not any(
+            p["result"] and p["source"] == n and p["text"] == text for p in reading["passages"]
+        )
+        or text not in (check.get("passages") or [check.get("candidateQuote")])
+        or (data["missed"] and data["missed"] != [dict(source=n, text=text)])
+        or turn.answer.splitlines().count(original) != 1
+        or turn.answer.count(original) != 1
+    ):
+        return None
+    line = f"“{text}” [{n}]"
+    if claim_audit.pairs(line) != [dict(source=n, claim=line)]:
+        return None
+    return turn.answer.replace(original, line)
+
+
 def exact_repair(data):
     """Prefer literal interval recovery when a supported finding lacks its comparator."""
     if not data["supported"] or not 1 <= len(data["missed"]) <= data["limit"]:
         return None
     # Only use this shortcut for an intact, fully reviewed core. Unclear claims
     # and unreviewed narrative require a new draft.
-    if data["draft"].strip() != "\n\n".join(c["claim"] for c in data["supported"]):
+    if data["draft"].strip() != "\n\n".join(fixed_lines(data)):
         return None
     lines = []
     for item in data["missed"]:
@@ -366,10 +478,19 @@ def comparison_draft(lines, data, group):
                 break
             if not existing:
                 additions.append(line)
-            elif len(existing) == 1 and mixed_definition(existing[0], n, definition):
+            elif (
+                len(existing) == 1
+                and len(claim_audit.pairs(existing[0])) == 1
+                and mixed_definition(existing[0], n, definition)
+            ):
                 replacements[existing[0]] = line
         else:
-            if len(additions) + len(lines) + len(data["additionalDetails"]) <= claim_audit.LIMIT:
+            if (
+                len(additions)
+                + sum(len(claim_audit.pairs(line)) for line in lines)
+                + len(data["additionalDetails"])
+                <= claim_audit.LIMIT
+            ):
                 lines = [replacements.get(line, line) for line in lines] + additions
     return with_details(lines, data)
 
@@ -399,7 +520,7 @@ def reconstruct(turn, data, reading):
     blind = {(p["source"], p["text"]) for p in reading["passages"] if p["result"]}
     if not blind <= selected or any(n in data["held"] for n, _ in blind):
         return None
-    lines = [c["claim"] for c in data["supported"]]
+    lines = fixed_lines(data)
     proposed = [c for c in turn.review if c["verdict"] == "support"]
     for item in data["missed"]:
         n, text = item["source"], item["text"]
@@ -442,15 +563,24 @@ def reconstruct(turn, data, reading):
     return None
 
 
-def retained(old, new, *, comparison=False):
+def retained(old, new, *, comparison=False, changes=None):
     # A rewrite cannot win by silently dropping previously supported evidence.
     confirmed = {(c["source"], c["claim"]): c for c in new if c["verdict"] == "support"}
     for check in old:
         n, claim = check["source"], check["claim"]
         if check["verdict"] != "support" or (n, claim) in confirmed:
             continue
+        if claim in (changes or {}):
+            updated = confirmed.get((n, changes[claim]))
+            if not updated or not support([check]) <= support([updated]):
+                return False
+            continue
         definition = check.get("quote")
-        if not comparison or not mixed_definition(claim, n, definition):
+        if (
+            not comparison
+            or len(claim_audit.pairs(claim)) != 1
+            or not mixed_definition(claim, n, definition)
+        ):
             return False
         replacement = confirmed.get((n, f"“{definition}” [{n}]"))
         if not replacement or replacement.get("quote") != definition:
@@ -476,6 +606,24 @@ def verified_disputed_evidence(plan, reading, checks, audit):
         if (row["statement"], p["source"], " ".join(p["text"].split())) in citations
     }
     return set(required) <= confirmed
+
+
+def verified_attribution(changes, checks, audit):
+    """A corrected citation must still support every clause in the new reading."""
+    if not changes:
+        return True
+    for statement in changes.values():
+        parts = [r for r in audit.get("claims", []) if r["statement"] == statement]
+        citations = support([c for c in checks if c["claim"] == statement])
+        if not parts or any(
+            r["opposing"]
+            or not any(
+                (p["source"], " ".join(p["text"].split())) in citations for p in r["supporting"]
+            )
+            for r in parts
+        ):
+            return False
+    return True
 
 
 def accepted(audit, previous, added, held):
@@ -504,11 +652,28 @@ async def revise(turn, route, reading, authorize, original_note):
     try:
         authorize(turn)
         reconstructed = reconstruct(turn, data, reading)
-        text = reconstructed or exact_repair(data)
+        text = reconstructed or exact_repair(data) or narrow_partial(turn, data, reading)
+        if (
+            data.get("reattributed")
+            and not data["missed"]
+            and not data.get("contrary")
+            and not data["held"]
+            and all(
+                c["verdict"] == "support" or c["claim"] in data["reattributed"] for c in turn.review
+            )
+        ):
+            # Change only the citations. Keep all surrounding text for the second audit.
+            text = turn.answer
+            for original, corrected in data["reattributed"].items():
+                if text.count(original) != 1:
+                    raise ValueError
+                text = text.replace(original, corrected)
         # When the original study statements already cover both results, repair
         # the inference separately. Do not ask a writer for redundant claims.
         rebuild = (
-            not data["missed"]
+            text is None
+            and not data["missed"]
+            and not data.get("reattributed")
             and not data.get("contrary")
             and not any(c["verdict"] == "conflict" for c in turn.review)
             and ratio_comparison.comparison(
@@ -529,7 +694,7 @@ async def revise(turn, route, reading, authorize, original_note):
         ):
             rebuild = reconstructed = text = None
         if rebuild:
-            text = comparison_draft([c["claim"] for c in data["supported"]], data, rebuild)
+            text = comparison_draft(fixed_lines(data), data, rebuild)
         if text is None:
             turn.stage = "Revising the conclusion against the original papers"
             yield turn
@@ -553,6 +718,13 @@ async def revise(turn, route, reading, authorize, original_note):
                     "If locked claims already answer the question, return an empty statements list "
                     "to remove unsupported incidental claims. Preserve relevant adverse results."
                     if data.get("unsupported")
+                    else ""
+                )
+                + (
+                    "\nUse supportedParts to locate the original paper and passage of a supported "
+                    "clause. Read it in context before keeping that clause. Remove unsupported "
+                    "interpretations and separate different papers into distinct rows."
+                    if data.get("supportedParts")
                     else ""
                 )
                 + (
@@ -594,7 +766,12 @@ async def revise(turn, route, reading, authorize, original_note):
             not note
             and trial.review
             and all(c["verdict"] == "support" for c in trial.review)
-            and retained(turn.review, trial.review, comparison=bool(rebuild or reconstructed))
+            and retained(
+                turn.review,
+                trial.review,
+                comparison=bool(rebuild or reconstructed),
+                changes=data.get("reattributed"),
+            )
         ):
             trial.plan["secondReading"] = conclusion_check.compare(
                 text, reading, trial.review, findings=turn.plan.get("studyFindings")
@@ -615,7 +792,9 @@ async def revise(turn, route, reading, authorize, original_note):
                 state["reason"] = "passages"
             elif audit["status"] != "checked":
                 state["status"] = "unavailable"
-            elif not verified_disputed_evidence(turn.plan, reading, trial.review, audit):
+            elif not verified_attribution(
+                data.get("reattributed"), trial.review, audit
+            ) or not verified_disputed_evidence(turn.plan, reading, trial.review, audit):
                 state["reason"] = "passages"
             elif any(
                 missing_interval(turn.question, trial.review, i["source"], i["text"]) for i in added

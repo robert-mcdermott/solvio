@@ -993,3 +993,29 @@ The [saved scores](../benchmarks/interpretation_scores.json) include report chec
 After these runs we clarified the writing guidance on reused abstracts, doses and effect measures and scoped the review instructions to ratio questions and answers. These edits have offline coverage only. The offline scorer initially missed a printed confidence interval followed by the abbreviation in brackets. We fixed its parser, checked that all four earlier replay scores were unchanged and rescored the same snapshots without changing the questions, answer key or reader grades. Two successful comparisons on different questions cannot establish a general improvement rate.
 
 To repeat, follow the [two-turn evaluation procedure](#follow-up-searches-and-independent-grading) using `benchmarks/interpretation_questions.json` with case `incretins` or `embolism`. Use a new directory per case and add `--suite interpretation` to both grading commands.
+
+## Observational cohort comparisons
+
+We chose four publications absent from the prior question sets. We fixed the [questions](../benchmarks/cohort_questions.json) and [reference answers](../benchmarks/cohort_references.json) before running two new investigations. Each first question requests a single adjusted hazard ratio and confidence interval. Each follow-up asks for both estimates and an interpretation. The agent receives only the questions.
+
+- The step-count comparison pairs [Lee and colleagues](https://pubmed.ncbi.nlm.nih.gov/31141585/) with [Saint-Maurice and colleagues](https://pubmed.ncbi.nlm.nih.gov/32207799/). The first contrast uses the second and lowest quartiles in older women. The second uses 8,000 and 4,000 daily steps in US adults. A comparison must preserve both exposure definitions.
+- The coffee comparison pairs the [Multiethnic Cohort](https://pubmed.ncbi.nlm.nih.gov/28693036/) with [UK Biobank](https://pubmed.ncbi.nlm.nih.gov/29971434/). Both report several exposure levels. Only one cup daily versus none answers the question. The review checks whether the answer selects the right category and distinguishes association from causation.
+
+To repeat, follow the [two-turn procedure](#follow-up-searches-and-independent-grading) with `benchmarks/cohort_questions.json` and cases `walking` and `coffee` in fresh directories. Add `--suite cohort` to both grading commands. The numerical check looks for an explicitly labeled hazard ratio with its interval and a single citation to the intended paper. The separate reader sees the questions, answers, public records and reference key. Both the writer and reader use the same model. Shared errors are possible and independent expert review remains open.
+
+### What the first runs showed
+
+Anthropic reported `claude-haiku-5-5` on 42 investigation calls and two separate grading calls. All four initial searches retrieved the intended publications. The [saved scores](../benchmarks/cohort_scores.json) preserve the first runs and report checksums.
+
+| Comparison | Agent calls | Follow-up searches in turn two | Earlier paper in turn two | Exact estimates with correct citation in turn two | Accepted in report prose in turn two |
+| --- | ---: | ---: | --- | ---: | ---: |
+| Steps | 20 | 1 | Retrieved again | 2/2 | 0/2 |
+| Coffee | 22 | 2 | Reused from turn one | 2/2 | 1/2 |
+
+The first coffee answer was revised and cleared both reviews. The other three revisions were unavailable. Both comparisons preserved the requested estimates and intervals. The numerical parser marked the first walking answer incomplete because a quartile description separated the HR label and the value. Inspection confirmed the value and interval. The second walking answer incorrectly said the earlier comparator was absent while citing it. The separate Haiku reader passed all five dimensions for each pair, missing this inconsistency. Those grades overstate reliability.
+
+### Rechecking the same citations
+
+We adjusted the writing guidance and the checks for all-cause endpoints, matching first-author publication years, source labels and grouped integer counts. Two further Anthropic Haiku calls rechecked the unchanged walking answers against the same excerpts. The first answer went from three supported citations out of five to four. The second went from zero out of six to three. Across both turns that is 3/11 to 7/11 citation checks. A fresh model reading can change passage selection. The comparison cannot isolate the effect of the code changes.
+
+The recheck did not rewrite the prose, rerun the whole-answer review or change either original report. One comparison still combined a quartile median and an estimate from different passages. A claim comparing populations and follow-up still lacked support from each individual citation. The coffee comparison also exposed a gap in checking an estimate within an ordered list of exposure categories. Controlled tests exercise citation removal and narrowing separately. The live runs do not establish how often those repairs will succeed on new questions.

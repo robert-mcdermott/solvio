@@ -1,0 +1,6 @@
+{
+  "31141585": {"effect":"HR 0.59 (95% CI 0.47 to 0.75)", "conclusion":"Older women in the second versus lowest step quartile had a lower adjusted mortality hazard. This observational contrast does not establish causation."},
+  "32207799": {"effect":"HR 0.49 (95% CI 0.44 to 0.55)", "conclusion":"Lower mortality hazard at 8000 versus 4000 daily steps in US adults. Both estimates are inverse associations. Populations and exposure contrasts differ. Neither a causal effect nor a stronger effect in one population follows."},
+  "28693036": {"effect":"HR 0.88 (95% CI 0.85 to 0.91)", "conclusion":"In the Multiethnic Cohort one cup daily versus none was associated with lower total mortality after adjustment. Residual confounding remains possible."},
+  "29971434": {"effect":"HR 0.92 (95% CI 0.87 to 0.97)", "conclusion":"UK Biobank showed a lower mortality hazard for one cup daily versus none. Both observational associations are inverse. Different numerical estimates do not establish disagreement, a causal benefit or a difference between populations."}
+}

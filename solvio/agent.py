@@ -1423,8 +1423,10 @@ round's numbered evidence and distinguish new findings from repeated records.
 savedComparators are earlier public abstracts reused for comparison without a fresh
 publication check. If citing one, explicitly identify the earlier abstract as reused
 in the limitations. Never count it as a new search result. refreshedComparators
-were retrieved again this round. Use their
-current text and citation numbers. withheldTitles identifies earlier papers
+were retrieved again this round. Both lists identify records available in this answer.
+Check the records themselves before saying a study is absent. A new search can
+also find an earlier study. Never claim a cited comparator is missing. Use its
+current text and citation number. withheldTitles identifies earlier papers
 with publication alerts for context only. Titles cannot support findings. When asked to
 compare with a previous result, identify the withheld comparator by title and explain
 that the notice needs review. Do not substitute a different study for it or reconstruct

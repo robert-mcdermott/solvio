@@ -336,3 +336,13 @@ def test_approved_comparator_found_again_keeps_only_new_text(patch, blocked):
     turn.searches[0]["excludedPmids"] = ["12"]
     discovery.include_comparators(turn)
     assert study_map.unrelated(turn.plan) == {2, 3}
+
+
+@pytest.mark.parametrize("author", ["Lee", "Saint-Maurice"])
+def test_named_cohort_search_uses_exposure_and_outcome(author):
+    question = f"What did the 2020 {author} cohort study of daily steps and all-cause mortality in older adults find?"
+    study = named_studies.identify(question)
+    assert study == dict(author=True, name=author, year="2020", topic="daily steps mortality")
+    assert named_studies.query(PUBMED, NCBI, [study["topic"], author], study) == (
+        f"({author}[au] AND daily steps mortality AND 2020[dp]) AND hasabstract"
+    )

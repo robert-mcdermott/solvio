@@ -115,3 +115,18 @@ def test_journal_confidence_interval_abbreviation_precedes_bounds():
     assert not grader.estimates(
         "HR 1.07 (95% confidence interval [CI] was missing). RR 0.87 to 1.33"
     )
+
+
+def test_cohort_benchmark_keeps_its_reference_answers_separate():
+    manifest, references = grader.SUITES["cohort"]
+    cases = load_cases(manifest)
+    key = json.loads(references.read_bytes())
+    assert set(key) == {uid for c in cases for uid in c["references"]}
+    assert len(key) == 4
+    assert all(len(grader.estimates(row["effect"])) == 1 for row in key.values())
+    for case in cases:
+        assert len(case["questions"]) == len(case["references"]) == 2
+        for question in case["questions"]:
+            assert not any(uid in question or row["effect"] in question for uid, row in key.items())
+            study = named_studies.identify(question)
+            assert study["author"] and study["topic"].endswith(" mortality")

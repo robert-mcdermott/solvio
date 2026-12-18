@@ -278,3 +278,25 @@ def test_death_estimate_without_comma_keeps_confidence_level():
     assert not matches(claim.replace("96%", "95%"), reference)
     assert not matches(claim.replace("for death", "for death at week"), reference)
     assert statistical_checks(claim, [claim.replace("96%", "95%")])
+
+
+@pytest.mark.parametrize("surname", ["Lee", "Smith-Jones"])
+def test_cohort_author_year_requires_a_matching_publication(surname):
+    source = dict(kind=PUBMED, authors=f"{surname} AB, Jones B", detail="Journal · 2021")
+    claim = f"- {surname} 2021, 4000 steps compared with 2000 steps in 2017."
+    result = review.checkable_statement(claim, source)
+    assert "2021" not in result and "4000 steps compared with 2000 steps in 2017" in result
+    for change in ({"detail": "Journal · 2017"}, {"authors": "Another AB"}):
+        assert review.checkable_statement(claim, source | change) == claim
+    for suffix in (" participants.", " steps per day.", " mg."):
+        text = f"{surname} 2021" + suffix
+        assert review.checkable_statement(text, source) == text
+
+
+def test_grouped_counts_require_explicit_units_and_equal_values():
+    passage = "Compared with 4000 steps, taking 12 000 steps was associated with lower mortality."
+    assert not review.check_quantities("12,000 vs 4000 steps", [passage])
+    assert review.check_quantities("12,001 vs 4000 steps", [passage])
+    assert review.check_quantities("12,000 steps", ["12.000 steps"])
+    assert review.check_quantities("12,000 steps", ["12, 000 steps"])
+    assert review.check_quantities("12,000 days", ["12 000 days"])

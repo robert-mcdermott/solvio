@@ -216,3 +216,24 @@ def test_explicit_overstatements_require_review(text):
 )
 def test_qualified_or_supported_claims_do_not_trigger_comparison_warning(text):
     assert not interpretation_checks(text, "Results were reported separately.", PUBMED)
+
+
+def test_all_cause_is_an_endpoint_without_weakening_causal_checks():
+    passage = "Activity was associated with lower all-cause mortality."
+    assert not interpretation_checks("All-cause mortality was lower.", passage, PUBMED)
+    assert not interpretation_checks("The HR for all-cause mortality was 0.75.", passage, PUBMED)
+    for claim in ("Activity prevents all-cause mortality.", "The exposures cause mortality."):
+        assert any("causality" in note for note in interpretation_checks(claim, passage, PUBMED))
+
+
+@pytest.mark.parametrize("label", ["Source 1 reports", "Source 2 reports"])
+def test_leading_record_reference_must_match_citation(label):
+    quote = "Mortality was lower at follow-up."
+    source = dict(kind=PUBMED, excerpt=quote)
+    row = review.validate_review(
+        [dict(source=1, claim=f"{label} lower mortality [1].")],
+        [source],
+        "",
+        selections=[dict(index=0, verdict="support", parts=[quote])],
+    )[0]
+    assert (row["verdict"] == "support") == label.startswith("Source 1")

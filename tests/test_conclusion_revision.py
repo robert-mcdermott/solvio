@@ -564,3 +564,138 @@ def test_comparison_replays_prior_version_and_checks_new_range_wording(explain):
     group["items"][0]["range"] = "above 1 throughout"
     with pytest.raises(ValueError):
         report()
+
+
+def citation_case():
+    turn, reading = incomplete()
+    turn.question = "What did the study find?"
+    first = turn.review[0]
+    claim = first["claim"].replace("[1]", "[1] [2]")
+    turn.answer = claim
+    turn.review = [
+        dict(first, claim=claim),
+        dict(source=2, claim=claim, verdict="unclear", quote=""),
+    ]
+    reading["passages"].pop()
+    turn.plan["conclusionAudit"]["claims"] = [
+        dict(
+            statement=claim,
+            text=first["quote"],
+            citations=[1, 2],
+            supporting=[dict(source=1, passage=2, text=first["quote"])],
+            opposing=[],
+        )
+    ]
+    return turn, reading
+
+
+def test_lock_all_supported_citations_once_and_budget_each_pair():
+    turn, reading = citation_case()
+    turn.review[1].update(verdict="support", quote="The second paper also reported an outcome.")
+    data = revision.packet(turn, reading)
+    assert data["limit"] == revision.claim_audit.LIMIT - 2
+    candidate = revision.candidate(dict(statements=[[2, "The estimate was imprecise."]]), data)
+    assert candidate == turn.answer + "\n\nThe estimate was imprecise [2]."
+    assert not revision.retained(turn.review, [turn.review[0]])
+    turn.review.pop()
+    assert revision.packet(turn, reading) is None
+
+
+@pytest.mark.parametrize(
+    "problem", ["conflict", "alert", "other paper", "opposing", "joint", "omitted"]
+)
+def test_unsupported_reference_is_never_removed_from_ambiguous_claims(problem):
+    turn, reading = citation_case()
+    row = turn.plan["conclusionAudit"]["claims"][0]
+    if problem == "conflict":
+        turn.review[1]["verdict"] = "conflict"
+    elif problem == "alert":
+        turn.sources[1]["publicationAlerts"] = ["correction"]
+    elif problem == "other paper":
+        row["supporting"][0]["source"] = 2
+    elif problem == "opposing":
+        row["opposing"] = row["supporting"]
+    elif problem == "joint":
+        row["statement"] = turn.answer = "Both studies found " + turn.answer
+        for c in turn.review:
+            c["claim"] = turn.answer
+    else:
+        row["supporting"] = []
+    assert revision.packet(turn, reading) is None
+
+
+def partial_case():
+    turn, reading = citation_case()
+    row = turn.plan["conclusionAudit"]["claims"][0]
+    text = row["supporting"][0]["text"]
+    turn.answer = "The primary outcome was less frequent and this proved causality [1]."
+    row.update(statement=turn.answer, citations=[1], text="The primary outcome was less frequent")
+    turn.plan["conclusionAudit"]["claims"].append(
+        dict(row, text="this proved causality.", supporting=[])
+    )
+    turn.review = [
+        dict(source=1, claim=turn.answer, verdict="unclear", quote="", candidateQuote=text)
+    ]
+    return turn, reading
+
+
+@pytest.mark.parametrize("change", ["quote", "reader", "correction", "open question", "conflict"])
+def test_narrowing_requires_matching_passages_and_no_unresolved_requests(change):
+    turn, reading = partial_case()
+    data = revision.packet(turn, reading)
+    assert data["supportedParts"][0]["passage"] == 2
+    if change == "quote":
+        turn.review[0]["candidateQuote"] = "Different result."
+    elif change == "reader":
+        reading["passages"][0]["result"] = False
+    elif change == "correction":
+        data["held"] = [1]
+    elif change == "open question":
+        data["openRequests"] = {"2": "Explain causation"}
+    else:
+        turn.review[0]["verdict"] = "conflict"
+    assert revision.narrow_partial(turn, data, reading) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", [citation_case, partial_case])
+@pytest.mark.parametrize("failure", [None, "citation", "wrong evidence", "audit"])
+async def test_citation_and_clause_repairs_require_both_new_reviews(monkeypatch, case, failure):
+    turn, reading = case()
+    original = turn.answer
+    passage = reading["passages"][0]["text"]
+    expected = original.replace(" [2]", "") if case == citation_case else f"“{passage}” [1]"
+    calls = []
+
+    async def assess(trial, route, revision):
+        calls.append("citation")
+        assert revision and trial.answer == expected
+        return [
+            dict(
+                source=1,
+                claim=expected,
+                quote=passage,
+                verdict="unclear" if failure == "citation" else "support",
+            )
+        ], ""
+
+    async def audit(trial, route, revision, comparison):
+        calls.append("answer")
+        assert revision and trial.answer == expected
+        row = turn.plan["conclusionAudit"]["claims"][0]
+        evidence = dict(row["supporting"][0], source=2 if failure == "wrong evidence" else 1)
+        return dict(
+            status="checked",
+            checks={"coverage": "pass"},
+            missed=[],
+            claims=[dict(row, statement=expected, supporting=[evidence])],
+            issues=["Incomplete citation support"] if failure == "audit" else [],
+        )
+
+    monkeypatch.setattr(revision.review, "assess", assess)
+    monkeypatch.setattr(revision.conclusion_audit, "audit", audit)
+    async for step in revision.revise(turn, None, reading, lambda _: None, ""):
+        assert step.answer == original
+    assert calls == (["citation"] if failure == "citation" else ["citation", "answer"])
+    assert turn.answer == (original if failure else expected)
+    assert turn.plan["revision"]["status"] == ("withheld" if failure else "applied")

@@ -8,7 +8,7 @@ from .sources import PUBMED
 # A single year next to a bibliographic label. Never pull a name from chat history.
 YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
 LABEL = re.compile(
-    r"(?P<name>[A-Z][A-Z0-9-]{2,19}(?:-[A-Z][a-z]{2,18}| [A-Z][A-Z0-9-]{2,19})?|[A-Z][a-z]+(?:['’]s?)?(?: [A-Z][a-z]+){0,4}"
+    r"(?P<name>[A-Z][A-Z0-9-]{2,19}(?:-[A-Z][a-z]{2,18}| [A-Z][A-Z0-9-]{2,19})?|[A-Z][a-z]+(?:-[A-Z][a-z]+)?(?:['’]s?)?(?: [A-Z][a-z]+){0,4}"
     r"(?: (?:II|III|IV|V|VI|VII|VIII|IX|X))?)"
     r"(?= (?:[a-z-]+ ){0,4}(?:trial|study|cohort|analysis|paper|report)\b|"
     r" [A-Z][a-z]+['’]s? [A-Z][a-z]+ Study\b| et al\b)"
@@ -71,7 +71,7 @@ def identify(question):
         return None
     if set(name.split()) & {"AND", "OR", "NOT"}:
         return None
-    author = not mixed and " " not in name and not name.isupper() and "-" not in name
+    author = not mixed and bool(re.fullmatch(r"[A-Z][a-z]+(?:-[A-Z][a-z]+)?", name))
     # Keep the two words nearest a specific endpoint. Avoid an umbrella
     # "control" or "mortality" if the question supplies a more specific topic.
     topics = []
@@ -123,6 +123,16 @@ def identify(question):
             }
         ):
             topics.append(intervention[1])
+    # A surname and publication year can match many mortality papers. Prefer the
+    # explicitly stated exposure in a cohort question, keeping populations private.
+    if author and after:
+        exposure = re.match(
+            r" (?:cohort(?: study)?|study|analysis|paper) of ([a-z][a-z-]{1,28}(?: [a-z][a-z-]{1,22}){0,2})"
+            r" and (?:all-cause |total |overall )?mortality\b",
+            tail[after.end() :],
+        )
+        if exposure and not set(exposure[1].split()) & (SKIP | {"not", "or"}):
+            topics.insert(0, exposure[1] + " mortality")
     topics.extend(fallback)
     if not topics or len(name) > 55 or len(topics[0]) > 55:
         return None

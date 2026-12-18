@@ -1,0 +1,112 @@
+{
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "runs": {
+    "walking": {
+      "case": "walking",
+      "report": "348bfb94fa90b8f77826c191d96fd8bf87635e56fb6815525171790f82320d8e",
+      "key": "0a19e98467f4dfc96fc64125680d6dce496b4aa79e36295e92d5af90a2075ff2",
+      "rounds": [
+        {
+          "initial": [
+            "31141585"
+          ],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "31141585"
+          ],
+          "exactInProse": [],
+          "acceptedInProse": [],
+          "levelMismatch": []
+        },
+        {
+          "initial": [
+            "32207799"
+          ],
+          "additional": [
+            "31141585"
+          ],
+          "followups": 1,
+          "failures": [],
+          "requested": [
+            "31141585",
+            "32207799"
+          ],
+          "exactInProse": [
+            "31141585",
+            "32207799"
+          ],
+          "acceptedInProse": [],
+          "levelMismatch": []
+        }
+      ],
+      "proseCheck": "incomplete",
+      "reader": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "numbers": "pass",
+        "comparison": "pass",
+        "uncertainty": "pass"
+      },
+      "agentCalls": 20,
+      "readerCalls": 1
+    },
+    "coffee": {
+      "case": "coffee",
+      "report": "bef288a67ca23ba39a3fd2f7b26411a6384a8f0ad02e4cdc8c311bbd4011ca41",
+      "key": "0a19e98467f4dfc96fc64125680d6dce496b4aa79e36295e92d5af90a2075ff2",
+      "rounds": [
+        {
+          "initial": [
+            "28693036"
+          ],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "28693036"
+          ],
+          "exactInProse": [
+            "28693036"
+          ],
+          "acceptedInProse": [
+            "28693036"
+          ],
+          "levelMismatch": []
+        },
+        {
+          "initial": [
+            "29971434"
+          ],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "28693036",
+            "29971434"
+          ],
+          "exactInProse": [
+            "28693036",
+            "29971434"
+          ],
+          "acceptedInProse": [
+            "28693036"
+          ],
+          "levelMismatch": []
+        }
+      ],
+      "proseCheck": "pass",
+      "reader": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "numbers": "pass",
+        "comparison": "pass",
+        "uncertainty": "pass"
+      },
+      "agentCalls": 22,
+      "readerCalls": 1
+    }
+  }
+}

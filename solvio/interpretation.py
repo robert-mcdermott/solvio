@@ -153,7 +153,13 @@ def interpretation_checks(claim, quote, kind):
                 "Check the trial margin. Noninferiority alone cannot establish superiority "
                 "or equivalence."
             )
-        causal = CAUSAL.search(clause) and not ASSOCIATION.search(clause)
+        # “All-cause mortality” names an endpoint, even in a noncausal comparison.
+        assertion = re.sub(
+            r"\ball[-‐‑ ]cause(?= (?:mortality|deaths?|hospitali[sz]ations?|readmissions?)\b)",
+            "all",
+            clause,
+        )
+        causal = CAUSAL.search(assertion) and not ASSOCIATION.search(clause)
         categorical = DEFINITIVE.search(clause) and not UNCERTAIN.search(clause)
         if PROTOCOL_CHANGE.search(clause) and (
             kind == TRIALS or not PROTOCOL_CHANGE.search(passage)
