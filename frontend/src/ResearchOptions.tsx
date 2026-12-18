@@ -138,7 +138,8 @@ export function ReviewerPicker({
           <small>
             {providerNames[model.provider]} · {model.cloud ? 'Remote inference' : 'Local endpoint'}{' '}
             · For this question, the reviewer receives cited claims and source excerpts. Claims may
-            include details from your chat or files. Reviewer rates apply.
+            include details from your chat or files. Approving an investigation with revision checks
+            also allows review of the question and revised answer. Reviewer rates apply.
           </small>
         )
       )}

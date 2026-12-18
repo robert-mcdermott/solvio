@@ -452,7 +452,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       <p>
         In Deep research and Investigation, a separate citation reviewer can receive cited claims
         and source excerpts. Claims can repeat details from your chat or attachments. Check both
-        model destinations before submitting a question.
+        model destinations before submitting a question. An approved investigation with revision checks can also send the question, revised answer and public study excerpts to that reviewer.
       </p>
       <h3>Analyze data</h3>
       <p>

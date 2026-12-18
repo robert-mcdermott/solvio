@@ -15,6 +15,7 @@ from . import (
     claim_audit,
     completeness,
     conclusion_audit,
+    conclusion_revision,
     corrections,
     discovery,
     finding_checks,
@@ -173,6 +174,7 @@ def snapshot(chain, repeats):
                         "corrections",
                         "secondReading",
                         "conclusionAudit",
+                        "revision",
                         "claimVersion",
                         "savedComparators",
                         "retried",
@@ -800,12 +802,59 @@ def history(rounds, mapping, entries):
                     lines.append(
                         f"{label} · {link(local[passage['source']])} · {md(passage['text'])}"
                     )
+        revised = False
+        if revision := plan.get("revision"):
+            revised = revision["status"] == "applied"
+            if revised:
+                checks = r["assessments"][0]["checks"]
+                audit = plan["conclusionAudit"]
+                held = bool(plan.get("corrections"))
+                recovered = revision["recovered"]
+                if (
+                    not checks
+                    or any(c["verdict"] != "support" for c in checks)
+                    or (held and conclusion_revision.HOLD not in r["answer"].splitlines())
+                    or not conclusion_revision.accepted(
+                        audit, {"issues": revision["priorIssues"]}, recovered, held
+                    )
+                    or len(recovered) != revision["targets"]
+                    or not 0 <= revision["targets"] <= 3
+                ):
+                    raise ValueError("Invalid revision")
+                lines.append(
+                    "**Revised after evidence review** · Original concerns · "
+                    + md(", ".join(revision["priorIssues"]) or "Missing evidence")
+                )
+                bound = conclusion_revision.support(checks)
+                for item in recovered:
+                    n = item["source"]
+                    if (
+                        type(n) is not int
+                        or n not in local
+                        or (n, normalize(item["text"])) not in bound
+                        or item["text"]
+                        not in split_passages(r["sources"][n - 1]["excerpt"], comparisons=True)
+                    ):
+                        raise ValueError("Unverified revision passage")
+                    ref = local[n]
+                    if not entries[ref - 1]["flags"] and not any(
+                        c["source"] == n and c["verdict"] == "conflict"
+                        for a in r["assessments"]
+                        for c in a["checks"]
+                    ):
+                        lines.append(f"Recovered in revision · {link(ref)} · {md(item['text'])}")
+            elif revision["status"] in ("unavailable", "withheld"):
+                lines.append("Original answer retained. A proposed revision could not be verified.")
+            else:
+                raise ValueError("Unknown revision state")
         if audit := plan.get("conclusionAudit"):
             if audit["status"] == "unavailable":
                 lines.append("Whole-answer check unavailable.")
             else:
                 lines.append(
-                    "**Whole-answer check** · Separate assessment by the answer model. Agreement does not establish correctness."
+                    "**Whole-answer check** · Revised answer checked by the citation reviewer in a fresh call. The reviewer may use the same model as the writer."
+                    if revised
+                    else "**Whole-answer check** · Separate assessment by the answer model. Agreement does not establish correctness."
                 )
                 issues = audit["issues"]
                 if audit["status"] != "checked" or issues != conclusion_audit.summary(

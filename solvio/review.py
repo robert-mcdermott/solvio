@@ -319,7 +319,9 @@ def can_recheck(turn):
 
 
 async def review_text(turn, system, messages, **options):
-    for stage in ("review", "reviewRetry"):
+    for stage in (
+        ("revisionReview",) if options.pop("revision", False) else ("review", "reviewRetry")
+    ):
         raw = ""
         try:
             async for chunk in generate(system, messages, stage=stage, **options):
@@ -344,7 +346,7 @@ async def review_text(turn, system, messages, **options):
             system += "\nKeep the response compact. Return only the required JSON with passage IDs."
 
 
-async def assess(turn, route):
+async def assess(turn, route, *, revision=False):
     selection = getattr(turn, "reviewer", None)
     if selection is not None:
         route = reviewer_route(selection)
@@ -394,6 +396,7 @@ async def assess(turn, route):
                     ],
                     route=route,
                     effort=effort,
+                    revision=revision,
                     **({"passages": True} if table or auto else {}),
                 )
                 if auto:
@@ -412,6 +415,7 @@ async def assess(turn, route):
             warning = f"Citation review unavailable. {exc} Check the sources manually."
     if (
         getattr(turn, "status", None) == "running"
+        and not revision
         and getattr(turn, "plan", {}).get("retried") == "review"
     ):
         warning = "Citation review was interrupted and retried. " + warning

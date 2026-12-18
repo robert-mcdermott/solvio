@@ -18,6 +18,7 @@ from . import (
     completeness,
     conclusion_audit,
     conclusion_check,
+    conclusion_revision,
     corrections,
     discovery,
     finding_evidence,
@@ -1583,10 +1584,21 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                     or turn.retrieval is not None
                     or turn.review
                     or any(
-                        call["stage"] in ("review", "reviewRetry", "conclusion")
+                        call["stage"]
+                        in (
+                            "review",
+                            "reviewRetry",
+                            "conclusion",
+                            "answerCheck",
+                            "revision",
+                            "revisionReview",
+                            "revisionCheck",
+                        )
                         for call in turn.usage
                     )
                     or "secondReading" in turn.plan
+                    or "revision" in turn.plan
+                    or "conclusionAudit" in turn.plan
                 ):
                     raise AccessChanged
                 verify_approval(turn)
@@ -1778,6 +1790,11 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                         turn.stage = "Checking the complete scientific conclusion"
                         yield turn
                         turn.plan["conclusionAudit"] = await conclusion_audit.audit(turn, route)
+                        if turn.plan["queries"][0].get("reviseConclusion"):
+                            async for step in conclusion_revision.revise(
+                                turn, route, reading, verify_approval, note
+                            ):
+                                yield step
             turn.status = "complete"
             warning = (
                 ""

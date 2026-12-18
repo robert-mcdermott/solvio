@@ -475,6 +475,8 @@ SOLVIO_CLOUD_ONLY=1 SOLVIO_MODEL=ergo:cloud uv run -m benchmarks.blind_reading -
 
 ## Evidence before synthesis
 
+See the [model comparison](model-comparison.md) for the shared cases, interrupted responses, separate second readings and controlled reviewer checks.
+
 The [paired evaluation](../benchmarks/evidence_first.py) compares the investigation writer with and without a preliminary call to select result passages. Both arms retain the same original excerpt. The second arm adds the selected passages and interpretation guidance when available. This comparison measures their combined effect. An invalid selection leaves the original evidence available. Neither arm sees expert answers, rationale labels or the other arm's output.
 
 - [PubMedQA](https://aclanthology.org/D19-1259/) contributed 36 new expert-labelled questions, 12 each for Yes, No and Maybe, after excluding the 72 questions in the earlier four blocks. The writer sees the question and abstract context without the authors’ concluding answer.

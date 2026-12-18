@@ -1361,7 +1361,8 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
 
 
 @pytest.mark.django_db(transaction=True)
-def test_chat_named_study_checks_whole_answer(chat, monkeypatch):
+@pytest.mark.parametrize("adopt", [False, True])
+def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt):
     from solvio import claim_audit, completeness, conclusion_audit
 
     page, posts = chat
@@ -1392,6 +1393,18 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch):
             yield json.dumps(dict.fromkeys(completeness.FIELDS, "covered"))
         elif stage == "conclusion":
             yield '{"direction":"open","results":[1,2],"caution":"none","basis":null}'
+        elif stage == "revision":
+            yield json.dumps({"statements": [[1, other]]})
+        elif stage == "revisionReview":
+            yield '{"0":{"support":[1]},"1":{"support":[2]}}'
+        elif stage == "revisionCheck":
+            payload = json.loads(messages[0]["content"])
+            assert "Walking speed did not improve" in payload["answer"]
+            assert "draft" not in payload and "issues" not in payload
+            yield json.dumps(
+                dict.fromkeys(conclusion_audit.FIELDS, "pass")
+                | {"missed": [], "coverage": "pass" if adopt else "issue"}
+            )
         else:
             assert stage == "answerCheck"
             yield json.dumps(
@@ -1411,6 +1424,8 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch):
         "completeness",
         "conclusion_check",
         "conclusion_audit",
+        "conclusion_revision",
+        "review",
     ):
         monkeypatch.setattr("solvio." + module + ".generate", model)
     monkeypatch.setattr("solvio.agent.assess", review)
@@ -1423,8 +1438,14 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch):
     approve.wait_for()
     assert "checks the complete answer" in page.locator("body").inner_text()
     approve.click()
-    panel = page.locator("details.study-findings").filter(has_text="Whole-answer check")
+    label = "Revised after checking the evidence" if adopt else "Whole-answer check"
+    panel = page.locator("details.study-findings").filter(has_text=label)
     panel.wait_for(timeout=15000)
+    if adopt:
+        panel.locator("summary").click()
+        assert "Evidence recovered in this revision" in panel.inner_text()
+    else:
+        assert "could not verify a revision" in page.locator("body").inner_text()
     assert other in panel.inner_text()
     assert "Requested studies and outcomes" in panel.inner_text()
     panel.get_by_role("button", name="Inspect paper [1]").click()

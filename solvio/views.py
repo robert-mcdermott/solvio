@@ -21,6 +21,7 @@ from . import (
     bootstrap_pilot,
     claim_audit,
     cohort_evidence,
+    conclusion_audit,
     datasets,
     expression_results,
     finding_evidence,
@@ -300,6 +301,7 @@ def conversation_detail(request, pk):
     )
     catalog = routes()
     for item in turns:
+        conclusion_audit.withhold_draft(item)
         claim_audit.attach(item)
         route = catalog.get(item["route"])
         version = item.pop("route_fingerprint")

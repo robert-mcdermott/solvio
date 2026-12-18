@@ -2324,3 +2324,102 @@ def test_coverage_rechecks_approval_and_cannot_run_twice(start, client, tamper):
     turn.save()
     advance(turn)
     assert turn.status == "stopped" and "review" not in state["calls"]
+
+
+@pytest.mark.parametrize("outcome", ["applied", "withheld", "unavailable"])
+def test_revision_checkpoint_preserves_draft_until_both_reviews_finish(
+    start, client, monkeypatch, outcome
+):
+    from solvio import investigation_report, review, runtime
+
+    previous, state = explore(
+        start, batches=[[article(1, "A previous mobility study.")]], followup={"action": "finish"}
+    )
+    assert approve(client, previous).status_code == 200
+    finish(previous)
+    result = "Walking speed improved by 15 percent."
+    state.update(
+        planning={"terms": ["stroke", "gait"]},
+        batches=[
+            [
+                article(10, result),
+                dict(article(11, "A marked study."), publicationAlerts=[dict(kind="correction")]),
+            ]
+        ],
+        reading=dict(
+            direction="open",
+            caution="none",
+            passages=[dict(source=1, text=result, result=True, basis=False)],
+        ),
+    )
+    current = Turn.objects.get(pk=continue_plan(client, previous).json()["id"])
+    advance(current)
+    assert current.plan["queries"][0]["reviseConclusion"]
+    current.reviewer["route"] = "other"
+    assert orchestrator.approval_id(current) != current.plan["reviewId"]
+    current.refresh_from_db()
+    assert approve(client, current).status_code == 200
+
+    async def extract(*args):
+        return {"papers": [dict(source=1, results=[result])], "skipped": []}
+
+    monkeypatch.setattr(agent.study_findings, "extract", extract)
+    calls = []
+
+    async def generate(prompt, messages, *, stage, route, **options):
+        calls.append(stage)
+        await before_inference(stage)
+        Meter(route, stage).report(10, 8)
+        data = json.loads(messages[0]["content"])
+        if stage == "answerCheck":
+            yield json.dumps(
+                dict.fromkeys(agent.conclusion_audit.FIELDS, "pass")
+                | dict(missed=[[1, 1]], coverage="issue")
+            )
+        elif stage == "revision":
+            assert "2" not in data["papers"] and data["held"] == [2]
+            assert data["missed"] == [{"source": 1, "text": result}]
+            yield json.dumps({"statements": [[1, result]]})
+        elif stage == "revisionReview":
+            assert set(data) == {"checks", "sources"}
+            yield '{"0":{"support":[1]}}'
+        else:
+            assert stage == "revisionCheck"
+            assert "Summary" not in str(data) and "issues" not in data
+            assert "pending review" in data["answer"] and data["flagged"] == [2]
+            if outcome == "unavailable":
+                yield "{"
+            else:
+                yield json.dumps(
+                    dict.fromkeys(agent.conclusion_audit.FIELDS, "pass")
+                    | dict(missed=[], coverage="uncertain" if outcome == "applied" else "issue")
+                )
+
+    for mod in (review, agent.conclusion_audit, agent.conclusion_revision):
+        monkeypatch.setattr(mod, "generate", generate)
+    advance(current)
+    assert current.plan.get("resumeAt") == "synthesis"
+    advance(current)
+    assert current.answer and current.status == "running"
+    assert client.get(f"/api/conversations/{current.thread_id}").json()["turns"][-1]["answer"] == ""
+    row = async_to_sync(runtime.snapshot)(
+        client.session.session_key, current.id, False, client.defaults["HTTP_X_SOLVIO_LAB"]
+    )
+    assert row["answer"] == "" and not row["review"]
+    finish(current)
+    assert calls == ["answerCheck", "revision", "revisionReview", "revisionCheck"]
+    assert LabUsage.objects.filter(run_id=current.pk, stage__in=calls).count() == 4
+    assert current.plan["revision"]["status"] == outcome
+    report = client.get(report_url(current)).json()
+    if outcome == "applied":
+        assert "Summary" not in current.answer and "pending review" in current.answer
+        assert current.review[0]["quote"] == result
+        assert "Recovered in revision" in report["markdown"]
+        saved = report["replay"]["snapshot"]
+        assert investigation_report.package(saved)["replay"] == report["replay"]
+        saved["rounds"][-1]["plan"]["revision"]["recovered"][0]["text"] = "Modified."
+        with pytest.raises(ValueError):
+            investigation_report.package(saved)
+    else:
+        assert current.answer == "Summary [1]" and current.review == []
+        assert "Original answer retained" in report["markdown"]

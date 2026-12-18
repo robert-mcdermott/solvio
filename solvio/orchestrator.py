@@ -117,7 +117,7 @@ async def ask(prompt, payload, route, stage, model, *, passages=False):
     raw = ""
     timeout = (
         135
-        if stage.startswith("screen") or stage == "conclusionReview"
+        if stage.startswith("screen") or stage in ("conclusionReview", "revisionCheck")
         else (75 if passages else 45)
     )
     async with (
@@ -140,7 +140,16 @@ async def ask(prompt, payload, route, stage, model, *, passages=False):
     if (
         stage.startswith("screen")
         or stage
-        in ("findings", "primary", "coverage", "gapSearch", "conclusionReview", "answerCheck")
+        in (
+            "findings",
+            "primary",
+            "coverage",
+            "gapSearch",
+            "conclusionReview",
+            "answerCheck",
+            "revision",
+            "revisionCheck",
+        )
     ) and (fence := re.fullmatch(r"\s*```(?:json)?\s*(\{.*\})\s*```\s*", raw, re.S | re.I)):
         raw = fence[1]
     return json.loads(raw, object_pairs_hook=unique_object)
@@ -222,6 +231,8 @@ def approval_id(turn):
         # review-first run instead rotates the ID for every exact query.
         queries = p["queries"] if p["discovery"]["review"] else p["queries"][:1]
         parts = [str(turn.pk), turn.question, p["policy"], p["discovery"], queries]
+        if queries and queries[0].get("reviseConclusion"):
+            parts.append(turn.reviewer)
         if "continuation" in p:
             parts.append(p["continuation"])
             if "comparisonScope" in p:
@@ -230,9 +241,10 @@ def approval_id(turn):
             parts.append(p["findingRef"])
         return fingerprint(parts)[:32]
     # Bind the single approval to every option, including queries never executed.
-    return fingerprint([str(turn.pk), turn.question, turn.plan["policy"], turn.plan["queries"]])[
-        :32
-    ]
+    parts = [str(turn.pk), turn.question, p["policy"], p["queries"]]
+    if p["queries"] and p["queries"][0].get("reviseConclusion"):
+        parts.append(turn.reviewer)
+    return fingerprint(parts)[:32]
 
 
 def search_scope(plan):

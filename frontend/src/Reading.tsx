@@ -344,6 +344,7 @@ export function Exchange({
     : (turn.plan.queries?.reduce((n, q) => n + (q.screeningBatches ?? 0), 0) ?? 0)
   const retryCalls = turn.plan.queries?.[0]?.retryResponse ? 1 : 0
   const investigationCalls = (discovery ? discovery.limit + 2 : 5) + screeningCalls + findingCalls + secondReadCalls + retryCalls
+    + (turn.plan.queries?.[0]?.reviseConclusion ? 3 : 0)
     + Number(!!turn.plan.queries?.[0]?.conclusionAudit) + Number(!!turn.plan.queries?.[0]?.recoverPrimary) + (turn.plan.queries?.[0]?.checkCoverage ? 2 : 0)
   const proposal =
     decision?.action === 'search' && decision.option === undefined ? decision : undefined
@@ -682,7 +683,9 @@ export function Exchange({
           {turn.reviewer.route !== turn.route && turn.status === 'awaiting' && (
             <strong>
               {' '}
-              · Approval includes sending cited claims and source excerpts to this reviewer.
+              {turn.plan.queries?.[0]?.reviseConclusion
+                ? '· Approval lets this reviewer check cited claims and, for a revision, the question, revised answer and public study excerpts.'
+                : '· Approval includes sending cited claims and source excerpts to this reviewer.'}
             </strong>
           )}
         </p>
@@ -1033,6 +1036,7 @@ export function Exchange({
               {turn.plan.queries[0].correctionLimit && 'Any notice text retrieved goes to the answer model for checking limitations. '}
               Your model may read the publication excerpts again without seeing its draft to check the conclusion.
               {turn.plan.queries[0].conclusionAudit && ' One more call checks the complete answer for omissions and overstatements.'}
+              {turn.plan.queries[0].reviseConclusion && ' If needed, Solvio can revise once and check the new citations and conclusion before showing the answer. This uses up to three more calls.'}
             </p>
           )}
           {turn.plan.orchestrated && turn.plan.queries?.some((q) => q.candidateLimit) && (
@@ -1600,6 +1604,9 @@ export function Exchange({
         </Suspense>
       ) : (
         <>
+          {turn.status === 'complete' && turn.plan.revision && turn.plan.revision.status !== 'applied' && (
+            <p className="notice" role="status">This answer needs review. Solvio could not verify a revision, so the original answer and its checks are shown below.</p>
+          )}
           {!turn.plan.reviewOf && <Answer turn={turn} inspect={inspect} />}
           {turn.status === 'complete' && turn.plan.scatterCode && (
             <>
@@ -1660,7 +1667,9 @@ export function Exchange({
         <StudyFindings findings={turn.plan.studyFindings} sources={turn.sources} inspect={inspect} />
       )}
       {turn.status === 'complete' && turn.plan.conclusionAudit && (
-        <ConclusionAudit audit={turn.plan.conclusionAudit} inspect={inspect} />
+        <ConclusionAudit audit={turn.plan.conclusionAudit} revision={turn.plan.revision}
+          sameModel={turn.reviewer?.model === turn.model && turn.reviewer?.provider === turn.provider}
+          inspect={inspect} />
       )}
       {turn.status === 'complete' && turn.plan.secondReading && (
         <SecondReading check={turn.plan.secondReading} inspect={inspect} />
@@ -2028,7 +2037,9 @@ function StudyFindings({ findings, sources, inspect }: {
   )
 }
 
-function ConclusionAudit({ audit, inspect }: {
+function ConclusionAudit({ audit, revision, sameModel, inspect }: {
+  revision?: Turn['plan']['revision']
+  sameModel: boolean
   audit: NonNullable<Turn['plan']['conclusionAudit']>
   inspect: (index: number) => void
 }) {
@@ -2041,13 +2052,20 @@ function ConclusionAudit({ audit, inspect }: {
     interpretation: 'Strength of the conclusion',
   }
   const labels = { pass: 'No gap flagged', issue: 'Review needed', uncertain: 'Uncertain' }
+  const revised = revision?.status === 'applied'
+  const results = revised ? revision.recovered : audit.recovered
+  const points = audit.issues.length === 1 ? audit.issues[0] : audit.issues.length + ' points to review'
   return (
-    <details className="study-findings" open={audit.recovered.length > 0}>
-      <summary>Whole-answer check · {audit.issues.length ? audit.issues.length === 1 ? audit.issues[0] : audit.issues.length + ' points to review' : 'No additional gaps flagged'}</summary>
+    <details className="study-findings" open={!revised && results.length > 0}>
+      <summary>{revised ? 'Revised after checking the evidence' : 'Whole-answer check'} · {audit.issues.length ? points : 'No additional gaps flagged'}</summary>
       {audit.issues.length > 1 && <p>{audit.issues.join(' · ')}</p>}
-      <p className="fine">The answer model checked the full response in a fresh pass. Verify the interpretation before relying on it.</p>
-      {audit.recovered.length > 0 && <strong>Additional results to review</strong>}
-      {audit.recovered.map(({ source, text }) => (
+      {revised ? (
+        <p className="fine">Solvio revised the answer once. {sameModel ? 'The same model checked the citations and conclusion in fresh calls.' : 'The selected reviewer checked the citations and conclusion in fresh calls.'} Check the interpretation against the original studies.</p>
+      ) : (
+        <p className="fine">The answer model checked the full response in a fresh pass. Verify the interpretation before relying on it.</p>
+      )}
+      {results.length > 0 && <strong>{revised ? 'Evidence recovered in this revision' : 'Additional results to review'}</strong>}
+      {results.map(({ source, text }) => (
         <blockquote key={source + text}>
           <button type="button" className="link" onClick={() => inspect(source - 1)}>Inspect paper [{source}]</button>
           <p>{text}</p>

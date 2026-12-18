@@ -8,7 +8,7 @@ from django.db.models.functions import Substr
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
-from . import claim_audit, watch_reads
+from . import claim_audit, conclusion_audit, watch_reads
 from .access import body, error, owned, projects, scope, workspace_transaction
 from .models import Turn
 
@@ -44,6 +44,7 @@ def evidence(request, pk):
     if not result or not result["searches"]:
         raise Http404
     if "review" in result:
+        conclusion_audit.withhold_draft(result)
         claim_audit.attach(result)
         for key in ("plan", "status", "answer"):
             result.pop(key)

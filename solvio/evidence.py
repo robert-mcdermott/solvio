@@ -905,6 +905,7 @@ def preview_search(plan, available):
                     preview["correctionArchive"] = 3
             if plan.get("namedStudy") or (plan.get("discovery") and plan.get("continuation")):
                 preview["conclusionAudit"] = True
+                preview["reviseConclusion"] = True
             preview["secondReading"] = True
             preview["retryResponse"] = True
         queries.append(preview)

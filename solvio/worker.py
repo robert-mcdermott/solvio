@@ -510,7 +510,10 @@ def review_subject(turn):
 
 
 def call_route(turn, answer, stage):
-    if stage in ("review", "reviewRetry") and turn.reviewer is not None:
+    if (
+        stage in ("review", "reviewRetry", "revisionReview", "revisionCheck")
+        and turn.reviewer is not None
+    ):
         reviewer = reviewer_route(turn.reviewer)
         if not reviewer:
             raise AccessChanged

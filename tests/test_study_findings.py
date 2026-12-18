@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from benchmarks import evidence_first as bench
+from benchmarks import model_comparison
 from solvio import agent
 from solvio import study_findings as findings
 from solvio.budget import BudgetDenied
@@ -153,7 +154,14 @@ def test_pair_grades_all_cases_and_requires_complete_rationale():
     assert score["SciFact"]["rationale"] == 0
     pair["cases"]["b"]["results"] = [2, 3]
     assert bench.score(corpus, labels, gold, pair)["SciFact"]["correctWithRationale"] == 1
+    # An interrupted response may have a valid extraction, but earns no answer credit.
+    pair["cases"]["b"]["after"] = "failed"
+    summary = model_comparison.compare(corpus, labels, gold, pair)
+    assert summary["valid"] == summary["rationale"] == 1
+    assert summary["complete"] == summary["scifact"] == summary["both"] == 0
     pair["cases"]["b"]["results"] = [99]
+    with pytest.raises(ValueError):
+        model_comparison.compare(corpus, labels, gold, pair)
     with pytest.raises(ValueError):
         bench.score(corpus, labels, gold, pair)
     with pytest.raises(ValueError):

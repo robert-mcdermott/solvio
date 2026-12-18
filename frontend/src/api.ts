@@ -560,6 +560,7 @@ type SearchPolicy = ToolVersion & {
   correctionLimit?: number
   correctionArchive?: number
   conclusionAudit?: boolean
+  reviseConclusion?: boolean
   secondReading?: boolean
   retryResponse?: boolean
   allowDesignCheck?: boolean
@@ -909,6 +910,12 @@ export type Turn = {
           missing: QuestionField[]
           added: { field: QuestionField; source: number; text: string }[]
         }
+    revision?: { status: 'withheld' | 'unavailable'; targets: number } | {
+      status: 'applied'
+      targets: number
+      priorIssues: string[]
+      recovered: { source: number; text: string }[]
+    }
     conclusionAudit?: { status: 'unavailable' } | {
       status: 'checked'
       checks: Record<'coverage' | 'attribution' | 'estimates' | 'comparison' | 'interpretation', 'pass' | 'issue' | 'uncertain'>
@@ -1364,6 +1371,11 @@ export function chatMarkdown(title: string, turns: Turn[]) {
         ...(t.plan.studyFindings?.sectionCandidates ?? []).map(({ source, text }) =>
           '> Automatic Results section match for review [' + source + '] · ' + text,
         ),
+        ...(t.plan.revision?.status === 'applied' ? [
+          '### Revised after verification',
+          'Revised citations and conclusion checked by ' + t.reviewer?.model + '.',
+          ...t.plan.revision.recovered.map((p) => 'Recovered passage [' + p.source + '] · ' + p.text),
+        ] : t.plan.revision ? ['The proposed revision could not be verified. Review the original answer.'] : []),
         ...(t.plan.conclusionAudit?.status === 'checked' ? [
           '### Whole-answer check by the answer model',
           t.plan.conclusionAudit.issues.join(' · ') || 'No additional gaps flagged.',

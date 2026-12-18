@@ -13,6 +13,9 @@ export type CallUsage = {
     | 'gapSearch'
     | 'conclusion'
     | 'answerCheck'
+    | 'revision'
+    | 'revisionReview'
+    | 'revisionCheck'
     | 'terms'
     | 'analysis'
     | 'extraction'
@@ -50,6 +53,9 @@ const labels = {
   gapSearch: 'Evidence gap check',
   conclusion: 'Second reading',
   answerCheck: 'Whole-answer check',
+  revision: 'Evidence revision',
+  revisionReview: 'Revised citations',
+  revisionCheck: 'Revised conclusion',
   terms: 'Related terms',
   extraction: 'Evidence extraction',
   extraction2: 'Evidence extraction · batch 2',

@@ -92,7 +92,7 @@ def output_limit(
         # a reasoning model emits even the first structured field.
         limit = 2048 if planning else 4096
         if planning and extended_planning:
-            # Explicit whole-answer benchmarks include multiple rounds and hidden reasoning.
+            # Whole-answer checks can include multiple rounds and hidden reasoning.
             limit = 8192
         if route.levels:
             # Abstract screening compares several studies in one request.

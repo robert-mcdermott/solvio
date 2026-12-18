@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import claim_audit, trial_comparison
+from . import claim_audit, conclusion_audit, trial_comparison
 from .access import owned, workspace_transaction
 from .models import Turn
 from .oidc import session_valid
@@ -63,6 +63,7 @@ def read_snapshot(request, run_id, evidence):
         fields.extend(["sources", "searches"])
     query = Turn.objects.filter(pk=run_id, thread__in=owned(request))
     row = query.values(*fields, unread=Turn.UNREAD).first()
+    conclusion_audit.withhold_draft(row)
     if (
         row
         and row["status"] == "complete"

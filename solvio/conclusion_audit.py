@@ -1,5 +1,7 @@
 """Check a complete investigation answer without exposing prior review decisions."""
 
+from functools import partial
+
 from . import claim_audit, conclusion_check, orchestrator, study_findings
 from .budget import BudgetDenied
 from .providers import ProviderError, generate
@@ -31,6 +33,27 @@ direct finding or treating different significance labels as a between-study diff
 missed: zero to three [paper number, integer passage ID] pairs of direct observed findings
 missing from the answer. Include contrary findings. Never include background, methods, plans,
 duplicate estimates, speculative explanations or results already stated. Return no prose."""
+
+
+def withhold_draft(row):
+    """Do not expose an unfinished draft through streaming, reload or stopped turns."""
+    if not row or row.get("status") == "complete":
+        return
+    plan = row.get("plan") or {}
+    queries = plan.get("queries")
+    if (
+        queries
+        and queries[0].get("reviseConclusion")
+        and (
+            row.get("status") != "failed"
+            or plan.get("synthesisSaved")
+            or row.get("sources")
+            or plan.get("claimVersion")
+        )
+    ):
+        row.update(answer="", review=[])
+        for field in ("coverage", "secondReading", "conclusionAudit", "revision"):
+            plan.pop(field, None)
 
 
 def complete_result(text):
@@ -144,7 +167,7 @@ def summary(audit, plan, answer, sources, checks):
     return issues
 
 
-async def audit(turn, route):
+async def audit(turn, route, *, revision=False):
     data = conclusion_check.packet(turn.question, turn.sources, comparisons=True)
     if not data["papers"]:
         return {"status": "unavailable"}
@@ -154,7 +177,26 @@ async def audit(turn, route):
         flagged=[i for i, s in enumerate(turn.sources, 1) if s.get("publicationAlerts")],
     )
     try:
-        raw = await orchestrator.ask(PROMPT, data, route, "answerCheck", generate, passages=True)
+        if revision:
+            from .catalog import reviewer_route
+            from .outbound import AccessChanged
+
+            selection = turn.reviewer
+            route = reviewer_route(selection)
+            if route is None:
+                raise AccessChanged
+            raw = await orchestrator.ask(
+                PROMPT,
+                data,
+                route,
+                "revisionCheck",
+                partial(generate, effort=selection["reasoning"], extended_planning=True),
+                passages=True,
+            )
+        else:
+            raw = await orchestrator.ask(
+                PROMPT, data, route, "answerCheck", generate, passages=True
+            )
         result = validate(raw, data["papers"])
     except (ProviderError, TimeoutError, ValueError, RecursionError, BudgetDenied):
         return {"status": "unavailable"}

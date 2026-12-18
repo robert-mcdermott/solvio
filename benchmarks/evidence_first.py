@@ -268,6 +268,18 @@ def disagreement(expected, predicted):
     return "reversed"
 
 
+def selected_results(case, ids):
+    question, sources, _ = case
+    papers = conclusion_check.packet(question, sources)["papers"]
+    checked = study_findings.decode(papers, {"1": [None, ids, None]})
+    if checked["skipped"]:
+        raise ValueError("Invalid selection")
+    results = checked["papers"][0]["results"]
+    if len(results) != len(ids):
+        raise ValueError("Ineligible selection")
+    return results
+
+
 def score(corpus, labels, gold, record):
     if record["inputs"] != fingerprint(corpus) or record["cases"].keys() != corpus.keys():
         raise ValueError("Corpus mismatch")
@@ -322,14 +334,7 @@ def score(corpus, labels, gold, record):
                 counts["lost"] += before and not after
             if row["results"] is None:
                 continue
-            q, sources, _ = corpus[key]
-            papers = conclusion_check.packet(q, sources)["papers"]
-            checked = study_findings.decode(papers, {"1": [None, row["results"], None]})
-            if checked["skipped"]:
-                raise ValueError("Invalid selection")
-            results = checked["papers"][0]["results"]
-            if len(results) != len(row["results"]):
-                raise ValueError("Ineligible selection")
+            results = selected_results(corpus[key], row["results"])
             counts["extracted"] += 1
             counts["withResult"] += bool(results)
             if key in gold and rationale_match(results, gold[key]):
