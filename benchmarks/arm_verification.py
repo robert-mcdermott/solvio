@@ -113,14 +113,17 @@ def check_round(r, entries, local, targets, key):
             cited.add(uid)
             if report.claim_status(audits, index, entries, [local[n]]) == "support":
                 supported.add(uid)
+    audit = r["plan"].get("conclusionAudit") or {}
     return {
+        "provider": r["model"]["provider"],
         "model": r["model"]["model"],
         "requested": targets,
         "printed": sorted(printed),
         "cited": sorted(cited),
         "accepted": sorted(supported),
         "revision": r["plan"].get("revision", {}).get("status"),
-        "issues": r["plan"].get("conclusionAudit", {}).get("issues", []),
+        "audit": audit.get("status", "missing"),
+        "issues": audit.get("issues"),
     }
 
 

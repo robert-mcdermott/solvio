@@ -122,6 +122,230 @@
       "reportComplete": false,
       "benchmark": "ef97a653e80ff80672d962088f08a985e5474b5753bb34ad585cfb2535e75efd",
       "references": "dcc01c9ff19796dbcb824abbbd16090086310910c7f7eb8210297b2d7d386a1b"
+    },
+    {
+      "case": "ischemia",
+      "attempt": "resumed",
+      "transport": "gateway",
+      "modelAttempts": [
+        {
+          "status": "complete",
+          "stage": "Checking the complete scientific conclusion",
+          "route": "default",
+          "model": "claude-haiku-5.5",
+          "calls": 6,
+          "searches": 1,
+          "errors": 0
+        },
+        {
+          "status": "failed",
+          "stage": "Reviewing sources",
+          "route": "default",
+          "model": "claude-haiku-5.5",
+          "calls": 0,
+          "searches": 1,
+          "errors": 0
+        }
+      ],
+      "reportComplete": false,
+      "benchmark": "b685e6d1ce9f08b4e5f046625ee69ff860fe7440fcd5bc9f74968c325b10d7b7",
+      "references": "dcc01c9ff19796dbcb824abbbd16090086310910c7f7eb8210297b2d7d386a1b",
+      "report": "5d288e3f7ef7338ce195951bd2193db00b9d1abbca6e3859bd52b3fa979d29e7",
+      "retrieved": [
+        "25773268"
+      ],
+      "rounds": [
+        {
+          "provider": "openai",
+          "model": "claude-haiku-5.5",
+          "requested": [
+            "25773268"
+          ],
+          "printed": [
+            "25773268"
+          ],
+          "cited": [
+            "25773268"
+          ],
+          "accepted": [],
+          "revision": null,
+          "audit": "unavailable",
+          "issues": null
+        }
+      ]
+    },
+    {
+      "case": "ischemia",
+      "attempt": "resumed",
+      "transport": "anthropic",
+      "modelAttempts": [
+        {
+          "status": "complete",
+          "stage": "Revising the conclusion against the original papers",
+          "route": "default",
+          "model": "claude-haiku-5-5",
+          "calls": 9,
+          "searches": 1,
+          "errors": 0
+        },
+        {
+          "status": "complete",
+          "stage": "Checking each revised statement against its source",
+          "route": "default",
+          "model": "claude-haiku-5-5",
+          "calls": 10,
+          "searches": 2,
+          "errors": 0
+        }
+      ],
+      "reportComplete": true,
+      "benchmark": "7d1aef8bfbd7a8f1056cb9174606f833a380482639a12cdbe0a171fa3a852af4",
+      "references": "dcc01c9ff19796dbcb824abbbd16090086310910c7f7eb8210297b2d7d386a1b",
+      "report": "3338df0b698da0693d08c24a0f3eb8532afe0ec83626d4e77d4207eb921784b5",
+      "retrieved": [
+        "25773268",
+        "31475798"
+      ],
+      "rounds": [
+        {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "requested": [
+            "25773268"
+          ],
+          "printed": [
+            "25773268"
+          ],
+          "cited": [
+            "25773268"
+          ],
+          "accepted": [
+            "25773268"
+          ],
+          "revision": "unavailable",
+          "audit": "checked",
+          "issues": [
+            "Attribution to original studies",
+            "Requested studies and outcomes",
+            "Claims without direct support",
+            "Incomplete citation support",
+            "Unresolved publication corrections"
+          ]
+        },
+        {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "requested": [
+            "25773268",
+            "31475798"
+          ],
+          "printed": [
+            "25773268",
+            "31475798"
+          ],
+          "cited": [
+            "25773268",
+            "31475798"
+          ],
+          "accepted": [
+            "31475798"
+          ],
+          "revision": "unavailable",
+          "audit": "checked",
+          "issues": [
+            "Requested studies and outcomes",
+            "Comparability and conflicting evidence",
+            "Strength of the conclusion",
+            "Potentially contradictory evidence",
+            "Claims without direct support",
+            "Unresolved second reading",
+            "Incomplete citation support"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "survival",
+      "attempt": "resumed",
+      "transport": "anthropic",
+      "modelAttempts": [
+        {
+          "status": "complete",
+          "stage": "Checking each revised statement against its source",
+          "route": "default",
+          "model": "claude-haiku-5-5",
+          "calls": 10,
+          "searches": 1,
+          "errors": 0
+        },
+        {
+          "status": "complete",
+          "stage": "Verifying the revised conclusion independently",
+          "route": "default",
+          "model": "claude-haiku-5-5",
+          "calls": 12,
+          "searches": 3,
+          "errors": 0
+        }
+      ],
+      "reportComplete": true,
+      "benchmark": "622873889ba01a47db73a73defbd9e62dbd6aa4a7e4cd48cbbf2f73901f478e0",
+      "references": "dcc01c9ff19796dbcb824abbbd16090086310910c7f7eb8210297b2d7d386a1b",
+      "report": "0992b7ee0df3fb7c0e0e50dfd8ba337ba460aab9fa267bf83c794ddfc3c6c928",
+      "retrieved": [
+        "26412456",
+        "26712084"
+      ],
+      "rounds": [
+        {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "requested": [
+            "26712084"
+          ],
+          "printed": [
+            "26712084"
+          ],
+          "cited": [
+            "26712084"
+          ],
+          "accepted": [],
+          "revision": "unavailable",
+          "audit": "checked",
+          "issues": [
+            "Attribution to original studies",
+            "Requested studies and outcomes",
+            "Claims without direct support",
+            "Unresolved second reading",
+            "Incomplete citation support"
+          ]
+        },
+        {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "requested": [
+            "26712084",
+            "26412456"
+          ],
+          "printed": [
+            "26712084"
+          ],
+          "cited": [
+            "26712084"
+          ],
+          "accepted": [],
+          "revision": "withheld",
+          "audit": "checked",
+          "issues": [
+            "Comparability and conflicting evidence",
+            "Requested studies and outcomes",
+            "Claims without direct support",
+            "Unresolved second reading",
+            "Incomplete citation support",
+            "Unresolved publication corrections"
+          ]
+        }
+      ]
     }
   ]
 }

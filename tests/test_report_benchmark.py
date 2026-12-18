@@ -257,3 +257,22 @@ def test_three_round_denominators_and_partial_replay(pair, tmp_path):
     after = run(tmp_path)["summary"]
     assert after["allRoundsWithEvidence"]["hits"] == 1
     assert after["retrieved"]["total"] == 3
+
+
+@pytest.mark.parametrize("status", ["checked", "unavailable", None])
+def test_arm_scores_distinguish_missing_audit_from_clean_audit(status):
+    from benchmarks.arm_verification import check_round
+
+    estimate = "HR 0.75 (95% CI 0.55 to 0.95)"
+    study = part(1, "Overall survival, " + estimate + ".")
+    study["model"] = dict(provider="anthropic", model="test")
+    if status:
+        study["plan"]["conclusionAudit"] = {"status": status}
+        if status == "checked":
+            study["plan"]["conclusionAudit"]["issues"] = []
+    entries, mapping = report.index_sources([study])
+    row = check_round(study, entries, mapping[0], ["1"], {"1": {"effect": estimate}})
+    assert row["provider"] == "anthropic"
+    assert row["cited"] == ["1"]
+    assert row["audit"] == (status or "missing")
+    assert row["issues"] == ([] if status == "checked" else None)

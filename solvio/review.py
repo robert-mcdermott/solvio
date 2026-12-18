@@ -179,7 +179,7 @@ def normalize(value):
 
 
 def checkable_statement(statement, source):
-    """A leading trial citation can cite its year from the same PubMed record."""
+    """Check publication labels against the record and measurements against passages."""
     if source.get("kind") != PUBMED:
         return statement
     title = source.get("title") or ""
@@ -187,6 +187,22 @@ def checkable_statement(statement, source):
     label = re.match(r"^(?:[-*] )?([A-Z][A-Z0-9-]{2,19}) \(((?:19|20)\d{2})\)(?=[:,] )", statement)
     if label and f"({label[1]})" in title and detail.endswith(" · " + label[2]):
         return statement[label.end() :]
+    # Numbered trial names belong to the bibliography only when confirmed
+    # by the cited record. Never strip a bare number or an outcome value.
+    acronym = r"(?=[A-Z][a-z-]*[A-Z])[A-Z][A-Za-z-]{2,30}[ -][0-9]{1,4}"
+    prefix = r"^(?:[-*] )?(?:\*\*)?"
+    label = re.match(prefix + rf"({acronym})(?=[:,] )", statement) or re.match(
+        prefix + rf"[^(),\n]{{1,60}} \((?:[A-Z][A-Za-z'-]{{1,32}}, )?({acronym})\)(?=[:,] )",
+        statement,
+    )
+    if label and (
+        f"({label[1]})" in title
+        or re.search(
+            r"(?<![\w-])" + re.escape(label[1]) + r" ClinicalTrials\.gov number, NCT[0-9]{8}\b",
+            normalize(source.get("excerpt") or ""),
+        )
+    ):
+        return statement[: label.start(1)] + statement[label.end(1) :]
     # A parenthesized publication label can also follow a population name.
     label = re.search(r"\(((?:19|20)\d{2}) ([a-zA-Z-]{4,32}) trial\)(?=[:,] )", statement)
     if (

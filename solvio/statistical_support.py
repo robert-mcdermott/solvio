@@ -101,7 +101,7 @@ def comparison_effects(text):
 DOSE = re.compile(r"(?<![\w.+-])(\d+(?:\.\d+)?)[ -]?(mg|mcg|µg|μg|g|iu)(/kg|/m2|/m²)?\b(?!/kg|/m)")
 RATIO = r"hazard ratio|relative risk|risk ratio|odds ratio|hr|rr"
 FOR_ARM = re.compile(
-    rf"\b(?P<kind>{RATIO}) for (?P<label>[^,;()\[\]]{{1,80}}?), (?P<point>{VALUE})"
+    rf"\b(?P<kind>{RATIO}) for (?P<label>[^,;()\[\]]{{1,80}}?)(?:,|(?<= death)) (?P<point>{VALUE})"
 )
 COMPARATOR = re.compile(r"\b(?:versus|vs\.?|compared (?:with|to)) (?:the )?([a-z][a-z-]*)\b")
 BEFORE_RATIO = re.compile(

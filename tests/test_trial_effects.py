@@ -239,3 +239,42 @@ async def test_pruning_rechecks_citations_and_complete_conclusion(
     assert audit.await_count == int(citation == "support")
     assert turn.answer == (locked if applied else original)
     assert turn.plan["revision"]["status"] == ("applied" if applied else "withheld")
+
+
+def test_numbered_trial_prefix_requires_a_registration_in_the_same_record():
+    line = "- TRIAL-A 27, 15 mg vs placebo, RR 0.90 (95% CI 0.77 to 1.10) [1]."
+    registration = "TRIAL-A 27 ClinicalTrials.gov number, NCT01234567."
+    source = dict(kind=PUBMED, excerpt=GROUPS + " " + registration)
+
+    def checks(text, record):
+        return review.check_quantities(review.checkable_statement(text, record), [GROUPS])
+
+    assert not checks(line, source)
+    assert checks(line.replace("15 mg", "27 mg"), source)
+    assert checks(line.replace("27,", "28,"), source)
+    assert checks(line.replace("27,", "27 mg,"), source)
+    assert checks(line.replace("TRIAL-A 27", "Week 27"), source | {"title": "Outcome (Week 27)"})
+    assert checks(line, source | {"kind": "other"})
+    for invalid in ("TRIAL-A 27", "OTHER-" + registration, registration[:-2]):
+        assert checks(line, source | {"excerpt": GROUPS + " " + invalid})
+
+
+def test_numbered_trial_in_parentheses_requires_exact_title_or_registry_label():
+    source = dict(kind=PUBMED, title="A randomized study (DEMO-010)", excerpt=GROUPS)
+    label = "- **Sample 15 mg (DEMO-010), outcome vs placebo:** RR 0.90 (95% CI 0.77 to 1.10) [1]."
+    assert "010" not in review.checkable_statement(label, source)
+    assert "15 mg" in review.checkable_statement(label, source)
+    assert "011" in review.checkable_statement(label.replace("010", "011"), source)
+    label = label.replace("DEMO-010", "Smith, DemoTrial 057")
+    assert "057" in review.checkable_statement(label, source)
+    source["excerpt"] += " DemoTrial 057 ClinicalTrials.gov number, NCT01234567."
+    assert "057" not in review.checkable_statement(label, source)
+
+
+def test_death_estimate_without_comma_keeps_confidence_level():
+    reference = {"effect": "HR 0.70 (96% CI 0.61 to 0.84)"}
+    claim = "Hazard ratio for death 0.70 (96% CI 0.61 to 0.84)"
+    assert matches(claim, reference)
+    assert not matches(claim.replace("96%", "95%"), reference)
+    assert not matches(claim.replace("for death", "for death at week"), reference)
+    assert statistical_checks(claim, [claim.replace("96%", "95%")])
