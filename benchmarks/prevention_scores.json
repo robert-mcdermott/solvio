@@ -1,0 +1,373 @@
+{
+  "baseline": {
+    "callsPerTurn": [
+      1,
+      25
+    ],
+    "benchmark": "8d0975215386116bc4fd8767312ec9d16cadbc7bf2c6bca3fe2320fdcb38f975",
+    "rubric": "fe2c6f5bbcf3cec9b834da7b344be1285a81ad88d1f5323e51865350ccd56cf0",
+    "models": [],
+    "cases": {
+      "adenoma": {
+        "extracted": {
+          "12621132": false,
+          "12621133": false
+        },
+        "intervals": {
+          "12621132": false,
+          "12621133": false
+        },
+        "acceptedIntervals": {
+          "12621132": false,
+          "12621133": false
+        },
+        "recoveredEstimates": [],
+        "finalIntervals": {
+          "12621132": false,
+          "12621133": false
+        },
+        "recheck": {
+          "warnings": 1,
+          "clearedWarnings": 0,
+          "roundChecks": [
+            {
+              "pmid": "12621132",
+              "interval": "publication_alert",
+              "withComparisonLabels": false,
+              "notices": [
+                "unlinked"
+              ],
+              "answerCheck": "unavailable",
+              "reviewPoints": [],
+              "additionalResults": 0
+            },
+            {
+              "pmid": "12621133",
+              "interval": "paper_missing",
+              "withComparisonLabels": false,
+              "notices": [],
+              "answerCheck": "checked",
+              "reviewPoints": [
+                "Requested studies and outcomes",
+                "Attribution to original studies",
+                "Effect estimates and uncertainty",
+                "Comparability and conflicting evidence",
+                "Strength of the conclusion",
+                "Potentially contradictory evidence",
+                "Claims without direct support",
+                "Unresolved second reading",
+                "Incomplete citation support"
+              ],
+              "additionalResults": 2
+            }
+          ],
+          "possibleDifferences": [],
+          "flaggedReferences": [
+            "12621132"
+          ],
+          "report": {
+            "case": "adenoma",
+            "reportSha256": "df201bdcdebd016180bfc6c3440482a430a937a33c457c1d0e440a99a2b12f56",
+            "complete": true,
+            "rounds": 2,
+            "searches": 4,
+            "failedSearches": 0,
+            "records": 19,
+            "repeats": 0,
+            "references": [
+              "12621132",
+              "12621133"
+            ],
+            "retrieved": [
+              "12621132"
+            ],
+            "cited": [
+              "12621132"
+            ],
+            "inFindings": [],
+            "missedInSearch": [
+              "12621133"
+            ],
+            "notCited": [],
+            "heldForReview": [
+              "12621132"
+            ],
+            "numericWarnings": 1,
+            "citationLinks": {
+              "hits": 11,
+              "total": 11,
+              "rate": 1.0
+            },
+            "uncited": 4,
+            "omittedStatements": 0,
+            "citedStatements": 11,
+            "acceptedStatements": 1,
+            "expectedOpposition": false,
+            "oppositionSignal": null
+          },
+          "writers": [
+            "claude-haiku-5.5",
+            "claude-haiku-5.5"
+          ],
+          "referenceSha256": "80771751f5d0b68ff95057414e96ab3880c1f2d15acc46db35596ff50834c6dd",
+          "printedByRound": [
+            [
+              "12621132"
+            ],
+            []
+          ]
+        }
+      }
+    }
+  },
+  "namedStudyLookup": {
+    "callsPerTurn": [
+      13,
+      12
+    ],
+    "benchmark": "7752fb8f52223545aa3af6f29a657c67bd20e24677c65fdce1f715b848751f6d",
+    "rubric": "fe2c6f5bbcf3cec9b834da7b344be1285a81ad88d1f5323e51865350ccd56cf0",
+    "models": [],
+    "cases": {
+      "prostate": {
+        "extracted": {
+          "19066368": true,
+          "21990298": true
+        },
+        "intervals": {
+          "19066368": true,
+          "21990298": true
+        },
+        "acceptedIntervals": {
+          "19066368": true,
+          "21990298": false
+        },
+        "recoveredEstimates": [],
+        "finalIntervals": {
+          "19066368": true,
+          "21990298": true
+        },
+        "recheck": {
+          "warnings": 4,
+          "clearedWarnings": 1,
+          "roundChecks": [
+            {
+              "pmid": "19066368",
+              "interval": "matched",
+              "withComparisonLabels": true,
+              "notices": [],
+              "answerCheck": "checked",
+              "reviewPoints": [
+                "Comparability and conflicting evidence",
+                "Strength of the conclusion",
+                "Requested studies and outcomes",
+                "Potentially contradictory evidence",
+                "Claims without direct support",
+                "Incomplete citation support"
+              ],
+              "additionalResults": 0
+            },
+            {
+              "pmid": "21990298",
+              "interval": "matched",
+              "withComparisonLabels": true,
+              "notices": [],
+              "answerCheck": "checked",
+              "reviewPoints": [
+                "Attribution to original studies",
+                "Comparability and conflicting evidence",
+                "Strength of the conclusion",
+                "Requested studies and outcomes",
+                "Potentially contradictory evidence",
+                "Claims without direct support",
+                "Unresolved second reading",
+                "Incomplete citation support"
+              ],
+              "additionalResults": 1
+            }
+          ],
+          "possibleDifferences": [],
+          "flaggedReferences": [],
+          "report": {
+            "case": "prostate",
+            "reportSha256": "c96567bd7e600435f9710e97f7f7386f24adb986919fd94524e429832d4a4a35",
+            "complete": true,
+            "rounds": 2,
+            "searches": 5,
+            "failedSearches": 0,
+            "records": 21,
+            "repeats": 3,
+            "references": [
+              "19066368",
+              "21990298"
+            ],
+            "retrieved": [
+              "19066368",
+              "21990298"
+            ],
+            "cited": [
+              "19066368",
+              "21990298"
+            ],
+            "inFindings": [
+              "19066368",
+              "21990298"
+            ],
+            "missedInSearch": [],
+            "notCited": [],
+            "heldForReview": [],
+            "numericWarnings": 4,
+            "citationLinks": {
+              "hits": 16,
+              "total": 16,
+              "rate": 1.0
+            },
+            "uncited": 4,
+            "omittedStatements": 0,
+            "citedStatements": 16,
+            "acceptedStatements": 10,
+            "expectedOpposition": true,
+            "oppositionSignal": false
+          },
+          "writers": [
+            "claude-haiku-5.5",
+            "claude-haiku-5.5"
+          ],
+          "referenceSha256": "80771751f5d0b68ff95057414e96ab3880c1f2d15acc46db35596ff50834c6dd",
+          "printedByRound": [
+            [
+              "19066368"
+            ],
+            [
+              "19066368",
+              "21990298"
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "repeat": {
+    "callsPerTurn": [
+      1,
+      11
+    ],
+    "benchmark": "58e8171619cbff83d901d9c58d097271af895c37b602786c4a6e6d88453d1973",
+    "rubric": "fe2c6f5bbcf3cec9b834da7b344be1285a81ad88d1f5323e51865350ccd56cf0",
+    "models": [],
+    "cases": {
+      "adenoma": {
+        "extracted": {
+          "12621132": false,
+          "12621133": false
+        },
+        "intervals": {
+          "12621132": false,
+          "12621133": false
+        },
+        "acceptedIntervals": {
+          "12621132": false,
+          "12621133": false
+        },
+        "recoveredEstimates": [],
+        "finalIntervals": {
+          "12621132": false,
+          "12621133": false
+        },
+        "recheck": {
+          "warnings": 1,
+          "clearedWarnings": 0,
+          "roundChecks": [
+            {
+              "pmid": "12621132",
+              "interval": "publication_alert",
+              "withComparisonLabels": false,
+              "notices": [
+                "unlinked"
+              ],
+              "answerCheck": "unavailable",
+              "reviewPoints": [],
+              "additionalResults": 0
+            },
+            {
+              "pmid": "12621133",
+              "interval": "no_matching_interval_in_excerpt",
+              "withComparisonLabels": false,
+              "notices": [],
+              "answerCheck": "checked",
+              "reviewPoints": [
+                "Requested studies and outcomes",
+                "Attribution to original studies",
+                "Effect estimates and uncertainty",
+                "Comparability and conflicting evidence",
+                "Claims without direct support",
+                "Unresolved second reading",
+                "Incomplete citation support",
+                "Unresolved publication corrections"
+              ],
+              "additionalResults": 0
+            }
+          ],
+          "possibleDifferences": [],
+          "flaggedReferences": [
+            "12621132"
+          ],
+          "report": {
+            "case": "adenoma",
+            "reportSha256": "f09370825d7f4ff5d391f95629d91dc30ccf4809e581adff18579cd753896e4c",
+            "complete": true,
+            "rounds": 2,
+            "searches": 3,
+            "failedSearches": 0,
+            "records": 11,
+            "repeats": 1,
+            "references": [
+              "12621132",
+              "12621133"
+            ],
+            "retrieved": [
+              "12621132",
+              "12621133"
+            ],
+            "cited": [
+              "12621132",
+              "12621133"
+            ],
+            "inFindings": [],
+            "missedInSearch": [],
+            "notCited": [],
+            "heldForReview": [
+              "12621132",
+              "12621133"
+            ],
+            "numericWarnings": 1,
+            "citationLinks": {
+              "hits": 11,
+              "total": 11,
+              "rate": 1.0
+            },
+            "uncited": 1,
+            "omittedStatements": 0,
+            "citedStatements": 10,
+            "acceptedStatements": 0,
+            "expectedOpposition": false,
+            "oppositionSignal": false
+          },
+          "writers": [
+            "claude-haiku-5.5",
+            "claude-haiku-5.5"
+          ],
+          "referenceSha256": "80771751f5d0b68ff95057414e96ab3880c1f2d15acc46db35596ff50834c6dd",
+          "printedByRound": [
+            [
+              "12621132"
+            ],
+            [
+              "12621132"
+            ]
+          ]
+        }
+      }
+    }
+  }
+}

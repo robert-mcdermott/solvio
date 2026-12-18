@@ -1,0 +1,6 @@
+{
+  "12621132": {"effect": "RR 0.65 (95% CI 0.46 to 0.91)", "conclusion": "Lower adjusted recurrence risk after colorectal cancer."},
+  "12621133": {"effect": "RR 0.96 (95% CI 0.81 to 1.13)", "conclusion": "No clear reduction for the 325 mg arm. The lower dose is a separate comparison."},
+  "19066368": {"effect": "HR 0.97 (95% CI 0.85 to 1.09)", "conclusion": "No significant reduction in prostate cancer incidence."},
+  "21990298": {"effect": "HR 1.17 (99% CI 1.004 to 1.36)", "conclusion": "Incidence was significantly higher with vitamin E alone."}
+}

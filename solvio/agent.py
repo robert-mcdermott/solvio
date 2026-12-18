@@ -1419,9 +1419,15 @@ Use up to eight citations. Prioritize contrary findings over background."""
 For this named study, put the requested outcome first, before secondary outcomes.
 Write each estimate as its own short bullet. Use this structure, replacing placeholders:
 - Study name, outcome: measure estimate (confidence level CI lower to upper) {{source N}}.
-The citation must immediately follow the interval in the SAME sentence. Omit publication
-year, dose, component definitions, visit, sample size and other endpoints
-from this bullet. State the requested endpoint definition separately. Cite
+Keep the reported confidence level for each estimate. Identify the requested
+arm and comparator, including dose when needed to distinguish arms. Use the
+same sentence as the estimate when the passage reports them together.
+The citation must immediately follow the interval in the SAME sentence.
+Omit publication year, sample size and other endpoints from this bullet.
+Do not add unrequested pooled or subgroup estimates to a named trial answer.
+Distinguish the total randomized from the number assigned to each arm.
+Describe non-significant results as inconclusive about a difference.
+State the requested endpoint definition separately. Cite
 follow-up separately if it comes from a different sentence than the comparator.
 When comparing studies, repeat this structure for the earlier paper if available,
 then answer the comparison question directly. Do not substitute a subgroup."""

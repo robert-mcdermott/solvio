@@ -330,6 +330,16 @@ def follow_terms(initial, phrase, finding):
     return [*fixed, phrase]
 
 
+def background_lead(turn, lead):
+    # Apply to new model proposals only. Never rewrite an approved search in replay.
+    return (
+        bool(turn.plan.get("namedStudy"))
+        and lead.gap == "conflicting"
+        and lead.contrast is None
+        and study_map.background_only(turn.sources[lead.basis - 1], lead.concept)
+    )
+
+
 def derive(turn, lead, previous):
     """Recheck the exact phrase and the source that first contributed it before dispatch."""
     n = len(previous) + 1

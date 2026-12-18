@@ -4,18 +4,52 @@ import pytest
 from asgiref.sync import async_to_sync
 
 from solvio import (
+    completeness,
     discovery,
     evidence,
     investigation_report,
     named_studies,
     orchestrator,
     ratio_signals,
+    study_map,
 )
 from solvio.ncbi import NCBI
 from solvio.sources import PUBMED
 
 QUESTION = "What did the 2018 SAMPLE randomized trial report for blood pressure?"
 LIMITS = {"priority": "conflicts", "review": False, "limit": 3}
+
+
+@pytest.mark.parametrize(
+    ("question", "label", "endpoint"),
+    [
+        (
+            "Compare with the 2014 Jones trial in people with prior colorectal adenomas.",
+            "Jones[au]",
+            "colorectal adenomas",
+        ),
+        (
+            "What did the 2014 Nurses’ Health Study III cohort report for incident lung cancer?",
+            "Nurses Health Study III",
+            "lung cancer",
+        ),
+        (
+            "Did the 2014 Teachers' Health Study II randomized trial prevent colon polyps?",
+            "Teachers Health Study II",
+            "colon polyps",
+        ),
+    ],
+)
+def test_followup_keeps_study_identity_and_endpoint(question, label, endpoint):
+    plan = async_to_sync(orchestrator.propose)(
+        question,
+        {PUBMED: NCBI},
+        None,
+        LIMITS,
+        {"searches": [{"kind": PUBMED, "terms": ["exercise", "heart failure"]}]},
+    )
+    search = evidence.preview_search(plan, {PUBMED: NCBI})[0]
+    assert search["query"] == f"({label} AND {endpoint} AND 2014[dp]) AND hasabstract"
 
 
 def test_named_query_preview_matches_only_first_read_and_uses_current_round(monkeypatch):
@@ -84,6 +118,42 @@ def test_named_retrieval_declines_ambiguous_years_and_preserves_author_filter():
 
 def paper(key, excerpt):
     return dict(kind=PUBMED, key=key, title="Sample", excerpt=excerpt)
+
+
+@pytest.mark.asyncio
+async def test_named_search_does_not_chase_a_background_hypothesis(monkeypatch):
+    phrase = "reduced pressure"
+    text = "CONTEXT: Earlier studies suggested reduced pressure. RESULTS: No change was seen."
+    source = paper("PMID 1", text) | {"title": "SAMPLE trial"}
+    seed = discovery.seed({"terms": ["blood pressure", "SAMPLE"]}, {})
+    focus = seed["steps"][0]["focus"]
+    turn = SimpleNamespace(
+        plan=seed
+        | {
+            "namedStudy": named_studies.identify(QUESTION),
+            "discovery": LIMITS,
+            "finished": [focus],
+        },
+        question=QUESTION,
+        searches=[{"focus": focus, "citations": [1]}],
+        sources=[source],
+    )
+
+    async def propose(prompt, payload, *args, **kwargs):
+        assert "results" in payload["studyMap"]["papers"][0]["sections"]
+        return {"action": "search", "gap": "conflicting", "basis": 1, "concept": phrase}
+
+    monkeypatch.setattr(orchestrator, "ask", propose)
+    assert await orchestrator.decide(turn, None, "followup", None) == {"action": "finish"}
+    assert await completeness.reconsider(turn, None) is None
+    assert turn.plan["gapCheck"] == {"status": "noLead"}
+    assert len(turn.plan["steps"]) == len(turn.plan["sources"]) == 1
+    assert not study_map.background_only(source | {"title": "Reduced pressure"}, phrase)
+    assert not study_map.background_only(paper("other", "We saw reduced pressure."), phrase)
+    source["excerpt"] += " One arm showed reduced pressure."
+    choice = await completeness.reconsider(turn, None)
+    assert choice["concept"] == phrase
+    assert turn.plan["steps"][-1]["terms"] == ["blood pressure", phrase]
 
 
 def test_opposite_estimates_show_passages_overlap_and_correction_boundaries():

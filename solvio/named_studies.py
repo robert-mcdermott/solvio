@@ -8,7 +8,8 @@ from .sources import PUBMED
 # A single year next to a bibliographic label. Never pull a name from chat history.
 YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
 LABEL = re.compile(
-    r"(?P<name>[A-Z][A-Z0-9-]{2,19}|[A-Z][a-z]+(?:['’]s)?(?: [A-Z][a-z]+){0,4})"
+    r"(?P<name>[A-Z][A-Z0-9-]{2,19}|[A-Z][a-z]+(?:['’]s?)?(?: [A-Z][a-z]+){0,4}"
+    r"(?: (?:II|III|IV|V|VI|VII|VIII|IX|X))?)"
     r"(?= (?:[a-z-]+ ){0,4}(?:trial|study|cohort|analysis|paper|report)\b|"
     r" [A-Z][a-z]+['’]s? [A-Z][a-z]+ Study\b| et al\b)"
 )
@@ -22,12 +23,13 @@ CITATION = re.compile(
 # out of a first search that already has a name and publication date.
 ENDPOINT = re.compile(
     r"\b(?:[a-z][a-z-]+(?: [a-z][a-z-]+)? (?:disease|cancer|infarction|survival|mortality|"
-    r"fractures?|pressure|failure|positioning|rehabilitation|function|control|injury|distance))\b"
+    r"fractures?|adenomas?|polyps?|pressure|failure|positioning|rehabilitation|function|control|"
+    r"injury|distance))\b"
 )
 SKIP = set(
     "a an the of on for and or to with after before versus in from by major primary "
     "reduce prevent increase improve affect reduced prevented increased improved affected "
-    "original severe moderate standard intensive randomized reported".split()
+    "original severe moderate standard intensive randomized reported prior incident".split()
 )
 
 

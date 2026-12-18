@@ -1,0 +1,20 @@
+[
+  {
+    "id": "adenoma",
+    "questions": [
+      "In the 2003 Sandler randomized trial in people with previous colorectal cancer, did 325 mg daily aspirin reduce the risk of any recurrent adenoma compared with placebo? Give the adjusted relative risk and 95% confidence interval.",
+      "Compare this with the 2003 Baron randomized trial in people with prior colorectal adenomas. Report both trials' relative risks and 95% confidence intervals for any adenoma at 325 mg versus placebo. Do the results establish a difference between populations?"
+    ],
+    "references": ["12621132", "12621133"],
+    "opposite": false
+  },
+  {
+    "id": "prostate",
+    "questions": [
+      "What did the 2009 Physicians' Health Study II randomized trial find about vitamin E and prostate cancer incidence? Give the hazard ratio and confidence interval for vitamin E versus placebo.",
+      "Compare with the 2011 Klein report from SELECT. Give the hazard ratios for incident prostate cancer with vitamin E alone versus placebo in SELECT and vitamin E versus placebo in Physicians' Health Study II. Include each interval and its reported confidence level. Do these trials support prevention?"
+    ],
+    "references": ["19066368", "21990298"],
+    "opposite": true
+  }
+]

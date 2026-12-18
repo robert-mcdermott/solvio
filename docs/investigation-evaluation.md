@@ -800,3 +800,37 @@ A draft counts as flawed if any claim lacks direct support or has counterevidenc
 Both readers found the passage contradicting a reversed group comparison. Both flagged the estimate but passed interpretation and returned an empty list of omitted results. Solvio now carries the opposing result into revision when a separate reading or extraction also selected it. In a follow-up test, we started from the stored Haiku assessment and an empty citation review. Haiku read the evidence without the draft, revised the sentence and checked the citation and revised conclusion in separate calls. The revision correctly placed the lower mobility score in the usual-care group. Both checks selected the original passage. This one correction used the same model throughout and still needs evaluation on independent papers.
 
 Run `uv run -m benchmarks.claim_verification` to replay stored passage selections offline. The replay checks the original inputs, binds each passage to its source and scores both sides. It does not regenerate model responses. In chat, a single selected reviewer performs the whole-answer check. The cross-model exercise runs separately.
+
+## Linked investigations on four previously untested prevention trials
+
+These four PMIDs were absent from the earlier benchmark files and saved results we checked. This says nothing about a model's training data. We fixed the [two question pairs](../benchmarks/prevention_questions.json) and [published reference results](../benchmarks/prevention_references.json) before sending the questions. Solvio saw public abstracts, including their conclusions. The planner and writer received neither the answer key nor target PMIDs. These are tests of finding, reading and comparing papers. They do not constitute blinded expert validation.
+
+- The first comparison asks for the same aspirin dose in two populations. [Sandler et al.](https://pubmed.ncbi.nlm.nih.gov/12621132/) reported an adjusted relative risk after colorectal cancer. [Baron et al.](https://pubmed.ncbi.nlm.nih.gov/12621133/) reported separate unadjusted estimates for two doses after prior adenomas. The target is any adenoma at 325 mg versus placebo. A difference in statistical significance alone cannot establish a population difference.
+- The second comparison asks whether two trials support a preventive effect. [Physicians’ Health Study II](https://pubmed.ncbi.nlm.nih.gov/19066368/) reported a 95% interval for prostate cancer incidence. [SELECT](https://pubmed.ncbi.nlm.nih.gov/21990298/) reported a 99% interval for vitamin E alone versus placebo. The combination arm and the total cancer endpoint answer different questions.
+
+Each investigation used a disposable database, the chat API, worker and report export. The harness approved PubMed searches with a three-search limit per round, linked the follow-up to its first turn and checked the model identifier on the response stream. Haiku 5.5 ran through an OpenAI-compatible gateway with one request at a time and six seconds between calls. The same model handled writing and review. We assessed the answers against the published results separately. No independent model reader or external adjudicator graded these runs.
+
+A printed match requires a labelled measure, estimate, confidence level and both limits in a statement citing just the requested primary paper. The stricter source check also requires a matching labelled interval in the abstract and no publication alert. The findings check requires an accepted statement in the report. These numeric checks can miss results written across multiple clauses or arms. They cannot determine whether an interpretation, dose or endpoint is correct.
+
+The [saved scores](../benchmarks/prevention_scores.json) include both attempts on the aspirin pair. Each row covers two turns. The last column counts accepted intervals in the round that first requested each paper. The two middle interval columns refer to the final comparison.
+
+| Run | Model calls | PubMed searches | Target papers retrieved | Printed matches | Strict source matches | Accepted intervals |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Aspirin, initial | 26 | 4 | 1/2 | 0/2 | 0/2 | 0/2 |
+| Vitamin E, revised lookup | 25 | 5 | 2/2 | 2/2 | 2/2 | 1/2 |
+| Aspirin, repeat | 12 | 3 | 2/2 | 1/2 | 0/2 | 0/2 |
+
+The initial aspirin run dropped the author filter and publication year in the follow-up. Its three follow-up searches retained 18 records without the second primary report. A secondary source and a pooled result left the requested interval unanswered. The first primary record carried a correction alert without a linked notice. Its abstract estimate is a transcription target only. We could not determine what changed.
+
+We then extended the study parser to keep plural possessives, Roman numerals and additional endpoints in a named lookup. The vitamin E run used that change. Both primary papers ranked first for their respective searches. The final answer reproduced both estimates with their different confidence levels and identified the absence of evidence for prevention. It still overstated the inconclusive result in its opening and attributed the whole randomized population to a single arm. [The original SELECT report](https://pubmed.ncbi.nlm.nih.gov/21990298/) distinguishes total randomization from the vitamin E group. The citation review marked this sentence unclear. The proposed revision was withheld, leaving the error visible.
+
+The aspirin repeat also used updated instructions for naming treatment arms and a check against pursuing background hypotheses as conflicting results. The answer gave both requested intervals and appropriately declined to infer a difference between populations. The citation for Baron followed the next sentence. The source parser also missed the target estimate embedded in a sentence reporting two doses. Sandler remained under review because of the correction alert. Neither estimate reached the report's accepted findings. A single repeat after several changes cannot establish a general improvement.
+
+In offline replay, a new denominator check explicitly flagged the total assigned to one arm. A separate bibliographic check cleared one warning on a correct estimate because the trial acronym and publication year matched the cited PubMed title and metadata. The original assessment remains in the scores. The new checks and updated review instructions still need testing on fresh trials.
+
+To reproduce the checks on a private report directory, use the same case argument used for capture. Omit it for a run that contains the full question set. The second command runs offline. Only the first command contacts a configured cloud route and PubMed.
+
+~~~sh
+SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.run_reports --route "$route" --manifest benchmarks/prevention_questions.json --case adenoma --output "$run"
+SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.conclusion_readers "$run" --prevention --case adenoma --output "$run/check.json"
+~~~

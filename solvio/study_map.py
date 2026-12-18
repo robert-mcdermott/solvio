@@ -34,7 +34,9 @@ section headings, not whether a study answered the question. Check actual text.
 If evidence is indirect, prioritize a search addressing the original endpoint. If
 reports may overlap, look for an independent population or different study design.
 For a named trial, keep the trial identity fixed. If the primary report answers
-the question, finish. Do not chase generic events or background conditions.
+the question, finish even when the priority is conflicts. A hypothesis or a prior
+study in the background is not a conflicting result of this trial. Search for a
+missing outcome or comparator only if the new search can resolve the question.
 Use only allowedBasis and previously authorized options. Never use a heading as a query."""
 
 SYNTHESIS = """
@@ -52,6 +54,24 @@ Use a separate finding for each result. For a quantitative result use ONE comple
 results sentence verbatim with its citation. Do not merge it with sample size, follow-up
 duration, study design, eligibility or other sentences. If separate context is necessary,
 put it in another cited bullet."""
+
+
+def background_only(source, concept):
+    """Is the proposed phrase confined to an explicit introductory section?"""
+    text = source.get("excerpt", "")
+    sections = list(HEADER.finditer(text))
+    if not any(m["label"].lower() in {"results", "findings"} for m in sections):
+        return False
+    phrase = concept.casefold()
+    if phrase in source["title"].casefold() or phrase not in text.casefold():
+        return False
+    start = 0
+    for i, marker in enumerate(sections):
+        if marker["label"].lower() in {"background", "context", "importance", "introduction"}:
+            if phrase in text[start : marker.start()].casefold():
+                return False
+            start = sections[i + 1].start() if i + 1 < len(sections) else len(text)
+    return phrase not in text[start:].casefold()
 
 
 def passages(text, terms):

@@ -352,6 +352,8 @@ If there is no relevant new phrase, finish."""
             if isinstance(choice, Clarify):
                 return {**choice.model_dump(), "question": GAPS[choice.gap]}
             decision, query = discovery.derive(turn, choice, p["steps"])
+            if discovery.background_lead(turn, choice):
+                return {"action": "finish"}
             p["steps"].append(query)
             p["sources"].append(decision.get("destination", PUBMED))
             return decision

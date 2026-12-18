@@ -43,6 +43,10 @@ missing from the answer. Include contrary findings. Never include background, me
 duplicate estimates, speculative explanations or results already stated. Return no prose."""
 
 
+NAMED_STUDY_PROMPT = """
+Flag a total enrollment count attributed to one arm. Verify the confidence level for each estimate.
+Check the opening summary as well. Later qualification does not fix an unsupported claim of no effect."""
+
 COMPARISON_PROMPT = """
 The displayed comparison is part of the answer. Check the arithmetic and the inference.
 The rows show 95% confidence intervals. Any context is a quotation from the cited
@@ -192,6 +196,7 @@ def summary(audit, plan, answer, sources, checks):
 
 
 async def audit(turn, route, *, revision=False, comparison=None):
+    prompt = PROMPT + (NAMED_STUDY_PROMPT if turn.plan.get("namedStudy") else "")
     check_claims = (turn.plan.get("queries") or [{}])[0].get("claimChecks")
     unavailable = {"status": "unavailable"}
     if check_claims:
@@ -225,7 +230,7 @@ async def audit(turn, route, *, revision=False, comparison=None):
                     ],
                 }
             raw = await orchestrator.ask(
-                PROMPT
+                prompt
                 + (claim_parts.PROMPT if check_claims else "")
                 + (COMPARISON_PROMPT if comparison else ""),
                 data,
@@ -236,7 +241,7 @@ async def audit(turn, route, *, revision=False, comparison=None):
             )
         else:
             raw = await orchestrator.ask(
-                PROMPT, data, route, "answerCheck", generate, passages=True
+                prompt, data, route, "answerCheck", generate, passages=True
             )
         if not isinstance(raw, dict):
             raise ValueError

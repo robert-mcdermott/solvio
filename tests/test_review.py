@@ -194,6 +194,26 @@ async def test_reviewer_rejects_invented_text(monkeypatch):
             "Of the 200 eligible participants, 145 were randomized.",
             None,
         ),
+        (
+            "This trial randomized 1,240 men to the active drug.",
+            "A total of 1240 men from 10 sites were randomized between March and June.",
+            "assigned to this arm",
+        ),
+        (
+            "240 women were randomly assigned to usual care.",
+            "A total of 240 women were randomly assigned to one of three arms.",
+            "assigned to this arm",
+        ),
+        (
+            "The study randomized 240 women to exercise or usual care.",
+            "A total of 240 women were randomized to one of two groups.",
+            None,
+        ),
+        (
+            "We randomized 120 patients to exercise.",
+            "A total of 120 patients were randomized to exercise.",
+            None,
+        ),
         ("Record 1 reports a change.", "The study reports a change.", None),
     ],
 )
@@ -277,3 +297,26 @@ def test_only_passage_ids_can_recover_long_results_and_keep_quantity_checks():
     assert not review.validate_review([claim], sources, "", selections=selected)[0].get(
         "candidateQuote"
     )
+
+
+@pytest.mark.parametrize(
+    ("label", "outcome", "supported"),
+    [
+        ("SAMPLE (2017)", "HR 0.90", True),
+        ("SAMPLE (2018)", "HR 0.90", False),
+        ("OTHER (2017)", "HR 0.90", False),
+        ("SAMPLE (2017)", "HR 0.80", False),
+        ("SAMPLE (2017)", "HR 0.90 in 2017 participants", False),
+    ],
+)
+def test_pubmed_trial_label_only_exempts_a_matching_bibliographic_year(label, outcome, supported):
+    claim = f"- {label}, recurrence: {outcome} [1]."
+    quote = "The recurrence HR was 0.90."
+    paper = dict(
+        kind="PubMed", title="Follow-up study (SAMPLE)", detail="Journal · 2017", excerpt=quote
+    )
+    raw = json.dumps([dict(index=0, verdict="support", quote=quote)])
+    for record in (paper, paper | {"kind": "Other"}, paper | {"detail": ""}):
+        (row,) = review.validate_review(review.cited_claims(claim), [record], raw)
+        assert row["claim"] == claim
+        assert (row["verdict"] == "support") == (record == paper and supported)

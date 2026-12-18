@@ -12,7 +12,7 @@ from .outbound import AccessChanged
 from .providers import IncompleteResponse, ProviderError, generate
 from .quantities import participant_counts, quantities, quantity_checks
 from .quantities import reported_numbers as reported_numbers
-from .sources import WEB
+from .sources import PUBMED, WEB
 from .statistical_support import decimal_notation, probability_notation, statistical_checks
 from .study_passages import split_passages
 from .tool_registry import unique_object
@@ -178,6 +178,19 @@ def normalize(value):
     return " ".join(value.split())
 
 
+def checkable_statement(statement, source):
+    """A leading trial citation can cite its year from the same PubMed record."""
+    label = re.match(r"^(?:[-*] )?([A-Z][A-Z0-9-]{2,19}) \(((?:19|20)\d{2})\)(?=[:,] )", statement)
+    if (
+        label
+        and source.get("kind") == PUBMED
+        and f"({label[1]})" in (source.get("title") or "")
+        and (source.get("detail") or "").endswith(" · " + label[2])
+    ):
+        return statement[label.end() :]
+    return statement
+
+
 def validate_review(pairs, sources, raw, *, selections=None):
     rows = [dict(**pair, verdict="unclear", quote="") for pair in pairs]
     if selections is None:
@@ -241,6 +254,7 @@ def validate_review(pairs, sources, raw, *, selections=None):
             claim,
             flags=re.I,
         )
+        statement = checkable_statement(statement, source)
         parts = row.get("passages", [quote])
         if numbers := check_quantities(statement, parts) + statistical_checks(statement, parts):
             row["quantityChecks"] = numbers

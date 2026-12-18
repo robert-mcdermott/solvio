@@ -159,10 +159,34 @@ ALLOCATION = re.compile(
     rf"\b(?:random allocation involved |(?:we |the trial ){RANDOMIZED} )(?P<count>\d+)\b"
     rf"|\b(?P<people>\d+) (?:patients|participants|subjects) were {RANDOMIZED}\b"
 )
+SUBJECTS = r"(?:men|women|patients|participants|subjects|people|adults|individuals)"
+# Only raise a question for an explicit total and an apparent single-arm claim.
+# A passage that itself assigns that count directly to a treatment is ambiguous.
+MULTIPLE = r"(?:one of|1 of|either|two|three|four|[2-9])\b"
+TOTAL_RANDOMIZED = re.compile(
+    rf"\ba total of (\d+) {SUBJECTS}\b[^.;]{{0,160}}? were {RANDOMIZED}\b"
+    rf"(?! to (?!{MULTIPLE}))"
+)
+ARM_ASSIGNMENT = re.compile(
+    rf"\b(?:{RANDOMIZED} (\d+) {SUBJECTS}|(\d+) {SUBJECTS} were {RANDOMIZED}) to "
+    rf"(?!{MULTIPLE})([^.;]+)"
+)
 
 
 def attribution_checks(claim, quote):
     questions = []
+    totals = set(TOTAL_RANDOMIZED.findall(clean(quote)))
+    for match in ARM_ASSIGNMENT.finditer(clean(claim)):
+        count = match[1] or match[2]
+        if count in totals and not re.search(
+            r"\b(?:and|or|versus|vs|groups|arms|conditions|treatments|either)\b",
+            match[3].partition(",")[0],
+        ):
+            questions.append(
+                f"Check the denominator. The passage reports {count} randomized in total. "
+                "How many were assigned to this arm?"
+            )
+            break
     observed = arm_durations(quote)
     if len(observed) > 1:
         for label, values in arm_durations(claim).items():
@@ -209,7 +233,7 @@ PART_OF = re.compile(r"(?<![\w.,])(\d+)\s+(?:out\s+)?of\s+(\d+)(?![\w%]|\.\d|,\d
 # separators. Keep original strings for display, citation matching and quotations.
 GROUPED_COUNT = re.compile(
     r"(?<![\w.,+\-−])([1-9]\d{0,2}(?:,\d{3})+)"
-    r"(?=\s+(?:(?:[a-z-]*risk|eligible|randomi[sz]ed|enrolled)\s+)?(?:participants|patients|subjects|people|adults|individuals)\b)",
+    rf"(?=\s+(?:(?:[a-z-]*risk|eligible|randomi[sz]ed|enrolled)\s+)?{SUBJECTS}\b)",
     re.I,
 )
 

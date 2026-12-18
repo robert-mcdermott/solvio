@@ -164,6 +164,33 @@ def test_named_trial_and_whole_answer_grading():
     assert not checks.score({uid: True}, [good, good])["passed"]
 
 
+def test_prevention_comparison_distinguishes_transcription_from_evidence():
+    cases = json.loads(checks.PREVENTION.read_text())
+    assert set(checks.PREVENTION_KEY) == {uid for case in cases for uid in case["references"]}
+    first, second = cases[1]["references"]
+    estimate = checks.PREVENTION_EXPECTED[second]
+    source = dict(PAPER, key="PMID " + second, excerpt=estimate)
+    r = {"question": "Compare", "answer": estimate + " [1].", "sources": [source, PAPER]}
+    assert checks.printed_intervals(r, [second]) == [second]
+    assert checks.inspect_round(r, second, [second])[1]
+    source["publicationAlerts"] = [{"kind": "correction"}]
+    assert checks.printed_intervals(r, [second]) == [second]
+    assert not checks.inspect_round(r, second, [second])[1]
+    for answer in (
+        estimate.replace("99%", "95%") + " [1].",
+        estimate + " [1, 2].",
+        estimate + " [1][2].",
+        estimate + " [2].",
+        estimate + ".",
+        checks.PREVENTION_EXPECTED[first] + " [1].",
+    ):
+        assert not checks.printed_intervals(dict(r, answer=answer), [first, second])
+    good = dict.fromkeys(checks.AXES, "pass")
+    values = {first: True, second: True}
+    assert checks.score(values, [good, good], final=values)["passed"]
+    assert not checks.score(values, [good, good], final={first: True, second: False})["passed"]
+
+
 @pytest.mark.asyncio
 async def test_incomplete_readers_and_wrong_source_do_not_pass(monkeypatch):
     async def incomplete(*args, **kw):

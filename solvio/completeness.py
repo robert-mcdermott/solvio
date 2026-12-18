@@ -2,7 +2,7 @@
 
 import re
 
-from . import claim_audit, conclusion_check, discovery, orchestrator, study_findings
+from . import claim_audit, conclusion_check, discovery, orchestrator, study_findings, study_map
 from .budget import BudgetDenied
 from .providers import ProviderError, generate
 
@@ -48,8 +48,8 @@ async def reconsider(turn, route):
     plan = turn.plan
     try:
         raw = await orchestrator.ask(
-            discovery.FOLLOW + SEARCH,
-            discovery.payload(turn),
+            discovery.FOLLOW + study_map.PLANNING + SEARCH,
+            discovery.payload(turn) | study_map.guide(study_map.for_turn(turn)),
             route,
             "gapSearch",
             generate,
@@ -60,6 +60,9 @@ async def reconsider(turn, route):
             return None
         lead = discovery.Lead.model_validate(raw)
         decision, query = discovery.derive(turn, lead, plan["steps"])
+        if discovery.background_lead(turn, lead):
+            plan["gapCheck"] = {"status": "noLead"}
+            return None
     except (ProviderError, TimeoutError, ValueError, RecursionError, BudgetDenied):
         plan["gapCheck"] = {"status": "unavailable"}
         return None
