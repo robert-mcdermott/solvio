@@ -1439,7 +1439,17 @@ Describe non-significant results as inconclusive about a difference.
 State the requested endpoint definition separately. Cite
 follow-up separately if it comes from a different sentence than the comparator.
 When comparing studies, repeat this structure for the earlier paper if available,
-then answer the comparison question directly. Do not substitute a subgroup."""
+then answer the comparison question directly. Do not substitute a subgroup.
+Begin immediately with the result bullets. No duplicate summary or record inventory.
+Label each result by intervention and comparator. Exclude author years, record
+history and comparisons with unrelated papers from the result sentence.
+Include a dose in the estimate only if the result passage itself gives that dose.
+If the dose appears only in methods, report the regimen separately with a citation.
+Report direction in words as well as the estimate. Put numeric eligibility thresholds
+and design details in separate cited sentences only when needed to answer the question.
+A safety tradeoff is a separate endpoint, not a contradiction of efficacy.
+Keep the limitation focused on what the evidence can establish. Do not list unrelated
+record alerts, record numbers or searches in the limitation."""
     if "screeningReview" in turn.plan:
         system += """
 These saved abstract excerpts come from completed two-reviewer screening decisions.

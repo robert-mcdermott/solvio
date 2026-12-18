@@ -128,3 +128,56 @@ def test_context_withholds_the_claim_and_only_reuses_already_available_passages(
         assert "withheld" in context
         assert (TEXT in context) == (records == case["sources"])
     assert previous.answer == CLAIM
+
+
+def trial_case(case):
+    context = "Patients were randomly assigned to receive sample at a dose of 2 mg per kilogram or control at a dose of 4 mg."
+    text = "Survival was longer in the sample group than in the control group (hazard ratio for death, 0.73, 96% CI 0.59 to 0.89)."
+    claim = "Sample 2 mg/kg, hazard ratio for death 0.73 (96% CI 0.59 to 0.89) versus control [1]."
+    case["sources"][0]["excerpt"] = context + " " + text
+    case["plan"]["studyFindings"]["papers"][0].update(context=context, results=[text])
+    case["plan"]["secondReading"]["passages"][0]["text"] = text
+    case["answer"] = claim
+    case["review"][0].update(claim=claim, candidateQuote=text)
+    return text
+
+
+def test_numbered_trial_recovery_returns_only_the_original_result(case):
+    text = trial_case(case)
+    claim_audit.attach(case, trial_recovery=False)
+    assert "recoveredEstimates" not in case["claimAudit"]
+    claim_audit.attach(case)
+    assert case["claimAudit"]["recoveredEstimates"] == [dict(statement=1, source=1, text=text)]
+    assert case["claimAudit"]["rows"][0]["status"] == "unclear"
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("2 mg/kg", "4 mg/kg"),
+        ("2 mg/kg", "2 mg"),
+        ("96%", "95%"),
+        ("control", "placebo"),
+        ("Sample", "Control"),
+    ],
+)
+def test_no_recovery_across_regimens_or_intervals(case, before, after):
+    trial_case(case)
+    case["answer"] = case["review"][0]["claim"] = case["answer"].replace(before, after)
+    claim_audit.attach(case)
+    assert "recoveredEstimates" not in case["claimAudit"]
+
+
+def test_no_recovery_from_unverified_assignment_context(case):
+    text = trial_case(case)
+    case["sources"][0]["excerpt"] = text
+    claim_audit.attach(case)
+    assert "recoveredEstimates" not in case["claimAudit"]
+
+
+def test_repeated_named_ratio_is_ambiguous_even_with_identical_values():
+    from solvio.estimate_recovery import interval
+
+    result = "Hazard ratio for death, 0.73, 96% CI 0.59 to 0.89"
+    assert interval(result, trial=True)
+    assert interval(result + " and " + result, trial=True) is None

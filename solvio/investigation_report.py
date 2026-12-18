@@ -198,7 +198,7 @@ def snapshot(chain, repeats):
         "schema": SCHEMA,
         "rounds": rounds,
         "comparisonVersion": 3,
-        "estimateRecoveryVersion": 1,
+        "estimateRecoveryVersion": 2,
         "checkedRatioVersion": 1,
         "studyMapVersion": 2,
         "reviewLeads": review_leads(chain),
@@ -245,7 +245,7 @@ def index_sources(rounds):
     return entries, mapping
 
 
-def audit_round(r, *, qualified=False):
+def audit_round(r, *, qualified=False, trial_recovery=False):
     """Rebind all assessments to the original statements and local source numbers."""
     audits = []
     for assessment in r["assessments"]:
@@ -263,7 +263,7 @@ def audit_round(r, *, qualified=False):
             sources=r["sources"],
             review=checks,
         )
-        claim_audit.attach(saved, compare=False, qualified=qualified)
+        claim_audit.attach(saved, compare=False, qualified=qualified, trial_recovery=trial_recovery)
         if checks and "claimAudit" not in saved:
             raise ValueError
         for check in checks:
@@ -432,12 +432,14 @@ def agreed_ratios(r, audits, local, entries):
             yield dict(item, source=ref)
 
 
-def findings(rounds, entries, mapping, *, recovered=None, estimates=None, ratios=None):
+def findings(
+    rounds, entries, mapping, *, recovered=None, estimates=None, ratios=None, trial_recovery=False
+):
     groups = defaultdict(dict)
     published = {}
     questions = {}
     for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
-        audits = audit_round(r, qualified=ratios is not None)
+        audits = audit_round(r, qualified=ratios is not None, trial_recovery=trial_recovery)
         if ratios is not None:
             ratios.extend(dict(item, round=i) for item in agreed_ratios(r, audits, local, entries))
         if estimates is not None:
@@ -1369,7 +1371,7 @@ def render(data):
         (not combined and data["schema"] != SCHEMA)
         or data.get("comparisonVersion", 1) not in (1, 2, 3)
         or data.get("studyMapVersion", 1) not in (1, 2)
-        or data.get("estimateRecoveryVersion", 0) not in (0, 1)
+        or data.get("estimateRecoveryVersion", 0) not in (0, 1, 2)
         or data.get("checkedRatioVersion", 0) not in (0, 1)
         or not rounds
         or combined != ("analyses" in data)
@@ -1391,6 +1393,7 @@ def render(data):
         mapping,
         recovered=recovered if version == 3 else None,
         estimates=estimates if data.get("estimateRecoveryVersion") else None,
+        trial_recovery=data.get("estimateRecoveryVersion") == 2,
         ratios=ratios if data.get("checkedRatioVersion") else None,
     )
     pairs = comparisons(

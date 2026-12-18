@@ -114,12 +114,18 @@ GROUP_HEAD = re.compile(
 NEXT_GROUP = re.compile(r"\)?(?:,? and |, )")
 
 
+def dose_units(text):
+    """Keep weight-based and fixed doses distinct, including in prose."""
+    return re.sub(r"(?<=[0-9 ])(mg|mcg|µg|μg|g|iu)(?: per | */ *)(?:kg|kilogram)\b", r"\1/kg", text)
+
+
 def doses(text):
-    return {(Decimal(n), unit, scale) for n, unit, scale in DOSE.findall(text)}
+    return {(Decimal(n), unit, scale) for n, unit, scale in DOSE.findall(dose_units(text))}
 
 
 def arm_effects(text):
     """Yield (dose, comparator, labelled estimate with interval) from a normalized passage."""
+    text = dose_units(text)
     for match in FOR_ARM.finditer(text):
         label = match["label"]
         if label not in {"death", "disease progression or death"} and not re.fullmatch(
@@ -165,6 +171,15 @@ def arm_mismatch(claim, parts):
     for effect, interval in trial_effects(claim):
         if effect[0] not in {"risk ratio", "hazard ratio", "odds ratio"}:
             continue
+        if labels and not any(
+            labels <= doses(part)
+            and any(
+                effect == reported and (not interval or interval == bounds)
+                for reported, bounds in trial_effects(part)
+            )
+            for part in parts
+        ):
+            return True
         binding = set()
         for part in parts:
             for dose, control, (reported, bounds) in arm_effects(part):

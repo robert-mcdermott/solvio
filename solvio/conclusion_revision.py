@@ -14,6 +14,7 @@ from . import (
     review,
     study_findings,
 )
+from . import statistical_support as stats
 from .budget import BudgetDenied
 from .providers import ProviderError, generate
 
@@ -66,6 +67,39 @@ def support(checks):
     }
 
 
+def missing_interval(question, checks, source, text):
+    """A citation to a result must retain its requested ratio, level and both limits."""
+    if not ratio_comparison.INTERVAL_REQUEST.search(question):
+        return False
+    passage = stats.normalize(text)
+    targets = {
+        (effect, bounds)
+        for effect, bounds in stats.trial_effects(passage)
+        if effect[0] in ratio_comparison.RATIOS
+        and bounds
+        and 0 < bounds[0] < 100
+        and 0 < bounds[1] < effect[1] < bounds[2]
+    }
+    if not targets:
+        return False
+    # A single passage can report multiple doses. When the question
+    # names one of them, a different arm cannot satisfy the request.
+    requested = stats.doses(stats.normalize(question))
+    arms = {
+        result
+        for dose, _, result in stats.arm_effects(passage)
+        if dose in requested and result in targets
+    }
+    found = set()
+    for check in checks:
+        if check["source"] != source or not ratio_comparison.bound(check, text):
+            continue
+        claim = stats.normalize(check["claim"])
+        if not stats.arm_mismatch(claim, [passage]):
+            found.update(stats.trial_effects(claim))
+    return not arms <= found if arms else not (targets & found)
+
+
 def leads(plan, reading, checks, question):
     # The second reader saw no draft. A matching first extraction gives another
     # recovery opportunity even when the answer model overlooked the omission.
@@ -87,14 +121,7 @@ def leads(plan, reading, checks, question):
         for n, text in dict.fromkeys(items)
         if n not in conflicts
         and conclusion_audit.complete_result(text)
-        and (
-            (n, " ".join(text.split())) not in used
-            or (
-                ratio_comparison.INTERVAL_REQUEST.search(question)
-                and ratio_comparison.single(text)
-                and not ratio_comparison.includes_estimate(checks, n, text)
-            )
-        )
+        and ((n, " ".join(text.split())) not in used or missing_interval(question, checks, n, text))
     ][:3]
 
 
@@ -363,6 +390,10 @@ async def revise(turn, route, reading, authorize, original_note):
                     "\nUse unsupported to find claims needing correction. Its checks are review "
                     "questions only. For a trial with multiple arms, keep each estimate, interval, "
                     "dose and comparator together. Never assign total enrollment to one arm. "
+                    "When a result is supported but context is missing, recover the result "
+                    "with its exact reported confidence level and bounds. Use a separate cited "
+                    "sentence for eligibility if needed. Do not substitute a subgroup estimate. "
+                    "Identify studies by intervention and comparator, avoiding numeric labels. "
                     "If locked claims already answer the question, return an empty statements list "
                     "to remove unsupported incidental claims. Preserve relevant adverse results."
                     if data.get("unsupported")
@@ -430,10 +461,8 @@ async def revise(turn, route, reading, authorize, original_note):
                 state["status"] = "unavailable"
             elif not verified_disputed_evidence(turn.plan, reading, trial.review, audit):
                 state["reason"] = "passages"
-            elif ratio_comparison.INTERVAL_REQUEST.search(turn.question) and any(
-                ratio_comparison.single(i["text"])
-                and not ratio_comparison.includes_estimate(trial.review, i["source"], i["text"])
-                for i in added
+            elif any(
+                missing_interval(turn.question, trial.review, i["source"], i["text"]) for i in added
             ):
                 state["reason"] = "estimates"
             elif len(added) == len(data["missed"]) and accepted(

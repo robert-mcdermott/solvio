@@ -160,7 +160,7 @@ def review_focus(part):
     return "Direct support is missing. Check whether this specific outcome was measured."
 
 
-def attach(turn, *, compare=True, qualified=True):
+def attach(turn, *, compare=True, qualified=True, trial_recovery=True):
     """Use positional matches only. Never transfer a verdict to a different statement."""
     if turn["status"] != "complete" or not turn["plan"].get("multiStep") or not turn["sources"]:
         return
@@ -239,7 +239,9 @@ def attach(turn, *, compare=True, qualified=True):
         turn["claimAudit"] = {"rows": rows, "omitted": skipped}
         reading = turn["plan"].get("secondReading")
         if reading and (
-            matches := estimate_recovery.recover(rows, reading, reviews, qualified=qualified)
+            matches := estimate_recovery.recover(
+                rows, reading, reviews, qualified=qualified, trial=turn if trial_recovery else None
+            )
         ):
             turn["claimAudit"]["recoveredEstimates"] = matches
         if compare and turn["plan"].get("studyFindings"):

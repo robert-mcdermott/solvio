@@ -882,3 +882,20 @@ We restarted both investigations from scratch using direct Anthropic access. All
 The cardiovascular comparison distinguished prior infarction history, kept the requested dose separate and described higher major bleeding in both trials. The survival comparison preserved the two confidence levels and explained why separate comparisons with docetaxel cannot establish superiority between the drugs. Inspection here checked the preselected estimates and interpretation criteria against the abstracts. It did not adjudicate every claim. Both whole-answer checks still reported issues. No proposed revision met the full acceptance criteria.
 
 **Offline follow-up.** The original scorer missed a hazard ratio written as “hazard ratio for death” followed by a number without a comma. The updated parser detects all four cited targets in the saved comparisons. The citation checker also treated numbers in trial names as measurements. It now recognizes a leading study label confirmed by the same record's title or registration line. Rechecking the selected passages cleared the numeric warnings on the two cardiovascular statements labelled PEGASUS-TIMI 54 and on the CheckMate 057 result. The KEYNOTE-010 result still combines a population threshold and an estimate from separate passages. Its warning remains. These offline checks preserve the original verdicts and scores. A new live trial set is needed to measure whether more statements pass review.
+
+### Checking study context across passages
+
+We repeated the same two investigations through Anthropic on December 18, 2026. Both completed with two linked turns each. All 40 response streams identified `claude-haiku-5-5`. All seven PubMed searches succeeded. The second reading used the same model without the draft. It provides a separate reading of the evidence, with no independent human adjudication.
+
+We used the current scorer on both sets of saved reports. All four requested estimates, confidence levels and intervals appeared with their matching citations in **both** sets of final answers. A citation can point to the right paper even when the selected passage supports only part of the sentence.
+
+| Study pair | New calls | First turn accepted, earlier → repeat | Final turn accepted, earlier → repeat | Additional result passages recovered in final turn, original → revised replay |
+| --- | ---: | ---: | ---: | ---: |
+| Ischemic events | 19 | 1/1 → 1/1 | 1/2 → 2/2 | 0 → 0 |
+| Overall survival | 21 | 0/1 → 1/1 | 0/2 → 0/2 | 1 → 2 |
+
+The survival comparison still included a dose documented in methods and publication years outside the selected results. The original sentences remain under review. The cardiovascular comparison kept the requested dose and the two primary estimates separate from a subgroup analysis. Both investigations still raised concerns in whole-answer review. Neither qualifies as a fully verified conclusion.
+
+The last column compares two renderings of the **same repeat snapshots**. We changed only `estimateRecoveryVersion` from 1 to 2 and verified the exported report hashes. The revised report can show a paper's exact result if extraction, citation review and the separate reading selected it. If the dose appears only in methods, the assigned treatments and the named groups in the result must match in order. Each counted passage contained the target estimate with its reported confidence level and bounds. A recovered passage leaves the original verdict unchanged.
+
+The [run log](../benchmarks/arm_scores.json) records the repeats as `passage-review` and keeps replay results separate. These were development runs. We refined the handling of author years, dose units and answer wording between them. A broader evaluation needs new studies with a fixed configuration.

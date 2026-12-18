@@ -1,11 +1,26 @@
 """Recover a study's own result without transferring support to a broader claim."""
 
+import re
+
+from . import statistical_support as stats
 from .statistical_support import effects, normalize
+from .study_passages import split_passages
 
 
-def interval(text, *, qualified=False):
+def interval(text, *, qualified=False, trial=False):
     """Require one unambiguous labelled estimate with an adjacent two-sided interval."""
-    matches = list(effects(normalize(text), qualified=qualified))
+    normalized = normalize(text)
+    matches = list(effects(normalized, qualified=qualified))
+    if trial:
+        # Preserve duplicate detection and reject mixtures of labelled results.
+        parsed = stats.trial_effects(normalized)
+        if (
+            len(parsed) != 1
+            or len(list(stats.comparison_effects(normalized))) > 1
+            or len(list(stats.arm_effects(normalized))) > 1
+        ):
+            return None
+        matches = list(parsed)
     if len(matches) != 1 or matches[0][1] is None:
         return None
     (kind, point), (level, low, high) = matches[0]
@@ -16,7 +31,41 @@ def interval(text, *, qualified=False):
     return matches[0]
 
 
-def recover(rows, reading, reviews, *, qualified=False):
+def same_arm(claim, text, context, source):
+    """Never use a dose on another arm to recover a match on the ratio alone."""
+    claim, result = stats.dose_units(normalize(claim)), stats.dose_units(normalize(text))
+    doses = stats.doses(claim)
+    if not doses or stats.doses(result):
+        return doses <= stats.doses(result) and not stats.arm_mismatch(claim, [result])
+    # For a named single-dose treatment the selected methods sentence can
+    # identify the arm. Only the complete results sentence is returned.
+    if not context or context not in split_passages(source["excerpt"], comparisons=True):
+        return False
+    methods = stats.dose_units(normalize(context))
+    groups = re.findall(r"\b([a-z]{4,}) (?:arm|group)\b", result)
+    comparators = stats.COMPARATOR.findall(claim)
+    if not re.search(r"\b(?:assigned|randomized|randomised)\b", methods):
+        return False
+    match = re.search(r"\b([a-z]{4,}) (" + stats.DOSE.pattern + r")", claim)
+    if not match or len(doses) != 1:
+        return False
+    # Methods and results must explicitly name the same two arms in
+    # order. Repeated doses or a missing comparator leave this unresolved.
+    assignments = list(
+        re.finditer(r"\b([a-z]{4,}) (?:at a dose of )?(" + stats.DOSE.pattern + r")", methods)
+    )
+    return (
+        len(assignments) == len(list(stats.DOSE.finditer(methods))) == 2
+        and len(set(groups)) == len(groups) == 2
+        and groups == [item[1] for item in assignments]
+        and groups[0] == match[1]
+        and comparators == groups[1:]
+        and stats.doses(assignments[0][2]) == doses
+        and not re.search(r"\b(?:not|except|without|subgroup|excluded)\b", methods)
+    )
+
+
+def recover(rows, reading, reviews, *, qualified=False, trial=None):
     """Use the overlap of extraction, claim review and a draft-blind reading.
 
     resultPassages has already been rebound to the full, unflagged source
@@ -24,10 +73,20 @@ def recover(rows, reading, reviews, *, qualified=False):
     """
     if reading.get("status") not in {"inspect", "agree", "unresolved"}:
         return []
+    context = {}
+    if trial:
+        context = {
+            row["source"]: row.get("context")
+            for row in (trial["plan"].get("studyFindings") or {}).get("papers", [])
+        }
+
+    def parse(text):
+        return interval(text, qualified=qualified, trial=bool(trial))
+
     blind = {(p["source"], p["text"]) for p in reading["passages"] if p["result"]}
     conflicts = {c["source"] for c in reviews if c["verdict"] == "conflict"}
     seen = {
-        (c["source"], interval(row["claim"], qualified=qualified))
+        (c["source"], parse(row["claim"]))
         for row in rows
         if row["status"] == "support"
         for c in row["citations"]
@@ -38,7 +97,7 @@ def recover(rows, reading, reviews, *, qualified=False):
             continue
         if n == 1 and reading.get("holdLead"):
             continue
-        estimate = interval(row["claim"], qualified=qualified)
+        estimate = parse(row["claim"])
         if not estimate:
             continue
         for c in row["citations"]:
@@ -51,7 +110,14 @@ def recover(rows, reading, reviews, *, qualified=False):
             matches = [
                 text
                 for text in c["resultPassages"]
-                if (source, text) in blind and interval(text, qualified=qualified) == estimate
+                if (source, text) in blind
+                and parse(text) == estimate
+                and (
+                    not trial
+                    or same_arm(
+                        row["claim"], text, context.get(source), trial["sources"][source - 1]
+                    )
+                )
             ]
             if len(matches) != 1:
                 continue
