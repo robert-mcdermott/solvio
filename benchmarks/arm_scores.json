@@ -1,0 +1,127 @@
+{
+  "baselineCommit": "a1a3653852cb7871f41029c016c7aa8403fc8e99",
+  "before": {
+    "25773268": {
+      "abstractDigest": "121476410430e38399a27289d57881553080be96d2803fc2f43ee5763b108a89",
+      "target": "unclear",
+      "altered": {
+        "dose": "unclear",
+        "reversed": "unclear",
+        "otherBounds": "unclear"
+      }
+    },
+    "31475798": {
+      "abstractDigest": "3bd85e6b9b72a39d2820e9266fb3908456a58901aa5a51ba17c159a2939203c9",
+      "target": "support",
+      "altered": {
+        "safetyBounds": "unclear"
+      }
+    },
+    "26712084": {
+      "abstractDigest": "20b50356eab53b2cb7e604a1ba133390dbaf4e0fe74d360176be0b720adf5ae7",
+      "target": "support",
+      "altered": {
+        "dose": "support",
+        "comparator": "support",
+        "subgroupEstimate": "unclear"
+      }
+    },
+    "26412456": {
+      "abstractDigest": "1b0e745fdc3df86013a641c74f866a378e533babdf0113eff012e20142ce1202",
+      "target": "unclear",
+      "altered": {
+        "level": "unclear"
+      }
+    }
+  },
+  "current": {
+    "25773268": {
+      "abstractDigest": "121476410430e38399a27289d57881553080be96d2803fc2f43ee5763b108a89",
+      "target": "support",
+      "altered": {
+        "dose": "unclear",
+        "reversed": "unclear",
+        "otherBounds": "unclear"
+      }
+    },
+    "31475798": {
+      "abstractDigest": "3bd85e6b9b72a39d2820e9266fb3908456a58901aa5a51ba17c159a2939203c9",
+      "target": "support",
+      "altered": {
+        "safetyBounds": "unclear"
+      }
+    },
+    "26712084": {
+      "abstractDigest": "20b50356eab53b2cb7e604a1ba133390dbaf4e0fe74d360176be0b720adf5ae7",
+      "target": "support",
+      "altered": {
+        "dose": "unclear",
+        "comparator": "unclear",
+        "subgroupEstimate": "unclear"
+      }
+    },
+    "26412456": {
+      "abstractDigest": "1b0e745fdc3df86013a641c74f866a378e533babdf0113eff012e20142ce1202",
+      "target": "support",
+      "altered": {
+        "level": "unclear"
+      }
+    }
+  },
+  "live": [
+    {
+      "case": "ischemia",
+      "attempt": "initial",
+      "modelAttempts": [
+        {
+          "status": "failed",
+          "stage": "Revising the conclusion against the original papers",
+          "route": "default",
+          "model": "claude-haiku-5.5",
+          "calls": 9,
+          "searches": 1,
+          "errors": 0
+        }
+      ],
+      "reportComplete": false,
+      "benchmark": "ef97a653e80ff80672d962088f08a985e5474b5753bb34ad585cfb2535e75efd",
+      "references": "dcc01c9ff19796dbcb824abbbd16090086310910c7f7eb8210297b2d7d386a1b"
+    },
+    {
+      "case": "survival",
+      "attempt": "survival",
+      "modelAttempts": [
+        {
+          "status": "failed",
+          "stage": "Reviewing sources",
+          "route": "default",
+          "model": "claude-haiku-5.5",
+          "calls": 1,
+          "searches": 1,
+          "errors": 0
+        }
+      ],
+      "reportComplete": false,
+      "benchmark": "f64f47202d4b8f608cba5171d4a67b32cbc1cc0069459cb9faa543ca48d25f2e",
+      "references": "dcc01c9ff19796dbcb824abbbd16090086310910c7f7eb8210297b2d7d386a1b"
+    },
+    {
+      "case": "ischemia",
+      "attempt": "retry",
+      "modelAttempts": [
+        {
+          "status": "failed",
+          "stage": "Reviewing sources",
+          "route": "default",
+          "model": "claude-haiku-5.5",
+          "calls": 1,
+          "searches": 1,
+          "errors": 0
+        }
+      ],
+      "reportComplete": false,
+      "benchmark": "ef97a653e80ff80672d962088f08a985e5474b5753bb34ad585cfb2535e75efd",
+      "references": "dcc01c9ff19796dbcb824abbbd16090086310910c7f7eb8210297b2d7d386a1b"
+    }
+  ]
+}

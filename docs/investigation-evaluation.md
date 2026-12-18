@@ -834,3 +834,36 @@ To reproduce the checks on a private report directory, use the same case argumen
 SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.run_reports --route "$route" --manifest benchmarks/prevention_questions.json --case adenoma --output "$run"
 SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.conclusion_readers "$run" --prevention --case adenoma --output "$run/check.json"
 ~~~
+
+## Multi-arm estimates and citation placement
+
+The [questions](../benchmarks/arm_questions.json) link two pairs of trial reports. We recorded [reference estimates and interpretation criteria](../benchmarks/arm_references.json) separately before the live attempts. The four PubMed identifiers were absent from our earlier benchmark files. We cannot determine whether a model encountered them in training.
+
+- [Bonaca et al.](https://pubmed.ncbi.nlm.nih.gov/25773268/) and [Steg et al.](https://pubmed.ncbi.nlm.nih.gov/31475798/) test dose attribution, prior infarction history and the distinction between the efficacy outcome and bleeding.
+- [Herbst et al.](https://pubmed.ncbi.nlm.nih.gov/26712084/) and [Borghaei et al.](https://pubmed.ncbi.nlm.nih.gov/26412456/) test the full population versus a subgroup, the comparison with docetaxel, the reported 96% confidence level in the second study and the limits of comparing separate trials.
+
+**Live investigations**. Neither pair reached a completed report. Haiku 5.5 stopped during revision on the first case after nine recorded calls. The other case and a single repeat of the first stopped during source review after one call each. Each attempt recorded a successful PubMed search. A separate gateway check returned a stream authentication error. We could not establish the cause of the first interruption. These runs provide no score for the model's conclusions.
+
+**Offline verification**. We fetched the four abstracts directly from PubMed and selected a result sentence from each by a predefined phrase. We supplied a proposed support verdict for the reference estimate and for each deliberately altered claim. An altered claim passes this test when the verifier downgrades it to unclear. The [saved results](../benchmarks/arm_scores.json) include abstract digests, individual verdicts and live attempt counts.
+
+| Statistical checks | Correct estimates kept | Altered claims flagged |
+| --- | ---: | ---: |
+| Before this change, a1a3653 | 2/4 | 6/8 |
+| With dose and comparator checks | 4/4 | 8/8 |
+
+The earlier checker let a swapped dose and an incorrect comparator through in the same survival study. It also failed to recognize two correctly transcribed results. The test supplies the passage and uses the application's numeric parser. It measures a small set of targeted examples, including a subgroup estimate paired with the full-population passage. It does not evaluate passage selection, independent scientific judgment or complete answers.
+
+In named multi-step investigations with revision enabled, Solvio can add a citation to an estimate when the next sentence in the same paragraph or bullet cites a unique matching passage. It keeps the original citation. A fresh review must support the estimate from that passage. Corrections, ambiguous matches and conflicting evidence still require review. A revision that drops an unsupported detail must retain supported statements and pass both the citation and whole-answer checks. These paths have automated regression tests. In a separate offline replay of the prior aspirin comparison, a scripted passage selection let the reviewer add the missing Baron citation to the 325 mg estimate while preserving the original reference. The saved answer and its original score are unchanged. Live recovery remains unverified.
+
+To reproduce the offline challenge, save a JSON object keyed by PMID with the text of each PubMed XML abstract. Join the text of its AbstractText elements with a single space. Compare the resulting digests before comparing scores.
+
+~~~sh
+SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.arm_verification --abstracts "$abstracts"
+~~~
+
+For a fresh investigation, use a configured cloud route and a new output directory. Use the same case for capture and offline scoring. Choose ischemia or survival. The scorer checks transcription, citation placement and accepted findings separately. Review clinical interpretation against the reference criteria by hand.
+
+~~~sh
+SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.run_reports --route "$route" --manifest benchmarks/arm_questions.json --case "$case" --output "$run"
+SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.arm_verification "$run" --case "$case"
+~~~

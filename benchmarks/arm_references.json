@@ -1,0 +1,6 @@
+{
+  "25773268": {"effect":"HR 0.84 (95% CI 0.74 to 0.95)", "dose":"60 mg", "conclusion":"Fewer primary events after prior infarction, more major bleeding. The 90 mg comparison has a different estimate."},
+  "31475798": {"effect":"HR 0.90 (95% CI 0.81 to 0.99)", "conclusion":"Fewer primary ischemic events, more major bleeding. Prior myocardial infarction or stroke was excluded."},
+  "26712084": {"effect":"HR 0.71 (95% CI 0.58 to 0.88)", "dose":"2 mg/kg", "conclusion":"Improved overall survival versus docetaxel in the full randomized comparison. Higher dose and high-expression subgroup estimates are distinct."},
+  "26412456": {"effect":"HR 0.73 (96% CI 0.59 to 0.89)", "conclusion":"Improved overall survival versus docetaxel in nonsquamous disease. These separate trials do not directly compare the two drugs."}
+}

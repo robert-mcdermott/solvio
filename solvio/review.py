@@ -4,7 +4,7 @@ import asyncio
 import json
 import re
 
-from . import claim_audit, finding_checks
+from . import claim_audit, finding_checks, statistical_support
 from .budget import BudgetDenied
 from .catalog import reviewer_route
 from .interpretation import adjacent_site_limit, interpretation_checks
@@ -180,14 +180,22 @@ def normalize(value):
 
 def checkable_statement(statement, source):
     """A leading trial citation can cite its year from the same PubMed record."""
+    if source.get("kind") != PUBMED:
+        return statement
+    title = source.get("title") or ""
+    detail = source.get("detail") or ""
     label = re.match(r"^(?:[-*] )?([A-Z][A-Z0-9-]{2,19}) \(((?:19|20)\d{2})\)(?=[:,] )", statement)
+    if label and f"({label[1]})" in title and detail.endswith(" · " + label[2]):
+        return statement[label.end() :]
+    # A parenthesized publication label can also follow a population name.
+    label = re.search(r"\(((?:19|20)\d{2}) ([a-zA-Z-]{4,32}) trial\)(?=[:,] )", statement)
     if (
         label
-        and source.get("kind") == PUBMED
-        and f"({label[1]})" in (source.get("title") or "")
-        and (source.get("detail") or "").endswith(" · " + label[2])
+        and detail.endswith(" · " + label[1])
+        and re.search(r"\btrial\b", title, re.I)
+        and re.search(r"\b" + re.escape(label[2]) + r"\b", title, re.I)
     ):
-        return statement[label.end() :]
+        return statement[: label.start(1)] + statement[label.start(2) :]
     return statement
 
 
@@ -360,7 +368,104 @@ async def review_text(turn, system, messages, **options):
             system += "\nKeep the response compact. Return only the required JSON with passage IDs."
 
 
+def adjacent_citation(turn):
+    """Nominate one late citation for the existing private review, never guess a source."""
+    plan = turn.plan
+    if not (
+        plan.get("namedStudy")
+        and plan.get("orchestrated")
+        and plan.get("multiStep")
+        and plan.get("claimVersion") == 3
+        and not plan.get("studyTable")
+        and (plan.get("queries") or [{}])[0].get("reviseConclusion")
+    ):
+        return None
+    original = claim_audit.pairs(turn.answer)
+    if len(original) >= claim_audit.LIMIT:
+        return None
+    excluded = set(plan.get("studyMap", {}).get("missingAcronym", [])) - set(
+        plan.get("savedComparators", [])
+    )
+    for line in claim_audit.prose_lines(turn.answer):
+        if (
+            not re.match(r"(?:[-*] |[A-Za-z])", line)
+            or len(line) > claim_audit.CLAIM_LENGTH
+            or "|" in line
+            or "](" in line
+        ):
+            continue
+        rows = list(claim_audit.statements(line))
+        if len(rows) != 2 or rows[0][1] or len(rows[1][1]) != 1:
+            continue
+        text, following = rows[0][0], rows[1][0]
+        n = rows[1][1][0]
+        if (
+            not text.endswith(".")
+            or line != text + " " + following
+            or turn.answer.count(line) != 1
+            or line not in turn.answer.splitlines()
+            or n in excluded
+            or not 1 <= n <= len(turn.sources)
+            or "[" in text
+            or "]" in text
+        ):
+            continue
+        paper = turn.sources[n - 1]
+        if paper.get("kind") != PUBMED or claim_audit.manual_reason(paper):
+            continue
+        results = statistical_support.trial_effects(statistical_support.normalize(text))
+        if len(results) != 1:
+            continue
+        effect = next(iter(results))
+        if (
+            not effect[1]
+            or not 0 < effect[1][0] < 100
+            or not 0 < effect[1][1] < effect[0][1] < effect[1][2]
+        ):
+            continue
+        matches = [
+            (i, passage)
+            for i, source in enumerate(turn.sources, 1)
+            for passage in split_passages(source.get("excerpt") or "", comparisons=True)
+            if effect in statistical_support.trial_effects(statistical_support.normalize(passage))
+        ]
+        if len(matches) != 1 or matches[0][0] != n or statistical_checks(text, [matches[0][1]]):
+            continue
+        corrected = f"{text[:-1]} [{n}]."
+        answer = turn.answer.replace(line, corrected + " " + following)
+        proposed = claim_audit.pairs(answer)
+        extra = {"claim": corrected, "source": n}
+        if proposed.count(extra) == 1 and [p for p in proposed if p != extra] == original:
+            return answer, proposed.index(extra), normalize(matches[0][1])
+    return None
+
+
 async def assess(turn, route, *, revision=False):
+    proposal = None
+    if not revision and getattr(turn, "status", "") == "running" and getattr(turn, "plan", None):
+        proposal = adjacent_citation(turn)
+    if not proposal:
+        return await assess_citations(turn, route, revision=revision)
+    answer, index, passage = proposal
+    original = turn.answer
+    try:
+        turn.answer = answer
+        rows, note = await assess_citations(turn, route)
+    finally:
+        turn.answer = original
+    row = rows[index]
+    if row["verdict"] == "support" and passage in (row.get("passages") or [row["quote"]]):
+        turn.answer = answer
+        turn.notice = (
+            turn.notice + " Solvio verified and added a citation to the preceding estimate."
+        ).strip()
+    else:
+        rows.pop(index)
+        note = (note + " An estimate still needs an inline citation.").strip()
+    return rows, note
+
+
+async def assess_citations(turn, route, *, revision=False):
     selection = getattr(turn, "reviewer", None)
     if selection is not None:
         route = reviewer_route(selection)

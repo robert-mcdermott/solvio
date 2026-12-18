@@ -96,6 +96,102 @@ def comparison_effects(text):
     return effects(COMPARISON_RATIO.sub(r"\1", text), qualified=True)
 
 
+# Keep these readers separate from the historical comparison/replay grammar.
+# Bind only explicit dose labels, never the position of a number in a list.
+DOSE = re.compile(r"(?<![\w.+-])(\d+(?:\.\d+)?)[ -]?(mg|mcg|µg|μg|g|iu)(/kg|/m2|/m²)?\b(?!/kg|/m)")
+RATIO = r"hazard ratio|relative risk|risk ratio|odds ratio|hr|rr"
+FOR_ARM = re.compile(
+    rf"\b(?P<kind>{RATIO}) for (?P<label>[^,;()\[\]]{{1,80}}?), (?P<point>{VALUE})"
+)
+COMPARATOR = re.compile(r"\b(?:versus|vs\.?|compared (?:with|to)) (?:the )?([a-z][a-z-]*)\b")
+BEFORE_RATIO = re.compile(
+    rf"{DOSE.pattern} (?:versus|vs\.?) (?P<control>[a-z][a-z-]*) \((?=(?:{RATIO})\b)"
+)
+GROUP_RESULT = re.compile(rf"(?P<point>{VALUE}) in the (?P<label>{DOSE.pattern}) (?:group|arm)")
+GROUP_HEAD = re.compile(
+    r"\b(?P<kind>relative risk|risk ratio|hazard ratio|odds ratio)s\b[^.;:]{0,110}? were "
+)
+NEXT_GROUP = re.compile(r"\)?(?:,? and |, )")
+
+
+def doses(text):
+    return {(Decimal(n), unit, scale) for n, unit, scale in DOSE.findall(text)}
+
+
+def arm_effects(text):
+    """Yield (dose, comparator, labelled estimate with interval) from a normalized passage."""
+    for match in FOR_ARM.finditer(text):
+        label = match["label"]
+        if label not in {"death", "disease progression or death"} and not re.fullmatch(
+            rf"{DOSE.pattern}(?: of [a-z][a-z-]*)? (?:vs\.?|versus) placebo", label
+        ):
+            continue
+        dose = next(iter(doses(label)), None)
+        value = match["kind"] + " " + text[match.start("point") :]
+        if result := next(effects(value), None):
+            yield dose, "placebo" if dose else None, result
+    for match in BEFORE_RATIO.finditer(text):
+        value = text[match.end() :]
+        if EFFECT.match(value) and (result := next(effects(value), None)):
+            yield next(iter(doses(match[0]))), match["control"], result
+    for head in GROUP_HEAD.finditer(text):
+        start = head.end()
+        while match := GROUP_RESULT.match(text, start):
+            interval = INTERVAL.match(text, match.end())
+            if not interval:
+                break
+            kind = head["kind"]
+            estimate = (MEASURES.get(kind, kind), Decimal(match["point"]))
+            yield (
+                next(iter(doses(match["label"]))),
+                "placebo" if "placebo" in head[0] else None,
+                (estimate, tuple(map(Decimal, interval.groups()))),
+            )
+            tail = NEXT_GROUP.match(text, interval.end())
+            if not tail:
+                break
+            start = tail.end()
+
+
+def trial_effects(text):
+    """An interval match alone does not validate its arm or endpoint."""
+    return set(comparison_effects(text)) | {result for _, _, result in arm_effects(text)}
+
+
+def arm_mismatch(claim, parts):
+    """Reject swapped, missing or ambiguous doses, even when both numbers occur."""
+    labels = doses(claim)
+    controls = set(COMPARATOR.findall(claim))
+    for effect, interval in trial_effects(claim):
+        if effect[0] not in {"risk ratio", "hazard ratio", "odds ratio"}:
+            continue
+        binding = set()
+        for part in parts:
+            for dose, control, (reported, bounds) in arm_effects(part):
+                if dose and reported == effect and (not interval or interval == bounds):
+                    binding.add((dose, control))
+        if binding:
+            if len(binding) != 1:
+                return True
+            dose, control = next(iter(binding))
+            if (
+                labels != {dose}
+                or (control and controls and controls != {control})
+                or re.search(
+                    r"\b(?:placebo|"
+                    + re.escape(control or "control")
+                    + r") (?:vs\.?|versus|compared (?:with|to)) ",
+                    claim,
+                )
+            ):
+                return True
+        elif labels and any(
+            len(doses(part)) > 1 and (effect, interval) in trial_effects(part) for part in parts
+        ):
+            return True
+    return False
+
+
 def probabilities(text):
     for m in TEST.finditer(text):
         op = "=" if m["op"] in (":", "was", "of") else m["op"]
@@ -108,8 +204,12 @@ def statistical_checks(claim, parts):
     claim = normalize(claim)
     parts = [normalize(s) for s in parts]
     notes = []
-    results = {entry for part in parts for entry in comparison_effects(part)}
-    for effect, interval in comparison_effects(claim):
+    results = {entry for part in parts for entry in trial_effects(part)}
+    if arm_mismatch(claim, parts):
+        notes.append(
+            "Check the treatment arm. Match the dose, comparator and interval to the same result."
+        )
+    for effect, interval in sorted(trial_effects(claim), key=str):
         if not any(pair == effect for pair, _ in results):
             notes.append(
                 "Check the effect measure. The selected text does not pair that estimate with the same statistical measure."

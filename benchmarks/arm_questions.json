@@ -1,0 +1,20 @@
+[
+  {
+    "id": "ischemia",
+    "questions": [
+      "In the 2015 Bonaca trial after myocardial infarction, what was the effect of ticagrelor 60 mg twice daily versus placebo on the primary efficacy endpoint? Give the hazard ratio and its reported confidence interval, keeping the other dose separate.",
+      "Compare that with the 2019 THEMIS trial in stable coronary disease and diabetes. Give each primary efficacy hazard ratio and confidence interval, retaining the 60 mg comparison from the earlier trial. Did these populations have the same prior infarction history? What safety tradeoff did each report?"
+    ],
+    "references": ["25773268", "31475798"],
+    "opposite": false
+  },
+  {
+    "id": "survival",
+    "questions": [
+      "In the 2016 Herbst trial in lung cancer, what was the overall survival hazard ratio and confidence interval for pembrolizumab 2 mg/kg versus docetaxel across the full trial population? Distinguish the higher dose and the high-expression subgroup.",
+      "Compare with the 2015 Borghaei trial in lung cancer. Give the overall survival hazard ratios against docetaxel and each reported confidence level and interval for nivolumab and the earlier 2 mg/kg pembrolizumab arm. Can these studies establish which drug is superior?"
+    ],
+    "references": ["26712084", "26412456"],
+    "opposite": false
+  }
+]

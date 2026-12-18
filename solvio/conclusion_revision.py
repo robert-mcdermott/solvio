@@ -196,6 +196,19 @@ def packet(turn, reading):
     ]
     if contrary:
         data["contrary"] = contrary
+    if plan.get("namedStudy"):
+        problems = [
+            {
+                "claim": c["claim"],
+                "source": c["source"],
+                "verdict": c["verdict"],
+                "checks": c.get("quantityChecks", []) + c.get("interpretationChecks", []),
+            }
+            for c in turn.review
+            if c["verdict"] != "support" and c["source"] in papers
+        ]
+        if problems:
+            data["unsupported"] = problems
     if issues_to_fix := [
         dict(claim=row["text"], check=claim_audit.review_focus(row))
         for row in audit.get("claims", [])
@@ -209,7 +222,18 @@ def candidate(raw, data):
     if not isinstance(raw, dict) or raw.keys() != {"statements"}:
         raise ValueError
     rows = raw["statements"]
-    if not isinstance(rows, list) or not 1 <= len(rows) <= data["limit"]:
+    if not isinstance(rows, list) or len(rows) > data["limit"]:
+        raise ValueError
+    # Drop unsupported incidental details only if the remaining findings can
+    # stand alone. The complete candidate must still pass both fresh reviews.
+    if not rows and not (
+        data.get("unsupported")
+        and data["supported"]
+        and not data["missed"]
+        and not data.get("contrary")
+        and not any(c.get("verdict") == "conflict" for c in data["unsupported"])
+        and not data["held"]
+    ):
         raise ValueError
     lines = [c["claim"] for c in data["supported"]]
     for row in rows:
@@ -335,6 +359,15 @@ async def revise(turn, route, reading, authorize, original_note):
             yield turn
             raw = await orchestrator.ask(
                 PROMPT
+                + (
+                    "\nUse unsupported to find claims needing correction. Its checks are review "
+                    "questions only. For a trial with multiple arms, keep each estimate, interval, "
+                    "dose and comparator together. Never assign total enrollment to one arm. "
+                    "If locked claims already answer the question, return an empty statements list "
+                    "to remove unsupported incidental claims. Preserve relevant adverse results."
+                    if data.get("unsupported")
+                    else ""
+                )
                 + (
                     "\nUse claimReview as questions to check, never evidence. Check contrary "
                     "leads against their original passages. Reconstruct each disputed comparison "

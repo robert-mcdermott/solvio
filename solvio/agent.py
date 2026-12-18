@@ -171,6 +171,12 @@ def prior_answer(prior, current_sources):
             if source in current_sources:
                 replacement += " Only the study estimate matched. Source text: " + result["text"]
             answer = answer.replace(claim, replacement)
+    if plan.get("namedStudy"):
+        for check in getattr(prior, "review", []):
+            if check.get("claim") and check["verdict"] != "support":
+                answer = answer.replace(
+                    check["claim"], "Earlier statement withheld pending citation review."
+                )
     revision = plan.get("revision", {})
     if revision.get("status") == "applied" and (group := revision.get("comparison")):
         if all(prior.sources[row["source"] - 1] in current_sources for row in group["items"]):
@@ -1422,6 +1428,9 @@ Write each estimate as its own short bullet. Use this structure, replacing place
 Keep the reported confidence level for each estimate. Identify the requested
 arm and comparator, including dose when needed to distinguish arms. Use the
 same sentence as the estimate when the passage reports them together.
+For multiple arms, give only the requested comparison unless asked for others.
+Keep subgroup estimates separate from full-population estimates. Use one
+sentence per result bullet. Put the citation before the period.
 The citation must immediately follow the interval in the SAME sentence.
 Omit publication year, sample size and other endpoints from this bullet.
 Do not add unrequested pooled or subgroup estimates to a named trial answer.
