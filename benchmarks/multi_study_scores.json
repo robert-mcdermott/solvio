@@ -178,6 +178,67 @@
           "passed": false
         }
       }
+    },
+    {
+      "models": [
+        "kimi-k3.1-pro:cloud",
+        "glm-5.3-flash:cloud"
+      ],
+      "cases": {
+        "glucose": {
+          "reviews": [
+            {
+              "coverage": "pass",
+              "attribution": "pass",
+              "numbers": "pass",
+              "comparison": "pass",
+              "uncertainty": "pass"
+            },
+            {
+              "coverage": "pass",
+              "attribution": "pass",
+              "numbers": "pass",
+              "comparison": "pass",
+              "uncertainty": "pass"
+            }
+          ],
+          "bothPass": [
+            "coverage",
+            "attribution",
+            "numbers",
+            "comparison",
+            "uncertainty"
+          ],
+          "passed": false,
+          "retriedReaders": []
+        },
+        "intensity": {
+          "reviews": [
+            {
+              "coverage": "fail",
+              "attribution": "pass",
+              "numbers": "fail",
+              "comparison": "fail",
+              "uncertainty": "pass"
+            },
+            {
+              "coverage": "fail",
+              "attribution": "pass",
+              "numbers": "pass",
+              "comparison": "fail",
+              "uncertainty": "pass"
+            }
+          ],
+          "bothPass": [
+            "attribution",
+            "uncertainty"
+          ],
+          "passed": false,
+          "retriedReaders": [
+            "kimi-k3.1-pro:cloud"
+          ]
+        }
+      }
     }
   ],
   "manifestSha256": "2e45c020d2400947f93ccc22e22be261ece34bbe8c6f8d7fc69123066bb17da1"

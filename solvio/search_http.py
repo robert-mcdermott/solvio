@@ -411,6 +411,24 @@ class PublicSearch:
             raise ValueError("No article could be loaded")
         return count, [r for r in results if isinstance(r, dict)]
 
+    async def correction_xml(self):
+        """One NCBI archive batch, requiring both PubMed and PMC access."""
+        ids = self.query.split(",")
+        if (
+            self.kind != PUBMED
+            or self.service != NCBI
+            or not self.linked
+            or services().get(PMC) != EUROPE
+            or self.requests
+            or not 1 <= len(ids) <= 3
+            or len(set(ids)) != len(ids)
+            or not all(re.fullmatch(r"PMC[1-9][0-9]{0,10}", uid) for uid in ids)
+        ):
+            raise AccessChanged
+        self.route = Route(self.route.url, database="pmc")
+        self.policy = {**self.policy, "requestLimit": 1, "transientRetries": 0}
+        return await self._send(params={"id": ",".join(uid[3:] for uid in ids)}, xml=True)
+
     async def correction_records(self):
         """One exact EFetch batch. Editorial notices never enter the evidence pool."""
         ids = self.query.split(",")

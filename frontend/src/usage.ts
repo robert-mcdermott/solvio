@@ -12,6 +12,7 @@ export type CallUsage = {
     | 'coverage'
     | 'gapSearch'
     | 'conclusion'
+    | 'answerCheck'
     | 'terms'
     | 'analysis'
     | 'extraction'
@@ -48,6 +49,7 @@ const labels = {
   coverage: 'Answer coverage',
   gapSearch: 'Evidence gap check',
   conclusion: 'Second reading',
+  answerCheck: 'Whole-answer check',
   terms: 'Related terms',
   extraction: 'Evidence extraction',
   extraction2: 'Evidence extraction · batch 2',

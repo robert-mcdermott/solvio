@@ -83,6 +83,19 @@ def effects(text, *, qualified=False):
         )
 
 
+# Explicit comparison labels may intervene between a measure and its number.
+# Keep this grammar out of frozen report parsers. It checks numeric binding only.
+COMPARISON_RATIO = re.compile(
+    r"\b(hazard ratio|risk ratio|odds ratio|relative risk) (?:with|for) (?:the )?"
+    r"(?:intensive|standard)(?: (?:treatment|control|therapy))? (?:versus|vs\.?) "
+    r"(?:the )?(?:intensive|standard) (?:treatment|control|therapy)(?= (?:was )?\d|[,=:]\s*\d)"
+)
+
+
+def comparison_effects(text):
+    return effects(COMPARISON_RATIO.sub(r"\1", text), qualified=True)
+
+
 def probabilities(text):
     for m in TEST.finditer(text):
         op = "=" if m["op"] in (":", "was", "of") else m["op"]
@@ -95,8 +108,8 @@ def statistical_checks(claim, parts):
     claim = normalize(claim)
     parts = [normalize(s) for s in parts]
     notes = []
-    results = {entry for part in parts for entry in effects(part, qualified=True)}
-    for effect, interval in effects(claim, qualified=True):
+    results = {entry for part in parts for entry in comparison_effects(part)}
+    for effect, interval in comparison_effects(claim):
         if not any(pair == effect for pair, _ in results):
             notes.append(
                 "Check the effect measure. The selected text does not pair that estimate with the same statistical measure."

@@ -1,0 +1,226 @@
+{
+  "benchmark": "326a4ec9a81084635b948786ba47ca2858d4122ff81090864e4e2ca1cecae7e4",
+  "rubric": "ca8308c517a1c0a8db4aa040f6328649702351970ad678bb64bb05fcadd8f1e0",
+  "models": [
+    "kimi-k3.1-pro:cloud",
+    "glm-5.3-flash:cloud"
+  ],
+  "cases": {
+    "glucose": {
+      "extracted": {
+        "18539917": true,
+        "18539916": true,
+        "19092145": false
+      },
+      "intervals": {
+        "18539917": true,
+        "18539916": false,
+        "19092145": false
+      },
+      "acceptedIntervals": {
+        "18539917": true,
+        "18539916": false,
+        "19092145": false
+      },
+      "recoveredEstimates": [],
+      "finalIntervals": {
+        "18539917": true,
+        "18539916": true,
+        "19092145": false
+      },
+      "recheck": {
+        "warnings": 2,
+        "clearedWarnings": 0,
+        "roundChecks": [
+          {
+            "pmid": "18539917",
+            "interval": "matched",
+            "notices": [],
+            "answerCheck": "checked",
+            "reviewPoints": [
+              "Incomplete citation support"
+            ],
+            "additionalResults": 0,
+            "withComparisonLabels": true
+          },
+          {
+            "pmid": "18539916",
+            "interval": "no_matching_cited_statement",
+            "notices": [],
+            "answerCheck": "checked",
+            "reviewPoints": [
+              "Unresolved second reading",
+              "Incomplete citation support",
+              "Unresolved publication corrections"
+            ],
+            "additionalResults": 0,
+            "withComparisonLabels": true
+          },
+          {
+            "pmid": "19092145",
+            "interval": "publication_alert",
+            "notices": [
+              "metadata",
+              "unlinked"
+            ],
+            "answerCheck": "checked",
+            "reviewPoints": [
+              "Requested studies and outcomes",
+              "Attribution to original studies",
+              "Effect estimates and uncertainty",
+              "Incomplete citation support",
+              "Unresolved publication corrections"
+            ],
+            "additionalResults": 0,
+            "withComparisonLabels": false
+          }
+        ],
+        "possibleDifferences": [
+          {
+            "papers": [
+              "18539917",
+              "18539916"
+            ],
+            "outcome": "Deaths · verify endpoint definitions",
+            "flagged": false
+          },
+          {
+            "papers": [
+              "18539916",
+              "19092145"
+            ],
+            "outcome": "Deaths · verify endpoint definitions",
+            "flagged": true
+          }
+        ],
+        "flaggedReferences": [
+          "19092145"
+        ]
+      },
+      "reviews": [
+        {
+          "coverage": "fail",
+          "attribution": "pass",
+          "numbers": "pass",
+          "comparison": "pass",
+          "uncertainty": "pass"
+        },
+        {
+          "coverage": "pass",
+          "attribution": "pass",
+          "numbers": "pass",
+          "comparison": "pass",
+          "uncertainty": "pass"
+        }
+      ],
+      "bothPass": [
+        "attribution",
+        "numbers",
+        "comparison",
+        "uncertainty"
+      ],
+      "passed": false,
+      "retriedReaders": []
+    },
+    "intensity": {
+      "extracted": {
+        "26551272": false,
+        "20228401": true,
+        "39555827": true
+      },
+      "intervals": {
+        "26551272": false,
+        "20228401": true,
+        "39555827": true
+      },
+      "acceptedIntervals": {
+        "26551272": false,
+        "20228401": false,
+        "39555827": true
+      },
+      "recoveredEstimates": [
+        {
+          "round": 2,
+          "pmid": "20228401"
+        }
+      ],
+      "finalIntervals": {
+        "26551272": false,
+        "20228401": true,
+        "39555827": true
+      },
+      "recheck": {
+        "warnings": 1,
+        "clearedWarnings": 0,
+        "roundChecks": [
+          {
+            "pmid": "26551272",
+            "interval": "publication_alert",
+            "notices": [
+              "metadata"
+            ],
+            "answerCheck": "unavailable",
+            "reviewPoints": [],
+            "additionalResults": 0,
+            "withComparisonLabels": false
+          },
+          {
+            "pmid": "20228401",
+            "interval": "matched",
+            "notices": [],
+            "answerCheck": "checked",
+            "reviewPoints": [
+              "Requested studies and outcomes",
+              "Unresolved second reading",
+              "Incomplete citation support"
+            ],
+            "additionalResults": 0,
+            "withComparisonLabels": true
+          },
+          {
+            "pmid": "39555827",
+            "interval": "matched",
+            "notices": [],
+            "answerCheck": "checked",
+            "reviewPoints": [
+              "Requested studies and outcomes",
+              "Unresolved second reading",
+              "Incomplete citation support"
+            ],
+            "additionalResults": 0,
+            "withComparisonLabels": true
+          }
+        ],
+        "possibleDifferences": [],
+        "flaggedReferences": [
+          "26551272"
+        ]
+      },
+      "reviews": [
+        {
+          "coverage": "fail",
+          "attribution": "fail",
+          "numbers": "fail",
+          "comparison": "pass",
+          "uncertainty": "pass"
+        },
+        {
+          "coverage": "fail",
+          "attribution": "pass",
+          "numbers": "fail",
+          "comparison": "pass",
+          "uncertainty": "pass"
+        }
+      ],
+      "bothPass": [
+        "comparison",
+        "uncertainty"
+      ],
+      "passed": false,
+      "retriedReaders": [
+        "glm-5.3-flash:cloud",
+        "kimi-k3.1-pro:cloud"
+      ]
+    }
+  }
+}

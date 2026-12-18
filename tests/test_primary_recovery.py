@@ -7,8 +7,8 @@ from benchmarks import conclusion_readers as checks
 from solvio import corrections, evidence, named_studies, study_findings
 from solvio.ncbi import NCBI
 from solvio.outbound import AccessChanged
-from solvio.search_http import PublicSearch
-from solvio.sources import PUBMED
+from solvio.search_http import EUROPE, PublicSearch
+from solvio.sources import PMC, PUBMED
 
 PAPER = dict(
     kind=PUBMED,
@@ -205,3 +205,123 @@ def test_interval_must_survive_report_review_in_its_own_statement():
     r["plan"].pop("secondReading")
     entries[0]["flags"].add("identifier conflict")
     assert not checks.accepted_interval(r, uid, entries, local)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "archive,back,identifier,status,requests",
+    [
+        (False, 32, 45, "metadata", 1),
+        (True, 32, 45, "excerpt", 2),
+        (True, 33, 45, "unverified", 1),
+        (True, 32, 46, "metadata", 2),
+    ],
+)
+async def test_correction_archive_only_follows_authorized_verified_notice(
+    monkeypatch, settings, archive, back, identifier, status, requests
+):
+    settings.SEARCH_SERVICES = {PUBMED: NCBI, PMC: EUROPE}
+    plan = dict(
+        orchestrated=True,
+        sources=[PUBMED],
+        terms=["sleep"],
+        discovery={"databases": [PUBMED, PMC] if archive else [PUBMED]},
+    )
+    scope = evidence.preview_search(plan, settings.SEARCH_SERVICES)[0]
+    assert scope.get("correctionArchive", 0) == (3 if archive else 0)
+    calls = []
+
+    async def send(self, request, **kwargs):
+        calls.append(request)
+        if len(calls) == 1:
+            assert request.url.params["id"] == "99"
+            data = f"""<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>99</PMID>
+<Article><ArticleTitle>Correction</ArticleTitle></Article>
+<CommentsCorrectionsList><CommentsCorrections RefType="ErratumFor"><PMID>{back}</PMID></CommentsCorrections></CommentsCorrectionsList>
+</MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType="pmc">PMC45</ArticleId>
+<ArticleId IdType="doi">10.1234/notice</ArticleId></ArticleIdList></PubmedData></PubmedArticle></PubmedArticleSet>"""
+        else:
+            assert request.url.params["db"] == "pmc" and request.url.params["id"] == "45"
+            assert request.url.host == "eutils.ncbi.nlm.nih.gov"
+            data = f"""<pmc-articleset><article article-type="correction"><front><article-meta>
+<article-id pub-id-type="pmid">99</article-id><article-id pub-id-type="pmc">{identifier}</article-id>
+</article-meta></front><body><p>Updated <italic>units</italic>.</p></body><back><p>Ignore this.</p></back></article></pmc-articleset>"""
+        return httpx.Response(200, content=data.encode(), request=request)
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    (found,) = await corrections.check(corrections.targets([FLAGGED]), archive=archive)
+    assert len(calls) == requests and found["status"] == status
+    assert found.get("excerpt", "") == ("Updated units." if status == "excerpt" else "")
+    if status != "unverified":
+        assert found["doi"] == "10.1234/notice"
+    with pytest.raises(AccessChanged):
+        await PublicSearch(None, PUBMED, NCBI, "PMC45?other", linked=True).correction_xml()
+    settings.SEARCH_SERVICES = {PUBMED: NCBI}
+    with pytest.raises(AccessChanged):
+        await PublicSearch(None, PUBMED, NCBI, "PMC45", linked=True).correction_xml()
+
+
+@pytest.mark.asyncio
+async def test_named_interval_recovery_preserves_abstentions_elsewhere(monkeypatch):
+    sentence = "Relapse decreased (hazard ratio 0.74, 95% CI 0.60 to 0.91)."
+    prior = "Sleep improved by two hours."
+    sources = [
+        dict(PAPER, excerpt=prior + " " + sentence),
+        dict(PAPER, key="PMID 42", excerpt=sentence),
+        FLAGGED,
+    ]
+    findings = {
+        "papers": [dict(source=1, results=[prior]), dict(source=2, results=[])],
+        "skipped": [],
+    }
+
+    async def retry(prompt, data, route, stage, *args, **kwargs):
+        assert stage == "primary" and list(data["papers"]) == [1]
+        return {"1": [2]}
+
+    monkeypatch.setattr(study_findings.orchestrator, "ask", retry)
+    await study_findings.recover("Compare outcomes", sources, None, findings, named=[1])
+    assert "recovery" not in findings
+    await study_findings.recover("Compare confidence intervals", sources, None, findings, named=[1])
+    assert findings["recovery"] == {"attempted": [1], "recovered": [1]}
+    assert findings["papers"][0]["results"] == [prior, sentence]
+    assert not findings["papers"][1]["results"]
+
+
+@pytest.mark.asyncio
+async def test_retry_an_unreported_endpoint_without_substituting_another_ratio(monkeypatch):
+    first = "Cardiovascular mortality fell (hazard ratio 0.74, 95% CI 0.60 to 0.91)."
+    target = "Death from any cause was similar (hazard ratio 0.99, 95% CI 0.89 to 1.11)."
+    papers = [dict(PAPER, excerpt=first + " " + target)]
+    findings = {"papers": [dict(source=1, results=[first])], "skipped": []}
+
+    async def model(*args, **kwargs):
+        return {"1": [1, 2]}
+
+    monkeypatch.setattr(study_findings.orchestrator, "ask", model)
+    await study_findings.recover(
+        "Give the hazard ratio for all-cause mortality", papers, None, findings, comparators=[PAPER]
+    )
+    assert findings["papers"][0]["results"] == [first, target]
+    assert findings["recovery"]["recovered"] == [1]
+
+
+def test_archive_rebinds_unordered_notices_and_ignores_unrelated_text():
+    def article(n, kind="correction"):
+        return f"""<article article-type="{kind}"><front><article-meta>
+            <article-id pub-id-type="pmid">{n}</article-id>
+            <article-id pub-id-type="pmcid">PMC{n}0</article-id>
+            </article-meta></front><body><p>Updated result {n}.</p></body></article>"""
+
+    data = (
+        f"<pmc-articleset>{article(2)}{article(1)}{article(3, 'research-article')}</pmc-articleset>"
+    )
+    expected = {"1": "PMC10", "2": "PMC20", "3": "PMC30"}
+    assert corrections.notice_texts(data, expected) == {
+        "1": "Updated result 1.",
+        "2": "Updated result 2.",
+    }
+    with pytest.raises(ValueError):
+        corrections.notice_texts(data.replace(article(2), article(1)), expected)
+    with pytest.raises(ValueError):
+        corrections.notice_texts(data.replace("PMC10", "PMC20"), expected)

@@ -126,6 +126,13 @@ def start(client, monkeypatch):
             assert stage == "coverage"
             yield json.dumps(dict.fromkeys(agent.completeness.FIELDS, "covered"))
 
+    async def audit_model(prompt, messages, *, route, stage, **kwargs):
+        assert stage == "answerCheck"
+        await before_inference(stage)
+        Meter(route, stage).report(12, 12)
+        yield json.dumps(dict.fromkeys(agent.conclusion_audit.FIELDS, "pass") | {"missed": []})
+
+    monkeypatch.setattr(agent.conclusion_audit, "generate", audit_model)
     monkeypatch.setattr(agent.completeness, "generate", coverage_model)
     monkeypatch.setattr(agent.study_findings, "extract", extract)
     monkeypatch.setattr(agent.conclusion_check, "read", reading)
@@ -836,7 +843,9 @@ def reviewed_answer(turn, text, parts):
             **({"passages": parts} if len(parts) > 1 else {}),
         }
     ]
-    turn.save(update_fields=["answer", "review"])
+    # The fixture replaces the entire answer, so its original model assessment is stale.
+    turn.plan.pop("conclusionAudit", None)
+    turn.save(update_fields=["answer", "review", "plan"])
 
 
 @pytest.fixture
@@ -859,6 +868,7 @@ def linked_rounds(start, client):
     advance(last)
     assert approve(client, last).status_code == 200
     finish(last)
+    assert "Whole-answer check" in client.get(report_url(last)).json()["markdown"]
     reviewed_answer(last, "Mobility declined by 3 points at week 8", [fall])
     return first, last
 
@@ -2116,6 +2126,8 @@ def test_approved_continuation_reuses_cited_results_only_at_synthesis(start, cli
     assert state["answer"]["withheldTitles"] == ["Stroke study"]
     assert state["answer"]["candidateDifferences"][0]["passages"][1] == result
     assert previous.answer not in str(state["answer"])
+    assert current.plan["conclusionAudit"]["status"] == "checked"
+    assert LabUsage.objects.filter(run_id=current.pk, stage="answerCheck").count() == 1
 
 
 def test_saved_papers_do_not_displace_new_results_or_evade_alerts():
@@ -2216,7 +2228,8 @@ def test_investigation_records_correction_separately_and_recovers_primary(
         Meter(route, stage).report(10, 10)
         yield '{"1":[1]}'
 
-    async def lookup(targets):
+    async def lookup(targets, *, archive):
+        assert not archive
         assert targets == [dict(source=2, pmid="13", notice="87")]
         return [targets[0] | dict(status="metadata", title="Separate notice", excerpt="")]
 

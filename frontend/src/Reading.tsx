@@ -344,7 +344,7 @@ export function Exchange({
     : (turn.plan.queries?.reduce((n, q) => n + (q.screeningBatches ?? 0), 0) ?? 0)
   const retryCalls = turn.plan.queries?.[0]?.retryResponse ? 1 : 0
   const investigationCalls = (discovery ? discovery.limit + 2 : 5) + screeningCalls + findingCalls + secondReadCalls + retryCalls
-    + Number(!!turn.plan.queries?.[0]?.recoverPrimary) + (turn.plan.queries?.[0]?.checkCoverage ? 2 : 0)
+    + Number(!!turn.plan.queries?.[0]?.conclusionAudit) + Number(!!turn.plan.queries?.[0]?.recoverPrimary) + (turn.plan.queries?.[0]?.checkCoverage ? 2 : 0)
   const proposal =
     decision?.action === 'search' && decision.option === undefined ? decision : undefined
   const basis = proposal && turn.sources[proposal.basis - 1]
@@ -1029,7 +1029,10 @@ export function Exchange({
               {turn.plan.queries[0].checkCoverage && 'Solvio can recheck an early stop within your search limit, then check the draft for missing details and add cited passages. '}
               {turn.plan.queries[0].recoverPrimary && 'One retry can check up to two missed primary papers. '}
               {turn.plan.queries[0].correctionLimit && 'One extra PubMed request may check up to three linked correction notices by ID. '}
+              {turn.plan.queries[0].correctionArchive && 'One extra request to NCBI may retrieve open correction text for up to three PubMed Central IDs. '}
+              {turn.plan.queries[0].correctionLimit && 'Any notice text retrieved goes to the answer model for checking limitations. '}
               Your model may read the publication excerpts again without seeing its draft to check the conclusion.
+              {turn.plan.queries[0].conclusionAudit && ' One more call checks the complete answer for omissions and overstatements.'}
             </p>
           )}
           {turn.plan.orchestrated && turn.plan.queries?.some((q) => q.candidateLimit) && (
@@ -1645,6 +1648,8 @@ export function Exchange({
                   excerpt: 'Link verified. Notice excerpt below.',
                 }[c.status]}
               </p>
+              {c.doi && <p><a href={'https://doi.org/' + c.doi} target="_blank" rel="noreferrer">Open publisher notice</a> · {c.doi}</p>}
+              {c.archive && <p>PubMed Central · {c.archive} · {c.excerpt ? 'Open correction text' : 'No verified text available'}</p>}
               {c.title && <strong>{c.title}</strong>}
               {c.excerpt && <p>{c.excerpt}</p>}
             </blockquote>
@@ -1653,6 +1658,9 @@ export function Exchange({
       )}
       {turn.plan.studyFindings && (
         <StudyFindings findings={turn.plan.studyFindings} sources={turn.sources} inspect={inspect} />
+      )}
+      {turn.status === 'complete' && turn.plan.conclusionAudit && (
+        <ConclusionAudit audit={turn.plan.conclusionAudit} inspect={inspect} />
       )}
       {turn.status === 'complete' && turn.plan.secondReading && (
         <SecondReading check={turn.plan.secondReading} inspect={inspect} />
@@ -2016,6 +2024,37 @@ function StudyFindings({ findings, sources, inspect }: {
           </button>
         ))}. Check the original excerpts.</p>
       )}
+    </details>
+  )
+}
+
+function ConclusionAudit({ audit, inspect }: {
+  audit: NonNullable<Turn['plan']['conclusionAudit']>
+  inspect: (index: number) => void
+}) {
+  if (audit.status === 'unavailable') return <p className="fine">Whole-answer check unavailable. Verify the conclusion against the original studies.</p>
+  const dimensions = {
+    coverage: 'Requested studies and outcomes',
+    attribution: 'Attribution to original studies',
+    estimates: 'Estimates and uncertainty',
+    comparison: 'Comparability and conflicting evidence',
+    interpretation: 'Strength of the conclusion',
+  }
+  const labels = { pass: 'No gap flagged', issue: 'Review needed', uncertain: 'Uncertain' }
+  return (
+    <details className="study-findings" open={audit.recovered.length > 0}>
+      <summary>Whole-answer check · {audit.issues.length ? audit.issues.length === 1 ? audit.issues[0] : audit.issues.length + ' points to review' : 'No additional gaps flagged'}</summary>
+      {audit.issues.length > 1 && <p>{audit.issues.join(' · ')}</p>}
+      <p className="fine">The answer model checked the full response in a fresh pass. Verify the interpretation before relying on it.</p>
+      {audit.recovered.length > 0 && <strong>Additional results to review</strong>}
+      {audit.recovered.map(({ source, text }) => (
+        <blockquote key={source + text}>
+          <button type="button" className="link" onClick={() => inspect(source - 1)}>Inspect paper [{source}]</button>
+          <p>{text}</p>
+        </blockquote>
+      ))}
+      <ul>{(Object.keys(dimensions) as (keyof typeof dimensions)[]).map(key =>
+        <li key={key}>{dimensions[key]} · {labels[audit.checks[key]]}</li>)}</ul>
     </details>
   )
 }

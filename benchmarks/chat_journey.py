@@ -1358,3 +1358,74 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     assert "https://pubmed.ncbi.nlm.nih.gov/8/" in html
     assert html.count("<table>") == 2 and '<h3 id="e2">' in html
     assert "<script" not in html and result in html
+
+
+@pytest.mark.django_db(transaction=True)
+def test_chat_named_study_checks_whole_answer(chat, monkeypatch):
+    from solvio import claim_audit, completeness, conclusion_audit
+
+    page, posts = chat
+    result = "Walking distance increased by 25 m."
+    other = "Walking speed did not improve."
+
+    def allow(route):
+        posts.append(route.request.post_data_json)
+        route.continue_()
+
+    async def lookup(self):
+        return 1, [
+            dict(
+                pmid="32",
+                title="SAMPLE stroke rehabilitation study",
+                abstractText=result + " " + other,
+            )
+        ]
+
+    async def model(prompt, messages, *, stage="answer", **kwargs):
+        if stage in ("followup", "gapSearch"):
+            yield '{"action":"finish"}'
+        elif stage == "findings":
+            yield '{"1":[null,[1,2],null]}'
+        elif stage == "answer":
+            yield "Walking distance increased by 25 m {{source 1}}."
+        elif stage == "coverage":
+            yield json.dumps(dict.fromkeys(completeness.FIELDS, "covered"))
+        elif stage == "conclusion":
+            yield '{"direction":"open","results":[1,2],"caution":"none","basis":null}'
+        else:
+            assert stage == "answerCheck"
+            yield json.dumps(
+                dict.fromkeys(conclusion_audit.FIELDS, "pass")
+                | {"coverage": "issue", "missed": [[1, 2]]}
+            )
+
+    async def review(turn, route):
+        return [dict(**claim_audit.pairs(turn.answer)[0], verdict="support", quote=result)], ""
+
+    page.route("**/api/chat", allow)
+    monkeypatch.setattr("solvio.evidence.PublicSearch.run", lookup)
+    for module in (
+        "orchestrator",
+        "agent",
+        "study_findings",
+        "completeness",
+        "conclusion_check",
+        "conclusion_audit",
+    ):
+        monkeypatch.setattr("solvio." + module + ".generate", model)
+    monkeypatch.setattr("solvio.agent.assess", review)
+    box = page.get_by_label("Ask Solvio")
+    box.fill(
+        "How consistent is the evidence from the 2018 SAMPLE trial of stroke rehabilitation on walking speed and distance?"
+    )
+    box.press("Enter")
+    approve = page.get_by_role("button", name="Approve investigation")
+    approve.wait_for()
+    assert "checks the complete answer" in page.locator("body").inner_text()
+    approve.click()
+    panel = page.locator("details.study-findings").filter(has_text="Whole-answer check")
+    panel.wait_for(timeout=15000)
+    assert other in panel.inner_text()
+    assert "Requested studies and outcomes" in panel.inner_text()
+    panel.get_by_role("button", name="Inspect paper [1]").click()
+    page.get_by_text("SAMPLE stroke rehabilitation study", exact=False).last.wait_for()

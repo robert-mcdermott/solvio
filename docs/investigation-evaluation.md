@@ -686,3 +686,35 @@ uv run manage.py benchmark_reports "$run" --manifest benchmarks/multi_study_ques
 uv run -m benchmarks.conclusion_readers "$run" --multi-study
 uv run -m benchmarks.conclusion_readers "$run" --multi-study --live kimi deepseek --output "$run/grades.json"
 ```
+
+### Checking complete investigations
+
+The [third review of the earlier answers](../benchmarks/multi_study_scores.json) used Kimi and GLM with one allowed retry for an unusable response. Both accepted the glucose answers on all five dimensions. Both flagged coverage and comparison in the blood-pressure answers. They disagreed on numbers. The strict rule still withheld a pass in both investigations.
+
+We repeated the same six questions with fresh PubMed searches and `ergo:cloud`. These were regression cases. The [repeat scores](../benchmarks/multi_study_recheck.json) keep the original interval check and the cloud readers' decisions separate.
+
+| Check | Glucose control | Blood pressure |
+| --- | ---: | ---: |
+| Target papers retrieved and cited | 3/3 | 3/3 |
+| Target papers represented in accepted findings | 2/3 | 2/3 |
+| Extracted target intervals in the requested rounds | 2/3 | 2/3 |
+| Matching intervals cited in the requested rounds under the original rule | 1/3 | 2/3 |
+| Matching intervals cited in the final answer | 2/3 | 2/3 |
+| Target intervals in supported statements in the requested rounds | 1/3 | 1/3 |
+| Numeric warnings across citation checks | 2 | 1 |
+| Completed in-chat whole-answer checks | 3/3 | 2/3 |
+| Strict pass | No | No |
+
+All five completed checks retained citation warnings. None produced an additional corroborated result. One narrower estimate from the second blood-pressure round was recovered separately through agreement on its source sentence. The broader claim remained under review. One model check was unavailable. The interface exposes that gap and preserves the answer.
+
+The original matcher missed a correctly printed estimate because the comparison groups intervened between the measure and the number. A separate offline check (`withComparisonLabels`) recognized it, bringing requested-round matches to four of six. This recognizes a numeric pattern only. The original score and citation decisions stand. The endpoint-specific retry and revised comparator parsing were added after this live run. Their regression tests do not establish better performance on new studies. A fall from ten to three numeric warnings across two runs cannot establish an improvement in accuracy.
+
+The independent cloud readers saw the questions, full answers and public excerpts without the expected quantities, earlier model judgments or in-chat assessments. They agreed on comparison and uncertainty for both investigations. They differed on glucose coverage and blood-pressure attribution. Both failed blood-pressure coverage and numbers. Each needed one retry on that case. A valid failure or uncertain judgment never triggers a retry. These are model assessments without human adjudication.
+
+The VADT and SPRINT notices yielded metadata only. Solvio retained the alerts and linked the publisher notices. We did not establish which findings the corrections affect. In a separate live test, NCBI linked [a public correction](https://pubmed.ncbi.nlm.nih.gov/37312109/) back to [the original paper](https://pubmed.ncbi.nlm.nih.gov/37226167/). The approved archive lookup matched its PMID and [PubMed Central ID](https://pmc.ncbi.nlm.nih.gov/articles/PMC10262368/) and retrieved body text. This checks retrieval and identity. It does not validate interpretation of a correction.
+
+To repeat the two-reader check on a saved public benchmark run, configure two distinct cloud routes different from the writer. Replace the route names below as needed. The command sends the public benchmark packet to both providers. It records which readers retried and requires a new output filename.
+
+~~~sh
+SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.conclusion_readers "$run" --multi-study --live kimi flash --retry-incomplete --output "$run/recheck.json"
+~~~

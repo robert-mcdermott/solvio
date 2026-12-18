@@ -272,15 +272,52 @@ SECONDARY = re.compile(
 )
 
 
-async def recover(question, sources, route, findings, *, comparators=()):
-    """One smaller result-only pass for missing or malformed paper entries."""
-    from .conclusion_check import packet
+def has_interval(text):
+    from .statistical_support import comparison_effects, normalize
 
-    if not findings.get("skipped"):
+    return any(
+        bounds and bounds[1] <= estimate <= bounds[2] and 0 < bounds[0] < 100
+        for (_, estimate), bounds in comparison_effects(normalize(text))
+    )
+
+
+async def recover(question, sources, route, findings, *, comparators=(), named=()):
+    """One smaller result-only pass for missing or malformed paper entries."""
+    from .checked_ratios import endpoint
+    from .conclusion_check import packet
+    from .publications import pmid
+
+    approved = {pmid(p) for p in comparators if pmid(p)}
+    requested = bool(
+        re.search(
+            r"\b(?:confidence intervals?|CIs?|hazard ratios?|risk ratios?|odds ratios?)\b",
+            question,
+            re.I,
+        )
+    )
+    if not findings.get("skipped") and not (requested and (approved or named)):
         return
     data = packet(question, sources, comparisons=True)
+    outcome = endpoint(question)
+
+    def relevant_interval(text):
+        return (not outcome or endpoint(text) == outcome) and has_interval(text)
+
     candidates = []
-    for n in findings["skipped"]:
+    existing = {row["source"]: row for row in findings["papers"]}
+    # Only revisit an abstention for a named or explicitly approved study
+    # with a concrete interval absent from the first selection.
+    gaps = [
+        n
+        for n, row in existing.items()
+        if requested
+        and n in data["papers"]
+        and (n in named or pmid(sources[n - 1]) in approved)
+        and len(row["results"]) < 3
+        and not any(map(relevant_interval, row["results"]))
+        and any(result_candidate(s) and relevant_interval(s) for s in data["papers"][n].values())
+    ]
+    for n in [*gaps, *findings["skipped"]]:
         if n not in data["papers"]:
             continue
         source = sources[n - 1]
@@ -291,10 +328,9 @@ async def recover(question, sources, route, findings, *, comparators=()):
             candidates.append(n)
     # A fresh search can also return the approved comparator (with a new
     # local number). Reserve space for one fresh primary when available.
-    if comparators:
-        from .publications import pmid
-
-        approved = {pmid(p) for p in comparators if pmid(p)}
+    if named:
+        candidates.sort(key=lambda n: n not in named)
+    if approved:
         prior = [n for n in candidates if pmid(sources[n - 1]) in approved]
         fresh = [n for n in candidates if n not in prior]
         candidates = fresh[:1] + prior + fresh[1:]
@@ -328,6 +364,15 @@ async def recover(question, sources, route, findings, *, comparators=()):
     except (ProviderError, TimeoutError, ValueError, RecursionError):
         return
     for row in retry["papers"]:
+        n = row["source"]
+        if n in existing:
+            additions = [s for s in row["results"] if relevant_interval(s)]
+            if additions:
+                prior = existing[n]
+                prior["results"] = (prior["results"] + additions)[:3]
+                annotate({"papers": [prior]}, data["papers"])
+                recovery["recovered"].append(n)
+            continue
         if row["results"]:
             recovery["recovered"].append(row["source"])
             findings["skipped"].remove(row["source"])

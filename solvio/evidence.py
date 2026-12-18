@@ -34,6 +34,7 @@ from .outbound import services
 from .providers import generate
 from .publications import add_alerts, conflicting_ids, doi, pmid, publication_alerts
 from .search_http import (
+    EUROPE,
     PublicSearch,
     bibliography_disclosure,
     portfolio_disclosure,
@@ -897,6 +898,13 @@ def preview_search(plan, available):
                 preview["checkCoverage"] = True
             if kind == PUBMED and service == NCBI and not plan.get("discovery", {}).get("review"):
                 preview["correctionLimit"] = 3
+                if (
+                    PMC in plan.get("discovery", {}).get("databases", [])
+                    and available.get(PMC) == EUROPE
+                ):
+                    preview["correctionArchive"] = 3
+            if plan.get("namedStudy") or (plan.get("discovery") and plan.get("continuation")):
+                preview["conclusionAudit"] = True
             preview["secondReading"] = True
             preview["retryResponse"] = True
         queries.append(preview)

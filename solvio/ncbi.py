@@ -81,6 +81,7 @@ def articles(raw, ids, *, strict=False):
             "journalInfo": {"journal": {"title": journal}},
             "doi": entry.findtext("PubmedData/ArticleIdList/ArticleId[@IdType='doi']")
             or article.findtext("ELocationID[@EIdType='doi']"),
+            "pmcid": entry.findtext("PubmedData/ArticleIdList/ArticleId[@IdType='pmc']"),
             "pubTypeList": {
                 "pubType": [text(n) for n in article.findall("PublicationTypeList/PublicationType")]
             },

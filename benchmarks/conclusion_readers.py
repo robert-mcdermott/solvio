@@ -66,7 +66,7 @@ def measures(text):
     return set(statistical_support.effects(statistical_support.normalize(text), qualified=True))
 
 
-def inspect_round(r, target, references):
+def inspect_round(r, target, references, *, comparison_labels=False):
     """Bind each requested interval to one statement citing that specific primary PMID."""
     cited = set()
     expected = measures(ALL_INTERVALS[target])
@@ -75,7 +75,12 @@ def inspect_round(r, target, references):
     matched = False
     for statement, refs in claim_audit.statements(r["answer"]):
         cited.update(refs)
-        if not refs or not expected <= measures(statement):
+        observed = (
+            set(statistical_support.comparison_effects(statistical_support.normalize(statement)))
+            if comparison_labels
+            else measures(statement)
+        )
+        if not refs or not expected <= observed:
             continue
         for n in refs:
             if 1 <= n <= len(r["sources"]):
@@ -94,7 +99,19 @@ def inspect_round(r, target, references):
     return {"question": r["question"], "answer": r["answer"], "records": records}, matched
 
 
-async def judge(data, route, prompt=PROMPT):
+async def judge(data, route, prompt=PROMPT, *, retries=None):
+    grade = await read_once(data, route, prompt)
+    if retries is not None and grade is None:
+        retries.append(route.model)
+        grade = await read_once(
+            data,
+            route,
+            prompt + "\nReturn the five required JSON fields only. No commentary or Markdown.",
+        )
+    return grade or dict.fromkeys(AXES, "unavailable")
+
+
+async def read_once(data, route, prompt):
     try:
         raw = await orchestrator.ask(
             prompt,
@@ -114,7 +131,7 @@ async def judge(data, route, prompt=PROMPT):
         raise
     except (ProviderError, TimeoutError, ValueError, RecursionError) as exc:
         print(route.model, type(exc).__name__, flush=True)
-    return dict.fromkeys(AXES, "unavailable")
+    return None
 
 
 def score(values, reviews, *, final=None):
@@ -159,6 +176,21 @@ def accepted_interval(r, target, entries, local):
     return False
 
 
+def interval_status(records, target, matched):
+    """Explain a failed quantity check without relaxing the acceptance rule."""
+    papers = [s for s in records if pmid(s) == target]
+    if not papers:
+        return "paper_missing"
+    if any(p.get("publicationAlerts") for p in papers):
+        return "publication_alert"
+    if matched:
+        return "matched"
+    expected = measures(ALL_INTERVALS[target])
+    if not any(expected <= measures(p["excerpt"]) for p in papers):
+        return "no_matching_interval_in_excerpt"
+    return "no_matching_cited_statement"
+
+
 def recheck(rounds, entries, targets):
     """Replay deterministic checks on the same evidence without revising saved verdicts."""
     from solvio import investigation_report, review
@@ -188,6 +220,20 @@ def recheck(rounds, entries, targets):
     return {
         "warnings": warnings,
         "clearedWarnings": cleared,
+        "roundChecks": [
+            {
+                "pmid": uid,
+                "interval": interval_status(r["sources"], uid, targets[uid]),
+                "withComparisonLabels": inspect_round(r, uid, targets, comparison_labels=True)[1],
+                "notices": [
+                    c["status"] for c in r["plan"].get("corrections", []) if c["pmid"] == uid
+                ],
+                "answerCheck": r["plan"].get("conclusionAudit", {}).get("status", "absent"),
+                "reviewPoints": r["plan"].get("conclusionAudit", {}).get("issues", []),
+                "additionalResults": len(r["plan"].get("conclusionAudit", {}).get("recovered", [])),
+            }
+            for r, uid in zip(rounds, targets, strict=False)
+        ],
         "possibleDifferences": leads,
         "flaggedReferences": sorted(
             {
@@ -201,7 +247,9 @@ def recheck(rounds, entries, targets):
     }
 
 
-async def evaluate_run(folder, names, output, *, recovery=False, multi_study=False):
+async def evaluate_run(
+    folder, names, output, *, recovery=False, multi_study=False, retry_incomplete=False
+):
     from django.conf import settings
 
     from solvio.cohort_reviews import digest
@@ -262,8 +310,9 @@ async def evaluate_run(folder, names, output, *, recovery=False, multi_study=Fal
         "cases": {},
     }
     for key, (packet, values, extracted, accepted, recoveries, final) in packets.items():
+        retries = [] if retry_incomplete else None
         reviews = (
-            await asyncio.gather(*(judge(packet, r, prompt) for r in readers))
+            await asyncio.gather(*(judge(packet, r, prompt, retries=retries) for r in readers))
             if len(packet) == len(values) and readers
             else []
         )
@@ -278,6 +327,8 @@ async def evaluate_run(folder, names, output, *, recovery=False, multi_study=Fal
             row["recheck"] = diagnostics[key]
         if readers:
             row.update(score(values, reviews, final=final))
+            if retries is not None:
+                row["retriedReaders"] = sorted(retries)
         result["cases"][key] = row
         print(key, json.dumps(row), flush=True)
     if output:
@@ -296,6 +347,11 @@ if __name__ == "__main__":
         "--live",
         nargs=2,
         help="Send linked answers and public excerpts to two cloud routes.",
+    )
+    parser.add_argument(
+        "--retry-incomplete",
+        action="store_true",
+        help="Retry a missing or malformed reader response once per model and investigation.",
     )
     parser.add_argument("--output", type=Path)
     group = parser.add_mutually_exclusive_group()
@@ -317,5 +373,6 @@ if __name__ == "__main__":
             args.output,
             recovery=args.recovery,
             multi_study=args.multi_study,
+            retry_incomplete=args.retry_incomplete,
         )
     )

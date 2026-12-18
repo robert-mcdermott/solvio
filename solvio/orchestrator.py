@@ -139,7 +139,8 @@ async def ask(prompt, payload, route, stage, model, *, passages=False):
                 raise ValueError
     if (
         stage.startswith("screen")
-        or stage in ("findings", "primary", "coverage", "gapSearch", "conclusionReview")
+        or stage
+        in ("findings", "primary", "coverage", "gapSearch", "conclusionReview", "answerCheck")
     ) and (fence := re.fullmatch(r"\s*```(?:json)?\s*(\{.*\})\s*```\s*", raw, re.S | re.I)):
         raw = fence[1]
     return json.loads(raw, object_pairs_hook=unique_object)

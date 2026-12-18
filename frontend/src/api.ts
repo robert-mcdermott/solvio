@@ -558,6 +558,8 @@ type SearchPolicy = ToolVersion & {
   recoverPrimary?: boolean
   checkCoverage?: boolean
   correctionLimit?: number
+  correctionArchive?: number
+  conclusionAudit?: boolean
   secondReading?: boolean
   retryResponse?: boolean
   allowDesignCheck?: boolean
@@ -907,7 +909,15 @@ export type Turn = {
           missing: QuestionField[]
           added: { field: QuestionField; source: number; text: string }[]
         }
+    conclusionAudit?: { status: 'unavailable' } | {
+      status: 'checked'
+      checks: Record<'coverage' | 'attribution' | 'estimates' | 'comparison' | 'interpretation', 'pass' | 'issue' | 'uncertain'>
+      issues: string[]
+      recovered: { source: number; text: string }[]
+    }
     corrections?: {
+      doi?: string
+      archive?: string
       source: number
       pmid: string
       notice: string
@@ -1332,7 +1342,7 @@ export function chatMarkdown(title: string, turns: Turn[]) {
         t.notice,
         ...(t.plan.corrections ?? []).map((c) =>
           ['Correction check [' + c.source + '] · Impact unresolved', c.notice && 'PMID ' + c.notice,
-            c.status, c.title, c.excerpt].filter(Boolean).join(' · ')),
+            c.status, c.doi && 'DOI ' + c.doi, c.archive, c.title, c.excerpt].filter(Boolean).join(' · ')),
         t.plan.studyFindings?.recovery
           ? 'Primary paper retry · ' + t.plan.studyFindings.recovery.recovered.length + ' of ' +
             t.plan.studyFindings.recovery.attempted.length + ' papers yielded result passages.'
@@ -1354,6 +1364,13 @@ export function chatMarkdown(title: string, turns: Turn[]) {
         ...(t.plan.studyFindings?.sectionCandidates ?? []).map(({ source, text }) =>
           '> Automatic Results section match for review [' + source + '] · ' + text,
         ),
+        ...(t.plan.conclusionAudit?.status === 'checked' ? [
+          '### Whole-answer check by the answer model',
+          t.plan.conclusionAudit.issues.join(' · ') || 'No additional gaps flagged.',
+          ...Object.entries(t.plan.conclusionAudit.checks).map(([key, verdict]) => '- ' + key + ' · ' + verdict),
+          ...t.plan.conclusionAudit.recovered.map((item) =>
+            '> Additional result to review [' + item.source + '] · ' + item.text),
+        ] : t.plan.conclusionAudit ? ['Whole-answer check unavailable.'] : []),
         t.plan.secondReading ? '### Second reading' : '',
         t.plan.secondReading?.summary ?? '',
         t.plan.secondReading?.concern ?? '',

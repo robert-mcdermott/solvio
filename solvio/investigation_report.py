@@ -14,6 +14,7 @@ from . import (
     checked_ratios,
     claim_audit,
     completeness,
+    conclusion_audit,
     corrections,
     discovery,
     finding_checks,
@@ -171,6 +172,7 @@ def snapshot(chain, repeats):
                         "coverage",
                         "corrections",
                         "secondReading",
+                        "conclusionAudit",
                         "claimVersion",
                         "savedComparators",
                         "retried",
@@ -512,7 +514,7 @@ def findings(rounds, entries, mapping, *, recovered=None, estimates=None, ratios
     return groups, questions, published
 
 
-def history(rounds, mapping):
+def history(rounds, mapping, entries):
     lines = ["## Methods and search history"]
     prior = set()
     for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
@@ -708,6 +710,27 @@ def history(rounds, mapping):
                                 notice,
                                 md(c["status"]),
                                 md(c.get("title", "")),
+                                *(
+                                    [f"[Publisher notice](https://doi.org/{notice_doi})"]
+                                    if (notice_doi := corrections.notice_doi(c))
+                                    and not any(x in notice_doi for x in "()")
+                                    else []
+                                ),
+                                *(
+                                    [
+                                        md(
+                                            "PubMed Central · "
+                                            + c["archive"]
+                                            + (
+                                                " · Text retrieved"
+                                                if c.get("excerpt")
+                                                else " · No verified text"
+                                            )
+                                        )
+                                    ]
+                                    if c.get("archive")
+                                    else []
+                                ),
                                 md(c.get("excerpt", "")),
                             ],
                         )
@@ -777,6 +800,46 @@ def history(rounds, mapping):
                     lines.append(
                         f"{label} · {link(local[passage['source']])} · {md(passage['text'])}"
                     )
+        if audit := plan.get("conclusionAudit"):
+            if audit["status"] == "unavailable":
+                lines.append("Whole-answer check unavailable.")
+            else:
+                lines.append(
+                    "**Whole-answer check** · Separate assessment by the answer model. Agreement does not establish correctness."
+                )
+                issues = audit["issues"]
+                if audit["status"] != "checked" or issues != conclusion_audit.summary(
+                    audit, plan, r["answer"], r["sources"], r["assessments"][0]["checks"]
+                ):
+                    raise ValueError("Invalid whole-answer check")
+                lines.append(
+                    "Check these points · " + md(", ".join(issues))
+                    if issues
+                    else "No additional gaps flagged."
+                )
+                if set(audit["checks"]) != set(conclusion_audit.FIELDS) or any(
+                    v not in ("pass", "uncertain", "issue") for v in audit["checks"].values()
+                ):
+                    raise ValueError("Invalid answer assessment")
+                for k, label in conclusion_audit.FIELDS.items():
+                    lines.append(f"- {label} · {audit['checks'][k]}")
+                verified = conclusion_audit.corroborated(
+                    audit, plan, r["sources"], r["answer"], r["assessments"][0]["checks"]
+                )
+                if audit["recovered"] != verified:
+                    raise ValueError("Invalid recovered passage")
+                for item in verified:
+                    ref = local[item["source"]]
+                    if not entries[ref - 1]["flags"] and all(
+                        not any(
+                            c["source"] == item["source"] and c["verdict"] == "conflict"
+                            for c in a["checks"]
+                        )
+                        for a in r["assessments"]
+                    ):
+                        lines.extend(
+                            [f"Additional result to review · {link(ref)}", "> " + md(item["text"])]
+                        )
         for j, check in enumerate(r["assessments"], 1):
             settings = check["reviewer"]
             reviewer = " · ".join(md(settings[k]) for k in MODEL if k in settings)
@@ -1412,7 +1475,7 @@ def render(data):
     if appendix:
         lines.extend(["## Supporting passages", *appendix])
     lines.extend(genomic_details)
-    lines.extend(history(rounds, mapping))
+    lines.extend(history(rounds, mapping, entries))
     lines.extend(references(entries))
     lines.extend(
         [

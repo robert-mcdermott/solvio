@@ -407,3 +407,24 @@ def test_report_distinguishes_section_matches_from_verified_results():
     match["text"] = STATEMENT
     with pytest.raises(ValueError):
         package(data)
+
+
+def test_whole_answer_check_replays_and_rejects_suppressed_warnings():
+    from solvio import conclusion_audit
+
+    data = sample()
+    first = data["rounds"][0]
+    audit = {
+        "status": "checked",
+        "checks": dict.fromkeys(conclusion_audit.FIELDS, "pass"),
+        "missed": [],
+        "recovered": [],
+    }
+    audit["issues"] = conclusion_audit.summary(
+        audit, first["plan"], first["answer"], first["sources"], first["assessments"][0]["checks"]
+    )
+    first["plan"]["conclusionAudit"] = audit
+    assert "Unresolved second reading" in package(data)["markdown"]
+    audit["issues"] = []
+    with pytest.raises(ValueError):
+        package(data)
