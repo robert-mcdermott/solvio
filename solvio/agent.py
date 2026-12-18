@@ -344,6 +344,7 @@ def dialogue(turn, history, *, include_findings=True):
                 payload["previouslyRetrieved"] = turn.plan["repeated"]
                 if scope := turn.plan.get("comparisonScope"):
                     payload["savedComparators"] = turn.plan.get("savedComparators", [])
+                    payload["refreshedComparators"] = turn.plan.get("refreshedComparators", [])
                     payload["withheldTitles"] = scope["withheldTitles"]
             payload["candidateDifferences"] = turn.plan.get("evidenceChecks", [])
         if turn.plan.get("claimRef"):
@@ -1088,10 +1089,22 @@ async def search(
                 yield turn
         if not turn.sources and not turn.plan.get("resumeAt"):
             turn.status = "complete"
-            turn.answer = turn.plan.get("nextDecision", turn.plan.get("decision", {})).get(
-                "question",
-                "No usable records were retrieved. Try specifying the population or outcome.",
-            )
+            failures = {s.get("failure") for s in turn.searches}
+            if "rate_limited" in failures:
+                turn.answer = (
+                    "The search service temporarily limited requests. I couldn't verify the "
+                    "answer. Please retry this question later."
+                )
+            elif any(failures):
+                turn.answer = (
+                    "A search failed before I could verify the answer. Please retry this "
+                    "question later. Relevant papers may still be available."
+                )
+            else:
+                turn.answer = turn.plan.get("nextDecision", turn.plan.get("decision", {})).get(
+                    "question",
+                    "No usable records were retrieved. Try specifying the population or outcome.",
+                )
             yield turn
         return
     if turn.plan.get("adaptive") and turn.sources:
@@ -1401,14 +1414,18 @@ This is a continuation. previouslyRetrieved contains record numbers
 seen in previous searches. Do not treat them as independent corroboration. Use only this
 round's numbered evidence and distinguish new findings from repeated records.
 savedComparators are earlier public abstracts reused for comparison without a fresh
-publication check. Cite their current numbers. withheldTitles identifies earlier papers
+publication check. refreshedComparators were retrieved again this round. Use their
+current text and citation numbers. withheldTitles identifies earlier papers
 with publication alerts for context only. Titles cannot support findings. When asked to
 compare with a previous result, identify the withheld comparator by title and explain
 that the notice needs review. Do not substitute a different study for it or reconstruct
 a missing estimate from memory. Still give the requested current study's direct result.
 Compare the two results directly when available. Explain whether direction, precision,
 or the comparison itself differs. Identify the specific study differences that limit
-interpretation. Do not assert they caused the discrepancy."""
+interpretation. Do not assert they caused the discrepancy. Describe shared control arms
+accurately. Cite each study's design separately. When a ratio interval includes 1,
+explain which directions of effect remain compatible with the data. A null result
+alone does not demonstrate equivalence or a difference between treatments."""
     if turn.plan.get("queries") and turn.plan["queries"][0].get("checkCoverage"):
         system += """
 Use requests as a checklist when present. Answer each in order, including any

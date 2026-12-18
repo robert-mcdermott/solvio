@@ -1,6 +1,6 @@
 # Solvio roadmap
 
-Updated December 17, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
+Updated December 18, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
@@ -75,6 +75,7 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 - [x] [Check one private revision before display](search.md#verify-a-revised-conclusion). Recover corroborated omissions, preserve correction warnings and require fresh citation and whole-answer verification. [Compare model performance](model-comparison.md) on saved public cases and controlled errors.
 - [x] [Compare ratios and confidence intervals in revised answers](search.md#compare-estimates-during-a-revision). Require a new passage match for each estimate, include design context and [test three reviewers](model-comparison.md#rechecking-the-comparison-against-original-passages) on retained public evidence.
 - [x] [Track each explicit question](search.md#check-the-whole-answer) in eligible multi-part investigations. Direct revision toward gaps, recheck every part, and link reviewed answers to sources in chat and reports. [Review the development results](investigation-evaluation.md#multi-part-question-coverage).
+- [x] [Test two unfamiliar comparisons and autonomous follow-ups](investigation-evaluation.md#follow-up-searches-and-independent-grading). Separate retrieval, numerical transcription, citation acceptance and whole-answer grading. Preserve the first runs alongside repeats.
 - [ ] Test successful and rejected revisions on new multi-study comparisons. Score whether the revision answers the comparison itself, preserves each estimate and keeps appropriate qualifications.
 - [ ] Improve the availability of complete checks and distinguish appropriate withholding from unexplained omissions with independent expert adjudication. Test open corrections affecting numbers, author details and tables separately.
 - [ ] Identify omissions per study and endpoint in independent reviews. Test whether targeted searches close those gaps on new questions. Improve support for study timing and design details without promoting claims whose citations cover only part of the sentence.

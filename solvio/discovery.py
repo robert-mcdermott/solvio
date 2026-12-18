@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field, TypeAdapter, field_validator
 
-from . import adaptive, ratio_signals, study_comparison, study_map
+from . import adaptive, ratio_signals, research_questions, study_comparison, study_map
 from .publications import doi, pmid
 from .search_http import route_for
 from .sources import GEO, PMC, PUBMED, REPORTER, TOOLS, TRIALS
@@ -185,17 +185,37 @@ def include_comparators(turn):
     if not scope or not turn.sources:
         return
     excluded = {uid for search in turn.searches for uid in search.get("excludedPmids", [])}
+    excluded.update(pmid(r) for r in turn.sources if r.get("publicationAlerts"))
     excluded.update(
         row.get("pmid")
         for search in turn.searches
         for row in search.get("topicScreen", [])
         if row.get("publicationAlerts")
     )
-    carried = []
+    carried, refreshed = [], []
+    retrieved = {n for search in turn.searches for n in search.get("citations", [])}
     # Reserve two independent slots after the fresh results. A full search
     # must not erase the approved comparison that motivated the follow-up.
     for record in scope["papers"][:2]:
-        if pmid(record) in excluded:
+        if not pmid(record) or pmid(record) in excluded or record.get("publicationAlerts"):
+            continue
+        # A fresh copy may lack the new trial's acronym. Keep it eligible
+        # for comparison only, without duplicating or restoring the old text.
+        matches = [
+            n
+            for n, other in enumerate(turn.sources, 1)
+            if other["kind"] == PUBMED and pmid(record) == pmid(other)
+        ]
+        if matches:
+            n = matches[0]
+            current = turn.sources[n - 1]
+            if (
+                len(matches) == 1
+                and n in retrieved
+                and current.get("excerpt")
+                and not (doi(record) and doi(current) and doi(record) != doi(current))
+            ):
+                refreshed.append(n)
             continue
         if any(
             record["key"] == other["key"]
@@ -207,6 +227,8 @@ def include_comparators(turn):
             continue
         turn.sources.append(record)
         carried.append(len(turn.sources))
+    if refreshed:
+        turn.plan["refreshedComparators"] = refreshed
     if carried:
         turn.plan["savedComparators"] = carried
         turn.plan["repeated"].extend(carried)
@@ -280,6 +302,7 @@ def seed(raw, parent, *, finding=None):
 
 def records(turn):
     label = turn.plan.get("namedStudy", {}).get("name", "")
+    comparators = study_map.comparators(turn.plan)
     return {
         i: {"kind": r["kind"], "title": r["title"], "excerpt": r["excerpt"][:1800]}
         for i, r in enumerate(turn.sources, 1)
@@ -288,9 +311,9 @@ def records(turn):
         and r.get("excerpt")
         and (
             r["kind"] not in (PUBMED, PMC)
-            or not label.isupper()
+            or not (label.isupper() or turn.plan.get("namedStudy", {}).get("acronym"))
             or study_map.identifies(r, label)
-            or i in turn.plan.get("savedComparators", [])
+            or i in comparators
         )
     }
 
@@ -308,6 +331,7 @@ def payload(turn):
     plan = turn.plan
     return {
         "question": turn.question,
+        **research_questions.guide(turn.question),
         "priority": plan["discovery"]["priority"],
         "topic": plan["steps"][0]["terms"][0],
         "previous": [

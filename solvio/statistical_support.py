@@ -23,11 +23,12 @@ EFFECT = re.compile(
     r"\b(?P<kind>hazard ratio|odds ratio|relative risk|risk ratio|mean difference|"
     r"hr|rr|beta|β|md)\b(?: was| of)?\s*[,=:]?\s*(?P<point>" + VALUE + r")"
 )
-INTERVAL = re.compile(
-    r"[\s,;(\[]*(?P<level>\d{1,2}(?:\.\d+)?)\s*(?:%|percent)\s*"
+BOUNDS = (
     r"(?:ci|confidence interval)\b[\s,:=(\[]*(?P<lo>" + VALUE + r")"
     r"\s*(?:to|through|[-–—,])\s*(?P<hi>" + VALUE + r")"
 )
+INTERVAL = re.compile(r"[\s,;(\[]*(?P<level>\d{1,2}(?:\.\d+)?)\s*(?:%|percent)\s*" + BOUNDS)
+UNSPECIFIED = re.compile(r"[\s,;(\[]*" + BOUNDS)
 POSITIVE = re.compile(
     r"\b(?:statistically significant|reached statistical significance|achieved statistical significance)\b"
 )
@@ -215,11 +216,29 @@ def probabilities(text):
         yield op, Decimal(m["num"]), adjustment
 
 
+def unlabelled_bounds(text):
+    # Extra citation check only. Preserve frozen report and ratio parsers.
+    for match in EFFECT.finditer(QUALIFIED_RATIO.sub(r"\1", text)):
+        if bounds := UNSPECIFIED.match(match.string, match.end()):
+            kind = match["kind"]
+            yield (
+                (MEASURES.get(kind, kind), Decimal(match["point"])),
+                tuple(map(Decimal, bounds.groups())),
+            )
+
+
 def statistical_checks(claim, parts):
     claim = normalize(claim)
     parts = [normalize(s) for s in parts]
     notes = []
     results = {entry for part in parts for entry in trial_effects(part)}
+    if claimed := set(unlabelled_bounds(claim)):
+        available = {(effect, interval[1:]) for effect, interval in results if interval}
+        available.update(pair for part in parts for pair in unlabelled_bounds(part))
+        if claimed - available:
+            notes.append(
+                "Check the confidence interval. Both bounds must accompany the same estimate in one passage."
+            )
     if arm_mismatch(claim, parts):
         notes.append(
             "Check the treatment arm. Match the dose, comparator and interval to the same result."

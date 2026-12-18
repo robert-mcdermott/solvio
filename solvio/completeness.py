@@ -57,9 +57,7 @@ async def reconsider(turn, route):
     try:
         raw = await orchestrator.ask(
             discovery.FOLLOW + study_map.PLANNING + SEARCH,
-            discovery.payload(turn)
-            | study_map.guide(study_map.for_turn(turn))
-            | research_questions.guide(turn.question),
+            discovery.payload(turn) | study_map.guide(study_map.for_turn(turn)),
             route,
             "gapSearch",
             generate,
@@ -139,8 +137,7 @@ def additions(answer, papers, raw):
 async def audit(turn, route):
     """Repair the draft with source text only, before the regular citation audit."""
     data = conclusion_check.packet(turn.question, turn.sources, comparisons=True)
-    saved = set(turn.plan.get("savedComparators", []))
-    excluded = set(turn.plan.get("studyMap", {}).get("missingAcronym", [])) - saved
+    excluded = study_map.unrelated(turn.plan)
     data["papers"] = {n: parts for n, parts in data["papers"].items() if n not in excluded}
     if not data["papers"]:
         return {"status": "noPapers"}

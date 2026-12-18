@@ -941,3 +941,33 @@ We repeated two development cases from the [comparison questions](../benchmarks/
 | Recheck after recomputing support | 2 | Both estimates entered the accepted findings. All three requests had supporting links, including the limitation on ranking treatments. The rebuilt report reproduced from its saved snapshot. |
 
 The rechecks reused the original evidence and the draft-free reading. They tested revision and report generation without repeating retrieval. The first round still had unresolved concerns, including a publication alert in its search results. The next test should use fresh questions and separate grading of relevance, completeness and interpretation. A correct source link alone cannot establish that the linked claim answers the intended question.
+
+## Follow-up searches and independent grading
+
+Two new [question pairs](../benchmarks/followup_questions.json) tested whether a researcher could ask about one trial, then compare it with another without repeating the first name. We fixed the [reference answers](../benchmarks/followup_references.json) before the first investigation. The agent received only the questions. The key covered the primary endpoint, interval, direction and limits on interpretation.
+
+- [REDUCE-IT](https://pubmed.ncbi.nlm.nih.gov/30415628/) and [STRENGTH](https://pmc.ncbi.nlm.nih.gov/articles/PMC7667577/) tested whether Solvio distinguished primary and secondary outcomes and avoided ranking formulations across separate trials.
+- [monarchE](https://pubmed.ncbi.nlm.nih.gov/32954927/) and [PALLAS](https://pubmed.ncbi.nlm.nih.gov/34874182/) tested eligibility, interim versus final analyses and reporting of confidence bounds when the abstract omitted the level.
+
+Each investigation used two linked chat turns, live PubMed, automatic follow-ups within a three-search limit per turn and a disposable database. Anthropic returned `claude-haiku-5-5` on all 69 investigation calls and four separate grading calls. Each grader saw the public key, answers and relevant records with round-local citation numbers. It did not see the writer identity or Solvio's internal assessments. The same model family wrote and graded the answers, so shared errors remain possible. Expert adjudication is outstanding.
+
+| Run | Agent calls | Primary papers found | Extra searches in turn two | Exact estimates cited in turn two | Of those, accepted in the report | Reader dimensions passed |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Cardiovascular, first | 14 | 0/2 | 0 | 0/2 | 0/2 | None |
+| Cardiovascular, repeat | 19 | 2/2 | 1 | 2/2 | 0/2 | Numbers, comparison |
+| Breast cancer, first | 18 | 2/2 | 1 | 2/2 with a conflicting confidence level elsewhere | 1/2 | Numbers, comparison |
+| Breast cancer, repeat | 18 | 2/2 | 1 | 2/2 | 2/2 | Coverage, attribution, numbers, comparison |
+
+The [scores](../benchmarks/followup_scores.json) count an explicit hazard ratio and interval in a statement citing the correct original paper once. A match can occur in an appended quotation. The separate prose check flags a conflicting confidence level even if the reader passes the numbers. The first breast cancer answer added a 95% level for PALLAS and later quoted the original bounds without a level. The repeat acknowledged the omission. Neither repeat passed the reader's uncertainty assessment. A correct estimate alone cannot establish support for every part of the sentence or justify a comparison.
+
+The first cardiovascular search returned reviews. PubMed rate-limited the second turn. After changes to trial name and intervention parsing, the repeat retrieved both originals on the initial search of their respective turns. Its autonomous search added no target paper. Both breast cancer follow-ups found the earlier paper again. That refreshed an earlier result without adding a third independent study. The second breast cancer run also used updated planning and comparator checks. These were iterative development runs, with different changes between runs and variable service availability. They cannot isolate the effect of any single change. Further updates to interval verification and uncertainty guidance followed grading and have only been tested offline.
+
+To reproduce with a configured direct Anthropic Haiku 5.5 route, run one case at a time in a new directory. Live calls incur charges. Substitute `adjuvant` for `omega` in both the path and case to run the other comparison.
+
+```sh
+SOLVIO_CLOUD_ONLY=1 uv run benchmarks/run_reports.py --route default --manifest benchmarks/followup_questions.json --case omega --output output/new-omega
+uv run -m benchmarks.followup_grading output/new-omega --case omega
+SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.followup_grading output/new-omega --case omega --route default
+```
+
+The middle command checks the saved replay offline. The final command sends the public grading packet for a fresh reading. Keep raw replays private.

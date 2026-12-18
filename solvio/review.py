@@ -4,7 +4,7 @@ import asyncio
 import json
 import re
 
-from . import claim_audit, finding_checks, statistical_support, trial_context
+from . import claim_audit, finding_checks, statistical_support, study_map, trial_context
 from .budget import BudgetDenied
 from .catalog import reviewer_route
 from .interpretation import adjacent_site_limit, interpretation_checks
@@ -401,9 +401,7 @@ def adjacent_citation(turn):
     original = claim_audit.pairs(turn.answer)
     if len(original) >= claim_audit.LIMIT:
         return None
-    excluded = set(plan.get("studyMap", {}).get("missingAcronym", [])) - set(
-        plan.get("savedComparators", [])
-    )
+    excluded = study_map.unrelated(plan)
     for line in claim_audit.prose_lines(turn.answer):
         if (
             not re.match(r"(?:[-*] |[A-Za-z])", line)

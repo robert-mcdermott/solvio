@@ -1,0 +1,6 @@
+{
+  "30415628": {"effect":"HR 0.75 (95% CI 0.68 to 0.83)", "conclusion":"Lower primary event hazard with icosapent ethyl versus placebo. Distinguish the secondary endpoint."},
+  "33190147": {"effect":"HR 0.99 (95% CI 0.90 to 1.09)", "conclusion":"No benefit detected for omega-3 carboxylic acids versus corn oil. The interval allows benefit or harm. Separate trials cannot establish formulation superiority."},
+  "32954927": {"effect":"HR 0.75 (95% CI 0.60 to 0.93)", "conclusion":"At the interim analysis, adding abemaciclib improved invasive disease-free survival in high-risk node-positive early breast cancer."},
+  "34874182": {"effect":"HR 0.96 (CI 0.81 to 1.14)", "conclusion":"The broader early breast cancer cohort showed no significant improvement with added palbociclib. The abstract omits the confidence level. Different eligibility and separate controls prevent a direct ranking."}
+}

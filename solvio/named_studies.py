@@ -13,6 +13,12 @@ LABEL = re.compile(
     r"(?= (?:[a-z-]+ ){0,4}(?:trial|study|cohort|analysis|paper|report)\b|"
     r" [A-Z][a-z]+['’]s? [A-Z][a-z]+ Study\b| et al\b)"
 )
+# A mixed-case acronym can follow a surname. Search by the label as printed.
+MIXED = re.compile(r"(?:[A-Z][a-z]{2,24} )?(?P<name>[a-z]{2,14}[A-Z][A-Za-z0-9-]{0,6})(?= trial\b)")
+INTERVENTION = re.compile(
+    r" trial of ([a-z][a-z-]{1,30}(?:-\d{1,2})?(?: [a-z][a-z-]{1,20}){0,2}?)"
+    r"(?=[,.?;]|$| (?:report|show|find|for|versus|vs\.?|compared with|in|after)\b)"
+)
 # Also accept conventional references such as "EXAMPLE trial (2019)"
 # and "Jones et al. (2019)" when they contain a single publication year.
 CITATION = re.compile(
@@ -39,7 +45,9 @@ def identify(question):
         return None
     year = years[0]
     before = CITATION.search(question[: year.start()])
-    after = LABEL.match(question[year.end() :].lstrip())
+    tail = question[year.end() :].lstrip()
+    mixed = MIXED.match(tail)
+    after = mixed or LABEL.match(tail)
     if before and after:
         return None
     label = after or before
@@ -63,7 +71,7 @@ def identify(question):
         return None
     if set(name.split()) & {"AND", "OR", "NOT"}:
         return None
-    author = " " not in name and not name.isupper() and "-" not in name
+    author = not mixed and " " not in name and not name.isupper() and "-" not in name
     # Keep the two words nearest a specific endpoint. Avoid an umbrella
     # "control" or "mortality" if the question supplies a more specific topic.
     topics = []
@@ -96,24 +104,31 @@ def identify(question):
             )
     # A prevention question may not name a disease. Preserve the trial
     # label and year when the question explicitly names its intervention.
-    if not topics and not fallback and not author and name[:3].isupper():
-        intervention = re.match(
-            r" trial of ([a-z][a-z-]{2,35})(?:[,?]| (?:for|versus|vs\.?|compared with|in|after)\s)",
-            label.string[label.end() :],
-        )
-        if intervention and intervention[1] not in SKIP | {
-            "patients",
-            "participants",
-            "adults",
-            "children",
-            "people",
-            "subjects",
-        }:
+    if not topics and not fallback and not author and (mixed or name[:3].isupper()):
+        intervention = INTERVENTION.match(label.string[label.end() :])
+        if intervention and not set(intervention[1].split()) & (
+            SKIP
+            | {
+                "patients",
+                "participants",
+                "adults",
+                "children",
+                "people",
+                "subjects",
+                "not",
+                "or",
+                "treatment",
+                "therapy",
+                "trial",
+            }
+        ):
             topics.append(intervention[1])
     topics.extend(fallback)
     if not topics or len(name) > 55 or len(topics[0]) > 55:
         return None
     study = {"name": name, "year": year[0], "author": author, "topic": topics[0]}
+    if mixed:
+        study["acronym"] = True
     # A short acronym can be an ordinary word. Keep an explicitly named
     # supplement alongside the endpoint when it helps disambiguate the study.
     nutrients = set(re.findall(r"\bvitamin [a-k](?:\d{1,2})?\b", question.lower()))
@@ -128,7 +143,8 @@ def query(kind, service, terms, study):
         or service != NCBI
         or terms != [study["topic"], study["name"]]
         or not re.fullmatch(r"[A-Za-z0-9 -]{1,55}", study["name"])
-        or not re.fullmatch(r"[a-z -]{1,55}", study["topic"])
+        or len(study["topic"]) > 55
+        or not re.fullmatch(r"[a-z -]+|[a-z-]+-\d{1,2}(?: [a-z-]+){0,2}", study["topic"])
         or not YEAR.fullmatch(study["year"])
     ):
         raise ValueError("Invalid study lookup.")

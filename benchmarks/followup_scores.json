@@ -1,0 +1,220 @@
+{
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "runs": {
+    "omega": {
+      "case": "omega",
+      "report": "4edb8dd50670a513069ae95442d5fd316a1a6af2f899347546bf705d3ce2f12e",
+      "key": "fed22d2dc039202fc58757bbe7b0534548bea492b547a51e8853b8889891692e",
+      "rounds": [
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "30415628"
+          ],
+          "exactInProse": [],
+          "acceptedInProse": [],
+          "levelMismatch": []
+        },
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 0,
+          "failures": [
+            "rate_limited"
+          ],
+          "requested": [
+            "30415628",
+            "33190147"
+          ],
+          "exactInProse": [],
+          "acceptedInProse": [],
+          "levelMismatch": []
+        }
+      ],
+      "proseCheck": "incomplete",
+      "reader": {
+        "coverage": "fail",
+        "attribution": "fail",
+        "numbers": "fail",
+        "comparison": "fail",
+        "uncertainty": "fail"
+      },
+      "agentCalls": 14,
+      "readerCalls": 1
+    },
+    "adjuvant": {
+      "case": "adjuvant",
+      "report": "31f9642097f2aad3c88fd53e016f3cd4cc91652334c2b88240c9fc26c69205e9",
+      "key": "fed22d2dc039202fc58757bbe7b0534548bea492b547a51e8853b8889891692e",
+      "rounds": [
+        {
+          "initial": [
+            "32954927"
+          ],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "32954927"
+          ],
+          "exactInProse": [
+            "32954927"
+          ],
+          "acceptedInProse": [
+            "32954927"
+          ],
+          "levelMismatch": []
+        },
+        {
+          "initial": [
+            "34874182"
+          ],
+          "additional": [
+            "32954927"
+          ],
+          "followups": 1,
+          "failures": [],
+          "requested": [
+            "32954927",
+            "34874182"
+          ],
+          "exactInProse": [
+            "32954927",
+            "34874182"
+          ],
+          "acceptedInProse": [
+            "34874182"
+          ],
+          "levelMismatch": [
+            "34874182"
+          ]
+        }
+      ],
+      "proseCheck": "fail",
+      "reader": {
+        "coverage": "fail",
+        "attribution": "fail",
+        "numbers": "pass",
+        "comparison": "pass",
+        "uncertainty": "fail"
+      },
+      "agentCalls": 18,
+      "readerCalls": 1
+    },
+    "repeat-omega": {
+      "case": "omega",
+      "report": "82e9e02ddf17aad03e8e3bf5b4d12e70277555c86853245b5f1cf0dfe9a8dffd",
+      "key": "fed22d2dc039202fc58757bbe7b0534548bea492b547a51e8853b8889891692e",
+      "rounds": [
+        {
+          "initial": [
+            "30415628"
+          ],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "30415628"
+          ],
+          "exactInProse": [
+            "30415628"
+          ],
+          "acceptedInProse": [
+            "30415628"
+          ],
+          "levelMismatch": []
+        },
+        {
+          "initial": [
+            "33190147"
+          ],
+          "additional": [],
+          "followups": 1,
+          "failures": [],
+          "requested": [
+            "30415628",
+            "33190147"
+          ],
+          "exactInProse": [
+            "30415628",
+            "33190147"
+          ],
+          "acceptedInProse": [],
+          "levelMismatch": []
+        }
+      ],
+      "proseCheck": "pass",
+      "reader": {
+        "coverage": "fail",
+        "attribution": "fail",
+        "numbers": "pass",
+        "comparison": "pass",
+        "uncertainty": "fail"
+      },
+      "agentCalls": 19,
+      "readerCalls": 1
+    },
+    "repeat-adjuvant": {
+      "case": "adjuvant",
+      "report": "def1177118de6ecabd00e93e1fcd687b4217a0fa655ddc0965a30bd8ae4460c4",
+      "key": "fed22d2dc039202fc58757bbe7b0534548bea492b547a51e8853b8889891692e",
+      "rounds": [
+        {
+          "initial": [
+            "32954927"
+          ],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "32954927"
+          ],
+          "exactInProse": [
+            "32954927"
+          ],
+          "acceptedInProse": [
+            "32954927"
+          ],
+          "levelMismatch": []
+        },
+        {
+          "initial": [
+            "34874182"
+          ],
+          "additional": [
+            "32954927"
+          ],
+          "followups": 1,
+          "failures": [],
+          "requested": [
+            "32954927",
+            "34874182"
+          ],
+          "exactInProse": [
+            "32954927",
+            "34874182"
+          ],
+          "acceptedInProse": [
+            "32954927",
+            "34874182"
+          ],
+          "levelMismatch": []
+        }
+      ],
+      "proseCheck": "pass",
+      "reader": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "numbers": "pass",
+        "comparison": "pass",
+        "uncertainty": "fail"
+      },
+      "agentCalls": 18,
+      "readerCalls": 1
+    }
+  }
+}

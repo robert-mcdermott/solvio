@@ -14,6 +14,7 @@ from . import (
     research_questions,
     review,
     study_findings,
+    study_map,
 )
 from . import statistical_support as stats
 from .budget import BudgetDenied
@@ -159,9 +160,7 @@ def packet(turn, reading):
     ):
         return None
     data = conclusion_check.packet(turn.question, turn.sources, comparisons=True)
-    excluded = set(plan.get("studyMap", {}).get("missingAcronym", [])) - set(
-        plan.get("savedComparators", [])
-    )
+    excluded = study_map.unrelated(plan)
     papers = {n: parts for n, parts in data["papers"].items() if n not in excluded}
     if not papers:
         return None
@@ -433,9 +432,7 @@ def reconstruct(turn, data, reading):
     group = ratio_comparison.comparison(
         turn.question, turn.sources, reading, proposed, turn.plan["studyFindings"]
     )
-    if group and set(turn.plan.get("savedComparators", [])) <= {
-        r["source"] for r in group["items"]
-    }:
+    if group and study_map.comparators(turn.plan) <= {r["source"] for r in group["items"]}:
         if any(c["source"] in data["held"] for c in proposed + data["additionalDetails"]):
             return None
         return comparison_draft(lines, data, group)

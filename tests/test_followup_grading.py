@@ -1,0 +1,87 @@
+import json
+
+import pytest
+
+from benchmarks import followup_grading as grader
+from solvio import named_studies
+from solvio.management.report_benchmark import load_cases
+from solvio.ncbi import NCBI
+from solvio.sources import PUBMED
+
+
+def test_public_cases_keep_year_intervention_or_condition_and_label():
+    cases = load_cases(grader.QUESTIONS)
+    key = json.loads(grader.KEY.read_bytes())
+    assert set(key) == {uid for case in cases for uid in case["references"]}
+    assert all(len(grader.estimates(r["effect"])) == 1 for r in key.values())
+    queries = []
+    for case in cases:
+        for question in case["questions"]:
+            study = named_studies.identify(question)
+            queries.append(
+                named_studies.query(PUBMED, NCBI, [study["topic"], study["name"]], study)
+            )
+    assert queries == [
+        "(REDUCE-IT AND icosapent ethyl AND 2019[dp]) AND hasabstract",
+        "(STRENGTH AND omega-3 fatty acids AND 2020[dp]) AND hasabstract",
+        "(monarchE AND early breast cancer AND 2020[dp]) AND hasabstract",
+        "(PALLAS AND early breast cancer AND 2022[dp]) AND hasabstract",
+    ]
+
+
+def test_followup_only_counts_new_retrieval_in_the_current_round():
+    r = {
+        "sources": [{"key": f"PMID {n}", "kind": PUBMED} for n in range(1, 5)],
+        "searches": [{"citations": [1]}, {"citations": [1, 2, 3]}, {"failure": "timeout"}],
+    }
+    r["sources"][2]["publicationAlerts"] = [{"kind": "correction"}]
+    assert grader.searches(r, ["1", "2", "3", "4"]) == {
+        "initial": ["1"],
+        "additional": ["2"],
+        "followups": 2,
+        "failures": ["timeout"],
+    }
+
+
+@pytest.mark.parametrize(
+    "claim,exact,mismatch",
+    [
+        ("HR 0.96 (CI 0.81–1.14)", True, False),
+        ("HR 0.96 (95% CI 0.81 to 1.14)", False, True),
+        ("HR 0.96 (CI 0.81–1.15)", False, False),
+        ("RR 0.96 (CI 0.81–1.14)", False, False),
+    ],
+)
+def test_unlabelled_bounds_are_distinct_from_an_inferred_level(monkeypatch, claim, exact, mismatch):
+    from solvio import investigation_report as report
+
+    r = {
+        "sources": [dict(kind=PUBMED, key="PMID 42")],
+        "searches": [{"citations": [1]}],
+        "plan": {"conclusionAudit": {"status": "pass"}},
+        "answer": claim,
+        "question": "What was the hazard ratio?",
+    }
+    rows = [dict(claim=claim, citations=[{"source": 1}], omitted=0)]
+    monkeypatch.setattr(report, "audit_round", lambda r: [{"rows": rows}])
+    monkeypatch.setattr(report, "claim_status", lambda *args: "unclear")
+
+    def check():
+        return grader.inspect(
+            r, ["42"], {"42": {"effect": "HR 0.96 (CI 0.81 to 1.14)"}}, [], {1: 1}
+        )
+
+    result, packet = check()
+    assert bool(result["exactInProse"]) == exact
+    assert bool(result["levelMismatch"]) == mismatch
+    assert result["acceptedInProse"] == []
+    assert set(packet) == {"answer", "question", "records"}
+    r["sources"][0]["key"] = "PMID 43"
+    assert not check()[0]["exactInProse"]
+
+
+def test_accurate_appendix_does_not_cancel_invented_confidence_level():
+    row = dict(requested=["42"], exactInProse=["42"], levelMismatch=[])
+    assert grader.numerical_gate([row]) == "pass"
+    assert grader.numerical_gate([row | {"exactInProse": []}]) == "incomplete"
+    assert grader.numerical_gate([row | {"levelMismatch": ["42"]}]) == "fail"

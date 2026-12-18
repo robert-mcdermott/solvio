@@ -268,3 +268,71 @@ def test_compound_trial_names_are_not_authors(label, tail):
     assert (
         named_studies.identify("The 2020 EXAMPLE OR trial of exampledrug after discharge.") is None
     )
+
+
+@pytest.mark.parametrize(
+    "question,query",
+    [
+        (
+            "What did the 2019 RANDOM trial of fish oil report?",
+            "(RANDOM AND fish oil AND 2019[dp]) AND hasabstract",
+        ),
+        ("The 2019 RANDOM trial of subjects.", None),
+        ("The 2019 RANDOM trial of exercise or placebo.", None),
+        (
+            "The 2019 RANDOM trial of omega-3 fatty acids.",
+            "(RANDOM AND omega-3 fatty acids AND 2019[dp]) AND hasabstract",
+        ),
+        (
+            "Compare the 2020 Jones testA trial of plant protein.",
+            "(testA AND plant protein AND 2020[dp]) AND hasabstract",
+        ),
+    ],
+)
+def test_named_trial_intervention_boundaries(question, query):
+    study = named_studies.identify(question)
+    if query is None:
+        assert study is None
+        return
+    assert named_studies.query(PUBMED, NCBI, [study["topic"], study["name"]], study) == query
+    index = study_map.build(
+        [paper("PMID 10", "Another study.")], [study["topic"], study["name"]], study
+    )
+    assert index["missingAcronym"] == [1]
+
+
+@pytest.mark.parametrize(
+    "patch,blocked",
+    [
+        ({}, False),
+        ({"doi": "10.1234/conflict"}, True),
+        ({"publicationAlerts": [{"kind": "correction"}]}, True),
+        ({"excerpt": ""}, True),
+    ],
+)
+def test_approved_comparator_found_again_keeps_only_new_text(patch, blocked):
+    previous = paper("PMID 12", "Old text.") | {"doi": "10.1234/article"}
+    fresh = previous | {"excerpt": "Updated result."} | patch
+    turn = SimpleNamespace(
+        sources=[paper("PMID 10", "OTHER trial."), fresh, paper("PMID 11", "Unrelated.")],
+        searches=[{"citations": [1, 2, 3]}],
+        plan={
+            "comparisonScope": {"papers": [previous]},
+            "namedStudy": {"name": "OTHER"},
+            "studyMap": {"missingAcronym": [2, 3]},
+            "discovery": LIMITS,
+            "repeated": [2],
+        },
+    )
+    discovery.include_comparators(turn)
+    assert len(turn.sources) == 3 and "savedComparators" not in turn.plan
+    if blocked:
+        assert study_map.unrelated(turn.plan) == {2, 3}
+        assert 2 not in discovery.records(turn)
+    else:
+        assert study_map.unrelated(turn.plan) == {3}
+        assert discovery.records(turn)[2]["excerpt"] == "Updated result."
+    turn.plan.pop("refreshedComparators", None)
+    turn.searches[0]["excludedPmids"] = ["12"]
+    discovery.include_comparators(turn)
+    assert study_map.unrelated(turn.plan) == {2, 3}

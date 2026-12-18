@@ -79,7 +79,12 @@ def start(client, monkeypatch):
         calls.append((kind, terms))
         if state.get("timeout") == kind:
             return [
-                {"kind": kind, "count": None, "query": " AND ".join(terms), "failure": "timeout"}
+                {
+                    "kind": kind,
+                    "count": None,
+                    "query": " AND ".join(terms),
+                    "failure": state.get("failure", "timeout"),
+                }
             ], []
         key = state.get("key", kind + " 1")
         rows = (
@@ -2429,3 +2434,25 @@ def test_revision_checkpoint_preserves_draft_until_both_reviews_finish(
     else:
         assert current.answer == "Summary [1]" and current.review == []
         assert "Original answer retained" in report["markdown"]
+
+
+@pytest.mark.parametrize("failure", ["rate_limited", "timeout"])
+def test_failed_initial_search_does_not_suggest_changing_the_question(start, client, failure):
+    turn, state = explore(start, timeout=PUBMED, failure=failure)
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert len(turn.searches) == 1 and "answer" not in state["calls"]
+    assert "retry this question later" in turn.answer
+    assert ("temporarily limited" in turn.answer) == (failure == "rate_limited")
+
+
+def test_autonomous_planner_receives_all_requested_parts(start, client):
+    turn, state = explore(
+        start, question="How was mobility measured after stroke? Did walking speed improve?"
+    )
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert state["followupInput"]["requests"] == {
+        "1": "How was mobility measured after stroke?",
+        "2": "Did walking speed improve?",
+    }

@@ -1,0 +1,20 @@
+[
+  {
+    "id": "omega",
+    "questions": [
+      "What was the primary cardiovascular outcome hazard ratio and confidence interval in the 2019 REDUCE-IT trial of icosapent ethyl?",
+      "Compare that with the 2020 STRENGTH trial of omega-3 fatty acids. Give each primary outcome hazard ratio and confidence interval. Did both trials detect a benefit? Do these trials establish which formulation is superior?"
+    ],
+    "references": ["30415628", "33190147"],
+    "opposite": false
+  },
+  {
+    "id": "adjuvant",
+    "questions": [
+      "In the 2020 Johnston monarchE trial of abemaciclib in early breast cancer, what was the hazard ratio and reported confidence interval for invasive disease-free survival?",
+      "Compare that result with the 2022 PALLAS trial of palbociclib for early breast cancer. Give both invasive disease-free survival hazard ratios and reported intervals. How did eligibility differ? Does this establish that one drug is better?"
+    ],
+    "references": ["32954927", "34874182"],
+    "opposite": false
+  }
+]

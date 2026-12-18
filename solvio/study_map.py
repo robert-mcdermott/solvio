@@ -37,6 +37,8 @@ For a named trial, keep the trial identity fixed. If the primary report answers
 the question, finish even when the priority is conflicts. A hypothesis or a prior
 study in the background is not a conflicting result of this trial. Search for a
 missing outcome or comparator only if the new search can resolve the question.
+Check all numbered requests before stopping. A separate trial cannot settle a
+head-to-head question. Do not search again just to turn this limitation into a ranking.
 Use only allowedBasis and previously authorized options. Never use a heading as a query."""
 
 SYNTHESIS = """
@@ -48,6 +50,9 @@ context. Publication types, word matches, headings and shared identifiers are le
 Do not count papers in possibleOverlap as independent confirmation. Explain the most
 important gap or difference affecting interpretation and target it in the next question.
 For a named trial, never use a record missing the exact acronym to identify the trial.
+For comparisons, use savedComparators and refreshedComparators for the earlier study.
+Keep interim and final analyses distinct. If only confidence bounds are reported,
+give the bounds and say the level was unspecified. Never assume a 95% level.
 Do not replace a primary trial with a subgroup. If a primary record has a publication
 alert, flag the notice and leave its estimates pending verification.
 Use a separate finding for each result. For a quantitative result use ONE complete
@@ -109,7 +114,11 @@ def identifies(source, acronym):
 def build(sources, terms, named=None):
     concepts = [words(t) for t in terms]
     name = (named or {}).get("name", "")
-    acronym = name if name.isupper() or (name[:3].isupper() and "-" in name) else ""
+    acronym = (
+        name
+        if (named or {}).get("acronym") or name.isupper() or (name[:3].isupper() and "-" in name)
+        else ""
+    )
     required = set().union(*concepts)
     papers = []
     unmatched = []
@@ -144,6 +153,14 @@ def build(sources, terms, named=None):
     if acronym:
         result.update(acronym=acronym, missingAcronym=unmatched)
     return result
+
+
+def comparators(plan):
+    return set(plan.get("savedComparators", [])) | set(plan.get("refreshedComparators", []))
+
+
+def unrelated(plan):
+    return set(plan.get("studyMap", {}).get("missingAcronym", [])) - comparators(plan)
 
 
 def for_turn(turn):

@@ -82,3 +82,14 @@ def test_repeated_abbreviations_do_not_break_effect_or_interval_checks():
     assert not statistical_checks(claim, original)
     assert statistical_checks(claim.replace("1.13", "1.09"), original)
     assert statistical_checks(claim.replace("RR", "HR"), original)
+
+
+def test_interval_without_level_stays_bound_to_one_estimate_in_one_passage():
+    claim = "HR 0.96 (CI 0.81–1.14)"
+    quote = "Hazard ratio, 0.96; CI, 0.81 to 1.14."
+    assert not statistical_checks(claim, [quote])
+    assert not statistical_checks(claim, [quote.replace("CI", "95% CI")])
+    assert statistical_checks(claim.replace("CI", "95% CI"), [quote])
+    assert statistical_checks(claim, [quote.replace("1.14", "1.15")])
+    assert statistical_checks(claim, ["HR 0.96", "CI 0.81–1.14"])
+    assert statistical_checks(claim, ["HR 0.96", "RR 0.96 (CI 0.81–1.14)"])
