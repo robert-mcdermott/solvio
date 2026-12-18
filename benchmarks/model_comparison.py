@@ -1,11 +1,42 @@
 """Replay the shared 60 cases and separately summarize earlier PubMedQA blocks."""
 
+import argparse
+import json
 import os
 from pathlib import Path
 
 import django
 
 from benchmarks import evidence_first as ef
+from solvio.providers import interrupted
+
+
+def compact(corpus, run):
+    """Retain extraction-only predictions without an invented baseline or answer text."""
+    if (
+        run.get("extract") is not True
+        or run["inputs"] != ef.fingerprint(corpus)
+        or run["cases"].keys() != corpus.keys()
+    ):
+        raise ValueError("Expected an extraction run on the complete question set")
+    rows = {}
+    for key, case in corpus.items():
+        result = run["cases"][key]
+        answer = result["answer"]
+        failed = result.get("error") or not answer.strip() or interrupted(answer)
+        rows[key] = {
+            "after": "failed" if failed else ef.qa.verdict(answer),
+            "results": ef.result_ids(case, result.get("findings")),
+            "hash": ef.fingerprint(answer),
+        }
+    return {k: run[k] for k in (*ef.META, "protocol")} | {"cases": rows}
+
+
+def shared_runs():
+    runs = ef.qa.read(ef.SCORES)
+    for name in ("opus", "ergo"):
+        runs.append(ef.qa.read(Path(__file__).with_name(f"{name}_extraction_scores.json")))
+    return runs
 
 
 def compare(corpus, labels, gold, run):
@@ -63,17 +94,23 @@ def by_label(rows):
 def main():
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "solvio.settings")
     django.setup()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compact", type=Path, help="Print compact scores for one extraction run")
+    args = parser.parse_args()
     corpus, labels, gold = ef.cases()
-    runs = ef.qa.read(ef.SCORES)
-    runs.append(ef.qa.read(Path(__file__).with_name("opus_extraction_scores.json")))
+    if args.compact:
+        print(json.dumps(compact(corpus, ef.qa.read(args.compact)), indent=2))
+        return
+    runs = shared_runs()
     for run in runs:
         totals = compare(corpus, labels, gold, run)
         print(run["model"], run["protocol"], totals)
     earlier = ergo_cases()
     if earlier.keys() & corpus.keys():
         raise ValueError("Unexpected overlap with the earlier Ergo runs")
-    print("PubMedQA only. Separate questions and prompts for Ergo.")
+    print("Earlier PubMedQA blocks, separate questions and prompts")
     print("ergo:cloud", by_label(earlier))
+    print("Shared PubMedQA questions by reference label")
     for run in runs:
         answers = {k: (labels[k], v["after"]) for k, v in run["cases"].items() if k not in gold}
         print(run["model"], run["protocol"], by_label(answers))

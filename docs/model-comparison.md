@@ -1,41 +1,50 @@
 # How often did Solvio get the evidence right?
 
-The most useful distinction in these tests is whether the model both answered correctly and selected the evidence needed to support its answer. On 24 SciFact claims, the best observed result on that combined measure was **15 of 24**. A model can produce a valid passage selection and still miss the key finding.
-
-## Where Ergo fits
-
-All six writers answered balanced PubMedQA samples. **Ergo matched 40 of 72 labels (55.6%)** across four earlier blocks. Its questions share zero IDs with the 36 PubMedQA cases used for the other models. Prompts also changed. The same percentage for Sonnet comes from a different sample and cannot establish equal performance. No saved Ergo run covers the shared 60-case test.
-
-| Writer | Earlier PubMedQA | Shared PubMedQA | Yes matched | No matched | Maybe matched | Shared 60 including SciFact |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Ergo | 40/72 (55.6%) | — | 11/24 | 10/24 | 19/24 | — |
-| GLM 5.4 | — | 21/36 (58.3%) | 3/12 | 8/12 | 10/12 | 39/60 |
-| Kimi K3.1 Pro | — | 19/36 (52.8%) | 2/12 | 10/12 | 7/12 | 38/60 |
-| Haiku 5.5 | — | 15/36 (41.7%) | 1/12 | 5/12 | 9/12 | 33/60 |
-| Sonnet 5.5 | — | 20/36 (55.6%) | 2/12 | 8/12 | 10/12 | 38/60 |
-| Opus 5.5 | — | 22/36 (61.1%) | 5/12 | 10/12 | 7/12 | 40/60 |
-
-The three label columns use the reference label on each writer’s PubMedQA sample. A dash means no saved score. The five shared-set rows use the latest saved extraction protocol for each writer. For Ergo we counted the first draft per question from the [development and held-out blocks](../benchmarks/conclusion_scores.json) and [fresh and confirmation blocks](../benchmarks/blind_scores.json), with 9, 9, 12 and 10 matches out of 18 respectively. This excludes a repeat with longer instructions. Substituting that repeat would give 37/72. The 10/18 confirmation result below is already included in 40/72.
-
-Ergo matched 21 of 48 definite labels (43.8%). Of the 27 misses, 26 were Maybe and one was unparsed. Its two passes also agreed on six wrong answers in the confirmation block. A second reading can identify gaps, but agreement alone gives little protection against a repeated error.
+**Ergo matched 32 of 60 reference answers (53.3%)**, the lowest count in this run. Haiku matched 33 and Opus matched 40. The eight-answer gap between Ergo and Opus came entirely from PubMedQA. Both matched 18 of 24 SciFact claims. When we also required the selected passages to cover the annotated evidence, Ergo scored 14/24 and Opus scored 15/24.
 
 ## Single-paper questions
 
-The same 60 cases supplied one abstract excerpt per question. The model selected passages and wrote a short answer. A failed selection left the original excerpt available. **Answer match** counts agreement with the reference direction, including Maybe for PubMedQA. Interrupted answers count as misses. **Valid** counts structurally valid selections bound to the supplied source, including an explicit empty selection. **Rationale** means the chosen text covered all sentences of at least one annotated SciFact explanation. **Both** requires that coverage and a matching answer on the same claim.
+Each model saw the same 36 PubMedQA questions and 24 SciFact claims. Solvio asked it to select result passages from one supplied abstract excerpt and then write a short answer. If selection failed, the writer still had the original excerpt. The table uses the most recent saved extraction run for each model.
 
 | Model | Protocol | Answer match | PubMedQA | SciFact | Valid | Rationale | Both |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Opus 5.5 | Revised | 40/60 (66.7%) | 22/36 | 18/24 | 60/60 | 20/24 | 15/24 |
 | GLM 5.4 | Initial | 39/60 (65.0%) | 21/36 | 18/24 | 56/60 | 15/24 | 10/24 |
 | Kimi K3.1 Pro | Initial | 38/60 (63.3%) | 19/36 | 19/24 | 40/60 | 11/24 | 10/24 |
-| Haiku 5.5 | Initial | 35/60 (58.3%) | 16/36 | 19/24 | 46/60 | 11/24 | 9/24 |
-| Sonnet 5.5 | Initial | 37/60 (61.7%) | 19/36 | 18/24 | 60/60 | 17/24 | 12/24 |
-| Haiku 5.5 | Revised | 33/60 (55.0%) | 15/36 | 18/24 | 60/60 | 19/24 | 14/24 |
 | Sonnet 5.5 | Revised | 38/60 (63.3%) | 20/36 | 18/24 | 60/60 | 19/24 | 15/24 |
-| Opus 5.5 | Revised | 40/60 (66.7%) | 22/36 | 18/24 | 60/60 | 20/24 | 15/24 |
+| Haiku 5.5 | Revised | 33/60 (55.0%) | 15/36 | 18/24 | 60/60 | 19/24 | 14/24 |
+| Ergo | Revised | 32/60 (53.3%) | 14/36 | 18/24 | 55/60 | 18/24 | 14/24 |
 
-GLM and Kimi used Ollama cloud at default effort. Haiku and Sonnet used the configured Anthropic API route with high effort for writing and default effort for selection. Opus used an OpenAI-compatible cloud gateway at medium effort for both. Four Opus responses were interrupted, including one with a correct opening label. The stricter count is 40 instead of 41. The other rows had 60 parseable answers. These are route records. Upstream billing and model identity were not independently audited.
+**Answer match** counts agreement with the reference label. Interrupted answers count as misses. **Valid** counts structurally valid passage selections bound to the supplied source, including explicit empty selections. **Rationale** requires coverage of every sentence of at least one annotated SciFact explanation. **Both** requires that coverage and a correct answer on the same claim. Extra sentences are allowed.
 
-The [protocol changed](investigation-evaluation.md#revised-extraction-and-interpretation) between runs. Differences of one or two cases do not justify ranking providers. The labels do not score explanation quality, search recall or the reliability of multi-study conclusions. Replay the [paired records](../benchmarks/evidence_first_scores.json) and [Opus selections and labels](../benchmarks/opus_extraction_scores.json) with `uv run -m benchmarks.model_comparison` after [preparing the public data cache](investigation-evaluation.md#reproduce-the-comparison).
+The [extraction instructions changed between runs](investigation-evaluation.md#revised-extraction-and-interpretation). Under the initial protocol Haiku matched 35/60 labels and met both criteria on 9/24 claims. Sonnet matched 37/60 and met both on 12/24. The table shows their revised results. A difference of a few cases on a single run gives little basis for ranking models. The scores measure neither search quality nor the accuracy of entire research reports.
+
+## Where Ergo fits
+
+Ergo answered Maybe on 18 of the 24 PubMedQA questions with a definite reference answer. That accounts for 18 of its 22 PubMedQA misses. On SciFact, three of its six misses were outright reversals, all on claims the reference marked as supported. The other three were Maybe. Across both datasets, 55 selections passed validation and 53 contained at least one result passage.
+
+| Model | PubMedQA | Yes matched | No matched | Maybe matched | Answered Maybe on a Yes or No |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Opus 5.5 | 22/36 (61.1%) | 5/12 | 10/12 | 7/12 | 9/24 |
+| GLM 5.4 | 21/36 (58.3%) | 3/12 | 8/12 | 10/12 | 13/24 |
+| Kimi K3.1 Pro | 19/36 (52.8%) | 2/12 | 10/12 | 7/12 | 12/24 |
+| Sonnet 5.5 | 20/36 (55.6%) | 2/12 | 8/12 | 10/12 | 14/24 |
+| Haiku 5.5 | 15/36 (41.7%) | 1/12 | 5/12 | 9/12 | 18/24 |
+| Ergo | 14/36 (38.9%) | 2/12 | 4/12 | 8/12 | 18/24 |
+
+The last column counts errors across the 24 PubMedQA questions whose reference was Yes or No. It helps distinguish a tendency to hedge from a direct reversal of the reference answer.
+
+### Routes and replay
+
+Ergo, GLM and Kimi used Ollama cloud at default effort. We first tried `amazon-ergo` through an OpenAI-compatible gateway. It completed 16 cases before the gateway failed to start more agents. We excluded that partial run and used a fresh `ergo:cloud` run for all 60 cases. Haiku and Sonnet used the configured Anthropic API route with high effort for writing and default effort for selection. Opus used an OpenAI-compatible cloud gateway at medium effort for both. Four interrupted Opus responses counted as misses, including one with a correct opening label. Every other run had 60 parseable answers. Upstream billing and model identity were not independently audited.
+
+Replay the [paired records](../benchmarks/evidence_first_scores.json), [Opus predictions](../benchmarks/opus_extraction_scores.json) and [Ergo predictions](../benchmarks/ergo_extraction_scores.json) with `uv run -m benchmarks.model_comparison` after [preparing the public data cache](investigation-evaluation.md#reproduce-the-comparison). Only the passage selection and synthesis arm was run for Opus and Ergo.
+
+### Earlier Ergo results
+
+Ergo matched 40/72 labels (55.6%) on four earlier PubMedQA blocks with different prompts and no overlapping question IDs. It matched 11/24 Yes, 10/24 No and 19/24 Maybe labels. Of 27 misses on definite labels, 26 were Maybe and one was unparsed.
+
+We counted the first draft per question from the [development and held-out blocks](../benchmarks/conclusion_scores.json) and [fresh and confirmation blocks](../benchmarks/blind_scores.json), with 9, 9, 12 and 10 matches out of 18 respectively. Substituting a repeat with longer instructions would give 37/72. The 10/18 confirmation result below is already included in 40/72.
 
 ## Separate 18-question confirmation set
 

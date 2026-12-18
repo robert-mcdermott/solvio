@@ -475,7 +475,7 @@ SOLVIO_CLOUD_ONLY=1 SOLVIO_MODEL=ergo:cloud uv run -m benchmarks.blind_reading -
 
 ## Evidence before synthesis
 
-See the [model comparison](model-comparison.md) for the shared cases, interrupted responses, separate second readings and controlled reviewer checks.
+See the [six-model comparison](model-comparison.md) for scores on the same 60 questions, interrupted responses, separate second readings and controlled reviewer checks. Ergo and Opus ran only the passage selection and synthesis arm on these questions, so we cannot measure the effect of adding selection for those models.
 
 The [paired evaluation](../benchmarks/evidence_first.py) compares the investigation writer with and without a preliminary call to select result passages. Both arms retain the same original excerpt. The second arm adds the selected passages and interpretation guidance when available. This comparison measures their combined effect. An invalid selection leaves the original evidence available. Neither arm sees expert answers, rationale labels or the other arm's output.
 
@@ -540,6 +540,15 @@ export SOLVIO_CLOUD_ONLY=1
 uv run -m benchmarks.evidence_first --live output/relevance/qa/before.json
 uv run -m benchmarks.evidence_first --extract --live output/relevance/qa/after.json
 uv run -m benchmarks.evidence_first --pair output/relevance/qa/before.json output/relevance/qa/after.json --save output/relevance/qa/paired.json
+```
+
+To replay the six-model table offline, use the same public data cache and run `uv run -m benchmarks.model_comparison`. The replay checks both the input fingerprint and every case ID. It scores the four earlier Ergo blocks separately.
+
+To repeat just the Ergo extraction and synthesis run, use a new output path. The first command sends the public inputs to Ollama's cloud route. The second checks the selections against the original passages and prints labels, result IDs and answer hashes without publication text or generated prose.
+
+```sh
+SOLVIO_CLOUD_ONLY=1 SOLVIO_PROVIDER=ollama SOLVIO_MODEL=ergo:cloud uv run -m benchmarks.evidence_first --extract --workers 3 --live output/relevance/qa/ergo-repeat.json
+uv run -m benchmarks.model_comparison --compact output/relevance/qa/ergo-repeat.json
 ```
 
 ### Blinded model checks of investigation reports

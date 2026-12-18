@@ -9,6 +9,7 @@ from benchmarks import model_comparison
 from solvio import agent
 from solvio import study_findings as findings
 from solvio.budget import BudgetDenied
+from solvio.providers import INTERRUPTION
 from solvio.sources import PMC, PUBMED, TRIALS
 
 PAPERS = {
@@ -168,6 +169,48 @@ def test_pair_grades_all_cases_and_requires_complete_rationale():
         bench.pair(corpus, base, new | dict(model="other"))
     with pytest.raises(ValueError):
         bench.pair(corpus, base, new | dict(cases={}))
+
+
+def test_compact_extraction_requires_all_cases_and_rejects_interrupted_labels():
+    source = {"kind": PUBMED, "excerpt": " ".join(PAPERS[1].values())}
+    corpus = dict.fromkeys(("a", "b"), ("Question", [source], []))
+    selected = findings.decode({1: PAPERS[1]}, {"1": [1, [2], 3]})
+    run = dict(
+        inputs=bench.fingerprint(corpus),
+        model="demo",
+        provider="test",
+        effort="default",
+        extract=True,
+        protocol="checked",
+        cases={
+            "a": {"answer": "Yes. " + INTERRUPTION, "findings": selected},
+            "b": {"answer": "No. Explanation."},
+        },
+    )
+    scores = model_comparison.compact(corpus, run)
+    assert scores["cases"]["a"] == {
+        "after": "failed",
+        "results": [2],
+        "hash": bench.fingerprint(run["cases"]["a"]["answer"]),
+    }
+    assert scores["cases"]["b"]["after"] == "no"
+    assert scores["cases"]["b"]["results"] is None
+    assert "Explanation" not in json.dumps(scores)
+    for mismatch in (dict(inputs="changed"), dict(cases={}), dict(extract=False)):
+        with pytest.raises(ValueError):
+            model_comparison.compact(corpus, run | mismatch)
+
+
+def test_saved_ergo_comparison_uses_shared_cases_and_excludes_earlier_blocks():
+    runs = model_comparison.shared_runs()
+    (ergo,) = [run for run in runs if run["model"] == "ergo:cloud"]
+    keys = ergo["cases"].keys()
+    assert len(keys) == 60
+    assert sum(k.startswith("sf") for k in keys) == 24
+    assert keys.isdisjoint(model_comparison.ergo_cases())
+    for run in runs:
+        assert run["inputs"] == ergo["inputs"]
+        assert run["cases"].keys() == keys
 
 
 def test_blind_check_can_highlight_new_text_from_an_already_cited_source():
