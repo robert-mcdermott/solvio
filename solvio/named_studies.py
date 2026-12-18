@@ -90,6 +90,22 @@ def identify(question):
                     else words[-2:]
                 )
             )
+    # A prevention question may not name a disease. Preserve the trial
+    # label and year when the question explicitly names its intervention.
+    if not topics and not fallback and name.isupper():
+        intervention = re.match(
+            r" trial of ([a-z][a-z-]{2,35}) (?:for|versus|vs\.?|compared with|in)\s",
+            label.string[label.end() :],
+        )
+        if intervention and intervention[1] not in SKIP | {
+            "patients",
+            "participants",
+            "adults",
+            "children",
+            "people",
+            "subjects",
+        }:
+            topics.append(intervention[1])
     topics.extend(fallback)
     if not topics or len(name) > 55 or len(topics[0]) > 55:
         return None

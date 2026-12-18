@@ -1,0 +1,189 @@
+{
+  "initial": {
+    "benchmark": "289ae38bf67a977afcdd9f70630651d642adac5285f428edd2eefeb4d1f6dd77",
+    "rubric": "ab86be49b34a99459d5c4b8537d1a921f427a30326ff63e06711990f850eb7b1",
+    "models": [
+      "kimi-k3.1-pro:cloud",
+      "deepseek-v4.1-flash:cloud"
+    ],
+    "cases": {
+      "kidney": {
+        "extracted": {
+          "32970396": true,
+          "36331190": true
+        },
+        "intervals": {
+          "32970396": true,
+          "36331190": true
+        },
+        "acceptedIntervals": {
+          "32970396": true,
+          "36331190": true
+        },
+        "recoveredEstimates": [
+          {
+            "round": 2,
+            "pmid": "32970396"
+          }
+        ],
+        "reviews": [
+          {
+            "coverage": "pass",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          },
+          {
+            "coverage": "pass",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          }
+        ],
+        "bothPass": [
+          "coverage",
+          "attribution",
+          "numbers",
+          "comparison",
+          "uncertainty"
+        ],
+        "passed": true
+      },
+      "prevention": {
+        "extracted": {
+          "30221597": true,
+          "30158069": false
+        },
+        "intervals": {
+          "30221597": true,
+          "30158069": false
+        },
+        "acceptedIntervals": {
+          "30221597": true,
+          "30158069": false
+        },
+        "recoveredEstimates": [],
+        "reviews": [
+          {
+            "coverage": "fail",
+            "attribution": "pass",
+            "numbers": "fail",
+            "comparison": "fail",
+            "uncertainty": "pass"
+          },
+          {
+            "coverage": "fail",
+            "attribution": "pass",
+            "numbers": "fail",
+            "comparison": "fail",
+            "uncertainty": "pass"
+          }
+        ],
+        "bothPass": [
+          "attribution",
+          "uncertainty"
+        ],
+        "passed": false
+      }
+    }
+  },
+  "retest": {
+    "benchmark": "19a91746e2cc780fb3336589427f6f2a08f292e09411801d70c21e19710a77fb",
+    "rubric": "ab86be49b34a99459d5c4b8537d1a921f427a30326ff63e06711990f850eb7b1",
+    "models": [
+      "kimi-k3.1-pro:cloud",
+      "deepseek-v4.1-flash:cloud"
+    ],
+    "cases": {
+      "kidney": {
+        "extracted": {
+          "32970396": true,
+          "36331190": true
+        },
+        "intervals": {
+          "32970396": true,
+          "36331190": true
+        },
+        "acceptedIntervals": {
+          "32970396": true,
+          "36331190": false
+        },
+        "recoveredEstimates": [
+          {
+            "round": 2,
+            "pmid": "36331190"
+          },
+          {
+            "round": 2,
+            "pmid": "32970396"
+          }
+        ],
+        "reviews": [
+          {
+            "coverage": "pass",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          },
+          {
+            "coverage": "pass",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          }
+        ],
+        "bothPass": [
+          "coverage",
+          "attribution",
+          "numbers",
+          "comparison",
+          "uncertainty"
+        ],
+        "passed": true
+      },
+      "prevention": {
+        "extracted": {
+          "30221597": true,
+          "30158069": true
+        },
+        "intervals": {
+          "30221597": true,
+          "30158069": true
+        },
+        "acceptedIntervals": {
+          "30221597": true,
+          "30158069": true
+        },
+        "recoveredEstimates": [],
+        "reviews": [
+          {
+            "coverage": "pass",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          },
+          {
+            "coverage": "pass",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          }
+        ],
+        "bothPass": [
+          "coverage",
+          "attribution",
+          "numbers",
+          "comparison",
+          "uncertainty"
+        ],
+        "passed": true
+      }
+    }
+  }
+}

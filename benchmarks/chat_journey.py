@@ -1119,6 +1119,17 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     page, posts = chat
     calls = []
 
+    result = (
+        "Sleep did not improve (RR 1.03, 95% CI 0.87 to 1.22)."
+        if extend
+        else "Sleep did not improve."
+    )
+    draft = (
+        "Sleep did not improve at week 8 (RR 1.03, 95% CI 0.87 to 1.22)"
+        if extend
+        else "Sleep did not improve"
+    )
+
     def allow(route):
         posts.append(route.request.post_data_json)
         route.continue_()
@@ -1153,11 +1164,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
                 title=f"Exercise and sleep study {i}",
                 abstractText=f"Exercise and sleep in group {i}. "
                 + ("RESULTS: " if truncated and i == 17 else "")
-                + (
-                    "Sleep did not improve."
-                    if i == (41 if extend else 17)
-                    else f"Sleep improved in group {i}."
-                )
+                + (result if i == (41 if extend else 17) else f"Sleep improved in group {i}.")
                 + " Follow-up lasted only one week. A subgroup analysis found no significant difference.",
             )
             for i in range(1, 49)
@@ -1168,23 +1175,21 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
         if truncated:
             assert "2" not in data["abstractScreen"][0]["records"]
         else:
-            assert data["abstractScreen"][0]["records"]["2"]["result"] == "Sleep did not improve."
+            assert data["abstractScreen"][0]["records"]["2"]["result"] == result
         assert len(data["records"]) == 6
-        assert data["studyFindings"]["papers"][1]["results"][0].endswith("Sleep did not improve.")
+        assert data["studyFindings"]["papers"][1]["results"][0].endswith(result)
         if extend and kwargs.get("stage") != "answerRetry":
             from solvio.providers import IncompleteResponse
 
             yield "Discarded draft {{source 1}}"
             raise IncompleteResponse()
-        yield "Sleep did not improve {{source 2}}."
+        yield draft + " {{source 2}}."
 
     async def review(turn, route):
         from solvio import claim_audit
 
         claim = claim_audit.pairs(turn.answer)[0]
-        return [
-            dict(**claim, verdict="unclear", quote="", candidateQuote="Sleep did not improve.")
-        ], ""
+        return [dict(**claim, verdict="unclear", quote="", candidateQuote=result)], ""
 
     page.route("**/api/chat", allow)
     monkeypatch.setattr("solvio.orchestrator.generate", model)
@@ -1197,7 +1202,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
         if stage == "findings":
             assert data.pop("publications")["2"]["title"].startswith("Exercise and sleep study")
         assert set(data) == {"question", "papers"}
-        assert data["papers"]["2"]["6"].endswith("Sleep did not improve.")
+        assert data["papers"]["2"]["6"].endswith(result)
         if stage == "findings":
             yield json.dumps(
                 {
@@ -1216,7 +1221,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
             yield '{"action":"finish"}'
         else:
             assert stage == "coverage"
-            assert json.loads(messages[0]["content"])["draft"] == "Sleep did not improve [2]."
+            assert json.loads(messages[0]["content"])["draft"] == draft + " [2]."
             yield json.dumps(dict.fromkeys(FIELDS, "covered") | {"population": "missing"})
 
     monkeypatch.setattr("solvio.completeness.generate", coverage_model)
@@ -1243,9 +1248,14 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
         "conclusion",
     ]
     page.get_by_text("Details to verify · study population", exact=False).first.wait_for()
-    findings = page.locator(".study-findings")
+    if extend:
+        recovered = page.get_by_role("region", name="Recovered study estimates")
+        assert result in recovered.inner_text()
+        assert "broader statement still needs review" in recovered.inner_text()
+        assert "Statement 1 · [2]" in recovered.inner_text()
+    findings = page.locator("details.study-findings")
     findings.locator("summary").click()
-    assert "Sleep did not improve." in findings.inner_text()
+    assert result in findings.inner_text()
     assert findings.locator("button").count() == 6
     assert f"[2] Exercise and sleep study {41 if extend else 17}" in findings.inner_text()
     assert "No result passage selected" in findings.inner_text()
@@ -1264,7 +1274,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     assert "Check against citation evidence" in second.inner_text()
     assert "uncited evidence" in second.inner_text()
     assert "Additional result" in second.inner_text()
-    assert "Sleep did not improve." in second.inner_text()
+    assert result in second.inner_text()
     assert "Follow-up lasted only one week." in second.inner_text()
     assert second.locator("button").count() == 3
     if extend:
@@ -1278,10 +1288,10 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     if truncated:
         page.get_by_text("Abstract screening was incomplete", exact=False).wait_for()
         papers.get_by_text("No model assessment", exact=False).click()
-        assert "Sleep did not improve." in papers.inner_text()
+        assert result in papers.inner_text()
         return
     papers.get_by_text("Provisional", exact=False).click()
-    assert "Sleep did not improve." in papers.inner_text()
+    assert result in papers.inner_text()
     assert "Follow-up lasted only one week." in papers.inner_text()
     page.get_by_label("Filter screening results").select_option("additional")
     additional = 26 if extend else 18
@@ -1289,7 +1299,10 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     page.get_by_role("button", name="Investigation report", exact=True).click()
     report = page.locator(".investigation-paper")
     report.get_by_role("heading", name="Screening flow").wait_for()
-    assert "Results within statements awaiting review" in report.inner_text()
+    if extend:
+        assert "Recovered study estimates" in report.inner_text()
+    else:
+        assert "Results within statements awaiting review" in report.inner_text()
     assert "Study findings before synthesis" in report.inner_text()
     assert "Check for an interaction test" in report.inner_text()
     tables = report.get_by_role("table")
@@ -1301,7 +1314,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
         "48" if extend else "24",
         "32" if extend else "24",
     ]
-    row = tables.last.get_by_role("row").filter(has_text="Sleep did not improve.")
+    row = tables.last.get_by_role("row").filter(has_text=result)
     assert "Follow-up lasted only one week." in row.inner_text()
     assert row.get_by_role("link", name="E2").get_attribute("href") == "#e2"
     with page.expect_download() as event:
@@ -1311,4 +1324,4 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     assert f"{additional} possible matches outside the synthesis" in html
     assert "https://pubmed.ncbi.nlm.nih.gov/8/" in html
     assert html.count("<table>") == 2 and '<h3 id="e2">' in html
-    assert "<script" not in html and "Sleep did not improve." in html
+    assert "<script" not in html and result in html

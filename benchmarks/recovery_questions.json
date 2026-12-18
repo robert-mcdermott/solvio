@@ -1,0 +1,20 @@
+[
+  {
+    "id": "kidney",
+    "questions": [
+      "In the 2020 Heerspink trial of dapagliflozin in chronic kidney disease, what was the primary composite endpoint and how did the groups compare? Give the follow-up, hazard ratio and 95% confidence interval.",
+      "Compare that with the 2023 EMPA-KIDNEY trial of empagliflozin for chronic kidney disease. What was its primary composite outcome, follow-up, hazard ratio and 95% confidence interval? Can we rank the drugs by those estimates?"
+    ],
+    "references": ["32970396", "36331190"],
+    "opposite": false
+  },
+  {
+    "id": "prevention",
+    "questions": [
+      "What did the 2018 ASPREE trial report for cardiovascular disease with aspirin versus placebo in older adults? Include the follow-up, hazard ratio and 95% confidence interval.",
+      "Compare that result with the 2018 ARRIVE trial of aspirin for cardiovascular prevention. Give the intention-to-treat primary endpoint, follow-up, hazard ratio and 95% confidence interval. Do these trials rule out a modest benefit?"
+    ],
+    "references": ["30221597", "30158069"],
+    "opposite": false
+  }
+]

@@ -146,6 +146,27 @@ def attachment_excerpt(attachment):
     return (prefix + attachment["text"])[:4000]
 
 
+def prior_answer(prior, current_sources):
+    """Avoid carrying a partially supported statement forward as settled evidence."""
+    answer = prior.answer
+    plan = getattr(prior, "plan", {})
+    if plan.get("secondReading") and plan.get("studyFindings"):
+        saved = dict(
+            status="complete", answer=answer, sources=prior.sources, plan=plan, review=prior.review
+        )
+        claim_audit.attach(saved)
+        audit = saved.get("claimAudit", {})
+        for result in audit.get("recoveredEstimates", []):
+            claim = audit["rows"][result["statement"] - 1]["claim"]
+            # Expose the passage only if this turn already contains the same record.
+            source = prior.sources[result["source"] - 1]
+            replacement = "Earlier statement withheld after citation review."
+            if source in current_sources:
+                replacement += " Only the study estimate matched. Source text: " + result["text"]
+            answer = answer.replace(claim, replacement)
+    return re.sub(r"\[\d+\]", "", answer[:5000])
+
+
 def dialogue(turn, history, *, include_findings=True):
     messages = []
     for prior in reversed([] if turn.plan.get("orchestrated") else history):
@@ -163,9 +184,7 @@ def dialogue(turn, history, *, include_findings=True):
                 prior.attachment
             )
         messages.append({"role": "user", "content": message})
-        messages.append(
-            {"role": "assistant", "content": re.sub(r"\[\d+\]", "", prior.answer[:5000])}
-        )
+        messages.append({"role": "assistant", "content": prior_answer(prior, turn.sources)})
     payload = {
         "question": turn.question,
         "mode": turn.mode,

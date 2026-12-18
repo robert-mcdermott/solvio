@@ -191,6 +191,7 @@ def snapshot(chain, repeats):
         "schema": SCHEMA,
         "rounds": rounds,
         "comparisonVersion": 3,
+        "estimateRecoveryVersion": 1,
         "studyMapVersion": 2,
         "reviewLeads": review_leads(chain),
     }
@@ -247,6 +248,7 @@ def audit_round(r):
                 "multiStep": True,
                 "claimVersion": r["plan"].get("claimVersion", 1),
                 "studyFindings": r["plan"].get("studyFindings"),
+                "secondReading": r["plan"].get("secondReading"),
             },
             answer=r["answer"],
             sources=r["sources"],
@@ -400,12 +402,26 @@ def narrower_evidence(audits, index, local, entries):
                 yield ref, text
 
 
-def findings(rounds, entries, mapping, *, recovered=None):
+def recovered_estimates(audits, local, entries):
+    """Require every saved reviewer to select the same source sentence."""
+    for result in audits[0].get("recoveredEstimates", []):
+        ref = local.get(result["source"])
+        if not ref or entries[ref - 1]["flags"]:
+            continue
+        if all(result in other.get("recoveredEstimates", []) for other in audits[1:]):
+            yield result
+
+
+def findings(rounds, entries, mapping, *, recovered=None, estimates=None):
     groups = defaultdict(dict)
     published = {}
     questions = {}
     for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
         audits = audit_round(r)
+        if estimates is not None:
+            for result in recovered_estimates(audits, local, entries):
+                ref = local[result["source"]]
+                estimates.setdefault((ref, result["text"]), (i, result["statement"]))
         for k, row in enumerate(audits[0]["rows"]):
             text = clean_claim(row["claim"])
             refs = [local.get(c["source"]) for c in row["citations"]]
@@ -1171,6 +1187,7 @@ def render(data):
         (not combined and data["schema"] != SCHEMA)
         or data.get("comparisonVersion", 1) not in (1, 2, 3)
         or data.get("studyMapVersion", 1) not in (1, 2)
+        or data.get("estimateRecoveryVersion", 0) not in (0, 1)
         or not rounds
         or combined != ("analyses" in data)
     ):
@@ -1183,8 +1200,13 @@ def render(data):
     entries, mapping = index_sources(rounds)
     version = data.get("comparisonVersion", 1)
     recovered = {}
+    estimates = {}
     groups, questions, published = findings(
-        rounds, entries, mapping, recovered=recovered if version == 3 else None
+        rounds,
+        entries,
+        mapping,
+        recovered=recovered if version == 3 else None,
+        estimates=estimates if data.get("estimateRecoveryVersion") else None,
     )
     pairs = comparisons(entries, ratios=version >= 2, explain=version == 3)
     failures = sum(bool(s.get("error") or s.get("failure")) for r in rounds for s in r["searches"])
@@ -1243,6 +1265,22 @@ def render(data):
                 digest = fingerprint([title, evidence])
                 comparisons_by_id[digest] = (key, title)
             appendix.extend(["### " + key, title, *evidence])
+    if estimates:
+        lines.extend(
+            [
+                "### Recovered study estimates",
+                "The estimate and confidence interval match the source sentence selected during extraction, citation review and a separate reading. The broader statement still needs review.",
+            ]
+        )
+        for (ref, passage), (i, statement) in estimates.items():
+            recovered.pop((ref, passage), None)
+            title = entries[ref - 1]["occurrences"][0][2]["title"]
+            lines.extend(
+                [
+                    f"Round {i} · Statement {statement} · {link(ref)} · {md(title)}",
+                    "> " + md(passage),
+                ]
+            )
     if recovered:
         lines.extend(
             [

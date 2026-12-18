@@ -37,7 +37,11 @@ export type Statement = {
   omitted: number
 }
 
-export type ClaimAudit = { rows: Statement[]; omitted: number }
+export type ClaimAudit = {
+  rows: Statement[]
+  omitted: number
+  recoveredEstimates?: { statement: number; source: number; text: string }[]
+}
 
 export function claimFocus(row: Statement) {
   if (row.status === 'mixed' || row.status === 'conflict')
@@ -78,6 +82,9 @@ export function auditMarkdown(audit: ClaimAudit) {
   return [
     '### Claim review',
     'Provisional assessments of cited excerpts. Uncited statements are flagged by wording.',
+    ...(audit.recoveredEstimates ?? []).map(({ statement, source, text }) =>
+      'Recovered study estimate · Statement ' + statement + ' [' + source + '] · Broader statement needs review.\n> ' + text,
+    ),
     ...audit.rows.map((row) =>
       [
         statementLabels[row.status] + ' — ' + row.claim,
@@ -175,6 +182,7 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer' |
     ]
   }
   const audit = turn.claimAudit
+  const estimates = audit?.recoveredEstimates
   const rows = audit
     ? audit.rows.flatMap((item, index) => {
         const checks = item.citations.map((c) =>
@@ -190,6 +198,8 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer' |
           checks.push(entry(item.claim, undefined, undefined, statementLabels[item.status]))
         return checks.map((check) => [
           ...check,
+          ...(estimates?.length ? [estimates.find((r) =>
+            r.statement === index + 1 && r.source === check[0])?.text] : []),
           index + 1,
           statementLabels[item.status],
           item.guidance,
@@ -219,6 +229,7 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer' |
     'Reviewer reasoning',
     ...(hasResults ? ['Result excerpts for review'] : []),
     ...(hasMatches ? ['Unverified text matches for manual review'] : []),
+    ...(estimates?.length ? ['Recovered study estimate · Broader statement needs review'] : []),
     ...(audit
       ? [
           'Statement',

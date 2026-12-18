@@ -1605,6 +1605,20 @@ export function Exchange({
           )}
         </>
       )}
+      {!!turn.claimAudit?.recoveredEstimates?.length && (
+        <section className="study-findings" aria-label="Recovered study estimates">
+          <strong>Recovered study estimates</strong>
+          <p className="fine">The estimate and confidence interval match the original passage in three checks. The broader statement still needs review.</p>
+          {turn.claimAudit.recoveredEstimates.map(({ statement, source, text }) => (
+            <blockquote key={statement + '-' + source}>
+              <button type="button" className="link" onClick={() => inspect(source - 1)}>
+                Statement {statement} · [{source}] {turn.sources[source - 1]?.title}
+              </button>
+              <div>{text}</div>
+            </blockquote>
+          ))}
+        </section>
+      )}
       {openQuestions(turn.plan.coverage) && (
         <p className="notice">{openQuestions(turn.plan.coverage)}</p>
       )}

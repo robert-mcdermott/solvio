@@ -143,3 +143,30 @@ def test_reconcile_precision_without_asserting_a_conflict(second, expected):
     assert (signal["signal"] == "precision") == second.startswith("HR 0.")
     if signal["signal"] == "precision":
         assert not list(ratio_signals.pairs([(1, 1, a), (2, 1, b)]))
+
+
+def test_named_intervention_search_preserves_year_when_no_endpoint_is_named():
+    import json
+
+    from benchmarks.conclusion_readers import RECOVERY, RECOVERY_EXPECTED
+
+    pairs = json.loads(RECOVERY.read_text())
+    assert set(RECOVERY_EXPECTED) == {uid for case in pairs for uid in case["references"]}
+    prevention = pairs[1]["questions"][1]
+    study = named_studies.identify(prevention)
+    assert (
+        named_studies.query(PUBMED, NCBI, ["aspirin", "ARRIVE"], study)
+        == "(ARRIVE AND aspirin AND 2018[dp]) AND hasabstract"
+    )
+    assert (
+        named_studies.identify("Did the 2019 SAMPLE trial of exercise in seniors find an effect?")[
+            "topic"
+        ]
+        == "exercise"
+    )
+    for question in (
+        "The 2019 SAMPLE trial of patients in Europe",
+        "The 2019 SAMPLE trial of treatment A",
+        "The 2019 SAMPLE trial of exercise in 2015",
+    ):
+        assert named_studies.identify(question) is None

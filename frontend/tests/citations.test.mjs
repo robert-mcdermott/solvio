@@ -240,3 +240,18 @@ test('a narrower result stays distinct from the broader claim in exports', () =>
   assert.ok(csv.includes(result))
   assert.doesNotMatch(csv, /Possible support/)
 })
+
+test('a recovered estimate retains its source, statement and unresolved verdict in exports', () => {
+  const text = 'The trial reported HR 0.83 (95% CI 0.66 to 1.01).'
+  const audit = {
+    rows: [{ claim: row.claim, status: 'unclear', guidance: '', omitted: 0,
+      citations: [{ source: 2, review: 0, result: 'unclear', resultPassages: [text] }] }],
+    omitted: 0,
+    recoveredEstimates: [{ statement: 1, source: 2, text }],
+  }
+  assert.match(auditMarkdown(audit), /Recovered study estimate · Statement 1 \[2\]/)
+  const csv = citationCsv({ sources: [{}, { kind: 'PubMed', key: 'PMID 3' }], review: [row], claimAudit: audit })
+  assert.match(csv, /Recovered study estimate/)
+  assert.equal(csv.split(text).length, 3)
+  assert.match(csv, /Needs review/)
+})

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StrictInt
 
-from . import finding_checks, finding_evidence, genomic_evidence
+from . import estimate_recovery, finding_checks, finding_evidence, genomic_evidence
 from .cohort_reviews import digest
 from .interpretation import PROTOCOL_CHANGE
 from .sources import PMC, PUBMED, TRIALS, WEB
@@ -184,6 +184,9 @@ def attach(turn):
             rows[-1]["selection"] = digest(rows[-1])
     if rows and index >= len(reviews):
         turn["claimAudit"] = {"rows": rows, "omitted": skipped}
+        reading = turn["plan"].get("secondReading")
+        if reading and (matches := estimate_recovery.recover(rows, reading, reviews)):
+            turn["claimAudit"]["recoveredEstimates"] = matches
 
 
 class Selection(BaseModel):

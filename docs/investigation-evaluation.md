@@ -627,3 +627,31 @@ uv run manage.py benchmark_reports "$run" --manifest benchmarks/conclusion_quest
 uv run -m benchmarks.conclusion_readers "$run"
 uv run -m benchmarks.conclusion_readers "$run" --live kimi deepseek --output "$run/assessments.json"
 ```
+
+### Recovering estimates in multi-study answers
+
+Two [new question pairs](../benchmarks/recovery_questions.json) tested whether the agent could explain differences in endpoints and populations when comparing separate trials. The kidney questions used [DAPA-CKD](https://pubmed.ncbi.nlm.nih.gov/32970396/) and [EMPA-KIDNEY](https://pubmed.ncbi.nlm.nih.gov/36331190/). The prevention questions used [ASPREE](https://pubmed.ncbi.nlm.nih.gov/30221597/) and [ARRIVE](https://pubmed.ncbi.nlm.nih.gov/30158069/). We fixed the questions before the first live run. Only the first run counts as unfamiliar to this benchmark. We cannot establish whether a provider saw a paper during training.
+
+The original prevention follow-up lost the publication year. PubMed returned 10,333 matches for the initial search, and the primary report was missing from the retained papers after three searches and 27 model calls. The agent disclosed the omission. We extended the named-study parser to recognize a trial acronym, publication year and explicit intervention when no endpoint term matches. The same question then yielded eight PubMed matches and retained the requested study on the first search, using seven model calls in total for that follow-up.
+
+| Live run with ergo:cloud | Searches | Model calls | Primary papers retrieved and cited | Requested intervals extracted | Requested intervals in accepted claims | Statements with quantity warnings |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First run | 7 | 48 | 3/4 | 3/4 | 3/4 | 4 |
+| Regression run | 4 | 28 | 4/4 | 4/4 | 3/4 | 7 |
+
+In the regression run, the prevention comparison gained the missing result. The kidney follow-up combined details from multiple source sentences. Its new target interval did not pass as part of a fully supported claim. Solvio recovered the original sentences for both kidney estimates in that round. The earlier comparator had already passed in round one. The [separate recovery check](search.md#check-the-conclusion-in-chat) preserves both claims for review. It does not change the strict acceptance count.
+
+In the [saved grades](../benchmarks/recovery_scores.json), Kimi and DeepSeek both passed the first kidney comparison and failed the first prevention comparison on coverage, numbers and comparison. Both readers passed both pairs on the repeat. These models may share errors. The two pairs are a regression test with no human adjudication. Differences in retrieval and model output between runs prevent isolating the effect of any one change.
+
+The evaluator recomputes recovery on saved evidence, including older reports. Each recovered entry identifies the round and paper. A previous comparator can recur in a later round. The blinded readers assess the original chat answers without the recovery display. They see neither the estimate key nor the citation verdicts. Recovery is a match to the reported quantity and source text. An expert still needs to check endpoint, design and interpretation.
+
+Use a new output directory for each live run. The first and last commands use configured cloud models and can incur charges. Use only these public questions and the corresponding generated replays.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1
+run=output/relevance/paired-recovery
+uv run benchmarks/run_reports.py --route default --manifest benchmarks/recovery_questions.json --output "$run"
+uv run manage.py benchmark_reports "$run" --manifest benchmarks/recovery_questions.json
+uv run -m benchmarks.conclusion_readers "$run" --recovery
+uv run -m benchmarks.conclusion_readers "$run" --recovery --live kimi deepseek --output "$run/grades.json"
+```

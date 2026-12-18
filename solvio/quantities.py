@@ -214,7 +214,19 @@ GROUPED_COUNT = re.compile(
 )
 
 
+# A second arm often omits "participants" after repeating the denominator.
+# Require the same explicit participant count elsewhere and a part with a percent.
+REPEATED_COUNT = re.compile(
+    r"(?<![\w.,+\-−])\d+\s+(?:out\s+)?of\s+([1-9]\d{0,2}(?:,\d{3})+)"
+    r"(?=\s*\(\d+(?:\.\d+)?%\))",
+    re.I,
+)
+
+
 def participant_counts(text):
+    known = {m[1] for m in GROUPED_COUNT.finditer(text)}
+    if known:
+        text = REPEATED_COUNT.sub(lambda m: m[0].replace(",", "") if m[1] in known else m[0], text)
     return GROUPED_COUNT.sub(lambda match: match[1].replace(",", ""), text)
 
 
