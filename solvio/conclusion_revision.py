@@ -11,6 +11,7 @@ from . import (
     conclusion_check,
     orchestrator,
     ratio_comparison,
+    research_questions,
     review,
     study_findings,
 )
@@ -217,6 +218,14 @@ def packet(turn, reading):
         limit=claim_audit.LIMIT - len(extra) - len(fixed),
         held=sorted({c["source"] for c in plan.get("corrections", [])}),
     )
+    if requests := research_questions.parts(turn.question):
+        data["requests"] = requests
+        completed = {
+            str(i)
+            for i, item in enumerate(audit.get("requests", []), 1)
+            if item["status"] == "answered"
+        }
+        data["openRequests"] = {k: v for k, v in requests.items() if k not in completed}
     contrary = [
         dict(claim=row["text"], source=item["source"], passage=item["passage"])
         for row in audit.get("claims", [])
@@ -317,25 +326,49 @@ def exact_repair(data):
     return data["draft"] + "\n\n" + "\n\n".join(lines)
 
 
+def mixed_definition(claim, source, definition):
+    """A single paper can define its endpoint but cannot describe both trials."""
+    return (
+        definition
+        and ratio_comparison.composite_definition([definition]) == definition
+        and completeness.usable(definition)
+        and f"[{source}]" in claim
+        and re.search(
+            r"\b(?:(?:both|two|other) (?:primary |composite )?"
+            r"(?:trials?|studies|endpoints?|outcomes?|definitions?)|across (?:studies|trials)|"
+            r"(?:endpoints|outcomes|definitions) (?:are |were )?(?:not )?(?:identical|differ\w*))\b",
+            claim,
+            re.I,
+        )
+    )
+
+
 def comparison_draft(lines, data, group):
     # Show primary definitions beside each other, retaining any previously
     # supported statement about that definition. Never crowd out a result.
     if group["endpoint"] == "primary outcome":
         additions = []
+        replacements = {}
         for row in group["items"]:
             n = row["source"]
             definition = ratio_comparison.composite_definition(data["papers"].get(n, {}).values())
             if not definition or not completeness.usable(definition):
                 break
-            if any(c["source"] == n and c["evidence"] == definition for c in data["supported"]):
-                continue
+            existing = [
+                c["claim"]
+                for c in data["supported"]
+                if c["source"] == n and c["evidence"] == definition
+            ]
             line = f"“{definition}” [{n}]"
             if claim_audit.pairs(line) != [dict(source=n, claim=line)]:
                 break
-            additions.append(line)
+            if not existing:
+                additions.append(line)
+            elif len(existing) == 1 and mixed_definition(existing[0], n, definition):
+                replacements[existing[0]] = line
         else:
             if len(additions) + len(lines) + len(data["additionalDetails"]) <= claim_audit.LIMIT:
-                lines.extend(additions)
+                lines = [replacements.get(line, line) for line in lines] + additions
     return with_details(lines, data)
 
 
@@ -409,10 +442,20 @@ def reconstruct(turn, data, reading):
     return None
 
 
-def retained(old, new):
+def retained(old, new, *, comparison=False):
     # A rewrite cannot win by silently dropping previously supported evidence.
-    confirmed = {(c["source"], c["claim"]) for c in new if c["verdict"] == "support"}
-    return all((c["source"], c["claim"]) in confirmed for c in old if c["verdict"] == "support")
+    confirmed = {(c["source"], c["claim"]): c for c in new if c["verdict"] == "support"}
+    for check in old:
+        n, claim = check["source"], check["claim"]
+        if check["verdict"] != "support" or (n, claim) in confirmed:
+            continue
+        definition = check.get("quote")
+        if not comparison or not mixed_definition(claim, n, definition):
+            return False
+        replacement = confirmed.get((n, f"“{definition}” [{n}]"))
+        if not replacement or replacement.get("quote") != definition:
+            return False
+    return True
 
 
 def verified_disputed_evidence(plan, reading, checks, audit):
@@ -476,6 +519,15 @@ async def revise(turn, route, reading, authorize, original_note):
                 turn.plan.get("studyFindings"),
             )
         )
+        if data.get("openRequests") and any(
+            re.search(
+                r"\b(?:why|safety|harms?|adverse|secondary|subgroups?|populations?|duration|follow.up|eligibility|limitations?|absolute|ages?)\b",
+                part,
+                re.I,
+            )
+            for part in data["openRequests"].values()
+        ):
+            rebuild = reconstructed = text = None
         if rebuild:
             text = comparison_draft([c["claim"] for c in data["supported"]], data, rebuild)
         if text is None:
@@ -483,6 +535,13 @@ async def revise(turn, route, reading, authorize, original_note):
             yield turn
             raw = await orchestrator.ask(
                 PROMPT
+                + (
+                    "\nPrioritize openRequests. Check each against the papers, filling only "
+                    "missing details. Keep the original question as context. If an answer "
+                    "is unavailable, leave that request open. Never invent an answer."
+                    if data.get("openRequests")
+                    else ""
+                )
                 + (
                     "\nUse unsupported to find claims needing correction. Its checks are review "
                     "questions only. For a trial with multiple arms, keep each estimate, interval, "
@@ -535,7 +594,7 @@ async def revise(turn, route, reading, authorize, original_note):
             not note
             and trial.review
             and all(c["verdict"] == "support" for c in trial.review)
-            and retained(turn.review, trial.review)
+            and retained(turn.review, trial.review, comparison=bool(rebuild or reconstructed))
         ):
             trial.plan["secondReading"] = conclusion_check.compare(
                 text, reading, trial.review, findings=turn.plan.get("studyFindings")

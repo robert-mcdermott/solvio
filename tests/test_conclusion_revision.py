@@ -454,3 +454,33 @@ def test_legacy_estimate_report_still_replays_without_a_level_or_extraction():
         r, {1: 1, 2: 2}, [dict(flags=[]), dict(flags=[])]
     )
     assert "0.82 (95% CI 0.70 to 0.94)" in " ".join(lines)
+
+
+def test_replace_mixed_comparison_only_with_the_same_verified_definition():
+    from solvio import ratio_comparison
+
+    case = comparison_case()
+    definitions = [
+        "The primary outcome was a composite of relapse or hospitalization.",
+        "The primary end point was a composite of relapse or death.",
+    ]
+    for source, definition in zip(case["sources"], definitions, strict=True):
+        source["excerpt"] += " " + definition
+    group = ratio_comparison.comparison(**case)
+    data = revision.conclusion_check.packet(case["question"], case["sources"], comparisons=True)
+    claim = "The first trial included hospitalization [1], so the two endpoints differ."
+    data.update(
+        held=[],
+        additionalDetails=[],
+        supported=[dict(source=1, claim=claim, evidence=definitions[0])],
+    )
+    candidate = revision.comparison_draft([claim], data, group)
+    assert candidate == f"“{definitions[0]}” [1]\n\n“{definitions[1]}” [2]"
+    old = [dict(source=1, claim=claim, quote=definitions[0], verdict="support")]
+    new = [dict(old[0], claim=candidate.splitlines()[0])]
+    assert not revision.retained(old, new)
+    assert revision.retained(old, new, comparison=True)
+    assert not revision.retained(old, [dict(new[0], source=2)], comparison=True)
+    assert not revision.retained(old, [dict(new[0], quote=definitions[1])], comparison=True)
+    data["papers"][2] = {}
+    assert revision.comparison_draft([claim], data, group) == claim

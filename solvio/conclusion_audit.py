@@ -8,6 +8,7 @@ from . import (
     conclusion_check,
     orchestrator,
     ratio_comparison,
+    research_questions,
     study_findings,
 )
 from .budget import BudgetDenied
@@ -45,7 +46,9 @@ duplicate estimates, speculative explanations or results already stated. Return 
 
 NAMED_STUDY_PROMPT = """
 Flag a total enrollment count attributed to one arm. Verify the confidence level for each estimate.
-Check the opening summary as well. Later qualification does not fix an unsupported claim of no effect."""
+A primary composite and a component are different outcomes. For a question limited
+to the primary outcome, do not mark component results or subgroup estimates as
+missing unless they directly contradict a claim. Check the opening summary as well. Later qualification does not fix an unsupported claim of no effect."""
 
 COMPARISON_PROMPT = """
 The displayed comparison is part of the answer. Check the arithmetic and the inference.
@@ -158,6 +161,8 @@ def summary(audit, plan, answer, sources, checks):
     issues = [FIELDS[k] for k in FIELDS if audit["checks"][k] != "pass"]
     if audit["missed"] and FIELDS["coverage"] not in issues:
         issues.append(FIELDS["coverage"])
+    if any(item["status"] != "answered" for item in audit.get("requests", [])):
+        issues.append(research_questions.ISSUE)
     if "claims" in audit:
         rows = audit["claims"]
         if not rows:
@@ -214,6 +219,11 @@ async def audit(turn, route, *, revision=False, comparison=None):
     if check_claims:
         items = claim_parts.split(turn.answer, turn.plan.get("claimVersion", 1))
         data["claims"] = claim_parts.request(items)
+        data.update(research_questions.guide(turn.question))
+        if "requests" in data:
+            prompt += research_questions.PROMPT
+            if comparison:
+                prompt += research_questions.COMPARISON
     try:
         if revision or check_claims:
             from .catalog import reviewer_route
@@ -258,6 +268,7 @@ async def audit(turn, route, *, revision=False, comparison=None):
             if not ratio_comparison.verify(matches, data["papers"], comparison):
                 return {"status": "unmatched"}
         evidence = raw.pop("evidence", None) if check_claims else None
+        responses = raw.pop("responses", None) if "requests" in data else None
         result = validate(raw, data["papers"])
         if check_claims:
             try:
@@ -267,6 +278,10 @@ async def audit(turn, route, *, revision=False, comparison=None):
                 result["claims"] = []
         if comparison:
             result["matches"] = matches
+        if "requests" in data:
+            result["requests"] = research_questions.bind(
+                data["requests"], responses, result, turn.review, turn.sources, comparison
+            )
     except (ProviderError, TimeoutError, ValueError, RecursionError, BudgetDenied):
         return unavailable
     result["issues"] = summary(result, turn.plan, turn.answer, turn.sources, turn.review)

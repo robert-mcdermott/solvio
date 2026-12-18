@@ -25,6 +25,7 @@ from . import (
     ratio_comparison,
     ratio_signals,
     report_analysis,
+    research_questions,
     study_comparison,
     study_findings,
     study_map,
@@ -555,6 +556,54 @@ def verified_comparison(r, local, entries):
         if item.get("context"):
             lines.append("Study context · " + md(item["context"]))
     return lines
+
+
+def question_coverage(rounds, mapping, entries):
+    """Rebind the original review, then account for later notices and assessments."""
+    lines = []
+    for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
+        plan = r["plan"]
+        audit = plan.get("conclusionAudit", {})
+        if "requests" not in audit:
+            continue
+        revision = plan.get("revision", {})
+        comparison = revision.get("comparison") if revision.get("status") == "applied" else None
+        if audit.get("status") != "checked":
+            raise ValueError("Missing question review")
+        checks = r["assessments"][0]["checks"]
+        research_questions.verify(r["question"], audit, checks, r["sources"], comparison)
+        lines.append(f"**Round {i}**")
+        show_comparison = False
+        for item in audit["requests"]:
+            status = {"answered": "Addressed", "partial": "Partial", "open": "Open"}[item["status"]]
+            refs = set()
+            for number in item["claims"]:
+                if number == 0:
+                    refs.update(row["source"] for row in comparison["items"])
+                else:
+                    refs.update(audit["claims"][number - 1]["citations"])
+            relevant = {(c["source"], c["claim"]) for c in checks if c["source"] in refs}
+            if any(entries[local[n] - 1]["flags"] for n in refs) or any(
+                not relevant.issubset(
+                    {(c["source"], c["claim"]) for c in a["checks"] if c["verdict"] == "support"}
+                )
+                for a in r["assessments"][1:]
+            ):
+                status = "Needs review"
+            elif 0 in item["claims"]:
+                show_comparison = True
+            links = " ".join(link(local[n]) for n in sorted(refs))
+            lines.append(f"- **{status}** · {md(item['text'])} {links}".rstrip())
+        if show_comparison:
+            # The full evidence and independent passage matches are checked in history().
+            lines.extend([md(comparison["summary"]), md(comparison["limits"])])
+    if not lines:
+        return []
+    return [
+        "### Questions checked",
+        "Coverage reflects each round’s review. Check the linked sources for accuracy.",
+        *lines,
+    ]
 
 
 def history(rounds, mapping, entries):
@@ -1419,6 +1468,7 @@ def render(data):
         overview, genomic_details = genomic_report(genomic, entries)
         lines.extend(overview)
     lines.append("## Evidence synthesis")
+    lines.extend(question_coverage(rounds, mapping, entries))
     screens = [
         s["abstractScreen"] for r in rounds for s in r["searches"] if s.get("abstractScreen")
     ]

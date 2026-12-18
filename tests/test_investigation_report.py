@@ -460,3 +460,44 @@ def test_report_holds_disputed_claim_and_rebinds_opposing_source():
     rows[0]["opposing"][0]["text"] = "Forged result."
     with pytest.raises(ValueError, match="Changed claim evidence"):
         package(data)
+
+
+def test_report_rechecks_each_question_against_original_claims_and_later_alerts():
+    from solvio import claim_parts, conclusion_audit, conclusion_check, research_questions
+
+    data = sample()
+    first, second = data["rounds"]
+    first["question"] = "Did mobility improve? What about sleep?"
+    papers = conclusion_check.packet("", first["sources"], comparisons=True)["papers"]
+    claims = claim_parts.bind(claim_parts.split(first["answer"], 1), {"1": [[[1, 1]], []]}, papers)
+    checks = first["assessments"][0]["checks"]
+    audit = dict(
+        status="checked",
+        checks=dict.fromkeys(conclusion_audit.FIELDS, "pass"),
+        missed=[],
+        recovered=[],
+        claims=claims,
+    )
+    audit["requests"] = research_questions.bind(
+        research_questions.parts(first["question"]),
+        {"1": ["answered", [1]]},
+        audit,
+        checks,
+        first["sources"],
+    )
+    audit["issues"] = conclusion_audit.summary(
+        audit, first["plan"], first["answer"], first["sources"], checks
+    )
+    first["plan"]["conclusionAudit"] = audit
+    md = package(data)["markdown"]
+    assert "**Addressed** · Did mobility improve? [E1]" in md
+    assert "**Open** · What about sleep?" in md
+    second["sources"] = [dict(PAPER, publicationAlerts=[dict(kind="correction")])]
+    assert "**Needs review** · Did mobility improve?" in package(data)["markdown"]
+    audit["requests"][1]["status"] = "answered"
+    with pytest.raises(ValueError):
+        package(data)
+    audit["requests"][1]["status"] = "open"
+    first["question"] = "Did survival improve? What about sleep?"
+    with pytest.raises(ValueError):
+        package(data)

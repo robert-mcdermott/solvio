@@ -248,3 +248,18 @@ async def test_reader_interval_index_keeps_global_ids_and_includes_other_outcome
     monkeypatch.setattr(check, "generate", generate)
     assert await check.read("Compare primary endpoints", sources, route) == {"error": "unavailable"}
     assert not check.interval_index({1: dict.fromkeys(range(25), ratio)})
+
+
+def test_reading_reused_for_revision_rechecks_old_uncovered_labels():
+    papers = check.packet("Did function improve?", SOURCES)["papers"]
+    reading = check.validate(READING, papers)
+    original = check.compare("No data.", reading)
+    assert any(p.get("uncovered") for p in original["passages"])
+    reviews = [
+        dict(source=p["source"], verdict="support", quote=p["text"], claim="Result.")
+        for p in reading["passages"]
+    ]
+    revised = check.compare("Result [1]. Another [3].", original, reviews)
+    assert not any(p.get("uncovered") for p in revised["passages"])
+    assert any(p.get("uncovered") for p in original["passages"])
+    assert any(p.get("uncovered") for p in check.compare("No results.", revised)["passages"])

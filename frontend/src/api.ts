@@ -923,6 +923,7 @@ export type Turn = {
       status: 'checked'
       checks: Record<'coverage' | 'attribution' | 'estimates' | 'comparison' | 'interpretation', 'pass' | 'issue' | 'uncertain'>
       issues: string[]
+      requests?: { text: string; status: 'answered' | 'partial' | 'open'; claims: number[] }[]
       claims?: {
         statement: string
         text: string
@@ -1224,6 +1225,8 @@ export function exportChat(title: string, turns: Turn[]) {
   download('solvio-research.md', chatMarkdown(title, turns))
 }
 
+export const coverageLabel = { answered: 'Addressed', partial: 'Partial', open: 'Open' }
+
 export function chatMarkdown(title: string, turns: Turn[]) {
   const content = turns
     .map((t) =>
@@ -1396,8 +1399,11 @@ export function chatMarkdown(title: string, turns: Turn[]) {
         ] : t.plan.revision ? ['The proposed revision could not be verified. Review the original answer.'] : []),
         ...(t.plan.conclusionAudit?.status === 'checked' ? [
           t.plan.revision?.status === 'applied' || t.plan.conclusionAudit.claims ? '### Whole-answer check by the citation reviewer' : '### Whole-answer check by the answer model',
-          ...(t.plan.conclusionAudit.claims ?? []).flatMap(item => [
-            '- Claim · ' + item.text,
+          ...(t.plan.conclusionAudit.requests ?? []).map(item =>
+            '- ' + coverageLabel[item.status] + ' · ' + item.text.replace(/\s+/g, ' ') +
+            (item.claims.length ? ' · ' + item.claims.map(n => n ? 'Claim ' + n : 'Checked comparison').join(', ') : '')),
+          ...(t.plan.conclusionAudit.claims ?? []).flatMap((item, index) => [
+            '- Claim ' + (index + 1) + ' · ' + item.text,
             ...(item.focus ? ['  ' + item.focus] : !item.supporting.length ? ['  No direct support selected.'] : []),
             ...item.supporting.map(p => '  > Supporting [' + p.source + '] · ' + p.text),
             ...item.opposing.map(p => '  > Potential contradiction [' + p.source + '] · ' + p.text),

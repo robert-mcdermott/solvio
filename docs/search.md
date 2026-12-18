@@ -541,6 +541,14 @@ The plan includes this one extra call before approval. If the budget, provider o
 
 For named studies and continued **Follow evidence** literature investigations, the plan can include a **Whole-answer check**. Open it below the response to review omissions, attribution, estimates, comparisons and interpretation. When the plan specifies claim checks, the [selected citation reviewer](models.md#choose-a-citation-reviewer) receives the question, draft, numbered public study passages, publication details and indices of flagged records. This fresh request excludes flagged excerpts, prior reviewer verdicts and chat history. The answer model is the default reviewer. Select another model before submitting for a separate model assessment.
 
+For a multi-part question, **Whole-answer check** shows how many parts the reviewer could link to supporting evidence. It opens automatically when any part remains unresolved. Select a paper number beside a question to inspect the source.
+
+- **Addressed** means the reviewer identified an answer and Solvio linked it to checked claims or a verified comparison. A supported explanation of why two trials cannot rank treatments can answer a ranking question.
+- **Partial** means some of the requested information has support.
+- **Open** means the review could not establish an answer. A missing or invalid review reference can also leave a part open.
+
+Solvio uses sentence breaks and common question phrases to identify up to eight parts, grouping any remainder in the last part. Read the labels alongside the original question. The split can miss an implicit request, and a reviewer can link the wrong finding. The report lists these checks by round under **Questions checked** and marks links affected by a later publication alert for review.
+
 Solvio splits common compound sentences into shorter claims. For example, a paper may support an improvement in mobility while reporting worse sleep. Expand **Original statement** to check shared qualifiers, then compare **Supporting evidence** with **Potential contradiction**. The reviewer can select up to two passages per side from any eligible paper in the investigation, including papers the answer left uncited. **Inspect paper** opens the source. Different populations, endpoints or follow-up periods can explain apparent disagreement. A missing selection leaves a question open.
 
 Solvio checks passage identifiers against the saved excerpts. It keeps disputed statements under review in the report and withholds those sentences from subsequent model history. The original answer remains visible. Sentence splitting is approximate. If a statement exceeds 600 characters, there are more than 12 claims or the reviewer returns incomplete selections, Solvio marks the claim check incomplete. A revision needs a fresh successful check.
@@ -552,6 +560,8 @@ Solvio preserves the assessment in the investigation report and Markdown transcr
 ### Verify a revised conclusion
 
 When the approval describes a revision, the chat shows progress while Solvio checks its draft privately. The review can identify a gap even when individual citations look sound. For example, an answer might describe only one study in a requested comparison. Solvio looks for up to three omitted results selected independently by two passes over the same publication. It can quote a missing interval directly or ask the writer to revise once. It uses the retained evidence and preserves supported claims. A [correction notice](#check-a-publication-correction) cannot supply a replacement estimate. Flagged sources stay out of the revision, and unresolved corrections stay visible.
+
+A revision targets the open and partial requests before display. The fresh review checks all parts again, including those addressed in the first draft. If a sentence attributes a comparison of two endpoints to a single study, Solvio can substitute that paper’s exact definition alongside the other study’s definition. The replacement must pass citation review against the same source. These checks use the existing approval and call limits.
 
 A disputed sentence can contain a correct finding alongside a mistaken one. Solvio keeps supporting and opposing results that the claim reviewer and a separate extraction or reading both selected. This also covers a counterexample the reviewer left out of its list of omissions. Both fresh checks must link each required passage to the same revised statement and paper. If the required results exceed the three-result recovery limit or conflict with a locked statement, the original remains available for review.
 

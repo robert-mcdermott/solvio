@@ -14,7 +14,7 @@ import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
 import { CohortSource, Discussion, type LiteratureAction } from './CohortLiterature'
 import { PipelineCard } from './PipelineCard'
-import { retryWithTerms, type PipelineChoice } from './api'
+import { coverageLabel, retryWithTerms, type PipelineChoice } from './api'
 import { RecoveredResult } from './RecoveredResult'
 import { ProjectComparison, ShareComparison } from './ProjectComparison'
 import { ResultCard } from './ChatResult'
@@ -2068,10 +2068,28 @@ function ConclusionAudit({ audit, revision, sameModel, inspect }: {
   const revised = revision?.status === 'applied'
   const results = revised ? revision.recovered : audit.recovered
   const disputed = audit.claims?.some(part => part.opposing.length > 0 || !part.supporting.length)
+  const parts = audit.requests ?? []
+  const addressed = parts.filter(part => part.status === 'answered').length
+  const comparison = revised ? revision.comparison : undefined
   const points = audit.issues.length === 1 ? audit.issues[0] : audit.issues.length + ' points to review'
   return (
-    <details className="study-findings" open={!revised && (results.length > 0 || disputed)}>
-      <summary>{revised ? 'Revised after checking the evidence' : 'Whole-answer check'} · {audit.issues.length ? points : 'No additional gaps flagged'}</summary>
+    <details className="study-findings" open={addressed < parts.length || (!revised && (results.length > 0 || disputed))}>
+      <summary>{revised ? 'Revised after checking the evidence' : 'Whole-answer check'}
+        {parts.length > 0 && ' · ' + addressed + ' of ' + parts.length + ' parts addressed'}
+        {audit.issues.length ? ' · ' + points : !parts.length && ' · No additional gaps flagged'}
+      </summary>
+      {parts.map((part, i) => {
+        const papers = new Set(part.claims.flatMap(n => n
+          ? audit.claims?.[n - 1]?.citations ?? []
+          : comparison?.items.map(item => item.source) ?? []))
+        return (
+          <p key={i}>
+            <strong>{coverageLabel[part.status]}</strong> · {part.text}
+            {[...papers].map(n => <button key={n} className="link" type="button"
+              aria-label={'Inspect paper ' + n} onClick={() => inspect(n - 1)}> [{n}]</button>)}
+          </p>
+        )
+      })}
       {audit.issues.length > 1 && <p>{audit.issues.join(' · ')}</p>}
       {revised ? (
         <p className="fine">Solvio revised the answer once. {sameModel ? 'The same model checked the citations and conclusion in fresh calls.' : 'The selected reviewer checked the citations and conclusion in fresh calls.'} Check the interpretation against the original studies.</p>

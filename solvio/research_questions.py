@@ -1,0 +1,122 @@
+"""Track literal parts of an investigation through writing, revision and review."""
+
+import re
+
+from . import claim_audit, claim_parts
+
+# Keep shared objects (e.g. "hazard ratios and confidence intervals") together.
+# Group overflow in the last request so the reviewer still sees the entire question.
+BOUNDARY = re.compile(
+    r"(?<=[?;!])\s+|\n+|(?<!\bvs\.)(?<!\bal\.)(?<!\bDr\.)(?<!\be\.g\.)(?<!\bi\.e\.)"
+    r"(?<!\b[A-Z]\.)(?<!\b\d\.)(?<!\b\d\d\.)(?<=\.)\s+|"
+    r"\s+(?=(?:and|also)\s+(?:how|what|which|why|when|where|did|do|does|is|are|were|was|"
+    r"can|could|whether|compare|explain|give|report|estimate|assess|identify|summarize|list)\b)",
+    re.I,
+)
+ISSUE = "Unresolved parts of the question"
+PROMPT = """
+Review every numbered request in requests in the context of the entire question.
+Add "responses" to the JSON object. Each request ID maps to [status, claim IDs].
+Example: {"1":["answered",[1,2]],"2":["partial",[3]],"3":["open",[]]}.
+Use claim IDs from claims, never paper numbers or passage IDs. Require all parts of
+each request, including all requested studies. Partial means some requested detail
+is missing. Open means no answer. A justified conclusion that the evidence cannot
+establish a difference or equivalence answers a question about that inference.
+Missing results or a suggestion to search do not answer a request for results.
+Judge coverage against explicit requests. Check accuracy separately. Use missed
+for omitted results from the papers. Do not require unrelated study details."""
+COMPARISON = """
+Read the comparison summary, limits and rows together with the prose as one answer.
+Use ID 0 for the displayed comparison itself, including its interpretation. It can
+answer a request directly even when the prose does not repeat it. For claims about
+endpoint definitions, verify against the paper's actual definition sentence.
+Before returning missed, check whether each proposed result is requested, absent
+from both prose and comparison, and relevant to a specific incomplete request.
+If all requests are answered, return missed=[] unless direct contrary evidence
+was omitted. Never list an already matched estimate as missing."""
+
+
+def parts(question):
+    units = [s.strip() for s in BOUNDARY.split(question.strip(), maxsplit=7) if s.strip()]
+    return {str(i): s for i, s in enumerate(units, 1)} if len(units) > 1 else {}
+
+
+def guide(question):
+    requests = parts(question)
+    return {"requests": requests} if requests else {}
+
+
+def supported(row, checks, sources):
+    if row["opposing"] or not row["citations"]:
+        return False
+    for n in row["citations"]:
+        if not 1 <= n <= len(sources) or claim_audit.manual_reason(sources[n - 1]):
+            return False
+        selected = {" ".join(p["text"].split()) for p in row["supporting"] if p["source"] == n}
+        matches = [c for c in checks if c["source"] == n and c["claim"] == row["statement"]]
+        if not matches or any(
+            c["verdict"] != "support"
+            or not any(
+                " ".join(text.split()) in selected
+                for text in (c.get("passages") or [c.get("quote", "")])
+            )
+            for c in matches
+        ):
+            return False
+    return True
+
+
+def bind(requests, raw, audit, checks, sources, comparison=None):
+    """Never let a positive coverage vote stand in for an actual checked answer."""
+    rows = audit.get("claims", [])
+    valid = {i for i, row in enumerate(rows, 1) if supported(row, checks, sources)}
+    if (
+        comparison
+        and audit.get("matches")
+        and all(
+            audit["checks"][k] == "pass"
+            for k in ("comparison", "estimates", "interpretation", "attribution")
+        )
+    ):
+        cited = {
+            (p["source"], p["text"])
+            for i in valid
+            for p in rows[i - 1]["supporting"]
+            if p["source"] in rows[i - 1]["citations"]
+        }
+        if all((item["source"], item["text"]) in cited for item in comparison["items"]):
+            valid.add(0)
+    if not isinstance(raw, dict) or raw.keys() - requests.keys():
+        raw = {}
+    results = []
+    for key, text in requests.items():
+        value = raw.get(key)
+        status, ids = "open", []
+        if (
+            isinstance(value, list)
+            and len(value) == 2
+            and value[0] in ("answered", "partial")
+            and isinstance(value[1], list)
+            and 0 < len(value[1]) <= claim_parts.LIMIT + 1
+            and all(type(i) is int for i in value[1])
+            and len(set(value[1])) == len(value[1])
+        ):
+            ids = [i for i in value[1] if i in valid]
+            if ids:
+                status = value[0] if ids == value[1] else "partial"
+        results.append(dict(text=text, status=status, claims=ids))
+    return results
+
+
+def verify(question, audit, checks, sources, comparison):
+    requests = parts(question)
+    saved = audit["requests"]
+    if not requests or not isinstance(saved, list) or len(saved) != len(requests):
+        raise ValueError("Changed question coverage")
+    if any(
+        not isinstance(row, dict) or row.keys() != {"text", "status", "claims"} for row in saved
+    ):
+        raise ValueError("Invalid question review")
+    raw = {str(i): [row["status"], row["claims"]] for i, row in enumerate(saved, 1)}
+    if bind(requests, raw, audit, checks, sources, comparison) != saved:
+        raise ValueError("Unbound question coverage")

@@ -217,6 +217,16 @@ def compare(answer, reading, review=(), *, findings=None):
             "status": "unavailable",
             "summary": reason + " Check the cited passages.",
         }
+    # Reuse only the reader's selections. Coverage annotations belong to the
+    # previous draft and must be recomputed against this answer's citations.
+    reading = {
+        "direction": reading["direction"],
+        "caution": reading["caution"],
+        "passages": [
+            {k: v for k, v in p.items() if k not in ("uncovered", "additional")}
+            for p in reading["passages"]
+        ],
+    }
     first = direction(answer)
     other = reading["direction"]
     cited = {n for _, refs in claim_audit.statements(answer) for n in refs}

@@ -927,3 +927,17 @@ To repeat a full investigation, choose `heartfailure` or `lipids` and a new outp
 SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.run_reports --route "$route" --manifest benchmarks/comparison_questions.json --case "$case" --output "$run"
 SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.arm_verification "$run" --comparisons --case "$case"
 ~~~
+
+### Multi-part question coverage
+
+We repeated two development cases from the [comparison questions](../benchmarks/comparison_questions.json) using Haiku 5.5 directly through Anthropic. The API identified the requested model on all 29 response streams. The writer and reviewer used the same model in separate calls. We checked numerical results against the [fixed reference values](../benchmarks/comparison_references.json). These cases informed the implementation and cannot estimate accuracy on new questions.
+
+| Test | Calls | Result |
+| --- | ---: | --- |
+| Saved heart failure comparison | 2 | The reviewer marked three parts answered and also flagged missing evidence. Solvio withheld the revision. |
+| Saved lipid comparison | 4 | After comparator recovery and a second reading, both estimates, the endpoint comparison and the interpretation passed review. All three requests had supporting links. |
+| New two-turn heart failure run | 19 | Two searches retrieved both original papers. The first answer retained its estimate and review warnings. The follow-up printed both estimates, but neither qualified as an accepted finding for that round. A sentence about both endpoints cited only one paper. |
+| First recheck of the new follow-up | 2 | Separate endpoint quotations passed citation review. The saved reading carried forward the earlier draft’s missing-support flags. The revision was withheld. |
+| Recheck after recomputing support | 2 | Both estimates entered the accepted findings. All three requests had supporting links, including the limitation on ranking treatments. The rebuilt report reproduced from its saved snapshot. |
+
+The rechecks reused the original evidence and the draft-free reading. They tested revision and report generation without repeating retrieval. The first round still had unresolved concerns, including a publication alert in its search results. The next test should use fresh questions and separate grading of relevance, completeness and interpretation. A correct source link alone cannot establish that the linked claim answers the intended question.

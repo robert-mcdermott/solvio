@@ -10,6 +10,10 @@ test('transcripts distinguish support, counterevidence and missing support', () 
     checks: { interpretation: 'issue' },
     recovered: [],
     issues: ['Potentially contradictory evidence'],
+    requests: [
+      { text: 'Did mobility improve?', status: 'answered', claims: [1] },
+      { text: 'What about sleep?', status: 'open', claims: [] },
+    ],
     claims: [
       {
         text: 'Mobility improved.',
@@ -25,6 +29,8 @@ test('transcripts distinguish support, counterevidence and missing support', () 
   }
   const text = chatMarkdown('Outcomes', [turn])
   assert.ok(text.includes('Whole-answer check by the citation reviewer'))
+  assert.ok(text.includes('Addressed · Did mobility improve? · Claim 1'))
+  assert.ok(text.includes('Open · What about sleep?'))
   assert.ok(text.includes('Supporting [1] · Scores rose.'))
   assert.ok(text.includes('Potential contradiction [2] · Scores fell.'))
   assert.match(text, /Sleep improved\.[\s\S]*No direct support selected/)

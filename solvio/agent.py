@@ -28,6 +28,7 @@ from . import (
     orchestrator,
     project_papers,
     pubmed_inventory,
+    research_questions,
     scatter_repair,
     study_findings,
     study_map,
@@ -348,6 +349,7 @@ def dialogue(turn, history, *, include_findings=True):
         if turn.plan.get("claimRef"):
             payload["previouslyRetrieved"] = claim_audit.repeated(turn)
         if turn.plan.get("multiStep"):
+            payload.update(research_questions.guide(turn.question))
             payload["investigation"] = {
                 "nextDecision": turn.plan.get("nextDecision"),
                 "stop": turn.plan.get("stopReason"),
@@ -1409,7 +1411,9 @@ or the comparison itself differs. Identify the specific study differences that l
 interpretation. Do not assert they caused the discrepancy."""
     if turn.plan.get("queries") and turn.plan["queries"][0].get("checkCoverage"):
         system += """
-Before finishing, check each part of the question against the original studies.
+Use requests as a checklist when present. Answer each in order, including any
+question about what can be inferred. Identify the specific missing evidence for
+anything unresolved. Do not add a checklist or duplicate claims in the answer.
 Use the first bullets for the requested results, one study per line, including
 each available earlier comparator. Give a short endpoint label, the measure,
 estimate and its reported uncertainty. Use the original study as the citation.
@@ -1437,8 +1441,9 @@ Do not add unrequested pooled or subgroup estimates to a named trial answer.
 Distinguish the total randomized from the number assigned to each arm.
 Describe non-significant results as inconclusive about a difference.
 For a primary endpoint comparison, label the result "primary outcome" in each bullet.
-State the requested endpoint definition separately for each trial. Cite
-follow-up separately if it comes from a different sentence than the comparator.
+Give each trial its own sentence for each endpoint definition, with its own citation.
+Never append an inference about both studies to a sentence citing just one.
+Cite follow-up separately if it comes from a different sentence than the comparator.
 When comparing studies, repeat this structure for the earlier paper if available,
 then answer the comparison question directly. Do not substitute a subgroup.
 Begin immediately with the result bullets. No duplicate summary or record inventory.
