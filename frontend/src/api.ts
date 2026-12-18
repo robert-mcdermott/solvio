@@ -561,6 +561,7 @@ type SearchPolicy = ToolVersion & {
   correctionLimit?: number
   correctionArchive?: number
   conclusionAudit?: boolean
+  claimChecks?: boolean
   reviseConclusion?: boolean
   secondReading?: boolean
   retryResponse?: boolean
@@ -922,6 +923,13 @@ export type Turn = {
       status: 'checked'
       checks: Record<'coverage' | 'attribution' | 'estimates' | 'comparison' | 'interpretation', 'pass' | 'issue' | 'uncertain'>
       issues: string[]
+      claims?: {
+        statement: string
+        text: string
+        citations: number[]
+        supporting: {source: number; passage: number; text: string}[]
+        opposing: {source: number; passage: number; text: string}[]
+      }[]
       recovered: { source: number; text: string }[]
     }
     corrections?: {
@@ -1386,7 +1394,13 @@ export function chatMarkdown(title: string, turns: Turn[]) {
           ...t.plan.revision.recovered.map((p) => 'Recovered passage [' + p.source + '] · ' + p.text),
         ] : t.plan.revision ? ['The proposed revision could not be verified. Review the original answer.'] : []),
         ...(t.plan.conclusionAudit?.status === 'checked' ? [
-          t.plan.revision?.status === 'applied' ? '### Whole-answer check by the citation reviewer' : '### Whole-answer check by the answer model',
+          t.plan.revision?.status === 'applied' || t.plan.conclusionAudit.claims ? '### Whole-answer check by the citation reviewer' : '### Whole-answer check by the answer model',
+          ...(t.plan.conclusionAudit.claims ?? []).flatMap(item => [
+            '- Claim · ' + item.text,
+            ...(!item.supporting.length ? ['  No direct support selected.'] : []),
+            ...item.supporting.map(p => '  > Supporting [' + p.source + '] · ' + p.text),
+            ...item.opposing.map(p => '  > Potential contradiction [' + p.source + '] · ' + p.text),
+          ]),
           t.plan.conclusionAudit.issues.join(' · ') || 'No additional gaps flagged.',
           ...Object.entries(t.plan.conclusionAudit.checks).map(([key, verdict]) => '- ' + key + ' · ' + verdict),
           ...t.plan.conclusionAudit.recovered.map((item) =>

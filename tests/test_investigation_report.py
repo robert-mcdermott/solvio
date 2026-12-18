@@ -428,3 +428,34 @@ def test_whole_answer_check_replays_and_rejects_suppressed_warnings():
     audit["issues"] = []
     with pytest.raises(ValueError):
         package(data)
+
+
+def test_report_holds_disputed_claim_and_rebinds_opposing_source():
+    from solvio import claim_parts, conclusion_audit, conclusion_check
+
+    data = sample()
+    first = data["rounds"][0]
+    other = "Walking distance declined after rehabilitation."
+    first["sources"].append(
+        dict(PAPER, key="PMID 456", title="Second study", doi="10.1234/other", excerpt=other)
+    )
+    papers = conclusion_check.packet("", first["sources"], comparisons=True)["papers"]
+    rows = claim_parts.bind(
+        claim_parts.split(first["answer"], 1), {"1": [[[1, 1]], [[2, 3]]]}, papers
+    )
+    audit = dict(
+        status="checked",
+        checks=dict.fromkeys(conclusion_audit.FIELDS, "pass"),
+        missed=[],
+        recovered=[],
+        claims=rows,
+    )
+    audit["issues"] = conclusion_audit.summary(
+        audit, first["plan"], first["answer"], first["sources"], first["assessments"][0]["checks"]
+    )
+    first["plan"]["conclusionAudit"] = audit
+    markdown = package(data)["markdown"]
+    assert "Potential contradiction" in markdown and other in markdown and "· partial" in markdown
+    rows[0]["opposing"][0]["text"] = "Forged result."
+    with pytest.raises(ValueError, match="Changed claim evidence"):
+        package(data)

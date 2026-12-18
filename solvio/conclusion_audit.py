@@ -2,8 +2,16 @@
 
 from functools import partial
 
-from . import claim_audit, conclusion_check, orchestrator, ratio_comparison, study_findings
+from . import (
+    claim_audit,
+    claim_parts,
+    conclusion_check,
+    orchestrator,
+    ratio_comparison,
+    study_findings,
+)
 from .budget import BudgetDenied
+from .claim_parts import complete_result
 from .providers import ProviderError, generate
 from .sources import PMC, PUBMED
 from .study_passages import split_passages
@@ -68,15 +76,6 @@ def withhold_draft(row):
         row.update(answer="", review=[])
         for field in ("coverage", "secondReading", "conclusionAudit", "revision"):
             plan.pop(field, None)
-
-
-def complete_result(text):
-    return (
-        isinstance(text, str)
-        and study_findings.result_candidate(text)
-        and text.endswith((".", "?", "!"))
-        and not text.endswith("...")
-    )
 
 
 def validate(raw, papers):
@@ -153,6 +152,17 @@ def summary(audit, plan, answer, sources, checks):
     issues = [FIELDS[k] for k in FIELDS if audit["checks"][k] != "pass"]
     if audit["missed"] and FIELDS["coverage"] not in issues:
         issues.append(FIELDS["coverage"])
+    if "claims" in audit:
+        rows = audit["claims"]
+        if not rows:
+            issues.append("Claim checks incomplete")
+        else:
+            papers = conclusion_check.packet("", sources, comparisons=True)["papers"]
+            claim_parts.verify(rows, answer, plan.get("claimVersion", 1), papers)
+            if any(row["opposing"] for row in rows):
+                issues.append("Potentially contradictory evidence")
+            if any(not row["supporting"] for row in rows):
+                issues.append("Claims without direct support")
     reading = plan.get("secondReading") or {}
     if reading.get("status") not in ("agree", "inspect") or any(
         p.get("uncovered") for p in reading.get("passages", [])
@@ -182,16 +192,23 @@ def summary(audit, plan, answer, sources, checks):
 
 
 async def audit(turn, route, *, revision=False, comparison=None):
+    check_claims = (turn.plan.get("queries") or [{}])[0].get("claimChecks")
+    unavailable = {"status": "unavailable"}
+    if check_claims:
+        unavailable["claims"] = []
     data = conclusion_check.packet(turn.question, turn.sources, comparisons=True)
     if not data["papers"]:
-        return {"status": "unavailable"}
+        return unavailable
     data.update(
         answer=turn.answer,
         publications=study_findings.publication_details(turn.sources, data["papers"]),
         flagged=[i for i, s in enumerate(turn.sources, 1) if s.get("publicationAlerts")],
     )
+    if check_claims:
+        items = claim_parts.split(turn.answer, turn.plan.get("claimVersion", 1))
+        data["claims"] = claim_parts.request(items)
     try:
-        if revision:
+        if revision or check_claims:
             from .catalog import reviewer_route
             from .outbound import AccessChanged
 
@@ -208,10 +225,12 @@ async def audit(turn, route, *, revision=False, comparison=None):
                     ],
                 }
             raw = await orchestrator.ask(
-                PROMPT + (COMPARISON_PROMPT if comparison else ""),
+                PROMPT
+                + (claim_parts.PROMPT if check_claims else "")
+                + (COMPARISON_PROMPT if comparison else ""),
                 data,
                 route,
-                "revisionCheck",
+                "revisionCheck" if revision else "answerCheck",
                 partial(generate, effort=selection["reasoning"], extended_planning=True),
                 passages=True,
             )
@@ -219,17 +238,27 @@ async def audit(turn, route, *, revision=False, comparison=None):
             raw = await orchestrator.ask(
                 PROMPT, data, route, "answerCheck", generate, passages=True
             )
+        if not isinstance(raw, dict):
+            raise ValueError
+        raw = raw.copy()
         if comparison:
-            if not isinstance(raw, dict) or "matches" not in raw:
+            if "matches" not in raw:
                 raise ValueError
             matches = raw.pop("matches")
             if not ratio_comparison.verify(matches, data["papers"], comparison):
                 return {"status": "unmatched"}
+        evidence = raw.pop("evidence", None) if check_claims else None
         result = validate(raw, data["papers"])
+        if check_claims:
+            try:
+                result["claims"] = claim_parts.bind(items, evidence, data["papers"])
+            except ValueError:
+                # Preserve other findings, but never clear a revision on partial checks.
+                result["claims"] = []
         if comparison:
             result["matches"] = matches
     except (ProviderError, TimeoutError, ValueError, RecursionError, BudgetDenied):
-        return {"status": "unavailable"}
+        return unavailable
     result["issues"] = summary(result, turn.plan, turn.answer, turn.sources, turn.review)
     result["recovered"] = corroborated(result, turn.plan, turn.sources, turn.answer, turn.review)
     return {"status": "checked", **result}

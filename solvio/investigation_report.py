@@ -257,6 +257,7 @@ def audit_round(r, *, qualified=False):
                 "claimVersion": r["plan"].get("claimVersion", 1),
                 "studyFindings": r["plan"].get("studyFindings"),
                 "secondReading": r["plan"].get("secondReading"),
+                "conclusionAudit": r["plan"].get("conclusionAudit"),
             },
             answer=r["answer"],
             sources=r["sources"],
@@ -892,6 +893,8 @@ def history(rounds, mapping, entries):
                 lines.append(
                     "**Whole-answer check** · Revised answer checked by the citation reviewer in a fresh call. The reviewer may use the same model as the writer."
                     if revised
+                    else "**Whole-answer check** · Claims checked by the selected citation reviewer in a fresh call."
+                    if "claims" in audit
                     else "**Whole-answer check** · Separate assessment by the answer model. Agreement does not establish correctness."
                 )
                 issues = audit["issues"]
@@ -910,6 +913,20 @@ def history(rounds, mapping, entries):
                     raise ValueError("Invalid answer assessment")
                 for k, label in conclusion_audit.FIELDS.items():
                     lines.append(f"- {label} · {audit['checks'][k]}")
+                for claim in audit.get("claims", []):
+                    lines.append("**Claim** · " + md(claim["text"]))
+                    if not claim["supporting"]:
+                        lines.append("No direct support selected.")
+                    for side, label in (
+                        ("supporting", "Supporting"),
+                        ("opposing", "Potential contradiction"),
+                    ):
+                        for item in claim[side]:
+                            ref = local[item["source"]]
+                            if entries[ref - 1]["flags"]:
+                                lines.append(f"Manual review required · {link(ref)}")
+                            else:
+                                lines.extend([f"{label} · {link(ref)}", "> " + md(item["text"])])
                 verified = conclusion_audit.corroborated(
                     audit, plan, r["sources"], r["answer"], r["assessments"][0]["checks"]
                 )

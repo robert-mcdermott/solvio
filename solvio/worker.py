@@ -510,10 +510,12 @@ def review_subject(turn):
 
 
 def call_route(turn, answer, stage):
+    claim_check = stage == "answerCheck" and (turn.plan.get("queries") or [{}])[0].get(
+        "claimChecks"
+    )
     if (
-        stage in ("review", "reviewRetry", "revisionReview", "revisionCheck")
-        and turn.reviewer is not None
-    ):
+        stage in ("review", "reviewRetry", "revisionReview", "revisionCheck") or claim_check
+    ) and turn.reviewer is not None:
         reviewer = reviewer_route(turn.reviewer)
         if not reviewer:
             raise AccessChanged

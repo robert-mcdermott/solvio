@@ -684,7 +684,9 @@ export function Exchange({
           {turn.reviewer.route !== turn.route && turn.status === 'awaiting' && (
             <strong>
               {' '}
-              {turn.plan.queries?.[0]?.reviseConclusion
+              {turn.plan.queries?.[0]?.claimChecks
+                ? '· Approval sends the question, draft, any revision and public study excerpts to this reviewer for claim and conclusion checks.'
+                : turn.plan.queries?.[0]?.reviseConclusion
                 ? '· Approval lets this reviewer check cited claims and, for a revision, the question, revised answer and public study excerpts.'
                 : '· Approval includes sending cited claims and source excerpts to this reviewer.'}
             </strong>
@@ -1036,7 +1038,9 @@ export function Exchange({
               {turn.plan.queries[0].correctionArchive && 'One extra request to NCBI may retrieve open correction text for up to three PubMed Central IDs. '}
               {turn.plan.queries[0].correctionLimit && 'Any notice text retrieved goes to the answer model for checking limitations. '}
               Your model may read the publication excerpts again without seeing its draft to check the conclusion.
-              {turn.plan.queries[0].conclusionAudit && ' One more call checks the complete answer for omissions and overstatements.'}
+              {turn.plan.queries[0].claimChecks
+                ? ' The citation reviewer also checks individual claims against supporting and opposing passages in one call.'
+                : turn.plan.queries[0].conclusionAudit && ' One more call checks the complete answer for omissions and overstatements.'}
               {turn.plan.queries[0].reviseConclusion && ' If needed, Solvio can revise once and check the new citations and conclusion before showing the answer. This uses up to three more calls.'}
             </p>
           )}
@@ -2063,16 +2067,41 @@ function ConclusionAudit({ audit, revision, sameModel, inspect }: {
   const labels = { pass: 'No gap flagged', issue: 'Review needed', uncertain: 'Uncertain' }
   const revised = revision?.status === 'applied'
   const results = revised ? revision.recovered : audit.recovered
+  const disputed = audit.claims?.some(part => part.opposing.length > 0 || !part.supporting.length)
   const points = audit.issues.length === 1 ? audit.issues[0] : audit.issues.length + ' points to review'
   return (
-    <details className="study-findings" open={!revised && results.length > 0}>
+    <details className="study-findings" open={!revised && (results.length > 0 || disputed)}>
       <summary>{revised ? 'Revised after checking the evidence' : 'Whole-answer check'} · {audit.issues.length ? points : 'No additional gaps flagged'}</summary>
       {audit.issues.length > 1 && <p>{audit.issues.join(' · ')}</p>}
       {revised ? (
         <p className="fine">Solvio revised the answer once. {sameModel ? 'The same model checked the citations and conclusion in fresh calls.' : 'The selected reviewer checked the citations and conclusion in fresh calls.'} Check the interpretation against the original studies.</p>
+      ) : audit.claims ? (
+        <p className="fine">{sameModel ? 'The same model reviewed the draft in a separate call.' : 'The selected citation reviewer checked the draft.'} Compare the populations, endpoints and timing. Differences in significance alone do not establish a contradiction.</p>
       ) : (
         <p className="fine">The answer model checked the full response in a fresh pass. Verify the interpretation before relying on it.</p>
       )}
+      {audit.claims?.map((part, index) => (
+        <div className="claim-part" key={index}>
+          <strong>Claim {index + 1}</strong> · {part.text}
+          {part.statement !== part.text && <details><summary>Original statement</summary>{part.statement}</details>}
+          <div className="claim-passages">
+            {(['supporting', 'opposing'] as const).map(side => (
+              <div key={side}>
+                <strong>{side === 'supporting' ? 'Supporting evidence' : 'Potential contradiction'}</strong>
+                {part[side].map(p => (
+                  <blockquote key={p.passage}>
+                    {p.text}{' '}
+                    <button type="button" className="link" onClick={() => inspect(p.source - 1)}>
+                      Inspect paper [{p.source}]
+                    </button>
+                  </blockquote>
+                ))}
+                {!part[side].length && <p className="fine">None selected from these excerpts.</p>}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
       {results.length > 0 && <strong>{revised ? 'Evidence recovered in this revision' : 'Additional results to review'}</strong>}
       {results.map(({ source, text }) => (
         <blockquote key={source + text}>

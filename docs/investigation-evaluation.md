@@ -768,3 +768,22 @@ To repeat the two-reader check on a saved public benchmark run, configure two di
 ~~~sh
 SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.conclusion_readers "$run" --multi-study --live kimi flash --retry-incomplete --output "$run/recheck.json"
 ~~~
+
+## Checking support and contradictions claim by claim
+
+We wrote eight synthetic questions and an answer key covering ten claims before running the initial check. Four claims had an opposing passage. Each model reviewed the same numbered excerpts and draft independently, without the key or other models' judgments. A claim earns credit only when the selected passages on both sides match the key exactly. A false alarm means the reviewer selected counterevidence where the key had none.
+
+| Reader | Cases completed | Exact claims | Opposing passages identified | False alarms |
+| --- | ---: | ---: | ---: | ---: |
+| Ergo | 8/8 | 9/10 | 4/4 | 1 |
+| GLM 5.4 | 8/8 | 9/10 | 4/4 | 1 |
+| Kimi K3.1 Pro | 7/8 | 7/9 | 3/3 | 2 |
+| Haiku 5.5 | 2/8 | 3/3 | 2/2 | 0 |
+| Sonnet 5.5 | 2/8 | 3/3 | 2/2 | 0 |
+| Opus 5.5 | 2/8 | 3/3 | 2/2 | 0 |
+
+The first three readers used cloud routes at default effort. The last three used an OpenAI-compatible cloud gateway at medium effort. Service interruptions and rate limits left four runs incomplete. Each denominator covers only the cases that reader completed. The two common cases tested different outcomes within one sentence and opposite directions across two cohorts. All six readers identified both conflicts. These small, uneven samples cannot rank models or establish accuracy on published studies.
+
+Every reader that reached the equivalence case flagged an imprecise result as contradictory. The excerpt left equivalence unresolved. Kimi also treated an observational association as evidence against causality. The updated instructions distinguish insufficient evidence from opposing evidence. Two further cases test imprecision and reversed comparison groups. Live evaluation of the revised instructions is pending.
+
+Run `uv run -m benchmarks.claim_verification` to replay stored passage selections offline. The replay checks the original inputs, binds each passage to its source and scores both sides. It does not regenerate model responses. In chat, a single selected reviewer performs the whole-answer check. The cross-model exercise runs separately.

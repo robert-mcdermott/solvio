@@ -134,6 +134,11 @@ def attach(turn, *, compare=True, qualified=True):
         ):
             turn["genomicLinks"] = list(genomic_evidence.links(finding, turn["sources"]))
     rows, reviews = [], turn["review"]
+    audit = turn["plan"].get("conclusionAudit") or {}
+    parts = audit.get("claims")
+    disputed = {
+        part["statement"] for part in parts or () if part["opposing"] or not part["supporting"]
+    }
     index = 0
     skipped = 0
     for text, refs in statements(turn["answer"], version=turn["plan"].get("claimVersion", 1)):
@@ -171,13 +176,17 @@ def attach(turn, *, compare=True, qualified=True):
                 index += 1
         omitted = len(refs) - len(citations)
         result = status(citations, omitted)
+        advice = guidance(result, text, citations, turn["sources"])
+        if result == "support" and (parts == [] or text in disputed):
+            result = "partial"
+            advice = "Check the whole-answer review. Evidence for this statement is unresolved."
         rows.append(
             {
                 "claim": text[:CLAIM_LENGTH] + ("…" if len(text) > CLAIM_LENGTH else ""),
                 "citations": citations,
                 "omitted": omitted,
                 "status": result,
-                "guidance": guidance(result, text, citations, turn["sources"]),
+                "guidance": advice,
             }
         )
         if result != "support" and reviewable(text):

@@ -141,6 +141,11 @@ def packet(turn, reading):
         ):
             return None
         fixed.append(dict(source=n, claim=claim, evidence=c["quote"]))
+    # A statement locked by the original citation review cannot be rewritten.
+    # Leave its counterevidence visible instead of paying for an unusable revision.
+    locked = {item["claim"] for item in fixed}
+    if any(row["opposing"] and row["statement"] in locked for row in audit.get("claims", [])):
+        return None
     if len(fixed) + len(extra) >= claim_audit.LIMIT:
         return None
     data.update(
@@ -154,6 +159,14 @@ def packet(turn, reading):
         limit=claim_audit.LIMIT - len(extra) - len(fixed),
         held=sorted({c["source"] for c in plan.get("corrections", [])}),
     )
+    contrary = [
+        dict(claim=row["text"], source=item["source"], passage=item["passage"])
+        for row in audit.get("claims", [])
+        for item in row["opposing"]
+        if papers.get(item["source"], {}).get(item["passage"]) == item["text"]
+    ]
+    if contrary:
+        data["contrary"] = contrary
     return data
 
 
@@ -221,6 +234,10 @@ def retained(old, new):
 def accepted(audit, previous, added, held):
     if audit["status"] != "checked" or audit["missed"]:
         return False
+    # A fresh call overlooking the same counterexample isn't a resolution.
+    disputed = {row["statement"] for row in previous.get("claims", []) if row["opposing"]}
+    if any(row["statement"] in disputed for row in audit.get("claims", [])):
+        return False
     allowed = (
         {"Unresolved publication corrections", conclusion_audit.FIELDS["coverage"]}
         if held
@@ -262,7 +279,13 @@ async def revise(turn, route, reading, authorize, original_note):
             turn.stage = "Revising the conclusion against the original papers"
             yield turn
             raw = await orchestrator.ask(
-                PROMPT,
+                PROMPT
+                + (
+                    "\nCheck contrary leads against their original passages. Preserve genuine "
+                    "counterevidence with its scope. A flagged passage alone proves no conflict."
+                    if data.get("contrary")
+                    else ""
+                ),
                 data,
                 route,
                 "revision",

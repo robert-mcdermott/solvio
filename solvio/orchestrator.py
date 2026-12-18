@@ -117,7 +117,8 @@ async def ask(prompt, payload, route, stage, model, *, passages=False):
     raw = ""
     timeout = (
         135
-        if stage.startswith("screen") or stage in ("conclusionReview", "revisionCheck")
+        if stage.startswith("screen")
+        or stage in ("conclusionReview", "answerCheck", "revisionCheck")
         else (75 if passages else 45)
     )
     async with (
@@ -135,7 +136,7 @@ async def ask(prompt, payload, route, stage, model, *, passages=False):
     ):
         async for chunk in chunks:
             raw += chunk
-            if len(raw) > 2400:
+            if len(raw) > (4800 if stage in ("answerCheck", "revisionCheck") else 2400):
                 raise ValueError
     if (
         stage.startswith("screen")

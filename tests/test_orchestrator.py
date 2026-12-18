@@ -2355,6 +2355,7 @@ def test_revision_checkpoint_preserves_draft_until_both_reviews_finish(
     current = Turn.objects.get(pk=continue_plan(client, previous).json()["id"])
     advance(current)
     assert current.plan["queries"][0]["reviseConclusion"]
+    assert current.plan["queries"][0]["claimChecks"]
     current.reviewer["route"] = "other"
     assert orchestrator.approval_id(current) != current.plan["reviewId"]
     current.refresh_from_db()
@@ -2374,7 +2375,7 @@ def test_revision_checkpoint_preserves_draft_until_both_reviews_finish(
         if stage == "answerCheck":
             yield json.dumps(
                 dict.fromkeys(agent.conclusion_audit.FIELDS, "pass")
-                | dict(missed=[[1, 1]], coverage="issue")
+                | dict(missed=[[1, 1]], coverage="issue", evidence={"1": [[], []]})
             )
         elif stage == "revision":
             assert "2" not in data["papers"] and data["held"] == [2]
@@ -2392,7 +2393,11 @@ def test_revision_checkpoint_preserves_draft_until_both_reviews_finish(
             else:
                 yield json.dumps(
                     dict.fromkeys(agent.conclusion_audit.FIELDS, "pass")
-                    | dict(missed=[], coverage="uncertain" if outcome == "applied" else "issue")
+                    | dict(
+                        missed=[],
+                        coverage="uncertain" if outcome == "applied" else "issue",
+                        evidence={"1": [[[1, 1]], []]},
+                    )
                 )
 
     for mod in (review, agent.conclusion_audit, agent.conclusion_revision):
@@ -2415,6 +2420,7 @@ def test_revision_checkpoint_preserves_draft_until_both_reviews_finish(
         assert "Summary" not in current.answer and "pending review" in current.answer
         assert current.review[0]["quote"] == result
         assert "Recovered in revision" in report["markdown"]
+        assert "**Claim**" in report["markdown"]
         saved = report["replay"]["snapshot"]
         assert investigation_report.package(saved)["replay"] == report["replay"]
         saved["rounds"][-1]["plan"]["revision"]["recovered"][0]["text"] = "Modified."

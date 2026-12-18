@@ -152,6 +152,11 @@ def prior_answer(prior, current_sources):
     """Avoid carrying a partially supported statement forward as settled evidence."""
     answer = prior.answer
     plan = getattr(prior, "plan", {})
+    for part in (plan.get("conclusionAudit") or {}).get("claims", []):
+        if part["opposing"] or not part["supporting"]:
+            answer = answer.replace(
+                part["statement"], "Earlier statement withheld pending evidence review."
+            )
     if plan.get("secondReading") and plan.get("studyFindings"):
         saved = dict(
             status="complete", answer=answer, sources=prior.sources, plan=plan, review=prior.review
@@ -415,6 +420,8 @@ def pause_for_review(turn):
     ):
         # The same run may be approved twice. A stale tab cannot approve a later step.
         turn.plan["reviewId"] = uuid.uuid4().hex
+    if turn.plan.get("orchestrated") and turn.reviewer and not turn.plan.get("queries"):
+        turn.plan["claimChecks"] = True
     turn.plan.update(
         checkpoint="ready",
         queries=preview_search(turn.plan, services()),

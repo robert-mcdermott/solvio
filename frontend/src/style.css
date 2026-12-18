@@ -1845,6 +1845,27 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   white-space: normal;
 }
 
+.claim-part {
+  border-top: 1px solid var(--line);
+  margin-top: 1rem;
+  padding-top: .9rem;
+}
+.claim-passages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .75rem;
+  margin-top: .65rem;
+  font-size: .93em;
+}
+.claim-passages > div {
+  background: var(--soft);
+  border-radius: .5rem;
+  padding: .75rem;
+}
+.claim-passages blockquote {
+  margin-inline: 0;
+}
+
 .study-findings .interpretation-check {
   margin-top: .75rem;
   border-radius: .5rem;
