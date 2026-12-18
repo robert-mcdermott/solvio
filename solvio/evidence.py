@@ -893,6 +893,8 @@ def preview_search(plan, available):
         if not index and plan.get("orchestrated") and "findingRef" not in plan:
             preview["extractFindings"] = True
             preview["recoverPrimary"] = True
+            if plan.get("discovery"):
+                preview["checkCoverage"] = True
             if kind == PUBMED and service == NCBI and not plan.get("discovery", {}).get("review"):
                 preview["correctionLimit"] = 3
             preview["secondReading"] = True

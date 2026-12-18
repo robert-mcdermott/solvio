@@ -116,10 +116,25 @@ def selected_interval(r, target):
     return False
 
 
+def accepted_interval(r, target, entries, local):
+    """Require the target estimate in an accepted statement from the requested round."""
+    from solvio import investigation_report as report
+
+    audits = report.audit_round(r)
+    for index, row in enumerate(audits[0]["rows"]):
+        refs = [local.get(c["source"]) for c in row["citations"]]
+        if not refs or report.claim_status(audits, index, entries, refs) != "support":
+            continue
+        if inspect_round(dict(r, answer=row["claim"]), target, [target])[1]:
+            return True
+    return False
+
+
 async def evaluate_run(folder, names, output):
     from django.conf import settings
 
     from solvio.cohort_reviews import digest
+    from solvio.investigation_report import index_sources
     from solvio.management.commands.replay_investigation import verified_replay
     from solvio.management.report_benchmark import evaluate, load_cases
 
@@ -138,25 +153,28 @@ async def evaluate_run(folder, names, output):
             raise ValueError("Readers must differ from all writers.")
         values = dict.fromkeys(case["references"], False)
         extracted = values.copy()
+        accepted = values.copy()
+        entries, mapping = index_sources(rounds)
         packet = []
-        for r, uid in zip(rounds, case["references"], strict=False):
+        for r, uid, local in zip(rounds, case["references"], mapping, strict=False):
             item, values[uid] = inspect_round(r, uid, case["references"])
             packet.append(item)
             extracted[uid] = selected_interval(r, uid)
-        packets[key] = packet, values, extracted
+            accepted[uid] = accepted_interval(r, uid, entries, local)
+        packets[key] = packet, values, extracted, accepted
     result = {
         "benchmark": baseline["version"],
         "rubric": digest([EXPECTED, PROMPT]),
         "models": [r.model for r in readers],
         "cases": {},
     }
-    for key, (packet, values, extracted) in packets.items():
+    for key, (packet, values, extracted, accepted) in packets.items():
         reviews = (
             await asyncio.gather(*(judge(packet, r) for r in readers))
             if len(packet) == 2 and readers
             else []
         )
-        row = {"extracted": extracted, "intervals": values}
+        row = {"extracted": extracted, "intervals": values, "acceptedIntervals": accepted}
         if readers:
             row.update(score(values, reviews))
         result["cases"][key] = row

@@ -15,6 +15,7 @@ from . import (
     cohort_discussion,
     cohort_evidence,
     cohort_reviews,
+    completeness,
     conclusion_check,
     corrections,
     discovery,
@@ -621,6 +622,17 @@ async def select_next_read(turn, route, model, completed):
     turn.stage = "Choosing the next approved search"
     yield turn
     choice = await orchestrator.decide(turn, route, stage, model)
+    if (
+        limits
+        and choice["action"] == "finish"
+        and plan["queries"][0].get("checkCoverage")
+        and "gapCheck" not in plan
+        and not any(c["stage"] == "gapSearch" for c in turn.usage)
+    ):
+        verify_approval(turn)
+        turn.stage = "Checking for unanswered questions before ending the search"
+        yield turn
+        choice = await completeness.reconsider(turn, route) or choice
     plan[field] = choice
     if choice["action"] == "search":
         plan["searchOrder"].append(choice["option"])
@@ -1359,6 +1371,14 @@ a missing estimate from memory. Still give the requested current study's direct 
 Compare the two results directly when available. Explain whether direction, precision,
 or the comparison itself differs. Identify the specific study differences that limit
 interpretation. Do not assert they caused the discrepancy."""
+    if turn.plan.get("queries") and turn.plan["queries"][0].get("checkCoverage"):
+        system += """
+Before finishing, check each part of the question against the original studies. In
+comparisons give EACH study its own brief, cited context sentence with population,
+intervention, control and follow-up time. State exactly which of those details were
+unavailable when relevant. Put the requested outcome and uncertainty for EACH study
+in a separate cited sentence. Do not omit the earlier study or pool its results.
+Keep method details out of estimate sentences. Reserve citations for direct findings."""
     if turn.plan.get("namedStudy"):
         system += """
 For this named study, put the requested outcome first, before secondary outcomes.
@@ -1518,7 +1538,7 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                     raise AccessChanged
                 elif study_review.previous_extraction(turn) and not from_project:
                     raise AccessChanged
-            if resume_at == "review":
+            if resume_at in ("coverage", "review"):
                 if (
                     turn.mode != "investigation"
                     or turn.plan.get("checkpoint") != "approved"
@@ -1535,6 +1555,20 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                 ):
                     raise AccessChanged
                 verify_approval(turn)
+                if resume_at == "coverage":
+                    if (
+                        not turn.plan.get("orchestrated")
+                        or not turn.plan["queries"][0].get("checkCoverage")
+                        or "coverage" in turn.plan
+                        or any(c["stage"] == "coverage" for c in turn.usage)
+                    ):
+                        raise AccessChanged
+                    turn.stage = "Checking whether the answer covers the research question"
+                    yield turn
+                    turn.plan["coverage"] = await completeness.audit(turn, route)
+                    queue_stage(turn, "review", "citation review")
+                    yield turn
+                    return
             else:
                 if (
                     turn.answer
@@ -1669,7 +1703,12 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                         yield part
                 if turn.mode == "investigation":
                     turn.plan["synthesisSaved"] = True
-                    queue_stage(turn, "review", "citation review")
+                    if turn.plan.get("orchestrated") and turn.plan["queries"][0].get(
+                        "checkCoverage"
+                    ):
+                        queue_stage(turn, "coverage", "answer coverage check")
+                    else:
+                        queue_stage(turn, "review", "citation review")
                     yield turn
                     return
 

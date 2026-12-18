@@ -179,3 +179,29 @@ async def test_incomplete_readers_and_wrong_source_do_not_pass(monkeypatch):
     assert checks.selected_interval(result, uid)
     row["results"] = [text.replace("0.90", "0.89")]
     assert not checks.selected_interval(result, uid)
+
+
+def test_interval_must_survive_report_review_in_its_own_statement():
+    from solvio import investigation_report
+
+    uid = "36214590"
+    text = checks.EXPECTED[uid]
+    source = dict(PAPER, key="PMID " + uid, excerpt=text)
+    statement = text + " [1]."
+    check = dict(claim=statement, source=1, verdict="support", quote=text)
+    r = dict(
+        question="Effect?",
+        plan={"claimVersion": 3},
+        searches=[],
+        answer=statement,
+        sources=[source],
+        assessments=[{"checks": [check]}],
+    )
+    entries, (local,) = investigation_report.index_sources([r])
+    assert checks.accepted_interval(r, uid, entries, local)
+    r["plan"]["secondReading"] = {"holdLead": True}
+    assert checks.inspect_round(r, uid, [uid])[1]
+    assert not checks.accepted_interval(r, uid, entries, local)
+    r["plan"].pop("secondReading")
+    entries[0]["flags"].add("identifier conflict")
+    assert not checks.accepted_interval(r, uid, entries, local)

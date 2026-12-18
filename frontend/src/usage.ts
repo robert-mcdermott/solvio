@@ -9,6 +9,8 @@ export type CallUsage = {
     | 'reviewRetry'
     | 'findings'
     | 'primary'
+    | 'coverage'
+    | 'gapSearch'
     | 'conclusion'
     | 'terms'
     | 'analysis'
@@ -43,6 +45,8 @@ const labels = {
   reviewRetry: 'Citation review retry',
   findings: 'Study findings',
   primary: 'Primary paper retry',
+  coverage: 'Answer coverage',
+  gapSearch: 'Evidence gap check',
   conclusion: 'Second reading',
   terms: 'Related terms',
   extraction: 'Evidence extraction',

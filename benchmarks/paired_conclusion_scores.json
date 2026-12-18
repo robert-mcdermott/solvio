@@ -170,7 +170,11 @@
           "comparison",
           "uncertainty"
         ],
-        "passed": false
+        "passed": false,
+        "acceptedIntervals": {
+          "36214590": false,
+          "22612596": true
+        }
       },
       "fractures": {
         "extracted": {
@@ -203,7 +207,97 @@
           "comparison",
           "uncertainty"
         ],
-        "passed": false
+        "passed": false,
+        "acceptedIntervals": {
+          "35939577": true,
+          "37011645": false
+        }
+      }
+    }
+  },
+  "coverage": {
+    "benchmark": "adbe3f8e9dc824899a937717e9ebade6adb9a68b470f842e6262a24b409a9bbb",
+    "rubric": "f92927771de37e79727acc4e079a5291191fe92e64d6f5e589052553b8a4c3e7",
+    "models": [
+      "kimi-k3.1-pro:cloud",
+      "deepseek-v4.1-flash:cloud"
+    ],
+    "cases": {
+      "screening": {
+        "extracted": {
+          "36214590": true,
+          "22612596": true
+        },
+        "intervals": {
+          "36214590": true,
+          "22612596": true
+        },
+        "reviews": [
+          {
+            "coverage": "pass",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          },
+          {
+            "coverage": "pass",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          }
+        ],
+        "bothPass": [
+          "coverage",
+          "attribution",
+          "numbers",
+          "comparison",
+          "uncertainty"
+        ],
+        "passed": true,
+        "acceptedIntervals": {
+          "36214590": false,
+          "22612596": true
+        }
+      },
+      "fractures": {
+        "extracted": {
+          "35939577": true,
+          "37011645": true
+        },
+        "intervals": {
+          "35939577": true,
+          "37011645": true
+        },
+        "reviews": [
+          {
+            "coverage": "pass",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          },
+          {
+            "coverage": "pass",
+            "attribution": "pass",
+            "numbers": "pass",
+            "comparison": "pass",
+            "uncertainty": "pass"
+          }
+        ],
+        "bothPass": [
+          "coverage",
+          "attribution",
+          "numbers",
+          "comparison",
+          "uncertainty"
+        ],
+        "passed": true,
+        "acceptedIntervals": {
+          "35939577": true,
+          "37011645": true
+        }
       }
     }
   }

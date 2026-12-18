@@ -53,6 +53,7 @@ import { Mark } from './Art'
 import { turnCallLabel } from './usage'
 import {
   decisionLabel,
+  openQuestions,
   discoveryLabel,
   investigationLog,
   recoveryLabel,
@@ -342,7 +343,7 @@ export function Exchange({
     : (turn.plan.queries?.reduce((n, q) => n + (q.screeningBatches ?? 0), 0) ?? 0)
   const retryCalls = turn.plan.queries?.[0]?.retryResponse ? 1 : 0
   const investigationCalls = (discovery ? discovery.limit + 2 : 5) + screeningCalls + findingCalls + secondReadCalls + retryCalls
-    + Number(!!turn.plan.queries?.[0]?.recoverPrimary)
+    + Number(!!turn.plan.queries?.[0]?.recoverPrimary) + (turn.plan.queries?.[0]?.checkCoverage ? 2 : 0)
   const proposal =
     decision?.action === 'search' && decision.option === undefined ? decision : undefined
   const basis = proposal && turn.sources[proposal.basis - 1]
@@ -1024,6 +1025,7 @@ export function Exchange({
             <p>
               {retryCalls > 0 && 'Solvio can retry writing or citation review once per investigation if interrupted. '}
               {turn.plan.queries[0].extractFindings && 'Solvio selects result passages before writing. '}
+              {turn.plan.queries[0].checkCoverage && 'Solvio can recheck an early stop within your search limit, then check the draft for missing details and add cited passages. '}
               {turn.plan.queries[0].recoverPrimary && 'One retry can check up to two missed primary papers. '}
               {turn.plan.queries[0].correctionLimit && 'One extra PubMed request may check up to three linked correction notices by ID. '}
               Your model may read the publication excerpts again without seeing its draft to check the conclusion.
@@ -1602,6 +1604,9 @@ export function Exchange({
             </>
           )}
         </>
+      )}
+      {openQuestions(turn.plan.coverage) && (
+        <p className="notice">{openQuestions(turn.plan.coverage)}</p>
       )}
       {!!turn.plan.corrections?.length && (
         <details className="study-findings">

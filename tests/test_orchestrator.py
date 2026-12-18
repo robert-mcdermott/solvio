@@ -119,6 +119,14 @@ def start(client, monkeypatch):
     async def extract(question, sources, route):
         return None
 
+    async def coverage_model(prompt, messages, *, stage, **kwargs):
+        if stage == "gapSearch":
+            yield '{"action":"finish"}'
+        else:
+            assert stage == "coverage"
+            yield json.dumps(dict.fromkeys(agent.completeness.FIELDS, "covered"))
+
+    monkeypatch.setattr(agent.completeness, "generate", coverage_model)
     monkeypatch.setattr(agent.study_findings, "extract", extract)
     monkeypatch.setattr(agent.conclusion_check, "read", reading)
     monkeypatch.setattr(agent, "assess", review)
@@ -2223,3 +2231,83 @@ def test_investigation_records_correction_separately_and_recovers_primary(
     assert LabUsage.objects.filter(run_id=turn.pk, stage="primary").count() == 1
     report = client.get(f"/api/runs/{turn.pk}/report").json()["markdown"]
     assert "Separate notice" in report and "Primary paper retry" in report
+
+
+@pytest.mark.parametrize("review", [True, False])
+def test_coverage_reopens_early_stop_and_cites_recovered_detail(start, client, monkeypatch, review):
+    turn, state = explore(
+        start, LIMITS | {"limit": 2, "review": review}, followup={"action": "finish"}
+    )
+    assert turn.plan["queries"][0]["checkCoverage"]
+    checks = []
+
+    async def check(prompt, messages, *, route, stage, **kwargs):
+        checks.append(stage)
+        await before_inference(stage)
+        Meter(route, stage).report(12, 12)
+        data = json.loads(messages[0]["content"])
+        if stage == "gapSearch":
+            yield json.dumps(LEAD)
+        else:
+            assert data["draft"] == "Summary [1]"
+            number = int(next(iter(data["papers"]["3"])))
+            yield json.dumps(
+                dict.fromkeys(agent.completeness.FIELDS, "covered")
+                | {"comparison": [3, number], "population": "missing"}
+            )
+
+    monkeypatch.setattr(agent.completeness, "generate", check)
+    assert approve(client, turn).status_code == 200
+    if review:
+        advance(turn)
+        advance(turn)
+        assert turn.status == "awaiting" and len(turn.searches) == 1
+        assert checks == ["gapSearch"]
+        assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert len(turn.searches) == 2 and turn.plan["stopReason"] == "budget"
+    assert checks == ["gapSearch", "coverage"]
+    assert LabUsage.objects.filter(run_id=turn.pk, stage__in=checks).count() == 2
+    assert turn.plan["coverage"]["missing"] == ["population"]
+    assert "“The control group received usual care.” [3]" in turn.answer
+    assert state["calls"][-1] == "review"
+    assert agent.completeness.claim_audit.pairs(turn.answer)[-1]["source"] == 3
+    report = client.get(f"/api/runs/{turn.pk}/report").json()["markdown"]
+    assert "Still open · Study population" in report and "Added from the source" in report
+
+
+def test_invalid_gap_lead_and_malformed_coverage_preserve_draft(start, client, monkeypatch):
+    turn, state = explore(start, followup={"action": "finish"})
+
+    async def check(prompt, messages, *, stage, **kwargs):
+        if stage == "gapSearch":
+            yield json.dumps(LEAD | {"concept": "unrelated invented term"})
+        else:
+            yield '{"precision":"invented"}'
+
+    monkeypatch.setattr(agent.completeness, "generate", check)
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.plan["gapCheck"] == turn.plan["coverage"] == {"status": "unavailable"}
+    assert len(turn.searches) == 1 and turn.answer == "Summary [1]"
+    assert state["calls"][-1] == "review"
+
+
+@pytest.mark.parametrize("tamper", ["permission", "repeat"])
+def test_coverage_rechecks_approval_and_cannot_run_twice(start, client, tamper):
+    turn, state = explore(start, followup={"action": "finish"})
+    assert approve(client, turn).status_code == 200
+    for _ in range(5):
+        advance(turn)
+        if turn.plan.get("resumeAt") == "coverage":
+            break
+    assert turn.plan["resumeAt"] == "coverage"
+    if tamper == "permission":
+        turn.plan["queries"][0].pop("checkCoverage")
+    else:
+        advance(turn)
+        assert turn.plan["coverage"]["status"] == "checked"
+        turn.plan["resumeAt"] = "coverage"
+    turn.save()
+    advance(turn)
+    assert turn.status == "stopped" and "review" not in state["calls"]

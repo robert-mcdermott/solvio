@@ -12,6 +12,7 @@ from django.views.decorators.http import require_GET
 from . import (
     abstract_batches,
     claim_audit,
+    completeness,
     corrections,
     discovery,
     finding_checks,
@@ -165,6 +166,8 @@ def snapshot(chain, repeats):
                         "discovery",
                         "namedStudy",
                         "studyFindings",
+                        "gapCheck",
+                        "coverage",
                         "corrections",
                         "secondReading",
                         "claimVersion",
@@ -606,6 +609,51 @@ def history(rounds, mapping):
         if plan.get("retried") in ("answer", "review"):
             step = "Synthesis" if plan["retried"] == "answer" else "Citation review"
             lines.append(f"{step} was interrupted and retried once with the same evidence.")
+        if gap := plan.get("gapCheck"):
+            if gap["status"] == "search":
+                lines.append(
+                    f"Gap check · Search {gap['option']} · {md(discovery.GAPS[gap['gap']])}"
+                )
+            else:
+                lines.append(
+                    "Gap check · "
+                    + (
+                        "No additional lead selected"
+                        if gap["status"] == "noLead"
+                        else "Unavailable"
+                    )
+                )
+        if coverage := plan.get("coverage"):
+            lines.append(
+                "**Answer coverage** · Model assessment of the draft. Check the cited passages."
+            )
+            if coverage["status"] != "checked":
+                lines.append("Coverage check unavailable.")
+            else:
+                for extra in coverage["added"]:
+                    n = extra["source"]
+                    if type(n) is not int or n not in local:
+                        raise ValueError("Invalid coverage source")
+                    s = r["sources"][n - 1]
+                    line = completeness.cited_detail(extra["field"], extra["text"], n)
+                    if (
+                        s["kind"] not in PAPERS
+                        or s.get("publicationAlerts")
+                        or not completeness.usable(extra["text"])
+                        or extra["text"] not in split_passages(s["excerpt"], comparisons=True)
+                        or line not in r["answer"].splitlines()
+                    ):
+                        raise ValueError("Invalid coverage passage")
+                    lines.append(
+                        f"Added from the source · {completeness.FIELDS[extra['field']]} · {link(local[n])} · {md(extra['text'])}"
+                    )
+                if coverage["missing"]:
+                    lines.append(
+                        "Still open · "
+                        + ", ".join(completeness.FIELDS[k] for k in coverage["missing"])
+                    )
+                elif not coverage["added"]:
+                    lines.append("No omissions flagged.")
         if checks := plan.get("corrections"):
             expected = corrections.targets(r["sources"])
             if [project_fields(c, ("source", "pmid", "notice")) for c in checks] != expected:

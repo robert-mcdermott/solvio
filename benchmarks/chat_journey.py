@@ -1208,6 +1208,18 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
             return
         yield '{"direction":"open","results":[6,2],"caution":"scope","basis":7}'
 
+    async def coverage_model(prompt, messages, *, stage, **kwargs):
+        from solvio.completeness import FIELDS
+
+        calls.append(stage)
+        if stage == "gapSearch":
+            yield '{"action":"finish"}'
+        else:
+            assert stage == "coverage"
+            assert json.loads(messages[0]["content"])["draft"] == "Sleep did not improve [2]."
+            yield json.dumps(dict.fromkeys(FIELDS, "covered") | {"population": "missing"})
+
+    monkeypatch.setattr("solvio.completeness.generate", coverage_model)
     monkeypatch.setattr("solvio.study_findings.generate", check)
     monkeypatch.setattr("solvio.conclusion_check.generate", check)
     monkeypatch.setattr("solvio.agent.assess", review)
@@ -1215,7 +1227,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     box.fill("How consistent is the evidence that exercise improves sleep in adults?")
     page.get_by_text("I’ll screen studies", exact=False).wait_for()
     box.press("Enter")
-    page.get_by_text("27 model calls", exact=False).wait_for()
+    page.get_by_text("29 model calls", exact=False).wait_for()
     assert calls == ["planning"]
     assert posts[0]["discovery"]["priority"] == "conflicts"
     page.get_by_role("button", name="Approve investigation").click()
@@ -1225,9 +1237,12 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
         48,
         *(f"screen1_{n}" for n in range(1, 7 if extend else 4)),
         "followup",
+        "gapSearch",
         "findings",
+        "coverage",
         "conclusion",
     ]
+    page.get_by_text("Details to verify · study population", exact=False).first.wait_for()
     findings = page.locator(".study-findings")
     findings.locator("summary").click()
     assert "Sleep did not improve." in findings.inner_text()

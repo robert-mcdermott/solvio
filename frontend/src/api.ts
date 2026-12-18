@@ -122,6 +122,25 @@ const stopLabels = {
   unmatched: 'No exact registry record was available for comparison.',
 } as const
 
+const questionFields = {
+  population: 'study population',
+  intervention: 'intervention or exposure',
+  comparison: 'comparator',
+  outcome: 'outcome',
+  follow_up: 'follow-up time',
+  precision: 'uncertainty',
+}
+type QuestionField = keyof typeof questionFields
+
+export function openQuestions(check: Turn['plan']['coverage']) {
+  if (!check) return ''
+  if (check.status === 'unavailable') return 'Solvio could not finish checking the answer for omissions.'
+  if (check.status === 'noPapers') return 'No eligible publication excerpts were available for a coverage check.'
+  return check.missing.length
+    ? 'Details to verify · ' + check.missing.map((field) => questionFields[field]).join(', ')
+    : ''
+}
+
 export function investigationLog(plan?: Turn['plan']) {
   if (!plan?.multiStep) return [decisionLabel(plan?.decision)].filter(Boolean)
   const log: string[] = []
@@ -149,6 +168,18 @@ export function investigationLog(plan?: Turn['plan']) {
   for (const [index, d] of [plan.decision, plan.nextDecision].entries()) {
     if (d) log.push('After search ' + (index + 1) + ' · ' + decisionLabel(d))
   }
+  if (plan.gapCheck?.status === 'search')
+    log.push('Gap check proposed search ' + plan.gapCheck.option + ' for ' +
+      plan.gapCheck.gap.replaceAll('_', '-') + '.')
+  if (plan.gapCheck?.status === 'unavailable') log.push('Follow-up gap check unavailable.')
+  if (plan.gapCheck?.status === 'noLead') log.push('Gap check found no further lead.')
+  const check = plan.coverage
+  if (check?.status === 'checked') {
+    for (const item of check.added)
+      log.push('Added ' + questionFields[item.field] + ' from [' + item.source + '].')
+    if (!check.added.length && !check.missing.length) log.push('No omissions flagged by the model.')
+  }
+  if (openQuestions(check)) log.push(openQuestions(check))
   if (plan.stopReason && plan.stopReason in stopLabels) {
     log.push(stopLabels[plan.stopReason as keyof typeof stopLabels])
   }
@@ -525,6 +556,7 @@ type SearchPolicy = ToolVersion & {
   screeningBatches?: number
   extractFindings?: boolean
   recoverPrimary?: boolean
+  checkCoverage?: boolean
   correctionLimit?: number
   secondReading?: boolean
   retryResponse?: boolean
@@ -866,6 +898,15 @@ export type Turn = {
     savedComparators?: number[]
     repeated?: number[]
     steps?: { focus: string; terms: string[] }[]
+    gapCheck?: { status: 'unavailable' | 'noLead' } | { status: 'search'; option: number; gap: string }
+    coverage?:
+      | { status: 'unavailable' }
+      | { status: 'noPapers' }
+      | {
+          status: 'checked'
+          missing: QuestionField[]
+          added: { field: QuestionField; source: number; text: string }[]
+        }
     corrections?: {
       source: number
       pmid: string
