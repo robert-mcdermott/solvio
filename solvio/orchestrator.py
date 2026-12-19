@@ -223,6 +223,12 @@ topic paired with the requested review design. Screen the abstracts for the subg
 differences. When continuing a comparison, prioritize the newly requested endpoint.
 Keep the fixed term limited to the test or exposure if the prior endpoint no longer
 applies. Do not carry a diagnostic outcome into a search about participation."""
+            if research_questions.TRIAL.search(question) and not research_questions.POOLED.search(
+                question
+            ):
+                seed_prompt += """
+For an original randomized trial, use the intervention and the distinctive
+comparator or endpoint. Avoid carrying over a pooled review design."""
             if continuation:
                 request["priorSearches"] = continuation["searches"]
                 seed_prompt += """
@@ -368,7 +374,9 @@ If there is no relevant new phrase, finish."""
             raw = await ask(prompt, payload, route, stage, model, passages=True)
             choice = discovery.CHOICE.validate_python(raw)
             if isinstance(choice, Finish):
-                if check := discovery.design_check(turn, p["steps"]):
+                if check := discovery.missing_design(turn) or discovery.design_check(
+                    turn, p["steps"]
+                ):
                     decision, query = check
                     p["steps"].append(query)
                     p["sources"].append(PUBMED)

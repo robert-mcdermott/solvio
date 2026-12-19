@@ -160,7 +160,12 @@ def prior_answer(prior, current_sources):
             or not part["supporting"]
             or (
                 plan["conclusionAudit"].get("passageAgreement")
-                and not research_questions.supported(part, prior.review, prior.sources)
+                and not research_questions.supported(
+                    part,
+                    prior.review,
+                    prior.sources,
+                    direct=plan["conclusionAudit"].get("directResults"),
+                )
             )
         ):
             answer = answer.replace(
@@ -334,9 +339,12 @@ def dialogue(turn, history, *, include_findings=True):
     if turn.plan.get("adaptive"):
         if held := turn.plan.get("contrastHolds"):
             payload["comparisonUnderReview"] = held
-            for n in held:
-                # A matching exposure is a reason to inspect the notice, not evidence.
-                record = payload["records"][n - 1]
+        # The comparison need not specify an integer contrast. A corrected
+        # review must not supply a numerical result through the raw records.
+        for n, record in enumerate(payload["records"], 1):
+            if n in (held or ()) or (
+                turn.plan.get("verifyDiscovery") and record.get("publicationAlerts")
+            ):
                 payload["records"][n - 1] = {
                     k: record[k]
                     for k in ("number", "key", "title", "kind", "publicationAlerts")
@@ -367,6 +375,8 @@ def dialogue(turn, history, *, include_findings=True):
             payload["searchScope"] = discovery.search_scope(turn)
             if "continuation" in turn.plan:
                 payload["previouslyRetrieved"] = turn.plan["repeated"]
+                if earlier := research_questions.earlier_papers(turn.question, turn.plan):
+                    payload["earlierPapers"] = earlier
                 if scope := turn.plan.get("comparisonScope"):
                     payload["savedComparators"] = turn.plan.get("savedComparators", [])
                     payload["refreshedComparators"] = turn.plan.get("refreshedComparators", [])
@@ -459,6 +469,10 @@ def pause_for_review(turn):
         # Only newly proposed investigations can request extra verification calls.
         if turn.plan.get("discovery") and "findingRef" not in turn.plan:
             turn.plan["verifyDiscovery"] = True
+            if not turn.plan.get("namedStudy") and research_questions.requested_designs(
+                turn.question
+            ):
+                turn.plan["recoverComparisons"] = True
     turn.plan.update(
         checkpoint="ready",
         queries=preview_search(turn.plan, services()),
@@ -1465,6 +1479,16 @@ whether the evidence establishes a conflict. Different significance decisions
 or opposite point estimates alone cannot establish different effects. Do not use
 interval overlap as a test. A shared control in separate trials cannot rank drugs.
 If definitions differ, name the specific difference with a citation per trial."""
+    if turn.plan.get("verifyDiscovery") and (
+        turn.plan.get("continuation") or turn.plan.get("recoverComparisons")
+    ):
+        system += research_questions.COMPARISON_GUIDE
+        if turn.plan.get("comparisonScope", {}).get("withheldTitles"):
+            system += """
+State which earlier publication is on hold. If an update could be that
+publication, leave the update unresolved. Never silently substitute a different
+edition or an older pair of studies. Treat estimates quoted as background
+as pointers only. Explain which comparison remains possible and cite it."""
     if turn.plan.get("queries") and turn.plan["queries"][0].get("checkCoverage"):
         system += """
 Use requests as a checklist when present. Answer each in order, including any
@@ -1900,6 +1924,7 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                                 turn.sources,
                                 route,
                                 findings,
+                                comparisons=scope.get("recoverComparisons", False),
                                 comparators=turn.plan.get("comparisonScope", {}).get("papers", ()),
                                 named=turn.searches[0].get("citations", [])
                                 if turn.plan.get("namedStudy") and turn.searches

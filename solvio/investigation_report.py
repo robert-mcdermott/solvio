@@ -185,6 +185,7 @@ def snapshot(chain, repeats):
                         "revision",
                         "claimVersion",
                         "savedComparators",
+                        "refreshedComparators",
                         "retried",
                         "steps",
                         "sources",
@@ -579,6 +580,10 @@ def question_coverage(rounds, mapping, entries):
         if audit.get("status") != "checked":
             raise ValueError("Missing question review")
         checks = r["assessments"][0]["checks"]
+        if "earlierPapers" in audit and audit["earlierPapers"] != sorted(
+            study_map.comparators(plan)
+        ):
+            raise ValueError("Changed comparison papers")
         research_questions.verify(r["question"], audit, checks, r["sources"], comparison)
         lines.append(f"**Round {i}**")
         show_comparison = False
@@ -853,7 +858,8 @@ def history(rounds, mapping, entries):
         if findings := plan.get("studyFindings"):
             if recovery := findings.get("recovery"):
                 lines.append(
-                    f"Primary paper retry · {len(recovery['recovered'])} of {len(recovery['attempted'])} papers yielded result passages."
+                    ("Comparison retry" if recovery.get("comparison") else "Primary paper retry")
+                    + f" · {len(recovery['recovered'])} of {len(recovery['attempted'])} papers yielded result passages."
                 )
             lines.append(
                 "**Study findings before synthesis** · Model selections from publication excerpts. Check relevance and interpretation against each source."
@@ -864,8 +870,30 @@ def history(rounds, mapping, entries):
                 cite = link(local[row["source"]])
                 if row.get("context"):
                     lines.append(f"Study context · {cite} · {md(row['context'])}")
-                for result in row["results"]:
-                    lines.append(f"Result · {cite} · {md(result)}")
+                first = row.get("recoveredFrom", len(row["results"]))
+                if "recoveredFrom" in row:
+                    n = row["source"]
+                    if (
+                        not recovery
+                        or not recovery.get("comparison")
+                        or type(n) is not int
+                        or n not in recovery["attempted"]
+                        or n not in recovery["recovered"]
+                        or type(first) is not int
+                        or not 0 <= first < len(row["results"]) <= 3
+                        or not 1 <= n <= len(r["sources"])
+                    ):
+                        raise ValueError("Invalid recovery reference")
+                    paper = r["sources"][n - 1]
+                    passages = split_passages(paper.get("excerpt", ""), comparisons=True)
+                    if paper.get("publicationAlerts") or any(
+                        text not in passages or not study_findings.result_candidate(text)
+                        for text in row["results"][first:]
+                    ):
+                        raise ValueError("Invalid recovered passage")
+                for i, result in enumerate(row["results"]):
+                    label = "Result from rereading" if i >= first else "Result"
+                    lines.append(f"{label} · {cite} · {md(result)}")
                 if not row["results"]:
                     lines.append(f"No result passage selected · {cite}")
                 if row.get("limitation"):

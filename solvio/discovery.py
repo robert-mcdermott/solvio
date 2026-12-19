@@ -270,6 +270,16 @@ def comparison_scope(previous):
     """Give the new comparison a fresh study and a previously used comparator."""
     # Order cited studies by first mention rather than search rank.
     cited = dict.fromkeys(row["source"] for row in previous.review)
+    if previous.plan.get("recoverComparisons"):
+        # Keep notice context even when withholding the estimate prevented
+        # the paper from being cited. No flagged excerpt travels to the next round.
+        designs = research_questions.requested_designs(previous.question)
+        for n, source in enumerate(previous.sources, 1):
+            if (
+                source.get("publicationAlerts")
+                and research_questions.reported_design(source) in designs
+            ):
+                cited[n] = None
     fresh = {n for search in previous.searches for n in search.get("citations", [])}
     extracted = {
         row["source"]
@@ -510,6 +520,36 @@ def missing_pooled_contrast(turn):
             return derive(turn, lead, plan["steps"])
         except ValueError:
             continue
+    return None
+
+
+def missing_design(turn):
+    """On early stop, look for a requested study design missing from retained titles."""
+    plan = turn.plan
+    steps = plan["steps"]
+    if (
+        not plan.get("recoverComparisons")
+        or len(steps) >= plan["discovery"]["limit"]
+        or plan["sources"][-1] != PUBMED
+        or plan.get("namedStudy")
+        or plan.get("findingRef")
+    ):
+        return None
+    papers = records(turn)
+    for pattern in research_questions.requested_designs(turn.question):
+        if any(research_questions.reported_design(turn.sources[n - 1]) is pattern for n in papers):
+            continue
+        for n in eligible(turn, steps[-1]["focus"]):
+            for match in pattern.finditer(papers[n]["excerpt"]):
+                phrase = match[0]
+                if any(phrase.casefold() in t.casefold() for s in steps for t in s["terms"]):
+                    continue
+                try:
+                    return derive(
+                        turn, Lead(action="search", basis=n, gap="methods", concept=phrase), steps
+                    )
+                except ValueError:
+                    continue
     return None
 
 

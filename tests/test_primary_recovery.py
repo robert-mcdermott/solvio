@@ -375,3 +375,55 @@ async def test_saved_comparator_recovers_primary_end_point_with_secondary_in_sam
         comparators=sources,
     )
     assert findings["papers"][0]["results"] == [target]
+
+
+@pytest.mark.asyncio
+async def test_design_retry_keeps_null_results_and_only_exact_passages(monkeypatch):
+    question = "What do systematic reviews report about sleep? Do effects differ by age?"
+    overall = "The pooled OR was 0.92 (95% CI 0.71 to 1.13)."
+    extra = "The interaction by age was not significant (P=0.44)."
+    record = dict(
+        PAPER, type="Meta-Analysis", title="Sleep and health", excerpt=overall + " " + extra
+    )
+    sources = [
+        record,
+        dict(record, publicationAlerts=[{"kind": "correction"}]),
+        dict(record, title="Protocol for a systematic review"),
+        dict(record, key="PMID 92"),
+    ]
+    findings = {
+        "papers": [
+            dict(source=1, results=[overall]),
+            dict(source=2, results=[]),
+            dict(source=3, results=[]),
+        ],
+        "skipped": [4],
+    }
+
+    async def model(prompt, data, route, stage, *args, **kwargs):
+        assert stage == "primary" and list(data["papers"]) == [1, 4]
+        return {"1": [1, 2], "4": [2]}
+
+    monkeypatch.setattr(study_findings.orchestrator, "ask", model)
+    await study_findings.recover(question, sources, None, findings)
+    assert "recovery" not in findings
+    await study_findings.recover(question, sources, None, findings, comparisons=True)
+    assert findings["recovery"] == dict(comparison=True, attempted=[1, 4], recovered=[1])
+    assert findings["papers"][0]["results"] == [overall, extra]
+    assert findings["papers"][0]["recoveredFrom"] == 1
+    assert findings["skipped"] == [4]
+
+
+def test_recover_requested_measure_even_when_another_interval_is_already_selected():
+    risk = "The pooled RR was 0.92 (95% CI 0.71 to 1.13)."
+    odds = "The pooled OR was 0.89 (95% CI 0.69 to 1.09)."
+    mixed = "The odds ratio was missing, but RR was 0.92 (95% CI 0.71 to 1.13)."
+    source = dict(PAPER, type="Meta-Analysis", title="Sleep and health")
+    papers = {1: {1: risk, 2: odds, 3: mixed}, 2: {1: risk}}
+    question = "Compare the odds ratios from the meta-analyses."
+    assert study_findings.comparison_gaps(
+        question, [source, source], papers, {1: {"results": [risk]}}
+    ) == {1: {odds}}
+    assert not study_findings.comparison_gaps(
+        question, [source, source], papers, {1: {"results": [odds]}}
+    )

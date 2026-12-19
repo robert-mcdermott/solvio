@@ -173,8 +173,9 @@ def test_review_reader_includes_distractor_and_never_counts_uncited_or_flagged_t
     assert set(packet["records"]) == {1, 2, 3}
 
 
-def test_open_cases_exclude_bibliographic_hints():
-    manifest, references = grader.SUITES["open"]
+@pytest.mark.parametrize("suite", ["open", "design"])
+def test_open_cases_exclude_bibliographic_hints(suite):
+    manifest, references = grader.SUITES[suite]
     key = json.loads(references.read_bytes())
     cases = load_cases(manifest)
     assert {uid for c in cases for uid in c["references"]} == set(key)
@@ -185,5 +186,16 @@ def test_open_cases_exclude_bibliographic_hints():
             assert not any(uid in question for uid in key)
             assert not any(
                 hint in question.lower()
-                for hint in ("pmid", "doi", "paluch", "ding ", "arbyn", "costa")
+                for hint in (
+                    "pmid",
+                    "doi",
+                    "paluch",
+                    "ding ",
+                    "arbyn",
+                    "costa",
+                    "yeo ",
+                    "lin ",
+                    "jolliffe",
+                    "achieve",
+                )
             )

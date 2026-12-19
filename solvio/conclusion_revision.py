@@ -274,6 +274,8 @@ def packet(turn, reading):
     )
     if changes:
         data["reattributed"] = changes
+    if earlier := research_questions.earlier_papers(turn.question, plan):
+        data["earlierPapers"] = [n for n in earlier if n in papers]
     if requests := research_questions.parts(turn.question):
         data["requests"] = requests
         completed = {
@@ -765,6 +767,11 @@ async def revise(turn, route, reading, authorize, original_note):
             yield turn
             raw = await orchestrator.ask(
                 PROMPT
+                + (
+                    research_questions.COMPARISON_GUIDE
+                    if turn.plan.get("recoverComparisons") or turn.plan.get("continuation")
+                    else ""
+                )
                 + (
                     "\nPrioritize openRequests. Check each against the papers, filling only "
                     "missing details. Keep the original question as context. If an answer "

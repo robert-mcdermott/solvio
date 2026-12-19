@@ -8,10 +8,15 @@ from .topic_screen import words
 
 # Only extract passages from explicitly labelled sections. Boundaries include
 # unrecognized uppercase headings so a conclusion cannot bleed into Results.
-HEADER = re.compile(
-    r"(?:^|(?<=[.!?])\s+|\n+)(?P<label>[A-Z][A-Z /&-]{1,55}|"
+LABEL_START = r"(?:^|(?<=[.!?])\s+|\n+)(?P<label>[A-Z][A-Z /&-]{1,55}|"
+SECTIONS = (
     r"Methods|Design|Participants|Patients and methods|Materials and methods|"
     r"Results|Findings|Limitations|Conclusion[s]?|Interpretation|Discussion):\s+"
+)
+HEADER = re.compile(LABEL_START + SECTIONS)
+# Preserve section boundaries for exported reports while also recognizing introductions.
+BACKGROUND_HEADERS = re.compile(
+    LABEL_START + r"Background|Context|Introduction|Importance|" + SECTIONS
 )
 # Avoid cutting a result at "U.S. adults", "vs. placebo" or "et al. reported".
 BOUNDARY = re.compile(r"(?<!\b[A-Za-z]\.)(?<!\bvs\.)(?<!\bal\.)(?<=[.!?])\s+(?=[A-Z0-9])")
@@ -64,11 +69,11 @@ put it in another cited bullet."""
 def background_only(source, concept):
     """Is the proposed phrase confined to an explicit introductory section?"""
     text = source.get("excerpt", "")
-    sections = list(HEADER.finditer(text))
+    sections = list(BACKGROUND_HEADERS.finditer(text))
     if not any(m["label"].lower() in {"results", "findings"} for m in sections):
         return False
     phrase = concept.casefold()
-    if phrase in source["title"].casefold() or phrase not in text.casefold():
+    if phrase in source.get("title", "").casefold() or phrase not in text.casefold():
         return False
     start = 0
     for i, marker in enumerate(sections):

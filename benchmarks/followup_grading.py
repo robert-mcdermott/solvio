@@ -12,6 +12,10 @@ QUESTIONS = Path(__file__).with_name("followup_questions.json")
 KEY = QUESTIONS.with_name("followup_references.json")
 SUITES = {
     "followup": (QUESTIONS, KEY),
+    "design": (
+        QUESTIONS.with_name("design_questions.json"),
+        QUESTIONS.with_name("design_references.json"),
+    ),
     "open": (
         QUESTIONS.with_name("open_investigation_questions.json"),
         QUESTIONS.with_name("open_investigation_references.json"),
@@ -175,13 +179,13 @@ async def grade(folder, case_id, route=None, *, suite="followup"):
     result = {"case": case_id, "report": replay["sha256"], "key": digest(key), "rounds": []}
     data = {"references": {uid: key[uid] for uid in targets}, "answers": []}
     for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
-        if suite in {"public", "open"}:
+        if suite in {"public", "open", "design"}:
             metrics, packet = inspect_review(r, targets[:i], entries, local)
         else:
             metrics, packet = inspect(r, targets[:i], key, entries, local)
         result["rounds"].append(metrics)
         data["answers"].append(packet)
-    if suite not in {"public", "open"}:
+    if suite not in {"public", "open", "design"}:
         result["proseCheck"] = numerical_gate(result["rounds"])
     if route is not None:
         from benchmarks.conclusion_readers import PROMPT, judge
@@ -202,7 +206,7 @@ separate trials. If the answer is absent or a search failed, do not award credit
 remaining silent on requested results. Grade the whole answer including additions.
 Return only""",
         )
-        if suite in {"public", "open"}:
+        if suite in {"public", "open", "design"}:
             prompt = PROMPT.replace("and 95% interval", "and any requested interval").replace(
                 "Return only",
                 """Check each question against the reference key for that publication and the
@@ -213,7 +217,7 @@ correct numbers assigned to the wrong group. Require an explicit comparison that
 recognizes limitations on causal inference or generalizing between populations.
 Return only""",
             )
-        if suite == "open":
+        if suite in {"open", "design"}:
             prompt = prompt.replace(
                 "Return only",
                 """These are open-ended questions. The reference papers are anchors for

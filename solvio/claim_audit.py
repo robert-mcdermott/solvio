@@ -189,7 +189,7 @@ def attach(turn, *, compare=True, qualified=True, trial_recovery=True):
         disputed.update(
             part["statement"]
             for part in parts or ()
-            if not supported(part, reviews, turn["sources"])
+            if not supported(part, reviews, turn["sources"], direct=audit.get("directResults"))
         )
     index = 0
     skipped = 0

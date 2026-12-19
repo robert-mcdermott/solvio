@@ -48,7 +48,7 @@ const labels = {
   review: 'Citation review',
   reviewRetry: 'Citation review retry',
   findings: 'Study findings',
-  primary: 'Primary paper retry',
+  primary: 'Study findings retry',
   coverage: 'Answer coverage',
   gapSearch: 'Evidence gap check',
   conclusion: 'Second reading',

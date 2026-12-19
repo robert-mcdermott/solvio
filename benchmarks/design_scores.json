@@ -1,0 +1,215 @@
+{
+  "model": "claude-haiku-5-5",
+  "provider": "anthropic",
+  "questionsSha256": "5ca3f4b5d2029b0f8af7bfceb0043f77fc4a8d907822b5d86fad967ca48f15d3",
+  "referencesSha256": "f6e904441983cec151f680e552599e51ef56abba903274afc2b97c789aaba9f7",
+  "results": [
+    {
+      "case": "hearing",
+      "reportSha256": "6e2675e20fe5e3461acac51fa020f8c49de85ee76bd00e631f75db585f0fee71",
+      "complete": true,
+      "rounds": 2,
+      "searches": 3,
+      "failedSearches": 0,
+      "records": 18,
+      "repeats": 2,
+      "references": [
+        "36469314",
+        "37478886"
+      ],
+      "retrieved": [
+        "36469314",
+        "37478886"
+      ],
+      "cited": [
+        "36469314",
+        "37478886"
+      ],
+      "inFindings": [
+        "36469314",
+        "37478886"
+      ],
+      "missedInSearch": [],
+      "notCited": [],
+      "correctionHolds": [],
+      "heldForReview": [],
+      "numericWarnings": 0,
+      "citationLinks": {
+        "hits": 11,
+        "total": 11,
+        "rate": 1.0
+      },
+      "uncited": 6,
+      "omittedStatements": 0,
+      "citedStatements": 11,
+      "acceptedStatements": 9,
+      "run": "first",
+      "investigationCalls": 33,
+      "readerCalls": 2,
+      "unavailableReaderCalls": 1,
+      "reader": {
+        "coverage": "pass",
+        "attribution": "fail",
+        "numbers": "pass",
+        "comparison": "fail",
+        "uncertainty": "fail"
+      },
+      "roundCoverage": [
+        {
+          "initial": [
+            "36469314"
+          ],
+          "additional": [],
+          "followups": 1,
+          "failures": [],
+          "requested": [
+            "36469314"
+          ],
+          "cited": [
+            "36469314"
+          ]
+        },
+        {
+          "initial": [
+            "37478886"
+          ],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "36469314",
+            "37478886"
+          ],
+          "cited": [
+            "37478886"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "reread": null,
+          "audit": "checked",
+          "revision": "unavailable",
+          "agreementCheck": true
+        },
+        {
+          "reread": {
+            "attempted": [
+              4
+            ],
+            "recovered": [],
+            "comparison": true
+          },
+          "audit": "checked",
+          "revision": "withheld",
+          "agreementCheck": true
+        }
+      ]
+    },
+    {
+      "case": "respiratory",
+      "reportSha256": "04e4b24f71d97cd479d27500f790030ef58d432cc5329e6a8274bcc57ac7bb9f",
+      "complete": true,
+      "rounds": 2,
+      "searches": 6,
+      "failedSearches": 0,
+      "records": 24,
+      "repeats": 2,
+      "references": [
+        "33798465",
+        "39993397"
+      ],
+      "retrieved": [
+        "33798465",
+        "39993397"
+      ],
+      "cited": [
+        "33798465",
+        "39993397"
+      ],
+      "inFindings": [
+        "33798465"
+      ],
+      "missedInSearch": [],
+      "notCited": [],
+      "correctionHolds": [],
+      "heldForReview": [
+        "39993397"
+      ],
+      "numericWarnings": 3,
+      "citationLinks": {
+        "hits": 12,
+        "total": 12,
+        "rate": 1.0
+      },
+      "uncited": 8,
+      "omittedStatements": 0,
+      "citedStatements": 12,
+      "acceptedStatements": 3,
+      "run": "first",
+      "investigationCalls": 45,
+      "readerCalls": 1,
+      "unavailableReaderCalls": 0,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "fail",
+        "numbers": "fail",
+        "comparison": "fail",
+        "uncertainty": "fail"
+      },
+      "roundCoverage": [
+        {
+          "initial": [
+            "33798465"
+          ],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "33798465"
+          ],
+          "cited": [
+            "33798465"
+          ]
+        },
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "33798465",
+            "39993397"
+          ],
+          "cited": [
+            "33798465"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "reread": null,
+          "audit": "checked",
+          "revision": "withheld",
+          "agreementCheck": true
+        },
+        {
+          "reread": {
+            "attempted": [
+              7,
+              15
+            ],
+            "recovered": [
+              7,
+              15
+            ],
+            "comparison": true
+          },
+          "audit": "unavailable",
+          "revision": null,
+          "agreementCheck": false
+        }
+      ]
+    }
+  ]
+}

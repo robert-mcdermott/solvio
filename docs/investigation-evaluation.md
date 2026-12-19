@@ -1142,3 +1142,33 @@ uv run -m benchmarks.followup_grading output/open-steps --case steps --suite ope
 ```
 
 Omit `--route default` from the last command to score retrieval and citations locally. The [saved scores](../benchmarks/open_investigation_scores.json) include report digests, per-round retrieval and reader decisions. Private replays contain the actual excerpts and answers. Rebuilding a saved report should preserve its bytes. New searches and model decisions can change the result.
+
+## Comparing study designs and review updates
+
+Two new investigations started with topic questions and continued in the same chat. Neither [question pair](../benchmarks/design_questions.json) supplied an author, year or paper identifier to the agent. The [reference key](../benchmarks/design_references.json) was reserved for grading. Each round allowed up to three PubMed searches. The direct Anthropic API reported `claude-haiku-5-5` for both investigations and the separate grading calls.
+
+| Investigation | Searches | Unique records | Targets retained | Targets with selected findings | Cited statements accepted | Uncited statements | Reader checks passed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Hearing intervention and cognition | 3 | 18 | 2/2 | 2/2 | 9/11 | 6 | Coverage, numbers |
+| Vitamin D and respiratory infections | 6 | 24 | 2/2 | 1/2 | 3/12 | 8 | None |
+
+All 23 citation links resolved to records. Only 12 of the 23 cited statements passed the report checks. Neither report passed the reader's comparison, attribution or uncertainty checks. Neither adopted a revised answer. Both saved reports reproduced byte for byte offline. The reader used the same model in a separate session. These two examples do not measure general accuracy or provide independent expert validation.
+
+- **Hearing.** The investigation found the [pooled observational evidence](https://pubmed.ncbi.nlm.nih.gov/36469314/) and the [randomized trial](https://pubmed.ncbi.nlm.nih.gov/37478886/). It selected overall and cohort results, but the follow-up gave too little attention to the earlier association. Rereading another pilot study yielded no new passage. The investigation used 33 model calls. The first grading attempt was unavailable and a second returned a grade.
+- **Respiratory infections.** The [earlier review](https://pubmed.ncbi.nlm.nih.gov/33798465/) and [update](https://pubmed.ncbi.nlm.nih.gov/39993397/) were both retrieved. The update was held for a [linked correction](https://pubmed.ncbi.nlm.nih.gov/40388951/). The first answer still repeated numbers it labeled unverified. Rereading two papers recovered passages about narrower populations, including a risk ratio where the question requested an odds ratio. The follow-up compared two older estimates. Its whole-answer check was unavailable. The investigation used 45 model calls and the separate reader used one.
+
+The [saved scores](../benchmarks/design_scores.json) precede further changes. Solvio now checks for direct evidence on both sides of explicit follow-up comparisons, excludes recognized background quotations from direct support, limits flagged records to metadata in the writing prompt and looks for the requested ratio when rereading for missing intervals. Controlled tests exercise these safeguards. A fresh live evaluation is needed to assess their effect on final answers.
+
+### Repeat the study design checks
+
+Use the [two-turn procedure](#reproduce-the-evaluation) with a direct Anthropic Haiku 5.5 route configured as `default`. The investigation and reader make paid calls. Use a new output directory and replace `hearing` with `respiratory` throughout for the other case.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1
+uv run -m benchmarks.run_reports --route default --case hearing --manifest benchmarks/design_questions.json --output output/design-hearing
+uv run manage.py replay_investigation output/design-hearing/hearing.json --output output/design-hearing/rebuilt.md
+cmp output/design-hearing/hearing.md output/design-hearing/rebuilt.md
+uv run -m benchmarks.followup_grading output/design-hearing --case hearing --suite design --route default
+```
+
+Omit `--route default` from the last command for local scoring without a reader call.

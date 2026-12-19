@@ -557,6 +557,7 @@ type SearchPolicy = ToolVersion & {
   screeningBatches?: number
   extractFindings?: boolean
   recoverPrimary?: boolean
+  recoverComparisons?: boolean
   checkCoverage?: boolean
   correctionLimit?: number
   correctionArchive?: number
@@ -946,7 +947,7 @@ export type Turn = {
       excerpt?: string
     }[]
     studyFindings?: {
-      recovery?: { attempted: number[]; recovered: number[] }
+      recovery?: { attempted: number[]; recovered: number[]; comparison?: boolean }
       sectionCandidates?: { source: number; text: string }[]
       omitted?: boolean
       skipped: number[]
@@ -954,6 +955,7 @@ export type Turn = {
         source: number
         context?: string
         results: string[]
+        recoveredFrom?: number
         limitation?: string
         interpretationChecks?: { text: string; prompt: string }[]
       }[]
@@ -1366,7 +1368,7 @@ export function chatMarkdown(title: string, turns: Turn[]) {
           ['Correction check [' + c.source + '] · Impact unresolved', c.notice && 'PMID ' + c.notice,
             c.status, c.doi && 'DOI ' + c.doi, c.archive, c.title, c.excerpt].filter(Boolean).join(' · ')),
         t.plan.studyFindings?.recovery
-          ? 'Primary paper retry · ' + t.plan.studyFindings.recovery.recovered.length + ' of ' +
+          ? (t.plan.studyFindings.recovery.comparison ? 'Comparison retry' : 'Primary paper retry') + ' · ' + t.plan.studyFindings.recovery.recovered.length + ' of ' +
             t.plan.studyFindings.recovery.attempted.length + ' papers yielded result passages.'
           : '',
         t.plan.studyFindings ? '### Study findings before synthesis' : '',
@@ -1374,7 +1376,8 @@ export function chatMarkdown(title: string, turns: Turn[]) {
         ...(t.plan.studyFindings?.papers ?? []).flatMap((paper) => [
           'Publication [' + paper.source + ']',
           paper.context ? '> Study context · ' + paper.context : '',
-          ...paper.results.map((text) => '> Result · ' + text),
+          ...paper.results.map((text, i) =>
+            (i >= (paper.recoveredFrom ?? paper.results.length) ? '> Result from rereading · ' : '> Result · ') + text),
           paper.results.length ? '' : 'No result passage selected.',
           paper.limitation ? '> Limitation · ' + paper.limitation : '',
           ...(paper.interpretationChecks ?? []).flatMap((check) => [

@@ -2585,3 +2585,131 @@ def test_open_comparison_checks_corrected_review_before_synthesis(client, start,
     snapshot["rounds"][0]["plan"]["contrastHolds"] = [1]
     with pytest.raises(ValueError, match="Invalid comparison hold"):
         investigation_report.package(snapshot)
+
+
+@pytest.mark.parametrize("review", [True, False])
+def test_reopen_missing_design_then_recover_omitted_review_result(
+    client, start, monkeypatch, review
+):
+    result = "Pooled risk ratio 0.92 (95% CI 0.85 to 1.04)."
+    turn, state = explore(
+        start,
+        LIMITS | {"limit": 2, "review": review},
+        question="What do meta-analyses show about stroke rehabilitation?",
+        planning={"terms": ["stroke", "rehabilitation"]},
+        batches=[
+            [article(1, "A previous meta-analysis described recovery.")],
+            [dict(article(2, result), title="Stroke rehabilitation meta-analysis")],
+        ],
+        followup={"action": "finish"},
+    )
+    assert turn.plan["queries"][0]["recoverComparisons"]
+
+    async def missed(*args):
+        return {
+            "skipped": [],
+            "papers": [{"source": 1, "results": []}, {"source": 2, "results": []}],
+        }
+
+    async def reread(prompt, messages, *, stage, route, **kw):
+        assert stage == "primary"
+        assert json.loads(messages[0]["content"])["papers"] == {"2": {"2": result}}
+        await before_inference(stage)
+        Meter(route, stage).report(10, 10)
+        yield '{"2":[2]}'
+
+    monkeypatch.setattr(agent.study_findings, "extract", missed)
+    monkeypatch.setattr(agent.study_findings, "generate", reread)
+    assert approve(client, turn).status_code == 200
+    if review:
+        advance(turn)
+        advance(turn)
+        assert turn.status == "awaiting" and len(turn.searches) == 1
+        assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.plan["steps"][1]["terms"] == ["stroke", "meta-analysis"]
+    assert turn.plan["decision"]["basisKey"] == "PMID 1"
+    findings = state["answer"]["studyFindings"]
+    assert findings["papers"][1]["results"] == [result]
+    assert findings["recovery"] == dict(attempted=[2], recovered=[2], comparison=True)
+    data = client.get(report_url(turn)).json()
+    assert "Comparison retry" in data["markdown"]
+    assert "Result from rereading" in data["markdown"]
+    snapshot = data["replay"]["snapshot"]
+    assert investigation_report.package(snapshot)["replay"] == data["replay"]
+    snapshot["rounds"][0]["plan"]["studyFindings"]["papers"][1]["results"][0] = (
+        "An invented effect."
+    )
+    with pytest.raises(ValueError, match="Invalid recovered passage"):
+        investigation_report.package(snapshot)
+
+
+@pytest.mark.parametrize(
+    "exclude", ["prior", "flag", "already present", "no phrase", "limit", "legacy"]
+)
+def test_no_redundant_or_unauthorized_design_expansion(exclude):
+    from types import SimpleNamespace
+
+    from solvio import discovery
+
+    step = discovery.step(["sleep", "memory"], 1)
+    source = article(1, "A randomized trial measured sleep.")
+    turn = SimpleNamespace(
+        question="What did randomized trials of sleep report?",
+        plan=dict(discovery=LIMITS.copy(), recoverComparisons=True, sources=[PUBMED], steps=[step]),
+        sources=[source],
+        searches=[dict(focus=step["focus"], citations=[1])],
+    )
+    assert discovery.missing_design(turn)[1]["terms"] == ["sleep", "randomized trial"]
+    if exclude == "prior":
+        turn.plan["continuation"] = {"keys": [source["key"]]}
+    elif exclude == "flag":
+        source["publicationAlerts"] = [dict(kind="correction")]
+    elif exclude == "already present":
+        source["type"] = "Randomized Controlled Trial"
+    elif exclude == "no phrase":
+        source["excerpt"] = "Background only."
+    elif exclude == "limit":
+        turn.plan["discovery"]["limit"] = 1
+    else:
+        turn.plan.pop("recoverComparisons")
+    assert not discovery.missing_design(turn)
+
+
+def test_followup_discloses_uncited_review_alert_without_sending_held_results(
+    client, start, monkeypatch
+):
+    held = dict(
+        article(13, "An estimate that must be withheld."),
+        title="Mobility meta-analysis",
+        publicationAlerts=[dict(kind="correction", pmid="87")],
+    )
+    turn, state = explore(
+        start,
+        question="What do pooled analyses show for mobility after stroke?",
+        batches=[[article(12, "Walking improved."), held]],
+        followup={"action": "finish"},
+    )
+
+    async def lookup(targets, *, archive):
+        return [targets[0] | dict(status="metadata", title="Notice", excerpt="")]
+
+    monkeypatch.setattr(agent.corrections, "check", lookup)
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert "contrastHolds" not in turn.plan
+    assert "An estimate that must be withheld" not in str(state["answer"])
+    turn.review = []
+    turn.save()
+    state.update(
+        planning={"terms": ["stroke", "exercise"]},
+        batches=[[article(14, "Exercise after stroke.")]],
+    )
+    next_turn = Turn.objects.get(pk=continue_plan(client, turn).json()["id"])
+    advance(next_turn)
+    assert next_turn.plan["comparisonScope"] == dict(withheldTitles=[held["title"]], papers=[])
+    assert approve(client, next_turn).status_code == 200
+    finish(next_turn)
+    assert state["answer"]["withheldTitles"] == [held["title"]]
+    assert "An estimate that must be withheld" not in str(state["answer"])
+    assert "Earlier publication alert" in client.get(report_url(next_turn)).json()["markdown"]

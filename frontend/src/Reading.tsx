@@ -1033,7 +1033,9 @@ export function Exchange({
               {retryCalls > 0 && 'Solvio can retry writing or citation review once per investigation if interrupted. '}
               {turn.plan.queries[0].extractFindings && 'Solvio selects result passages before writing. '}
               {turn.plan.queries[0].checkCoverage && 'Solvio can recheck an early stop within your search limit, then check the draft for missing details and add cited passages. '}
-              {turn.plan.queries[0].recoverPrimary && 'One retry can check up to two missed primary papers. '}
+              {turn.plan.queries[0].recoverComparisons
+              ? 'One retry can check up to two studies or reviews for missed findings. '
+              : turn.plan.queries[0].recoverPrimary && 'One retry can check up to two missed primary papers. '}
               {turn.plan.queries[0].correctionLimit && 'One extra PubMed request may check up to three linked correction notices by ID. '}
               {turn.plan.queries[0].correctionArchive && 'One extra request to NCBI may retrieve open correction text for up to three PubMed Central IDs. '}
               {turn.plan.queries[0].correctionLimit && 'Any notice text retrieved goes to the answer model for checking limitations. '}
@@ -2021,7 +2023,7 @@ function StudyFindings({ findings, sources, inspect }: {
         A missing passage does not mean the study found no effect.
       </p>
       {findings.recovery && (
-        <p>Primary paper retry · {findings.recovery.recovered.length} of {findings.recovery.attempted.length} papers yielded result passages.</p>
+        <p>{findings.recovery.comparison ? 'Comparison retry' : 'Primary paper retry'} · {findings.recovery.recovered.length} of {findings.recovery.attempted.length} papers yielded result passages.</p>
       )}
       {findings.omitted && <p>Only the original excerpts fit in the synthesis context.</p>}
       {findings.papers.map((paper) => (
@@ -2030,7 +2032,11 @@ function StudyFindings({ findings, sources, inspect }: {
             [{paper.source}] {sources[paper.source - 1]?.title || 'View publication'}
           </button>
           {paper.context && <p><strong>Study context</strong> · {paper.context}</p>}
-          {paper.results.map((text) => <p key={text}><strong>Result</strong> · {text}</p>)}
+          {paper.results.map((text, i) => (
+            <p key={text}>
+              <strong>{i >= (paper.recoveredFrom ?? paper.results.length) ? 'Result from rereading' : 'Result'}</strong> · {text}
+            </p>
+          ))}
           {!paper.results.length && <p>No result passage selected.</p>}
           {paper.limitation && <p><strong>Limitation</strong> · {paper.limitation}</p>}
           {paper.interpretationChecks?.map(({ text, prompt }) => (

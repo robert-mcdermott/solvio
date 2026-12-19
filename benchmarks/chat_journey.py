@@ -1224,8 +1224,9 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
     async def check(prompt, messages, *, stage, **kwargs):
         calls.append(stage)
         data = json.loads(messages[0]["content"])
-        if stage == "findings":
-            assert data.pop("publications")["2"]["title"].startswith("Exercise and sleep study")
+        assert data.pop("publications")["2"]["title"].startswith("Exercise and sleep study")
+        if stage == "conclusion" and extend:
+            assert data.pop("intervalPassages")
         assert set(data) == {"question", "papers"}
         assert data["papers"]["2"]["6"].endswith(result)
         if stage == "findings":
@@ -1253,13 +1254,38 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
 
     monkeypatch.setattr("solvio.completeness.generate", coverage_model)
     monkeypatch.setattr("solvio.study_findings.generate", check)
+
+    async def whole_answer(prompt, messages, *, stage, **kwargs):
+        from solvio import claim_parts, conclusion_audit
+
+        if stage == "revision":
+            yield '{"statements":[]}'
+            return
+        assert stage == "answerCheck"
+        data = json.loads(messages[0]["content"])
+        rows = {}
+        for k, part in enumerate(claim_parts.split(data["answer"], 3), 1):
+            # Several abstracts in this fixture repeat the same ratio. Bind the cited paper.
+            passages = [
+                [n, int(ref)]
+                for n in part["citations"]
+                for ref, text in data["papers"][str(n)].items()
+                if text.rstrip(".") in part["text"] and text in ratios
+            ]
+            rows[str(k)] = [passages[:1], []]
+        yield json.dumps(
+            dict.fromkeys(conclusion_audit.FIELDS, "pass") | {"missed": [], "evidence": rows}
+        )
+
+    monkeypatch.setattr("solvio.conclusion_audit.generate", whole_answer)
+    monkeypatch.setattr("solvio.conclusion_revision.generate", whole_answer)
     monkeypatch.setattr("solvio.conclusion_check.generate", check)
     monkeypatch.setattr("solvio.agent.assess", review)
     box = page.get_by_label("Ask Solvio")
     box.fill("How consistent is the evidence that exercise improves sleep in adults?")
     page.get_by_text("I’ll screen studies", exact=False).wait_for()
     box.press("Enter")
-    page.get_by_text("29 model calls", exact=False).wait_for()
+    page.get_by_text("33 model calls", exact=False).wait_for()
     assert calls == ["planning"]
     assert posts[0]["discovery"]["priority"] == "conflicts"
     page.get_by_role("button", name="Approve investigation").click()
@@ -1285,7 +1311,7 @@ def test_chat_screens_late_null_result_and_shows_passages(chat, monkeypatch, tru
         assert "opposite sides" in plot.inner_text()
         plot.locator("summary").first.click()
         assert any(text in plot.inner_text() for text in ratios)
-    findings = page.locator("details.study-findings")
+    findings = page.locator("details.study-findings").filter(has_text="Study findings ·")
     findings.locator("summary").click()
     assert result in findings.inner_text()
     assert findings.locator("button").count() == 6
@@ -1516,3 +1542,75 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt, compare)
         "button", name="Inspect paper [2]" if compare else "Inspect paper [1]"
     ).last.click()
     page.get_by_text("SAMPLE stroke rehabilitation study", exact=False).last.wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch):
+    from solvio import claim_audit, completeness, conclusion_audit
+
+    page, posts = chat
+    result = "The pooled risk ratio was 0.95 (95% CI 0.80 to 1.13)."
+    stages = []
+
+    def allow(route):
+        posts.append(route.request.post_data_json)
+        route.continue_()
+
+    async def lookup(self):
+        return 1, [dict(pmid="32", title="Exercise and sleep meta-analysis", abstractText=result)]
+
+    async def model(prompt, messages, *, stage="answer", **kwargs):
+        stages.append(stage)
+        if stage == "planning":
+            yield '{"terms":["exercise","sleep"]}'
+        elif stage in ("followup", "gapSearch"):
+            yield '{"action":"finish"}'
+        elif stage == "findings":
+            yield '{"1":[null,[],null]}'
+        elif stage == "primary":
+            yield '{"1":[1]}'
+        elif stage == "answer":
+            yield result[:-1] + " {{source 1}}."
+        elif stage == "coverage":
+            yield json.dumps(dict.fromkeys(completeness.FIELDS, "covered"))
+        elif stage == "conclusion":
+            yield '{"direction":"open","results":[1],"caution":"none","basis":null}'
+        elif stage == "answerCheck":
+            yield json.dumps(
+                dict.fromkeys(conclusion_audit.FIELDS, "pass")
+                | {"missed": [], "evidence": {"1": [[[1, 1]], []]}}
+            )
+        else:
+            raise AssertionError(stage)
+
+    async def review(turn, route):
+        return [dict(**claim_audit.pairs(turn.answer)[0], verdict="support", quote=result)], ""
+
+    page.route("**/api/chat", allow)
+    monkeypatch.setattr("solvio.evidence.PublicSearch.run", lookup)
+    for module in (
+        "orchestrator",
+        "agent",
+        "study_findings",
+        "completeness",
+        "conclusion_check",
+        "conclusion_audit",
+        "conclusion_revision",
+    ):
+        monkeypatch.setattr("solvio." + module + ".generate", model)
+    monkeypatch.setattr("solvio.agent.assess", review)
+    box = page.get_by_label("Ask Solvio")
+    box.fill(
+        "How consistent is the evidence from meta-analyses that exercise improves sleep in adults?"
+    )
+    box.press("Enter")
+    approve = page.get_by_role("button", name="Approve investigation")
+    approve.wait_for()
+    assert "studies or reviews for missed findings" in page.locator("body").inner_text()
+    approve.click()
+    panel = page.locator("details.study-findings").filter(has_text="Result from rereading")
+    panel.locator("summary").first.click(timeout=15000)
+    assert result in panel.inner_text()
+    assert stages.count("primary") == 1 and len(posts) == 1
+    panel.get_by_role("button", name="[1] Exercise and sleep meta-analysis").click()
+    page.get_by_text(result, exact=True).last.wait_for()

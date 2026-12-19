@@ -307,16 +307,76 @@ SECONDARY = re.compile(
 )
 
 
-def has_interval(text):
+def has_interval(text, measure=None):
     from .statistical_support import comparison_effects, normalize
 
     return any(
-        bounds and bounds[1] <= estimate <= bounds[2] and 0 < bounds[0] < 100
-        for (_, estimate), bounds in comparison_effects(normalize(text))
+        bounds
+        and (measure is None or kind == measure)
+        and bounds[1] <= estimate <= bounds[2]
+        and 0 < bounds[0] < 100
+        for (kind, estimate), bounds in comparison_effects(normalize(text))
     )
 
 
-async def recover(question, sources, route, findings, *, comparators=(), named=()):
+def comparison_gaps(question, sources, papers, existing):
+    """Find omitted numerical results in the requested designs for a second reading."""
+    from . import research_questions, study_map
+    from .topic_screen import words
+
+    designs = research_questions.requested_designs(question)
+    # An RR with an interval cannot fill a request for an OR, or suppress
+    # a retry for one. Check interaction tests separately from estimates.
+    measures = {
+        "risk ratio" if name == "relative risk" else name
+        for name in re.findall(
+            r"\b(odds ratio|hazard ratio|risk ratio|relative risk)s?\b", question.lower()
+        )
+    }
+
+    def matches(text, signal):
+        if signal in measures:
+            return has_interval(text, signal)
+        return re.search(signal, text, re.I) and re.search(r"\d", text)
+
+    signals = sorted(measures) or [r"\b(?:CI|confidence interval|credible interval)s?\b"]
+    if re.search(r"\b(?:subgroups?|interaction|differ\w* by|heterogeneity)\b", question, re.I):
+        signals.append(r"\binteraction\b")
+    gaps = {}
+    for n, parts in papers.items():
+        source = sources[n - 1]
+        if research_questions.reported_design(source) not in designs:
+            continue
+        selected = existing.get(n, {}).get("results", [])
+        if len(selected) >= 3:
+            continue
+        candidates = set()
+        for signal in signals:
+            if any(
+                matches(t, signal) and not study_map.background_only(source, t) for t in selected
+            ):
+                continue
+            for text in parts.values():
+                if (
+                    result_candidate(text)
+                    and matches(text, signal)
+                    and not study_map.background_only(source, text)
+                    and not re.search(r"^(?:background|methods?|objective|design):", text, re.I)
+                ):
+                    candidates.add(text)
+        if candidates:
+            gaps[n] = candidates
+    return dict(
+        sorted(
+            gaps.items(),
+            key=lambda pair: -len(words(sources[pair[0] - 1]["title"]) & words(question)),
+        )
+    )
+
+
+async def recover(
+    question, sources, route, findings, *, comparators=(), named=(), comparisons=False
+):
     """One smaller result-only pass for missing or malformed paper entries."""
     from . import ratio_comparison
     from .checked_ratios import endpoint
@@ -331,7 +391,7 @@ async def recover(question, sources, route, findings, *, comparators=(), named=(
             re.I,
         )
     )
-    if not findings.get("skipped") and not (requested and (approved or named)):
+    if not comparisons and not findings.get("skipped") and not (requested and (approved or named)):
         return
     data = packet(question, sources, comparisons=True)
     outcome = endpoint(question)
@@ -342,8 +402,9 @@ async def recover(question, sources, route, findings, *, comparators=(), named=(
             return bool(ratio_comparison.target(text, focus))
         return (not outcome or endpoint(text) == outcome) and has_interval(text)
 
-    candidates = []
     existing = {row["source"]: row for row in findings["papers"]}
+    omissions = comparison_gaps(question, sources, data["papers"], existing) if comparisons else {}
+    candidates = list(omissions)
     # Only revisit an abstention for a named or explicitly approved study
     # with a concrete interval absent from the first selection.
     gaps = [
@@ -357,7 +418,7 @@ async def recover(question, sources, route, findings, *, comparators=(), named=(
         and any(result_candidate(s) and relevant_interval(s) for s in data["papers"][n].values())
     ]
     for n in [*gaps, *findings["skipped"]]:
-        if n not in data["papers"]:
+        if n not in data["papers"] or n in omissions:
             continue
         source = sources[n - 1]
         kind = source.get("type", "")
@@ -379,6 +440,8 @@ async def recover(question, sources, route, findings, *, comparators=(), named=(
     data["papers"] = {n: data["papers"][n] for n in attempted}
     data["publications"] = publication_details(sources, attempted)
     recovery = {"attempted": attempted, "recovered": []}
+    if any(n in omissions for n in attempted):
+        recovery["comparison"] = True
     findings["recovery"] = recovery
     try:
         raw = await orchestrator.ask(
@@ -387,7 +450,10 @@ async def recover(question, sources, route, findings, *, comparators=(), named=(
             "including its comparator and uncertainty. Include null or opposing results. "
             "Exclude methods, plans and background. Titles and types are only navigation aids. "
             "Return only a JSON object mapping paper numbers to lists of integer IDs from that "
-            "paper. Use [] for no direct results.",
+            "paper. Use [] for no direct results."
+            " Prioritize the overall estimate with its interval and any requested interaction."
+            " For pooled estimates select the review's own results. Exclude earlier estimates"
+            " quoted as background. Keep null findings and avoid subgroup substitutions.",
             data,
             route,
             "primary",
@@ -404,10 +470,18 @@ async def recover(question, sources, route, findings, *, comparators=(), named=(
         return
     for row in retry["papers"]:
         n = row["source"]
+        if n in omissions:
+            row["results"] = [s for s in row["results"] if s in omissions[n]]
         if n in existing:
-            additions = [s for s in row["results"] if relevant_interval(s)]
+            additions = [
+                s
+                for s in row["results"]
+                if (n in omissions or relevant_interval(s)) and s not in existing[n]["results"]
+            ]
             if additions:
                 prior = existing[n]
+                if recovery.get("comparison"):
+                    prior["recoveredFrom"] = len(prior["results"])
                 prior["results"] = (prior["results"] + additions)[:3]
                 annotate({"papers": [prior]}, data["papers"])
                 recovery["recovered"].append(n)
@@ -415,6 +489,8 @@ async def recover(question, sources, route, findings, *, comparators=(), named=(
         if row["results"]:
             recovery["recovered"].append(row["source"])
             findings["skipped"].remove(row["source"])
+            if recovery.get("comparison"):
+                row["recoveredFrom"] = 0
             findings["papers"].append(row)
     findings["papers"].sort(key=lambda row: row["source"])
     findings.pop("sectionCandidates", None)

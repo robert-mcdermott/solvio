@@ -183,7 +183,9 @@ def summary(audit, plan, answer, sources, checks):
                 row["supporting"]
                 and not row["opposing"]
                 and row["citations"]
-                and not research_questions.supported(row, checks, sources)
+                and not research_questions.supported(
+                    row, checks, sources, direct=audit.get("directResults")
+                )
                 for row in rows
             ):
                 issues.append("Claim and citation checks disagree on the supporting passage")
@@ -241,6 +243,8 @@ Check subgroup labels, exposure units, thresholds and the reference category."""
     unavailable = {"status": "unavailable"}
     if check_claims:
         unavailable["claims"] = []
+    if turn.plan.get("recoverComparisons") or turn.plan.get("continuation"):
+        prompt += research_questions.COMPARISON_GUIDE
     data = conclusion_check.packet(turn.question, turn.sources, comparisons=True)
     if not data["papers"]:
         return unavailable
@@ -253,6 +257,11 @@ Check subgroup labels, exposure units, thresholds and the reference category."""
         items = claim_parts.split(turn.answer, turn.plan.get("claimVersion", 1))
         data["claims"] = claim_parts.request(items)
         data.update(research_questions.guide(turn.question))
+        if earlier := research_questions.earlier_papers(turn.question, turn.plan):
+            data["earlierPapers"] = earlier
+            prompt += """
+For a request comparing earlier and new results, include claim IDs for both
+in responses. A description of only one side can earn at most partial credit."""
         if "requests" in data:
             prompt += research_questions.PROMPT
             if comparison:
@@ -307,6 +316,8 @@ Check subgroup labels, exposure units, thresholds and the reference category."""
             # Persist the rule with the audit so older exported reports still replay.
             if turn.plan.get("verifyDiscovery"):
                 result["passageAgreement"] = True
+                if turn.plan.get("recoverComparisons") or turn.plan.get("continuation"):
+                    result["directResults"] = True
             try:
                 result["claims"] = claim_parts.bind(items, evidence, data["papers"])
             except ValueError:
@@ -322,6 +333,8 @@ Check subgroup labels, exposure units, thresholds and the reference category."""
                 and any(research_questions.comparison_values(q) for q in data["requests"].values())
             ):
                 result["contrastCheck"] = True
+            if "earlierPapers" in data:
+                result["earlierPapers"] = data["earlierPapers"]
             result["requests"] = research_questions.bind(
                 data["requests"], responses, result, turn.review, turn.sources, comparison
             )

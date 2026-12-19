@@ -201,3 +201,64 @@ def test_inference_requires_both_result_passages_and_a_checked_comparison():
     audit["checks"]["interpretation"] = "pass"
     comparison["items"][1]["text"] = RESULT
     assert coverage() == "open"
+
+
+def test_review_of_trials_cannot_fill_a_missing_trial():
+    assert (
+        research_questions.reported_design({"title": "Systematic review of randomized trials"})
+        is research_questions.POOLED
+    )
+    assert research_questions.reported_design({"title": "Randomised trial protocol"}) is None
+
+
+def test_quoted_previous_estimate_does_not_count_as_independent_support():
+    previous = "Earlier studies found an OR of 0.75 (95% CI 0.55 to 0.99)."
+    updated = "Results: The new OR was 0.88 (95% CI 0.61 to 1.11)."
+    source = dict(SOURCE, excerpt=f"Background: Some data exist. {previous} {updated}")
+    statement = "The updated OR was 0.75 [1]."
+    row = dict(
+        statement=statement, citations=[1], supporting=[dict(source=1, text=previous)], opposing=[]
+    )
+    check = dict(source=1, claim=statement, quote=previous, verdict="support")
+    audit = dict(claims=[row], directResults=True)
+    raw = {"1": ["answered", [1]]}
+    requests = research_questions.parts("What did the update find? Does it agree?")
+    assert research_questions.bind(requests, raw, audit, [check], [source])[0]["status"] == "open"
+    assert research_questions.supported(row, [check], [source])
+    row["supporting"].append(dict(source=1, text=updated))
+    assert not research_questions.supported(row, [check], [source], direct=True)
+    row["statement"] = check["claim"] = updated + " [1]."
+    check["quote"] = updated
+    assert research_questions.supported(row, [check], [source], direct=True)
+
+
+@pytest.mark.parametrize(
+    ("ids", "status"), [([1], "partial"), ([2], "partial"), ([1, 2], "answered")]
+)
+def test_explicit_followup_requires_evidence_from_both_rounds(ids, status):
+    question = "Compare that result with a randomized trial. What is uncertain?"
+    requests = research_questions.parts(question)
+    claims = [dict(citation(text), source=i) for i, text in enumerate((RESULT, SLEEP), 1)]
+    rows = [
+        dict(
+            statement=c["claim"],
+            citations=[c["source"]],
+            opposing=[],
+            supporting=[dict(source=c["source"], text=c["quote"])],
+        )
+        for c in claims
+    ]
+    audit = dict(claims=rows, earlierPapers=[2])
+    answers = research_questions.bind(
+        requests, {"1": ["answered", ids]}, audit, claims, [SOURCE, SOURCE]
+    )
+    assert answers[0]["status"] == status
+    research_questions.verify(
+        question, audit | dict(requests=answers), claims, [SOURCE, SOURCE], None
+    )
+    if status == "partial":
+        answers[0]["status"] = "answered"
+        with pytest.raises(ValueError, match="Unbound"):
+            research_questions.verify(
+                question, audit | dict(requests=answers), claims, [SOURCE, SOURCE], None
+            )

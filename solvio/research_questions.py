@@ -2,7 +2,7 @@
 
 import re
 
-from . import claim_audit, claim_parts
+from . import claim_audit, claim_parts, study_map
 
 # Keep shared objects (e.g. "hazard ratios and confidence intervals") together.
 # Group overflow in the last request so the reviewer still sees the entire question.
@@ -36,7 +36,50 @@ If all requests are answered, return missed=[] unless direct contrary evidence
 was omitted. Never list an already matched estimate as missing."""
 
 
-POOLED = re.compile(r"\b(?:systematic reviews?|meta[- ]?analys[ie]s|pooled analys[ie]s)\b", re.I)
+POOLED = re.compile(
+    r"\b(?:systematic reviews?|meta[- ]?analys[ie]s|pooled (?:analys[ie]s|(?:observational |cohort )?studies))\b",
+    re.I,
+)
+TRIAL = re.compile(r"\b(?:randomi[sz]ed (?:controlled |clinical )?trials?|RCTs?)\b", re.I)
+PRIOR_COMPARISON = re.compile(
+    r"\bcompare (?:that|those|this|these|it|(?:the )?(?:earlier|previous|prior))\b", re.I
+)
+COMPARISON_GUIDE = """
+Compare original findings on their own scales. Check which design, endpoint,
+reference group and follow-up each number belongs to. A paper citing an earlier
+estimate in its background does not own that finding. If a review updates an
+earlier pool, check for shared studies before treating them as independent.
+A change in statistical significance alone cannot establish a change in effect.
+Keep overall results separate from subgroup findings. Look for an interaction
+before claiming heterogeneity. Distinguish associations from randomized effects.
+Explain what reconciles the results only to the extent the supplied evidence allows.
+When earlierPapers is present, compare the relevant earlier paper to the new study.
+Start with one directly cited result from each. Reserve room for both before adding
+subgroups. If one side lacks direct evidence, explicitly leave the comparison open."""
+
+
+def earlier_papers(question, plan):
+    if plan.get("verifyDiscovery") and PRIOR_COMPARISON.search(question):
+        return sorted(study_map.comparators(plan))
+    return []
+
+
+def reported_design(source):
+    """Metadata triage only. A review of trials is not itself a trial."""
+    label = source.get("title", "") + " " + source.get("type", "")
+    if re.search(r"\b(?:editorial|protocol|comment|guideline|erratum)\b", label, re.I):
+        return None
+    if POOLED.search(label):
+        return POOLED
+    if TRIAL.search(label) and not re.search(r"\breview\b", label, re.I):
+        return TRIAL
+    return None
+
+
+def requested_designs(question):
+    return [pattern for pattern in (POOLED, TRIAL) if pattern.search(question)]
+
+
 _CONTRAST = re.compile(
     r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)\s+(?:vs\.?|versus|compared (?:with|to))\s+"
     r"(\d{1,3}(?:,\d{3})+|\d+)(?![\w%]|\.\d)",
@@ -84,7 +127,7 @@ def guide(question):
     return {"requests": requests} if requests else {}
 
 
-def supported(row, checks, sources, *, contrast=None):
+def supported(row, checks, sources, *, contrast=None, direct=False):
     if row["opposing"] or not row["citations"]:
         return False
     matched = not contrast
@@ -93,7 +136,14 @@ def supported(row, checks, sources, *, contrast=None):
     for n in row["citations"]:
         if not 1 <= n <= len(sources) or claim_audit.manual_reason(sources[n - 1]):
             return False
-        selected = {" ".join(p["text"].split()) for p in row["supporting"] if p["source"] == n}
+        # The same estimate can occur in the original report and the introduction
+        # to a later study. Agreement on a background quotation is insufficient.
+        selected = {
+            " ".join(p["text"].split())
+            for p in row["supporting"]
+            if p["source"] == n
+            and not (direct and study_map.background_only(sources[n - 1], p["text"]))
+        }
         matches = [c for c in checks if c["source"] == n and c["claim"] == row["statement"]]
         if contrast and any(
             " ".join(text.split()) in selected and mentions_both(text, contrast)
@@ -116,7 +166,11 @@ def supported(row, checks, sources, *, contrast=None):
 def bind(requests, raw, audit, checks, sources, comparison=None):
     """Never let a positive coverage vote stand in for an actual checked answer."""
     rows = audit.get("claims", [])
-    valid = {i for i, row in enumerate(rows, 1) if supported(row, checks, sources)}
+    valid = {
+        i
+        for i, row in enumerate(rows, 1)
+        if supported(row, checks, sources, direct=audit.get("directResults"))
+    }
     if (
         comparison
         and audit.get("matches")
@@ -157,9 +211,22 @@ def bind(requests, raw, audit, checks, sources, comparison=None):
             status == "answered"
             and audit.get("contrastCheck")
             and (values := comparison_values(text))
-            and not any(i and supported(rows[i - 1], checks, sources, contrast=values) for i in ids)
+            and not any(
+                i
+                and supported(
+                    rows[i - 1], checks, sources, contrast=values, direct=audit.get("directResults")
+                )
+                for i in ids
+            )
         ):
             status = "partial"
+        if status == "answered" and audit.get("earlierPapers") and PRIOR_COMPARISON.search(text):
+            prior = set(audit["earlierPapers"])
+            refs = {n for i in ids if i for n in rows[i - 1]["citations"]}
+            if 0 in ids:
+                refs.update(item["source"] for item in comparison["items"])
+            if not (refs & prior and refs - prior):
+                status = "partial"
         results.append(dict(text=text, status=status, claims=ids))
     return results
 

@@ -1,0 +1,20 @@
+[
+  {
+    "id": "hearing",
+    "questions": [
+      "In adults with hearing loss, what do pooled observational studies find about hearing aid use and long-term cognitive decline? Can the association establish causation?",
+      "Compare that evidence with a randomized trial of hearing intervention versus health education in older adults. What was the overall difference in cognitive change over three years? How should we interpret differences by recruitment cohort?"
+    ],
+    "references": ["36469314", "37478886"],
+    "opposite": false
+  },
+  {
+    "id": "respiratory",
+    "questions": [
+      "What do aggregate data meta-analyses of randomized trials find about vitamin D supplementation versus placebo for preventing at least one acute respiratory infection? Give the overall odds ratio and interval.",
+      "Compare the earlier pooled estimate with the updated meta-analysis after additional trials of vitamin D for preventing acute respiratory infections. How did the odds ratio and interval change? Does the change in statistical significance establish a difference in effect?"
+    ],
+    "references": ["33798465", "39993397"],
+    "opposite": false
+  }
+]
