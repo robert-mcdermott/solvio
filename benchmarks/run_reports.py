@@ -126,10 +126,17 @@ def run(args, db):
                         investigation_report.snapshot(chain, defaultdict(list))
                     )
                 raise RuntimeError(f"Report unavailable ({report.status_code}).")
-            replay = report.json()["replay"]
+            from solvio.management.commands.replay_investigation import verified_replay
+
+            package = report.json()
+            replay = package["replay"]
             path = args.output / (case["id"] + ".json")
             path.write_text(json.dumps(replay, ensure_ascii=False, indent=2))
-            print(path, flush=True)
+            rebuilt = verified_replay(path)
+            if rebuilt["markdown"] != package["markdown"]:
+                raise RuntimeError("Rebuilt Markdown differs from the original export.")
+            path.with_suffix(".md").write_bytes(rebuilt["markdown"].encode())
+            print(path, replay["sha256"], flush=True)
 
 
 def main():

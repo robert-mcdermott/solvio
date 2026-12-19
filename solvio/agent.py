@@ -347,6 +347,7 @@ def dialogue(turn, history, *, include_findings=True):
         payload["adaptiveDecision"] = turn.plan.get("decision")
         if limits := turn.plan.get("discovery"):
             payload["priority"] = limits["priority"]
+            payload["searchScope"] = discovery.search_scope(turn)
             if "continuation" in turn.plan:
                 payload["previouslyRetrieved"] = turn.plan["repeated"]
                 if scope := turn.plan.get("comparisonScope"):
@@ -1446,7 +1447,23 @@ numeric details. For comparisons, explain differences in populations, arms
 and endpoints without pooling. Distinguish estimates on opposite sides of
 the null from intervals that include it. If a study is missing, name it.
 Use up to eight citations. Prioritize contrary findings over background."""
-    if turn.plan.get("namedStudy"):
+    if turn.plan.get("namedStudy") and re.search(
+        r"\b(?:systematic review|meta[- ]analysis|pooled analysis)\b", turn.question, re.I
+    ):
+        system += """
+For this named review, give the requested pooled results first, one cited bullet per
+estimate. Preserve the outcome, denominator, exposure contrast and adjustment status.
+Give the bounds as printed. Include a confidence level only when explicitly attached
+to that estimate. If unclear, omit the level and avoid claiming it is unspecified
+in the full study. Distinguish pooled intervals from ranges across individual studies.
+Compare like groups first. Cite the earlier and current review separately, explaining
+which populations and comparators differ and why the estimates might not transfer.
+Do not assume independence between reviews, causal effects, or that adjustment
+explains a difference. Omit incidental cohorts and background estimates.
+Use the earlier paper in savedComparators directly if available. Do not describe
+missing conversation history as an evidence gap. Keep claims about missing data
+specific to the supplied excerpts, especially if a passage is truncated."""
+    elif turn.plan.get("namedStudy"):
         system += """
 For this named study, put the requested outcome first, before secondary outcomes.
 Write each estimate as its own short bullet. Use this structure, replacing placeholders:
@@ -1508,9 +1525,10 @@ Note possible overlapping cohorts. Do not count publications as independent part
         if abstract_batches.diagnostic_question(turn.question):
             system += """
 For test accuracy, give each requested test and metric its own short cited bullet.
-For two tests in two papers, use four result bullets. Keep the study population,
-counts, P values, reference standard and setting out of these estimates. When
-needed, cite them separately. Never join two studies in a single factual sentence.
+For two tests in two papers, use four result bullets. Label each requested age
+or population stratum explicitly on every estimate, even when two groups have
+similar values. Keep counts, P values, reference standard and setting separate
+unless needed to distinguish estimates. Cite these details separately. Never join two studies in a single factual sentence.
 Identify whether a comparison is within one paper or across separate papers.
 Distinguish sensitivity
 and specificity from predictive values and prevalence. Keep each estimate tied to
@@ -1566,6 +1584,11 @@ Omit funding, enrollment and dates unless requested."""
             if pending:
                 turn.answer += pending
                 yield turn
+            if turn.plan.get("discovery"):
+                grounded = discovery.ground_search_limit(turn)
+                if grounded != turn.answer:
+                    turn.answer = grounded
+                    yield turn
             if not turn.answer.strip():
                 raise IncompleteResponse("The model returned no answer. Try again.")
             return

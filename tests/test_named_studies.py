@@ -346,3 +346,50 @@ def test_named_cohort_search_uses_exposure_and_outcome(author):
     assert named_studies.query(PUBMED, NCBI, [study["topic"], author], study) == (
         f"({author}[au] AND daily steps mortality AND 2020[dp]) AND hasabstract"
     )
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Compare the 2018 Rice systematic review of asthma with the 2019 Li study.",
+        "2018 The meta-analysis of asthma",
+        "2019 Smith meta-analysis of asthma or not",
+        "2018 Jones pooled analysis of my personal data",
+    ],
+)
+def test_review_avoids_ambiguous_or_private_topics(question):
+    assert named_studies.identify(question) is None
+
+
+def test_saved_and_repeated_records_do_not_inflate_followup_yield():
+    turn = SimpleNamespace(
+        plan={"savedComparators": [5]},
+        sources=[{}] * 5,
+        searches=[{"citations": [1, 2]}, {"citations": [2, 3, 4, 4]}, {"failure": "timeout"}],
+        answer=(
+            "Result [1].\n\n**Search limitation:** Abstracts only. The second-round search added no new records, so the comparison rests on these few records. Eligibility remains unclear.\n"
+            "Search limitation: The search found no eligible trials [2].\n"
+            "**Next question:** Is follow-up available?"
+        ),
+    )
+    assert discovery.search_scope(turn) == {
+        "retainedByFirstAppearance": [2, 2, 0],
+        "failed": 1,
+        "reusedWithoutLookup": 1,
+    }
+    text = discovery.ground_search_limit(turn)
+    turn.answer = "**Limitations:** Only the abstracts of 5 retrieved records were checked. Full text unavailable."
+    corrected = discovery.ground_search_limit(turn)
+    assert "4 distinct records" in corrected and corrected.endswith("Full text unavailable.")
+    turn.answer = "Search limitations: The search found no records for a subgroup."
+    assert discovery.ground_search_limit(turn) == turn.answer
+    assert "no new records" not in text
+    assert (
+        "Abstracts only. This round retained 4 distinct records, including 2 first seen in follow-up searches."
+        in text
+    )
+    assert "Search failures · 1." in text
+    assert "Earlier records reused without a fresh lookup · 1." in text
+    assert text.endswith(
+        "Eligibility remains unclear.\nSearch limitation: The search found no eligible trials [2].\n**Next question:** Is follow-up available?"
+    )

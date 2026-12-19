@@ -53,7 +53,10 @@ Return {"action":"finish"} if another search is unlikely to help, or
 {"action":"clarify","gap":"population"} if the researcher must refine the question."""
 
 GUIDANCE = """
-This investigation follows new evidence. Address the selected priority. Check the motivating
+This investigation follows new evidence. Address the selected priority.
+Use the Search limitation line for scientific limitations and missing information.
+Solvio reports search activity separately. Do not guess how many queries ran or
+whether they added records. Distinguish retrieved records from relevant findings. Check the motivating
 records against the new findings. Put the requested endpoint first. Write short findings
 that a reader can verify directly. For an estimate, preserve its unit and uncertainty as
 reported together in one sentence. Keep essential design, population and timing qualifiers.
@@ -135,6 +138,66 @@ def routes(limits, available):
         }
         for kind in limits.get("databases", [])
     ]
+
+
+def search_scope(turn):
+    """Count retained source slots once, even when later queries find them again."""
+    seen = set()
+    added = []
+    failed = 0
+    for search in turn.searches:
+        if search.get("error") or search.get("failure"):
+            failed += 1
+        ids = {n for n in search.get("citations", []) if 1 <= n <= len(turn.sources)}
+        added.append(len(ids - seen))
+        seen.update(ids)
+    return {
+        "retainedByFirstAppearance": added,
+        "failed": failed,
+        "reusedWithoutLookup": len(set(turn.plan.get("savedComparators", [])) - seen),
+    }
+
+
+# Limit this check to uncited statements about Solvio's search activity. Leave
+# scientific limitations, including those about a published review's search, intact.
+ACTIVITY = re.compile(
+    r"^(?:(?:only )?(?:the )?abstracts of \d+ (?:retrieved )?records were (?:checked|reviewed)[.!]?$|"
+    r"(?:the |our |my |this |one )?(?:(?:first|second|third)[- ]round |follow[- ]up |initial |next )?"
+    r"(?:search(?:es)?|quer(?:y|ies)|lookup) (?:added|returned|yielded|found|retrieved|produced) "
+    r"(?:only )?(?:no|zero|one|two|three|\d+) (?:new |additional )?(?:records?|results?|papers?|articles?|abstracts?)\b"
+    r"(?:, (?:so|leaving|meaning) [^.!?]+)?[.!]?$)",
+    re.I,
+)
+
+
+def ground_search_limit(turn):
+    """Correct generated retrieval counts before saving the answer for verification."""
+    scope = search_scope(turn)
+    counts = scope["retainedByFirstAppearance"]
+    if not counts:
+        return turn.answer
+    fact = f"This round retained {sum(counts)} distinct record{'s' if sum(counts) != 1 else ''}"
+    if len(counts) > 1:
+        fact += f", including {sum(counts[1:])} first seen in follow-up searches"
+    fact += "."
+    if scope["failed"]:
+        fact += f" Search failures · {scope['failed']}."
+    if scope["reusedWithoutLookup"]:
+        fact += f" Earlier records reused without a fresh lookup · {scope['reusedWithoutLookup']}."
+
+    def replace(match):
+        pieces = re.split(r"(?<=[.!?])([ \t]+)", match[2])
+        for i, sentence in enumerate(pieces):
+            if ACTIVITY.match(sentence) and "[" not in sentence:
+                pieces[i] = fact
+        return match[1] + "".join(pieces)
+
+    return re.sub(
+        r"^([ \t]*(?:[-*] )?(?:\*\*)?(?:search )?limitations?\b[:* \t–—-]*)(.*)$",
+        replace,
+        turn.answer,
+        flags=re.I | re.M,
+    )
 
 
 def continuation(previous):

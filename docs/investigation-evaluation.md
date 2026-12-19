@@ -1049,3 +1049,41 @@ The first two diagnostic answers bundled tests, counts or dates. A question abou
 ### Repeat the check
 
 With a direct Anthropic Haiku 5.5 route configured, run `SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.grouped_review --route default --output output/grouped-fresh`. Choose a new directory and replace `default` with the configured route ID as needed. Add `--case diagnostic_accuracy` for just that comparison. A complete run makes nine paid calls under normal conditions. Keep the resulting excerpts and responses local. Review the generated answers, warnings and numbered citations alongside the control results.
+
+## Public health and diagnostic investigations
+
+Two new [question pairs](../benchmarks/public_investigation_questions.json) tested named reviews. The [answer key](../benchmarks/public_investigation_references.json) was set before the runs. Only the question text reached the planner. The questions gave authors, years and topics, with no paper IDs, supplied abstracts or target estimates. This measures retrieval of specific papers. It leaves discovery from broader questions untested.
+
+- The public health pair compared the exposure categories in [Malik et al.](https://pubmed.ncbi.nlm.nih.gov/20693348/) with the per-serving estimates before and after adiposity adjustment in [Imamura et al.](https://pubmed.ncbi.nlm.nih.gov/26199070/). The reader checked whether the answer distinguished an association from a causal effect.
+- The diagnostic pair asked for age-specific test performance in [van Rheenen et al.](https://pubmed.ncbi.nlm.nih.gov/20634346/) and the adult estimates at a specified threshold in [Waugh et al.](https://pubmed.ncbi.nlm.nih.gov/24286461/). It asked whether the adult comparison carries over to children.
+
+The live harness submitted the two questions in each chat to the application API, approved PubMed-only plans with a three-search limit per question, ran the worker and downloaded the linked report. The first question in each pair finished after one search. The comparison used the full three searches. The two additional searches in each comparison brought in more records, but the named papers were already present in their respective initial searches. No lookup failed. The separate Chromium regression used simulated responses to check the chat controls, next approval and report link.
+
+### What the checks found
+
+[Saved scores](../benchmarks/public_investigation_scores.json) cover the first complete runs with Haiku 5.5 through Anthropic. Each saved Markdown export matched its offline rebuild byte for byte.
+
+| Investigation | Target papers retrieved and cited | Distinct records | Citation links resolved | Cited statements accepted by report checks | Separate reading |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Beverage intake | 2/2 | 16 | 12/12 | 5/12 | All five dimensions passed |
+| Diagnostic accuracy | 2/2 | 13 | 13/13 | 10/13 | Uncertainty failed, four passed |
+
+A resolved link points to a source in the report. The stricter statement check also considers support and outstanding verification issues. The denominators exclude uncited statements. The same model in a separate call graded the paired answers against the key and excerpts for coverage, attribution, numbers, comparison and uncertainty. This is a small development check without independent expert adjudication.
+
+The public health answer recovered the requested estimates. The report held the second paper's claims for review and kept the follow-up questions open. The draft incorrectly said a follow-up search added no records. The search log shows 3 retained records initially, then 6 and 5 new records, with one more paper carried forward. In the diagnostic pair the model described the confidence level inconsistently across answers. The reader returned a failing uncertainty label without a rationale.
+
+After these runs, review-specific instructions replaced trial-specific guidance for named reviews. A four-call synthesis check on the saved excerpts still showed variation in interval labels, grouping and counts of reused records. Solvio now supplies the recorded search counts and replaces recognized uncited search-count sentences in limitation lines before citation checking. Offline tests cover duplicate records, failures and saved comparators. These checks do not catch every phrasing. Original reports and scores remain unchanged.
+
+### Reproduce the evaluation
+
+Use a fresh private directory for each case. With a direct Anthropic Haiku 5.5 route configured as `default`, the following runs the public health case. Replace `beverages` with `calprotectin` throughout for the other case. The first command makes paid calls and submits public search terms. The last command grades offline unless you add `--route default`, which sends the answers, key and public excerpts for another paid reading.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1
+uv run -m benchmarks.run_reports --route default --case beverages --manifest benchmarks/public_investigation_questions.json --output output/beverages
+uv run manage.py replay_investigation output/beverages/beverages.json --output output/beverages/rebuilt.md
+cmp output/beverages/beverages.md output/beverages/rebuilt.md
+uv run -m benchmarks.followup_grading output/beverages --case beverages --suite public
+```
+
+The first complete runs used 20 and 19 inference calls respectively, plus one grading call per investigation. Keep raw reports and replays local. A new live search or model response can differ. The checksum verifies a deterministic export of the saved evidence and decisions.

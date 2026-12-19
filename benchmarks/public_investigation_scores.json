@@ -1,0 +1,169 @@
+{
+  "model": "claude-haiku-5-5",
+  "provider": "anthropic",
+  "questionsSha256": "e71513146acbfc08b40882a022aac9e0cdac5508f1aa3fc11f32400f1dffc382",
+  "referencesSha256": "bc8711c34a0f6bda29286a9dd48ffb72c2bb903bce918dffc49541224a432d8d",
+  "results": [
+    {
+      "case": "beverages",
+      "reportSha256": "f91852de67bfb5f13f31f3fd554c18e9a0c95280a383e4786f9175dbd92a2fc4",
+      "complete": true,
+      "rounds": 2,
+      "searches": 4,
+      "failedSearches": 0,
+      "records": 16,
+      "repeats": 1,
+      "references": [
+        "20693348",
+        "26199070"
+      ],
+      "retrieved": [
+        "20693348",
+        "26199070"
+      ],
+      "cited": [
+        "20693348",
+        "26199070"
+      ],
+      "inFindings": [
+        "20693348"
+      ],
+      "missedInSearch": [],
+      "notCited": [],
+      "heldForReview": [
+        "26199070"
+      ],
+      "numericWarnings": 1,
+      "citationLinks": {
+        "hits": 12,
+        "total": 12,
+        "rate": 1.0
+      },
+      "uncited": 3,
+      "omittedStatements": 0,
+      "citedStatements": 12,
+      "acceptedStatements": 5,
+      "investigationCalls": 20,
+      "readerCalls": 1,
+      "reader": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "numbers": "pass",
+        "comparison": "pass",
+        "uncertainty": "pass"
+      },
+      "roundCoverage": [
+        {
+          "initial": [
+            "20693348"
+          ],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "20693348"
+          ],
+          "cited": [
+            "20693348"
+          ]
+        },
+        {
+          "initial": [
+            "26199070"
+          ],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "20693348",
+            "26199070"
+          ],
+          "cited": [
+            "20693348",
+            "26199070"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "calprotectin",
+      "reportSha256": "41ea1baba15fc91fee5979eb03821fabeba7ecd090ff6bdfb033227e9bd73c8d",
+      "complete": true,
+      "rounds": 2,
+      "searches": 4,
+      "failedSearches": 0,
+      "records": 13,
+      "repeats": 1,
+      "references": [
+        "20634346",
+        "24286461"
+      ],
+      "retrieved": [
+        "20634346",
+        "24286461"
+      ],
+      "cited": [
+        "20634346",
+        "24286461"
+      ],
+      "inFindings": [
+        "20634346",
+        "24286461"
+      ],
+      "missedInSearch": [],
+      "notCited": [],
+      "heldForReview": [],
+      "numericWarnings": 1,
+      "citationLinks": {
+        "hits": 13,
+        "total": 13,
+        "rate": 1.0
+      },
+      "uncited": 4,
+      "omittedStatements": 0,
+      "citedStatements": 13,
+      "acceptedStatements": 10,
+      "investigationCalls": 19,
+      "readerCalls": 1,
+      "reader": {
+        "coverage": "pass",
+        "attribution": "pass",
+        "numbers": "pass",
+        "comparison": "pass",
+        "uncertainty": "fail"
+      },
+      "roundCoverage": [
+        {
+          "initial": [
+            "20634346"
+          ],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "20634346"
+          ],
+          "cited": [
+            "20634346"
+          ]
+        },
+        {
+          "initial": [
+            "24286461"
+          ],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "20634346",
+            "24286461"
+          ],
+          "cited": [
+            "20634346",
+            "24286461"
+          ]
+        }
+      ]
+    }
+  ]
+}

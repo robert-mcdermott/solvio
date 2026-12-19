@@ -147,6 +147,7 @@ export function Composer({
   autoQuestion,
   inventoryPreview,
   continuing,
+  startNewReport,
   initialTerms,
   setInitialTerms,
   discovery,
@@ -231,6 +232,7 @@ export function Composer({
   autoQuestion: boolean
   inventoryPreview?: { source: string; purpose: string }
   continuing: boolean
+  startNewReport?: () => void
   initialTerms?: [string, string]
   setInitialTerms: (terms?: [string, string]) => void
   discovery?: Discovery
@@ -493,10 +495,22 @@ export function Composer({
       )}
       {autoQuestion && (
         <div className="plot-hint" role="status">
-          Auto investigation ·{' '}
-          {discovery?.priority === 'conflicts'
-            ? 'I’ll screen studies and look for counterevidence. Review the plan before searching.'
-            : 'Review the investigation plan before any lookup.'}{' '}
+          {startNewReport ? (
+            <>
+              Compare with the previous investigation in one report. Review the plan and saved
+              papers before searching.{' '}
+              <button type="button" className="link" onClick={startNewReport}>
+                Start a separate report
+              </button>{' '}
+            </>
+          ) : (
+            <>
+              Auto investigation ·{' '}
+              {discovery?.priority === 'conflicts'
+                ? 'I’ll screen studies and look for counterevidence. Review the plan before searching.'
+                : 'Review the investigation plan before any lookup.'}{' '}
+            </>
+          )}
           {!text.trim().startsWith('/') && (
             <button type="button" className="link" onClick={regular}>
               Use regular chat
@@ -957,9 +971,9 @@ export function Composer({
               <>
                 {continuing && (
                   <small role="status">
-                    Edit the question to continue. Planning uses earlier public queries. Review
-                    any saved papers for comparison before approving. Turn off Follow evidence to
-                    start fresh.
+                    Edit the question to continue. Planning uses earlier public queries. Review any
+                    saved papers for comparison before approving. Turn off Follow evidence to start
+                    fresh.
                   </small>
                 )}
                 <select

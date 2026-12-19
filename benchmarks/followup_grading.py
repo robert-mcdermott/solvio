@@ -12,6 +12,10 @@ QUESTIONS = Path(__file__).with_name("followup_questions.json")
 KEY = QUESTIONS.with_name("followup_references.json")
 SUITES = {
     "followup": (QUESTIONS, KEY),
+    "public": (
+        QUESTIONS.with_name("public_investigation_questions.json"),
+        QUESTIONS.with_name("public_investigation_references.json"),
+    ),
     "cohort": (
         QUESTIONS.with_name("cohort_questions.json"),
         QUESTIONS.with_name("cohort_references.json"),
@@ -93,6 +97,19 @@ def inspect(r, targets, key, entries, local):
             if report.claim_status(audits, i, entries, [local[n]]) == "support":
                 accepted.add(uid)
 
+    packet = reader_packet(r, targets, entries, local, numbers)
+    return searches(r, targets) | {
+        "requested": targets,
+        "exactInProse": sorted(cited),
+        "acceptedInProse": sorted(accepted),
+        "levelMismatch": sorted(wrong_level),
+    }, packet
+
+
+def reader_packet(r, targets, entries, local, numbers):
+    from solvio import investigation_report as report
+    from solvio.publications import pmid
+
     packet = {"question": r["question"], "answer": r["answer"]}
     revision = r["plan"].get("revision", {})
     if revision.get("status") == "applied" and revision.get("comparison"):
@@ -105,12 +122,25 @@ def inspect(r, targets, key, entries, local):
         for n, s in enumerate(r["sources"], 1)
         if n in numbers or pmid(s) in targets
     }
+    return packet
+
+
+def inspect_review(r, targets, entries, local):
+    """Separate citation coverage from scientific accuracy for mixed measures."""
+    from solvio import investigation_report as report
+    from solvio.publications import pmid
+
+    rows = report.audit_round(r)[0]["rows"]
+    numbers = {c["source"] for row in rows for c in row["citations"]}
+    cited = {
+        pmid(s)
+        for n, s in enumerate(r["sources"], 1)
+        if n in numbers and not s.get("publicationAlerts")
+    }
     return searches(r, targets) | {
         "requested": targets,
-        "exactInProse": sorted(cited),
-        "acceptedInProse": sorted(accepted),
-        "levelMismatch": sorted(wrong_level),
-    }, packet
+        "cited": sorted(cited.intersection(targets)),
+    }, reader_packet(r, targets, entries, local, numbers)
 
 
 def numerical_gate(rounds):
@@ -141,10 +171,14 @@ async def grade(folder, case_id, route=None, *, suite="followup"):
     result = {"case": case_id, "report": replay["sha256"], "key": digest(key), "rounds": []}
     data = {"references": {uid: key[uid] for uid in targets}, "answers": []}
     for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
-        metrics, packet = inspect(r, targets[:i], key, entries, local)
+        if suite == "public":
+            metrics, packet = inspect_review(r, targets[:i], entries, local)
+        else:
+            metrics, packet = inspect(r, targets[:i], key, entries, local)
         result["rounds"].append(metrics)
         data["answers"].append(packet)
-    result["proseCheck"] = numerical_gate(result["rounds"])
+    if suite != "public":
+        result["proseCheck"] = numerical_gate(result["rounds"])
     if route is not None:
         from benchmarks.conclusion_readers import PROMPT, judge
 
@@ -164,6 +198,17 @@ separate trials. If the answer is absent or a search failed, do not award credit
 remaining silent on requested results. Grade the whole answer including additions.
 Return only""",
         )
+        if suite == "public":
+            prompt = PROMPT.replace("and 95% interval", "and any requested interval").replace(
+                "Return only",
+                """Check each question against the reference key for that publication and the
+cited excerpts. A reference in the key cannot substitute for a citation in the answer.
+Require the requested estimates in their own round. Check outcome, exposure contrast,
+adjustment, age group, comparator and threshold as applicable. Do not award credit for
+correct numbers assigned to the wrong group. Require an explicit comparison that
+recognizes limitations on causal inference or generalizing between populations.
+Return only""",
+            )
         if suite == "cohort":
             prompt = prompt.replace("separate trials", "separate cohorts").replace(
                 "Return only",

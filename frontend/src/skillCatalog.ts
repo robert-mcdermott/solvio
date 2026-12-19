@@ -1,4 +1,4 @@
-import type { Paper } from './api'
+import type { Paper, Turn } from './api'
 import type { Dataset } from './dataset'
 import { isMissing } from './descriptive.ts'
 import type { PythonPlan } from './pythonDraft'
@@ -225,9 +225,20 @@ export function evidenceSynthesis(text: string) {
   )
     return false
   return (
+    (/\b(?:systematic reviews?|meta[- ]analys[ie]s|pooled analys[ie]s)\b/i.test(q) &&
+      /\b(?:find|found|report|reported|show|showed|compare|contrast|differ|sensitivity|specificity|relative risk|odds ratio|confidence intervals?)\b/i.test(
+        q,
+      ) &&
+      !/\b(?:my|our|private|without searching|how to|teach|define|design|protocol|conduct a|perform a|run a|this review|this meta-analysis)\b/i.test(
+        q,
+      )) ||
     (/\b(?:compare|contrast|reconcile|differ|disagree)\b/i.test(q) &&
-      /\b(?:hazard ratios?|risk ratios?|relative risks?|odds ratios?|confidence intervals?|effect estimates?)\b/i.test(q) &&
-      /\b(?:trials|studies|cohorts|replication|(?:trial|study|cohort) (?:and|with|versus|vs\.?))\b/i.test(q) &&
+      /\b(?:hazard ratios?|risk ratios?|relative risks?|odds ratios?|confidence intervals?|effect estimates?)\b/i.test(
+        q,
+      ) &&
+      /\b(?:trials|studies|cohorts|replication|(?:trial|study|cohort) (?:and|with|versus|vs\.?))\b/i.test(
+        q,
+      ) &&
       !/\b(?:our|my|these|this study|private|without searching)\b/i.test(q)) ||
     /\b(?:synthesi[sz]e|weigh|review|reconcile|compare|contrast|assess|evaluate)\b.{0,64}\b(?:published (?:research|findings)|studies|evidence|literature|papers|publications|trial results)\b/i.test(
       q,
@@ -248,6 +259,40 @@ export function automaticFollowup(q: string) {
       q,
     )
   )
+}
+
+// A link carries public queries and eligible cited papers into the next plan.
+// Only use the immediately preceding turn, and require explicit comparative intent.
+export function comparisonParent(
+  question: string,
+  previous: Turn | undefined,
+  policy: string | undefined,
+  project?: string,
+) {
+  if (
+    !previous ||
+    !policy ||
+    previous.status !== 'complete' ||
+    previous.mode !== 'investigation' ||
+    (previous.project_origin ?? undefined) !== project ||
+    !previous.plan.orchestrated ||
+    previous.plan.checkpoint !== 'approved' ||
+    previous.plan.policy !== policy ||
+    !previous.plan.finished?.length ||
+    !previous.plan.discovery ||
+    previous.plan.discovery.databases?.length ||
+    previous.plan.evidencePlan ||
+    previous.plan.findingRef ||
+    !previous.searches.length ||
+    !previous.sources.length ||
+    previous.searches.some((s) => s.kind !== 'PubMed') ||
+    !/^(?:please )?(?:(?:(?:can|could|would) you )?(?:compare|contrast|reconcile) (?:that|this|these findings|those findings|the (?:previous|earlier) (?:findings|results))|how (?:does (?:that|this)|do (?:these|those) findings) compare) (?:with|to|against)\b/i.test(
+      question.trim().replace(/\s+/g, ' '),
+    ) ||
+    !automaticFollowup(question)
+  )
+    return
+  return previous
 }
 
 // Natural investigation requests use Auto. Explicit commands also work in the investigation editor.

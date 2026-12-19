@@ -130,3 +130,44 @@ def test_cohort_benchmark_keeps_its_reference_answers_separate():
             assert not any(uid in question or row["effect"] in question for uid, row in key.items())
             study = named_studies.identify(question)
             assert study["author"] and study["topic"].endswith(" mortality")
+
+
+def test_public_investigations_use_public_author_year_and_review_subject_only():
+    manifest, key = grader.SUITES["public"]
+    cases = load_cases(manifest)
+    references = json.loads(key.read_bytes())
+    assert set(references) == {uid for row in cases for uid in row["references"]}
+    queries = []
+    for case in cases:
+        for q in case["questions"]:
+            assert not any(uid in q for uid in references)
+            study = named_studies.identify(q)
+            queries.append(
+                named_studies.query(PUBMED, NCBI, [study["topic"], study["name"]], study)
+            )
+    assert queries == [
+        "(Malik[au] AND sugar-sweetened beverages AND 2010[dp]) AND hasabstract",
+        "(Imamura[au] AND sugar-sweetened beverages AND 2015[dp]) AND hasabstract",
+        "(van Rheenen[au] AND faecal calprotectin AND 2010[dp]) AND hasabstract",
+        "(Waugh[au] AND faecal calprotectin AND 2013[dp]) AND hasabstract",
+    ]
+
+
+def test_review_reader_includes_distractor_and_never_counts_uncited_or_flagged_targets(monkeypatch):
+    from solvio import investigation_report as report
+
+    r = {
+        "question": "What was the specificity?",
+        "answer": "Specificity was 97% [2].",
+        "plan": {},
+        "sources": [dict(kind=PUBMED, key=f"PMID {i}") for i in range(1, 5)],
+        "searches": [{"citations": [1, 2, 3, 4]}],
+    }
+    r["sources"][2]["publicationAlerts"] = [{"kind": "correction"}]
+    monkeypatch.setattr(
+        report, "audit_round", lambda r: [{"rows": [{"citations": [{"source": 2}, {"source": 3}]}]}]
+    )
+    metrics, packet = grader.inspect_review(r, ["1", "3"], [], {})
+    assert metrics["initial"] == ["1"]
+    assert metrics["cited"] == []
+    assert set(packet["records"]) == {1, 2, 3}

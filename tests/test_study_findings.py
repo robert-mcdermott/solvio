@@ -408,3 +408,41 @@ def test_failed_extraction_recovers_only_labelled_result_candidates(monkeypatch)
     assert not findings.narrower_results(
         {"source": 1, "verdict": "unclear", "candidateQuote": text}, source, result
     )
+
+
+async def test_named_review_synthesis_uses_search_log_before_claim_review(monkeypatch):
+    from solvio.models import Turn
+
+    turn = Turn(
+        mode="investigation",
+        question="Did the 2020 Chen meta-analysis of screening report sensitivity by age?",
+        plan=dict(
+            multiStep=True,
+            orchestrated=True,
+            adaptive=True,
+            discovery=dict(priority="conflicts"),
+            namedStudy={"name": "Chen", "topic": "screening", "author": True, "year": "2020"},
+        ),
+        sources=[
+            dict(kind=PUBMED, key=f"PMID {i}", excerpt="Sensitivity was similar.") for i in (1, 2)
+        ],
+        searches=[dict(focus="Initial", citations=[1]), dict(focus="Follow-up", citations=[1, 2])],
+        reasoning="default",
+    )
+
+    async def answer(system, messages, **kwargs):
+        assert "For this named review" in system and "total randomized" not in system
+        assert json.loads(messages[-1]["content"])["searchScope"]["retainedByFirstAppearance"] == [
+            1,
+            1,
+        ]
+        yield "Similar sensitivity {{source 1}}.\n**Search limitation:** The follow-up search "
+        yield "added no records. Abstracts only."
+
+    monkeypatch.setattr(agent, "generate", answer)
+    monkeypatch.setattr(agent, "output_limit", lambda *args: 500)
+    async for _ in agent.synthesize(turn, [], SimpleNamespace(context_window=None)):
+        pass
+    assert "Similar sensitivity [1]." in turn.answer
+    assert "2 distinct records, including 1 first seen in follow-up searches." in turn.answer
+    assert turn.answer.endswith("Abstracts only.")

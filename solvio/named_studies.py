@@ -15,6 +15,13 @@ LABEL = re.compile(
 )
 # A mixed-case acronym can follow a surname. Search by the label as printed.
 MIXED = re.compile(r"(?:[A-Z][a-z]{2,24} )?(?P<name>[a-z]{2,14}[A-Z][A-Za-z0-9-]{0,6})(?= trial\b)")
+# Keep an explicitly named review's topic separate from the comparison or population.
+REVIEW = re.compile(
+    r"(?P<name>(?:(?:van|von|de|del|der) )?[A-Z][a-z]+(?:-[A-Z][a-z]+)?) "
+    r"(?:systematic review|meta[- ]analysis|pooled analysis) of "
+    r"(?P<topic>[a-z][a-z-]{1,27}(?: [a-z][a-z-]{1,27}){0,3}?)"
+    r"(?=$|[,.?;]| (?:find|report|in|for|and|on|about|show)\b)"
+)
 INTERVENTION = re.compile(
     r" trial of ([a-z][a-z-]{1,30}(?:-\d{1,2})?(?: [a-z][a-z-]{1,20}){0,2}?)"
     r"(?=[,.?;]|$| (?:report|show|find|for|versus|vs\.?|compared with|in|after)\b)"
@@ -46,6 +53,19 @@ def identify(question):
     year = years[0]
     before = CITATION.search(question[: year.start()])
     tail = question[year.end() :].lstrip()
+    review = REVIEW.match(tail)
+    if review:
+        name, topic = review["name"], review["topic"]
+        if (
+            before
+            or name.lower() in SKIP | {"not", "what", "which"}
+            or len(name) > 55
+            or len(topic) > 55
+            or set(topic.split())
+            & (SKIP | {"not", "my", "our", "your", "private", "uploaded", "attached", "personal"})
+        ):
+            return None
+        return {"name": name, "year": year[0], "author": True, "topic": topic}
     mixed = MIXED.match(tail)
     after = mixed or LABEL.match(tail)
     if before and after:

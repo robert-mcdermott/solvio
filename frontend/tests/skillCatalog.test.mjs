@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   chatMenu,
   automaticFollowup,
+  comparisonParent,
   investigationRequest,
   chatSkill,
   commands,
@@ -171,4 +173,61 @@ test('a comparison can follow the evidence directly from the composer', () => {
     'Review studies on ClinicalTrials.gov',
   ])
     assert.equal(automaticFollowup(text), false)
+})
+
+test('public review questions and explicit comparisons use linked investigations', () => {
+  const cases = JSON.parse(
+    readFileSync(new URL('../../benchmarks/public_investigation_questions.json', import.meta.url)),
+  )
+  const prior = {
+    status: 'complete',
+    mode: 'investigation',
+    id: 'prior',
+    project_origin: 'project',
+    sources: [{}],
+    searches: [{ kind: 'PubMed' }],
+    plan: {
+      orchestrated: true,
+      checkpoint: 'approved',
+      finished: ['initial'],
+      policy: 'current',
+      discovery: { limit: 2, review: true, priority: 'gaps' },
+    },
+  }
+  for (const { questions } of cases) {
+    for (const q of questions) {
+      assert.equal(investigationRequest(q, true), q)
+      assert.equal(automaticFollowup(q), true)
+    }
+    const parent = (q, change = {}) =>
+      comparisonParent(q, { ...prior, ...change }, 'current', 'project')
+    const [first, next] = questions
+    assert.equal(parent(first), undefined)
+    assert.equal(parent(next).id, prior.id)
+    assert.equal(parent(next.replace('Compare that', 'How does that compare')).id, prior.id)
+    assert.equal(parent(next, { plan: { ...prior.plan, findingRef: {} } }), undefined)
+    for (const change of [
+      { mode: 'chat' },
+      { project_origin: null },
+      { sources: [] },
+      { status: 'failed' },
+      { searches: [{ kind: 'ClinicalTrials.gov' }] },
+      ...[
+        { policy: 'previous' },
+        { finished: [] },
+        { checkpoint: 'ready' },
+        { evidencePlan: true },
+        { discovery: { databases: ['ClinicalTrials.gov'] } },
+      ].map((fields) => ({ plan: { ...prior.plan, ...fields } })),
+    ])
+      assert.equal(parent(next, change), undefined)
+  }
+  for (const q of [
+    'Explain how to report a systematic review.',
+    'What is a meta-analysis of sensitivity and specificity?',
+    'Compare that with our private systematic review.',
+    'Compare that with a systematic review using my data.',
+    'Do not search. Compare that with a pooled analysis.',
+  ])
+    assert.equal(investigationRequest(q, true), undefined)
 })

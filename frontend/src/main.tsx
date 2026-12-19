@@ -45,6 +45,7 @@ import { ContextPanel } from './ContextPanel'
 import { historyFor, estimateInput, type MemoryChange } from './contextWindow'
 import {
   automaticFollowup,
+  comparisonParent,
   chatSkill,
   investigationRequest,
   type Skill,
@@ -321,6 +322,7 @@ function App() {
   const [initialTerms, setInitialTerms] = useState<[string, string]>()
   const [discovery, setDiscovery] = useState<Discovery>()
   const [fixedPlan, setFixedPlan] = useState(false)
+  const [startFresh, setStartFresh] = useState(false)
   const [planFrom, setPlanFrom] = useState<string>()
   const [publicationScreen, setPublicationScreen] = useState<PublicationScreen>()
   const [reviewSearch, setReviewSearch] = useState(false)
@@ -420,8 +422,14 @@ function App() {
       ? (investigationRequest(text, mode === 'research') ??
         (hint?.kind === 'investigation' ? text.trim() : undefined))
       : undefined
+  const parent =
+    automatic && thread && autoQuestion && !fixedPlan && !startFresh && !planFrom && !initialTerms
+      ? comparisonParent(autoQuestion, turns.at(-1), ws.searchPolicy, project?.id)
+      : undefined
+  const priorLimits = parent?.plan.discovery
   const investigationLimits: Discovery | undefined =
     discovery ??
+    (priorLimits ? { ...priorLimits, review: priorLimits.review || reviewSearch } : undefined) ??
     (automatic && autoQuestion && !fixedPlan && automaticFollowup(autoQuestion)
       ? { limit: 3, priority: 'conflicts', review: reviewSearch }
       : undefined)
@@ -1095,6 +1103,7 @@ function App() {
     setInvestigation('compare')
     setDiscovery(undefined)
     setFixedPlan(false)
+    setStartFresh(false)
     setInitialTerms(undefined)
     setPlanFrom(undefined)
     setPublicationScreen(undefined)
@@ -1841,8 +1850,11 @@ function App() {
         (!batch && submissionMode === 'investigation' && activeInvestigation === 'auto') ||
         undefined,
       planFrom:
-        !batch && submissionMode === 'investigation' && activeInvestigation === 'auto' && discovery
-          ? planFrom
+        !batch &&
+        submissionMode === 'investigation' &&
+        activeInvestigation === 'auto' &&
+        investigationLimits
+          ? (planFrom ?? parent?.id)
           : undefined,
       initialTerms:
         !batch && submissionMode === 'investigation' && activeInvestigation === 'auto' && discovery
@@ -1964,6 +1976,7 @@ function App() {
       setPublicationScreen(undefined)
       setDiscovery(undefined)
       setFixedPlan(false)
+      setStartFresh(false)
       setInitialTerms(undefined)
       setPlanFrom(undefined)
       if (mode !== 'chat' && mode !== 'research') {
@@ -2295,6 +2308,7 @@ function App() {
         initialTerms={initialTerms}
         setInitialTerms={setInitialTerms}
         continuing={!!planFrom}
+        startNewReport={parent ? () => setStartFresh(true) : undefined}
         setDiscovery={(value) => {
           setFixedPlan(!value)
           if (!value) {

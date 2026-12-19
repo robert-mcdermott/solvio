@@ -1423,13 +1423,18 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt, compare)
             yield json.dumps(
                 dict.fromkeys(conclusion_audit.FIELDS, "pass")
                 | {"missed": [], "coverage": "pass" if adopt else "issue"}
+                | {"evidence": {"1": [[[1, 1]], []], "2": [[[2, 2] if compare else [1, 2]], []]}}
                 | ({"matches": [[1, 1], [2, 2]]} if compare else {})
             )
         else:
             assert stage == "answerCheck"
             yield json.dumps(
                 dict.fromkeys(conclusion_audit.FIELDS, "pass")
-                | {"coverage": "issue", "missed": [[2 if compare else 1, 2]]}
+                | {
+                    "coverage": "issue",
+                    "missed": [[2 if compare else 1, 2]],
+                    "evidence": {"1": [[[1, 1]], []]},
+                }
             )
 
     async def review(turn, route):
@@ -1458,7 +1463,10 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt, compare)
     box.press("Enter")
     approve = page.get_by_role("button", name="Approve investigation")
     approve.wait_for()
-    assert "checks the complete answer" in page.locator("body").inner_text()
+    assert (
+        "checks individual claims against supporting and opposing passages"
+        in page.locator("body").inner_text()
+    )
     approve.click()
     label = "Revised after checking the evidence" if adopt else "Whole-answer check"
     panel = page.locator("details.study-findings").filter(has_text=label)
@@ -1468,13 +1476,29 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt, compare)
         assert "opposite sides" in plot.inner_text()
         assert "1.13 (95% CI 0.91 to 1.42)" in plot.inner_text()
     if adopt:
-        panel.locator("summary").click()
+        panel.locator(":scope > summary").click()
         assert "Evidence recovered in this revision" in panel.inner_text()
     else:
         assert "could not verify a revision" in page.locator("body").inner_text()
     assert other in panel.inner_text()
     assert "Requested studies and outcomes" in panel.inner_text()
+    if adopt:
+        # Type a follow-up in the same composer without opening the plan editor.
+        box.fill(
+            "Compare that with the 2021 Nguyen meta-analysis of rehabilitation. What did it report?"
+        )
+        separate = page.get_by_role("button", name="Start a separate report")
+        separate.wait_for()
+        if not compare:
+            separate.click()
+            separate.wait_for(state="hidden")
+        box.press("Enter")
+        approve.wait_for()
+        assert len(posts) == 2
+        assert posts[1]["mode"] == "investigation"
+        assert posts[1]["discovery"] == posts[0]["discovery"]
+        assert bool(posts[1].get("planFrom")) is compare
     panel.get_by_role(
         "button", name="Inspect paper [2]" if compare else "Inspect paper [1]"
-    ).click()
+    ).last.click()
     page.get_by_text("SAMPLE stroke rehabilitation study", exact=False).last.wait_for()

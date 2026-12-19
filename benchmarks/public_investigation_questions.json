@@ -1,0 +1,20 @@
+[
+  {
+    "id": "beverages",
+    "questions": [
+      "What did the 2010 Malik meta-analysis of sugar-sweetened beverages find about type 2 diabetes? Give the relative risk and confidence interval for highest versus lowest intake.",
+      "Compare that with the 2015 Imamura meta-analysis of sugar-sweetened beverages. How did diabetes incidence per additional daily serving differ before and after adjustment for adiposity? Are the two exposure contrasts comparable and can we infer causation?"
+    ],
+    "references": ["20693348", "26199070"],
+    "opposite": false
+  },
+  {
+    "id": "calprotectin",
+    "questions": [
+      "In the 2010 van Rheenen meta-analysis of faecal calprotectin, how did pooled sensitivity and specificity for suspected inflammatory bowel disease differ between adults and children?",
+      "Compare that with the 2013 Waugh systematic review of faecal calprotectin. What sensitivity and specificity did it report at 50 µg/g for distinguishing inflammatory bowel disease from irritable bowel syndrome in adults? Can we apply these estimates to children?"
+    ],
+    "references": ["20634346", "24286461"],
+    "opposite": false
+  }
+]
