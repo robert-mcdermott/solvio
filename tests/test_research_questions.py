@@ -13,6 +13,37 @@ SLEEP = "Sleep quality was unchanged after rehabilitation."
 SOURCE = dict(kind=PUBMED, title="Rehabilitation", key="PMID 123", excerpt=f"{RESULT} {SLEEP}")
 
 
+@pytest.mark.parametrize(
+    ("statement", "quote", "expected"),
+    [
+        ("7,000 vs 2,000 steps.", "2000 compared with 7000 steps.", "answered"),
+        ("7,000 vs 2,000 steps.", "7000 steps per day.", "partial"),
+        ("7000 vs 3000 steps.", "2000 compared with 7000 steps.", "partial"),
+        ("A 7000-step cutoff.", "A 7000-step cutoff.", "partial"),
+    ],
+)
+def test_exact_pooled_contrast_needs_both_numbers_in_checked_passage(statement, quote, expected):
+    question = "What do pooled analyses find for 7,000 versus 2,000 daily steps? Did sleep improve?"
+    claim = citation(statement)
+    claim["quote"] = quote
+    row = dict(
+        statement=claim["claim"],
+        citations=[1],
+        supporting=[
+            dict(source=1, text=quote),
+            dict(source=1, text="An unrelated 7000 vs 2000 comparison."),
+        ],
+        opposing=[],
+    )
+    audit = dict(claims=[row], contrastCheck=True)
+    args = (research_questions.parts(question), {"1": ["answered", [1]]}, audit, [claim], [SOURCE])
+    audit["requests"] = research_questions.bind(*args)
+    assert [q["status"] for q in audit["requests"]] == [expected, "open"]
+    research_questions.verify(question, audit, [claim], [SOURCE], None)
+    del audit["contrastCheck"]
+    assert research_questions.bind(*args)[0]["status"] == "answered"
+
+
 def test_question_boundaries_preserve_qualifiers_and_overflow():
     assert len(research_questions.parts("1. Compare groups. 2. Report intervals.")) == 2
     assert not research_questions.parts("Compare treatment vs. placebo at 2.5 years.")

@@ -220,7 +220,9 @@ Choose the distinctive exposure, test or intervention. Avoid packing the conditi
 specimen, comparator, assay and endpoint into the same query. Do not repeat words
 from one term in the other. For multiple subgroups or methods, prefer a focused
 topic paired with the requested review design. Screen the abstracts for the subgroup
-differences. When continuing a comparison, prioritize the newly requested endpoint."""
+differences. When continuing a comparison, prioritize the newly requested endpoint.
+Keep the fixed term limited to the test or exposure if the prior endpoint no longer
+applies. Do not carry a diagnostic outcome into a search about participation."""
             if continuation:
                 request["priorSearches"] = continuation["searches"]
                 seed_prompt += """
@@ -228,6 +230,10 @@ Continue this investigation with a different, complementary PubMed
 query. Address the new focus and do not repeat a prior PubMed term pair in either order.
 Treat priorSearches as queries to avoid, not terms to include. If the current question
 names another study, search for it on its own. Do not require both studies in one paper."""
+                if any(s.get("failed") for s in continuation["searches"]):
+                    seed_prompt += """
+Exception: a pair marked failed returned no response. You may propose it for renewed
+approval if it addresses this question and has never succeeded."""
             return discovery.proposed_seed(
                 # The seed can exhaust the reasoning budget before emitting JSON.
                 # Use the same allowance as later discovery decisions.

@@ -361,6 +361,29 @@ def test_review_avoids_ambiguous_or_private_topics(question):
     assert named_studies.identify(question) is None
 
 
+def test_held_comparison_qualifies_uncited_absence_claims_only():
+    keep = (
+        "The retained records report 7,000 versus 2,000 steps. "
+        "No retained review reports mortality. "
+        "No retained record reports 7,000 versus 2,000 steps [1]."
+    )
+    turn = SimpleNamespace(
+        plan={"contrastHolds": [1]},
+        sources=[{}],
+        searches=[{"citations": [1]}],
+        question="What do pooled analyses report for 7000 versus 2000 steps?",
+        answer=(
+            "**The retained records do not report a 7,000 versus 2,000 contrast.**\n"
+            "Search limitation: No retained record reports the 7000 vs 2000 contrast.\n" + keep
+        ),
+    )
+    fixed = discovery.ground_search_limit(turn)
+    assert "The unflagged retained records" in fixed and "No unflagged retained record" in fixed
+    assert fixed.endswith(keep)
+    turn.plan.clear()
+    assert discovery.ground_search_limit(turn) == turn.answer
+
+
 def test_saved_and_repeated_records_do_not_inflate_followup_yield():
     turn = SimpleNamespace(
         plan={"savedComparators": [5]},

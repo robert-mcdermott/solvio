@@ -1113,6 +1113,22 @@ The screening investigation found evidence on participation but missed the assay
 
 The original steps run, its repeat and the screening investigation used 39, 45 and 32 model calls respectively, plus one reader call each. All used Haiku 5.5 through the direct Anthropic API. No live run accepted a revised answer. Automated tests exercise both acceptance and rejection of a misplaced citation repair. Its reliability in live use remains unmeasured.
 
+### Following up on unresolved comparisons
+
+We repeated both complete investigations through Anthropic’s Haiku 5.5 API. Each used two linked rounds, up to three PubMed searches per round and a separate reader call with the same model. Both saved Markdown reports reproduced byte for byte offline. The [follow-up scores](../benchmarks/open_investigation_followup_scores.json) separate a reference review held for a correction from a reference missing from the retained set.
+
+| Investigation | Searches attempted | Unique records | Reference papers retained | Held for correction | Cited statements accepted | Uncited statements | Reader checks passed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Daily steps | 5 | 22 | 2/2 | 1 | 5/9 | 5 | Uncertainty |
+| Cervical screening | 5 | 14 | 1/2 | 0 | 11/14 | 3 | None |
+
+All 23 citation links resolved. Only 16 cited statements passed the report’s checks. Neither report passed the reader’s coverage, attribution, numerical or comparison checks. The investigations used 37 and 21 model calls respectively, plus one reader call each. No proposed revision passed all checks. This small repeat with the same model cannot measure general scientific accuracy.
+
+- The daily steps report retained the review and linked the notice. The review stayed out of the findings. The generated answer still described the requested contrast as missing from the retained records. The report recorded the hold separately. The effect of the correction remains unresolved.
+- Screening recovered the target accuracy review. The second round carried a diagnostic endpoint into the participation searches. One PubMed lookup was rate limited. The invitation-strategy reference was absent from the retained set. Other cited evidence does not establish complete coverage.
+
+After these runs we narrowed wording about missing comparisons to eligible records, added a check for matching numeric contrasts and allowed a failed PubMed lookup to return for approval in a later round. We also revised the planning instructions for changes in endpoint. The scores above predate those changes. Recheck on fresh topics before inferring any improvement.
+
 ### Repeat the open-ended checks
 
 Use the [two-turn procedure](#reproduce-the-evaluation) with a fresh output directory. With a direct Anthropic Haiku 5.5 route configured as `default`, the first and last commands make paid calls. Replace `steps` with `screening` throughout for the other investigation.

@@ -315,6 +315,13 @@ Check subgroup labels, exposure units, thresholds and the reference category."""
         if comparison:
             result["matches"] = matches
         if "requests" in data:
+            if (
+                turn.plan.get("verifyDiscovery")
+                and not turn.plan.get("namedStudy")
+                and research_questions.POOLED.search(turn.question)
+                and any(research_questions.comparison_values(q) for q in data["requests"].values())
+            ):
+                result["contrastCheck"] = True
             result["requests"] = research_questions.bind(
                 data["requests"], responses, result, turn.review, turn.sources, comparison
             )

@@ -1,0 +1,191 @@
+{
+  "model": "claude-haiku-5-5",
+  "provider": "anthropic",
+  "questionsSha256": "ccbc0421c9c169181a0fd9dfc605f81b6c485d60eafa48b7c143ca506c509176",
+  "referencesSha256": "df16d7d941e1f31c2ac4b07d8f01bb2085b10d62c976752b18e8c67605500f1e",
+  "results": [
+    {
+      "case": "steps",
+      "reportSha256": "8bca12de13a1e65a2b7f4b574332f01001ee5c197ace35e5568dea659f811bf5",
+      "complete": true,
+      "rounds": 2,
+      "searches": 5,
+      "failedSearches": 0,
+      "records": 22,
+      "repeats": 2,
+      "references": [
+        "35247352",
+        "40713949"
+      ],
+      "retrieved": [
+        "35247352",
+        "40713949"
+      ],
+      "cited": [
+        "35247352"
+      ],
+      "inFindings": [
+        "35247352"
+      ],
+      "missedInSearch": [],
+      "notCited": [
+        "40713949"
+      ],
+      "correctionHolds": [
+        "40713949"
+      ],
+      "heldForReview": [],
+      "numericWarnings": 3,
+      "citationLinks": {
+        "hits": 9,
+        "total": 9,
+        "rate": 1.0
+      },
+      "uncited": 5,
+      "omittedStatements": 0,
+      "citedStatements": 9,
+      "acceptedStatements": 5,
+      "run": "follow-up",
+      "investigationCalls": 37,
+      "readerCalls": 1,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "fail",
+        "numbers": "fail",
+        "comparison": "fail",
+        "uncertainty": "pass"
+      },
+      "roundCoverage": [
+        {
+          "initial": [
+            "35247352"
+          ],
+          "additional": [],
+          "followups": 1,
+          "failures": [],
+          "requested": [
+            "35247352"
+          ],
+          "cited": [
+            "35247352"
+          ]
+        },
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "35247352",
+            "40713949"
+          ],
+          "cited": []
+        }
+      ],
+      "checks": [
+        {
+          "audit": "checked",
+          "revision": "withheld",
+          "agreementCheck": true
+        },
+        {
+          "audit": "checked",
+          "revision": "withheld",
+          "agreementCheck": true
+        }
+      ]
+    },
+    {
+      "case": "screening",
+      "reportSha256": "b843f90d06a16056249c39789883e5d2671fd9de650fbb54410ff067b18845cf",
+      "complete": true,
+      "rounds": 2,
+      "searches": 5,
+      "failedSearches": 1,
+      "records": 14,
+      "repeats": 2,
+      "references": [
+        "30518635",
+        "36517552"
+      ],
+      "retrieved": [
+        "30518635"
+      ],
+      "cited": [
+        "30518635"
+      ],
+      "inFindings": [
+        "30518635"
+      ],
+      "missedInSearch": [
+        "36517552"
+      ],
+      "notCited": [],
+      "correctionHolds": [],
+      "heldForReview": [],
+      "numericWarnings": 1,
+      "citationLinks": {
+        "hits": 14,
+        "total": 14,
+        "rate": 1.0
+      },
+      "uncited": 3,
+      "omittedStatements": 0,
+      "citedStatements": 14,
+      "acceptedStatements": 11,
+      "run": "follow-up",
+      "investigationCalls": 21,
+      "readerCalls": 1,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "fail",
+        "numbers": "fail",
+        "comparison": "fail",
+        "uncertainty": "fail"
+      },
+      "roundCoverage": [
+        {
+          "initial": [
+            "30518635"
+          ],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "30518635"
+          ],
+          "cited": [
+            "30518635"
+          ]
+        },
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 1,
+          "failures": [
+            "rate_limited"
+          ],
+          "requested": [
+            "30518635",
+            "36517552"
+          ],
+          "cited": [
+            "30518635"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "audit": "checked",
+          "revision": "withheld",
+          "agreementCheck": true
+        },
+        {
+          "audit": "checked",
+          "revision": null,
+          "agreementCheck": true
+        }
+      ]
+    }
+  ]
+}

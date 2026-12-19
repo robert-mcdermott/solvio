@@ -948,9 +948,11 @@ export function Composer({
         </fieldset>
       )}
       {auto && !privateMode && !busy && allowInvestigation && (
-        <details className="investigation-settings" open={continuing || !!initialTerms}>
+        <details className="investigation-settings" open={!!initialTerms}>
           <summary>
-            Search limits{discovery ? ' · Up to ' + discovery.limit + ' searches' : ' · Fixed plan'}
+            {continuing ? 'Continuing this report' : 'Search limits'}
+            {discovery ? ' · Up to ' + discovery.limit + ' searches' : ' · Fixed plan'}
+            {continuing && ' · Send to review the plan'}
           </summary>
           <div className="discovery-controls" role="group" aria-label="Auto investigation limits">
             <label>

@@ -934,6 +934,7 @@ export type Turn = {
       }[]
       recovered: { source: number; text: string }[]
     }
+    contrastHolds?: number[]
     corrections?: {
       doi?: string
       archive?: string

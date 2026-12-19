@@ -1845,6 +1845,22 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
   white-space: normal;
 }
 
+.question-review {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin-top: .75rem;
+  border-top: 1px solid var(--line);
+  padding-top: .75rem;
+}
+.question-review > div {
+  flex: 1 1 22rem;
+}
+.question-review > button {
+  font-size: .9em;
+}
+
 .claim-part {
   border-top: 1px solid var(--line);
   margin-top: 1rem;

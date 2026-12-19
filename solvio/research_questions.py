@@ -60,6 +60,20 @@ def mentions_both(text, values):
     return values <= set(re.findall(r"(?<![\w.])\d+(?!\w|\.\d)", normalized))
 
 
+def contrast_holds(question, sources):
+    """Report candidates under correction separately from usable comparisons."""
+    if not POOLED.search(question) or not (values := comparison_values(question)):
+        return []
+    return [
+        n
+        for n, source in enumerate(sources, 1)
+        if source.get("publicationAlerts")
+        and all(alert.get("kind") == "correction" for alert in source["publicationAlerts"])
+        and POOLED.search(source.get("title", ""))
+        and mentions_both(source.get("excerpt", ""), values)
+    ]
+
+
 def parts(question):
     units = [s.strip() for s in BOUNDARY.split(question.strip(), maxsplit=7) if s.strip()]
     return {str(i): s for i, s in enumerate(units, 1)} if len(units) > 1 else {}
@@ -70,14 +84,23 @@ def guide(question):
     return {"requests": requests} if requests else {}
 
 
-def supported(row, checks, sources):
+def supported(row, checks, sources, *, contrast=None):
     if row["opposing"] or not row["citations"]:
+        return False
+    matched = not contrast
+    if contrast and not mentions_both(claim_audit.CITATION.sub("", row["statement"]), contrast):
         return False
     for n in row["citations"]:
         if not 1 <= n <= len(sources) or claim_audit.manual_reason(sources[n - 1]):
             return False
         selected = {" ".join(p["text"].split()) for p in row["supporting"] if p["source"] == n}
         matches = [c for c in checks if c["source"] == n and c["claim"] == row["statement"]]
+        if contrast and any(
+            " ".join(text.split()) in selected and mentions_both(text, contrast)
+            for c in matches
+            for text in (c.get("passages") or [c.get("quote", "")])
+        ):
+            matched = True
         if not matches or any(
             c["verdict"] != "support"
             or not any(
@@ -87,7 +110,7 @@ def supported(row, checks, sources):
             for c in matches
         ):
             return False
-    return True
+    return matched
 
 
 def bind(requests, raw, audit, checks, sources, comparison=None):
@@ -128,6 +151,15 @@ def bind(requests, raw, audit, checks, sources, comparison=None):
             ids = [i for i in value[1] if i in valid]
             if ids:
                 status = value[0] if ids == value[1] else "partial"
+        # A verified result for another cutoff is useful context, but cannot close
+        # a specific pooled comparison. Never combine unrelated numbers across papers.
+        if (
+            status == "answered"
+            and audit.get("contrastCheck")
+            and (values := comparison_values(text))
+            and not any(i and supported(rows[i - 1], checks, sources, contrast=values) for i in ids)
+        ):
+            status = "partial"
         results.append(dict(text=text, status=status, claims=ids))
     return results
 

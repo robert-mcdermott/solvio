@@ -6,7 +6,7 @@ import pytest
 from asgiref.sync import async_to_sync
 from django.contrib.auth.models import User
 
-from solvio import agent, evidence, orchestrator, worker
+from solvio import agent, evidence, investigation_report, orchestrator, worker
 from solvio.meter import Meter
 from solvio.models import Lab, LabUsage, Turn
 from solvio.outbound import before_inference
@@ -2467,6 +2467,32 @@ def test_failed_initial_search_does_not_suggest_changing_the_question(start, cli
     assert ("temporarily limited" in turn.answer) == (failure == "rate_limited")
 
 
+@pytest.mark.parametrize("failure", ["rate_limited", "timeout", "unavailable"])
+def test_failed_lookup_can_be_proposed_again_only_with_fresh_approval(start, client, failure):
+    from solvio import discovery
+
+    turn, state = explore(start, timeout=PUBMED, failure=failure)
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    state.update(timeout=None, followup={"action": "finish"})
+    response = continue_plan(client, turn)
+    assert response.status_code == 202
+    child = Turn.objects.get(pk=response.json()["id"])
+    advance(child)
+    assert child.status == "awaiting"
+    assert state["calls"][-1] == "planning"
+    assert state["planningInput"]["priorSearches"][0]["failed"]
+    parent = child.plan["continuation"]
+    terms = child.plan["steps"][0]["terms"]
+    assert discovery.duplicate(parent, PUBMED, terms)
+    assert not discovery.duplicate(parent, PUBMED, terms, initial=True)
+    assert approve(client, child).status_code == 200
+    finish(child)
+    assert child.sources
+    assert discovery.duplicate(discovery.continuation(child), PUBMED, terms, initial=True)
+    assert client.get(report_url(child)).status_code == 200
+
+
 def test_autonomous_planner_receives_all_requested_parts(start, client):
     turn, state = explore(
         start, question="How was mobility measured after stroke? Did walking speed improve?"
@@ -2546,5 +2572,16 @@ def test_open_comparison_checks_corrected_review_before_synthesis(client, start,
     finish(turn)
     assert state["comparisonValues"] == {"10000", "3000"}
     assert state["answer"]["correctionChecks"] == [dict(source=2, status="metadata")]
-    report = client.get(f"/api/runs/{turn.pk}/report").json()["markdown"]
+    assert turn.plan["contrastHolds"] == state["answer"]["comparisonUnderReview"] == [2]
+    assert "excerpt" not in state["answer"]["records"][1]
+    saved = client.get(f"/api/conversations/{turn.thread_id}").json()["turns"][0]
+    assert saved["plan"]["contrastHolds"] == [2]
+    assert saved["plan"]["corrections"][0]["notice"] == "87"
+    data = client.get(f"/api/runs/{turn.pk}/report").json()
+    report = data["markdown"]
+    assert "Comparison under review" in report
     assert "Separate notice" in report and "Impact unresolved" in report
+    snapshot = data["replay"]["snapshot"]
+    snapshot["rounds"][0]["plan"]["contrastHolds"] = [1]
+    with pytest.raises(ValueError, match="Invalid comparison hold"):
+        investigation_report.package(snapshot)

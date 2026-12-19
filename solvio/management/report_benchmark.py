@@ -141,6 +141,15 @@ def evaluate_case(case, path):
         "inFindings": sorted(targets & published),
         "missedInSearch": sorted(targets - retrieved),
         "notCited": sorted(retrieved - cited),
+        # A review held before drafting can never appear in the citation audit.
+        "correctionHolds": sorted(
+            targets
+            & {
+                pmid(r["sources"][n - 1])
+                for r in rounds
+                for n in r["plan"].get("contrastHolds", [])
+            }
+        ),
         "heldForReview": sorted((targets & cited) - published),
         "numericWarnings": sum(
             bool(check.get("quantityChecks"))

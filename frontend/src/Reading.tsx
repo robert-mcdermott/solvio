@@ -23,7 +23,7 @@ import { reviewFields } from './reviewTable'
 import { StudyScreen, ScreeningLog } from './StudyScreen'
 import { StudyReview } from './StudyReview'
 import { ReviewActions } from './ReviewActions'
-import { revisionLabel, type ReviewChoice } from './followup'
+import { gapDraft, revisionLabel, type ReviewChoice } from './followup'
 import { exclusionText, sourceLabel, referenceLine, searchCoverage, fullPubMedSearch } from './publications'
 import { StudyMap } from './StudyMap'
 import { TopicScreen } from './TopicScreen'
@@ -260,7 +260,7 @@ export function Exchange({
   compareMeasurements?: (artifact: string, visits?: boolean) => void
   literature?: LiteratureAction
   draftPipeline?: (question: string) => void
-  refineInvestigation?: () => void
+  refineInvestigation?: (draft?: string) => void
   currentProject?: string
   findingAction?: import('./FindingInvestigation').FindingAction
   askAbout?: (point?: import('./chatFigures').Focus) => void
@@ -1231,7 +1231,7 @@ export function Exchange({
                 </button>
               )}
               {turn.status === 'complete' && turn.plan.orchestrated && refineInvestigation && (
-                <button className="subtle" onClick={refineInvestigation}>
+                <button className="subtle" onClick={() => refineInvestigation()}>
                   {decision?.action === 'clarify'
                     ? 'Refine question and plan again'
                     : 'Continue plan'}
@@ -1615,6 +1615,23 @@ export function Exchange({
               {turn.plan.revision.reason === 'passages' && ' The reviewer could not match every required finding to its original passage.'}
               {turn.plan.revision.reason === 'estimates' && ' A requested estimate or interval was still missing.'}</p>
           )}
+          {turn.status === 'complete' && !!turn.plan.contrastHolds?.length && (
+            <section className="study-findings" aria-label="Comparison under review">
+              <strong>Comparison under review</strong>
+              <p>Both numbers appear in a review with a correction alert. Solvio excluded its
+                estimates. Check the notice before using the result.</p>
+              {turn.plan.contrastHolds.map(n => {
+                const notice = turn.plan.corrections?.find(c => c.source === n && c.notice)
+                return <p key={n}>
+                  <button className="link" type="button" onClick={() => inspect(n - 1)}>
+                    [{n}] {turn.sources[n - 1]?.title}
+                  </button>{' '}
+                  {notice && <a href={'https://pubmed.ncbi.nlm.nih.gov/' + notice.notice + '/'}
+                    target="_blank" rel="noreferrer">View correction</a>}
+                </p>
+              })}
+            </section>
+          )}
           {!turn.plan.reviewOf && <Answer turn={turn} inspect={inspect} />}
           {turn.status === 'complete' && turn.plan.scatterCode && (
             <>
@@ -1650,7 +1667,7 @@ export function Exchange({
         <p className="notice">{openQuestions(turn.plan.coverage)}</p>
       )}
       {!!turn.plan.corrections?.length && (
-        <details className="study-findings">
+        <details className="study-findings" open={!!turn.plan.contrastHolds?.length}>
           <summary>PubMed corrections · Impact unresolved</summary>
           <p>Check the publisher’s notice before relying on these findings.</p>
           {turn.plan.corrections.map((c) => (
@@ -1681,6 +1698,7 @@ export function Exchange({
       )}
       {turn.status === 'complete' && turn.plan.conclusionAudit && (
         <ConclusionAudit audit={turn.plan.conclusionAudit} revision={turn.plan.revision}
+          plan={turn.plan} refine={refineInvestigation}
           sameModel={turn.reviewer?.model === turn.model && turn.reviewer?.provider === turn.provider}
           inspect={inspect} />
       )}
@@ -2050,7 +2068,9 @@ function StudyFindings({ findings, sources, inspect }: {
   )
 }
 
-function ConclusionAudit({ audit, revision, sameModel, inspect }: {
+function ConclusionAudit({ audit, revision, sameModel, inspect, plan, refine }: {
+  plan: Turn['plan']
+  refine?: (draft: string) => void
   revision?: Turn['plan']['revision']
   sameModel: boolean
   audit: NonNullable<Turn['plan']['conclusionAudit']>
@@ -2082,12 +2102,19 @@ function ConclusionAudit({ audit, revision, sameModel, inspect }: {
         const papers = new Set(part.claims.flatMap(n => n
           ? audit.claims?.[n - 1]?.citations ?? []
           : comparison?.items.map(item => item.source) ?? []))
+        const draft = refine && gapDraft(plan, i)
         return (
-          <p key={i}>
-            <strong>{coverageLabel[part.status]}</strong> · {part.text}
-            {[...papers].map(n => <button key={n} className="link" type="button"
-              aria-label={'Inspect paper ' + n} onClick={() => inspect(n - 1)}> [{n}]</button>)}
-          </p>
+          <div key={i} className="question-review">
+            <div>
+              <strong>{coverageLabel[part.status]}</strong> · {part.text}
+              {[...papers].map(n => <button key={n} className="link" type="button"
+                aria-label={'Inspect paper ' + n} onClick={() => inspect(n - 1)}> [{n}]</button>)}
+            </div>
+            {draft && <button className="subtle" type="button"
+              aria-label={'Investigate further · ' + part.text} onClick={() => refine(draft)}>
+              Investigate further
+            </button>}
+          </div>
         )
       })}
       {audit.issues.length > 1 && <p>{audit.issues.join(' · ')}</p>}

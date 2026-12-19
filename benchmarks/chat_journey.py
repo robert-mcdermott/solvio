@@ -1395,7 +1395,9 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt, compare)
         ]
 
     async def model(prompt, messages, *, stage="answer", **kwargs):
-        if stage in ("followup", "gapSearch"):
+        if stage == "planning":
+            yield '{"terms":["stroke rehabilitation","walking speed"]}'
+        elif stage in ("followup", "gapSearch"):
             yield '{"action":"finish"}'
         elif stage == "findings":
             yield (
@@ -1459,6 +1461,7 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt, compare)
         "Compare the primary outcome hazard ratios and 95% confidence intervals from the 2018 SAMPLE trial of stroke rehabilitation and its replication."
         if compare
         else "How consistent is the evidence from the 2018 SAMPLE trial of stroke rehabilitation on walking speed and distance?"
+        + ("" if adopt else " Did walking speed improve?")
     )
     box.press("Enter")
     approve = page.get_by_role("button", name="Approve investigation")
@@ -1482,6 +1485,17 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt, compare)
         assert "could not verify a revision" in page.locator("body").inner_text()
     assert other in panel.inner_text()
     assert "Requested studies and outcomes" in panel.inner_text()
+    if not adopt:
+        gap = panel.get_by_role("button", name="Investigate further · Did walking speed improve?")
+        gap.click(timeout=5000)
+        assert box.input_value().endswith("Did walking speed improve?")
+        assert len(posts) == 1
+        box.fill("")
+        gap.click(timeout=5000)
+        box.press("Enter")
+        approve.wait_for(timeout=8000)
+        assert len(posts) == 2 and posts[1]["planFrom"]
+        assert posts[1]["discovery"]["priority"] == "gaps"
     if adopt:
         # Type a follow-up in the same composer without opening the plan editor.
         box.fill(

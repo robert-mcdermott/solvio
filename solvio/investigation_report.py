@@ -101,7 +101,11 @@ def lineage(runs, last):
             return chain[::-1]
         parent = plan["continuation"]
         turn = runs.filter(pk=UUID(parent["turn"])).first()
-        if not turn or parent != discovery.continuation(turn):
+        # Reports created before failure tracking stored all attempts alike.
+        if not turn or (
+            parent != discovery.continuation(turn)
+            and parent != discovery.continuation(turn, track_failures=False)
+        ):
             raise ValueError
 
 
@@ -175,6 +179,7 @@ def snapshot(chain, repeats):
                         "gapCheck",
                         "coverage",
                         "corrections",
+                        "contrastHolds",
                         "secondReading",
                         "conclusionAudit",
                         "revision",
@@ -782,6 +787,20 @@ def history(rounds, mapping, entries):
                     )
                 elif not coverage["added"]:
                     lines.append("No omissions flagged.")
+        if "contrastHolds" in plan:
+            held = research_questions.contrast_holds(r["question"], r["sources"])
+            if (
+                not held
+                or plan["contrastHolds"] != held
+                or any(type(n) is not int for n in plan["contrastHolds"])
+            ):
+                raise ValueError("Invalid comparison hold")
+            lines.append(
+                "**Comparison under review** · "
+                + " ".join(link(local[n]) for n in held)
+                + " · Both numbers occur in a review with a correction alert. "
+                "Its estimates are excluded pending review of the notice."
+            )
         if checks := plan.get("corrections"):
             expected = corrections.targets(r["sources"])
             if [project_fields(c, ("source", "pmid", "notice")) for c in checks] != expected:

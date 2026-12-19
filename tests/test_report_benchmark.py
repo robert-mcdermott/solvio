@@ -84,6 +84,27 @@ def test_separate_coverage_from_verified_links_and_keep_missing_cases(pair, tmp_
     assert "Mobility" not in str(result)
 
 
+def test_uncited_comparison_hold_is_distinct_from_missing_search(pair, tmp_path):
+    a, b = pair
+    b["question"] = "What do pooled analyses find for 4000 versus 1000 steps?"
+    b["sources"][0].update(
+        title="Systematic review of daily steps",
+        excerpt="Walking 4,000 versus 1,000 steps.",
+        publicationAlerts=[dict(kind="correction", pmid="87")],
+    )
+    b["plan"]["contrastHolds"] = [1]
+    b["answer"] = "Review pending."
+    b["assessments"][0]["checks"] = []
+    save(tmp_path, [a, b])
+    case = dict(
+        id="pair", questions=[a["question"], b["question"]], references=["1", "2"], opposite=False
+    )
+    result, *_ = bench.evaluate_case(case, tmp_path / "pair.json")
+    assert result["correctionHolds"] == result["notCited"] == ["2"]
+    assert not result["missedInSearch"]
+    assert result["inFindings"] == ["1"]
+
+
 def test_invalid_reference_and_disagreement_do_not_become_findings(pair, tmp_path):
     a, b = pair
     a["answer"] += "\nAnother claim [9]"

@@ -2291,7 +2291,15 @@ function App() {
           setText(next)
           skipChange(undefined)
           setSkipDataset('')
-          if (!next.trim()) setSkipScatter(false)
+          if (!next.trim()) {
+            setSkipScatter(false)
+            if (planFrom && mode === 'investigation') {
+              setPlanFrom(undefined)
+              setDiscovery(undefined)
+              setInitialTerms(undefined)
+              setMode('research')
+            }
+          }
         }}
         setFile={(next) => {
           selectResult(undefined)
@@ -2921,19 +2929,18 @@ function App() {
                         !text.trim() &&
                         t.plan.policy === ws.searchPolicy &&
                         (t.project_origin ?? undefined) === project?.id
-                          ? () => {
+                          ? (draft) => {
                               setMode('investigation')
                               setInvestigation('auto')
                               setInitialTerms(undefined)
                               setPlanFrom(t.id)
-                              setDiscovery(
-                                t.plan.discovery ?? {
-                                  limit: 3,
-                                  priority: 'gaps',
-                                  review: false,
-                                },
-                              )
-                              setText(t.question + '\n')
+                              const limits = t.plan.discovery ?? { limit: 3, priority: 'gaps', review: false }
+                              setDiscovery(draft ? {
+                                ...limits,
+                                priority: 'gaps',
+                                review: limits.review || reviewSearch,
+                              } : limits)
+                              setText(draft ?? t.question + '\n')
                               focus()
                             }
                           : undefined

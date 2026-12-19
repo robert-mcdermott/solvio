@@ -6,6 +6,21 @@ export type ReviewChoice =
   | 'revise'
   | { decision: 'select'; choices: Record<string, string>; criteria: string }
 
+// Reuse only the approved topic and the researcher's own question. The rest
+// of the report, including provisional claims, stays out of the editable draft.
+export function gapDraft(plan: Turn['plan'], index: number) {
+  const audit = plan.conclusionAudit
+  const part = audit?.status === 'checked' && audit.requests?.[index]
+  if (!part || part.status === 'answered' || !plan.discovery || !plan.orchestrated ||
+      plan.checkpoint !== 'approved' || !plan.finished?.length || plan.findingRef || plan.reviewOf)
+    return
+  const terms = plan.steps?.[0]?.terms
+  if (!terms?.length) return
+  const draft = 'Find additional evidence on ' + terms.join(' and ') +
+    ' to address this question — ' + part.text
+  return draft.length <= 6000 ? draft : undefined
+}
+
 export function sameConcepts(left: string[], right: string[]) {
   const normalize = (terms: string[]) =>
     terms
