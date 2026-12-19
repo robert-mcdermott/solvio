@@ -22,13 +22,17 @@ from solvio.models import Turn
 from solvio.sources import PUBMED
 
 MODEL = "claude-haiku-5-5"
-MANIFEST = Path(__file__).with_name("update_questions.json")
+MANIFEST = Path(__file__).with_name(
+    {"update": "update_questions.json", "findings": "finding_questions.json"}[
+        os.getenv("SOLVIO_CHAT_SUITE", "update")
+    ]
+)
 
 
 @pytest.mark.skipif(os.getenv("SOLVIO_LIVE_CHAT") != "1", reason="paid live investigation")
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["live"], indirect=True)
-@pytest.mark.parametrize("case_id", ["knee", "diarrhea"])
+@pytest.mark.parametrize("case_id", [case["id"] for case in load_cases(MANIFEST)])
 def test_investigation(chat, case_id, monkeypatch):
     route = routes()["default"]
     assert settings.CLOUD_ONLY and route.cloud and bool(route.api_key)
@@ -127,6 +131,8 @@ def test_investigation(chat, case_id, monkeypatch):
         assert verified_replay(path)["markdown"] == package["markdown"]
         path.with_suffix(".md").write_bytes(package["markdown"].encode())
         assert len(package["replay"]["snapshot"]["rounds"]) == 2
+        if MANIFEST.name == "finding_questions.json":
+            assert "### Conclusions from checked findings" in package["markdown"]
         assert models and set(models) == {MODEL}
         print(case_id, package["replay"]["sha256"], len(models), flush=True)
     except Exception:

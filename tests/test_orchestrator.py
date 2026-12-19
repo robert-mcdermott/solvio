@@ -2892,3 +2892,20 @@ def test_edition_history_is_local_and_replay_checks_both_passages(client, start,
     assert "0.85" not in json.dumps(state["answer"])
     report = client.get(report_url(next_turn)).json()
     assert "PMID 1 updated by PMID 2" in report["markdown"]
+
+
+def test_zero_results_keep_study_name_and_preview_literal_outcome_retry(start, client):
+    name = "Diabetes Prevention Program"
+    turn, state = explore(
+        start,
+        LIMITS | {"limit": 2, "review": False},
+        question=f"In the {name} randomized trial, what was the effect of lifestyle and metformin on diabetes incidence?",
+        planning={"terms": [name, "metformin lifestyle intervention diabetes incidence"]},
+        batches=[[], [article(2, "Diabetes incidence declined.")]],
+    )
+    query = turn.plan["queries"][0]
+    assert f'"{name}" AND diabetes incidence' in query["emptyRetry"]
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.plan["steps"][1]["terms"] == [name, "diabetes incidence"]
+    assert len(turn.searches) == 2 and evidence.matches_review(turn, agent.services())

@@ -141,6 +141,20 @@ def held_review(records, topic, values, prior, skip):
     return None
 
 
+def held_study(records, rankings, skip):
+    """Keep one corrected title covering all search concepts, outside the screening pool."""
+    matches = [
+        (rank["rank"], paper)
+        for paper, rank in zip(records, rankings, strict=True)
+        if rank["match"] == "title"
+        and not rank["repeat"]
+        and rank["pmid"] not in skip
+        and paper.get("publicationAlerts")
+        and all(a["kind"] == "correction" for a in paper["publicationAlerts"])
+    ]
+    return min(matches, key=lambda pair: pair[0])[1] if matches else None
+
+
 def keep_hold(chosen, held):
     if not held or held in chosen:
         return chosen
@@ -402,7 +416,22 @@ def finish(trace, original, question="", *, earlier=()):
                     and NULL_LANGUAGE.search(result)
                 ):
                     leads.append(uid)
-    chosen = keep_hold(shortlist(pool, ratings, original, leads), trace.pop("_heldReview", None))
+    # A trial's own report may omit its name in the abstract. Within the
+    # same screening verdict, prefer indexed trials over articles citing them.
+    # Keep model batch order intact for replay and preserve contrary signals.
+    ranked = pool
+    if research_questions.requested_designs(question) == [research_questions.TRIAL]:
+        ranks = {row["pmid"]: row["rank"] for row in trace["topicScreen"] if "rank" in row}
+        followup = bool(study_updates.FOLLOW.search(question))
+
+        def priority(paper):
+            if research_questions.reported_design(paper) != research_questions.TRIAL:
+                return (True, False, 0)
+            later = bool(study_updates.FOLLOW.search(paper["title"]))
+            return (False, later != followup, ranks.get(pmid(paper), topic_screen.LIMIT + 1))
+
+        ranked = sorted(pool, key=priority)
+    chosen = keep_hold(shortlist(ranked, ratings, original, leads), trace.pop("_heldReview", None))
     predecessors = trace.pop("_predecessors", [])
     if not any(paper.get("publicationAlerts") for paper in chosen):
         # Repeated papers are excluded from the next screening pool. A

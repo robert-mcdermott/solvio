@@ -1,0 +1,20 @@
+[
+  {
+    "id": "diabetes",
+    "questions": [
+      "In the Diabetes Prevention Program randomized trial, what was the primary outcome for intensive lifestyle intervention and metformin compared with placebo? Give each relative reduction in diabetes incidence and its confidence interval.",
+      "Compare that trial with its ten-year follow-up in the Diabetes Prevention Program Outcomes Study. What reductions in diabetes incidence were reported for each original intervention over ten years? Is this independent replication?"
+    ],
+    "references": ["11832527", "19878986"],
+    "opposite": false
+  },
+  {
+    "id": "mammography",
+    "questions": [
+      "In the UK Age randomized trial of mammography starting at age 40, what was the primary outcome for breast cancer mortality in the final report? Give the relative rates and intervals in the first ten years and thereafter.",
+      "Compare that trial with the 25-year follow-up of the Canadian National Breast Screening Study. What was the hazard ratio and interval for cumulative breast cancer mortality across the entire study? Can we directly compare that estimate with the first decade of the UK trial?"
+    ],
+    "references": ["32800099", "24519768"],
+    "opposite": false
+  }
+]

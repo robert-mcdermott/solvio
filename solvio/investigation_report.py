@@ -30,6 +30,7 @@ from . import (
     study_findings,
     study_map,
     study_updates,
+    verified_findings,
 )
 from .access import error, workspace_transaction
 from .evidence import lookups
@@ -188,6 +189,7 @@ def snapshot(chain, repeats):
                         "conclusionAudit",
                         "revision",
                         "claimVersion",
+                        "conclusionVersion",
                         "savedComparators",
                         "refreshedComparators",
                         "retried",
@@ -569,6 +571,52 @@ def verified_comparison(r, local, entries):
         if item.get("context"):
             lines.append("Study context · " + md(item["context"]))
     return lines
+
+
+def checked_round(r, local, entries):
+    plan = r["plan"]
+    if (
+        type(plan.get("conclusionVersion")) is not int
+        or not 1 <= plan["conclusionVersion"] <= verified_findings.VERSION
+    ):
+        raise ValueError("Unsupported conclusion version")
+    if plan.get("namedStudy") and plan.get("steps"):
+        plan = {
+            **plan,
+            "studyMap": study_map.build(r["sources"], plan["steps"][0]["terms"], plan["namedStudy"])
+            or {},
+        }
+    return verified_findings.derive(
+        plan,
+        r["answer"],
+        r["sources"],
+        audit_round(r)[0]["rows"],
+        [a["checks"] for a in r["assessments"]],
+        blocked={n for n, ref in local.items() if entries[ref - 1]["flags"]},
+    )
+
+
+def checked_conclusions(rounds, mapping, entries):
+    lines = []
+    for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
+        if "conclusionVersion" not in r["plan"]:
+            continue
+        summary = checked_round(r, local, entries)
+        if not summary:
+            lines.append(f"**Round {i}** · No conclusion passed the direct evidence checks.")
+            continue
+        heading = "Partial findings" if summary["partial"] else "Findings"
+        lines.append(f"**Round {i} · {heading}**")
+        for item in summary["items"]:
+            n = item["source"]
+            lines.append(
+                f"- {md(r['sources'][n - 1]['title'])} · {md(item['text'])} {link(local[n])} {item['note']}".rstrip()
+            )
+        if summary["limitation"]:
+            lines.append(summary["limitation"])
+        if summary["partial"]:
+            lines.append("These findings alone leave the full answer unresolved.")
+    return (["### Conclusions from checked findings"] + lines) if lines else []
 
 
 def question_coverage(rounds, mapping, entries):
@@ -1576,6 +1624,7 @@ def render(data):
         overview, genomic_details = genomic_report(genomic, entries)
         lines.extend(overview)
     lines.append("## Evidence synthesis")
+    lines.extend(checked_conclusions(rounds, mapping, entries))
     lines.extend(question_coverage(rounds, mapping, entries))
     screens = [
         s["abstractScreen"] for r in rounds for s in r["searches"] if s.get("abstractScreen")

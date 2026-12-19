@@ -751,6 +751,12 @@ export type Thread = {
   project_id: string | null
 }
 export type Turn = {
+  checkedConclusion?: {
+    limitation: string
+    items: { statement: number; source: number; text: string; note: string; claims: number[] }[]
+    gaps: string[]
+    partial: boolean
+  }
   editionStatus?: { heldEarlierPmid: string; updatePmid: string; updateSource: number }[]
   claimAudit?: ClaimAudit
   trialComparison?: TrialEvidence
@@ -930,6 +936,7 @@ export type Turn = {
       priorIssues: string[]
       recovered: { source: number; text: string }[]
     }
+    conclusionVersion?: number
     conclusionAudit?: { status: 'unavailable' } | {
       status: 'checked'
       checks: Record<'coverage' | 'attribution' | 'estimates' | 'comparison' | 'interpretation', 'pass' | 'issue' | 'uncertain'>
@@ -1242,6 +1249,19 @@ export function exportChat(title: string, turns: Turn[]) {
 
 export const coverageLabel = { answered: 'Addressed', partial: 'Partial', open: 'Open' }
 
+export function checkedAnswer(t: Turn) {
+  if (!t.plan.conclusionVersion) return t.answer
+  const lead = t.checkedConclusion
+  return [
+    'Conclusions from checked findings',
+    ...(lead?.items.map(item => `- ${item.text} [${item.source}] ${item.note}`.trim()) ??
+      ['No conclusion passed the direct evidence checks.']),
+    ...(lead?.limitation ? [lead.limitation] : []),
+    ...(lead?.partial ? ['These findings alone leave the full answer unresolved.'] : []),
+    '', 'Full answer for review', t.answer,
+  ].join('\n')
+}
+
 export function chatMarkdown(title: string, turns: Turn[]) {
   const content = turns
     .map((t) =>
@@ -1374,7 +1394,7 @@ export function chatMarkdown(title: string, turns: Turn[]) {
         ...Object.keys(t.project_context || {}).map(
           (key) => 'Included project ' + key + ' (contents omitted)',
         ),
-        t.answer,
+        checkedAnswer(t),
         t.notice,
         ...(t.plan.corrections ?? []).map((c) =>
           ['Correction check [' + c.source + '] · Impact unresolved', c.notice && 'PMID ' + c.notice,

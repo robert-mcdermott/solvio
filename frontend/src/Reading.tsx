@@ -14,7 +14,7 @@ import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
 import { CohortSource, Discussion, type LiteratureAction } from './CohortLiterature'
 import { PipelineCard } from './PipelineCard'
-import { coverageLabel, retryWithTerms, type PipelineChoice } from './api'
+import { checkedAnswer, coverageLabel, retryWithTerms, type PipelineChoice } from './api'
 import { RecoveredResult } from './RecoveredResult'
 import { ProjectComparison, ShareComparison } from './ProjectComparison'
 import { ResultCard } from './ChatResult'
@@ -338,6 +338,9 @@ export function Exchange({
   const decision = turn.plan.nextDecision ?? turn.plan.decision
   const revisedComparison = turn.plan.revision?.status === 'applied' ? turn.plan.revision.comparison : undefined
   const discovery = turn.plan.discovery
+  const otherEstimates = turn.claimAudit?.recoveredEstimates?.filter(estimate =>
+    !turn.checkedConclusion?.items.some(item =>
+      item.statement === estimate.statement && item.source === estimate.source))
   const findingCalls = turn.plan.queries?.[0]?.extractFindings ? 1 : 0
   const secondReadCalls = turn.plan.queries?.[0]?.secondReading ? 1 : 0
   const screeningCalls = discovery
@@ -355,7 +358,7 @@ export function Exchange({
   const recovery = recoveryLabel(turn.plan)
   async function copy() {
     await navigator.clipboard.writeText(
-      turn.answer +
+      checkedAnswer(turn) +
         (turn.plan.scatterCode ? '\n\n' + turn.plan.scatterCode : '') +
         '\n\n' +
         turn.sources.map(referenceLine).join('\n'),
@@ -1650,7 +1653,32 @@ export function Exchange({
               })}
             </section>
           )}
-          {!turn.plan.reviewOf && <Answer turn={turn} inspect={inspect} />}
+          {!turn.plan.reviewOf && (turn.status === 'complete' && turn.plan.conclusionVersion ? (
+            <section className="study-findings" aria-label="Conclusions from checked findings">
+              <strong>{turn.checkedConclusion?.partial ? 'Partial findings' : turn.checkedConclusion
+                ? 'Checked findings' : 'Conclusion pending review'}</strong>
+              {turn.checkedConclusion?.items.map(item => (
+                <p key={item.statement}>
+                  {item.text}{' '}
+                  <button className="link" type="button" onClick={() => inspect(item.source - 1)}
+                    title={turn.sources[item.source - 1]?.title}>[{item.source}]</button>{' '}
+                  {item.note}
+                </p>
+              )) ?? <p>No conclusion passed the direct evidence checks.</p>}
+              {turn.checkedConclusion?.limitation && <p>{turn.checkedConclusion.limitation}</p>}
+              {turn.checkedConclusion?.partial && <p>These findings alone leave the full answer unresolved.</p>}
+              {!!turn.checkedConclusion?.gaps.length && (
+                <details>
+                  <summary>Questions still open in this summary ({turn.checkedConclusion.gaps.length})</summary>
+                  <ul>{turn.checkedConclusion.gaps.map((gap, i) => <li key={i}>{gap}</li>)}</ul>
+                </details>
+              )}
+              <details>
+                <summary>Full answer for review</summary>
+                <Answer turn={turn} inspect={inspect} />
+              </details>
+            </section>
+          ) : <Answer turn={turn} inspect={inspect} />)}
           {turn.status === 'complete' && turn.plan.scatterCode && (
             <>
               <p className="fine">Enable the local 3D Python pilot to run this draft.</p>
@@ -1667,11 +1695,11 @@ export function Exchange({
       ).map((group) => (
         <EstimatePlot key={group.measure + group.endpoint} group={group} sources={turn.sources} inspect={inspect} />
       ))}
-      {!!turn.claimAudit?.recoveredEstimates?.length && (
+      {!!otherEstimates?.length && (
         <section className="study-findings" aria-label="Recovered study estimates">
           <strong>Recovered study estimates</strong>
           <p className="fine">The estimate and confidence interval match the original passage in three checks. The broader statement still needs review.</p>
-          {turn.claimAudit.recoveredEstimates.map(({ statement, source, text }) => (
+          {otherEstimates.map(({ statement, source, text }) => (
             <blockquote key={statement + '-' + source}>
               <button type="button" className="link" onClick={() => inspect(source - 1)}>
                 Statement {statement} · [{source}] {turn.sources[source - 1]?.title}

@@ -1650,6 +1650,12 @@ def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch, history):
     assert result in panel.inner_text()
     assert stages.count("primary") == 1 and len(posts) == 1
     assert "Overall population mentioned" in panel.inner_text()
+    lead = page.get_by_role("region", name="Conclusions from checked findings")
+    assert result.rstrip(".") in lead.inner_text()
+    assert lead.get_by_role("button", name="[1]", exact=True).is_visible()
+    assert not lead.locator("details").last.evaluate("el => el.open")
+    lead.get_by_text("Full answer for review").click()
+    assert lead.locator("details").last.evaluate("el => el.open")
     assert "PubMed update" in panel.inner_text()
     if history:
         editions = page.locator("details.study-findings").filter(has_text="Review history")

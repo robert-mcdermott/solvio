@@ -242,6 +242,8 @@ async def propose(question, available, route, limits=None, continuation=None):
                     return {**seed, "namedStudy": study}
                 except ValueError:
                     pass
+            if followup := discovery.followup_seed(question, continuation):
+                return followup
             seed_prompt = discovery.SEED
             request = {"question": question}
             if research_questions.POOLED.search(question):
@@ -260,6 +262,8 @@ applies. Do not carry a diagnostic outcome into a search about participation."""
                 seed_prompt += """
 For an original randomized trial, use the intervention and the distinctive
 comparator or endpoint. Avoid carrying over a pooled review design.
+If a trial is named, pair the study name with just one short outcome or one
+distinctive intervention. Never concatenate multiple arms and an outcome.
 Do not guess instrument names or abbreviations. Keep statistical tests and
 noninferiority margins out of the query. Check these during extraction."""
             if continuation:

@@ -217,3 +217,25 @@ def test_alerted_review_reaches_notice_check_without_becoming_support():
     assert claim_audit.manual_reason(held)
     assert 6 not in conclusion_check.packet("", sources, comparisons=True)["papers"]
     assert "screen" not in index[-1]
+
+
+def test_primary_trial_wins_ties_with_secondary_reports_but_not_a_negative_screen():
+    from copy import deepcopy
+
+    pool = papers()[:8]
+    pool[6]["type"] = "Randomized Controlled Trial"
+    pool[7]["type"] = "Randomized Controlled Trial"
+    pool[7]["title"] = "Long-term follow-up of sleep"
+    trace = dict(
+        _pool=pool,
+        _batches=[[dict(fit="direct", signal="benefit") for _ in pool]],
+        topicScreen=[dict(pmid=str(n), rank=9 - n) for n in range(1, 9)],
+    )
+    prompt = "In the randomized trial what was the primary result?"
+    assert batches.finish(deepcopy(trace), pool[:6], prompt)[0]["key"] == "PMID 7"
+    assert (
+        batches.finish(deepcopy(trace), pool[:6], prompt + " At long-term follow-up?")[0]["key"]
+        == "PMID 8"
+    )
+    trace["_batches"][0][6]["fit"] = "unrelated"
+    assert pool[6] not in batches.finish(trace, pool[:6], prompt)

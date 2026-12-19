@@ -76,3 +76,19 @@ test('transcript keeps historical excerpts distinct from verified findings', asy
   assert.ok(text.includes('Historical [2] · Old estimate.'))
   assert.ok(text.includes('Update [1] · New estimate.'))
 })
+
+test('checked findings lead the transcript and keep unsupported text in the draft', () => {
+  const turn = {
+    question: 'What changed?', answer: 'Both outcomes improved.',
+    plan: { conclusionVersion: 2 }, review: [], searches: [], sources: [],
+    checkedConclusion: {
+      partial: true, gaps: ['What about sleep?'],
+      items: [{ text: 'Mobility improved.', source: 1, note: 'Check timing.' }],
+      limitation: 'Different measures.',
+    },
+  }
+  const text = chatMarkdown('Findings', [turn])
+  assert.match(text, /Mobility improved\. \[1\] Check timing\.[\s\S]*Different measures\.[\s\S]*unresolved\.[\s\S]*Full answer for review\nBoth outcomes improved\./)
+  delete turn.checkedConclusion
+  assert.match(chatMarkdown('Findings', [turn]), /No conclusion passed the direct evidence checks/)
+})

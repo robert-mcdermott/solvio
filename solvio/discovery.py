@@ -13,6 +13,7 @@ from . import (
     study_comparison,
     study_map,
     study_updates,
+    terminology,
 )
 from .publications import doi, pmid
 from .search_http import route_for
@@ -438,6 +439,36 @@ def step(terms, n, gap=None, kind=PUBMED, *, finding=None, design=False):
     return {"focus": label, "terms": terms}
 
 
+def followup_seed(question, parent):
+    """Prefer a single explicit extension of a previously approved study name."""
+    if not parent or not re.search(r"\bfollow[- ]up\b", question, re.I):
+        return None
+    names = {
+        match[0]
+        for match in terminology.STUDY_TITLE.finditer(question)
+        if any(
+            s["kind"] == PUBMED
+            and len(s["terms"][0].split()) >= 2
+            and match[0].casefold().startswith(s["terms"][0].casefold() + " ")
+            for s in parent["searches"]
+        )
+    }
+    durations = re.findall(r"\b([a-z]+|[1-9]\d?)[- ]years?\b", question.lower())
+    if (
+        len(names) != 1
+        or not durations
+        or any(not (v.isdigit() or v in terminology.YEAR_WORDS) for v in durations)
+    ):
+        return None
+    years = {int(v) if v.isdigit() else terminology.YEAR_WORDS.index(v) + 1 for v in durations}
+    if len(years) != 1:
+        return None
+    try:
+        return seed({"terms": [names.pop(), durations[0] + "-year"]}, parent)
+    except ValueError:
+        return None
+
+
 def proposed_seed(raw, parent):
     """Normalize possessives in a model draft before validation and researcher review."""
     if isinstance(raw, dict) and isinstance(raw.get("terms"), list):
@@ -545,7 +576,7 @@ def missing_pooled_contrast(turn):
 
 
 def shorter_focus(plan, question):
-    """Offer only a literal outcome prefix already present in the question and query."""
+    """Offer only a literal phrase already present in the question and query."""
     if (
         not plan.get("verifyDiscovery")
         or plan.get("namedStudy")
@@ -555,6 +586,29 @@ def shorter_focus(plan, question):
         return None
     topic, focus = plan["steps"][0]["terms"]
     words = focus.split()
+    # A title followed by a list of arms AND an outcome can exclude the trial
+    # entirely. Keep the title intact and preview a narrower set of search terms.
+    if (
+        len(words) >= 3
+        and len(topic.split()) >= 2
+        and re.search(
+            r"\b" + re.escape(topic) + r" (?:randomi[sz]ed |clinical )?(?:trial|study|cohort)\b",
+            question,
+            re.I,
+        )
+        and all(
+            word.isalpha() and word.lower() not in {"without", "except", "excluding", "no"}
+            for word in words
+        )
+    ):
+        for size in range(min(3, len(words) - 1), 1, -1):
+            phrase = " ".join(words[-size:])
+            if (
+                re.search(r"\b" + re.escape(phrase) + r"\b", question, re.I)
+                and adaptive.normalized([topic]) != adaptive.normalized([phrase])
+                and not duplicate(plan.get("continuation", {}), PUBMED, [topic, phrase])
+            ):
+                return phrase
     for end in range(len(words) - 1, 1, -1):
         phrase = " ".join(words[:end])
         if not re.search(r"\b" + re.escape(phrase) + r"\b", question, re.I):

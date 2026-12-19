@@ -38,6 +38,7 @@ from . import (
     topic_screen,
     trial_registry,
     variant_review,
+    verified_findings,
 )
 from .budget import BudgetDenied
 from .context_window import fit_history
@@ -155,6 +156,27 @@ def prior_answer(prior, current_sources):
     """Avoid carrying a partially supported statement forward as settled evidence."""
     answer = prior.answer
     plan = getattr(prior, "plan", {})
+    if plan.get("conclusionVersion"):
+        saved = dict(
+            status="complete", answer=answer, sources=prior.sources, plan=plan, review=prior.review
+        )
+        claim_audit.attach(saved)
+        summary = saved.get("checkedConclusion")
+        if not summary:
+            return "Earlier answer withheld pending evidence review."
+        statements = [
+            item["text"] + " " + item["note"]
+            for item in summary["items"]
+            if item["claims"] or prior.sources[item["source"] - 1] in current_sources
+        ]
+        if not statements:
+            return "Earlier answer withheld pending evidence review."
+        complete = len(statements) == len(summary["items"])
+        if summary["partial"] or not complete:
+            statements.insert(0, "Partial findings only. Other statements withheld for review.")
+        if summary["limitation"] and complete:
+            statements.append(summary["limitation"])
+        return claim_audit.CITATION.sub("", "\n".join(statements))[:5000]
     for part in (plan.get("conclusionAudit") or {}).get("claims", []):
         if (
             part["opposing"]
@@ -2005,6 +2027,8 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                                 turn, route, reading, verify_approval, note
                             ):
                                 yield step
+                        if turn.plan.get("verifyDiscovery") and turn.plan.get("claimVersion") == 3:
+                            turn.plan["conclusionVersion"] = verified_findings.VERSION
             turn.status = "complete"
             warning = (
                 ""

@@ -1,0 +1,237 @@
+{
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "baseCommit": "dc2fae6",
+  "questionsSha256": "ff5ec92b27c119bb1b8ff4a64bd7457edb81e302d63f175a00a35759547a4778",
+  "referencesSha256": "7010a15f874096235d6572012174eeeb2ab85dc51f2e75d7b9a24294b264118d",
+  "zeroMatchStarts": {
+    "case": "diabetes",
+    "starts": 3,
+    "planningCalls": 3
+  },
+  "chat": [
+    {
+      "case": "diabetes",
+      "reportSha256": "f8804f2f3fafae2768ec1841e77eccf5eabeea51a02b57525f913ff33feef49e",
+      "searches": 5,
+      "records": 21,
+      "retrieved": [
+        "11832527"
+      ],
+      "cited": [
+        "11832527"
+      ],
+      "citedStatements": 12,
+      "failedSearches": 0,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "fail",
+        "numbers": "fail",
+        "comparison": "fail",
+        "uncertainty": "fail"
+      },
+      "leadItems": [
+        3,
+        0
+      ],
+      "partial": [
+        true,
+        true
+      ],
+      "readerCalls": 1,
+      "reproduced": true,
+      "conclusionVersion": 1,
+      "investigationCalls": 45
+    },
+    {
+      "case": "mammography",
+      "reportSha256": "97451210e657ccf88970c8a33859d11cf85edc366114ce648d37ec38939cbc69",
+      "searches": 3,
+      "records": 2,
+      "retrieved": [
+        "24519768",
+        "32800099"
+      ],
+      "cited": [
+        "24519768",
+        "32800099"
+      ],
+      "citedStatements": 14,
+      "failedSearches": 0,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "pass",
+        "numbers": "fail",
+        "comparison": "fail",
+        "uncertainty": "fail"
+      },
+      "leadItems": [
+        4,
+        1
+      ],
+      "partial": [
+        true,
+        true
+      ],
+      "readerCalls": 1,
+      "reproduced": true,
+      "conclusionVersion": 1,
+      "investigationCalls": 33
+    },
+    {
+      "case": "diabetes",
+      "reportSha256": "bf1c589c23e6d0b49a117fc7645c496652f8f6b95a7efac016a83c9f1691c7cc",
+      "searches": 5,
+      "records": 27,
+      "retrieved": [],
+      "cited": [],
+      "citedStatements": 10,
+      "failedSearches": 0,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "pass",
+        "numbers": "fail",
+        "comparison": "fail",
+        "uncertainty": "fail"
+      },
+      "leadItems": [
+        3,
+        0
+      ],
+      "partial": [
+        true,
+        true
+      ],
+      "readerCalls": 1,
+      "reproduced": true,
+      "conclusionVersion": 2,
+      "investigationCalls": 38
+    },
+    {
+      "case": "mammography",
+      "reportSha256": "fc924866de594e05862def0eeeca0d054926a14d4a4d9a52d689dcbb4274906d",
+      "searches": 4,
+      "records": 12,
+      "retrieved": [
+        "24519768",
+        "32800099"
+      ],
+      "cited": [
+        "24519768",
+        "32800099"
+      ],
+      "citedStatements": 13,
+      "failedSearches": 0,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "pass",
+        "numbers": "fail",
+        "comparison": "fail",
+        "uncertainty": "fail"
+      },
+      "leadItems": [
+        0,
+        2
+      ],
+      "partial": [
+        true,
+        true
+      ],
+      "readerCalls": 1,
+      "reproduced": true,
+      "conclusionVersion": 2,
+      "investigationCalls": 32
+    }
+  ],
+  "matchedDrafts": [
+    {
+      "case": "diabetes",
+      "parentReport": "f8804f2f3fafae2768ec1841e77eccf5eabeea51a02b57525f913ff33feef49e",
+      "prompts": [
+        "87702772f3ed898a088ec787ad9954ca0f18b0d96ab919be19346ab91e91b6db",
+        "a7683006c41bc3e7c32114937e73e6d813047a1a6457958006adf9aefc9eb3e6"
+      ],
+      "reader": {
+        "claude-haiku-5-5": {
+          "coverage": "fail",
+          "attribution": "fail",
+          "numbers": "fail",
+          "comparison": "fail",
+          "uncertainty": "fail"
+        },
+        "claude-sonnet-5-5": {
+          "coverage": "fail",
+          "attribution": "fail",
+          "numbers": "fail",
+          "comparison": "fail",
+          "uncertainty": "fail"
+        }
+      },
+      "draftCalls": 4,
+      "readerCalls": 2
+    },
+    {
+      "case": "mammography",
+      "parentReport": "97451210e657ccf88970c8a33859d11cf85edc366114ce648d37ec38939cbc69",
+      "prompts": [
+        "686e07c199aa44fd91da3c0289931b76d0c3dca2a0a557a3f7d018b8306d100b",
+        "82f1cee698fd735a307a77b7acd754cb75420ad119ce94fb64b9da0905251b5e"
+      ],
+      "reader": {
+        "claude-haiku-5-5": {
+          "coverage": "pass",
+          "attribution": "pass",
+          "numbers": "pass",
+          "comparison": "pass",
+          "uncertainty": "fail"
+        },
+        "claude-sonnet-5-5": {
+          "coverage": "pass",
+          "attribution": "pass",
+          "numbers": "pass",
+          "comparison": "pass",
+          "uncertainty": "pass"
+        }
+      },
+      "draftCalls": 4,
+      "readerCalls": 2
+    }
+  ],
+  "replayOnly": [
+    {
+      "case": "mammography",
+      "reportSha256": "d56e342cf397783d4a6c73f8f3d45c5c73d8480e53f5d3571856eb84153f25ba",
+      "searches": 4,
+      "records": 12,
+      "retrieved": [
+        "24519768",
+        "32800099"
+      ],
+      "cited": [
+        "24519768",
+        "32800099"
+      ],
+      "citedStatements": 13,
+      "failedSearches": 0,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "pass",
+        "numbers": "pass",
+        "comparison": "fail",
+        "uncertainty": "fail"
+      },
+      "leadItems": [
+        2,
+        2
+      ],
+      "partial": [
+        true,
+        true
+      ],
+      "readerCalls": 1,
+      "reproduced": true,
+      "conclusionVersion": 3,
+      "parentReport": "fc924866de594e05862def0eeeca0d054926a14d4a4d9a52d689dcbb4274906d"
+    }
+  ]
+}

@@ -177,7 +177,8 @@ def attach(turn, *, compare=True, qualified=True, trial_recovery=True):
         ):
             turn["genomicLinks"] = list(genomic_evidence.links(finding, turn["sources"]))
     rows, reviews = [], turn["review"]
-    audit = turn["plan"].get("conclusionAudit") or {}
+    original_plan = turn["plan"]
+    audit = original_plan.get("conclusionAudit") or {}
     parts = audit.get("claims")
     if parts:
         # Enrich only the display copy. The stored evidence stays replayable.
@@ -250,6 +251,11 @@ def attach(turn, *, compare=True, qualified=True, trial_recovery=True):
             rows[-1]["selection"] = digest(rows[-1])
     if rows and index >= len(reviews):
         turn["claimAudit"] = {"rows": rows, "omitted": skipped}
+        if compare and turn["plan"].get("conclusionVersion"):
+            from .verified_findings import derive
+
+            if summary := derive(original_plan, turn["answer"], turn["sources"], rows, [reviews]):
+                turn["checkedConclusion"] = summary
         reading = turn["plan"].get("secondReading")
         if reading and (
             matches := estimate_recovery.recover(

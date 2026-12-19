@@ -551,6 +551,16 @@ When you ask for results from a randomized trial, systematic review or meta-anal
 
 If you ask for high and low dose results, Solvio can reread a paper for a missing group within the existing search and review limits. For a multipart question, the comparison can stay partial if the two groups lack separately supported estimates with intervals for the same measure in one paper. Check that both results also refer to the same outcome and analysis population.
 
+### Read the checked findings
+
+New PubMed investigations with a citation reviewer put **Checked findings** or **Partial findings** above the full response. Select a bracketed number to inspect the study. Open **Full answer for review** to see the draft, including statements the checks could not establish. If no result passes, Solvio keeps the draft available for inspection and withholds the conclusion.
+
+For a statement to appear here, the citation review and the review of each clause must agree on a result passage from one paper. That passage must also have been selected during extraction or a separate reading without the draft. An opposing finding, a publication alert or an unresolved citation can prevent inclusion. The same model may perform several checks. Agreement is a reading aid and does not establish study quality.
+
+Sometimes the paper supports a numerical estimate but the draft adds an unsupported detail. Solvio can quote the result sentence alone when all four checks identify it. A recovered estimate leaves the broader claim open. Check the time window, study arm and confidence level before using it. The linked report rebuilds these summaries and can withhold a result after a later citation check or publication alert.
+
+For a follow-up, include the full study name and time window when known. Review the proposed query to confirm the intended study. A matching paper flagged for correction may appear under **PubMed corrections** even if its findings are unavailable. An unlinked notice means the effect of the correction is unknown.
+
 ### Inspect missing study findings
 
 When there is room for only a few additional quotations, Solvio prioritizes results and precision for questions about estimates or intervals. It reserves space to check a potentially misplaced citation before adding optional details. A full review budget can still leave an estimate uncited.

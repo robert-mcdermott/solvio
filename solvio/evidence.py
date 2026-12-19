@@ -469,6 +469,15 @@ async def search(
                 if screen_pool and service == NCBI and contrast
                 else None
             )
+            # Alerted papers sort last. Keep a direct title match visible for
+            # notice review even when six unflagged secondary reports rank ahead.
+            if (
+                not held
+                and screen_pool
+                and service == NCBI
+                and terminology.STUDY_TITLE.fullmatch(terms[0])
+            ):
+                held = abstract_batches.held_study(rows, trace["topicScreen"], skip_screen)
             rows = rows[: tool.limit]
             if held and "_pool" in trace:
                 trace["_heldReview"] = held

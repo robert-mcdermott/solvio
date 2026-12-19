@@ -1244,3 +1244,34 @@ SOLVIO_LIVE_CHAT=1 SOLVIO_CHAT_OUTPUT=output/update-chat uv run --group website 
 uv run -m benchmarks.followup_grading output/update-chat/knee --case knee --suite update --route default
 uv run -m benchmarks.followup_grading output/update-chat/diarrhea --case diarrhea --suite update --route default
 ```
+
+### Checked findings in linked chat investigations
+
+Two [new investigations](../benchmarks/finding_questions.json) each used a question followed by a comparison in the same chat. We kept the [reference key](../benchmarks/finding_references.json) out of planning, screening, writing and verification. The first pair asks about the [original prevention trial](https://pubmed.ncbi.nlm.nih.gov/11832527/) and [ten-year follow-up](https://pubmed.ncbi.nlm.nih.gov/19878986/). The second compares time windows in the [UK trial](https://pubmed.ncbi.nlm.nih.gov/32800099/) with the [Canadian study](https://pubmed.ncbi.nlm.nih.gov/24519768/). These papers are retrieval targets. An unresolved correction still bars the affected publication from the checked answer.
+
+Chromium submitted the questions, approved each plan and opened each linked report. The direct Anthropic API returned Haiku 5.5 on all four completed chat investigations. Each report reproduced byte for byte. A separate Haiku call graded **only the checked summary** across both rounds on coverage, attribution, numbers, comparison and uncertainty. The reader saw the independent key and cited excerpts. It did not see the draft. This is automated grading by the same model family. Human adjudication is outstanding.
+
+| Completed chat run | Searches | Unique records | Target papers retained | Findings in each round | Investigation calls | Reader checks passed |
+| --- | ---: | ---: | ---: | --- | ---: | --- |
+| Prevention, first complete run | 5 | 21 | 1/2 | 3, 0 | 45 | None |
+| Screening, first complete run | 3 | 2 | 2/2 | 4, 1 | 33 | Attribution |
+| Prevention, repeat | 5 | 27 | 0/2 | 3, 0 | 38 | Attribution |
+| Screening, repeat | 4 | 12 | 2/2 | 0, 2 | 32 | Attribution |
+
+The [score file](../benchmarks/finding_chat_scores.json) records three additional prevention starts that stopped after the first search returned zero. PubMed interpreted the program name as a collective author. Quoting the full name recovered records. The repeat used the follow-up study name and time window, but a correction alert pushed the exact target below the six retained studies. The original trial also lost its place to other publications. The answer and separate reader took opposite positions on a question mixing replication with effect direction. Solvio withheld the conclusion.
+
+**Focused checks after the repeats**
+
+- A live lookup retained the corrected follow-up for notice review. PubMed supplied no linked notice identifier. The result remained ineligible for the conclusion. A separate three-call Haiku screen rated 20 of 24 candidates. Preferring the requested design within the same relevance verdict moved the original trial from fifth to first using those fixed ratings.
+- A replay of the screening repeat recovered two result sentences with bracketed intervals. It preserved an omitted confidence level. A new reader call passed attribution and numbers. Coverage, comparison and uncertainty still failed. This test changed the summary logic on the same saved evidence. Neither focused check repeated the full investigation.
+
+**Does the writer model matter?** We also ran both first-complete evidence sets through the synthesis step alone. Haiku 5.5 and Sonnet 5.5 each drafted four answers. We verified matching system and message hashes and the model IDs returned by Anthropic. Screening annotations were omitted for both writers. Haiku graded the drafts with writer identity withheld. The screening drafts passed four of five checks for Haiku and five for Sonnet. The difference was uncertainty. Both prevention drafts failed all five checks with the ten-year paper missing. These are draft results, separate from the checked summaries. Two cases cannot establish a model ranking.
+
+To repeat the paid tests, build the frontend, configure direct Anthropic Haiku 5.5 as the default and use a fresh directory. Run the grading command once per case, substituting `mammography` for `diabetes` in both places. The last command optionally sends public benchmark excerpts to both writers and the Haiku reader. Use only the benchmark output directory.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1
+SOLVIO_LIVE_CHAT=1 SOLVIO_CHAT_SUITE=findings SOLVIO_CHAT_OUTPUT=output/findings uv run --group website pytest -q benchmarks/live_chat.py
+uv run -m benchmarks.followup_grading output/findings/diabetes --case diabetes --suite findings --route default
+SOLVIO_MATCHED_PUBLIC=output/findings uv run pytest -q -s benchmarks/matched_synthesis.py
+```

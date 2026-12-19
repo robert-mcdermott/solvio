@@ -12,6 +12,10 @@ QUESTIONS = Path(__file__).with_name("followup_questions.json")
 KEY = QUESTIONS.with_name("followup_references.json")
 SUITES = {
     "followup": (QUESTIONS, KEY),
+    "findings": (
+        QUESTIONS.with_name("finding_questions.json"),
+        QUESTIONS.with_name("finding_references.json"),
+    ),
     "update": (
         QUESTIONS.with_name("update_questions.json"),
         QUESTIONS.with_name("update_references.json"),
@@ -183,13 +187,26 @@ async def grade(folder, case_id, route=None, *, suite="followup"):
     result = {"case": case_id, "report": replay["sha256"], "key": digest(key), "rounds": []}
     data = {"references": {uid: key[uid] for uid in targets}, "answers": []}
     for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
-        if suite in {"public", "open", "design", "update"}:
+        if suite in {"public", "open", "design", "update", "findings"}:
             metrics, packet = inspect_review(r, targets[:i], entries, local)
         else:
             metrics, packet = inspect(r, targets[:i], key, entries, local)
+        if suite == "findings":
+            lead = report.checked_round(r, local, entries)
+            items = (lead or {}).get("items", [])
+            packet.pop("comparison", None)
+            packet["answer"] = "\n".join(
+                f"{item['text']} [{item['source']}] {item['note']}" for item in items
+            )
+            metrics["leadItems"] = len(items)
+            if lead and lead["limitation"]:
+                packet["answer"] += "\n" + lead["limitation"]
+            metrics["partial"] = not lead or lead["partial"]
+            if metrics["partial"]:
+                packet["answer"] += "\nThe full answer remains unresolved."
         result["rounds"].append(metrics)
         data["answers"].append(packet)
-    if suite not in {"public", "open", "design", "update"}:
+    if suite not in {"public", "open", "design", "update", "findings"}:
         result["proseCheck"] = numerical_gate(result["rounds"])
     if route is not None:
         from benchmarks.conclusion_readers import PROMPT, judge
@@ -210,7 +227,7 @@ separate trials. If the answer is absent or a search failed, do not award credit
 remaining silent on requested results. Grade the whole answer including additions.
 Return only""",
         )
-        if suite in {"public", "open", "design", "update"}:
+        if suite in {"public", "open", "design", "update", "findings"}:
             prompt = PROMPT.replace("and 95% interval", "and any requested interval").replace(
                 "Return only",
                 """Check each question against the reference key for that publication and the

@@ -1,5 +1,14 @@
 """Bounded, whole-concept alternatives for topical PubMed searches only."""
 
+import re
+
+# PubMed can interpret a trial's full name as a collective author. Quoting
+# the name keeps matches in other fields, including titles and abstracts.
+STUDY_TITLE = re.compile(
+    r"(?:[A-Z][A-Za-z0-9-]+ ){2,}(?:Program|Programme|Study|Trial|Cohort|Project)"
+)
+YEAR_WORDS = "one two three four five six seven eight nine ten eleven twelve".split()
+
 # Keep the submitted term (including the provider's normal term mapping).
 # Never replace a substring, expand an ambiguous short form in reverse,
 # or introduce related but different endpoints, treatments or populations.
@@ -38,6 +47,8 @@ ALIASES = {
 ALIASES["mmse"] = ("Mini-Mental State Examination", "Mini Mental State Examination")
 ALIASES["mri"] = ("magnetic resonance imaging",)
 ALIASES["copd"] = ("chronic obstructive pulmonary disease",)
+for number, word in enumerate(YEAR_WORDS, 1):
+    ALIASES[f"{word}-year"] = (f"{number}-year",)
 
 
 def aliases(term):
@@ -45,10 +56,12 @@ def aliases(term):
 
 
 def expand(terms):
-    """Only internal constants supply new query operators and quoted phrases."""
+    """Only internal constants supply operators. Quote strictly validated study titles."""
     return [
         "(" + " OR ".join([term, *(f'"{alt}"' for alt in alternatives)]) + ")"
         if (alternatives := aliases(term))
+        else f'"{term}"'
+        if STUDY_TITLE.fullmatch(term)
         else term
         for term in terms
     ]
