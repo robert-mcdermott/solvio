@@ -444,6 +444,38 @@ def follow_terms(initial, phrase, finding):
     return [*fixed, phrase]
 
 
+def missing_pooled_contrast(turn):
+    """Try a study-design lead when the requested comparison is absent from the sample."""
+    plan = turn.plan
+    if (
+        not plan.get("verifyDiscovery")
+        or plan.get("namedStudy")
+        or plan.get("findingRef")
+        or len(plan["steps"]) != 1
+        or plan["discovery"]["limit"] < 2
+        or not research_questions.POOLED.search(turn.question)
+        or not (values := research_questions.comparison_values(turn.question))
+    ):
+        return None
+    papers = records(turn)
+    if any(
+        research_questions.POOLED.search(p["title"])
+        and research_questions.mentions_both(turn.sources[n - 1]["excerpt"], values)
+        for n, p in papers.items()
+    ):
+        return None
+    for n in eligible(turn, plan["steps"][0]["focus"]):
+        match = research_questions.POOLED.search(papers[n]["title"])
+        if not match:
+            continue
+        try:
+            lead = Lead(action="search", basis=n, gap="methods", concept=match[0])
+            return derive(turn, lead, plan["steps"])
+        except ValueError:
+            continue
+    return None
+
+
 def background_lead(turn, lead):
     # Apply to new model proposals only. Never rewrite an approved search in replay.
     return (

@@ -75,7 +75,9 @@ def start(client, monkeypatch):
         state[stage + "Input"] = json.loads(messages[0]["content"])
         yield json.dumps(state[stage])
 
-    async def fetch(kind, terms, *, screen=False, screen_pool=False, prior=()):
+    async def fetch(kind, terms, *, screen=False, screen_pool=False, prior=(), contrast=()):
+        if contrast:
+            state["comparisonValues"] = contrast
         calls.append((kind, terms))
         if state.get("timeout") == kind:
             return [
@@ -468,6 +470,25 @@ def explore(start, limits=LIMITS, **changes):
             | changes
         )
     )
+
+
+def test_new_open_investigation_binds_reviewer_and_retains_original_approval_scope(start, client):
+    turn, _ = explore(start)
+    assert "namedStudy" not in turn.plan and "continuation" not in turn.plan
+    preview = turn.plan["queries"][0]
+    assert preview["claimChecks"] and preview["conclusionAudit"] and preview["reviseConclusion"]
+    original = turn.plan["reviewId"]
+    turn.reviewer["route"] = "other"
+    assert orchestrator.approval_id(turn) != original
+    turn.refresh_from_db()
+    old = turn.plan.copy()
+    old.pop("verifyDiscovery")
+    legacy = evidence.preview_search(old, agent.services())[0]
+    assert "reviseConclusion" not in legacy and "claimChecks" not in legacy
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.plan["conclusionAudit"]["passageAgreement"]
+    assert "Claim checks incomplete" in turn.plan["conclusionAudit"]["issues"]
 
 
 def test_discovery_branches_from_new_studies_and_tests_comparability(start, client):
@@ -2456,3 +2477,74 @@ def test_autonomous_planner_receives_all_requested_parts(start, client):
         "1": "How was mobility measured after stroke?",
         "2": "Did walking speed improve?",
     }
+
+
+def test_exposure_comparison_recovery_uses_checked_title_and_replays():
+    from types import SimpleNamespace
+
+    from solvio import discovery
+
+    step = discovery.step(["walking", "stroke"], 1)
+    turn = SimpleNamespace(
+        question="What do pooled analyses report for 5,000 vs. 1,000 steps a day?",
+        plan=dict(
+            verifyDiscovery=True,
+            discovery=LIMITS,
+            sources=[PUBMED],
+            steps=[step],
+            searchOrder=[1],
+            checkpoint="approved",
+            finished=[step["focus"]],
+        ),
+        sources=[
+            dict(
+                article(1, "Lowest risk at 5000 steps."),
+                title="Walking and stroke, a meta-analysis",
+            )
+        ],
+        searches=[dict(focus=step["focus"], citations=[1])],
+    )
+    decision, query = discovery.missing_pooled_contrast(turn)
+    assert query["terms"] == ["walking", "meta-analysis"]
+    turn.plan.update(
+        steps=[step, query], sources=[PUBMED, PUBMED], searchOrder=[1, 2], decision=decision
+    )
+    assert discovery.matches(turn)
+    assert discovery.missing_pooled_contrast(turn) is None
+    turn.plan.update(steps=[step], sources=[PUBMED], searchOrder=[1])
+    turn.plan["continuation"] = dict(searches=[dict(kind=PUBMED, terms=query["terms"])])
+    assert discovery.missing_pooled_contrast(turn) is None
+    del turn.plan["continuation"]
+    turn.sources[0]["excerpt"] = "1000 compared with 5,000 steps."
+    assert discovery.missing_pooled_contrast(turn) is None
+    turn.sources[0]["excerpt"] = "Only 15000 compared with 1000 steps."
+    assert discovery.missing_pooled_contrast(turn)
+    turn.sources[0]["publicationAlerts"] = [dict(kind="correction")]
+    assert discovery.missing_pooled_contrast(turn) is None
+
+
+def test_open_comparison_checks_corrected_review_before_synthesis(client, start, monkeypatch):
+    held = dict(
+        article(13, "Walking at 10,000 versus 3,000 steps."),
+        title="Walking, a systematic review",
+        publicationAlerts=[{"kind": "correction", "pmid": "87"}],
+    )
+    turn, state = explore(
+        start,
+        question="What do pooled analyses report for 10,000 versus 3,000 steps?",
+        planning=dict(terms=["walking", "mortality"]),
+        batches=[[article(12, "Daily walking correlated with mobility."), held]],
+        followup={"action": "finish"},
+    )
+
+    async def lookup(targets, *, archive):
+        assert targets == [dict(source=2, pmid="13", notice="87")]
+        return [targets[0] | dict(status="metadata", title="Separate notice", excerpt="")]
+
+    monkeypatch.setattr(agent.corrections, "check", lookup)
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert state["comparisonValues"] == {"10000", "3000"}
+    assert state["answer"]["correctionChecks"] == [dict(source=2, status="metadata")]
+    report = client.get(f"/api/runs/{turn.pk}/report").json()["markdown"]
+    assert "Separate notice" in report and "Impact unresolved" in report

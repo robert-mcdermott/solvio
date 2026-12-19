@@ -300,3 +300,25 @@ def test_grouped_counts_require_explicit_units_and_equal_values():
     assert review.check_quantities("12,000 steps", ["12.000 steps"])
     assert review.check_quantities("12,000 steps", ["12, 000 steps"])
     assert review.check_quantities("12,000 days", ["12 000 days"])
+
+
+def test_step_exposure_contrast_with_two_grouped_counts():
+    assert not review.check_quantities("10,000 vs. 1,000 steps", ["10000 vs 1000 steps"])
+    assert review.check_quantities("10,000 vs. 1,000 steps", ["10000 vs 11000 steps"])
+    assert review.check_quantities("10,000 vs. 1,000 steps", ["10.000 vs 1000 steps"])
+
+
+def test_paired_step_counts_must_keep_their_own_adjusted_estimates():
+    passage = (
+        "The optima were 8,500 (aHR: 0.45; 95% CI: 0.40-0.50) and "
+        "7,100 steps/d (aHR: 0.55; 95% CI: 0.50-0.60), respectively."
+    )
+    claim = "8500 steps/d (aHR 0.45; 95% CI 0.40-0.50)"
+    assert not review.check_quantities(claim, [passage])
+    assert not statistical_checks(claim, [passage])
+    assert statistical_checks(claim.replace("8500", "7100"), [passage])
+    same_point = passage.replace("0.55", "0.45").replace("0.50-0.60", "0.30-0.60")
+    assert statistical_checks(claim.replace("8500", "7100"), [same_point])
+    assert statistical_checks(claim.replace("0.50", "0.60"), [passage])
+    assert review.check_quantities(claim, [passage.replace(", respectively", "")])
+    assert review.check_quantities(claim, [passage.replace("8,500", "8.500")])

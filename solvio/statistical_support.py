@@ -230,9 +230,15 @@ def unlabelled_bounds(text):
 
 
 def statistical_checks(claim, parts):
-    claim = normalize(claim)
-    parts = [normalize(s) for s in parts]
+    def adjusted(text):
+        # Expand labelled ratios here only. Keep saved report parsers unchanged.
+        return re.sub(r"\bahr\b(?= *(?:was |[:,=] *)?[\d.])", "adjusted hr", normalize(text))
+
+    claim = adjusted(claim)
+    parts = [adjusted(s) for s in parts]
     notes = []
+    if grouped_estimates.wrong_step_result(claim, parts, effects):
+        notes.append(grouped_estimates.GROUP_CHECK)
     results = {entry for part in parts for entry in trial_effects(part)}
     if grouped_estimates.diagnostic_mismatch(claim, parts):
         notes.append(

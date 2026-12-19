@@ -7,6 +7,7 @@ import re
 from . import claim_audit, finding_checks, statistical_support, study_map, trial_context
 from .budget import BudgetDenied
 from .catalog import reviewer_route
+from .grouped_estimates import step_counts
 from .interpretation import adjacent_site_limit, interpretation_checks
 from .outbound import AccessChanged
 from .providers import IncompleteResponse, ProviderError, generate
@@ -158,9 +159,11 @@ def check_quantities(statement, parts):
         # Allow grouped integer counts immediately before explicit count units.
         # Never join a decimal, a comma-delimited list or an interval.
         value = re.sub(
-            r"(?<![\w.,+\-−])([1-9]\d{0,2})[ ,\u2009\u202f](\d{3})(?= (?:(?:versus|vs\.?) \d+ )?(?:steps|participants|patients|women|men|adults|people|individuals|deaths)\b)",
+            r"(?<![\w.,+\-−])([1-9]\d{0,2})[ ,\u2009\u202f](\d{3})"
+            r"(?= (?:(?:versus|vs\.?|compared (?:with|to)) (?:\d+|[1-9]\d{0,2}[ ,\u2009\u202f]\d{3}) )?"
+            r"(?:steps|participants|patients|women|men|adults|people|individuals|deaths)\b)",
             r"\1\2",
-            participant_counts(value),
+            step_counts(participant_counts(value)),
             flags=re.I,
         )
         return probability_notation(decimal_notation(value))
@@ -443,7 +446,7 @@ def adjacent_citation(turn):
     """Nominate one late citation for the existing private review, never guess a source."""
     plan = turn.plan
     if not (
-        plan.get("namedStudy")
+        (plan.get("namedStudy") or plan.get("verifyDiscovery"))
         and plan.get("orchestrated")
         and plan.get("multiStep")
         and plan.get("claimVersion") == 3

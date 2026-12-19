@@ -171,3 +171,19 @@ def test_review_reader_includes_distractor_and_never_counts_uncited_or_flagged_t
     assert metrics["initial"] == ["1"]
     assert metrics["cited"] == []
     assert set(packet["records"]) == {1, 2, 3}
+
+
+def test_open_cases_exclude_bibliographic_hints():
+    manifest, references = grader.SUITES["open"]
+    key = json.loads(references.read_bytes())
+    cases = load_cases(manifest)
+    assert {uid for c in cases for uid in c["references"]} == set(key)
+    for case in cases:
+        for question in case["questions"]:
+            assert not named_studies.identify(question)
+            assert not named_studies.YEAR.search(question)
+            assert not any(uid in question for uid in key)
+            assert not any(
+                hint in question.lower()
+                for hint in ("pmid", "doi", "paluch", "ding ", "arbyn", "costa")
+            )

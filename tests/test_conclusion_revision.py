@@ -699,3 +699,109 @@ async def test_citation_and_clause_repairs_require_both_new_reviews(monkeypatch,
     assert calls == (["citation"] if failure == "citation" else ["citation", "answer"])
     assert turn.answer == (original if failure else expected)
     assert turn.plan["revision"]["status"] == ("withheld" if failure else "applied")
+
+
+def open_mismatch():
+    turn, reading = citation_case()
+    turn.plan.pop("namedStudy")
+    turn.plan["verifyDiscovery"] = True
+    text = reading["passages"][0]["text"]
+    turn.answer = text[:-1] + " [2]."
+    turn.review = [dict(source=2, claim=turn.answer, verdict="unclear", quote="")]
+    row = turn.plan["conclusionAudit"]["claims"][0]
+    row.update(statement=turn.answer, citations=[2])
+    return turn, reading
+
+
+@pytest.mark.parametrize(
+    "issue", ["duplicate", "alert", "changed", "opposing", "unconfirmed", "missing", "conflict"]
+)
+def test_open_investigation_declines_ambiguous_citation_move(issue):
+    turn, reading = open_mismatch()
+    data = revision.packet(turn, reading)
+    assert revision.misplaced_reference(turn, data, reading) == (
+        turn.answer,
+        turn.answer.replace("[2]", "[1]"),
+    )
+    if issue == "duplicate":
+        turn.sources[1]["excerpt"] = turn.sources[0]["excerpt"]
+    elif issue == "alert":
+        data["held"] = [1]
+    elif issue == "changed":
+        turn.answer = turn.answer.replace("less", "more")
+    elif issue == "opposing":
+        row = turn.plan["conclusionAudit"]["claims"][0]
+        row["opposing"] = row["supporting"]
+    elif issue == "unconfirmed":
+        reading["passages"] = []
+    elif issue == "missing":
+        turn.plan["studyFindings"]["papers"] = []
+    else:
+        turn.review[0]["verdict"] = "conflict"
+    assert revision.misplaced_reference(turn, data, reading) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "failure",
+    [None, "citation", "wrong passage", "answer", "quantities", "interpretation", "timeout"],
+)
+async def test_open_investigation_repairs_only_after_both_checks(monkeypatch, failure):
+    turn, reading = open_mismatch()
+    original = turn.answer
+    corrected = original.replace("[2]", "[1]")
+    passage = reading["passages"][0]["text"]
+    calls = []
+
+    async def assess(trial, route, revision):
+        calls.append("citation")
+        assert revision and trial.answer == corrected
+        check = dict(source=1, claim=corrected, quote=passage, verdict="support")
+        if failure in ("quantities", "interpretation", "timeout", "citation"):
+            check.update(verdict="unclear", quote="")
+        if failure == "quantities":
+            check["quantityChecks"] = ["Internal numerical check"]
+        if failure == "interpretation":
+            check["interpretationChecks"] = ["Internal wording check"]
+        return [check], "Review warning" if failure in (
+            "quantities",
+            "interpretation",
+            "timeout",
+        ) else ""
+
+    async def audit(trial, route, revision, comparison):
+        calls.append("answer")
+        assert revision and trial.answer == corrected
+        row = turn.plan["conclusionAudit"]["claims"][0]
+        proof = dict(
+            row["supporting"][0], text="Unrelated." if failure == "wrong passage" else passage
+        )
+        return dict(
+            status="checked",
+            checks={"coverage": "pass"},
+            missed=[],
+            claims=[dict(row, statement=corrected, citations=[1], supporting=[proof])],
+            issues=["Incomplete citation support"] if failure == "answer" else [],
+        )
+
+    monkeypatch.setattr(revision.review, "assess", assess)
+    monkeypatch.setattr(revision.conclusion_audit, "audit", audit)
+    async for step in revision.revise(turn, None, reading, lambda _: None, ""):
+        assert step.answer == original
+    assert calls == (
+        ["citation"]
+        if failure in ("citation", "quantities", "interpretation", "timeout")
+        else ["citation", "answer"]
+    )
+    assert turn.answer == (original if failure else corrected)
+    state = turn.plan["revision"]
+    if failure == "timeout":
+        assert state["status"] == "unavailable" and "issues" not in state
+        return
+    if failure in ("quantities", "interpretation"):
+        assert state["issues"] == [
+            "Quantities or statistical comparisons"
+            if failure == "quantities"
+            else "Interpretation beyond the cited evidence"
+        ]
+    assert turn.plan["revision"]["status"] == ("withheld" if failure else "applied")

@@ -155,6 +155,46 @@ TEST = re.compile(
 PERCENT = re.compile(rf"\b({NUMBER})%")
 
 
+# Shared unit after a pair of exposure-specific results. Only a literal pair
+# with two labelled effects can lend the second unit to the first exposure.
+_COUNT = r"(?<![\w.,+\-−])[1-9]\d{0,2}[ ,\u2009\u202f]?\d{3}"
+_STEP_RATIO = r"(?:ahr|(?:adjusted )?(?:hr|hazard ratio))\b\s*[:=]?\s*\d+(?:\.\d+)?[^()]{0,75}"
+_STEP_PAIR = re.compile(
+    rf"(?P<first>{_COUNT}) \((?P<left>{_STEP_RATIO})\) "
+    rf"and (?P<second>{_COUNT}) steps(?:/d(?:ay)?| per day)? "
+    rf"\((?P<right>{_STEP_RATIO})\),? respectively\b",
+    re.I,
+)
+
+
+def step_counts(text):
+    return _STEP_PAIR.sub(lambda m: re.sub(r"\D", "", m["first"]) + m[0][len(m["first"]) :], text)
+
+
+def wrong_step_result(claim, parts, effects):
+    """Veto a ratio copied from the other exposure in a paired result."""
+    counts = re.findall(rf"({_COUNT}) steps\b", claim)
+    if len(counts) != 1:
+        return False
+    target = re.sub(r"\D", "", counts[0])
+    stated = set(effects(claim))
+    for part in parts:
+        for pair in _STEP_PAIR.finditer(part):
+            for label, own, other in (("first", "left", "right"), ("second", "right", "left")):
+                if target != re.sub(r"\D", "", pair[label]):
+                    continue
+                matching = set(effects(pair[own]))
+                alternative = set(effects(pair[other]))
+                for effect, bounds in stated:
+                    if bounds and (effect, bounds) in alternative - matching:
+                        return True
+                    if any(e == effect for e, _ in alternative) and all(
+                        e != effect for e, _ in matching
+                    ):
+                        return True
+    return False
+
+
 def assay(text):
     names = {m[0] for m in TEST.finditer(text)}
     if len(names) == 1:

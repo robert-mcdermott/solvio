@@ -291,3 +291,44 @@ async def test_correction_needs_agreement_on_the_recovered_passage(monkeypatch, 
     else:
         assert result["status"] == "withheld" and result["reason"] == "passages"
         assert turn.answer == original and turn.plan["conclusionAudit"] is previous
+
+
+@pytest.mark.parametrize(
+    "source,agreement,expected", [(1, True, "support"), (2, True, "partial"), (2, False, "support")]
+)
+def test_discovery_checks_agree_on_passage_before_reuse(source, agreement, expected):
+    question, answer, texts, _ = bench.CASES["opposing"]
+    parts, data = bench.inputs(bench.CASES["opposing"])
+    rows = claim_parts.bind(parts, {"1": [[[source, source]], []]}, data["papers"])
+    audit = dict(
+        status="checked",
+        checks=dict.fromkeys(conclusion_audit.FIELDS, "pass"),
+        claims=rows,
+        missed=[],
+    )
+    if agreement:
+        audit["passageAgreement"] = True
+    turn = SimpleNamespace(
+        question=question,
+        answer=answer,
+        sources=[dict(kind=PUBMED, excerpt=t) for t in texts],
+        plan=dict(
+            claimVersion=3,
+            multiStep=True,
+            verifyDiscovery=agreement,
+            conclusionAudit=audit,
+            secondReading=dict(status="inspect", passages=[]),
+        ),
+        review=[dict(claim=answer, source=1, verdict="support", quote=texts[0])],
+    )
+    issues = conclusion_audit.summary(audit, turn.plan, answer, turn.sources, turn.review)
+    assert issues == (
+        ["Claim and citation checks disagree on the supporting passage"]
+        if expected == "partial"
+        else []
+    )
+    saved = dict(status="complete", **vars(turn))
+    claim_audit.attach(saved)
+    assert saved["claimAudit"]["rows"][0]["status"] == expected
+    if expected == "partial":
+        assert "higher risk" not in agent.prior_answer(turn, [])

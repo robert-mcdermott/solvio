@@ -155,7 +155,14 @@ def prior_answer(prior, current_sources):
     answer = prior.answer
     plan = getattr(prior, "plan", {})
     for part in (plan.get("conclusionAudit") or {}).get("claims", []):
-        if part["opposing"] or not part["supporting"]:
+        if (
+            part["opposing"]
+            or not part["supporting"]
+            or (
+                plan["conclusionAudit"].get("passageAgreement")
+                and not research_questions.supported(part, prior.review, prior.sources)
+            )
+        ):
             answer = answer.replace(
                 part["statement"], "Earlier statement withheld pending evidence review."
             )
@@ -173,7 +180,7 @@ def prior_answer(prior, current_sources):
             if source in current_sources:
                 replacement += " Only the study estimate matched. Source text: " + result["text"]
             answer = answer.replace(claim, replacement)
-    if plan.get("namedStudy"):
+    if plan.get("namedStudy") or plan.get("verifyDiscovery"):
         for check in getattr(prior, "review", []):
             if check.get("claim") and check["verdict"] != "support":
                 answer = answer.replace(
@@ -439,6 +446,9 @@ def pause_for_review(turn):
         turn.plan["reviewId"] = uuid.uuid4().hex
     if turn.plan.get("orchestrated") and turn.reviewer and not turn.plan.get("queries"):
         turn.plan["claimChecks"] = True
+        # Only newly proposed investigations can request extra verification calls.
+        if turn.plan.get("discovery") and "findingRef" not in turn.plan:
+            turn.plan["verifyDiscovery"] = True
     turn.plan.update(
         checkpoint="ready",
         queries=preview_search(turn.plan, services()),
@@ -718,6 +728,8 @@ async def screen_abstracts(turn, route, order):
             continue
         if trace["kind"] != PUBMED or turn.plan.get("namedStudy"):
             raise AccessChanged
+        if turn.plan.get("verifyDiscovery"):
+            abstract_batches.prioritize_reviews(trace, turn.question)
         pool = trace["_pool"]
         batches = trace["_batches"]
         size = abstract_batches.SIZE
@@ -1037,8 +1049,11 @@ async def search(
     # Commit the plan and its usage before dispatching the first lookup.
     progress()
     yield turn
+    contrast = ()
+    if turn.plan.get("verifyDiscovery") and research_questions.POOLED.search(turn.question):
+        contrast = research_questions.comparison_values(turn.question)
     async with aclosing(
-        collect(turn.plan, turn.retrieval, fetch=fetch, save_batch=save_batch)
+        collect(turn.plan, turn.retrieval, fetch=fetch, save_batch=save_batch, contrast=contrast)
     ) as results:
         async for kind, result in results:
             turn.retrieval[kind] = result
@@ -1447,12 +1462,15 @@ numeric details. For comparisons, explain differences in populations, arms
 and endpoints without pooling. Distinguish estimates on opposite sides of
 the null from intervals that include it. If a study is missing, name it.
 Use up to eight citations. Prioritize contrary findings over background."""
-    if turn.plan.get("namedStudy") and re.search(
-        r"\b(?:systematic review|meta[- ]analysis|pooled analysis)\b", turn.question, re.I
-    ):
+    if (
+        turn.plan.get("namedStudy") or turn.plan.get("verifyDiscovery")
+    ) and research_questions.POOLED.search(turn.question):
         system += """
-For this named review, give the requested pooled results first, one cited bullet per
-estimate. Preserve the outcome, denominator, exposure contrast and adjustment status.
+For this review question, give the requested pooled results first, one cited bullet per
+estimate. Cite each result immediately, before starting any other sentence.
+Preserve the outcome, denominator, exposure contrast and adjustment status.
+Never substitute a nearby exposure, an optimum or a threshold for the requested contrast.
+Omit unrequested sample and study counts. Distinguish study-level estimates from pooled results.
 Give the bounds as printed. Include a confidence level only when explicitly attached
 to that estimate. If unclear, omit the level and avoid claiming it is unspecified
 in the full study. Distinguish pooled intervals from ranges across individual studies.

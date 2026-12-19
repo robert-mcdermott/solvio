@@ -1087,3 +1087,42 @@ uv run -m benchmarks.followup_grading output/beverages --case beverages --suite 
 ```
 
 The first complete runs used 20 and 19 inference calls respectively, plus one grading call per investigation. Keep raw reports and replays local. A new live search or model response can differ. The checksum verifies a deterministic export of the saved evidence and decisions.
+
+## Open-ended investigations
+
+We tested two public health and diagnostic questions and a follow-up for each in [the question set](../benchmarks/open_investigation_questions.json). The researcher described the topic, outcomes and comparison without author names, study IDs or publication years. A separate [reference key](../benchmarks/open_investigation_references.json) supplied examples of relevant findings for grading. No answer key or reference IDs went into search planning, evidence selection or writing.
+
+- For daily steps, the [age-stratified mortality analysis](https://pubmed.ncbi.nlm.nih.gov/35247352/) and the [review of health outcomes](https://pubmed.ncbi.nlm.nih.gov/40713949/) give two different ways to describe the association. We checked whether Solvio distinguished a curve levelling off from an estimate for a specific exposure contrast, and cardiovascular disease incidence from mortality.
+- For cervical screening, the [review of self-sampling accuracy](https://pubmed.ncbi.nlm.nih.gov/30518635/) and the [review of invitation strategies](https://pubmed.ncbi.nlm.nih.gov/36517552/) address different questions. We checked whether Solvio kept test performance by assay separate from changes in screening participation.
+
+The harness submitted both turns to the chat API in an isolated database. It approved a PubMed-only plan with up to three searches per turn and saved the linked investigation as Markdown and JSON. A separate Haiku 5.5 call reviewed the answers against the reference key and cited excerpts. Other relevant papers could support a valid answer. The same model family wrote and checked the answers. These development tests cannot establish independent scientific accuracy.
+
+| Investigation | Searches | Unique records | Reference papers cited | Citation links resolved | Cited statements accepted | Uncited statements | Reader checks passed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Steps, first run | 4 | 18 | 1/2 | 9/9 | 3/9 | 3 | Numbers, uncertainty |
+| Steps, repeat | 6 | 28 | 1/2 | 10/10 | 7/10 | 5 | Attribution, uncertainty |
+| Cervical screening | 4 | 24 | 1/2 | 10/10 | 6/10 | 1 | Attribution, uncertainty |
+
+All three reports reproduced byte for byte from their saved snapshots. None passed both coverage and comparison. A working link says where to look. The stricter statement check considers whether the cited passage supports the statement. Uncited statements are tracked separately. Both the samples and the software changed between runs, so the difference in accepted statements cannot establish improvement.
+
+The first steps run began before passage agreement was required. The repeat prioritized pooled reviews and tried a study-design search for the missing exposure comparison. Both runs identified the age-specific result but missed the requested two-outcome contrast. Checking the candidate lists revealed that PubMed returned the second review with a [linked correction](https://pubmed.ncbi.nlm.nih.gov/40883040/). The screening stage excluded it before the notice check. The score records retained papers, so “missed in search” also includes papers dropped at that stage.
+
+We then changed the handoff to keep a matching review under a publication hold. A direct PubMed check using the same exposure comparison retained the flagged review in one of the six slots and confirmed the reciprocal notice link. This check simulated unavailable screening batches. PubMed supplied only notice metadata. The corrected result remains unverified. An appropriate hold should be evaluated separately from a retrieval failure in future expert grading.
+
+The screening investigation found evidence on participation but missed the assay comparison. After simplifying the planning instructions, one new Haiku planning call and a PubMed search placed the target accuracy review among six retained records. These two follow-up checks tested retrieval only. The table reports the complete investigations as run, before those last changes.
+
+The original steps run, its repeat and the screening investigation used 39, 45 and 32 model calls respectively, plus one reader call each. All used Haiku 5.5 through the direct Anthropic API. No live run accepted a revised answer. Automated tests exercise both acceptance and rejection of a misplaced citation repair. Its reliability in live use remains unmeasured.
+
+### Repeat the open-ended checks
+
+Use the [two-turn procedure](#reproduce-the-evaluation) with a fresh output directory. With a direct Anthropic Haiku 5.5 route configured as `default`, the first and last commands make paid calls. Replace `steps` with `screening` throughout for the other investigation.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1
+uv run -m benchmarks.run_reports --route default --case steps --manifest benchmarks/open_investigation_questions.json --output output/open-steps
+uv run manage.py replay_investigation output/open-steps/steps.json --output output/open-steps/rebuilt.md
+cmp output/open-steps/steps.md output/open-steps/rebuilt.md
+uv run -m benchmarks.followup_grading output/open-steps --case steps --suite open --route default
+```
+
+Omit `--route default` from the last command to score retrieval and citations locally. The [saved scores](../benchmarks/open_investigation_scores.json) include report digests, per-round retrieval and reader decisions. Private replays contain the actual excerpts and answers. Rebuilding a saved report should preserve its bytes. New searches and model decisions can change the result.

@@ -179,6 +179,14 @@ def summary(audit, plan, answer, sources, checks):
         else:
             papers = conclusion_check.packet("", sources, comparisons=True)["papers"]
             claim_parts.verify(rows, answer, plan.get("claimVersion", 1), papers)
+            if audit.get("passageAgreement") and any(
+                row["supporting"]
+                and not row["opposing"]
+                and row["citations"]
+                and not research_questions.supported(row, checks, sources)
+                for row in rows
+            ):
+                issues.append("Claim and citation checks disagree on the supporting passage")
             if any(row["opposing"] for row in rows):
                 issues.append("Potentially contradictory evidence")
             if any(not row["supporting"] for row in rows):
@@ -213,6 +221,16 @@ def summary(audit, plan, answer, sources, checks):
 
 async def audit(turn, route, *, revision=False, comparison=None):
     prompt = PROMPT + (NAMED_STUDY_PROMPT if turn.plan.get("namedStudy") else "")
+    if turn.plan.get("verifyDiscovery"):
+        prompt += """
+For open questions do not require a particular paper. Check that the claimed
+finding applies to the requested population, outcome and comparison. For each
+clause choose the supporting result from the cited paper when it supports the
+clause directly. If the correct passage comes from another paper, identify
+that paper instead and flag attribution. Distinguish ratios from absolute rates,
+incidence from mortality and screening uptake from test performance. Treat
+confounding as a limit on causal inference, not a reason to deny an association.
+Check subgroup labels, exposure units, thresholds and the reference category."""
     if (
         comparison
         or ratio_comparison.INTERVAL_REQUEST.search(turn.question)
@@ -286,6 +304,9 @@ async def audit(turn, route, *, revision=False, comparison=None):
         responses = raw.pop("responses", None) if "requests" in data else None
         result = validate(raw, data["papers"])
         if check_claims:
+            # Persist the rule with the audit so older exported reports still replay.
+            if turn.plan.get("verifyDiscovery"):
+                result["passageAgreement"] = True
             try:
                 result["claims"] = claim_parts.bind(items, evidence, data["papers"])
             except ValueError:

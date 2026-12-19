@@ -1,0 +1,20 @@
+[
+  {
+    "id": "steps",
+    "questions": [
+      "What do meta-analyses find about daily steps and all-cause mortality? Does the association level off at different step counts for older and younger adults?",
+      "Compare that with the evidence on daily steps and cardiovascular disease incidence. What do pooled analyses report for 7,000 versus 2,000 steps per day for both outcomes? Can we infer causation?"
+    ],
+    "references": ["35247352", "40713949"],
+    "opposite": false
+  },
+  {
+    "id": "screening",
+    "questions": [
+      "How does the sensitivity of HPV self-sampling compare with clinician collection for detecting cervical precancer? What do meta-analyses find for PCR versus signal amplification assays?",
+      "Compare that with the evidence on HPV self-sampling and participation in cervical screening. What do meta-analyses report for mailing kits directly versus asking people to opt in? Does greater participation establish better diagnostic sensitivity?"
+    ],
+    "references": ["30518635", "36517552"],
+    "opposite": false
+  }
+]

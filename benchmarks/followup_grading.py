@@ -12,6 +12,10 @@ QUESTIONS = Path(__file__).with_name("followup_questions.json")
 KEY = QUESTIONS.with_name("followup_references.json")
 SUITES = {
     "followup": (QUESTIONS, KEY),
+    "open": (
+        QUESTIONS.with_name("open_investigation_questions.json"),
+        QUESTIONS.with_name("open_investigation_references.json"),
+    ),
     "public": (
         QUESTIONS.with_name("public_investigation_questions.json"),
         QUESTIONS.with_name("public_investigation_references.json"),
@@ -171,13 +175,13 @@ async def grade(folder, case_id, route=None, *, suite="followup"):
     result = {"case": case_id, "report": replay["sha256"], "key": digest(key), "rounds": []}
     data = {"references": {uid: key[uid] for uid in targets}, "answers": []}
     for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
-        if suite == "public":
+        if suite in {"public", "open"}:
             metrics, packet = inspect_review(r, targets[:i], entries, local)
         else:
             metrics, packet = inspect(r, targets[:i], key, entries, local)
         result["rounds"].append(metrics)
         data["answers"].append(packet)
-    if suite != "public":
+    if suite not in {"public", "open"}:
         result["proseCheck"] = numerical_gate(result["rounds"])
     if route is not None:
         from benchmarks.conclusion_readers import PROMPT, judge
@@ -198,7 +202,7 @@ separate trials. If the answer is absent or a search failed, do not award credit
 remaining silent on requested results. Grade the whole answer including additions.
 Return only""",
         )
-        if suite == "public":
+        if suite in {"public", "open"}:
             prompt = PROMPT.replace("and 95% interval", "and any requested interval").replace(
                 "Return only",
                 """Check each question against the reference key for that publication and the
@@ -207,6 +211,17 @@ Require the requested estimates in their own round. Check outcome, exposure cont
 adjustment, age group, comparator and threshold as applicable. Do not award credit for
 correct numbers assigned to the wrong group. Require an explicit comparison that
 recognizes limitations on causal inference or generalizing between populations.
+Return only""",
+            )
+        if suite == "open":
+            prompt = prompt.replace(
+                "Return only",
+                """These are open-ended questions. The reference papers are anchors for
+comparison, not mandatory citations. Accept other directly relevant, cited evidence.
+Do not require numbers or intervals that were not requested, but verify every reported
+number against the cited excerpt. Do not conflate an unanswered question with evidence of
+no effect. Check the distinction between absolute and relative differences, exposure
+groups, incidence and mortality, test performance and uptake as applicable.
 Return only""",
             )
         if suite == "cohort":

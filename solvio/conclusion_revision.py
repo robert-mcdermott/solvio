@@ -290,7 +290,12 @@ def packet(turn, reading):
     ]
     if contrary:
         data["contrary"] = contrary
-    if plan.get("namedStudy") or changes or any(c.get("candidateQuote") for c in turn.review):
+    if (
+        plan.get("namedStudy")
+        or plan.get("verifyDiscovery")
+        or changes
+        or any(c.get("candidateQuote") for c in turn.review)
+    ):
         problems = [
             {
                 "claim": c["claim"],
@@ -372,6 +377,62 @@ def with_details(lines, data):
         lines.append("**Additional study details**")
         lines.extend(completeness.cited_detail(i["field"], i["text"], i["source"]) for i in extra)
     return "\n\n".join(lines)
+
+
+def misplaced_reference(turn, data, reading):
+    """Move one citation only when the complete result belongs to one identifiable paper."""
+    if (
+        not turn.plan.get("verifyDiscovery")
+        or data["held"]
+        or data.get("contrary")
+        or data.get("reattributed")
+        or data["additionalDetails"]
+        or len(data["missed"]) != 1
+    ):
+        return None
+    unresolved = [c for c in turn.review if c["verdict"] != "support"]
+    if len(unresolved) != 1 or unresolved[0]["verdict"] != "unclear":
+        return None
+    check = unresolved[0]
+    original, prior = check["claim"], check["source"]
+    item = data["missed"][0]
+    n, text = item["source"], item["text"]
+    if (
+        n == prior
+        or prior not in data["papers"]
+        or not completeness.usable(text)
+        or turn.answer.count(original) != 1
+        or original not in turn.answer.splitlines()
+        or claim_audit.pairs(original) != [dict(source=prior, claim=original)]
+        or original.removeprefix("- ") not in (f"{text[:-1]} [{prior}].", f"{text} [{prior}]")
+        or sum(text in (s.get("excerpt") or "") for s in turn.sources) != 1
+        or not any(
+            p["source"] == n and text in p["results"]
+            for p in (turn.plan.get("studyFindings") or {}).get("papers", [])
+        )
+        or not any(
+            p["result"] and p["source"] == n and p["text"] == text for p in reading["passages"]
+        )
+    ):
+        return None
+    rows = [
+        row
+        for row in turn.plan["conclusionAudit"].get("claims", [])
+        if row["statement"] == original
+    ]
+    if not rows or any(
+        row["opposing"]
+        or len(row["supporting"]) != 1
+        or row["supporting"][0]["source"] != n
+        or row["supporting"][0]["text"] != text
+        or data["papers"].get(n, {}).get(row["supporting"][0]["passage"]) != text
+        for row in rows
+    ):
+        return None
+    corrected = original.replace(f"[{prior}]", f"[{n}]")
+    if corrected in turn.answer:
+        return None
+    return original, corrected
 
 
 def narrow_partial(turn, data, reading):
@@ -652,7 +713,11 @@ async def revise(turn, route, reading, authorize, original_note):
     try:
         authorize(turn)
         reconstructed = reconstruct(turn, data, reading)
-        text = reconstructed or exact_repair(data) or narrow_partial(turn, data, reading)
+        moved = misplaced_reference(turn, data, reading) if not reconstructed else None
+        if moved:
+            text = turn.answer.replace(*moved)
+        else:
+            text = reconstructed or exact_repair(data) or narrow_partial(turn, data, reading)
         if (
             data.get("reattributed")
             and not data["missed"]
@@ -692,7 +757,7 @@ async def revise(turn, route, reading, authorize, original_note):
             )
             for part in data["openRequests"].values()
         ):
-            rebuild = reconstructed = text = None
+            rebuild = reconstructed = moved = text = None
         if rebuild:
             text = comparison_draft(fixed_lines(data), data, rebuild)
         if text is None:
@@ -793,7 +858,7 @@ async def revise(turn, route, reading, authorize, original_note):
             elif audit["status"] != "checked":
                 state["status"] = "unavailable"
             elif not verified_attribution(
-                data.get("reattributed"), trial.review, audit
+                {moved[0]: moved[1]} if moved else data.get("reattributed"), trial.review, audit
             ) or not verified_disputed_evidence(turn.plan, reading, trial.review, audit):
                 state["reason"] = "passages"
             elif any(
@@ -819,7 +884,17 @@ async def revise(turn, route, reading, authorize, original_note):
             elif audit.get("issues"):
                 state["issues"] = audit["issues"]
         elif note:
-            state["status"] = "unavailable"
+            # A completed check can return a scientific warning. Preserve the
+            # reason for withholding without exposing the rejected draft.
+            issues = []
+            if any(c.get("quantityChecks") for c in trial.review):
+                issues.append("Quantities or statistical comparisons")
+            if any(c.get("interpretationChecks") for c in trial.review):
+                issues.append("Interpretation beyond the cited evidence")
+            if issues:
+                state["issues"] = issues
+            else:
+                state["status"] = "unavailable"
         else:
             state["issues"] = ["Incomplete citation support"]
     except (BudgetDenied, ProviderError, TimeoutError, ValueError, RecursionError):

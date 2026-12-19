@@ -257,6 +257,7 @@ async def search(
     created=None,
     screen=False,
     screen_pool=False,
+    contrast=(),
     skip_screen=(),
     prior=(),
     published=None,
@@ -439,7 +440,16 @@ async def search(
                     if len(pool) > abstract_batches.LIMIT:
                         trace["_reserve"] = pool[abstract_batches.LIMIT :]
                     trace["_batches"] = []
+            held = (
+                abstract_batches.held_review(rows, terms[0], contrast, prior, skip_screen)
+                if screen_pool and service == NCBI and contrast
+                else None
+            )
             rows = rows[: tool.limit]
+            if held and "_pool" in trace:
+                trace["_heldReview"] = held
+            elif held:
+                rows = abstract_batches.keep_hold(rows, held)
         trace.update(count=result.count, kept=len(rows))
         if linked and kind == REPORTER:
             trace.update(linkedPmids=lookup.linked_pmids, kept=len(lookup.linked_pmids))
@@ -903,7 +913,13 @@ def preview_search(plan, available):
                     and available.get(PMC) == EUROPE
                 ):
                     preview["correctionArchive"] = 3
-            if plan.get("namedStudy") or (plan.get("discovery") and plan.get("continuation")):
+            if plan.get("namedStudy") or (
+                plan.get("discovery")
+                and (
+                    plan.get("continuation")
+                    or (plan.get("verifyDiscovery") and plan.get("claimChecks"))
+                )
+            ):
                 preview["conclusionAudit"] = True
                 preview["reviseConclusion"] = True
                 if plan.get("claimChecks"):
@@ -936,12 +952,15 @@ async def retrieve(
     optional=None,
     screen=False,
     screen_pool=False,
+    contrast=(),
     skip_screen=(),
     prior=(),
 ):
     options = {"published": published} if published else {}
     if screen:
         options.update(screen=True, prior=prior, screen_pool=screen_pool)
+    if contrast:
+        options["contrast"] = contrast
     if skip_screen:
         options["skip_screen"] = skip_screen
     if affiliation:
@@ -1083,7 +1102,7 @@ def combine(results, *, retained=()):
     # batch. The original papers have priority within the single chat limit.
     batches = []
     for attempts, records in results:
-        if any("_pool" in t or "_batches" in t or "_reserve" in t for t in attempts):
+        if any({"_pool", "_batches", "_reserve", "_heldReview"} & t.keys() for t in attempts):
             raise ValueError("Incomplete abstract screen")
         if attempts[-1].get("expandedWithout"):
             split = attempts[-1]["initialRecords"]
@@ -1193,7 +1212,7 @@ def combine(results, *, retained=()):
     return traces, sources, " ".join(warnings)
 
 
-async def collect(plan, completed, *, fetch=None, save_batch=None):
+async def collect(plan, completed, *, fetch=None, save_batch=None, contrast=()):
     """Save in completion order. The caller merges in plan order for stable citations."""
 
     if key := inventory_key(plan):
@@ -1230,6 +1249,8 @@ async def collect(plan, completed, *, fetch=None, save_batch=None):
                     options["optional"] = ""
                 if plan.get("checkpoint") == "approved":
                     options["screen_pool"] = True
+                    if contrast and plan["queries"][0].get("correctionLimit"):
+                        options["contrast"] = contrast
                     skip = set()
                     for previous, _ in completed.values():
                         for trace in previous:

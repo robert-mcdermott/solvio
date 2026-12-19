@@ -2,7 +2,7 @@
 
 import re
 
-from . import study_map, topic_screen
+from . import research_questions, study_map, topic_screen
 from .providers import ProviderError
 from .publications import pmid
 from .sources import PUBMED, TOOLS
@@ -120,6 +120,48 @@ def prepare(rows, prior, skip=(), *, limit=LIMIT):
         if len(pool) == limit:
             break
     return pool
+
+
+def held_review(records, topic, values, prior, skip):
+    """Route one relevant corrected review to notice checking, never abstract screening."""
+    if not values or not words(topic):
+        return None
+    for paper in records:
+        alerts = paper.get("publicationAlerts")
+        if (
+            alerts
+            and all(a["kind"] == "correction" for a in alerts)
+            and paper["key"] not in prior
+            and pmid(paper) not in skip
+            and words(topic) <= words(paper["title"] + " " + paper["excerpt"])
+            and research_questions.POOLED.search(paper["title"])
+            and research_questions.mentions_both(paper["excerpt"], values)
+        ):
+            return paper
+    return None
+
+
+def keep_hold(chosen, held):
+    if not held or held in chosen:
+        return chosen
+    return [*chosen[: TOOLS[PUBMED].limit - 1], held]
+
+
+def prioritize_reviews(trace, question):
+    """Order the approved pool before the first batch. Never reorder a saved assessment."""
+    if trace["_batches"] or not research_questions.POOLED.search(question):
+        return
+    values = research_questions.comparison_values(question)
+
+    def priority(record):
+        review = research_questions.POOLED.search(record["title"])
+        return (not review, not research_questions.mentions_both(record["excerpt"], values))
+
+    pool = trace["_pool"]
+    ranked = sorted(pool + trace.get("_reserve", []), key=priority)
+    if "_reserve" in trace:
+        trace["_reserve"] = ranked[len(pool) :]
+    pool[:] = ranked[: len(pool)]
 
 
 def expansion(batches):
@@ -295,7 +337,7 @@ def finish(trace, original, question=""):
                     and NULL_LANGUAGE.search(result)
                 ):
                     leads.append(uid)
-    chosen = shortlist(pool, ratings, original, leads)
+    chosen = keep_hold(shortlist(pool, ratings, original, leads), trace.pop("_heldReview", None))
     trace["abstractScreen"] = {
         "attempted": len(pool),
         **({"expansion": expansion(batches)} if len(pool) > LIMIT else {}),

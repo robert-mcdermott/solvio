@@ -176,8 +176,10 @@ test('a comparison can follow the evidence directly from the composer', () => {
 })
 
 test('public review questions and explicit comparisons use linked investigations', () => {
-  const cases = JSON.parse(
-    readFileSync(new URL('../../benchmarks/public_investigation_questions.json', import.meta.url)),
+  const cases = ['public', 'open'].flatMap((suite) =>
+    JSON.parse(
+      readFileSync(new URL(`../../benchmarks/${suite}_investigation_questions.json`, import.meta.url)),
+    ),
   )
   const prior = {
     status: 'complete',

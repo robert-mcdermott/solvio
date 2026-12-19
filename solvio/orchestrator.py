@@ -8,7 +8,14 @@ from typing import Literal
 
 from pydantic import Field, TypeAdapter
 
-from . import abstract_batches, discovery, named_studies, study_map, variant_review
+from . import (
+    abstract_batches,
+    discovery,
+    named_studies,
+    research_questions,
+    study_map,
+    variant_review,
+)
 from .adaptive import QUESTIONS, Clarify, Finish, normalized
 from .ncbi import NCBI
 from .outbound import required_reviews
@@ -206,6 +213,14 @@ async def propose(question, available, route, limits=None, continuation=None):
                     pass
             seed_prompt = discovery.SEED
             request = {"question": question}
+            if research_questions.POOLED.search(question):
+                seed_prompt += """
+For a question about pooled evidence, keep the first concept short and reusable.
+Choose the distinctive exposure, test or intervention. Avoid packing the condition,
+specimen, comparator, assay and endpoint into the same query. Do not repeat words
+from one term in the other. For multiple subgroups or methods, prefer a focused
+topic paired with the requested review design. Screen the abstracts for the subgroup
+differences. When continuing a comparison, prioritize the newly requested endpoint."""
             if continuation:
                 request["priorSearches"] = continuation["searches"]
                 seed_prompt += """
@@ -338,6 +353,11 @@ explanations for this trait. Seek reported expression associations in specific t
 protein interactions or fine-mapping and linked signals when supported by allowedBasis.
 Retain the same phenotype. Do not substitute a general gene association for variant evidence.
 If there is no relevant new phrase, finish."""
+            if check := discovery.missing_pooled_contrast(turn):
+                decision, query = check
+                p["steps"].append(query)
+                p["sources"].append(PUBMED)
+                return decision
             payload = discovery.payload(turn) | guide
             raw = await ask(prompt, payload, route, stage, model, passages=True)
             choice = discovery.CHOICE.validate_python(raw)

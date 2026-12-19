@@ -156,3 +156,64 @@ def test_limits_need_a_distinct_caution_passage():
     results = batches.checked(choices, batches.documents(rows))
     assert "limit" not in results[0] and "limit" not in results[1]
     assert results[2]["limit"] == "Small sample size limits interpretation."
+
+
+def test_requested_pooling_and_exposure_comparison_move_before_screening_only():
+    rows = papers()
+    rows[36]["title"] = "Sleep and walking, a meta-analysis"
+    rows[40]["title"] = "Activity and sleep, a pooled analysis"
+    rows[40]["excerpt"] = "Sleep among adults walking 10 000 versus 3000 steps per day."
+    question = "What do pooled analyses find for 10,000 versus 3,000 steps per day?"
+    trace = dict(_pool=rows[:24], _reserve=rows[24:48], _batches=[])
+    batches.prioritize_reviews(trace, "Which individual cohort studies report sleep?")
+    assert trace["_pool"] == rows[:24]
+    batches.prioritize_reviews(trace, question)
+    assert trace["_pool"][:3] == [rows[40], rows[36], rows[0]]
+    assert sorted(r["key"] for r in trace["_pool"] + trace["_reserve"]) == sorted(
+        r["key"] for r in rows[:48]
+    )
+    trace["_batches"].append(None)
+    batches.prioritize_reviews(trace, "What do meta-analyses find about walking?")
+    assert trace["_pool"][0] == rows[40]
+
+
+def test_alerted_review_reaches_notice_check_without_becoming_support():
+    from solvio import claim_audit, conclusion_check, corrections
+
+    pool = papers()[:10]
+    flagged = dict(
+        pool[-1],
+        title="Walking and sleep, a meta-analysis",
+        excerpt="Daily walking at 10 000 versus 3000 steps per day.",
+        publicationAlerts=[dict(kind="correction", pmid="55")],
+    )
+    rows, index = topic_screen.rank(pool[:-1] + [flagged], ["walking", "sleep"])
+    values = {"10000", "3000"}
+    held = batches.held_review(rows, "walking", values, [], [])
+    assert held == flagged
+    assert not batches.held_review(rows, "walking", {"1000", "3000"}, [], [])
+    assert not batches.held_review(rows, "running", values, [], [])
+    assert not batches.held_review(rows, "walking", values, [held["key"]], [])
+    assert not batches.held_review(rows, "walking", values, [], ["10"])
+    assert not batches.held_review(
+        [dict(held, publicationAlerts=[{"kind": "identifier_conflict"}])], "walking", values, [], []
+    )
+    candidates = batches.prepare(rows, [])
+    assert flagged not in candidates
+    rating = dict(fit="direct", signal="higher", result="Sleep improved.")
+    trace = dict(
+        kind=PUBMED,
+        count=10,
+        topicScreen=index,
+        _heldReview=held,
+        _pool=candidates,
+        _batches=[[rating] * 8, [rating]],
+    )
+    chosen = batches.finish(trace, rows[:6])
+    assert "_heldReview" not in trace
+    _, sources, notice = evidence.combine([([trace], chosen)])
+    assert len(sources) == 6 and sources[-1] == held and "publication alerts" in notice
+    assert corrections.targets(sources) == [dict(source=6, pmid="10", notice="55")]
+    assert claim_audit.manual_reason(held)
+    assert 6 not in conclusion_check.packet("", sources, comparisons=True)["papers"]
+    assert "screen" not in index[-1]

@@ -183,6 +183,14 @@ def attach(turn, *, compare=True, qualified=True, trial_recovery=True):
     disputed = {
         part["statement"] for part in parts or () if part["opposing"] or not part["supporting"]
     }
+    if audit.get("passageAgreement"):
+        from .research_questions import supported
+
+        disputed.update(
+            part["statement"]
+            for part in parts or ()
+            if not supported(part, reviews, turn["sources"])
+        )
     index = 0
     skipped = 0
     for text, refs in statements(turn["answer"], version=turn["plan"].get("claimVersion", 1)):

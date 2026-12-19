@@ -410,7 +410,8 @@ def test_failed_extraction_recovers_only_labelled_result_candidates(monkeypatch)
     )
 
 
-async def test_named_review_synthesis_uses_search_log_before_claim_review(monkeypatch):
+@pytest.mark.parametrize("named", [True, False])
+async def test_review_synthesis_uses_search_log_before_claim_review(monkeypatch, named):
     from solvio.models import Turn
 
     turn = Turn(
@@ -430,8 +431,13 @@ async def test_named_review_synthesis_uses_search_log_before_claim_review(monkey
         reasoning="default",
     )
 
+    if not named:
+        del turn.plan["namedStudy"]
+        turn.plan["verifyDiscovery"] = True
+        turn.question = "What do meta-analyses report about screening sensitivity by age?"
+
     async def answer(system, messages, **kwargs):
-        assert "For this named review" in system and "total randomized" not in system
+        assert "For this review question" in system and "total randomized" not in system
         assert json.loads(messages[-1]["content"])["searchScope"]["retainedByFirstAppearance"] == [
             1,
             1,

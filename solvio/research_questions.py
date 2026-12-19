@@ -36,6 +36,30 @@ If all requests are answered, return missed=[] unless direct contrary evidence
 was omitted. Never list an already matched estimate as missing."""
 
 
+POOLED = re.compile(r"\b(?:systematic reviews?|meta[- ]?analys[ie]s|pooled analys[ie]s)\b", re.I)
+_CONTRAST = re.compile(
+    r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)\s+(?:vs\.?|versus|compared (?:with|to))\s+"
+    r"(\d{1,3}(?:,\d{3})+|\d+)(?![\w%]|\.\d)",
+    re.I,
+)
+
+
+def comparison_values(question):
+    """Integer exposure pairs are retrieval cues only. Never insert them into a query."""
+    if match := _CONTRAST.search(question):
+        values = {n.replace(",", "") for n in match.groups()}
+        if len(values) == 2:
+            return values
+    return set()
+
+
+def mentions_both(text, values):
+    if not values:
+        return False
+    normalized = re.sub(r"(?<=\d)[,\u2009\u202f ](?=\d{3}\b)", "", text)
+    return values <= set(re.findall(r"(?<![\w.])\d+(?!\w|\.\d)", normalized))
+
+
 def parts(question):
     units = [s.strip() for s in BOUNDARY.split(question.strip(), maxsplit=7) if s.strip()]
     return {str(i): s for i, s in enumerate(units, 1)} if len(units) > 1 else {}
