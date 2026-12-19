@@ -70,12 +70,81 @@ export function intensityColumns(table: Dataset) {
 
 type Intensities = ReturnType<typeof intensityColumns>
 
+function samplePrefix(name: string) {
+  return /^(.+[._ -]|[A-Za-z]+)\d+$/.exec(name)?.[1]
+}
+
+// Keep assignments local. Only propose a complete, directed pair of numbered
+// sample sets. Missing or invalid siblings must never silently disappear.
+export function proteinPlan(
+  question: string,
+  columns: Intensities,
+  id: number,
+): { message: string; groups?: Arm[] } | undefined {
+  const text = question.toLowerCase().replace(/\s+/g, ' ').trim()
+  if (!/\b(?:vs|versus|minus|reference|comparison|compared (?:to|with)|against)\b/.test(text))
+    return
+  const clarify = {
+    message:
+      'Choose the reference (A) and comparison (B) below. I could not match one complete, unambiguous pair of numbered sample sets.',
+  }
+  if (
+    /\b(?:not|except|excluding|exclude|ignore|instead|or|paired|adjust|adjusted|without|omit|don’t|don't)\b/.test(
+      text,
+    )
+  )
+    return clarify
+  const normalized = text
+    .replace(
+      /^(?:\/proteomics\s+)?(?:please )?(?:compare |plot |show |test |calculate )?(?:normalized )?(?:protein (?:abundance|intensities)|proteomics)(?: (?:in|for|between))?[, :]+/,
+      '',
+    )
+    .replace(/[.!?]$/, '')
+    .replace(/^use /, '')
+  const direct = normalized.split(/ (?:vs\.?|versus|minus|compared (?:to|with)|against) /)
+  const roles = normalized.match(
+    /^(.+?) as (reference|comparison) and (.+?) as (reference|comparison)$/,
+  )
+  let reference: string, comparison: string
+  if (roles && roles[2] !== roles[4] && direct.length === 1) {
+    ;[reference, comparison] =
+      roles[2] === 'reference' ? [roles[1], roles[3]] : [roles[3], roles[1]]
+  } else if (!roles && direct.length === 2) {
+    ;[comparison, reference] = direct
+  } else return clarify
+
+  const complete = samplePrefixes(columns, id)
+  const prefixes = columns.map(({ name }) => samplePrefix(name))
+  function resolve(label: string) {
+    const matches = prefixes.filter((prefix) => {
+      const name = prefix?.toLowerCase().replace(/[._ -]$/, '')
+      return name === label || name?.endsWith('.' + label)
+    })
+    if (new Set(matches).size !== 1) return
+    return complete.find(
+      ([prefix, indices]) => prefix === matches[0] && indices.length === matches.length,
+    )
+  }
+  const a = resolve(reference),
+    b = resolve(comparison)
+  if (!a || !b || a === b) return clarify
+  return {
+    groups: columns.map((_, i) => (a[1].includes(i) ? 'A' : b[1].includes(i) ? 'B' : '-')),
+    message:
+      'Proposed from your question · B (' +
+      b[0] +
+      '…) minus A (' +
+      a[0] +
+      '…). Check the direction and sample assignments before confirming.',
+  }
+}
+
 // Never infer treatment or independence from the order of the columns.
 export function samplePrefixes(columns: Intensities, id: number) {
   const prefixes = new Map<string, number[]>()
   columns.forEach(({ name, invalid, observed }, i) => {
     if (i === id || invalid || !observed) return
-    const prefix = /^(.+[._ -]|[A-Za-z]+)\d+$/.exec(name)?.[1]
+    const prefix = samplePrefix(name)
     if (!prefix) return
     const group = prefixes.get(prefix) ?? []
     group.push(i)

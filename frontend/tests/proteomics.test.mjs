@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { parseTable } from '../src/dataset.ts'
 import {
   compareProteins,
+  proteinPlan,
   intensityColumns, intensityCoverage, samplePrefixes,
   proteinExample,
   proteinFigure,
@@ -141,4 +142,24 @@ test('protein assignments preview missingness before inference without treating 
   })
   map[5] = 'A'
   assert.match(intensityCoverage(columns, map).error, /note1, data row 1/)
+})
+
+test('chat proposes direction from named sets independently of column order', () => {
+  const columns = intensityColumns(parseTable('ID,Drug_2,Control1,Drug_1,Control2,Comment\nP1,3,2,4,5,x', ','))
+  for (const question of [
+    'Compare protein abundance in Drug vs Control.',
+    'Compare protein intensities, use Control as reference and Drug as comparison',
+    'Show protein abundance for drug compared with control',
+  ]) {
+    assert.equal(chatSkill(question), 'proteomics')
+    assert.deepEqual(proteinPlan(question, columns, 0).groups, ['-', 'B', 'A', 'B', 'A', '-'])
+  }
+  assert.deepEqual(proteinPlan('Compare protein abundance: Control minus Drug', columns, 0).groups, ['-', 'A', 'B', 'A', 'B', '-'])
+  for (const label of ['Control vs Unknown', 'Control vs Control', 'Drug vs Control vs Drug', 'Drug vs Control excluding Drug_1']) {
+    assert.equal(proteinPlan('Compare protein abundance in ' + label, columns, 0).groups, undefined)
+  }
+  for (const [name, value] of [['Control3', 'NA'], ['Control3','bad'], ['LFQ.Control.1','4'], ['CONTROL.1','4']]) {
+    const extra = intensityColumns(parseTable('ID,' + name + '\np,' + value, ','))[1]
+    assert.equal(proteinPlan('Compare protein abundance in Drug vs Control', [...columns, extra], 0).groups, undefined)
+  }
 })

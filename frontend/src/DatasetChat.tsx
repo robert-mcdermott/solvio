@@ -195,7 +195,7 @@ export function DatasetChat(props: Props) {
         back={props.exit}
       />
     )
-  if (proteomics) return <ProteinPanel table={table} exit={props.exit} />
+  if (proteomics) return <ProteinPanel table={table} question={props.initial} exit={props.exit} />
   if (expression)
     return (
       <ExpressionPanel

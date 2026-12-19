@@ -9,6 +9,7 @@ import {
   intensityColumns,
   intensityCoverage,
   samplePrefixes,
+  proteinPlan,
   proteinExample,
   proteinCSV,
   proteinDetail,
@@ -22,9 +23,11 @@ import { snapshot } from './resultSummary'
 const demo = parseTable(proteinExample, ',')
 export function ProteinPanel({
   table,
+  question = '',
   exit,
   back,
 }: {
+  question?: string
   table: Dataset
   exit: () => void
   back?: () => void
@@ -37,17 +40,21 @@ export function ProteinPanel({
     [table],
   )
   const [id, identify] = useState(0)
-  const [groups, assign] = useState<Arm[]>(() =>
-    table.columns.map((_, i) => (!synthetic || !i ? '-' : i < 5 ? 'A' : 'B')),
+  const columns = useMemo(() => intensityColumns(table), [table])
+  const [plan, clearPlan] = useState(() => proteinPlan(question, columns, 0))
+  const [groups, assign] = useState<Arm[]>(
+    () =>
+      plan?.groups ??
+      table.columns.map((_, i) => (plan || !synthetic || !i ? '-' : i < 5 ? 'A' : 'B')),
   )
-  const [confirmed, confirm] = useState(synthetic)
+  const [confirmed, confirm] = useState(synthetic && !plan)
   const [r, report] = useState<ProteinReport>()
   const [index, select] = useState(0)
   const [error, fail] = useState('')
-  const columns = useMemo(() => intensityColumns(table), [table])
   const prefixes = useMemo(() => samplePrefixes(columns, id), [columns, id])
   const preview = useMemo(() => intensityCoverage(columns, groups), [columns, groups])
   function mapSamples(next: Arm[]) {
+    clearPlan(undefined)
     assign(next)
     confirm(false)
     fail('')
@@ -144,6 +151,11 @@ export function ProteinPanel({
                 Choose one unique ID per protein or protein group. Assign independent biological
                 samples to A or B. Leave metadata and unused columns out.
               </p>
+              {plan && (
+                <p role="status" className="protein-coverage">
+                  {plan.message}
+                </p>
+              )}
               <label>
                 Protein ID{' '}
                 <select

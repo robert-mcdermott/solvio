@@ -2194,7 +2194,7 @@ def test_public_protein_comparison_against_r(chat):
     assert reference[36].split() == ["pair", "1", "2", "3", "4", "5", "6"]
     page, posts = chat
     page.get_by_role("textbox", name="Ask Solvio").fill(
-        "Check sample quality and compare protein intensities across the two groups."
+        "Compare protein abundance in CG4676 versus CG1407."
     )
     page.get_by_label("Choose a skill table").set_input_files(
         dict(
@@ -2204,9 +2204,14 @@ def test_public_protein_comparison_against_r(chat):
         )
     )
     a = page.get_by_role("combobox", name="Reference prefix")
-    a.select_option("LFQ.intensity.CG1407.")
-    page.get_by_role("combobox", name="Comparison prefix").select_option("LFQ.intensity.CG4676.")
-    assert "19 of 120 rows" in page.locator(".protein-coverage").inner_text()
+    assert a.input_value() == "LFQ.intensity.CG1407."
+    assert (
+        page.get_by_role("combobox", name="Comparison prefix").input_value()
+        == "LFQ.intensity.CG4676."
+    )
+    assert page.get_by_role("button", name="Check samples and compare").is_disabled()
+    page.get_by_text("Proposed from your question", exact=False).wait_for()
+    assert "19 of 120 rows" in page.locator("div.protein-coverage").inner_text()
     consent = page.get_by_role("checkbox", name="Normalized log")
     consent.check()
     page.locator(".protein-map select").first.select_option("-")
