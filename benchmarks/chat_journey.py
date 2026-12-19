@@ -2156,3 +2156,93 @@ def test_public_paired_change_against_r(chat):
     html = download(page, "HTML")
     assert "45 of 50 complete pairs" in html and "Missing follow-up only · 5" in html
     assert "Reasons for missing visits are unknown" in html
+
+
+@pytest.mark.django_db(transaction=True)
+def test_public_protein_comparison_against_r(chat):
+    """Check a numerical fixture through the composer, including filtered rows and exports."""
+    import hashlib
+    import math
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    path = Path("output/public-qc/proteinGroups.txt")
+    if not path.exists() or not shutil.which("Rscript"):
+        pytest.skip("Requires the public proDA fixture in docs/investigation-evaluation.md and R")
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == (
+        "5f0a7937ef4afb5f07b039ad52062d48fd3c876d09320195e4f2006318659284"
+    )
+    header, *lines = path.read_text().splitlines()
+    fields = header.split("\t")
+    cols = [i for i, name in enumerate(fields) if name.startswith("LFQ.intensity.")]
+    flags = [
+        fields.index(name)
+        for name in ("Only.identified.by.site", "Reverse", "Potential.contaminant")
+    ]
+    matrix = ["\t".join(["sourceRow", *[fields[i] for i in cols]])]
+    for index, line in enumerate(lines, 1):
+        row = line.split("\t")
+        if any(row[i] == "+" for i in flags):
+            continue
+        # Only this fixture uses zero to encode absent intensities before log transformation.
+        values = [float(row[i] or 0) for i in cols]
+        matrix.append("\t".join([str(index), *[repr(math.log2(v)) if v else "" for v in values]]))
+    reference = subprocess.check_output(
+        ["Rscript", "--vanilla", "benchmarks/protein_reference.R", str(path)], text=True
+    ).splitlines()
+    assert reference[36].split() == ["pair", "1", "2", "3", "4", "5", "6"]
+    page, posts = chat
+    page.get_by_role("textbox", name="Ask Solvio").fill(
+        "Check sample quality and compare protein intensities across the two groups."
+    )
+    page.get_by_label("Choose a skill table").set_input_files(
+        dict(
+            name="public.tsv",
+            mimeType="text/tab-separated-values",
+            buffer="\n".join(matrix).encode(),
+        )
+    )
+    a = page.get_by_role("combobox", name="Reference prefix")
+    a.select_option("LFQ.intensity.CG1407.")
+    page.get_by_role("combobox", name="Comparison prefix").select_option("LFQ.intensity.CG4676.")
+    assert "19 of 120 rows" in page.locator(".protein-coverage").inner_text()
+    consent = page.get_by_role("checkbox", name="Normalized log")
+    consent.check()
+    page.locator(".protein-map select").first.select_option("-")
+    assert not consent.is_checked()
+    a.select_option("LFQ.intensity.CG1407.")
+    consent.check()
+    page.get_by_role("button", name="Check samples and compare").click()
+    plot = page.locator('svg[aria-label="Protein abundance MA plot"]')
+    plot.wait_for()
+    qc = list(csv.DictReader(download(page, "Export sample QC").splitlines()))
+    assert len(qc) == 6
+    for sample, line in zip(qc, reference[:6], strict=True):
+        _, number, count, *quartiles = line.split()
+        assert sample["Sample"] == fields[cols[int(number) - 1]]
+        assert sample["Observed"] == count
+        assert [float(sample[k]) for k in ("Q1", "Median", "Q3")] == pytest.approx(
+            list(map(float, quartiles)), rel=1e-10
+        )
+    results = {
+        r["Protein"]: r
+        for r in csv.DictReader(download(page, "Export all results and exclusions").splitlines())
+    }
+    assert len(results) == 120
+    for line in reference[37:157]:
+        key, left, right, *values = line.split()
+        result = results[key]
+        assert (result["Observed A"], result["Observed B"]) == (left, right)
+        assert bool(result["Exclusion"]) == (values[0] == "NA")
+        if not result["Exclusion"]:
+            stats = ("Mean of group log2 means", "Mean log2 B minus A", "Welch p", "BH adjusted p")
+            assert [float(result[k]) for k in stats] == pytest.approx(
+                list(map(float, values)), rel=1e-9, abs=1e-12
+            )
+    assert not posts
+    page.get_by_role("button", name="Save chart to chat").click()
+    page.get_by_label("Analysis snapshot").last.wait_for()
+    page.reload()
+    plot.wait_for()
+    assert len(posts) == 1 and "LFQ.intensity" not in json.dumps(posts[0]["attachment"])

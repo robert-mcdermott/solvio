@@ -1,6 +1,6 @@
 import { csvCell } from './csv.ts'
 import type { Dataset } from './dataset'
-import { isMissing, measurement, statistics } from './descriptive.ts'
+import { boundedMeasurement, isMissing, statistics } from './descriptive.ts'
 import { average, variance, twoSidedT, adjustP } from './expressionStats.ts'
 
 export type Arm = 'A' | 'B' | '-'
@@ -44,6 +44,75 @@ export const proteinExample = [
   ),
 ].join('\n')
 
+// Index observed cells once so changing assignments does not reparse the matrix
+// or fit any tests before the researcher confirms the design.
+export function intensityColumns(table: Dataset) {
+  return table.columns.map((name, col) => {
+    const present = new Uint8Array(table.rows.length)
+    let observed = 0,
+      zeros = 0,
+      invalid = 0
+    for (const [i, row] of table.rows.entries()) {
+      const text = row[col]
+      if (isMissing(text, 'common')) continue
+      const n = boundedMeasurement(text, 17)
+      if (n === null || Math.abs(n) > 1000) {
+        invalid ||= i + 1
+        continue
+      }
+      present[i] = 1
+      observed++
+      if (n === 0) zeros++
+    }
+    return { name, present, observed, zeros, invalid }
+  })
+}
+
+type Intensities = ReturnType<typeof intensityColumns>
+
+// Never infer treatment or independence from the order of the columns.
+export function samplePrefixes(columns: Intensities, id: number) {
+  const prefixes = new Map<string, number[]>()
+  columns.forEach(({ name, invalid, observed }, i) => {
+    if (i === id || invalid || !observed) return
+    const prefix = /^(.+[._ -]|[A-Za-z]+)\d+$/.exec(name)?.[1]
+    if (!prefix) return
+    const group = prefixes.get(prefix) ?? []
+    group.push(i)
+    prefixes.set(prefix, group)
+  })
+  return [...prefixes].filter(([, cols]) => cols.length >= 2)
+}
+
+export function intensityCoverage(columns: Intensities, groups: Arm[]) {
+  const rows = columns[0].present.length
+  const a = new Uint8Array(rows),
+    b = new Uint8Array(rows)
+  let zeros = 0
+  for (const [i, group] of groups.entries()) {
+    if (group === '-') continue
+    const col = columns[i]
+    if (col.invalid)
+      return {
+        error: 'Check normalized log₂ values in ' + col.name + ', data row ' + col.invalid + '.',
+      }
+    const counts = group === 'A' ? a : b
+    for (let j = 0; j < rows; j++) counts[j] += col.present[j]
+    zeros += col.zeros
+  }
+  let enough = 0,
+    onlyA = 0,
+    onlyB = 0,
+    neither = 0
+  for (let j = 0; j < rows; j++) {
+    if (a[j] >= 2 && b[j] >= 2) enough++
+    else if (a[j] === 0 && b[j] === 0) neither++
+    else if (!b[j]) onlyA++
+    else if (!a[j]) onlyB++
+  }
+  return { enough, onlyA, onlyB, neither, zeros }
+}
+
 export function compareProteins(table: Dataset, id: number, groups: Arm[]) {
   if (
     !table.columns[id] ||
@@ -79,7 +148,7 @@ export function compareProteins(table: Dataset, id: number, groups: Arm[]) {
     for (const s of samples) {
       const text = row[s.col]
       if (isMissing(text, 'common')) continue
-      const x = measurement(text)
+      const x = boundedMeasurement(text, 17)
       if (x === null || Math.abs(x) > 1000)
         throw Error(
           'Check normalized log₂ values in ' +

@@ -6,6 +6,9 @@ import { parseTable, type Dataset } from './dataset'
 import { ProteinPlots } from './ProteinPlots'
 import {
   compareProteins,
+  intensityColumns,
+  intensityCoverage,
+  samplePrefixes,
   proteinExample,
   proteinCSV,
   proteinDetail,
@@ -41,6 +44,14 @@ export function ProteinPanel({
   const [r, report] = useState<ProteinReport>()
   const [index, select] = useState(0)
   const [error, fail] = useState('')
+  const columns = useMemo(() => intensityColumns(table), [table])
+  const prefixes = useMemo(() => samplePrefixes(columns, id), [columns, id])
+  const preview = useMemo(() => intensityCoverage(columns, groups), [columns, groups])
+  function mapSamples(next: Arm[]) {
+    assign(next)
+    confirm(false)
+    fail('')
+  }
   function run() {
     try {
       if (!confirmed) throw Error('Confirm the input scale and sample design first.')
@@ -140,7 +151,7 @@ export function ProteinPanel({
                   onChange={(e) => {
                     const next = Number(e.target.value)
                     identify(next)
-                    assign(groups.map((g, i) => (i === next ? '-' : g)))
+                    mapSamples(groups.map((g, i) => (i === next ? '-' : g)))
                   }}
                 >
                   {table.columns.map((name, i) => (
@@ -150,16 +161,74 @@ export function ProteinPanel({
                   ))}
                 </select>
               </label>
+              {prefixes.length >= 2 && (
+                <section className="protein-bulk">
+                  <strong>Assign numbered columns together</strong>
+                  <p>
+                    Matching names suggest a set of columns only. Check every assignment against the
+                    study design. Choosing a prefix replaces that group.
+                  </p>
+                  {(['A', 'B'] as const).map((group) => (
+                    <label key={group}>
+                      {group === 'A' ? 'Reference prefix' : 'Comparison prefix'}
+                      <select
+                        value={
+                          prefixes.find(
+                            ([, indices]) =>
+                              indices.every((i) => groups[i] === group) &&
+                              indices.length === groups.filter((g) => g === group).length,
+                          )?.[0] ?? ''
+                        }
+                        onChange={(e) => {
+                          const choice = prefixes.find(([prefix]) => prefix === e.target.value)
+                          if (choice)
+                            mapSamples(
+                              groups.map((old, i) =>
+                                choice[1].includes(i) ? group : old === group ? '-' : old,
+                              ),
+                            )
+                        }}
+                      >
+                        <option value="" disabled>
+                          Choose a set
+                        </option>
+                        {prefixes.map(([prefix, indices]) => (
+                          <option
+                            key={prefix}
+                            value={prefix}
+                            disabled={indices.some((i) => groups[i] !== '-' && groups[i] !== group)}
+                          >
+                            {prefix}… · {indices.length} columns
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                  <button className="link" onClick={() => mapSamples(groups.map(() => '-'))}>
+                    Clear assignments
+                  </button>
+                </section>
+              )}
               <div className="protein-map">
                 {table.columns.map(
                   (name, i) =>
                     i !== id && (
                       <label key={i}>
-                        {name}
+                        <span>
+                          {name}
+                          <small aria-hidden="true">
+                            {columns[i].invalid
+                              ? 'Check row ' + columns[i].invalid
+                              : columns[i].observed + ' / ' + table.rows.length + ' observed'}
+                          </small>
+                        </span>
                         <select
+                          aria-label={name}
                           value={groups[i]}
                           onChange={(e) =>
-                            assign(groups.map((g, j) => (j === i ? (e.target.value as Arm) : g)))
+                            mapSamples(
+                              groups.map((g, j) => (j === i ? (e.target.value as Arm) : g)),
+                            )
                           }
                         >
                           <option value="-">Ignore</option>
@@ -168,6 +237,34 @@ export function ProteinPanel({
                         </select>
                       </label>
                     ),
+                )}
+              </div>
+              <div className="protein-coverage" role="status">
+                {preview.error !== undefined ? (
+                  preview.error
+                ) : a < 2 || b < 2 ? (
+                  'Assign at least two independent samples to each group.'
+                ) : (
+                  <>
+                    <strong>
+                      {preview.enough} of {table.rows.length} rows have at least two observations
+                      per group.
+                    </strong>
+                    <p>
+                      Observed only in A · {preview.onlyA} — only in B · {preview.onlyB} — neither ·{' '}
+                      {preview.neither}. Remaining rows with too few observations in one group ·{' '}
+                      {table.rows.length -
+                        preview.enough -
+                        preview.onlyA -
+                        preview.onlyB -
+                        preview.neither}
+                      .
+                    </p>
+                    <small>
+                      {preview.zeros} zeros count as observed. The variance check can exclude more
+                      rows. No tests have run.
+                    </small>
+                  </>
                 )}
               </div>
               <p>{method} Blank, NA, N/A and null are missing. Zero counts as observed.</p>
@@ -182,7 +279,11 @@ export function ProteinPanel({
               </label>
               {error && <p role="alert">{error}</p>}
               <div className="study-actions">
-                <button className="primary" onClick={run}>
+                <button
+                  className="primary"
+                  disabled={!confirmed || !!preview.error || a < 2 || b < 2}
+                  onClick={run}
+                >
                   Check samples and compare
                 </button>
               </div>
@@ -192,7 +293,7 @@ export function ProteinPanel({
               <p>{coverage}</p>
               <p>{missing}</p>
               <ProteinPlots
-                  synthetic={synthetic}
+                synthetic={synthetic}
                 data={{ ...r, tested }}
                 index={index}
                 select={select}

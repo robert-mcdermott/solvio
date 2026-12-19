@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { parseTable } from '../src/dataset.ts'
 import {
   compareProteins,
+  intensityColumns, intensityCoverage, samplePrefixes,
   proteinExample,
   proteinFigure,
   proteinCSV,
@@ -121,4 +122,23 @@ test('sample quartiles, observed denominators, Welch and BH agree with base R ac
     const r = report.proteins.find((p) => p.name === name)
     check([r.a, r.b, r.mean, r.effect, r.p, r.adjusted], values)
   }
+})
+
+test('protein assignments preview missingness before inference without treating zeros as missing', () => {
+  const columns = intensityColumns(parseTable([
+    'protein,A1,A2,B_1,B_2,note1,note2',
+    'p1,0,1.2345678901234567,2,3,x,y',
+    'p2,1,NA,,,x,y',
+    'p3,,,2,3,x,y',
+    'p4,null,,N/A,,x,y',
+    'p5,1,,2,3,x,y',
+  ].join('\n'), ','))
+  assert.deepEqual(samplePrefixes(columns, 0), [['A', [1, 2]], ['B_', [3, 4]]])
+  assert.deepEqual(samplePrefixes(columns, 2), [['B_', [3, 4]]])
+  const map = ['-', 'A', 'A', 'B', 'B', '-', '-']
+  assert.deepEqual(intensityCoverage(columns, map), {
+    enough: 1, onlyA: 1, onlyB: 1, neither: 1, zeros: 1,
+  })
+  map[5] = 'A'
+  assert.match(intensityCoverage(columns, map).error, /note1, data row 1/)
 })

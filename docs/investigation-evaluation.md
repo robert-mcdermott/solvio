@@ -206,6 +206,8 @@ The validator checks SHA-256 `5f0a7937ef4afb5f07b039ad52062d48fd3c876d09320195e4
 
 Two rows were excluded from the 122-row table during preparation. Across all pairs of 12 three-column groups, Solvio agreed with R on the observed counts for each group and on quartiles for 36 samples. Both implementations tested 2,299 protein-group comparisons and excluded 5,621 for insufficient observations. Compare means, differences, two-sided Welch p-values and per-pair Benjamini–Hochberg adjustments within 1e−12 absolute plus 1e−9 relative tolerance. No values were imputed. The benchmark checks numerical agreement for this input and does not verify exchangeability, independence or the source normalization.
 
+With that file present, build the frontend and run `uv run --group website pytest benchmarks/chat_journey.py -k public_protein` with Chromium installed. The browser test uploads the prepared table through chat with full floating-point precision. It selects the first two sample sets, checks that editing a sample clears confirmation and compares six sample summaries and all 120 result rows against R (19 tested, 101 excluded). It also checks that saving and reloading the MA plot keeps the original sample headers out of the chart attachment.
+
 ## Association and statistical review checks
 
 The frontend suite checks observed and expected plot coordinates and Bonferroni decisions against R on 600 synthetic variants. A separate 50,000-row fixture checks saved ranks. Run `uv run manage.py benchmark_review --offline` for the paired citation cases. The expanded development fixture caught 26 of 26 seeded errors and flagged none of 26 controls. These examples were written alongside the rules. Independent review is still needed.

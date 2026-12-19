@@ -87,3 +87,24 @@
 .protein-plots select {
   max-width: 60%;
 }
+.protein-bulk,
+.protein-coverage {
+  margin: 1rem 0;
+  padding: 1rem;
+  border-radius: 12px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+.protein-bulk label {
+  display: inline-grid;
+  gap: 0.4rem;
+  max-width: 100%;
+  margin: 0 1rem 0.5rem 0;
+}
+.protein-bulk select {
+  min-width: 0;
+}
+.protein-map small {
+  display: block;
+  color: var(--body-text);
+}
