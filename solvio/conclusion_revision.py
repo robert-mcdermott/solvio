@@ -275,6 +275,8 @@ def packet(turn, reading):
     )
     if links := study_updates.links(turn.sources):
         data["reportLinks"] = links
+    if editions := study_updates.confirmed_editions(plan.get("comparisonScope", {}), turn.sources):
+        data["priorEditions"] = editions
     if changes:
         data["reattributed"] = changes
     if earlier := research_questions.earlier_papers(turn.question, plan):

@@ -3,9 +3,11 @@
 import re
 from collections import Counter, defaultdict
 
+from . import statistical_support
 from .publications import PMID, conflicting_ids, doi, pmid
 from .sources import PUBMED
 from .study_comparison import TRIAL_MENTION
+from .study_passages import split_passages
 
 UPDATE = re.compile(
     r"\b(?:updat(?:ed?|es|ing)|(?:earlier|previous|prior) (?:(?:cochrane|systematic) )?(?:review|edition|version|meta-analysis))\b",
@@ -28,20 +30,32 @@ INTERACTION = re.compile(
 )
 
 GUIDE = """
-reportLinks uses local record numbers. For a PubMed update, identify the two
+reportLinks uses local record numbers. priorEditions identifies reciprocal
+PubMed links from the last round. When current matches a numbered record's
+PMID, identify the earlier and updated editions as one review series. The
+earlier estimate remains withheld. Give the update's own results and explain
+that a different review series cannot replace the earlier edition.
+For a PubMed update, identify the two
 editions explicitly. An updatesPmid field identifies the earlier edition of
 that specific report. If the corresponding PMID is missing, report the gap
 and give the current edition's own findings. Never treat a more recent review
 of a different outcome, population or condition as the requested update.
 A correction pair shares a trial label in the titles. The earlier record is
 present but withheld. Cite its correction status and never substitute the
-later follow-up margin or results for the earlier ones.
+later follow-up margin or results for the earlier ones. When correctionChecks
+contains only metadata, a missing notice, or an unverified link, explain that
+the impact on the original result is unresolved. Do not call the original
+absent if it is held. Never infer what the notice changed from its title.
 A shared trial identifier only suggests overlap. Confirm
 the trial, population, endpoint and follow-up in the text. Do not count either
 pair as independent replication. If a requested edition is absent or under
 review, name that limitation instead of swapping in another review. Do not
 use estimates from held records. If available, give the overall result first
-and label subgroup, sensitivity and interaction results separately. A change
+and label subgroup, sensitivity and interaction results separately. Give each
+estimate its own sentence and citation, including each subgroup. Cite the
+margin separately from the estimate if the paper reports it separately.
+Use the exact reported units. Do not introduce an uncited numerical summary
+before the cited results. A change
 of margin, time point or analysis set may change the interpretation."""
 
 
@@ -128,6 +142,87 @@ def scope(text):
     if OVERALL.search(text):
         return "Overall population mentioned"
     return ""
+
+
+def editions(sources):
+    """Only reciprocal PubMed links identify editions for reuse across rounds."""
+    for pair in links(sources):
+        if pair["kind"] != "update":
+            continue
+        old, new = (sources[n - 1] for n in pair["sources"])
+        if new.get("updatesPmid") == pmid(old):
+            yield pair["sources"], dict(earlier=pmid(old), current=pmid(new), title=old["title"])
+
+
+def prior_editions(sources, scope):
+    """Never carry a flagged excerpt or an ambiguous publication identity."""
+    return [
+        edition
+        for _, edition in editions(sources)
+        if edition["title"] in scope["withheldTitles"]
+        and any(pmid(p) == edition["current"] for p in scope["papers"])
+    ]
+
+
+def confirmed_editions(scope, sources):
+    result = []
+    for edition in scope.get("priorEditions", []):
+        matches = [s for s in sources if s.get("kind") == PUBMED and pmid(s) == edition["current"]]
+        if (
+            len(matches) == 1
+            and not matches[0].get("publicationAlerts")
+            and (matches[0].get("updatesPmid") == edition["earlier"])
+        ):
+            result.append(edition)
+    return result
+
+
+def case_passage(text):
+    """One verbatim case-analysis passage, with an explicit measure and both bounds."""
+    sentences = split_passages(text, comparisons=True)
+    candidates = []
+    for i, sentence in enumerate(sentences):
+        if not re.match(r"(?:available|complete)[ -]case\b", sentence, re.I):
+            continue
+        passage = sentence
+        if not statistical_support.trial_effects(statistical_support.normalize(sentence)):
+            if i + 1 == len(sentences):
+                continue
+            passage += " " + sentences[i + 1]
+        if (
+            len(passage) > 900
+            or passage not in text
+            or re.search(
+                r"…|sensitivity|subgroup|sub-group|interaction|post hoc|imput(?:ed|ation)|restricted|high[- ]dose|low[- ]dose",
+                passage,
+                re.I,
+            )
+        ):
+            continue
+        effects = list(
+            statistical_support.comparison_effects(statistical_support.normalize(passage))
+        )
+        if len(effects) == 1 and effects[0][1]:
+            candidates.append((effects[0][0][0], passage))
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def edition_history(question, sources):
+    """For inspection only. Keep historical text outside all model inputs and claims."""
+    if not UPDATE.search(question) or not re.search(
+        r"\b(?:available[ -]case|complete[ -]case|overall)\b", question, re.I
+    ):
+        return []
+    result = []
+    for numbers, _ in editions(sources):
+        old, new = (sources[n - 1] for n in numbers)
+        if not old.get("title") or old["title"] != new.get("title"):
+            continue
+        earlier = case_passage(old.get("excerpt", ""))
+        current = case_passage(new.get("excerpt", ""))
+        if earlier and current and earlier[0] == current[0]:
+            result.append(dict(sources=numbers, excerpts=[earlier[1], current[1]]))
+    return result
 
 
 def annotate(findings, sources):

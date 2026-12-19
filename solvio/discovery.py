@@ -173,6 +173,12 @@ ACTIVITY = re.compile(
     r"(?:, (?:so|leaving|meaning) [^.!?]+)?[.!]?$)",
     re.I,
 )
+RETAINED = re.compile(
+    r"^(?:only )?(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) "
+    r"(?:records?|abstracts?|papers?) (?:was|were) retained"
+    r"(?:[.]?$|, (?:and|but) (?P<rest>none (?:provides?|reports?|includes?|contains?) .+))",
+    re.I,
+)
 
 
 def ground_search_limit(turn):
@@ -193,8 +199,13 @@ def ground_search_limit(turn):
     def replace(match):
         pieces = re.split(r"(?<=[.!?])([ \t]+)", match[2])
         for i, sentence in enumerate(pieces):
-            if ACTIVITY.match(sentence) and "[" not in sentence:
+            if "[" in sentence:
+                continue
+            if ACTIVITY.match(sentence):
                 pieces[i] = fact
+            elif m := RETAINED.fullmatch(sentence):
+                rest = m["rest"]
+                pieces[i] = fact + (" None of the available excerpts " + rest[5:] if rest else "")
         return match[1] + "".join(pieces)
 
     answer = turn.answer
@@ -318,7 +329,10 @@ def comparison_scope(previous):
             selected.append(paper)
         if len(selected) == 2:
             break
-    return {"papers": selected, "withheldTitles": flagged[:2]}
+    scope = {"papers": selected, "withheldTitles": flagged[:2]}
+    if editions := study_updates.prior_editions(previous.sources, scope):
+        scope["priorEditions"] = editions
+    return scope
 
 
 def include_comparators(turn):
@@ -530,27 +544,87 @@ def missing_pooled_contrast(turn):
     return None
 
 
+def shorter_focus(plan, question):
+    """Offer only a literal outcome prefix already present in the question and query."""
+    if (
+        not plan.get("verifyDiscovery")
+        or plan.get("namedStudy")
+        or plan.get("findingRef")
+        or plan["discovery"]["limit"] < 2
+    ):
+        return None
+    topic, focus = plan["steps"][0]["terms"]
+    words = focus.split()
+    for end in range(len(words) - 1, 1, -1):
+        phrase = " ".join(words[:end])
+        if not re.search(r"\b" + re.escape(phrase) + r"\b", question, re.I):
+            continue
+        # Keep requested qualifiers. A statistical test or an invented
+        # instrument can exclude the primary paper from the initial search.
+        if any(
+            not re.fullmatch(
+                r"non-?inferiority|superiority|equivalence|confidence|intervals?|ratios?",
+                word,
+                re.I,
+            )
+            and not (
+                word.isalpha()
+                and word.isupper()
+                and not re.search(r"\b" + re.escape(word) + r"\b", question, re.I)
+            )
+            for word in words[end:]
+        ):
+            continue
+        if adaptive.normalized([topic]) == adaptive.normalized([phrase]) or duplicate(
+            plan.get("continuation", {}), PUBMED, [topic, phrase]
+        ):
+            return None
+        return phrase
+
+
+def empty_retry(turn):
+    """Use one approved slot on a confirmed zero, never a failed or filtered lookup."""
+    plan = turn.plan
+    if not (phrase := plan.get("emptyFocus")) or not turn.searches:
+        return None
+    initial = turn.searches[0]
+    if (
+        initial.get("kind") != PUBMED
+        or initial.get("focus") != plan["steps"][0]["focus"]
+        or initial.get("count") != 0
+        or initial.get("error")
+        or initial.get("failure")
+        or initial.get("citations")
+        or phrase != shorter_focus(plan, turn.question)
+    ):
+        return None
+    return (
+        dict(action="search", option=2, gap="outcomes", basisKey=None, emptyRetry=True),
+        step([plan["steps"][0]["terms"][0], phrase], 2, "outcomes"),
+    )
+
+
 def missing_edition(turn):
     """Use a retained title to look for a missing edition or original trial."""
     plan = turn.plan
     steps = plan["steps"]
     if (
         not plan.get("recoverComparisons")
-        or len(steps) != 1
-        or plan["sources"] != [PUBMED]
+        or len(steps) != (2 if plan.get("decision", {}).get("emptyRetry") else 1)
+        or plan["sources"] != [PUBMED] * len(steps)
         or plan.get("findingRef")
         or plan.get("namedStudy")
-        or plan["discovery"]["limit"] < 2
+        or plan["discovery"]["limit"] <= len(steps)
     ):
         return None
-    topic, focus = steps[0]["terms"]
+    topic, focus = steps[-1]["terms"]
     if research_questions.TRIAL.search(turn.question) and re.search(
         r"\b(?:years?|months?|weeks?|original|primary report)\b", turn.question, re.I
     ):
         # A long-term report may be the only direct result in the first
         # shortlist. Look for the original by an explicit public trial acronym.
         names = {}
-        for n in eligible(turn, steps[0]["focus"]):
+        for n in eligible(turn, steps[-1]["focus"]):
             title = turn.sources[n - 1]["title"]
             if not study_updates.FOLLOW.search(title) or topic.casefold() not in title.casefold():
                 continue
@@ -574,7 +648,7 @@ def missing_edition(turn):
     present = {pmid(r) for r in turn.sources if r.get("key")}
     # Choose a contiguous title phrase that extends the approved outcome
     # by a population or condition. Never send a PMID or guessed synonym.
-    for n in eligible(turn, steps[0]["focus"]):
+    for n in eligible(turn, steps[-1]["focus"]):
         source = turn.sources[n - 1]
         previous = source.get("updatesPmid")
         if not previous or previous in present:
@@ -813,6 +887,10 @@ def matches(turn):
             or destination != decision.get("destination", PUBMED)
         ):
             return False
+        if decision.get("emptyRetry"):
+            if idx != 1 or destination != PUBMED or empty_retry(turn) != (decision, steps[idx]):
+                return False
+            continue
         if decision.get("designCheck") or steps[idx].get("designCheck"):
             concept = decision["concept"]
             if (

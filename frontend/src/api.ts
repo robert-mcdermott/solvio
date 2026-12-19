@@ -63,6 +63,7 @@ export type EvidenceDecision =
       concept?: string
       contrastKey?: string
       designCheck?: boolean
+      emptyRetry?: boolean
       destination?: string
     }
 
@@ -80,6 +81,8 @@ export function decisionLabel(d?: EvidenceDecision) {
     case 'clarify':
       return d.question
     case 'search':
+      if (d.option !== undefined && d.emptyRetry)
+        return 'The first search had no matches. Retry with the shorter phrase in the plan.'
       if (d.option !== undefined && d.designCheck)
         return 'Screening found one result pattern. Check both original terms with “' +
           d.concept + '” from ' + d.basisKey + '.'
@@ -567,6 +570,7 @@ type SearchPolicy = ToolVersion & {
   secondReading?: boolean
   retryResponse?: boolean
   allowDesignCheck?: boolean
+  emptyRetry?: string
   transfer?: 'first term' | 'search terms' | 'core project number' | 'PubMed IDs'
   timeoutSeconds?: number
   destination?: string
@@ -900,7 +904,12 @@ export type Turn = {
     discovery?: Discovery
     destinations?: (SearchPolicy & { kind: string; service: string })[]
     continuation?: { turn: string; round: number; searches: { kind: string; terms: string[] }[] }
-    comparisonScope?: { papers: { key: string; title: string }[]; withheldTitles: string[] }
+    comparisonScope?: {
+      papers: { key: string; title: string }[]
+      withheldTitles: string[]
+      priorEditions?: { earlier: string; current: string; title: string }[]
+    }
+    editionHistory?: { sources: [number, number]; excerpts: [string, string] }[]
     savedComparators?: number[]
     repeated?: number[]
     steps?: { focus: string; terms: string[] }[]
@@ -1373,6 +1382,14 @@ export function chatMarkdown(title: string, turns: Turn[]) {
           ? (t.plan.studyFindings.recovery.comparison ? 'Comparison retry' : 'Primary paper retry') + ' · ' + t.plan.studyFindings.recovery.recovered.length + ' of ' +
             t.plan.studyFindings.recovery.attempted.length + ' papers yielded result passages.'
           : '',
+        ...(t.plan.comparisonScope?.priorEditions ?? []).map(pair =>
+          'Previous round · PMID ' + pair.earlier + ' updated by PMID ' + pair.current + ' · Same review series.'),
+        ...(t.plan.editionHistory ?? []).flatMap(pair => [
+          '### Review history',
+          'These editions belong to the same review. The historical excerpt is excluded from synthesis.',
+          ...pair.sources.map((n, i) =>
+            '> ' + (i ? 'Update' : 'Historical') + ' [' + n + '] · ' + pair.excerpts[i]),
+        ]),
         t.plan.studyFindings ? '### Study findings before synthesis' : '',
         t.plan.studyFindings?.omitted ? 'Only the original excerpts fit in the synthesis context.' : '',
         ...(t.plan.studyFindings?.reportLinks ?? []).map(pair =>

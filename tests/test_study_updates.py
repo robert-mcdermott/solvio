@@ -212,3 +212,45 @@ def test_only_direct_updates_are_recorded(link, expected):
         commentCorrectionList={"commentCorrection": [link]},
     )
     assert evidence.publication(row).get("updatesPmid") == expected
+
+
+def test_distinctive_corrected_trial_is_held_even_without_followup():
+    question = "In the randomized trial of walking therapy versus early surgery for ankle pain, what improved?"
+    prior = dict(
+        BASE,
+        title="Walking therapy versus early surgery for ankle pain: REST Randomized Clinical Trial",
+        publicationAlerts=[dict(kind="correction", pmid="115")],
+    )
+    assert finish(question, [NEW], [prior]) == [NEW, prior]
+    assert finish("What happened in the randomized trial?", [NEW], [prior]) == [NEW]
+    assert finish(question, [NEW], [prior, dict(prior, key="PMID 40")]) == [NEW]
+    assert finish(question, [NEW], [dict(prior, publicationAlerts=[dict(kind="concern")])]) == [NEW]
+
+
+def test_historical_case_excerpts_require_reciprocal_links_and_exact_result_passages():
+    historical = "Available case results reflect participants with endpoint data. " + OVERALL
+    current = historical.replace("Available", "Complete")
+    earlier = dict(OLD, excerpt=historical)
+    later = dict(NEW, excerpt=current, title=OLD["title"], updatesPmid="21")
+    question = "What was the overall effect in the earlier review?"
+    actual = study_updates.edition_history(question, [later, earlier])
+    assert actual == [dict(sources=[2, 1], excerpts=[historical, current])]
+    assert not study_updates.edition_history("What were the findings?", [later, earlier])
+    for other in (
+        dict(later, updatesPmid=None),
+        dict(later, title="Another outcome"),
+        dict(later, excerpt="Complete case results. " + SUBGROUP),
+        dict(later, excerpt=current + " " + current),
+        dict(later, excerpt=current.replace("RR", "HR")),
+        dict(later, publicationAlerts=[dict(kind="correction")]),
+    ):
+        assert not study_updates.edition_history(question, [other, earlier])
+    scope = dict(papers=[later], withheldTitles=[earlier["title"]])
+    scope["priorEditions"] = study_updates.prior_editions([later, earlier], scope)
+    assert study_updates.confirmed_editions(scope, [later]) == [
+        dict(earlier="21", current="22", title=OLD["title"])
+    ]
+    assert not study_updates.confirmed_editions(scope, [dict(later, updatesPmid="99")])
+    assert not study_updates.confirmed_editions(
+        scope, [dict(later, publicationAlerts=[dict(kind="correction")])]
+    )

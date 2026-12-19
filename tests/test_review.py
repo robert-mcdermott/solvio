@@ -320,3 +320,52 @@ def test_pubmed_trial_label_only_exempts_a_matching_bibliographic_year(label, ou
         (row,) = review.validate_review(review.cited_claims(claim), [record], raw)
         assert row["claim"] == claim
         assert (row["verdict"] == "support") == (record == paper and supported)
+
+
+@pytest.mark.parametrize(
+    "label,expected",
+    [
+        ("- **Estimate (2019 Cochrane review, complete cases):**", True),
+        ("- Updated review (2019),", True),
+        ("- The 2019 review:", True),
+        ("- Updated review (2018),", False),
+        ("- Updated review (2019), 2019 participants,", False),
+        ("- In 2019,", False),
+        ("- The 2019 review at 5 years:", False),
+    ],
+)
+def test_review_year_is_metadata_only_in_a_matching_edition_label(label, expected):
+    claim = f"{label} RR 0.95 [1]"
+    quote = "The review reported an RR of 0.95."
+    paper = dict(
+        kind="PubMed",
+        title="Sleep study",
+        detail="Cochrane Database Syst Rev · 2019",
+        excerpt=quote,
+    )
+    raw = json.dumps([dict(index=0, verdict="support", quote=quote)])
+    for source in [paper, paper | {"detail": "Other journal · 2019"}, paper | {"kind": "Other"}]:
+        (row,) = review.validate_review(review.cited_claims(claim), [source], raw)
+        assert (row["verdict"] == "support") == (source == paper and expected)
+
+
+@pytest.mark.parametrize(
+    "label,estimate,valid",
+    [
+        ("High dose (≥5 mg/day)", "0.70", True),
+        ("Low dose (<5 mg/day)", "0.70", False),
+        ("High dose (>5 mg/day)", "0.70", False),
+        ("High dose (≥5 g/day)", "0.70", False),
+        ("High dose (≥5 mg/week)", "0.70", False),
+        ("High dose (≥5 mg/day)", "0.80", False),
+        ("High dose (≥5 mg/day) after 2 years", "0.70", False),
+    ],
+)
+def test_dose_definition_can_only_qualify_its_own_subgroup(label, estimate, valid):
+    definition = (
+        "The analysis compared high dose (≥ 5 mg per day) and low dose (< 5 mg per day) at 2 years."
+    )
+    result = "For the high dose studies the RR was 0.70 (95% CI 0.50 to 0.90)."
+    claim = f"{label}: RR {estimate} (95% CI 0.50 to 0.90) [1]."
+    assert bool(review.check_quantities(claim, [definition, result])) != valid
+    assert review.check_quantities(claim, [definition, result.replace("0.90", "0.99")])

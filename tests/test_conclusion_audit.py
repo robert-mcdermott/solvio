@@ -159,3 +159,19 @@ async def test_ratio_review_is_scoped_and_blind_to_writing_guidance(
 
     monkeypatch.setattr(audit.orchestrator, "ask", model)
     assert (await audit.audit(turn, None))["status"] == "checked"
+
+
+@pytest.mark.asyncio
+async def test_direct_reader_constrains_each_grade_and_rejects_unknown_values(monkeypatch):
+    route = SimpleNamespace(
+        provider="anthropic", base_url="https://api.anthropic.com/v1", model="claude-haiku-5-5"
+    )
+
+    async def ask(prompt, payload, reader, stage, model, **options):
+        schema = model.keywords["response_schema"]
+        assert set(schema["required"]) == set(conclusion_readers.AXES)
+        assert not schema["additionalProperties"]
+        return dict.fromkeys(conclusion_readers.AXES, "pass") | {"coverage": "missing"}
+
+    monkeypatch.setattr(conclusion_readers.orchestrator, "ask", ask)
+    assert set((await conclusion_readers.judge({}, route)).values()) == {"unavailable"}

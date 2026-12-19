@@ -404,6 +404,14 @@ def test_saved_and_repeated_records_do_not_inflate_followup_yield():
     turn.answer = "**Limitations:** Only the abstracts of 5 retrieved records were checked. Full text unavailable."
     corrected = discovery.ground_search_limit(turn)
     assert "4 distinct records" in corrected and corrected.endswith("Full text unavailable.")
+    turn.answer = "Search limitation: Only three records were retained, and none provides the primary trial's estimate."
+    corrected = discovery.ground_search_limit(turn)
+    assert "4 distinct records" in corrected
+    assert corrected.endswith(
+        "None of the available excerpts provides the primary trial's estimate."
+    )
+    turn.answer = "Search limitation: Three records were retained in the systematic review."
+    assert discovery.ground_search_limit(turn) == turn.answer
     turn.answer = "Search limitations: The search found no records for a subgroup."
     assert discovery.ground_search_limit(turn) == turn.answer
     assert "no new records" not in text

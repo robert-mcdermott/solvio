@@ -1202,3 +1202,21 @@ uv run manage.py replay_investigation output/update-knee/knee.json --output outp
 cmp output/update-knee/knee.md output/update-knee/rebuilt.md
 uv run -m benchmarks.followup_grading output/update-knee --case knee --suite update --route default
 ```
+
+### Repeat results and recovery check
+
+We repeated both two-round investigations with the same questions and grading key on revision `af51f4f`. The [repeat scores](../benchmarks/update_repeat_scores.json) preserve the results before subsequent fixes. Both reports reproduced byte for byte offline.
+
+| Investigation | Searches | Unique records | Reference papers retained | Cited statements accepted | Uncited statements | Reader checks passed |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Pediatric review and dose subgroups | 5 | 25 | 2/2 | 8/14 | 5 | Attribution, uncertainty |
+| Knee function at two and five years | 2 | 5 | 1/2 | 3/5 | 5 | Attribution, uncertainty |
+
+The direct Anthropic API reported Haiku 5.5 for all 58 investigation calls and three grading calls. The first knee grade was unusable. We constrained the reader to the five grading fields and allowed values, then scored each report once with that format. Neither report passed coverage, numerical completeness or comparison. The reader passed attribution even though the citation checker disputed a description of a secondary paper. A separate call to the same model is a consistency check. Independent scientific review remains outstanding.
+
+- The first round retrieved both pediatric review editions. The second used the update’s overall estimate and distinct subgroup estimates but lost the link to the earlier edition. The citation checker also rejected subgroup results where the thresholds and respective estimates were in different sentences.
+- The initial knee query added an unrequested instrument and returned zero matches. That round ended without evidence. The follow-up found the five-year paper but missed the original trial. A completed report can still contain an unanswered question.
+
+**Focused recovery check after changes.** We held the failing first query fixed and reran only the first knee round with live PubMed and 12 Haiku calls. The disclosed shorter query returned eight matches. Solvio retained the original paper, checked both linked correction notices and withheld its estimate because only notice metadata was available. The report reproduced offline. The answer misstated the retained count as three when the log showed four. A subsequent check grounds this wording in the search log. This run did not test the revised planner or the second question.
+
+The composer now recognizes the benchmark questions as investigations. Tests cover carrying reciprocal update links into the next round, checking separate dose definitions against the correct subgroup and inspecting historical excerpts in chat. These changes still need a fresh end-to-end assessment.

@@ -1,0 +1,228 @@
+{
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "code": "af51f4f",
+  "questionsSha256": "d24a2d296319176d5a3a13e5a19c606c994a5d3e7453e475c90b758567c26589",
+  "referencesSha256": "d5a90a5cbfbbc500886b391fb1d0a68add253d15fa7119a45336328da6a03180",
+  "results": [
+    {
+      "case": "diarrhea",
+      "reportSha256": "8592e666e3ba74bbc1c797b80de037c80cb16f71317a947cd7aa72a0296b01c4",
+      "complete": true,
+      "rounds": 2,
+      "searches": 5,
+      "failedSearches": 0,
+      "records": 25,
+      "repeats": 1,
+      "references": [
+        "26695080",
+        "31039287"
+      ],
+      "retrieved": [
+        "26695080",
+        "31039287"
+      ],
+      "cited": [
+        "26695080",
+        "31039287"
+      ],
+      "inFindings": [
+        "31039287"
+      ],
+      "missedInSearch": [],
+      "notCited": [],
+      "correctionHolds": [],
+      "heldForReview": [
+        "26695080"
+      ],
+      "numericWarnings": 3,
+      "citationLinks": {
+        "hits": 14,
+        "total": 14,
+        "rate": 1.0
+      },
+      "uncited": 5,
+      "omittedStatements": 0,
+      "citedStatements": 14,
+      "acceptedStatements": 8,
+      "expectedOpposition": false,
+      "oppositionSignal": false,
+      "reproduced": true,
+      "investigationCalls": 45,
+      "readerCalls": 1,
+      "unavailableReaderCalls": 0,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "pass",
+        "numbers": "fail",
+        "comparison": "fail",
+        "uncertainty": "pass"
+      },
+      "roundCoverage": [
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 1,
+          "failures": [],
+          "requested": [
+            "26695080"
+          ],
+          "cited": []
+        },
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "26695080",
+            "31039287"
+          ],
+          "cited": [
+            "31039287"
+          ]
+        }
+      ],
+      "roundsWithSources": 2,
+      "revision": [
+        "withheld",
+        "unavailable"
+      ]
+    },
+    {
+      "case": "knee",
+      "reportSha256": "f0736ca93ecef311c0a78674ab484c31b03694eebae4614cb4455ba3783c0cf9",
+      "complete": true,
+      "rounds": 2,
+      "searches": 2,
+      "failedSearches": 0,
+      "records": 5,
+      "repeats": 0,
+      "references": [
+        "30285177",
+        "35802374"
+      ],
+      "retrieved": [
+        "35802374"
+      ],
+      "cited": [
+        "35802374"
+      ],
+      "inFindings": [
+        "35802374"
+      ],
+      "missedInSearch": [
+        "30285177"
+      ],
+      "notCited": [],
+      "correctionHolds": [],
+      "heldForReview": [],
+      "numericWarnings": 1,
+      "citationLinks": {
+        "hits": 5,
+        "total": 5,
+        "rate": 1.0
+      },
+      "uncited": 5,
+      "omittedStatements": 0,
+      "citedStatements": 5,
+      "acceptedStatements": 3,
+      "expectedOpposition": false,
+      "oppositionSignal": null,
+      "reproduced": true,
+      "investigationCalls": 13,
+      "readerCalls": 2,
+      "unavailableReaderCalls": 1,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "pass",
+        "numbers": "fail",
+        "comparison": "fail",
+        "uncertainty": "pass"
+      },
+      "roundCoverage": [
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "30285177"
+          ],
+          "cited": []
+        },
+        {
+          "initial": [
+            "35802374"
+          ],
+          "additional": [],
+          "followups": 0,
+          "failures": [],
+          "requested": [
+            "30285177",
+            "35802374"
+          ],
+          "cited": [
+            "35802374"
+          ]
+        }
+      ],
+      "roundsWithSources": 1,
+      "revision": [
+        null,
+        "withheld"
+      ]
+    }
+  ],
+  "focusedRecovery": {
+    "case": "knee",
+    "round": 1,
+    "replayedInitialPlan": true,
+    "fullRepeat": false,
+    "reportSha256": "472c9bb451ed157461ee290f3658183fa1270afbd6678fe7152e76a0ca365de6",
+    "reproduced": true,
+    "investigationCalls": 12,
+    "searches": [
+      {
+        "terms": [
+          "nonobstructive meniscal tear",
+          "knee function KOOS noninferiority"
+        ],
+        "matches": 0
+      },
+      {
+        "terms": [
+          "nonobstructive meniscal tear",
+          "knee function"
+        ],
+        "matches": 8
+      },
+      {
+        "terms": [
+          "nonobstructive meniscal tear",
+          "International Knee Documentation Committee"
+        ],
+        "matches": 3
+      }
+    ],
+    "retained": [
+      "PMID 27474105",
+      "PMID 31227493",
+      "PMID 30285177",
+      "PMID 28003302"
+    ],
+    "noticeChecks": [
+      {
+        "pmid": "30285177",
+        "notice": "30512083",
+        "status": "metadata"
+      },
+      {
+        "pmid": "30285177",
+        "notice": "32154847",
+        "status": "metadata"
+      }
+    ],
+    "revision": "withheld"
+  }
+}

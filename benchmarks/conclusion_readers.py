@@ -9,7 +9,7 @@ from pathlib import Path
 
 from solvio import claim_audit, orchestrator, statistical_support
 from solvio.catalog import routes
-from solvio.providers import ProviderError, RateLimited, generate
+from solvio.providers import ProviderError, RateLimited, generate, structured_route
 from solvio.publications import pmid
 
 QUESTIONS = Path(__file__).with_name("conclusion_questions.json")
@@ -139,13 +139,23 @@ async def judge(data, route, prompt=PROMPT, *, retries=None):
 
 
 async def read_once(data, route, prompt):
+    options = {}
+    if structured_route(route):
+        options["response_schema"] = {
+            "type": "object",
+            "properties": {
+                axis: {"type": "string", "enum": ["pass", "fail", "unsure"]} for axis in AXES
+            },
+            "required": list(AXES),
+            "additionalProperties": False,
+        }
     try:
         raw = await orchestrator.ask(
             prompt,
             data,
             route,
             "conclusionReview",
-            partial(generate, extended_planning=True),
+            partial(generate, extended_planning=True, **options),
             passages=True,
         )
         if (

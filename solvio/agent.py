@@ -382,6 +382,8 @@ def dialogue(turn, history, *, include_findings=True):
                     payload["savedComparators"] = turn.plan.get("savedComparators", [])
                     payload["refreshedComparators"] = turn.plan.get("refreshedComparators", [])
                     payload["withheldTitles"] = scope["withheldTitles"]
+                    if editions := study_updates.confirmed_editions(scope, turn.sources):
+                        payload["priorEditions"] = editions
             payload["candidateDifferences"] = turn.plan.get("evidenceChecks", [])
         if turn.plan.get("claimRef"):
             payload["previouslyRetrieved"] = claim_audit.repeated(turn)
@@ -470,6 +472,8 @@ def pause_for_review(turn):
         # Only newly proposed investigations can request extra verification calls.
         if turn.plan.get("discovery") and "findingRef" not in turn.plan:
             turn.plan["verifyDiscovery"] = True
+            if phrase := discovery.shorter_focus(turn.plan, turn.question):
+                turn.plan["emptyFocus"] = phrase
             if not turn.plan.get("namedStudy") and research_questions.requested_designs(
                 turn.question
             ):
@@ -688,7 +692,9 @@ async def select_next_read(turn, route, model, completed):
         if reads >= limits["limit"]:
             plan["stopReason"] = "budget"
             return
-        if not discovery.eligible(turn, plan["finished"][-1]):
+        if not discovery.eligible(turn, plan["finished"][-1]) and not (
+            reads == 1 and discovery.empty_retry(turn)
+        ):
             plan["stopReason"] = "noLead"
             return
     elif reads == len(plan["steps"]):
@@ -1486,7 +1492,7 @@ If definitions differ, name the specific difference with a citation per trial.""
         system += research_questions.COMPARISON_GUIDE + study_updates.GUIDE
         if turn.plan.get("comparisonScope", {}).get("withheldTitles"):
             system += """
-State which earlier publication is on hold. If an update could be that
+State which earlier publication is on hold. Unless priorEditions confirms the link, if an update could be that
 publication, leave the update unresolved. Never silently substitute a different
 edition or an older pair of studies. Treat estimates quoted as background
 as pointers only. Explain which comparison remains possible and cite it."""
@@ -1899,6 +1905,10 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                 if turn.plan.get("orchestrated") and turn.plan["queries"][0].get("extractFindings"):
                     verify_approval(turn)
                     scope = turn.plan["queries"][0]
+                    if turn.plan.get("verifyDiscovery") and (
+                        history_rows := study_updates.edition_history(turn.question, turn.sources)
+                    ):
+                        turn.plan["editionHistory"] = history_rows
                     if (
                         turn.plan.get("verifyDiscovery")
                         and not turn.plan.get("namedStudy")

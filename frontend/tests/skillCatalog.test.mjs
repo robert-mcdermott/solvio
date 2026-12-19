@@ -176,9 +176,9 @@ test('a comparison can follow the evidence directly from the composer', () => {
 })
 
 test('public review questions and explicit comparisons use linked investigations', () => {
-  const cases = ['public', 'open'].flatMap((suite) =>
+  const cases = ['public_investigation', 'open_investigation', 'update'].flatMap((suite) =>
     JSON.parse(
-      readFileSync(new URL(`../../benchmarks/${suite}_investigation_questions.json`, import.meta.url)),
+      readFileSync(new URL('../../benchmarks/' + suite + '_questions.json', import.meta.url)),
     ),
   )
   const prior = {
@@ -206,7 +206,7 @@ test('public review questions and explicit comparisons use linked investigations
     const [first, next] = questions
     assert.equal(parent(first), undefined)
     assert.equal(parent(next).id, prior.id)
-    assert.equal(parent(next.replace('Compare that', 'How does that compare')).id, prior.id)
+    assert.equal(parent(next.replace(/^Compare (that(?: trial)?) /, 'How does $1 compare ')).id, prior.id)
     assert.equal(parent(next, { plan: { ...prior.plan, findingRef: {} } }), undefined)
     for (const change of [
       { mode: 'chat' },

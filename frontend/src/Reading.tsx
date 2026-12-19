@@ -903,7 +903,11 @@ export function Exchange({
                       ? turn.plan.steps?.[0].terms.join(' AND ')
                       : turn.plan.steps?.[0].terms[0]}
                   </strong>{' '}
-                  and adds a phrase from a newly retrieved title or excerpt.{' '}
+                  and uses a phrase from a newly retrieved title or excerpt when available.{' '}
+                  {turn.plan.queries?.[0]?.emptyRetry && (
+                    <>If the first search has zero matches, one search within this limit can use{' '}
+                    <strong>{turn.plan.queries[0].emptyRetry}</strong>.{' '}</>
+                  )}
                   {turn.plan.queries?.[0]?.allowDesignCheck && (
                     <>If the evidence looks one-sided, Solvio may keep both original terms and add a
                     study design from a paper for one check within this limit. </>
@@ -938,9 +942,11 @@ export function Exchange({
               {!!turn.plan.comparisonScope?.withheldTitles.length && (
                 <div>
                   <strong>Publication alert · Check the original notice</strong>
-                  <p>Approval shares only the title of each flagged paper so the model can identify the comparison.</p>
+                  <p>Approval shares {turn.plan.comparisonScope.priorEditions?.length ? 'titles and the PubMed update links below' : 'only the title of each flagged paper'} so the model can identify the comparison.</p>
                   <ul>
                     {turn.plan.comparisonScope.withheldTitles.map((title, i) => <li key={i}>{title}</li>)}
+                    {turn.plan.comparisonScope.priorEditions?.map(pair =>
+                      <li key={pair.earlier}>PMID {pair.earlier} updated by PMID {pair.current}</li>)}
                   </ul>
                 </div>
               )}
@@ -1695,6 +1701,20 @@ export function Exchange({
           ))}
         </details>
       )}
+      {turn.plan.editionHistory?.map(pair => (
+        <details className="study-findings" key={pair.sources.join('-')}>
+          <summary>Review history · Earlier and updated results</summary>
+          <p>These editions belong to the same review. Count them once. Check the analysis populations and timing before comparing estimates. Solvio excluded the historical excerpt from synthesis.</p>
+          {pair.sources.map((n, i) => (
+            <blockquote key={n}>
+              <button type="button" className="link" onClick={() => inspect(n - 1)}>
+                {i ? 'Update' : 'Historical'} · [{n}] {turn.sources[n - 1]?.detail}
+              </button>
+              <p>{pair.excerpts[i]}</p>
+            </blockquote>
+          ))}
+        </details>
+      ))}
       {turn.plan.studyFindings && (
         <StudyFindings findings={turn.plan.studyFindings} sources={turn.sources} inspect={inspect} />
       )}

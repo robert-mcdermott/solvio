@@ -932,6 +932,10 @@ def preview_search(plan, available):
                 preview["recoverComparisons"] = True
             if plan.get("discovery"):
                 preview["checkCoverage"] = True
+                if phrase := plan.get("emptyFocus"):
+                    preview["emptyRetry"] = query_for(
+                        kind, terminology.expand([terms[0], phrase]), service=service
+                    )
             if kind == PUBMED and service == NCBI and not plan.get("discovery", {}).get("review"):
                 preview["correctionLimit"] = 3
                 if (

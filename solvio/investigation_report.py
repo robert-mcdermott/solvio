@@ -140,6 +140,7 @@ def snapshot(chain, repeats):
     for turn in chain:
         plan = turn.plan
         titles = plan.get("comparisonScope", {}).get("withheldTitles", [])
+        editions = plan.get("comparisonScope", {}).get("priorEditions", [])
         reviews = [assessment(turn)]
         for retry in repeats[str(turn.pk)]:
             if retry.sources != turn.sources or retry.searches != turn.searches:
@@ -168,6 +169,7 @@ def snapshot(chain, repeats):
                     else {}
                 ),
                 **({"withheldTitles": titles} if titles else {}),
+                **({"priorEditions": editions} if editions else {}),
                 "question": turn.question,
                 "answer": turn.answer,
                 "model": project_fields(vars(turn), MODEL),
@@ -176,6 +178,7 @@ def snapshot(chain, repeats):
                     (
                         "discovery",
                         "namedStudy",
+                        "editionHistory",
                         "studyFindings",
                         "gapCheck",
                         "coverage",
@@ -641,7 +644,32 @@ def history(rounds, mapping, entries):
                 for source in rounds[i - 2]["sources"]
             ):
                 raise ValueError
-            lines.append("Earlier publication alert · Title only for context · " + md(title))
+            label = (
+                "Title and update metadata" if r.get("priorEditions") else "Title only for context"
+            )
+            lines.append(f"Earlier publication alert · {label} · " + md(title))
+        if "priorEditions" in r:
+            if i == 1 or any(
+                row not in [e for _, e in study_updates.editions(rounds[i - 2]["sources"])]
+                or row["title"] not in r.get("withheldTitles", [])
+                for row in r["priorEditions"]
+            ):
+                raise ValueError("Invalid earlier edition")
+            for row in r["priorEditions"]:
+                lines.append(
+                    f"Previous round · PMID {row['earlier']} updated by PMID {row['current']} · Same review series."
+                )
+        if "editionHistory" in plan:
+            if plan["editionHistory"] != study_updates.edition_history(r["question"], r["sources"]):
+                raise ValueError("Invalid edition excerpts")
+            for pair in plan["editionHistory"]:
+                lines.append(
+                    "**Review history** · Linked editions, not independent evidence. Check analysis populations and timing. The historical excerpt is excluded from synthesis."
+                )
+                for label, n, passage in zip(
+                    ("Historical", "Update"), pair["sources"], pair["excerpts"], strict=True
+                ):
+                    lines.append(f"- {label} · {link(local[n])} · {md(passage)}")
         if saved := plan.get("savedComparators"):
             retrieved = {n for search in r["searches"] for n in search.get("citations", [])}
             if (
@@ -694,6 +722,11 @@ def history(rounds, mapping, entries):
                 lines.append(
                     f"Option {decision['option']} · {md(decision['gap'])}"
                     + (f" · Term source {md(basis)}" if basis else "")
+                    + (
+                        " · No initial matches. Retried with the approved shorter phrase."
+                        if decision.get("emptyRetry")
+                        else ""
+                    )
                     + (
                         " · Limited variation in provisional findings. Both initial terms retained for a design check."
                         if decision.get("designCheck")

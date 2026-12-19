@@ -2793,3 +2793,95 @@ def test_earlier_report_lookup_uses_title_and_approved_budget(client, start, rev
     assert len(turn.searches) == 2
     assert "followup" not in state["calls"]
     assert client.get(report_url(turn)).status_code == 200
+
+
+@pytest.mark.parametrize("review", [True, False])
+def test_confirmed_zero_can_use_explicit_shorter_query_once(start, client, review):
+    turn, state = explore(
+        start,
+        LIMITS | {"limit": 2, "review": review},
+        question="In a randomized trial for stroke, what was the difference in walking speed?",
+        planning={"terms": ["stroke", "walking speed TEST noninferiority"]},
+        batches=[[], [article(2, "Walking speed increased slightly.")]],
+    )
+    query = turn.plan["queries"][0]
+    assert "walking speed" in query["emptyRetry"] and "TEST" not in query["emptyRetry"]
+    original = turn.plan["reviewId"]
+    assert approve(client, turn).status_code == 200
+    if review:
+        advance(turn)
+        advance(turn)
+        assert turn.status == "awaiting" and len(turn.searches) == 1
+        assert approve(client, turn, reviewId=original).status_code == 409
+        assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.plan["steps"][1]["terms"] == ["stroke", "walking speed"]
+    assert len(turn.searches) == 2 and "followup" not in state["calls"]
+    assert "approved shorter phrase" in client.get(report_url(turn)).json()["markdown"]
+    assert evidence.matches_review(turn, agent.services())
+    turn.plan["steps"][1]["terms"][1] = "something else"
+    assert not evidence.matches_review(turn, agent.services())
+
+
+def test_empty_search_retry_never_treats_an_outage_as_zero(start, client):
+    turn, state = explore(
+        start,
+        question="What was the change in walking speed after stroke?",
+        planning={"terms": ["stroke", "walking speed noninferiority"]},
+        timeout=PUBMED,
+    )
+    assert turn.plan["queries"][0]["emptyRetry"]
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert len(turn.searches) == 1 and "decision" not in turn.plan
+
+
+def test_edition_history_is_local_and_replay_checks_both_passages(client, start, monkeypatch):
+    old = "Available case results. The overall RR was 0.85 (95% CI 0.69 to 1.15)."
+    new = "Complete case results. The overall RR was 0.91 (95% CI 0.72 to 1.17)."
+    title = "Walking after stroke: systematic review"
+    earlier = dict(article(1, old), title=title, publicationAlerts=[dict(kind="update", pmid="2")])
+    updated = dict(article(2, new), title=title, updatesPmid="1")
+    turn, state = explore(
+        start,
+        question="What was the overall effect in the earlier systematic review?",
+        batches=[[earlier, updated]],
+        followup={"action": "finish"},
+    )
+
+    async def findings(*args):
+        return {"skipped": [], "papers": [{"source": 2, "results": [new]}]}
+
+    async def answer(system, messages, **kwargs):
+        state["answer"] = json.loads(messages[0]["content"])
+        yield "Summary {{source 2}}"
+
+    async def review(turn, route):
+        return [dict(source=2, verdict="support", claim=turn.answer, quote=new)], ""
+
+    monkeypatch.setattr(agent, "generate", answer)
+    monkeypatch.setattr(agent, "assess", review)
+    monkeypatch.setattr(agent.study_findings, "extract", findings)
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert "0.85" not in json.dumps(state["answer"])
+    data = client.get(report_url(turn)).json()
+    assert "Historical" in data["markdown"] and "0.85" in data["markdown"]
+    snapshot = data["replay"]["snapshot"]
+    snapshot["rounds"][0]["plan"]["editionHistory"][0]["excerpts"][0] = new
+    with pytest.raises(ValueError, match="Invalid edition excerpts"):
+        investigation_report.package(snapshot)
+
+    state.update(
+        planning={"terms": ["stroke", "exercise"]}, batches=[[article(3, "Exercise after stroke.")]]
+    )
+    next_turn = Turn.objects.get(pk=continue_plan(client, turn).json()["id"])
+    advance(next_turn)
+    expected = [dict(earlier="1", current="2", title=title)]
+    assert next_turn.plan["comparisonScope"]["priorEditions"] == expected
+    assert approve(client, next_turn).status_code == 200
+    finish(next_turn)
+    assert state["answer"]["priorEditions"] == expected
+    assert "0.85" not in json.dumps(state["answer"])
+    report = client.get(report_url(next_turn)).json()
+    assert "PMID 1 updated by PMID 2" in report["markdown"]

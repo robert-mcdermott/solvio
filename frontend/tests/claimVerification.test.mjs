@@ -60,3 +60,19 @@ test('transcript keeps publication links and restricted results tied to local re
   assert.match(text, /Result · Full result\./)
   assert.match(text, /Result · Check subgroup or restricted analysis · Subset result\./)
 })
+
+test('transcript keeps historical excerpts distinct from verified findings', async () => {
+  const { decisionLabel } = await import('../src/api.ts')
+  assert.match(decisionLabel({ action: 'search', option: 2, emptyRetry: true }), /no matches/)
+  const text = chatMarkdown('History', [{
+    question: 'Compare editions', answer: 'Earlier result withheld.', review: [], searches: [], sources: [],
+    plan: {
+      comparisonScope: { priorEditions: [{ earlier: '21', current: '22' }] },
+      editionHistory: [{ sources: [2, 1], excerpts: ['Old estimate.', 'New estimate.'] }],
+    },
+  }])
+  assert.ok(text.includes('PMID 21 updated by PMID 22'))
+  assert.ok(text.includes('excluded from synthesis'))
+  assert.ok(text.includes('Historical [2] · Old estimate.'))
+  assert.ok(text.includes('Update [1] · New estimate.'))
+})

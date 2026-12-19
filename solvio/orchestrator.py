@@ -259,7 +259,9 @@ applies. Do not carry a diagnostic outcome into a search about participation."""
             ):
                 seed_prompt += """
 For an original randomized trial, use the intervention and the distinctive
-comparator or endpoint. Avoid carrying over a pooled review design."""
+comparator or endpoint. Avoid carrying over a pooled review design.
+Do not guess instrument names or abbreviations. Keep statistical tests and
+noninferiority margins out of the query. Check these during extraction."""
             if continuation:
                 request["priorSearches"] = continuation["searches"]
                 seed_prompt += """
@@ -391,7 +393,11 @@ explanations for this trait. Seek reported expression associations in specific t
 protein interactions or fine-mapping and linked signals when supported by allowedBasis.
 Retain the same phenotype. Do not substitute a general gene association for variant evidence.
 If there is no relevant new phrase, finish."""
-            if check := discovery.missing_edition(turn) or discovery.missing_pooled_contrast(turn):
+            if check := (
+                (len(p["steps"]) == 1 and discovery.empty_retry(turn))
+                or discovery.missing_edition(turn)
+                or discovery.missing_pooled_contrast(turn)
+            ):
                 decision, query = check
                 p["steps"].append(query)
                 p["sources"].append(PUBMED)

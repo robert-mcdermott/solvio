@@ -535,6 +535,12 @@ For linked requests such as “Compare that evidence with a randomized trial,”
 
 Ask a question such as “Compare the earlier review with its update. What was the overall result and did the effect vary by subgroup?” If the first search finds only a later report, Solvio can use a more specific phrase or a trial acronym from its title within the approved PubMed search limit. Long structured abstracts may show an ellipsis between the introduction and the results to make room for findings.
 
+If an outcome phrase includes extra statistical terms or an acronym absent from your question, the plan may show a shorter PubMed query. Solvio can use it once if the first search returns zero matches. This counts toward your search limit. A timeout or a search with matches subsequently excluded from screening does not trigger this retry. If you review each search, you still approve the shorter query before it runs.
+
+Open **Review history** in chat to inspect excerpts from two editions. This section requires reciprocal PubMed update links, identical titles and a single matching type of estimate with an interval in each explicit available-case or complete-case passage. Check that the outcomes, analysis populations and follow-up times are comparable. Solvio keeps the older passage out of model synthesis and verified claims. The reproducible report checks each excerpt against its saved publication.
+
+For a follow-up such as “Compare that trial with its longer follow-up,” check the previous papers listed in the new plan. A plan that carries review editions forward shows the two linked PubMed IDs before approval. If a correction notice has only metadata, its effect on the result remains unresolved.
+
 In **Study findings**, expand **Related reports** and select a title to inspect the record. A **PubMed update** follows a direct publication link. A **Matching trial label** flags an earlier report with a correction. A **Shared registration** suggests possible overlap. Check the participants, time point and outcome before treating reports as independent. Earlier results under a publication alert stay out of verified findings.
 
 The labels beside passages call attention to population, restricted analyses and interaction tests. They use wording in the source and can miss implicit groups. An explicit subgroup result alone can trigger a reread for a missing overall estimate or leave an overall question partially answered. Check the analysis set and look for a direct test of a subgroup difference.

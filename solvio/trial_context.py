@@ -8,6 +8,41 @@ from . import statistical_support as stats
 # identifier from numeric checking, never the numbers in the result itself.
 ACCESSION = re.compile(r"\b(?:PMID\s*:?\s*(?P<pmid>[0-9]{1,11})|(?P<nct>NCT[0-9]{8}))\b", re.I)
 ACRONYM = re.compile(r"(?<![\w-])(?=[A-Z][a-z-]*[A-Z])[A-Z][A-Za-z-]{2,30}[ -][0-9]{1,4}\b")
+REVIEW_LABEL = re.compile(
+    r"(?:(?<=\()|(?<=\bthe )|^)(?P<before>(?:19|20)\d{2}) "
+    r"(?P<series>(?:cochrane |systematic )?)review\b"
+    r"|\b(?P<kind>(?:cochrane |systematic )?)review \((?P<after>(?:19|20)\d{2})\)",
+    re.I,
+)
+
+
+def review_label(text, source):
+    """Check a review edition against publication metadata, never a date in the abstract."""
+    detail = source.get("detail") or ""
+    year = re.search(r" · ((?:19|20)\d{2})$", detail)
+    if not year or not (label := REVIEW_LABEL.search(text)):
+        return text, []
+    if re.search(r"\b(?:protocol|editorial|comment|erratum)\b", source.get("title", ""), re.I):
+        return text, []
+    cochrane = detail.lower().startswith(
+        ("cochrane database syst rev · ", "cochrane database of systematic reviews · ")
+    )
+    kind = (label["series"] or label["kind"] or "").strip().lower()
+    if kind == "cochrane" and not cochrane:
+        return text, [
+            "Check the attribution. The cited journal does not identify a Cochrane review."
+        ]
+    if not cochrane and not re.search(
+        r"\bsystematic review\b",
+        (source.get("type") or "") + " " + (source.get("title") or ""),
+        re.I,
+    ):
+        return text, []
+    field = "before" if label["before"] else "after"
+    if label[field] != year[1]:
+        return text, ["Check the attribution. The review year differs from the cited publication."]
+    start, end = label.span(field)
+    return text[:start] + text[end:], []
 
 
 def identifiers(text, source):
@@ -79,6 +114,52 @@ RESTRICTED = re.compile(
 )
 OPERATORS = {"at least": ">=", "≥": ">=", "at most": "<=", "≤": "<="}
 
+# A paper can define the groups once and report their effects separately.
+# Require the same named stratum, threshold, comparison operator and unit.
+STRATUM = re.compile(r"\b(high|low)[ -](?:[a-z]+ )?dose\b", re.I)
+CUTOFF = re.compile(
+    STRATUM.pattern + r"\s*\(" + OP + r"(?P<value>\d+(?:\.\d+)?)\s*"
+    r"(?P<unit>(?:(?:million|billion) )?(?:mg|mcg|g|iu|cfus?)(?:/| per )(?:day|week))\)",
+    re.I,
+)
+
+
+def dose_result(statement, parts):
+    """Bind a separate definition to exactly one group-specific estimate."""
+    if len(parts) != 2 or len(STRATUM.findall(statement)) != 1:
+        return None
+    claim = CUTOFF.search(statement)
+    if not claim:
+        return None
+
+    def key(match):
+        op = match["op"].lower()
+        unit = match["unit"].lower().replace("cfus", "cfu").replace(" per ", "/")
+        return match[1].lower(), OPERATORS.get(op, op), match["value"], unit
+
+    definitions, result = parts
+    matches = list(CUTOFF.finditer(definitions))
+    by_group = {key(m)[0]: key(m)[1:] for m in matches}
+    if (
+        len(matches) != 2
+        or set(by_group) != {"high", "low"}
+        or by_group["high"][1:] != by_group["low"][1:]
+        or (by_group["high"][0], by_group["low"][0]) not in {(">=", "<"), (">", "<=")}
+        or key(claim) not in {key(m) for m in matches}
+        or stats.trial_effects(stats.normalize(definitions))
+        or [s.lower() for s in STRATUM.findall(result)] != [claim[1].lower()]
+        or CUTOFF.search(result)
+    ):
+        return None
+    effects = list(stats.comparison_effects(stats.normalize(statement)))
+    if (
+        len(effects) != 1
+        or not effects[0][1]
+        or effects != list(stats.comparison_effects(stats.normalize(result)))
+    ):
+        return None
+    return statement[: claim.start()] + statement[claim.end() :], [result]
+
 
 def criterion(text):
     matches = [*MARKER.finditer(text), *AGE.finditer(text)]
@@ -95,6 +176,8 @@ def criterion(text):
 
 def result_statement(statement, parts):
     """Isolate a result only if a selected enrollment passage verifies its qualifier."""
+    if bound := dose_result(statement, parts):
+        return bound
     if len(parts) < 2 or RESTRICTED.search(statement):
         return statement, parts
     claim = criterion(statement)

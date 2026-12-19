@@ -337,6 +337,31 @@ def related_reports(question, chosen, pool, ratings, predecessors):
             prior = [r for r in predecessors if study_updates.corrected_original(r) == match[1]]
             if len(prior) == 1 and study_updates.links([prior[0], new]):
                 return [new, prior[0], *chosen[:i], *chosen[i + 1 :]][: TOOLS[PUBMED].limit]
+        # The initial search can find the corrected original before any
+        # follow-up. Route one distinctive title to notice review only.
+        if research_questions.TRIAL.search(question):
+            terms = words(question) - {
+                "randomized",
+                "randomised",
+                "trial",
+                "clinical",
+                "controlled",
+                "patients",
+                "study",
+                "effect",
+                "versus",
+                "compared",
+                "outcome",
+                "treatment",
+                "results",
+            }
+            candidates = [
+                r
+                for r in predecessors
+                if study_updates.corrected_original(r) and len(terms & words(r["title"])) >= 5
+            ]
+            if len(candidates) == 1:
+                return keep_hold(chosen, candidates[0])
     if predecessors and study_updates.UPDATE.search(question):
         # Keep both ends, even if the new edition ranked last.
         for i, new in enumerate(chosen):

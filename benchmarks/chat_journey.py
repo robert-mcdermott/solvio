@@ -1545,11 +1545,19 @@ def test_chat_named_study_checks_whole_answer(chat, monkeypatch, adopt, compare)
 
 
 @pytest.mark.django_db(transaction=True)
-def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch):
+@pytest.mark.parametrize("history", [False, True])
+def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch, history):
     from solvio import claim_audit, completeness, conclusion_audit
 
     page, posts = chat
     result = "The overall risk ratio was 0.95 (95% CI 0.80 to 1.13)."
+    prior = "Prior sleep assessment."
+    title = "Exercise and sleep meta-analysis"
+    earlier = "Earlier exercise review"
+    if history:
+        result = "Complete case analysis found an overall risk ratio of 0.95 (95% CI 0.80 to 1.13)."
+        prior = "Available case analysis found an overall risk ratio of 0.74 (95% CI 0.58 to 1.02)."
+        earlier = title
     stages = []
 
     def allow(route):
@@ -1558,11 +1566,20 @@ def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch):
 
     async def lookup(self):
         return 2, [
-            dict(pmid="32", title="Exercise and sleep meta-analysis", abstractText=result),
+            dict(
+                pmid="32",
+                title=title,
+                abstractText=result,
+                commentCorrectionList={
+                    "commentCorrection": [dict(type="UpdateOf", source="MED", id="31")]
+                    if history
+                    else []
+                },
+            ),
             dict(
                 pmid="31",
-                title="Earlier exercise review",
-                abstractText="Prior sleep assessment.",
+                title=earlier,
+                abstractText=prior,
                 commentCorrectionList={
                     "commentCorrection": [dict(type="UpdateIn", source="MED", id="32")]
                 },
@@ -1611,7 +1628,9 @@ def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch):
     monkeypatch.setattr("solvio.agent.assess", review)
     box = page.get_by_label("Ask Solvio")
     box.fill(
-        "How consistent is the evidence from meta-analyses that exercise improves sleep in adults?"
+        "How consistent is the overall evidence from the earlier review and updated meta-analysis of exercise and sleep in adults?"
+        if history
+        else "How consistent is the evidence from meta-analyses that exercise improves sleep in adults?"
     )
     box.press("Enter")
     approve = page.get_by_role("button", name="Approve investigation")
@@ -1624,8 +1643,14 @@ def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch):
     assert stages.count("primary") == 1 and len(posts) == 1
     assert "Overall population mentioned" in panel.inner_text()
     assert "PubMed update" in panel.inner_text()
-    panel.get_by_role("button", name="Earlier · [2] Earlier exercise review").click()
-    page.get_by_text("Prior sleep assessment.", exact=True).last.wait_for(timeout=5000)
+    if history:
+        editions = page.locator("details.study-findings").filter(has_text="Review history")
+        editions.locator("summary").click()
+        assert prior in editions.inner_text() and result in editions.inner_text()
+        editions.get_by_role("button", name="Historical", exact=False).click()
+    else:
+        panel.get_by_role("button", name="Earlier · [2] " + earlier).click()
+    page.get_by_text(prior, exact=True).last.wait_for(timeout=5000)
     page.get_by_title("Close sources").click()
     panel.get_by_role("button", name="Update · [1] Exercise and sleep meta-analysis").click()
     page.get_by_text(result, exact=True).last.wait_for()
