@@ -318,6 +318,44 @@ class Survival(Data):
         )
 
 
+class BootstrapFigure(Data):
+    kind: Literal["bootstrap"]
+    statistic: Literal["Mean", "Median", "Mean paired change"]
+    measure: Annotated[str, Field(min_length=1, max_length=360, pattern=r"\S")]
+    unit: Annotated[str, Field(min_length=1, max_length=50, pattern=r"\S")]
+    engine: Literal["pyodide", "podman", "docker"]
+    seed: Annotated[int, Field(strict=True, ge=0, le=4294967295)]
+    missing: Literal["common", "blank"]
+    included: Annotated[int, Field(strict=True, ge=2, le=2000)]
+    excluded: Count
+    estimate: Number
+    interval95: tuple[Number, Number] | None
+
+    @model_validator(mode="after")
+    def check_result(self):
+        if self.included + self.excluded > 10000:
+            raise ValueError("Invalid bootstrap row counts.")
+        # Percentile intervals need not contain the point estimate.
+        if self.interval95 and self.interval95[0] >= self.interval95[1]:
+            raise ValueError("Use null for a collapsed interval.")
+        return self
+
+    def select(self, index):
+        if index == 0:
+            bounds = " to ".join(map(str, self.interval95)) if self.interval95 else "collapsed"
+            return "Estimate and interval", (
+                f"{self.statistic} · {self.measure} · {self.estimate} {self.unit} · "
+                f"95% percentile bootstrap interval {bounds}"
+            )
+        if index == 1:
+            rule = "Blanks only" if self.missing == "blank" else "Blanks, NA, N/A, NULL"
+            return "Sample and method", (
+                f"{self.included} complete · {self.excluded} excluded · {rule} · "
+                f"2,000 resamples · seed {self.seed} · {self.engine}"
+            )
+        raise IndexError
+
+
 class BoxStats(Data):
     min: Number
     q1: Number
@@ -615,6 +653,7 @@ Figure = Annotated[
     | Survival
     | Scatter
     | AnnDataFigure
+    | BootstrapFigure
     | GroupedFigure
     | FollowupFigure
     | CohortFigure,

@@ -1,3 +1,4 @@
+import { intervalFigure } from './intervalFigure'
 import { HistogramCanvas } from './HistogramCanvas'
 import { BringToChat } from './ChatResult'
 import { snapshot, isSample } from './resultSummary'
@@ -321,6 +322,7 @@ export function BootstrapFigure({
       )}
       {verified.saved && <ReplayComparison saved={verified.saved} run={run} />}
       <BringToChat
+        plot={() => intervalFigure(run, label)}
         build={() =>
           snapshot(
             tools[s.operation],

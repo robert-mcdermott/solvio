@@ -99,6 +99,8 @@ def calculations(item):
     f = item.figure
     if f is None:
         return []
+    if f.kind == "bootstrap":
+        return [" · ".join(f.select(i)) for i in (0, 1)]
     if f.kind == "scatter":
         pearson, spearman = verified_coefficients(f.pairs, (row.value for row in item.chart.rows))
         return [
@@ -237,6 +239,7 @@ def standalone(raw, escape):
     methods = {
         "forest": "Study estimates and intervals are displayed separately. Check the reported effect scale and reference group.",
         "cohort": "Descriptive summaries use the recorded denominators. Check missingness and visit definitions before comparing groups.",
+        "bootstrap": "The saved estimate uses complete observations or pairs. The percentile interval uses 2,000 resamples. The aggregate figure cannot reproduce the resampling distribution. Check independence and missingness.",
         "grouped": "Boxes show the middle 50% of observed values. Whiskers span the minimum to maximum. Differences are descriptive.",
         "followup": "Baseline measurements are grouped by whether follow-up was recorded. This cannot identify the cause of missingness.",
         "anndata": "The report uses saved aggregate values. Check the aggregation unit before treating groups as independent observations.",

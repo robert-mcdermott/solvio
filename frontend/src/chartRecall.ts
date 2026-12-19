@@ -47,6 +47,7 @@ export const plotNames = {
   scatter: 'scatter plot',
   followup: 'follow-up box plot',
   grouped: 'grouped box plot',
+  bootstrap: 'bootstrap interval plot',
 }
 
 // Match a request to display a result, never a request to change the analysis or write code.
@@ -66,6 +67,7 @@ export function plotRequest(text: string) {
   )
   if (!match) return
   const noun = match[1]
+  if (/^bootstrap (?:interval(?: plot)?|plot|chart)$/.test(noun)) return 'bootstrap'
   if (
     /^(?:manhattan(?: and q[-– ]?q)?|q[-– ]?q|gwas|association) (?:plots?|chart|figure)$/.test(noun)
   )

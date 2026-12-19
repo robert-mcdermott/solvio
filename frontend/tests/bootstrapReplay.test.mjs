@@ -172,3 +172,22 @@ test('bootstrap progress distinguishes restored estimates from fresh calculation
   assert.match(stageLabel({ state: 'completed', stage: 'resume_histogram' }), /Estimate restored/)
   assert.equal(stageLabel({ state: 'completed', stage: 'histogram' }), '2 of 2 stages complete')
 })
+
+test('chat interval retains aggregate results and excludes original rows and run metadata', async () => {
+  const { intervalFigure } = await import('../src/intervalFigure.ts')
+  const { recallSource } = await import('../src/chartRecall.ts')
+  const { selectedValue } = await import('../src/chatFigures.ts')
+  const figure = intervalFigure({
+    profile: { engine: 'docker', image: 'private' },
+    selection: {
+      operation: 'paired_change', missing: 'common', seed: 23, unit: 'm', table: 'private',
+    },
+    output: { estimate: -3, included: 12, excluded: 2, interval95: [-4, -1], histogram: 'private' },
+    data: 'private',
+  }, 'Post − pre')
+  assert.doesNotMatch(JSON.stringify(figure), /private/)
+  assert.match(selectedValue({}, figure, 0).detail, /Mean paired change · Post − pre · -3 m/)
+  assert.match(selectedValue({}, figure, 1).detail, /12 complete · 2 excluded .*seed 23 · docker/)
+  const turn = { id: 'i', plan: { savedAnalysis: true }, status: 'complete', attachment: { chart: {}, figure } }
+  assert.equal(recallSource([turn], undefined, 'Show my bootstrap interval plot again').turn.id, 'i')
+})

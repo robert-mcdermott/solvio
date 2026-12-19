@@ -237,7 +237,7 @@ For your own table choose **Bootstrap → Mean paired change**. Each row must re
 
 Ask “Estimate the median cholesterol with a 95% bootstrap confidence interval.” Choose a public CSV or TSV with one independent observation per row. Solvio suggests an exact matching numeric column or asks you to choose one. Review the measurement, missing markers, unit and seed. Choose **Review browser run** and **Approve & run in browser** to calculate the result locally with Pyodide. The same path supports the mean. It uses 2,000 resamples of the complete values and requires 2 to 2,000 usable rows. Repeated measures, clustering and weighting require a different design.
 
-**Save summary only** keeps the estimate, interval, counts and seed in chat. Download the interval figure and run record before leaving the analysis. The plot can reveal individual measurements.
+**Save chart to chat** keeps an aggregate interval plot. Select **Estimate and interval** or **Sample and method** to ask a follow-up. Use **Figure SVG** for an 85 or 175 mm export or ask for a report with figures. **Save summary only** keeps a text summary and the estimate. Neither option saves the plotted observation array. Small samples and interval endpoints can still reveal individual values. Download the original observation plot and Run JSON separately before leaving the analysis.
 
 Try the same calculation with the built-in example.
 

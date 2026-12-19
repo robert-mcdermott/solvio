@@ -1,3 +1,4 @@
+import { intervalLabels } from './intervalFigure.ts'
 import { rowName } from './cohort.ts'
 import { plotNames, type SavedResult } from './chartRecall.ts'
 import { followupLabels, followupTimes, selectedValue } from './chatFigures.ts'
@@ -46,6 +47,8 @@ export function resultDescription({ source, kind }: SavedResult) {
       return 'Survival curves · ' + f.curves.length + ' cohorts · ' + f.endpoint
     case 'anndata':
       return [f.metric, f.visits, f.rows.length + ' groups'].filter(Boolean).join(' · ')
+    case 'bootstrap':
+      return 'Bootstrap interval · ' + f.statistic + ' · ' + f.measure
     case 'grouped':
       return 'Grouped box plot · ' + f.measure + ' by ' + f.groupBy
     case 'followup':
@@ -74,6 +77,8 @@ function pointLabels({ figure: f, chart }: Snapshot) {
       return f.rows.map((r) => r.label)
     case 'survival':
       return followupTimes(f).map((t) => t + ' ' + f.unit)
+    case 'bootstrap':
+      return intervalLabels
     case 'grouped':
       return f.groups.map((g) => g.value ?? 'Missing label')
     case 'followup':

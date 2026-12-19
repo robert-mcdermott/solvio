@@ -10,7 +10,7 @@ from django.core.exceptions import PermissionDenied, RequestDataTooBig
 from django.db import connection, transaction
 from django.db.models import Q
 from django.http import Http404, JsonResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .analysis_records import AnalysisRecord
 from .chat_figures import Figure
@@ -197,3 +197,20 @@ class Attachment(BaseModel):
     chart: ChartSummary | None = None
     name: str = Field(min_length=1, max_length=160, pattern=r"(?i)^.+\.(txt|md|csv|tsv|pdf)$")
     text: str = Field(min_length=1, max_length=40000)
+
+    @model_validator(mode="after")
+    def validate_interval(self):
+        f = self.figure
+        if f and f.kind == "bootstrap":
+            chart = self.chart
+            if (
+                self.run
+                or not chart
+                or chart.title != f.statistic
+                or chart.axis != f.unit
+                or len(chart.rows) != 1
+                or chart.rows[0].label != "Estimate"
+                or chart.rows[0].value != f.estimate
+            ):
+                raise ValueError("Bootstrap figure and summary disagree.")
+        return self

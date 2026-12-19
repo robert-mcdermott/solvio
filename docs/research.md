@@ -122,6 +122,7 @@ Select a result in the transcript and choose **Ask about selection**. Check the 
 | Forest | Included study labels, sample sizes, effects and confidence intervals | Select a study and ask “Does this interval include the null value for this effect measure?” |
 | [AnnData](anndata.md#discuss-an-anndata-result) | Group labels and counts for the displayed metric, with medians and quartiles where available | Select a cohort and ask “How many donors contributed to the paired change? Which visit was the baseline?” |
 | [Baseline by follow-up status](chat-analysis.md#compare-baseline-values-by-follow-up-status) | Column labels, missing rule, group sizes, observed baseline counts, quartiles and ranges | Select the group missing a follow-up score. Ask “How much can we learn from this difference given the group sizes?” |
+| Bootstrap interval | Measurement, unit, estimate, interval, counts, seed, missing rule and calculation engine | Select **Sample and method** and ask “How could these exclusions affect the estimate?” |
 | Grouped box plot | Measurement and group labels, counts, missing rule, quartiles and ranges. Small groups can reveal individual values. | Ask “Make a box plot of cholesterol by arm from my CSV.” Save the figure, select an arm and ask “How does missingness affect this comparison?” |
 | Correlation scatter | Both coordinates of every complete pair and the axis labels | Click a point or move the slider. Ask “What is the change between these two measurements? Can we tell whether this point drives the correlation?” |
 

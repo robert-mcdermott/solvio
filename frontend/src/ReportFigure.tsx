@@ -1,3 +1,4 @@
+import { IntervalPlot } from './IntervalPlot'
 import { AssociationPlots } from './AssociationPlots'
 import { ProteinPlots } from './ProteinPlots'
 import { PairPlot } from './ChatFigureView'
@@ -51,6 +52,8 @@ function Estimates({ axis, rows }: { axis: string; rows: Row[] }) {
 
 export function ReportFigure({ figure: f, synthetic }: { figure: ChatFigure; synthetic: boolean }) {
   switch (f.kind) {
+    case 'bootstrap':
+      return <IntervalPlot data={f} synthetic={synthetic} />
     case 'association':
       return <AssociationPlots synthetic={synthetic} data={f} index={f.initial} />
     case 'proteomics':

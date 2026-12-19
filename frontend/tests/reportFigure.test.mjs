@@ -32,7 +32,14 @@ test('each report figure renders offline from the saved snapshot alone', async (
     const expression = analyzeExpression(de, initialExpression(de))
     const study = table(exampleStudies)
     const events = table(survivalExample)
+    const interval = {
+      kind: 'bootstrap', statistic: 'Mean paired change', measure: 'After − before',
+      unit: 'm', seed: 42, included: 32, excluded: 1, engine: 'podman', missing: 'common',
+      estimate: 1, interval95: [0.99999999, 1.00000001],
+    }
     const figures = [
+      interval,
+      { ...interval, interval95: null },
       volcanoData(expression, { alpha: 0.05, minimum: 1 }, expression.genes[12]),
       forestData(reportFor(reviewStudies(study, initialPlan(study, true), true), [1])),
       survivalData(survivalReport(events, initialSurvival(events)), 12),
@@ -68,6 +75,11 @@ test('each report figure renders offline from the saved snapshot alone', async (
         /<(?:script|button|input|select)|private-file|private-hash|NaN|Infinity|undefined/,
         figure.kind,
       )
+      if (figure.kind === 'bootstrap') {
+        assert.match(html, /32 complete · 1 excluded/)
+        if (figure.interval95) assert.match(html, />0.99999999 to 1.00000001<\/text>/)
+        else assert.match(html, /Interval collapsed · estimate only/)
+      }
       if (figure.kind === 'anndata') assert.match(html, /Unavailable/)
       if (figure.kind === 'cohort') assert.match(html, /Week 12/)
     }

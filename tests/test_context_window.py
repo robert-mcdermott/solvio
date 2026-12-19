@@ -689,3 +689,41 @@ def test_grouped_box_plot_validation_and_selection(client, messages):
     assert focus["label"] == "“B”"
     assert "0 of 2 values available · no estimate" in focus["detail"]
     assert "5001" not in str(messages[-1])
+
+
+def test_aggregate_bootstrap_figure_checks_summary_and_limits_context(client, messages):
+    figure = dict(
+        kind="bootstrap",
+        statistic="Median",
+        measure="Distance",
+        unit="m",
+        engine="pyodide",
+        seed=317,
+        missing="common",
+        included=25,
+        excluded=2,
+        estimate=2,
+        interval95=[1.5, 3.1],
+    )
+    item = saved_chart(figure)
+    item["chart"].update(title="Median", axis="m")
+    for patch in [
+        dict(interval95=[4, 3]),
+        dict(interval95=[2, 2]),
+        dict(estimate=3),
+        dict(statistic="Mean"),
+        dict(unit="mm"),
+        dict(included=2001),
+        dict(included=1),
+        dict(excluded=10000),
+        dict(seed=-1),
+        dict(values=[1, 2]),
+        dict(engine="other"),
+    ]:
+        assert post(client, attachment=item | dict(figure=figure | patch)).status_code == 400
+    for bounds, expected in [(None, "collapsed"), ([1.5, 3.1], "1.5 to 3.1")]:
+        snap = done(client, attachment=item | dict(figure=figure | dict(interval95=bounds)))
+        for i, snippet in enumerate([expected, "25 complete · 2 excluded"]):
+            done(client, thread=str(snap.thread_id), analysisRef=str(snap.pk), analysisFocus=i)
+            context = json.loads(messages[-1][-1]["content"])["attachment"]
+            assert "figure" not in context and snippet in context["selection"]["detail"]

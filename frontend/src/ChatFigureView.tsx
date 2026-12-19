@@ -1,3 +1,4 @@
+import { IntervalPlot } from './IntervalPlot'
 import { AssociationPlots } from './AssociationPlots'
 import { ProteinPlots } from './ProteinPlots'
 import { CohortChart } from './CohortChart'
@@ -37,6 +38,8 @@ export const ChatFigureView = memo(function ChatFigureView({
     () => (figure.kind === 'volcano' ? figure.genes.map((gene, row) => ({ ...gene, row })) : []),
     [figure],
   )
+  if (figure.kind === 'bootstrap')
+    return <IntervalPlot data={figure} synthetic={synthetic} index={index} select={select} />
   if (figure.kind === 'association')
     return <AssociationPlots synthetic={synthetic} data={figure} index={index} select={select} />
   if (figure.kind === 'proteomics')

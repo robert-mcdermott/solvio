@@ -1,3 +1,4 @@
+import { intervalFocus, type IntervalFigure } from './intervalFigure.ts'
 import { variantDetail, type AssociationFigure } from './association.ts'
 import { proteinDetail, type ProteinFigure } from './proteomics.ts'
 import { cohortPoint, type CohortFigure } from './cohort.ts'
@@ -53,6 +54,7 @@ export type ChatFigure =
   | Survival
   | Scatter
   | AnnDataFigure
+  | IntervalFigure
   | GroupedFigure
   | FollowupFigure
   | CohortFigure
@@ -161,6 +163,8 @@ export function disclosure(fig: ChatFigure) {
       )
     case 'cohort':
       return 'Group and variable labels, baseline statistics and visit pattern counts. Small groups, rare patterns and categories may identify individuals.'
+    case 'bootstrap':
+      return 'Measurement label, unit, estimate, interval, counts, missing rule, seed and engine. Small samples can reveal individual values.'
     case 'grouped':
       return 'Measurement and group labels, counts, quartiles and ranges. Small groups and extremes may identify individuals.'
     case 'followup':
@@ -196,6 +200,7 @@ export function disclosure(fig: ChatFigure) {
 }
 export function fitsChat(fig: ChatFigure) {
   if (
+    (fig.kind === 'bootstrap' && (!fig.measure.trim() || fig.measure.length > 360)) ||
     (fig.kind === 'grouped' &&
       [fig.measure, fig.groupBy, ...fig.groups.map((g) => g.value)].some(
         (s) => s !== null && (!s.trim() || s.length > 180),
@@ -232,6 +237,8 @@ export function selectedValue(
     return { index, label, detail: chart.axis + ' = ' + display(value) }
   }
   switch (fig.kind) {
+    case 'bootstrap':
+      return intervalFocus(fig, index)
     case 'cohort':
       return cohortPoint(fig, index)
     case 'association':

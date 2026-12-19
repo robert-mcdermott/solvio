@@ -1747,7 +1747,7 @@ def test_bootstrap_from_question_runs_real_browser_python(chat):
     page.locator(".boot-result svg").first.wait_for(timeout=30000)
     assert "182 mg/dL" in page.locator(".boot-result").inner_text()
     assert not calls and not posts
-    page.get_by_role("button", name="Save summary only").click()
+    page.get_by_role("button", name="Save chart to chat").click()
     page.get_by_text("Saved in chat", exact=False).first.wait_for()
     assert len(posts) == 1
     saved = posts[0]["attachment"]
@@ -1755,6 +1755,22 @@ def test_bootstrap_from_question_runs_real_browser_python(chat):
     assert "5 complete · 1 excluded" in saved["text"]
     assert "95% percentile interval 166 to 196" in saved["text"]
     assert "example.csv" not in str(saved) and "age" not in str(saved)
+    figure = saved["figure"]
+    assert figure["interval95"] == [166, 196]
+    assert figure["kind"] == "bootstrap" and "data" not in figure and "values" not in figure
+    page.reload()
+    page.get_by_role("button", name="Sample and method").first.click()
+    page.locator(".chart-choice").get_by_text("seed 42", exact=False).first.wait_for()
+    svg = download(page, "Figure SVG")
+    assert "95% percentile interval 166 to 196" in svg and "example.csv" not in svg
+    box.fill("Prepare a report with methods and figures from my analyses.")
+    page.get_by_title("Preview report from saved results").wait_for()
+    box.press("Enter")
+    preview = page.get_by_role("region", name="Report preview")
+    preview.locator(".sr-paper svg").first.wait_for()
+    html = download(page, "HTML")
+    assert "95% percentile interval 166 to 196" in html and "2,000 resamples" in html
+    assert "<script" not in html and len(posts) == 1
 
 
 @pytest.fixture
