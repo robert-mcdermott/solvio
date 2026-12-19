@@ -463,6 +463,7 @@ def test_from_csv_to_reviewed_pubmed_report(chat, monkeypatch):
             buffer=b"exercise,sleep\n9123,7\n4124,3\n5034,5\n2132,2\n",
         )
     )
+    button("Review with model").click()
     button("Send for planning").wait_for()
     assert not planned and not posts
     button("Send for planning").click()
@@ -1681,3 +1682,35 @@ def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch, history):
         assert "retrieved PMID 31" in linked.inner_text()
         linked.get_by_role("button", name="[1] PMID 32", exact=True).click()
         page.get_by_text(result, exact=True).last.wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("grouped", [True, False])
+def test_direct_plot_from_question_stays_local_until_saved(chat, grouped):
+    page, posts = chat
+    calls = []
+    page.on("request", lambda req: calls.append(req.url) if "/analysis/plan" in req.url else None)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Make a box plot of cholesterol by arm from my CSV"
+        if grouped
+        else "Plot the correlation between age and cholesterol in my CSV"
+    )
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(
+            name="cohort.csv",
+            mimeType="text/csv",
+            buffer=b"arm,cholesterol,age\nA,150,63\nA,162,42\nA,177,56\nB,166,39\nB,179,52\nB,182,71\n",
+        )
+    )
+    page.get_by_role("button", name="Run analysis", exact=True).click()
+    page.locator(".box-proof svg" if grouped else ".scatter-surface").first.wait_for()
+    assert not calls and not posts
+    if grouped:
+        return
+    page.get_by_role("button", name="Save chart and settings", exact=True).click()
+    page.locator(".chat-figure").first.wait_for()
+    page.reload()
+    page.locator(".chat-figure").first.wait_for()
+    assert not calls and len(posts) == 1

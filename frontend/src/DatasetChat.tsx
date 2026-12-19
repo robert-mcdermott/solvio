@@ -76,6 +76,7 @@ import {
   columnKind,
   coverage,
   index,
+  directPlot,
   localPlan,
   modelPlan,
   operations,
@@ -478,9 +479,18 @@ function Conversation({
         : [],
   )
   const [current, setCurrent] = useState<number | null>(restored ? 1 : replay ? 0 : null)
-  const [draft, setDraft] = useState<Revision | undefined>(
-    proposal && { ...proposal, parent: null },
-  )
+  const [draft, setDraft] = useState<Revision | undefined>(() => {
+    if (proposal) return { ...proposal, parent: null }
+    if (columnPlan !== 'browser' || replay || restored) return
+    const match = directPlot(initial, fields)
+    if (
+      match &&
+      !fields.some(
+        (f) => (f.id === match.plan.x || f.id === match.plan.y) && privateColumn(f.label),
+      )
+    )
+      return match
+  })
   const [notice, setNotice] = useState('')
   const [browserRuns, setBrowserRuns] = useState<Verified[]>([])
   const [bootstrap, setBootstrap] = useState<string>()
@@ -499,7 +509,7 @@ function Conversation({
   const [fitDraft, setFitDraft] = useState<FitDraft>()
   const [panel, setPanel] = useState<
     'replay' | 'script' | 'model' | 'artifacts' | 'data' | 'python' | 'fit' | undefined
-  >(pairedSkill ? 'script' : columnPlan ? 'model' : undefined)
+  >(pairedSkill ? 'script' : columnPlan && !draft ? 'model' : undefined)
   const [error, setError] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -1060,6 +1070,17 @@ function Conversation({
                 >
                   Edit question
                 </button>
+                {columnPlan && model && (
+                  <button
+                    className="subtle"
+                    onClick={() => {
+                      setQuestion(draft.question)
+                      setPanel('model')
+                    }}
+                  >
+                    Review with model
+                  </button>
+                )}
                 <button className="primary" disabled={!!problem} onClick={run}>
                   Run analysis
                   <ArrowRight size={16} />

@@ -253,7 +253,9 @@ export function ChatPlanner({
               <li>Choose or drop a CSV or TSV here. {plan.requires.replace(/\.$/, '')}.</li>
               <li>
                 {needsColumns(plan.id)
-                  ? 'Review the column labels and types before asking the model for specific steps. Rows stay in the browser.'
+                  ? plan.id === 'plan_browser'
+                    ? 'Review the suggested calculation here. If the columns are unclear, you can review labels before asking the model. Rows stay in the browser.'
+                    : 'Review the column labels and types before asking the model for specific steps. Rows stay in the browser.'
                   : 'Review the columns and analysis settings in this chat.'}
               </li>
               <li>

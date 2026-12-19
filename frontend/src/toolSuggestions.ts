@@ -68,7 +68,8 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
       }
     }
     if (
-      !/\b(?:scatter|correlat\w*|summari[sz]e|group means?|count categories|average|mean|median)\b/i.test(
+      !/\bplot\b.+\b(?:versus|vs|against)\b/i.test(analysis) &&
+      !/\b(?:scatter|box[ -]?plots?|correlat\w*|summari[sz]e|group means?|count categories|average|mean|median)\b/i.test(
         analysis,
       )
     )

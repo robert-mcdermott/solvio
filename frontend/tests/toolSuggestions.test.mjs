@@ -116,3 +116,10 @@ test('non-command questions about an owned table invite local review', () => {
   ])
     assert.equal(asksAboutData(q), false, q)
 })
+
+test('two-column chart requests open the table picker directly', () => {
+  for (const text of [
+    'Make a box plot of cholesterol by arm from my CSV',
+    'Plot cholesterol against age in my table',
+  ]) assert.equal(suggestTool(text, [])?.id, 'plan_browser')
+})

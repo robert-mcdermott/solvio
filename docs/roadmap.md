@@ -1,6 +1,6 @@
 # Solvio roadmap
 
-Updated December 18, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
+Updated December 19, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
@@ -31,6 +31,8 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 
 **In progress.** Start in the chat composer. Send a question to retrieve evidence or open a calculation plan. Choose [Tools → Plan a task](research.md#plan-a-task-in-chat) in any chat mode for model-assisted routing.
 
+- [x] Open local review for explicit two-column scatter and grouped box plot requests when the table headers match. Researchers can still request model review. Chromium checks cover local rendering and reopening a saved scatter plot.
+- [ ] Next, preserve grouped box plots in the transcript with reviewed labels, summary statistics and settings. Verify reopening and follow-up analysis without saving individual input rows.
 - [x] Build the menu from enabled research sources and supported table methods. Validate the model’s selection, recheck policy, and exclude general web access, arbitrary code and job launches.
 - [x] Ask for missing information, explain the input requirements and hand off to the analysis in chat. Reject invalid steps before calculation and support manual recovery.
 - [x] Route focused searches and adaptive investigations through search review before any public lookup. Display proposals separately from results.

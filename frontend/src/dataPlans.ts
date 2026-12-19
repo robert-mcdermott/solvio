@@ -97,6 +97,44 @@ export function baselineLabel(label: string) {
   )
 }
 
+// Skip remote column planning only for a complete, explicit two-column request.
+// Match the whole instruction so filters, extra steps and inferential requests
+// cannot silently become a simpler descriptive calculation.
+export function directPlot(question: string, fields: Field[]): Revision | undefined {
+  if (question.length > 2000 || /[<>=]/.test(question)) return
+  const text = words(question)
+    .replace(/^(?:(?:can|could|would) you )?(?:please )?/, '')
+    .replace(
+      / (?:in|from|using) (?:my|our|this|the) (?:csv|tsv|table|dataset|spreadsheet|data)$/,
+      '',
+    )
+  const { plan, notice } = localPlan(question, fields)
+  if (notice || !plan.y) return
+  const name = (id: string) => words(fields.find((f) => f.id === id)?.label ?? '')
+  const x = name(plan.x)
+  const y = name(plan.y)
+  if (!x || !y || x === y) return
+  const request = text.replace(
+    /^(?:plot|draw|show|create|make|generate|visualize|visualise) (?:me )?(?:(?:a|the) )?/,
+    '',
+  )
+  const matches =
+    plan.operation === 'groups'
+      ? request.replace(/^box ?plots? (?:of |for )?/, '') === x + ' by ' + y &&
+        /^box ?plots? /.test(request)
+      : plan.operation === 'scatter' &&
+        (['versus', 'vs', 'against'].some((link) => request === y + ' ' + link + ' ' + x) ||
+          request === 'correlation between ' + x + ' and ' + y ||
+          request === 'scatter plot of ' + x + ' and ' + y)
+  if (matches)
+    return {
+      plan,
+      question,
+      source: 'Matched columns in this browser',
+      parent: null,
+    }
+}
+
 export function localPlan(
   question: string,
   fields: Field[],

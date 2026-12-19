@@ -5,6 +5,7 @@ import {
   calculate,
   checkPlan,
   coverage,
+  directPlot,
   localPlan,
   modelPlan,
   projection,
@@ -117,4 +118,25 @@ test('the browser independently rejects extra instructions, bad types and exclud
   ]) {
     assert.throws(() => modelPlan({ ...scatter, ...patch }, fields))
   }
+})
+
+test('direct plot review requires exact fields and a complete supported question', () => {
+  const columns = [
+    { id: 'c1', label: 'Arm', kind: 'label' },
+    { id: 'c2', label: 'Cholesterol', kind: 'number' },
+    { id: 'c3', label: 'Age', kind: 'number' },
+  ]
+  const box = 'Make a box plot of cholesterol by arm from my CSV'
+  const groups = directPlot(box, columns).plan
+  assert.deepEqual([groups.operation, groups.x, groups.y], ['groups', 'c2', 'c1'])
+  const scatter = directPlot('Plot cholesterol against age in my table', columns).plan
+  assert.deepEqual([scatter.operation, scatter.x, scatter.y], ['scatter', 'c3', 'c2'])
+  for (const question of [
+    box + ' for women',
+    box + ' then test for significance',
+    'Make a box plot of cholesterol by site',
+    'Plot cholesterol against age > 50',
+    'Plot cholesterol against age adjusted for arm',
+    'Do not plot cholesterol against age',
+  ]) assert.equal(directPlot(question, columns), undefined, question)
 })
