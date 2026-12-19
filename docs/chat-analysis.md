@@ -251,6 +251,8 @@ The [browser worker](execution-portability.md#browser-execution) takes a fixed m
 
 ### Replay a bootstrap run
 
+With a completed server result open, choose **Verify in browser**. Solvio checks the run against the table in this tab and shows both environments. Review the settings and choose **Approve & replay in browser**. This uses the original seed without submitting another server job. Compare the unrounded values before interpreting any difference. Use **Back to result** to leave the review.
+
 Keep the original CSV or TSV and the **Run JSON** download from a completed bootstrap analysis. You can check a browser or container run after its session ends, even without a container runner or a model. Use public, non-sensitive data.
 
 1. Reopen the original table in Data Chat. For the example above, choose **Tools → Data → Try sample data** again. Select **Replay a bootstrap run** on the welcome screen or under **Artifacts → Python runs**.

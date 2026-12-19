@@ -2,8 +2,8 @@ import { HistogramCanvas } from './HistogramCanvas'
 import { BringToChat } from './ChatResult'
 import { snapshot, isSample } from './resultSummary'
 import { PairedFigure, pairedFormat } from './PairedFigure'
-import { ReplayComparison } from './ReplayBootstrap'
-import { exportBootstrap } from './bootstrapReplay'
+import { ReplayBootstrap, ReplayComparison, reviewContainerRecord } from './ReplayBootstrap'
+import { exportBootstrap, type ReplayReview } from './bootstrapReplay'
 import { RunRecovery } from './RunRecovery'
 import { useEffect, useRef, useState } from 'react'
 import { Download, Trash2 } from 'lucide-react'
@@ -101,13 +101,18 @@ export function BootstrapHistory({
 
 export function BootstrapResult({
   jobKey,
+  completed,
   table,
   revise,
 }: {
   jobKey: string
+  completed: (entry: Verified) => void
   table: Dataset
   revise: (run: ReviewedRun) => void
 }) {
+  const [replay, setReplay] = useState<ReplayReview>()
+  const [checking, setChecking] = useState(false)
+  const [replayError, setReplayError] = useState('')
   const [failed, setFailed] = useState<ReviewedRun>()
   const [verified, setVerified] = useState<Verified>()
   const [jobState, setJobState] = useState<Pick<Job, 'stage' | 'state'>>({ state: 'loading' })
@@ -201,7 +206,41 @@ export function BootstrapResult({
         )}
       </section>
     )
-  return <BootstrapFigure verified={verified} table={table} revise={revise} />
+  if (replay)
+    return (
+      <ReplayBootstrap
+        initial={replay}
+        table={table}
+        completed={completed}
+        close={() => setReplay(undefined)}
+      />
+    )
+  return (
+    <>
+      <div className="analysis-actions">
+        <button
+          className="subtle"
+          disabled={checking}
+          onClick={async () => {
+            setChecking(true)
+            setReplayError('')
+            try {
+              setReplay(await reviewContainerRecord(table, exportBootstrap(verified, figureSource)))
+            } catch (e) {
+              setReplayError((e as Error).message)
+            } finally {
+              setChecking(false)
+            }
+          }}
+        >
+          {checking ? 'Checking inputs…' : 'Verify in browser'}
+        </button>
+        <small>Review a separate Python run with the same measurements and seed.</small>
+      </div>
+      {replayError && <p role="alert">{replayError}</p>}
+      <BootstrapFigure verified={verified} table={table} revise={revise} />
+    </>
+  )
 }
 
 export function BootstrapFigure({

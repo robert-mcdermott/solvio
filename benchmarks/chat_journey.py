@@ -1755,3 +1755,98 @@ def test_bootstrap_from_question_runs_real_browser_python(chat):
     assert "5 complete · 1 excluded" in saved["text"]
     assert "95% percentile interval 166 to 196" in saved["text"]
     assert "example.csv" not in str(saved) and "age" not in str(saved)
+
+
+@pytest.fixture
+def isolated_bootstrap(settings, monkeypatch):
+    """Only use an explicitly selected image and a disposable runner and spool."""
+    import asyncio
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from solvio import bootstrap_pilot
+    from solvio.bootstrap_contract import BootstrapJob
+    from solvio.podman_runner import BootstrapRunner
+    from solvio.visit_jobs import service
+
+    image = os.getenv("SOLVIO_TEST_BOOTSTRAP_IMAGE")
+    if not image:
+        pytest.skip("Provide an immutable standard analysis image ID for the container journey")
+    runner = BootstrapRunner(
+        os.getenv("SOLVIO_TEST_PODMAN_CONNECTION"),
+        image,
+        docker_socket=os.getenv("SOLVIO_TEST_DOCKER_SOCKET"),
+    )
+    asyncio.run(runner.prepare())
+    assert "environment" not in runner.profile
+    with TemporaryDirectory(dir="/tmp") as directory, socket.socket(socket.AF_UNIX) as sock:
+        endpoint = Path(directory) / "test.sock"
+        sock.bind(str(endpoint))
+        app = service(runner, endpoint.with_suffix(".sqlite3"), BootstrapJob)
+        server = uvicorn.Server(uvicorn.Config(app, log_level="warning", proxy_headers=False))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            for _ in range(200):
+                if server.started:
+                    break
+                time.sleep(0.05)
+            assert server.started
+            monkeypatch.setattr(bootstrap_pilot, "BOOTSTRAP_SOCKET", endpoint)
+            settings.BOOTSTRAP_PILOT = True
+            yield "Docker" if runner.docker else "Podman"
+        finally:
+            server.should_exit = True
+            thread.join(10)
+            assert not thread.is_alive()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_container_bootstrap_replay_in_chat(isolated_bootstrap, chat):
+    page, posts = chat
+    submissions = []
+
+    def capture(request):
+        if request.method == "POST" and "/analysis/bootstrap" in request.url:
+            submissions.append(request.post_data_json)
+
+    page.on("request", capture)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Estimate the mean cholesterol with a 95% bootstrap confidence interval")
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(
+            name="synthetic.csv",
+            mimeType="text/csv",
+            buffer=b"code,cholesterol\nA,166\nB,175\nC,NA\nD,182\nE,196\nF,181\n",
+        )
+    )
+
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    button("Server container").click()
+    page.get_by_placeholder("e.g. points").fill("mg/dL")
+    page.get_by_role("spinbutton", name="Random seed").fill("87")
+    button("Review local run").click()
+    approve = button("Approve & run in " + isolated_bootstrap)
+    approve.wait_for()
+    assert len(submissions) == 1 and "data" not in submissions[0]
+    approve.click()
+    button("Verify in browser").wait_for(timeout=45000)
+    assert len(submissions) == 2
+    assert json.loads(submissions[1]["data"]) == [[166], [175], [None], [182], [196], [181]]
+    original = json.loads(download(page, "Run JSON"))
+    assert original["profile"]["engine"] == isolated_bootstrap.lower()
+    assert original["output"]["estimate"] == 180
+    button("Verify in browser").click()
+    button("Approve & replay in browser").click()
+    page.get_by_text("Estimate and interval match exactly").wait_for(timeout=30000)
+    replay = json.loads(download(page, "Run JSON"))
+    assert replay["profile"]["engine"] == "pyodide"
+    assert replay["selection"] == original["selection"]
+    assert replay["selection"]["seed"] == 87
+    assert replay["sha256"] == original["sha256"]
+    assert replay["output"] == original["output"]
+    assert replay["comparison"]["saved"]["key"] == original["key"]
+    assert len(submissions) == 2 and not posts

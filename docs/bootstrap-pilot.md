@@ -17,7 +17,7 @@ For an additional distribution plot, the [optional Seaborn environment](analysis
 
 ## Interpretation
 
-The [analysis function](../deploy/analysis/bootstrap.py) resamples independent rows with replacement 2,000 times. For paired measurements, each row must contain a matched before and after value in the same unit. It resamples the within-row differences (after minus before). It excludes incomplete rows without imputation. The reported interval uses interpolated 2.5th and 97.5th percentiles. Coincident endpoints are shown as collapsed. The browser checks the fingerprints, complete counts, point estimate and interval bounds. It does not independently regenerate the resampling distribution.
+The [analysis function](../deploy/analysis/bootstrap.py) resamples independent rows with replacement 2,000 times. For paired measurements, each row must contain a matched before and after value in the same unit. It resamples the within-row differences (after minus before). It excludes incomplete rows without imputation. The reported interval uses interpolated 2.5th and 97.5th percentiles. Coincident endpoints are shown as collapsed. The browser checks the fingerprints, complete counts, point estimate and interval bounds. Choose **Verify in browser** and then **Approve & replay in browser** to rerun the same template locally with Pyodide. This checks computational reproducibility across environments. Both runs share the same statistical implementation.
 
 The example demonstrates the software. Verify independence and missingness before interpreting an interval. Repeated observations on one person, small samples or selection bias can undermine this method. The separate [repeated visits pilot](visit-pilot.md) illustrates how changing the unit of analysis can change conclusions.
 
@@ -57,3 +57,16 @@ With the [optional figure image](analysis-environments.md), **Bootstrap → Serv
 If rendering stops, reopen the same table and choose **Artifacts → Python runs**. Open the stopped run and choose **Review retry**. Keep the same image, check that the approval says **Resume at step 2**, then choose **Approve retry**. The browser resubmits the numeric values so the runner can check the saved result and draw the plot. A successful retry shows **Estimate restored**. Switching images or retrying a failure before the checkpoint starts the calculation again.
 
 The private checkpoint contains aggregate values and a checksum tied to the owner, input, settings and runner profile. It is never presented as a completed result. The runner clears it on success, cancellation, deletion or expiry. An approved retry takes over the checkpoint and cannot be retried again. If verification fails, review a fresh run. Standard and in-browser calculations still run in one step.
+
+
+## Test the complete chat workflow
+
+Build the standard image as above and run the following from the repository root. The check creates a temporary runner, socket, queue and test account. It uses Chromium to submit a synthetic table through chat, approve the projected measurements and replay the completed server run in Pyodide. It compares the unrounded outputs, seed, settings and input fingerprints and checks that only one job was submitted. It does not enable the pilot for your running application.
+
+```sh
+(cd frontend && npm run build)
+SOLVIO_CLOUD_ONLY=1 SOLVIO_TEST_BOOTSTRAP_IMAGE="$image_id" SOLVIO_TEST_PODMAN_CONNECTION=podman-machine \
+  uv run --group website pytest -q benchmarks/chat_journey.py -k test_container_bootstrap_replay_in_chat
+```
+
+Install the website test browser first with `uv run --group website playwright install chromium` if needed. The test skips when the image ID is unset. For a supported Docker installation, supply its image ID and set `SOLVIO_TEST_DOCKER_SOCKET` to the absolute socket path in place of the Podman connection.

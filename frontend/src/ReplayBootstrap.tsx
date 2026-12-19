@@ -33,16 +33,23 @@ function interval(values: Run['output']['interval95']) {
   return values === null ? 'Collapsed' : values.join(' to ')
 }
 
+export function reviewContainerRecord(table: Dataset, json: string) {
+  // Use the same checks as an imported record, including the input and script hashes.
+  return readBootstrapRecord(new File([json], 'run.json'), table, template, runtime)
+}
+
 export function ReplayBootstrap({
+  initial,
   table,
   completed,
   close,
 }: {
+  initial?: ReplayReview
   table: Dataset
   completed: (entry: Verified) => void
   close: () => void
 }) {
-  const [record, setRecord] = useState<ReplayReview>()
+  const [record, setRecord] = useState<ReplayReview | undefined>(initial)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [checking, setChecking] = useState(false)
@@ -96,44 +103,46 @@ export function ReplayBootstrap({
     }
   }
   const selection = record?.review.spec.selection
+  function leave() {
+    active.current?.abort()
+    close()
+  }
   return (
-    <Modal
-      title="Replay a bootstrap run"
-      close={() => {
-        active.current?.abort()
-        close()
-      }}
-    >
+    <ReplayReviewFrame inline={!!initial} leave={leave}>
       <div className="bootstrap-replay">
-        <p>
-          Choose the <strong>Run JSON</strong> saved with <strong>{table.name}</strong>. Solvio
-          checks the record in this tab before you decide whether to run it.
-        </p>
-        <input
-          ref={input}
-          aria-label="Bootstrap Run JSON"
-          type="file"
-          hidden
-          accept=".json,application/json"
-          disabled={checking || !!progress}
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (file) inspect(file)
-          }}
-        />
-        <div className="replay-file">
-          <FileJson size={21} aria-hidden />
-          <span>{name || 'Bootstrap record · Up to 256 KiB'}</span>
-          <button
-            className="subtle"
-            disabled={checking || !!progress}
-            onClick={() => input.current?.click()}
-          >
-            {name ? 'Change file' : 'Choose Run JSON'}
-          </button>
-        </div>
-        {checking && <p role="status">Checking fingerprints…</p>}
+        {!initial && (
+          <>
+            <p>
+              Choose the <strong>Run JSON</strong> saved with <strong>{table.name}</strong>. Solvio
+              checks the record in this tab before you decide whether to run it.
+            </p>
+            <input
+              ref={input}
+              aria-label="Bootstrap Run JSON"
+              type="file"
+              hidden
+              accept=".json,application/json"
+              disabled={checking || !!progress}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) inspect(file)
+              }}
+            />
+            <div className="replay-file">
+              <FileJson size={21} aria-hidden />
+              <span>{name || 'Bootstrap record · Up to 256 KiB'}</span>
+              <button
+                className="subtle"
+                disabled={checking || !!progress}
+                onClick={() => input.current?.click()}
+              >
+                {name ? 'Change file' : 'Choose Run JSON'}
+              </button>
+            </div>
+            {checking && <p role="status">Checking fingerprints…</p>}
+          </>
+        )}
         {record && selection && (
           <>
             <div className="replay-check">
@@ -212,6 +221,34 @@ export function ReplayBootstrap({
           </div>
         )}
       </div>
+    </ReplayReviewFrame>
+  )
+}
+
+function ReplayReviewFrame({
+  inline,
+  leave,
+  children,
+}: {
+  inline: boolean
+  leave: () => void
+  children: React.ReactNode
+}) {
+  if (inline)
+    return (
+      <section className="task-plan">
+        <header>
+          <h2>Check the server result in this browser</h2>
+          <button className="link" onClick={leave}>
+            Back to result
+          </button>
+        </header>
+        {children}
+      </section>
+    )
+  return (
+    <Modal title="Replay a bootstrap run" close={leave}>
+      {children}
     </Modal>
   )
 }

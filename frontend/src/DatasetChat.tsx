@@ -1051,6 +1051,7 @@ function Conversation({
                 key={bootstrap}
                 table={table}
                 jobKey={bootstrap}
+                completed={addBrowserRun}
                 revise={reviseBootstrap}
               />
             )
