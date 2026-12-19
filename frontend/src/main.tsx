@@ -2375,6 +2375,7 @@ function App() {
         </AnnDataDestination.Provider>
       ) : (
         <DatasetChat
+          key={dataset.projectWorkflow?.base.item.id}
           {...dataset}
           linkEvidence={
             target && pubmed && ws.searchPolicy && !dataset.sample && !dataset.evidenceGoal &&
@@ -2404,7 +2405,15 @@ function App() {
               : undefined
           }
           saveOptions={
-            ws.name && editable ? { ws, current: project?.id, created: updateProject } : undefined
+            ws.name && editable
+              ? {
+                  ws,
+                  current: project?.id,
+                  created: updateProject,
+                  reuseTable: (file, projectWorkflow) =>
+                    setDataset({ file, projectWorkflow, initial: '', sample: false }),
+                }
+              : undefined
           }
           bootstrapPilot={ws.bootstrapPilot}
           visitPilot={ws.visitPilot}

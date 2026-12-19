@@ -166,7 +166,7 @@ export function WorkflowReview({
   saved: SavedWorkflow<ProjectRecord>
   items: WorkflowItem[]
   open: OpenArtifact
-  close: () => void
+  close?: () => void
 }) {
   const { item, project, snapshot } = saved
   const [previous, setPrevious] = useState<SavedWorkflow<ProjectRecord>>()
@@ -225,96 +225,102 @@ export function WorkflowReview({
   const same = snapshot.input === data?.table.sha256
   const example =
     'tested' in snapshot ? expressionExample : 'cohorts' in snapshot ? survivalExample : sampleTable
+  const inputReview = (
+    <div className="data-analysis workflow-review">
+      {close && <h3>Reuse this workflow</h3>}
+      <p>
+        Choose a public CSV or TSV. The file stays in this tab. Solvio matches exact headers and
+        asks you to check the mapping before running anything.
+      </p>
+      {item.version < items[0].version && (
+        <p>
+          Earlier version. To continue the series, open the latest version. You can save a separate
+          workflow from this one.
+        </p>
+      )}
+      {snapshot.synthetic && (
+        <button
+          className="subtle"
+          disabled={busy}
+          onClick={() => void choose(new File([example], 'synthetic-example.csv'), true)}
+        >
+          Use built-in example
+        </button>
+      )}
+      <label>
+        Original or new table
+        <input
+          type="file"
+          accept=".csv,.tsv"
+          disabled={busy}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (f) void choose(f)
+            e.target.value = ''
+          }}
+        />
+      </label>
+      {data && (
+        <>
+          <p role="status">
+            {same
+              ? 'Original file fingerprint matches'
+              : 'New input · check column meanings and units'}{' '}
+            · {data.table.rows.length} rows
+          </p>
+          <ColumnMapping
+            table={data.table}
+            labels={snapshot.labels}
+            mapping={mapping}
+            disabled={same || busy}
+            setMapping={setMapping}
+          />
+          {!same && 'tested' in snapshot && snapshot.plan.method !== 'import' && (
+            <p>
+              Assign samples to the two groups again on the next screen. Sample names are never
+              matched across files.
+            </p>
+          )}
+          {issue && (
+            <p role="alert" className="notice">
+              {issue}
+            </p>
+          )}
+          <button
+            className="primary"
+            disabled={busy || !!issue}
+            onClick={() =>
+              open({
+                file: data.file,
+                ...(snapshot.schemaVersion === 'solvio.table-workflow.v1'
+                  ? {
+                      projectWorkflow: {
+                        base: { ...saved, snapshot },
+                        plan: remapWorkflow(snapshot, data.table, mapping),
+                      },
+                    }
+                  : { projectSkill: remapSkill({ ...saved, snapshot }, data.table, mapping) }),
+              })
+            }
+          >
+            {snapshot.schemaVersion === 'solvio.table-workflow.v1'
+              ? 'Review mapped steps'
+              : 'Review mapped settings'}
+          </button>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="notice">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+  if (!close) return inputReview
   return (
     <Modal title={item.title + ' · v' + item.version} close={close}>
+      {inputReview}
       <div className="data-analysis workflow-review">
-        <h3>Reuse this workflow</h3>
-        <p>
-          Choose a public CSV or TSV. The file stays in this tab. Solvio matches exact headers and
-          asks you to check the mapping before running anything.
-        </p>
-        {item.version < items[0].version && (
-          <p>
-            Earlier version. To continue the series, open the latest version. You can save a
-            separate workflow from this one.
-          </p>
-        )}
-        {snapshot.synthetic && (
-          <button
-            className="subtle"
-            disabled={busy}
-            onClick={() => void choose(new File([example], 'synthetic-example.csv'), true)}
-          >
-            Use built-in example
-          </button>
-        )}
-        <label>
-          Original or new table
-          <input
-            type="file"
-            accept=".csv,.tsv"
-            disabled={busy}
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) void choose(f)
-              e.target.value = ''
-            }}
-          />
-        </label>
-        {data && (
-          <>
-            <p role="status">
-              {same
-                ? 'Original file fingerprint matches'
-                : 'New input · check column meanings and units'}{' '}
-              · {data.table.rows.length} rows
-            </p>
-            <ColumnMapping
-              table={data.table}
-              labels={snapshot.labels}
-              mapping={mapping}
-              disabled={same || busy}
-              setMapping={setMapping}
-            />
-            {!same && 'tested' in snapshot && snapshot.plan.method !== 'import' && (
-              <p>
-                Assign samples to the two groups again on the next screen. Sample names are never
-                matched across files.
-              </p>
-            )}
-            {issue && (
-              <p role="alert" className="notice">
-                {issue}
-              </p>
-            )}
-            <button
-              className="primary"
-              disabled={busy || !!issue}
-              onClick={() =>
-                open({
-                  file: data.file,
-                  ...(snapshot.schemaVersion === 'solvio.table-workflow.v1'
-                    ? {
-                        projectWorkflow: {
-                          base: { ...saved, snapshot },
-                          plan: remapWorkflow(snapshot, data.table, mapping),
-                        },
-                      }
-                    : { projectSkill: remapSkill({ ...saved, snapshot }, data.table, mapping) }),
-                })
-              }
-            >
-              {snapshot.schemaVersion === 'solvio.table-workflow.v1'
-                ? 'Review mapped steps'
-                : 'Review mapped settings'}
-            </button>
-          </>
-        )}
-        {error && (
-          <p role="alert" className="notice">
-            {error}
-          </p>
-        )}
         <h3>Saved estimates</h3>
         <p>
           These aggregates were saved from a browser. Recalculate with the original file to verify

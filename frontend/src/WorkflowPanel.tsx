@@ -4,13 +4,13 @@ import type { ResearchModel } from './api'
 import { explanations } from './investigationPlan'
 import { checkNotes, type CheckScope, type Diagnostic } from './adaptiveAnalysis'
 import { SaveAnalysis, type SaveOptions } from './ProjectArtifacts'
-import { WorkflowEstimates } from './WorkflowReview'
+import { WorkflowEstimates, WorkflowReview } from './WorkflowReview'
 import {
   verifyRepeat,
   workflowRecord,
   type WorkflowRecord,
   type ReusedWorkflow,
-  type WorkflowItem,
+  type SavedWorkflow,
 } from './workflowHistory'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ListChecks, Plus, Trash2 } from 'lucide-react'
@@ -175,7 +175,7 @@ export function WorkflowPanel({
   const [trace, setTrace] = useState<Diagnostic[]>(draft.completed?.checks ?? [])
   const [error, fail] = useState('')
   const [record, setRecord] = useState<WorkflowRecord>()
-  const [saved, setSaved] = useState<WorkflowItem>()
+  const [saved, setSaved] = useState<SavedWorkflow>()
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState(false)
   const base = projectWorkflow?.base
@@ -255,7 +255,7 @@ export function WorkflowPanel({
       <div className="dataset-bar">
         <button className="link" onClick={back}>
           <ChevronLeft size={16} />
-          {investigation ? 'Back to question' : base ? 'Back to project' : 'Back to table'}
+          {investigation ? 'Back to question' : base ? 'Close workflow' : 'Back to table'}
         </button>
         <span>
           <ListChecks size={16} />
@@ -437,9 +437,27 @@ export function WorkflowPanel({
               )}
               <ManifestReport table={table} plan={plan} results={results} source={draft.manifest} />
               {saved && (
-                <p role="status">
-                  Saved · {saved.title} · v{saved.version} · Project artifacts
-                </p>
+                <>
+                  <p role="status">
+                    Saved · {saved.item.title} · v{saved.item.version} · Project artifacts
+                  </p>
+                  {saveOptions?.reuseTable && (
+                    <details className="workflow-comparison">
+                      <summary>Apply saved workflow to another table</summary>
+                      <p>
+                        Reviewing the new steps replaces this preview. The saved estimates remain
+                        in the project. The current chart will not be added to chat.
+                      </p>
+                      <WorkflowReview
+                        saved={saved}
+                        items={[saved.item]}
+                        open={({ file, projectWorkflow }) => {
+                          if (projectWorkflow) saveOptions.reuseTable?.(file, projectWorkflow)
+                        }}
+                      />
+                    </details>
+                  )}
+                </>
               )}
               {base && record && (
                 <details className="workflow-comparison">
@@ -456,8 +474,8 @@ export function WorkflowPanel({
                   options={saveOptions}
                   workflow={record}
                   base={base}
-                  done={(value: { item: WorkflowItem }) => {
-                    setSaved(value.item)
+                  done={({ project, item }: Pick<SavedWorkflow, 'project' | 'item'>) => {
+                    setSaved({ project, item, snapshot: record })
                     setSaving(false)
                   }}
                   close={() => setSaving(false)}

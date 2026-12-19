@@ -21,6 +21,7 @@ import type { FigureSettings, Result } from './replay'
 
 const path = (id: string) => 'projects/' + id + '/artifacts'
 export type SaveOptions = {
+  reuseTable?: (file: File, workflow: ReusedWorkflow) => void
   ws: Workspace
   current?: string
   created: (project: Project) => void

@@ -1869,8 +1869,18 @@ def test_container_bootstrap_replay_in_chat(isolated_bootstrap, chat):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_direct_workflow_from_chat_to_project(chat):
+@pytest.mark.parametrize("reuse", [False, True])
+def test_direct_workflow_from_chat_to_project(chat, reuse):
     page, posts = chat
+    saves = []
+    page.on(
+        "request",
+        lambda req: (
+            saves.append(req.post_data_json)
+            if req.method == "POST" and req.url.endswith("/artifacts")
+            else None
+        ),
+    )
     calls = []
     page.on("request", lambda req: calls.append(req.url) if "/analysis/plan" in req.url else None)
 
@@ -1901,6 +1911,43 @@ def test_direct_workflow_from_chat_to_project(chat):
     page.get_by_label("Workflow name").fill("Lipid review")
     button("Create project and save").click()
     page.get_by_text("Saved · Lipid review · v1", exact=False).wait_for()
+    assert len(saves) == 1 and saves[0]["title"] == "Lipid review"
+    assert "rows" in saves[0]["snapshot"] and saves[0]["snapshot"]["rows"] == 6
+    if reuse:
+        page.get_by_text("Apply saved workflow to another table", exact=True).click()
+        page.get_by_label("Original or new table").set_input_files(
+            dict(
+                name="replication.csv",
+                mimeType="text/csv",
+                buffer=(
+                    b"age,arm,total_cholesterol\n"
+                    b"41,A,151\n54,A,NA\n68,A,172\n44,B,175\n56,B,166\nNA,B,186\n"
+                ),
+            )
+        )
+        review = button("Review mapped steps")
+        review.wait_for()
+        assert review.is_disabled()
+        field = page.get_by_role("combobox", name="cholesterol", exact=True)
+        field.select_option(label="age")
+        page.get_by_text("Map each saved field to a distinct column.").wait_for()
+        assert review.is_disabled()
+        field.select_option(label="total_cholesterol")
+        review.click()
+        run.wait_for()
+        assert run.is_disabled() and not calls and not posts
+        page.get_by_text("I reviewed all steps", exact=False).click()
+        run.click()
+        page.get_by_text("Compare with v1", exact=True).click()
+        pairs = page.get_by_role("row", name="Complete pairs 6 4", exact=True)
+        pairs.wait_for()
+        assert len(saves) == 1
+        button("Save version").click()
+        button("Save version 2").click()
+        page.get_by_text("Saved · Lipid review · v2", exact=False).wait_for()
+        assert len(saves) == 2 and saves[1]["parent"]
+        assert saves[1]["snapshot"]["input"] != saves[0]["snapshot"]["input"]
+        assert [e["n"] for e in saves[1]["snapshot"]["estimates"]] == [5, 5, 4]
     button("Save chart and settings").click()
     page.locator(".chat-figure").first.wait_for()
     page.reload()
