@@ -6,6 +6,7 @@ import {
   privateColumn,
   type Advice,
 } from './tableGuide'
+import { bootstrapDraft } from './bootstrapRequest'
 import { analysisGoal } from './toolSuggestions'
 import { InvestigationAnalysis } from './InvestigationAnalysis'
 import { measurementIntent } from './measurementPlan'
@@ -87,7 +88,7 @@ import {
   type Revision,
 } from './dataPlans'
 import { PythonDraft } from './PythonDraftReview'
-import { tools, pythonPlan, type Suggestion } from './pythonDraft'
+import { tools, pythonPlan, type PythonPlan, type Suggestion } from './pythonDraft'
 import './dataset-chat.css'
 
 type Props = {
@@ -499,17 +500,29 @@ function Conversation({
     setScript({ version: script.version + 1, previous: run })
     setPanel('script')
   }
+  function localInterval(text: string) {
+    const plan = bootstrapDraft(text, fields)
+    if (plan && fields.some((f) => f.id === plan.x && privateColumn(f.label))) plan.x = ''
+    return plan
+  }
   const [script, setScript] = useState<{
     version: number
+    interval?: PythonPlan
     pairedExample?: boolean
     pairedSkill?: boolean
     suggestion?: Suggestion
     previous?: ReviewedRun
-  }>({ version: 0, pairedSkill, pairedExample: pairedSkill && example })
+  }>(() => ({
+    version: 0,
+    pairedSkill,
+    pairedExample: pairedSkill && example,
+    interval: guideEnabled && !draft && columnPlan !== 'workflow'
+      ? localInterval(initial) : undefined,
+  }))
   const [fitDraft, setFitDraft] = useState<FitDraft>()
   const [panel, setPanel] = useState<
     'replay' | 'script' | 'model' | 'artifacts' | 'data' | 'python' | 'fit' | undefined
-  >(pairedSkill ? 'script' : columnPlan && !draft ? 'model' : undefined)
+  >(pairedSkill || script.interval ? 'script' : columnPlan && !draft ? 'model' : undefined)
   const [error, setError] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -594,6 +607,12 @@ function Conversation({
     if (wantsExpression(text)) return showSkillView('differential_expression')
     if (wantsSurvival(text)) return showSkillView('kaplan_meier')
     if (wantsForest(text)) return showSkillView('forest_plot')
+    const interval = localInterval(text)
+    if (interval) {
+      setScript({ version: script.version + 1, interval })
+      setPanel('script')
+      return
+    }
     if (/\bbootstrap(?:ping)?\b/i.test(text)) {
       setPanel(model ? 'model' : 'script')
       return
@@ -795,6 +814,26 @@ function Conversation({
       }}
     />
   )
+  const pythonReview = (
+    <PythonDraft
+      key={script.version}
+      interval={script.interval}
+      table={table}
+      fields={fields}
+      completed={addBrowserRun}
+      pairedSkill={script.pairedSkill}
+      launch={bootstrapPilot && !script.pairedSkill ? showBootstrap : undefined}
+      pairedExample={script.pairedExample}
+      previous={script.previous}
+      suggestion={script.suggestion}
+      open={panel === 'script'}
+      close={() => {
+        if (script.previous?.failure) setScript({ version: script.version + 1 })
+        setPanel(undefined)
+      }}
+    />
+  )
+  if (panel === 'script' && script.interval) return pythonReview
   if (columnPlan && modelReview) return modelReview
   return (
     <div className="dataset-chat">
@@ -1308,22 +1347,7 @@ function Conversation({
           close={() => setPanel(undefined)}
         />
       )}
-      <PythonDraft
-        key={script.version}
-        table={table}
-        fields={fields}
-        completed={addBrowserRun}
-        pairedSkill={script.pairedSkill}
-        launch={bootstrapPilot && !script.pairedSkill ? showBootstrap : undefined}
-        pairedExample={script.pairedExample}
-        previous={script.previous}
-        suggestion={script.suggestion}
-        open={panel === 'script'}
-        close={() => {
-          if (script.previous?.failure) setScript({ version: script.version + 1 })
-          setPanel(undefined)
-        }}
-      />
+      {pythonReview}
       {panel === 'fit' && fitDraft && (
         <FitPanel
           table={table}

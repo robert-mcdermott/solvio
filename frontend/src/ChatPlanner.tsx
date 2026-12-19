@@ -4,6 +4,7 @@ import { request, type ResearchModel } from './api'
 import { providerNames } from './ResearchOptions'
 import { callLabel, type CallUsage } from './usage'
 import { skills } from './skillCatalog'
+import { bootstrapRequest } from './bootstrapRequest'
 import { asksAboutData } from './toolSuggestions'
 import type { Method, SearchPlan, SuggestedPlan } from './toolSuggestions'
 
@@ -46,6 +47,7 @@ export function ChatPlanner({
   const picker = useRef<HTMLInputElement>(null)
   const [plan, setPlan] = useState<Plan | undefined>(initial)
   const [local, setLocal] = useState(!!initial)
+  const interval = plan?.kind === 'table' && plan.id === 'plan_browser' && bootstrapRequest(goal)
   const offerTable = !plan || plan.kind === 'clarify'
   const [error, setError] = useState('')
   const [usage, setUsage] = useState('')
@@ -243,20 +245,24 @@ export function ChatPlanner({
             }}
           >
             <strong>
-              {plan.id === 'plan_workflow'
-                ? 'Multi-step table analysis'
-                : plan.id === 'plan_browser'
-                  ? 'Descriptive analysis'
-                  : plan.name}
+              {interval
+                ? 'Bootstrap interval for the ' + interval.statistic
+                : plan.id === 'plan_workflow'
+                  ? 'Multi-step table analysis'
+                  : plan.id === 'plan_browser'
+                    ? 'Descriptive analysis'
+                    : plan.name}
             </strong>
             <ol>
               <li>Choose or drop a CSV or TSV here. {plan.requires.replace(/\.$/, '')}.</li>
               <li>
-                {needsColumns(plan.id)
-                  ? plan.id === 'plan_browser'
+                {interval
+                  ? 'Check the measurement, unit and missing values. Review the Python calculation before approving a run.'
+                  : plan.id === 'plan_browser'
                     ? 'Review the suggested calculation here. If the columns are unclear, you can review labels before asking the model. Rows stay in the browser.'
-                    : 'Review the column labels and types before asking the model for specific steps. Rows stay in the browser.'
-                  : 'Review the columns and analysis settings in this chat.'}
+                    : plan.id === 'plan_workflow'
+                      ? 'Review the column labels and types before asking the model for specific steps. Rows stay in the browser.'
+                      : 'Review the columns and analysis settings in this chat.'}
               </li>
               <li>
                 Run in this browser and inspect the results.

@@ -1,3 +1,4 @@
+import { bootstrapRequest } from './bootstrapRequest.ts'
 import { matchSkill, skills, type TableSkill } from './skillCatalog.ts'
 import { suggestsWorkflow } from './tableWorkflow.ts'
 
@@ -47,6 +48,14 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
       q,
     )
   const pubmed = enabled.includes('PubMed')
+  const interval = !literature && (input || /\bbootstrap\b/i.test(q)) && bootstrapRequest(q)
+  if (interval)
+    return {
+      kind: 'table',
+      id: 'plan_browser',
+      name: 'Bootstrap interval for the ' + interval.statistic,
+      requires: 'One numeric measurement with 2 to 2,000 independent observations',
+    }
   if (input && action) {
     if (
       literature &&

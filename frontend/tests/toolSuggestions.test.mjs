@@ -123,3 +123,16 @@ test('two-column chart requests open the table picker directly', () => {
     'Plot cholesterol against age in my table',
   ]) assert.equal(suggestTool(text, [])?.id, 'plan_browser')
 })
+
+test('one-sample interval requests stay with local analysis and preserve the requested statistic', () => {
+  for (const goal of [
+    'Bootstrap the median of systolic pressure in my table',
+    'Estimate the median cholesterol with a 95% bootstrap confidence interval',
+    'Calculate a 95% bootstrap CI for median pressure from my CSV',
+    'Estimate median pressure with a 95% confidence interval using our data',
+  ]) {
+    const plan = suggestTool(goal, sources)
+    assert.equal(plan?.id, 'plan_browser', goal)
+    assert.match(plan.name, /Bootstrap interval for the median/)
+  }
+})

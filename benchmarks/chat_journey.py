@@ -1720,3 +1720,38 @@ def test_direct_plot_from_question_stays_local_until_saved(chat, grouped):
         page.locator(".chat-figure .box-proof svg").first.wait_for()
         page.get_by_role("button", name="“B” · 3/3").first.click()
         page.get_by_text("median 179", exact=False).first.wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_bootstrap_from_question_runs_real_browser_python(chat):
+    page, posts = chat
+    calls = []
+    page.on("request", lambda req: calls.append(req.url) if "/analysis/" in req.url else None)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Estimate the median cholesterol with a 95% bootstrap confidence interval")
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(
+            name="example.csv",
+            mimeType="text/csv",
+            buffer=b"age,cholesterol\n52,166\n61,175\n56,NA\n39,182\n60,196\n49,184\n",
+        )
+    )
+    page.get_by_role("heading", name="Review bootstrap analysis").wait_for()
+    assert page.get_by_role("combobox", name="Estimate").input_value() == "bootstrap_median"
+    assert page.get_by_role("combobox", name="Measurement").input_value() == "c2"
+    page.get_by_placeholder("e.g. points").fill("mg/dL")
+    page.get_by_role("button", name="Review browser run").click()
+    assert not calls and not posts
+    page.get_by_role("button", name="Approve & run in browser").click()
+    page.locator(".boot-result svg").first.wait_for(timeout=30000)
+    assert "182 mg/dL" in page.locator(".boot-result").inner_text()
+    assert not calls and not posts
+    page.get_by_role("button", name="Save summary only").click()
+    page.get_by_text("Saved in chat", exact=False).first.wait_for()
+    assert len(posts) == 1
+    saved = posts[0]["attachment"]
+    assert saved["chart"]["rows"] == [{"label": "Estimate", "value": 182}]
+    assert "5 complete · 1 excluded" in saved["text"]
+    assert "95% percentile interval 166 to 196" in saved["text"]
+    assert "example.csv" not in str(saved) and "age" not in str(saved)

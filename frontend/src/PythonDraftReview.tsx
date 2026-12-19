@@ -40,6 +40,7 @@ declare const __BROWSER_PYTHON__: Runtime
 const runtime = __BROWSER_PYTHON__
 
 type Props = {
+  interval?: PythonPlan
   pairedSkill?: boolean
   pairedExample?: boolean
   table: Dataset
@@ -53,6 +54,7 @@ type Props = {
 }
 
 export function PythonDraft({
+  interval,
   pairedSkill,
   pairedExample,
   table,
@@ -79,7 +81,7 @@ export function PythonDraft({
         ? { operation: 'paired_change', x: 'c2', y: 'c3', missing: 'common' }
         : pairedSkill
           ? { operation: 'paired_change', x: '', y: '', missing: 'common' }
-          : (suggestion?.plan ?? {
+          : (interval ?? suggestion?.plan ?? {
               operation: 'bootstrap_mean',
               x: '',
               y: null,
@@ -296,17 +298,14 @@ export function PythonDraft({
       </label>
     )
   }
-  return (
-    <Modal
-      title="Bootstrap analysis"
-      close={() => {
-        if (!busy || controller.current) {
-          controller.current?.abort()
-          invalidate()
-          close()
-        }
-      }}
-    >
+  function cancel() {
+    if (!busy || controller.current) {
+      controller.current?.abort()
+      invalidate()
+      close()
+    }
+  }
+  const body = (
       <div className="data-analysis python-draft">
         {!retry && (
           <div className="execution-choice">
@@ -772,6 +771,22 @@ export function PythonDraft({
           )}
         </div>
       </div>
-    </Modal>
   )
+  if (interval)
+    return (
+      <section className="task-plan">
+        <div className="row">
+          <h2>Review bootstrap analysis</h2>
+          <button className="link" onClick={cancel} disabled={busy && !controller.current}>
+            Back to table
+          </button>
+        </div>
+        <p>
+          {interval.x ? 'Check the matched measurement.' : 'Choose the intended numeric column.'}
+          {' '}Enter a unit to review the calculation. No model request is needed.
+        </p>
+        {body}
+      </section>
+    )
+  return <Modal title="Bootstrap analysis" close={cancel}>{body}</Modal>
 }
