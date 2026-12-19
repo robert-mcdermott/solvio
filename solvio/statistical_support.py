@@ -7,6 +7,8 @@ Never infer significance from an interval or assign a conflict verdict here.
 import re
 from decimal import Decimal
 
+from . import grouped_estimates
+
 VALUE = r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d{1,4})?(?!\w|\.\d)"
 TEST = re.compile(
     r"\b(?:(?P<adjusted>(?:fdr|bh|bonferroni)[ -]adjusted|adjusted|corrected)\s+)?"
@@ -232,7 +234,20 @@ def statistical_checks(claim, parts):
     parts = [normalize(s) for s in parts]
     notes = []
     results = {entry for part in parts for entry in trial_effects(part)}
-    if claimed := set(unlabelled_bounds(claim)):
+    if grouped_estimates.diagnostic_mismatch(claim, parts):
+        notes.append(
+            "Check the diagnostic test and measure. Match sensitivity or specificity to the correct test."
+        )
+    # Keep a named ordinal contrast in the claim for category matching. Only
+    # simplify the measure for the numeric check, never for stored text.
+    measure_claim = re.sub(
+        r"\b(hr|hazard ratio) for (?:the )?(?:second|third|fourth|first|highest|lowest)"
+        r" (?:versus|vs\.?) (?:the )?(?:lowest|first|second|third|fourth) quart(?:ile|er) was ",
+        r"\1 ",
+        claim,
+    )
+    results.update(grouped_estimates.grouped_effects(claim, parts))
+    if claimed := set(unlabelled_bounds(measure_claim)):
         available = {(effect, interval[1:]) for effect, interval in results if interval}
         available.update(pair for part in parts for pair in unlabelled_bounds(part))
         if claimed - available:
@@ -243,7 +258,9 @@ def statistical_checks(claim, parts):
         notes.append(
             "Check the treatment arm. Match the dose, comparator and interval to the same result."
         )
-    for effect, interval in sorted(trial_effects(claim), key=str):
+    for effect, interval in sorted(trial_effects(measure_claim), key=str):
+        if grouped_estimates.wrong_multiple(claim, parts, effect, interval, effects):
+            notes.append(grouped_estimates.GROUP_CHECK)
         if not any(pair == effect for pair, _ in results):
             notes.append(
                 "Check the effect measure. The selected text does not pair that estimate with the same statistical measure."

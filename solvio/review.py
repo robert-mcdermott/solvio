@@ -36,7 +36,10 @@ funding metadata and stated aims only. Do not use prior knowledge or add comment
 
 
 PASSAGE_RUBRIC = """Return JSON only. For each check index select passage numbers from that source.
-Example {"0":{"support":[1,2]},"1":null,"2":{"conflict":[5]}}.
+Use exactly the check indices as string keys, including unresolved checks. A value
+is null or one object such as {"support":[1,2]}, {"partial":[3]} or {"conflict":[5]}.
+Use only IDs listed in that check's source. For unclear or unsupported use null.
+Never use the citation number in place of a passage ID. No Markdown.
 Use 1 to 3 IDs. Support requires the entire statement in context. Keep outcome, quantity,
 units and timing together. Match population, design, direction and denominators. Distinguish
 plans from findings, associations from causes and nonsignificance from equivalence.
@@ -44,6 +47,10 @@ Conflict requires direct contradiction. When a sentence combines a direct findin
 with unsupported details, use {"partial":[5]} for the specific result passage(s)
 that address only part of it. Never use partial for mere topic overlap, methods,
 a different endpoint or a reversed claim. Use null when uncertain.
+For ordered exposure groups, match each category to its estimate and both bounds in
+order. Do not transfer a confidence level from a neighboring group. For diagnostic
+accuracy, check the test, target condition and metric separately. An estimate for one
+test or threshold cannot support another, even in the same passage.
 Select the enrollment passage as well as the result when the claim specifies
 eligibility. The result sentence must still give the correct arm, endpoint, dose,
 estimate, interval and visit. Never combine different subgroup findings or use
@@ -62,9 +69,29 @@ def numbered_sources(excerpts):
     return numbered
 
 
-def resolve_passages(raw, checks, numbered):
-    """Resolve only unambiguous, source-bound IDs before the normal quote checks."""
-    choices = json.loads(raw, object_pairs_hook=unique_object)
+def selected_passages(choice, check, numbered):
+    if not isinstance(choice, dict) or len(choice) != 1:
+        raise ValueError
+    verdict, ref = next(iter(choice.items()))
+    passages = numbered[check["source"]]["passages"]
+    refs = ref if isinstance(ref, list) else [ref]
+    if (
+        verdict not in ("support", "conflict", "partial")
+        or not 1 <= len(refs) <= 3
+        or any(type(n) is not int or n not in passages for n in refs)
+        or len(set(refs)) != len(refs)
+    ):
+        raise ValueError
+    parts = [normalize(passages[n]) for n in sorted(refs)]
+    if len(set(parts)) != len(parts):
+        raise ValueError
+    return {"index": check["index"], "verdict": verdict, "parts": parts}
+
+
+def resolve_passages(raw, checks, numbered, *, invalid=None):
+    """Reject ambiguous indices globally. Isolate a bad selection only with an explicit warning."""
+    fence = re.fullmatch(r"\s*\x60{3}(?:json)?\s*(\{.*\})\s*\x60{3}\s*", raw, re.S | re.I)
+    choices = json.loads(fence[1] if fence else raw, object_pairs_hook=unique_object)
     if not isinstance(choices, dict) or choices.keys() != {str(c["index"]) for c in checks}:
         raise ValueError
     entries = []
@@ -72,22 +99,14 @@ def resolve_passages(raw, checks, numbered):
         choice = choices[str(check["index"])]
         if choice is None:
             continue
-        if not isinstance(choice, dict) or len(choice) != 1:
-            raise ValueError
-        verdict, ref = next(iter(choice.items()))
-        passages = numbered[check["source"]]["passages"]
-        refs = ref if isinstance(ref, list) else [ref]
-        if (
-            verdict not in ("support", "conflict", "partial")
-            or not 1 <= len(refs) <= 3
-            or any(type(n) is not int or n not in passages for n in refs)
-            or len(set(refs)) != len(refs)
-        ):
-            raise ValueError
-        parts = [normalize(passages[n]) for n in sorted(refs)]
-        if len(set(parts)) != len(parts):
-            raise ValueError
-        entries.append({"index": check["index"], "verdict": verdict, "parts": parts})
+        try:
+            entries.append(selected_passages(choice, check, numbered))
+        except ValueError:
+            if invalid is None:
+                raise
+            invalid.append(check["index"])
+    if invalid and not entries:
+        raise ValueError
     return entries
 
 
@@ -210,11 +229,18 @@ def measurement_claim(statement, source):
     )
     if (
         label
-        and (source.get("detail") or "").endswith(" · " + label[2])
+        and label[1] not in {"The", "In", "From", "During"}
         and isinstance(source.get("authors"), str)
-        and re.fullmatch(re.escape(label[1]) + r" [A-Z]+", source["authors"].split(",")[0])
     ):
-        statement = statement[: label.start(2)] + statement[label.end(2) :]
+        first = source["authors"].split(",")[0]
+        if (source.get("detail") or "").endswith(" · " + label[2]) and re.fullmatch(
+            re.escape(label[1]) + r" [A-Z]+", first
+        ):
+            statement = statement[: label.start(2)] + statement[label.end(2) :]
+        elif first and re.search(r" · (?:19|20)\d{2}$", source.get("detail") or ""):
+            issues.append(
+                "Check the attribution. The first author or publication year differs from the cited paper."
+            )
     title = source.get("title") or ""
     detail = source.get("detail") or ""
     label = re.match(r"^(?:[-*] )?([A-Z][A-Z0-9-]{2,19}) \(((?:19|20)\d{2})\)(?=[:,] )", statement)
@@ -563,7 +589,10 @@ async def assess_citations(turn, route, *, revision=False):
                 )
                 if auto:
                     try:
-                        selections = resolve_passages(raw, checks, excerpts)
+                        invalid = []
+                        selections = resolve_passages(raw, checks, excerpts, invalid=invalid)
+                        if invalid:
+                            warning = "Some citation selections were invalid. Inspect the unchecked statements."
                     except (ValueError, RecursionError) as exc:
                         raise ProviderError("The selected passages could not be verified.") from exc
         except BudgetDenied as exc:

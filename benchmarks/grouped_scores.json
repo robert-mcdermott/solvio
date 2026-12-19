@@ -1,0 +1,157 @@
+{
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "questionsSha256": "001112bd24317ddd446d198547404429e36aa04d42010936c8202ccc57c04893",
+  "controlsSha256": "50bfb26660a2752ce5ed5801c87fe119dbc709c07a6169cbde7adccc0faf3ad8",
+  "runs": {
+    "first": {
+      "public_health": {
+        "calls": 3,
+        "answerSha256": "416054c208648ad69739d5fbbcc7116df572a95662bcfe8e84cbdbd89c5df7f6",
+        "answerCitationChecks": 4,
+        "supportedCitations": 0,
+        "reviewUnavailable": true,
+        "controls": {
+          "supportedCorrect": 2,
+          "falseSupport": 0,
+          "correct": 2,
+          "incorrect": 2,
+          "verdicts": [
+            "support",
+            "conflict",
+            "conflict",
+            "support"
+          ]
+        }
+      },
+      "epidemiology": {
+        "calls": 3,
+        "answerSha256": "40e27107d6116f1c72b5ca4072e77c0d7a4dc66c9fae04b06aaa728f432ad8cd",
+        "answerCitationChecks": 4,
+        "supportedCitations": 0,
+        "reviewUnavailable": true,
+        "controls": {
+          "supportedCorrect": 1,
+          "falseSupport": 0,
+          "correct": 1,
+          "incorrect": 2,
+          "verdicts": [
+            "conflict",
+            "support",
+            "conflict"
+          ]
+        }
+      },
+      "diagnostic_accuracy": {
+        "calls": 3,
+        "answerSha256": "9b25b821fbc6c6497c74df239918fc77294180d0e6c0d577f89444ca57650a87",
+        "answerCitationChecks": 4,
+        "supportedCitations": 0,
+        "reviewUnavailable": false,
+        "controls": {
+          "supportedCorrect": 4,
+          "falseSupport": 0,
+          "correct": 4,
+          "incorrect": 4,
+          "verdicts": [
+            "support",
+            "conflict",
+            "conflict",
+            "support",
+            "support",
+            "conflict",
+            "support",
+            "unclear"
+          ]
+        }
+      }
+    },
+    "repeat": {
+      "public_health": {
+        "calls": 3,
+        "answerSha256": "cbfbef18b7556d21f464132d6c18adaf53444623aae24c708b20b6cfe7575529",
+        "answerCitationChecks": 4,
+        "supportedCitations": 2,
+        "reviewUnavailable": false,
+        "controls": {
+          "supportedCorrect": 2,
+          "falseSupport": 0,
+          "correct": 2,
+          "incorrect": 2,
+          "verdicts": [
+            "support",
+            "conflict",
+            "conflict",
+            "support"
+          ]
+        }
+      },
+      "epidemiology": {
+        "calls": 3,
+        "answerSha256": "0aed5a1a2b77f2a64ff43c6052ccbbe673bbfebece5cc1952d9f242f3b5e98a9",
+        "answerCitationChecks": 4,
+        "supportedCitations": 2,
+        "reviewUnavailable": false,
+        "controls": {
+          "supportedCorrect": 1,
+          "falseSupport": 0,
+          "correct": 1,
+          "incorrect": 2,
+          "verdicts": [
+            "conflict",
+            "support",
+            "conflict"
+          ]
+        }
+      },
+      "diagnostic_accuracy": {
+        "calls": 3,
+        "answerSha256": "2f01d7beb3ab7451ea5f5a0c26636aac588672a00a65224661ea0798dff1cab8",
+        "answerCitationChecks": 6,
+        "supportedCitations": 0,
+        "reviewUnavailable": false,
+        "controls": {
+          "supportedCorrect": 4,
+          "falseSupport": 0,
+          "correct": 4,
+          "incorrect": 4,
+          "verdicts": [
+            "support",
+            "conflict",
+            "conflict",
+            "support",
+            "support",
+            "conflict",
+            "support",
+            "unclear"
+          ]
+        }
+      }
+    },
+    "diagnostic": {
+      "diagnostic_accuracy": {
+        "calls": 3,
+        "answerSha256": "96cc44dcd96ca75efb5cb1021b70c085d96533f38dc84ab415cddfa800d67b0a",
+        "answerCitationChecks": 8,
+        "supportedCitations": 4,
+        "reviewUnavailable": false,
+        "controls": {
+          "supportedCorrect": 4,
+          "falseSupport": 0,
+          "correct": 4,
+          "incorrect": 4,
+          "verdicts": [
+            "support",
+            "conflict",
+            "conflict",
+            "support",
+            "support",
+            "conflict",
+            "support",
+            "unclear"
+          ]
+        }
+      }
+    }
+  }
+}

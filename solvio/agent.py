@@ -1361,15 +1361,6 @@ Preserve exact reported values, populations and assessment windows. Distinguish 
 findings from registration plans, funding descriptions and dataset metadata. Use only completed
 searches. End with a short search limitation and one useful next question, without new findings.
 No introduction, tables or bibliography. Stay under 180 words."""
-        if abstract_batches.DIAGNOSTIC.search(turn.question):
-            system += """
-For test accuracy, name the index test, reference and setting. Distinguish sensitivity
-and specificity from predictive values and prevalence. Keep each estimate tied to
-its own cutoff. Do not call one test superior without a direct comparison. Explicitly
-flag incomplete verification, selection bias and limited validation when supported.
-Do not infer reliable standalone performance from a single favorable threshold or
-a small pilot. State whether the estimates are consistent across independent studies.
-Cite any overall conclusion as well as its component results."""
         if turn.plan.get("corrections"):
             system += (
                 "\nMention the unresolved correction in the limitations if relevant. "
@@ -1514,6 +1505,27 @@ Note possible overlapping cohorts. Do not count publications as independent part
         system += study_review.OUTCOME_GUIDANCE
     if turn.plan.get("orchestrated"):
         system += study_findings.CONCLUSION
+        if abstract_batches.diagnostic_question(turn.question):
+            system += """
+For test accuracy, give each requested test and metric its own short cited bullet.
+For two tests in two papers, use four result bullets. Keep the study population,
+counts, P values, reference standard and setting out of these estimates. When
+needed, cite them separately. Never join two studies in a single factual sentence.
+Identify whether a comparison is within one paper or across separate papers.
+Distinguish sensitivity
+and specificity from predictive values and prevalence. Keep each estimate tied to
+its own cutoff. Do not call one test superior without a direct comparison. Explicitly
+flag incomplete verification, selection bias and limited validation when supported.
+Do not infer reliable standalone performance from a single favorable threshold or
+a small pilot. State whether the estimates are consistent across independent studies.
+Cite any overall conclusion as well as its component results.
+For each numerical finding use this form on its own line, replacing placeholders:
+- Test name, target condition, metric value and reported bounds {{source N}}.
+Repeat for the next test even when it shares a paper. Do not put participant counts,
+study years or P values in the line. Put the citation before the period.
+Do not infer a difference in cutoffs, case mix or verification methods from
+an unreported value. For separate cohorts, say a direct comparison is missing.
+Omit funding, enrollment and dates unless requested."""
     messages, usage = fit_history(
         system,
         dialogue(turn, history),

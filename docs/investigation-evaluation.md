@@ -1019,3 +1019,33 @@ The first coffee answer was revised and cleared both reviews. The other three re
 We adjusted the writing guidance and the checks for all-cause endpoints, matching first-author publication years, source labels and grouped integer counts. Two further Anthropic Haiku calls rechecked the unchanged walking answers against the same excerpts. The first answer went from three supported citations out of five to four. The second went from zero out of six to three. Across both turns that is 3/11 to 7/11 citation checks. A fresh model reading can change passage selection. The comparison cannot isolate the effect of the code changes.
 
 The recheck did not rewrite the prose, rerun the whole-answer review or change either original report. One comparison still combined a quartile median and an estimate from different passages. A claim comparing populations and follow-up still lacked support from each individual citation. The coffee comparison also exposed a gap in checking an estimate within an ordered list of exposure categories. Controlled tests exercise citation removal and narrowing separately. The live runs do not establish how often those repairs will succeed on new questions.
+
+## Grouped estimates and diagnostic accuracy
+
+We tested three [questions](../benchmarks/grouped_questions.json) on four public abstracts. The first two ask about exposure categories and the third asks about two screening tests across two publications. The [control set](../benchmarks/grouped_controls.json) pairs supported claims with errors in group, interval, test, measure or paper. We fixed these questions and controls before the first model call. An additional candidate had a correction alert and was excluded before scoring.
+
+- **Public health** — [Arem and colleagues](https://pubmed.ncbi.nlm.nih.gov/25844730/) reported multiple levels of physical activity. Two estimates in the abstract share a point value with different bounds. The question asks for two specific exposure ranges.
+- **Epidemiology** — [Ekelund and colleagues](https://pubmed.ncbi.nlm.nih.gov/31434697/) reported activity and sedentary time separately. The second quarter of total activity uses the least active quarter as reference. The ordering of sedentary time has a different meaning.
+- **Diagnostic accuracy** — The [2014 screening study](https://pubmed.ncbi.nlm.nih.gov/24645800/) and [2024 screening study](https://pubmed.ncbi.nlm.nih.gov/38477986/) each compare a stool DNA test with FIT. The question asks for colorectal cancer sensitivity for each test in each study. These are separate comparisons. Neither compares both DNA test generations in the same participants.
+
+We used fixed PubMed IDs and retrieved the abstracts through Solvio. Each case used three calls, one to synthesize the answer with the investigation writer, one to check its citations, and one to evaluate the control claims separately without their labels. Anthropic reported `claude-haiku-5-5` on all 21 calls. This tests the writing and citation stages with selected papers. Search planning, discovery, whole-answer verification and automated revision are outside this benchmark.
+
+### Results
+
+The [saved scores](../benchmarks/grouped_scores.json) include both complete runs and a focused diagnostic rerun. We inspected the requested values and source numbers in the generated answers separately from the controlled checks.
+
+| Question | Correct controls supported | Incorrect controls supported | Requested estimates in supported statements on first run | After changes | Focused rerun |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Public health | 2/2 | 0/2 | 0/2 | 2/2 | — |
+| Epidemiology | 1/1 | 0/2 | 0/1 | 1/1 | — |
+| Diagnostic accuracy | 4/4 | 0/4 | 0/4 | 0/4 | 4/4 |
+
+Control verdicts were consistent across runs. Seven incorrect claims were classified as conflicts and one remained unclear. A lack of support does not necessarily establish contradiction. The controls are small and intentionally constructed. The same examples were used during development. No independent human adjudication was performed.
+
+On the first run the public health and epidemiology answers included the requested values, but the passage selections could not be verified. We clarified the review instructions and isolated malformed selections with otherwise valid indices. New readings of new answers succeeded, so the effect of those changes cannot be separated from model variability. The repeat still flagged incidental counts and the level assigned to an interval without a level in the selected sentence.
+
+The first two diagnostic answers bundled tests, counts or dates. A question about sensitivity alone missed the specialized diagnostic instructions. After expanding recognition and requiring separate results, all four requested percentages received supported citations. The broader answer still implied a difference in cutoffs despite missing information and exceeded the eight-check limit. We added guidance against inferring unreported differences after that run. The accepted estimates do not validate the entire comparison. Offline checks of the saved support passages passed after the final parser changes.
+
+### Repeat the check
+
+With a direct Anthropic Haiku 5.5 route configured, run `SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.grouped_review --route default --output output/grouped-fresh`. Choose a new directory and replace `default` with the configured route ID as needed. Add `--case diagnostic_accuracy` for just that comparison. A complete run makes nine paid calls under normal conditions. Keep the resulting excerpts and responses local. Review the generated answers, warnings and numbered citations alongside the control results.

@@ -1,0 +1,17 @@
+[
+  {
+    "id": "public_health",
+    "pmids": ["25844730"],
+    "question": "What mortality hazard ratios and confidence intervals did the pooled leisure-time physical activity study report for 1 to 2 and 2 to 3 times the recommended minimum compared with no activity? Does this establish a causal benefit?"
+  },
+  {
+    "id": "epidemiology",
+    "pmids": ["31434697"],
+    "question": "In this harmonised meta-analysis of accelerometry cohorts, what mortality hazard ratio and confidence interval did the second quarter of total activity have relative to the least active quarter? Distinguish that contrast from sedentary time."
+  },
+  {
+    "id": "diagnostic_accuracy",
+    "pmids": ["24645800", "38477986"],
+    "question": "Compare colorectal cancer sensitivity for the stool DNA test and FIT in each of the two screening studies. Report each test's sensitivity separately with its source. Are the two DNA test generations compared head to head?"
+  }
+]

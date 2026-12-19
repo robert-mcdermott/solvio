@@ -60,8 +60,26 @@ number from a different paper. Use JSON null for missing passages. Return all
 paper IDs in one JSON object with no code fences. No explanation."""
 
 
+def diagnostic_question(question):
+    if DIAGNOSTIC.search(question):
+        return True
+    # Researchers often ask about only one operating characteristic.
+    return bool(
+        re.search(
+            r"\b(?:sensitivity|specificity)\b(?![- ](?:analys[ie]s|checks?|tests?)\b)",
+            question,
+            re.I,
+        )
+        and re.search(
+            r"\b(?:diagnos\w*|screening|tests?|assay|reference standard|cutoffs?|detection|detecting|false positives?|false negatives?)\b",
+            question,
+            re.I,
+        )
+    )
+
+
 def prompt_for(question):
-    return PROMPT + (ACCURACY if DIAGNOSTIC.search(question) else "")
+    return PROMPT + (ACCURACY if diagnostic_question(question) else "")
 
 
 GUIDANCE = """

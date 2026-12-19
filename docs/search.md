@@ -557,6 +557,12 @@ If the model identifies a missing result, Solvio checks it against the exact sen
 
 Solvio preserves the assessment in the investigation report and Markdown transcript. The [independent two-model evaluation](investigation-evaluation.md#checking-complete-investigations) runs separately on public benchmark cases. Earlier approvals without claim checks keep their original routing. See the [claim verification examples](investigation-evaluation.md#checking-support-and-contradictions-claim-by-claim) for known limitations.
 
+### Check grouped estimates
+
+For an investigation, ask for the exposure category and reference group that matter to your question. For example, “How did mortality in the second activity quartile compare with the first? Include the hazard ratio and its interval.” For diagnostic studies, ask for each test’s sensitivity or specificity for a particular condition. Solvio uses the diagnostic guidance even when only one of these measures is requested in a screening question.
+
+Citation review can check some ordered lists of hazard ratios, daily intake categories and multiples of a recommended minimum. It checks that a grouped estimate has its own confidence level and bounds. It also flags some switches between diagnostic tests, measures and cited papers. These checks cover explicit wording. Inspect the cited sentence for different thresholds, ambiguous order or unusual units. If one passage selection is invalid, other checks with valid source and passage numbers can still appear. A warning remains on the answer.
+
 ### Verify a revised conclusion
 
 When the approval describes a revision, the chat shows progress while Solvio checks its draft privately. The review can identify a gap even when individual citations look sound. For example, an answer might describe only one study in a requested comparison. Solvio looks for up to three omitted results selected independently by two passes over the same publication. It can quote a missing interval directly or ask the writer to revise once. It uses the retained evidence and preserves supported claims. A [correction notice](#check-a-publication-correction) cannot supply a replacement estimate. Flagged sources stay out of the revision, and unresolved corrections stay visible.

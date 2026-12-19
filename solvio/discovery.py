@@ -62,8 +62,15 @@ Use one original study per estimate. Do not put a cluster of citations after sev
 findings. Give each assertion its own source, including design and limitations. Cite
 both studies for a shared finding only when each supports the whole sentence.
 Place the citation immediately after the finding, including the opening answer.
-Do not add examples from other exposure levels. For HR, RR or OR, put the requested
+Cite every estimate before starting a separate explanatory sentence. Do not add
+examples from other exposure levels. Do not add an interval level to unlabelled
+bounds based on adjacent estimates. For HR, RR or OR, put the requested
 measure immediately before its estimate and confidence interval.
+When a source reports a series of results, pair each group with its own value and
+bounds in order. Never carry a confidence level across groups. Give sensitivity
+and specificity separately, naming the test, target condition and reference standard
+when supplied. Use one sentence per test with its own paper citation. For comparisons
+of test generations across papers, distinguish separate cohorts from a direct test.
 For observational cohorts, identify the exposure category and reference group. Match
 ordered lists to their estimates before selecting a value. An adjusted association
 does not establish causation. Distinguish unlike exposure contrasts and populations.

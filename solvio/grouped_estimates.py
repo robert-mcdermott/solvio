@@ -1,0 +1,202 @@
+"""Conservative, passage-local bindings for grouped results in citation review.
+
+These checks receive normalized prose. They can explain a labelled estimate or
+veto an unsafe pairing. They never assign a citation verdict or pool passages.
+"""
+
+import re
+from decimal import Decimal
+
+NUMBER = r"\d+(?:\.\d+)?"
+RANGE = rf"{NUMBER}(?: (?:to|or) {NUMBER}|[-–]{NUMBER})"
+CATEGORY = rf"(?:less than {NUMBER}|{RANGE}|{NUMBER} or more|{NUMBER})"
+HR = r"(?:hazards? ratios|hrs)"
+ITEM = re.compile(
+    rf"(?P<point>{NUMBER}) \((?:(?P<level>{NUMBER})% (?:ci|confidence interval),? )?"
+    rf"(?P<lo>{NUMBER})(?: to |[-–])(?P<hi>{NUMBER})\)"
+)
+ORDINALS = ("first", "second", "third", "fourth")
+QUARTILE = re.compile(r"\b(?:quartiles?|quarters?|q[1-4])\b")
+REFERENCE = re.compile(r"1(?:\.0+)? \((?:reference|referent)\)")
+CATEGORIES = re.compile(
+    rf"\b{HR} for (?:drinking |consuming )?(?P<groups>[a-z0-9,. –-]{{3,180}}?) "
+    r"(?P<unit>cups|servings|drinks) per day were "
+)
+MULTIPLE = re.compile(rf"\b({RANGE}) times (?:the )?(?:recommended )?minimum\b")
+GROUP_CHECK = (
+    "Check the exposure category and reference group against the same estimate and interval."
+)
+
+
+def series(text, *, quarters=False):
+    """Parse a complete list. Never zip a partial list or inherit a missing CI level."""
+    rows = []
+    while len(rows) < 12 and (match := ITEM.match(text)):
+        point, lo, hi = (Decimal(match[k]) for k in ("point", "lo", "hi"))
+        if not 0 < lo <= point <= hi:
+            return []
+        level = Decimal(match["level"]) if match["level"] else None
+        if level is not None and not 0 < level < 100:
+            return []
+        text = text[match.end() :]
+        if label := re.match(r" in the (first|second|third|fourth) quarter(?: \([a-z ]+\))?", text):
+            if len(rows) >= 3 or label[1] != ORDINALS[len(rows) + 1]:
+                return []
+            text = text[label.end() :]
+        if bool(label) != quarters:
+            return []
+        rows.append((("hazard ratio", point), (level, lo, hi) if level else None))
+        if end := re.match(r"(?:, respectively)?(?: \(p[^()]*\))?\.?$", text):
+            if not (label or "respectively" in end[0]):
+                return []
+            return rows
+        delimiter = re.match(r", (?:and )?| and ", text)
+        if not delimiter:
+            return []
+        text = text[delimiter.end() :]
+    return []
+
+
+def category(value):
+    return re.sub(r"[-–]", " to ", value)
+
+
+def quartile_effect(claim, text):
+    if not QUARTILE.search(claim) or not re.search(rf"\b{HR}\b", text):
+        return None
+    head, sep, remaining = text.partition(" were ")
+    if not sep or not REFERENCE.match(remaining):
+        return None
+    tail = REFERENCE.sub("", remaining, count=1)
+    if not (
+        ("quartile" in head and tail.startswith(", ")) or tail.startswith(" in the first quarter")
+    ):
+        return None
+    # Keep ordinal terms beside the grouping noun. An author’s "first finding"
+    # or a "second visit" is not a quartile label.
+    cleaned = re.sub(r" \((?:least|most) [a-z-]+\)", "", claim)
+    labels = re.findall(
+        r"\bq[1-4]\b|\b(?:first|second|third|fourth|lowest|highest)"
+        r"(?= (?:quarter|quartile|vs\.? |versus |compared with |relative to ))",
+        cleaned,
+    )
+    labels = [dict(lowest="first", highest="fourth").get(v, v) for v in labels]
+    labels = [ORDINALS[int(v[1]) - 1] if v.startswith("q") else v for v in labels]
+    if not labels or labels[0] == "first" or labels[1:] not in ([], ["first"]):
+        return None
+    if tail.startswith(" in") and not re.match(r" in the first quarter(?: \([a-z ]+\))?, ", tail):
+        return None
+    rows = series(tail.partition(", ")[2], quarters=tail.startswith(" in"))
+    if len(rows) == 3:
+        return rows[ORDINALS.index(labels[0]) - 1]
+    return None
+
+
+def daily_effect(claim, text):
+    head = CATEGORIES.search(text)
+    if not head or not text.endswith("respectively."):
+        return None
+    labels = re.split(r", (?:and )?| and ", head["groups"])
+    if len(set(labels)) != len(labels) or not all(re.fullmatch(CATEGORY, v) for v in labels):
+        return None
+    unit = head["unit"][:-1]
+    requested = re.findall(rf"\b({CATEGORY}) {unit}s?(?: per day|/day| daily)\b", claim)
+    if len(requested) != 1:
+        return None
+    if comparison := re.search(r"\b(?:vs\.?|versus|compared (?:with|to)|relative to) (.+)", claim):
+        if not re.match(r"(?:none\b|no |non[- ])", comparison[1]):
+            return None
+        if not re.search(r"\b(?:non[- ]|no |none\b)", text[: head.start()]):
+            return None
+    rows = series(text[head.end() :])
+    if len(rows) != len(labels):
+        return None
+    lookup = dict(zip(map(category, labels), rows, strict=True))
+    if len(lookup) == len(rows):
+        return lookup.get(category(requested[0]))
+    return None
+
+
+def grouped_effects(claim, parts):
+    """Only credit an unambiguous index with its own printed confidence level."""
+    candidates = [
+        result
+        for text in parts
+        for result in (quartile_effect(claim, text), daily_effect(claim, text))
+        if result
+    ]
+    return set(candidates) if len(candidates) == 1 and candidates[0][1] else set()
+
+
+def wrong_multiple(claim, parts, effect, interval, effects):
+    """Respect explicitly repeated exposure ranges even when HRs share a sentence."""
+    if effect[0] != "hazard ratio" or not MULTIPLE.search(claim):
+        return False
+    wanted = [category(v) for v in MULTIPLE.findall(claim)]
+    matches = []
+    supplied = set()
+    for part in parts:
+        for m in MULTIPLE.finditer(part):
+            result = re.match(r" \((?:hr|hazard ratio)\b[^()]+\)", part[m.end() :])
+            if not result:
+                continue
+            reported = list(effects(result[0]))
+            if reported:
+                supplied.add(category(m[1]))
+            if any(e == effect and (not interval or interval == ci) for e, ci in reported):
+                matches.append(category(m[1]))
+    return bool(supplied) and matches != wanted
+
+
+METRIC = re.compile(r"\b(sensitivity|specificity)\b")
+TEST = re.compile(
+    r"\b(fit|fecal immunochemical test|(?:stool )?dna (?:test|testing)|next-generation test)\b"
+)
+PERCENT = re.compile(rf"\b({NUMBER})%")
+
+
+def assay(text):
+    names = {m[0] for m in TEST.finditer(text)}
+    if len(names) == 1:
+        name = names.pop()
+        return (
+            "fit"
+            if name in {"fit", "fecal immunochemical test"}
+            else "dna"
+            if "dna" in name
+            else name
+        )
+    return None
+
+
+def diagnostic_mismatch(claim, parts):
+    """Check a single reported percentage against its local metric and test."""
+    metrics = METRIC.findall(claim)
+    values = PERCENT.findall(re.sub(r"\d+% (?:ci|confidence interval)", "", claim))
+    if len(metrics) != 1 or len(values) != 1:
+        return False
+    target = assay(claim)
+    for text in parts:
+        for pct in PERCENT.finditer(text):
+            if pct[1] != values[0] or re.match(r" (?:ci|confidence interval)", text[pct.end() :]):
+                continue
+            before = text[: pct.start()]
+            labels = METRIC.findall(before)
+            if not labels:
+                continue
+            # Coordinate lists name both metrics before either number. The
+            # nearest word alone would silently swap their interpretation.
+            paired = re.search(
+                rf"\b(sensitivity|specificity) and (sensitivity|specificity) (?:were|of) ({NUMBER})% and ({NUMBER})%,? respectively\b",
+                text,
+            )
+            if paired and paired.start() < pct.start() < paired.end():
+                labels = [paired[1] if pct.start() == paired.start(3) else paired[2]]
+            direct = re.match(r" with (?:the )?(" + TEST.pattern + ")", text[pct.end() :])
+            context = re.match(r"(?:results: )?with (?:the )?(" + TEST.pattern + "),", text)
+            name = assay((direct or context)[0]) if direct or context else None
+            if labels[-1] != metrics[0] or (
+                name and target and (name == "fit") != (target == "fit")
+            ):
+                return True
+    return False
