@@ -1956,3 +1956,34 @@ def test_direct_workflow_from_chat_to_project(chat, reuse):
     plan = posts[0]["attachment"]["run"]["settings"]["plan"]
     assert plan["focus"] == 2
     assert [s["operation"] for s in plan["steps"]] == ["summary", "groups", "scatter"]
+    if reuse:
+        box.fill('Apply my saved workflow "Lipid review" to another table')
+        box.press("Enter")
+        review = page.get_by_role("region", name="Saved table workflows")
+        button("Continue in Cohort pilot").click()
+        review.get_by_text("Lipid review · v2", exact=True).wait_for()
+        review.get_by_role("button", name="Back to chat").click()
+        box.fill("Show saved table workflows")
+        box.press("Enter")
+        review.get_by_role("button", name="Lipid review · v2", exact=False).click()
+        review.get_by_label("Original or new table").set_input_files(
+            dict(
+                name="replication.csv",
+                mimeType="text/csv",
+                buffer=(
+                    b"age,arm,total_cholesterol\n"
+                    b"41,A,151\n54,A,NA\n68,A,172\n44,B,175\n56,B,166\nNA,B,186\n"
+                ),
+            )
+        )
+        review.get_by_text("Original file fingerprint matches", exact=False).wait_for()
+        button("Review mapped steps").click()
+        run.wait_for()
+        assert run.is_disabled() and not calls and len(posts) == 1
+        page.get_by_text("I reviewed all steps", exact=False).click()
+        run.click()
+        page.get_by_text("Original result verified", exact=True).wait_for()
+        button("Save chart and settings").click()
+        page.locator(".chat-figure").first.wait_for()
+        assert not calls and len(posts) == 2 and len(saves) == 2
+        assert posts[1]["attachment"]["run"]["input"] == saves[1]["snapshot"]["input"]

@@ -52,6 +52,8 @@ import {
   type TableSkill,
 } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
+import { ChatWorkflow } from './ChatWorkflow'
+import { savedTableRequest } from './savedTableRequest'
 import { ChatPlanner } from './ChatPlanner'
 import {
   analysisGoal,
@@ -268,6 +270,7 @@ function App() {
     projectWorkflow?: ReusedWorkflow
     projectSkill?: ReusedSkill
   }>()
+  const [workflowName, setWorkflowName] = useState<string>()
   const [showArtifacts, setShowArtifacts] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
   const [startSkill, setStartSkill] = useState<Skill>()
@@ -537,6 +540,9 @@ function App() {
     (mode === 'chat' || (mode === 'research' && !reviewSearch && !sources.length))
       ? datasetIntent(text, ws.datasets ?? [])
       : undefined
+  const savedTable = planReady && ws.name && !file && skipDataset !== text
+    ? savedTableRequest(text)
+    : undefined
   const pipelineChat =
     !autoQuestion &&
     planReady &&
@@ -578,21 +584,23 @@ function App() {
     pipelineChat &&
     canMeasure &&
     (measurementRequest(text) || (canPlanMeasurement && !!measurementIntent(text)))
-  const pipelineHint = wantsDiscussion
-    ? 'Draft a discussion from the latest verified comparison · Review search first'
-    : wantsComparison
-      ? wantsVisits
-        ? 'Compare longitudinal cohorts'
-        : 'Compare verified project results'
-      : wantsMeasurement
-        ? 'Choose a project measurement · No job starts'
-        : nextStep
-          ? 'Show the current workflow controls'
-          : wantsPipeline
-            ? pipelineIntent
-              ? 'Check nf-core availability in chat'
-              : 'Show analysis options in chat'
-            : undefined
+  const pipelineHint = savedTable !== undefined
+    ? 'Review saved table workflows · No job starts'
+    : wantsDiscussion
+      ? 'Draft a discussion from the latest verified comparison · Review search first'
+      : wantsComparison
+        ? wantsVisits
+          ? 'Compare longitudinal cohorts'
+          : 'Compare verified project results'
+        : wantsMeasurement
+          ? 'Choose a project measurement · No job starts'
+          : nextStep
+            ? 'Show the current workflow controls'
+            : wantsPipeline
+              ? pipelineIntent
+                ? 'Check nf-core availability in chat'
+                : 'Show analysis options in chat'
+              : undefined
   const allowSkill =
     !wantsReport &&
     !busy && !pending && !file && !selection && !scatter && !intent && skipDataset !== text
@@ -820,6 +828,7 @@ function App() {
               ? undefined
               : old,
           )
+          setWorkflowName(undefined)
           setProjectHome('')
           setError(
             'This project changed in another tab. Review the chat and select any context again.',
@@ -1090,6 +1099,7 @@ function App() {
     setChartLinks({})
     setResultList(undefined)
     setRestore(undefined)
+    setWorkflowName(undefined)
     setShowArtifacts(false)
     setWatchTarget(undefined)
     setContextOpen(false)
@@ -1683,6 +1693,11 @@ function App() {
   }
 
   async function send(batch?: ReviewSelection) {
+    if (!batch && savedTable !== undefined) {
+      setError('')
+      setWorkflowName(savedTable)
+      return
+    }
     if (!batch && wantsReport) {
       previewReport(
         text,
@@ -2437,6 +2452,7 @@ function App() {
     !dataset
   const browsing = inventoryQuery !== undefined
   const workingInChat =
+    workflowName !== undefined ||
     (planning && !!target && !!ws.searchPolicy) ||
     !!measuring ||
     browsing ||
@@ -2449,6 +2465,7 @@ function App() {
     if (!showResults) setResultList(undefined)
   }, [showResults])
   const tableBlocked =
+    workflowName !== undefined ||
     !!fasta ||
     !!measuring ||
     !!dataset ||
@@ -3235,6 +3252,24 @@ function App() {
                         close={() => {
                           setMeasuring(false)
                           focus()
+                        }}
+                      />
+                    )}
+                    {workflowName !== undefined && (
+                      <ChatWorkflow
+                        key={project?.id}
+                        name={workflowName}
+                        project={project}
+                        projects={ws.projects}
+                        startProject={(id) => {
+                          openProject(id)
+                          setWorkflowName(workflowName)
+                        }}
+                        close={() => setWorkflowName(undefined)}
+                        open={(file, projectWorkflow) => {
+                          setWorkflowName(undefined)
+                          setDataset({ file, projectWorkflow, initial: '', sample: false })
+                          setText('')
                         }}
                       />
                     )}

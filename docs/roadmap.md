@@ -38,7 +38,8 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 - [x] Save aggregate bootstrap interval plots without the observation arrays. Select the estimate or sample details for follow-up, export print-width SVG and include the figure in analysis reports.
 - [x] Draft [multi-step table workflows](chat-analysis.md#plan-a-table-workflow) from explicit column names in chat. Chromium tested review, calculation, project creation, workflow save and chart reload with a synthetic cohort.
 - [x] [Reuse a saved workflow on another cohort](chat-analysis.md#reuse-a-workflow-across-tables) directly from the results. Chromium checked reordered columns, recovery from a duplicate mapping, fresh approval, missing pairs, one save per version and chart reload. These are in-browser calculations.
-- [ ] Next, start a saved table workflow by name from project chat. Keep file selection, mapping, approval and the comparison in the same conversation.
+- [x] Open the latest saved table workflow by name or list workflows in project chat. Chromium verified explicit project selection, original-file replay with fresh approval and chart save without creating another version.
+- [ ] Next, visualize differences across saved table workflow versions with denominators and missingness. Make comparisons available as exportable figures in chat and distinguish descriptive differences from statistical tests.
 - [x] Build the menu from enabled research sources and supported table methods. Validate the model’s selection, recheck policy, and exclude general web access, arbitrary code and job launches.
 - [x] Ask for missing information, explain the input requirements and hand off to the analysis in chat. Reject invalid steps before calculation and support manual recovery.
 - [x] Route focused searches and adaptive investigations through search review before any public lookup. Display proposals separately from results.
