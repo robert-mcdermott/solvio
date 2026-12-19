@@ -1,8 +1,8 @@
 import type { Field } from './dataPlans'
 import type { PythonPlan } from './pythonDraft'
 
-// Only propose the fixed, one-sample percentile method for the supported
-// confidence level. Keep group comparisons and custom designs with the planner.
+// Require an explicit direction for paired changes. Never discard a filter,
+// alternate interval method or custom resampling request to fit the template.
 export function bootstrapRequest(question: string) {
   if (question.length > 2000) return
   const q = question
@@ -25,13 +25,21 @@ export function bootstrapRequest(question: string) {
     q.match(new RegExp('^' + verb + interval + ' for ' + stat + '$')) ??
     q.match(new RegExp('^' + verb + stat + ' (?:with|and) (?:a |the |its )?' + interval + '$')) ??
     q.match(new RegExp('^bootstrap ' + stat + '$'))
-  if (
-    !match ||
-    /\b(?:slope|regression|effect|correlation|odds|and|by|vs|versus|between|across|paired|adjusted|change|difference|ratio|weighted|stratified|clustered|with|for|only|excluding|where|using|without|from|in|per|then|bootstrap|seed|resamples|interval|ci|mean|median)\b|[%<>=;,]/.test(
-      match[2],
+  if (!match) return
+  const unsupported = (text: string) =>
+    /\b(?:slope|regression|effect|correlation|odds|and|by|vs|versus|between|across|paired|adjusted|change|difference|ratio|weighted|stratified|clustered|with|for|only|excluding|where|using|without|from|in|per|then|bootstrap|seed|resamples|interval|ci|mean|median|to|minus|among|afterwards|percent|subgroup)\b|[%<>=;,]/.test(
+      text,
     )
+  const pair = /^(?:paired |within[- ](?:person|participant) )?change from (.+?) to (.+)$/.exec(
+    match[2],
   )
-    return
+  if (pair) {
+    const [, before, after] = pair
+    if (match[1] === 'median' || unsupported(before) || unsupported(after) || before === after)
+      return
+    return { statistic: 'mean paired change', measurement: before, after }
+  }
+  if (unsupported(match[2])) return
   return { statistic: match[1] === 'median' ? 'median' : 'mean', measurement: match[2] }
 }
 
@@ -39,10 +47,18 @@ export function bootstrapDraft(question: string, fields: Field[]): PythonPlan | 
   const request = bootstrapRequest(question)
   if (!request) return
   const normalize = (name: string) => name.trim().toLowerCase().replace(/[ _]+/g, ' ')
-  const candidates = fields.filter((f) => normalize(f.label) === normalize(request.measurement))
+  function resolve(label: string) {
+    const candidates = fields.filter((f) => normalize(f.label) === normalize(label))
+    return candidates.length === 1 && candidates[0].kind === 'number' ? candidates[0].id : ''
+  }
+  const x = resolve(request.measurement)
+  if (request.after) {
+    const y = resolve(request.after)
+    return { operation: 'paired_change', x, y: y === x ? '' : y, missing: 'common' }
+  }
   return {
     operation: request.statistic === 'median' ? 'bootstrap_median' : 'bootstrap_mean',
-    x: candidates.length === 1 && candidates[0].kind === 'number' ? candidates[0].id : '',
+    x,
     y: null,
     missing: 'common',
   }

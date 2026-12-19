@@ -506,6 +506,7 @@ function Conversation({
   function localInterval(text: string) {
     const plan = bootstrapDraft(text, fields)
     if (plan && fields.some((f) => f.id === plan.x && privateColumn(f.label))) plan.x = ''
+    if (plan && fields.some((f) => f.id === plan.y && privateColumn(f.label))) plan.y = ''
     return plan
   }
   const [script, setScript] = useState<{
@@ -602,6 +603,12 @@ function Conversation({
       )
       return
     }
+    const interval = localInterval(text)
+    if (interval) {
+      setScript({ version: script.version + 1, interval })
+      setPanel('script')
+      return
+    }
     if (planMeasurement && intro && measurementIntent(text)) return planMeasurement(table, text)
     if (example && text === exampleQuestion) return setWorkflow(startWorkflow(true))
     if (wantsCohort(text)) return showCohort(true)
@@ -610,12 +617,6 @@ function Conversation({
     if (wantsExpression(text)) return showSkillView('differential_expression')
     if (wantsSurvival(text)) return showSkillView('kaplan_meier')
     if (wantsForest(text)) return showSkillView('forest_plot')
-    const interval = localInterval(text)
-    if (interval) {
-      setScript({ version: script.version + 1, interval })
-      setPanel('script')
-      return
-    }
     if (/\bbootstrap(?:ping)?\b/i.test(text)) {
       setPanel(model ? 'model' : 'script')
       return

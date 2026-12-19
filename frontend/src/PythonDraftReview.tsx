@@ -55,7 +55,7 @@ type Props = {
 
 export function PythonDraft({
   interval,
-  pairedSkill,
+  pairedSkill: skillRequest,
   pairedExample,
   table,
   fields,
@@ -66,6 +66,7 @@ export function PythonDraft({
   previous,
   completed,
 }: Props) {
+  const pairedSkill = skillRequest || interval?.operation === 'paired_change'
   const eligible = (suggestion?.fields ?? fields).filter((f) => f.kind === 'number')
   const retry = previous?.failure && previous.canRetry ? previous : undefined
   const saved = previous?.selection
@@ -79,7 +80,7 @@ export function PythonDraft({
         }
       : pairedExample
         ? { operation: 'paired_change', x: 'c2', y: 'c3', missing: 'common' }
-        : pairedSkill
+        : skillRequest
           ? { operation: 'paired_change', x: '', y: '', missing: 'common' }
           : (interval ?? suggestion?.plan ?? {
               operation: 'bootstrap_mean',
@@ -232,6 +233,7 @@ export function PythonDraft({
     }
   }
   async function submit() {
+    if (pairedSkill && (issue || !confirmed)) return
     if (
       browser ||
       !launch ||
@@ -716,7 +718,7 @@ export function PythonDraft({
             )}
             <button
               className="primary"
-              disabled={busy || !data || !unit.trim() || !validSeed}
+              disabled={busy || !data || !unit.trim() || !validSeed || (pairedSkill && (!!issue || !confirmed))}
               onClick={submit}
             >
               {busy
@@ -782,7 +784,9 @@ export function PythonDraft({
           </button>
         </div>
         <p>
-          {interval.x ? 'Check the matched measurement.' : 'Choose the intended numeric column.'}
+          {pairedSkill
+            ? 'Choose the participant ID and check the order. Each change is After minus Before.'
+            : interval.x ? 'Check the matched measurement.' : 'Choose the intended numeric column.'}
           {' '}Enter a unit to review the calculation. No model request is needed.
         </p>
         {body}

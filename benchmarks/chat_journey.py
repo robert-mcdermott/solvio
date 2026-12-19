@@ -1817,8 +1817,58 @@ def isolated_bootstrap(settings, monkeypatch):
             assert not thread.is_alive()
 
 
+def paired_bootstrap_draft(page):
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Estimate the mean paired change from baseline to week 8 with a 95% bootstrap CI")
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(
+            name="synthetic.csv",
+            mimeType="text/csv",
+            buffer=(
+                b"person_id,Week_8,arm,Baseline\n"
+                b"SUBJ01,119,A,126\nSUBJ02,122,A,127\nSUBJ03,130,A,NA\nSUBJ04,NA,A,140\n"
+                b"SUBJ05,114,B,120\nSUBJ06,138,B,140\nSUBJ07,NA,B,NA\nSUBJ08,130,B,135\n"
+            ),
+        )
+    )
+    assert page.get_by_role("combobox", name="Before").input_value() == "c4"
+    assert page.get_by_role("combobox", name="After").input_value() == "c2"
+    return page.get_by_role("combobox", name="Participant ID")
+
+
 @pytest.mark.django_db(transaction=True)
-def test_container_bootstrap_replay_in_chat(isolated_bootstrap, chat):
+def test_paired_interval_in_chat(chat):
+    page, posts = chat
+    calls = []
+    page.on("request", lambda req: calls.append(req.url) if "/analysis/" in req.url else None)
+    ids = paired_bootstrap_draft(page)
+    page.get_by_placeholder("e.g. points").fill("mmHg")
+    review = page.get_by_role("button", name="Review browser run")
+    assert review.is_disabled()
+    ids.select_option("c3")
+    page.get_by_text("Repeated participant ID", exact=False).wait_for()
+    assert review.is_disabled()
+    ids.select_option("c1")
+    page.get_by_label("I checked the participant IDs", exact=False).check()
+    review.click()
+    page.get_by_role("button", name="Approve & run in browser").click()
+    page.locator(".boot-result svg").first.wait_for(timeout=30000)
+    assert not calls and not posts
+    page.get_by_role("button", name="Save chart to chat").click()
+    page.locator(".chat-figure").first.wait_for()
+    assert len(posts) == 1 and not calls
+    result = posts[0]["attachment"]
+    assert "SUBJ" not in str(result) and "person_id" not in str(result)
+    assert result["figure"]["measure"] == "Week_8 − Baseline"
+    assert result["figure"]["estimate"] == -5
+    assert result["figure"]["included"] == 5 and result["figure"]["excluded"] == 3
+    assert "1 missing baseline only, 1 missing follow-up only, 1 missing both" in result["text"]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("paired", [False, True])
+def test_container_bootstrap_replay_in_chat(isolated_bootstrap, chat, paired):
     page, posts = chat
     submissions = []
 
@@ -1827,23 +1877,30 @@ def test_container_bootstrap_replay_in_chat(isolated_bootstrap, chat):
             submissions.append(request.post_data_json)
 
     page.on("request", capture)
-    box = page.get_by_role("textbox", name="Ask Solvio")
-    box.fill("Estimate the mean cholesterol with a 95% bootstrap confidence interval")
-    box.press("Enter")
-    page.get_by_label("Planned analysis table").set_input_files(
-        dict(
-            name="synthetic.csv",
-            mimeType="text/csv",
-            buffer=b"code,cholesterol\nA,166\nB,175\nC,NA\nD,182\nE,196\nF,181\n",
+    if paired:
+        ids = paired_bootstrap_draft(page)
+    else:
+        box = page.get_by_role("textbox", name="Ask Solvio")
+        box.fill("Estimate the mean cholesterol with a 95% bootstrap confidence interval")
+        box.press("Enter")
+        page.get_by_label("Planned analysis table").set_input_files(
+            dict(
+                name="synthetic.csv",
+                mimeType="text/csv",
+                buffer=b"code,cholesterol\nA,166\nB,175\nC,NA\nD,182\nE,196\nF,181\n",
+            )
         )
-    )
 
     def button(name):
         return page.get_by_role("button", name=name, exact=True)
 
     button("Server container").click()
-    page.get_by_placeholder("e.g. points").fill("mg/dL")
+    page.get_by_placeholder("e.g. points").fill("mmHg" if paired else "mg/dL")
     page.get_by_role("spinbutton", name="Random seed").fill("87")
+    if paired:
+        assert button("Review local run").is_disabled()
+        ids.select_option("c1")
+        page.get_by_label("I checked the participant IDs", exact=False).check()
     button("Review local run").click()
     approve = button("Approve & run in " + isolated_bootstrap)
     approve.wait_for()
@@ -1851,10 +1908,23 @@ def test_container_bootstrap_replay_in_chat(isolated_bootstrap, chat):
     approve.click()
     button("Verify in browser").wait_for(timeout=45000)
     assert len(submissions) == 2
-    assert json.loads(submissions[1]["data"]) == [[166], [175], [None], [182], [196], [181]]
+    if paired:
+        assert "SUBJ" not in str(submissions) and "person_id" not in str(submissions)
+        assert json.loads(submissions[1]["data"]) == [
+            [126, 119],
+            [127, 122],
+            [None, None],
+            [None, None],
+            [120, 114],
+            [140, 138],
+            [None, None],
+            [135, 130],
+        ]
+    else:
+        assert json.loads(submissions[1]["data"]) == [[166], [175], [None], [182], [196], [181]]
     original = json.loads(download(page, "Run JSON"))
     assert original["profile"]["engine"] == isolated_bootstrap.lower()
-    assert original["output"]["estimate"] == 180
+    assert original["output"]["estimate"] == (-5 if paired else 180)
     button("Verify in browser").click()
     button("Approve & replay in browser").click()
     page.get_by_text("Estimate and interval match exactly").wait_for(timeout=30000)

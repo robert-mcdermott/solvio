@@ -54,7 +54,9 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
       kind: 'table',
       id: 'plan_browser',
       name: 'Bootstrap interval for the ' + interval.statistic,
-      requires: 'One numeric measurement with 2 to 2,000 independent observations',
+      requires: interval.after
+        ? 'A unique participant ID and two numeric measurements in the same unit, with 2 to 2,000 complete pairs'
+        : 'One numeric measurement with 2 to 2,000 independent observations',
     }
   if (input && action) {
     if (

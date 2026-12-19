@@ -243,6 +243,12 @@ For a simulation without a file, the [imaging example](scatter-pilot.md#try-it) 
 
 ### Paired measurements
 
+Ask “Estimate the mean paired change from baseline to week 8 with a 95% bootstrap CI.” Choose a public or synthetic CSV or TSV. Solvio matches the two headers, including spaces in place of underscores. Confirm **Before** and **After** even when the table lists visits in reverse order. Change means **After minus Before**.
+
+Select a distinct **Participant ID** column. Solvio checks for missing and repeated IDs locally before dropping incomplete pairs. A unique ID alone cannot establish independence. Check the visit order, independence and shared unit, then review and approve the calculation. The interval uses 2,000 bootstrap resamples of the complete differences. It describes participants with both measurements. Missing visits can affect how well that group represents the whole cohort.
+
+The default run uses Pyodide in the browser. If an administrator enabled the [container runner](bootstrap-pilot.md), you can instead select **Server container** before confirming. Review sends settings, counts and fingerprints. Run approval sends only the two numeric values for each complete pair and two nulls for each incomplete pair. Participant ID values stay in the tab. **Verify in browser** offers a separate, approved replay using the same seed.
+
 Choose **Tools → Data → Try sample data → Review paired change**. Inspect the proposed method and select **Review browser run → Approve & run in browser**. The [oncology tutorial](research.md#measure-within-person-change) explains why the calculation uses 13 matched participants while the week 8 mean below uses 14.
 
 For your own table choose **Bootstrap → Mean paired change**. Each row must represent an independent pair with measurements in the same units. Solvio subtracts before from after and reports missing baseline, missing follow-up and both missing separately. For up to 60 complete pairs, the SVG links measurements to ranked changes. Hover or use the arrow keys to inspect original row numbers. Larger runs use the change distribution plot. The SVG includes individual data. The numeric export masks both values of incomplete rows.

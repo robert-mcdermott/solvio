@@ -54,6 +54,7 @@ import {
 import type { StudyTemplate } from './reviewTable'
 import { ChatWorkflow } from './ChatWorkflow'
 import { savedTableRequest } from './savedTableRequest'
+import { bootstrapRequest } from './bootstrapRequest'
 import { ChatPlanner } from './ChatPlanner'
 import {
   analysisGoal,
@@ -543,7 +544,9 @@ function App() {
   const savedTable = planReady && ws.name && !file && skipDataset !== text
     ? savedTableRequest(text)
     : undefined
+  const pairedInterval = hint?.kind === 'table' && hint.id === 'plan_browser' && bootstrapRequest(text)?.after
   const pipelineChat =
+    !pairedInterval &&
     !autoQuestion &&
     planReady &&
     !recall &&
@@ -605,7 +608,7 @@ function App() {
     !wantsReport &&
     !busy && !pending && !file && !selection && !scatter && !intent && skipDataset !== text
   const suggestedSkill =
-    allowSkill && !combined && !autoQuestion && !recall && !pipelineHint
+    allowSkill && !pairedInterval && !combined && !autoQuestion && !recall && !pipelineHint
       ? chatSkill(text, mode !== 'chat' && !automatic)
       : undefined
   const implicit =
