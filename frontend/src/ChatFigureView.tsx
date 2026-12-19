@@ -9,7 +9,14 @@ import { SurvivalFigure } from './SurvivalFigure'
 import { nearestPoint, scatterPlot } from './scatter'
 import { BoxFigure } from './ComparisonView'
 import type { FigureSettings } from './replay'
-import { followupLabels, type FollowupFigure, followupTimes, type ChatFigure } from './chatFigures'
+import {
+  boxReport,
+  boxLabel,
+  type GroupedFigure,
+  type FollowupFigure,
+  followupTimes,
+  type ChatFigure,
+} from './chatFigures'
 import { fit } from './PlotTools'
 
 type Props = {
@@ -127,8 +134,8 @@ export const ChatFigureView = memo(function ChatFigureView({
       </>
     )
   }
-  if (figure.kind === 'followup')
-    return <FollowupPlot data={figure} index={index} select={select} />
+  if (figure.kind === 'followup' || figure.kind === 'grouped')
+    return <BoxPlot data={figure} index={index} select={select} />
   if (figure.kind === 'anndata') return <GroupPlot figure={figure} index={index} select={select} />
   return <PairPlot figure={figure} synthetic={synthetic} index={index} select={select} />
 })
@@ -290,25 +297,15 @@ function GroupPlot({
   )
 }
 
-function FollowupPlot({
+function BoxPlot({
   data,
   index,
   select,
-}: { data: FollowupFigure } & Pick<Props, 'index' | 'select'>) {
+}: { data: FollowupFigure | GroupedFigure } & Pick<Props, 'index' | 'select'>) {
   const [style, setStyle] = useState<FigureSettings>({ width: 175, palette: 'teal' })
   return (
     <>
-      <BoxFigure
-        report={{
-          version: 'solvio-followup-1',
-          missingRule: data.missingRule,
-          column: { name: data.baseline, unit: '' },
-          groupBy: { name: data.followup },
-          groups: data.groups.map((g, i) => ({ ...g, value: followupLabels[i] })),
-        }}
-        figure={style}
-        onFigure={setStyle}
-      />
+      <BoxFigure report={boxReport(data)} figure={style} onFigure={setStyle} />
       <div className="chart-controls">
         {data.groups.map((g, i) => (
           <button
@@ -318,7 +315,7 @@ function FollowupPlot({
             aria-pressed={index === i}
             onClick={() => select(i)}
           >
-            {followupLabels[i]} · {g.observed}/{g.count}
+            {boxLabel(data, i)} · {g.observed}/{g.count}
           </button>
         ))}
       </div>

@@ -46,6 +46,8 @@ export function resultDescription({ source, kind }: SavedResult) {
       return 'Survival curves · ' + f.curves.length + ' cohorts · ' + f.endpoint
     case 'anndata':
       return [f.metric, f.visits, f.rows.length + ' groups'].filter(Boolean).join(' · ')
+    case 'grouped':
+      return 'Grouped box plot · ' + f.measure + ' by ' + f.groupBy
     case 'followup':
       return 'Follow-up box plot · ' + f.baseline + ' by availability of ' + f.followup
     case 'scatter':
@@ -72,6 +74,8 @@ function pointLabels({ figure: f, chart }: Snapshot) {
       return f.rows.map((r) => r.label)
     case 'survival':
       return followupTimes(f).map((t) => t + ' ' + f.unit)
+    case 'grouped':
+      return f.groups.map((g) => g.value ?? 'Missing label')
     case 'followup':
       return followupLabels
     case 'scatter':

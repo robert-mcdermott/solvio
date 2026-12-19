@@ -1707,10 +1707,16 @@ def test_direct_plot_from_question_stays_local_until_saved(chat, grouped):
     page.get_by_role("button", name="Run analysis", exact=True).click()
     page.locator(".box-proof svg" if grouped else ".scatter-surface").first.wait_for()
     assert not calls and not posts
-    if grouped:
-        return
     page.get_by_role("button", name="Save chart and settings", exact=True).click()
     page.locator(".chat-figure").first.wait_for()
     page.reload()
     page.locator(".chat-figure").first.wait_for()
     assert not calls and len(posts) == 1
+    if grouped:
+        figure = posts[0]["attachment"]["figure"]
+        assert figure["kind"] == "grouped"
+        assert [g["statistics"]["median"] for g in figure["groups"]] == [162, 179]
+        assert "rows" not in json.dumps(figure)
+        page.locator(".chat-figure .box-proof svg").first.wait_for()
+        page.get_by_role("button", name="“B” · 3/3").first.click()
+        page.get_by_text("median 179", exact=False).first.wait_for()

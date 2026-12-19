@@ -1,4 +1,5 @@
-import { plotKind, plotRequest } from '../src/chartRecall.ts'
+import { searchResults } from '../src/resultSearch.ts'
+import { plotKind, plotRequest, savedResults, recallSource } from '../src/chartRecall.ts'
 import { tableFigure, selectedValue } from '../src/chatFigures.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -110,4 +111,27 @@ test('reversed scatter axes still select baseline and retain the diagnostic on r
   assert.equal(focus.label, 'Follow-up missing')
   assert.match(focus.detail, /2 of 2 baseline values available · median 65.5/)
   assert.deepEqual((await reproduce(sample, { ...summary, run, figure })).figure, figure)
+})
+
+test('grouped boxes retain quartiles and missing groups without individual measurements', async () => {
+  const table = await read('arm,score\nA,1\nA,2\nA,3\nA,4\nA,5\nB,NA\n,6')
+  const plan = { ...step, operation: 'groups', y: 'c1' }
+  const result = calculate(table, plan)
+  const summary = tableSummary(result, false)
+  const figure = tableFigure(result)
+  assert.equal(figure.kind, 'grouped')
+  const turns = [
+    { id: 'a', plan: { savedAnalysis: true }, status: 'complete', attachment: { ...summary, figure } },
+  ]
+  assert.equal(recallSource(turns, undefined, 'Show the box plot again').kind, 'grouped')
+  const [hit] = searchResults(savedResults(turns), 'Missing label')
+  assert.equal(hit.point.index, 2)
+  assert.equal(plotKind(summary), 'grouped')
+  assert.equal(plotRequest('Show my grouped box plot again'), 'grouped')
+  assert.deepEqual(figure.groups[0].statistics, { min: 1, q1: 2, median: 3, q3: 4, max: 5 })
+  assert.doesNotMatch(JSON.stringify(figure), /sha256|rows|private.csv|position|sampleSD|values/)
+  assert.match(selectedValue(summary.chart, figure, 1).detail, /0 of 1 values available · no estimate/)
+  assert.equal(selectedValue(summary.chart, figure, 2).label, 'Missing label')
+  const run = await makeRecord({ input: table.sha256, settings: { kind: 'table', plan }, report: result.report })
+  assert.deepEqual((await reproduce(table, { ...summary, run, figure })).figure, figure)
 })

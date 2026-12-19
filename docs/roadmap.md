@@ -32,7 +32,8 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 **In progress.** Start in the chat composer. Send a question to retrieve evidence or open a calculation plan. Choose [Tools → Plan a task](research.md#plan-a-task-in-chat) in any chat mode for model-assisted routing.
 
 - [x] Open local review for explicit two-column scatter and grouped box plot requests when the table headers match. Researchers can still request model review. Chromium checks cover local rendering and reopening a saved scatter plot.
-- [ ] Next, preserve grouped box plots in the transcript with reviewed labels, summary statistics and settings. Verify reopening and follow-up analysis without saving individual input rows.
+- [x] Preserve grouped box plots in the transcript and analysis reports with group labels, summary statistics and optional replay settings. Chromium verifies reopening and group selection. Small groups and extremes can reveal individual values.
+- [ ] Next, connect direct requests for bootstrap intervals to reviewed browser Python runs, then verify replay against an isolated container using the same public input and seed.
 - [x] Build the menu from enabled research sources and supported table methods. Validate the model’s selection, recheck policy, and exclude general web access, arbitrary code and job launches.
 - [x] Ask for missing information, explain the input requirements and hand off to the analysis in chat. Reject invalid steps before calculation and support manual recovery.
 - [x] Route focused searches and adaptive investigations through search review before any public lookup. Display proposals separately from results.

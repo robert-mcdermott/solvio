@@ -151,7 +151,7 @@ def calculations(item):
         return [" · ".join(f.select(i)) for i in range(len(f.studies))]
     if f.kind == "anndata":
         return [" · ".join(f.select(i)) for i in range(len(f.rows))]
-    if f.kind == "followup":
+    if f.kind in {"followup", "grouped"}:
         return [" · ".join(f.select(i)) for i in range(len(f.groups))]
     raise ValueError
 
@@ -237,6 +237,7 @@ def standalone(raw, escape):
     methods = {
         "forest": "Study estimates and intervals are displayed separately. Check the reported effect scale and reference group.",
         "cohort": "Descriptive summaries use the recorded denominators. Check missingness and visit definitions before comparing groups.",
+        "grouped": "Boxes show the middle 50% of observed values. Whiskers span the minimum to maximum. Differences are descriptive.",
         "followup": "Baseline measurements are grouped by whether follow-up was recorded. This cannot identify the cause of missingness.",
         "anndata": "The report uses saved aggregate values. Check the aggregation unit before treating groups as independent observations.",
         "scatter": "Pearson correlation and Spearman rank correlation on complete pairs. Associations are unadjusted.",

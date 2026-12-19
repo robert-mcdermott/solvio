@@ -664,3 +664,28 @@ def test_followup_replay_requires_the_original_measurement_roles(client, message
     config["plan"]["steps"][1] = step
     result = done(client, attachment=record)
     assert result.attachment["run"]["settings"] == config and not messages
+
+
+def test_grouped_box_plot_validation_and_selection(client, messages):
+    a = dict(
+        value="A", count=4, observed=4, statistics=dict(min=1, q1=3, median=8, q3=10, max=5001)
+    )
+    b = dict(value="B", count=2, observed=0, statistics=None)
+    unknown = dict(a, value=None)
+    figure = dict(kind="grouped", measure="Score", groupBy="Arm", missingRule="common")
+    for groups in [
+        [a, a],
+        [a, unknown],
+        [a, b, unknown, unknown],
+        [a, b | dict(rows=[2])],
+        [a, b | dict(observed=1)],
+        [a | dict(value=str(i)) for i in range(13)],
+        [a | dict(statistics=a["statistics"] | dict(q1=9)), b],
+    ]:
+        assert post(client, attachment=saved_chart(figure | dict(groups=groups))).status_code == 400
+    snap = done(client, attachment=saved_chart(figure | dict(groups=[a, b, unknown])))
+    done(client, thread=str(snap.thread_id), analysisRef=str(snap.pk), analysisFocus=1)
+    focus = json.loads(messages[-1][-1]["content"])["attachment"]["selection"]
+    assert focus["label"] == "“B”"
+    assert "0 of 2 values available · no estimate" in focus["detail"]
+    assert "5001" not in str(messages[-1])

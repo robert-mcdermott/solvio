@@ -1,7 +1,7 @@
 import { variantDetail, type AssociationFigure } from './association.ts'
 import { proteinDetail, type ProteinFigure } from './proteomics.ts'
 import { cohortPoint, type CohortFigure } from './cohort.ts'
-import { recorded, absent, type BoxGroup, type GroupReport } from './comparison.ts'
+import { recorded, absent, type BoxReport, type BoxGroup, type GroupReport } from './comparison.ts'
 import type { Result } from './replay.ts'
 import { groupDetail, type AnnDataFigure } from './anndataChart.ts'
 import type { Attachment, ChartSummary } from './api'
@@ -37,6 +37,13 @@ export type FollowupFigure = {
   missingRule: GroupReport['missingRule']
   groups: BoxGroup[]
 }
+export type GroupedFigure = {
+  kind: 'grouped'
+  measure: string
+  groupBy: string
+  missingRule: GroupReport['missingRule']
+  groups: BoxReport['groups']
+}
 export const followupLabels = [recorded, absent]
 export type ChatFigure =
   | AssociationFigure
@@ -46,6 +53,7 @@ export type ChatFigure =
   | Survival
   | Scatter
   | AnnDataFigure
+  | GroupedFigure
   | FollowupFigure
   | CohortFigure
 export type Focus = { index: number; label: string; detail: string }
@@ -90,22 +98,51 @@ export function scatterData(report: Correlation): Scatter {
     pairs: report.points.map((p) => [p.x, p.y]),
   }
 }
-export function tableFigure(result: Result): Scatter | FollowupFigure | undefined {
+export function tableFigure(result: Result): Scatter | FollowupFigure | GroupedFigure | undefined {
   if ('points' in result) return scatterData(result)
   const r = result.report
-  if (!('groups' in r) || r.version !== 'solvio-followup-1') return
+  if (!('groups' in r) || !('groupBy' in r)) return
+  const measure = r.column.name + (r.column.unit ? ' (' + r.column.unit + ')' : '')
+  const groups = r.groups.map(({ count, observed, statistics: s }) => ({
+    count,
+    observed,
+    statistics: s && { min: s.min, q1: s.q1, median: s.median, q3: s.q3, max: s.max },
+  }))
+  if (r.version === 'solvio-grouped-1')
+    return {
+      kind: 'grouped',
+      measure,
+      groupBy: r.groupBy.name,
+      missingRule: r.missingRule,
+      groups: groups.map((g, i) => ({ ...g, value: r.groups[i].value })),
+    }
+  if (r.version === 'solvio-followup-1')
+    return {
+      kind: 'followup',
+      baseline: measure,
+      followup: r.groupBy.name,
+      missingRule: r.missingRule,
+      groups,
+    }
+}
+
+export function boxReport(data: FollowupFigure | GroupedFigure): BoxReport {
+  const paired = data.kind === 'followup'
   return {
-    kind: 'followup',
-    baseline: r.column.name + (r.column.unit ? ' (' + r.column.unit + ')' : ''),
-    followup: r.groupBy.name,
-    missingRule: r.missingRule,
-    groups: r.groups.map(({ count, observed, statistics: s }) => ({
-      count,
-      observed,
-      statistics: s && { min: s.min, q1: s.q1, median: s.median, q3: s.q3, max: s.max },
-    })),
+    version: paired ? 'solvio-followup-1' : 'solvio-grouped-1',
+    missingRule: data.missingRule,
+    column: { name: paired ? data.baseline : data.measure, unit: '' },
+    groupBy: { name: paired ? data.followup : data.groupBy },
+    groups: paired ? data.groups.map((g, i) => ({ ...g, value: followupLabels[i] })) : data.groups,
   }
 }
+
+export function boxLabel(data: FollowupFigure | GroupedFigure, i: number) {
+  if (data.kind === 'followup') return followupLabels[i]
+  const label = data.groups[i].value
+  return label === null ? 'Missing label' : '“' + label + '”'
+}
+
 export function disclosure(fig: ChatFigure) {
   switch (fig.kind) {
     case 'association':
@@ -124,6 +161,8 @@ export function disclosure(fig: ChatFigure) {
       )
     case 'cohort':
       return 'Group and variable labels, baseline statistics and visit pattern counts. Small groups, rare patterns and categories may identify individuals.'
+    case 'grouped':
+      return 'Measurement and group labels, counts, quartiles and ranges. Small groups and extremes may identify individuals.'
     case 'followup':
       return 'Column labels, missing rule, counts, quartiles and ranges for both groups. Small groups and extremes may identify individuals.'
     case 'anndata':
@@ -157,6 +196,10 @@ export function disclosure(fig: ChatFigure) {
 }
 export function fitsChat(fig: ChatFigure) {
   if (
+    (fig.kind === 'grouped' &&
+      [fig.measure, fig.groupBy, ...fig.groups.map((g) => g.value)].some(
+        (s) => s !== null && (!s.trim() || s.length > 180),
+      )) ||
     (fig.kind === 'volcano' && fig.genes.length > 2000) ||
     (fig.kind === 'scatter' && fig.pairs.length > 3000) ||
     (fig.kind === 'survival' && fig.curves.reduce((n, c) => n + c.steps.length, 0) > 1200)
@@ -199,18 +242,20 @@ export function selectedValue(
       }
     case 'proteomics':
       return { index, label: fig.proteins[index].name, detail: proteinDetail(fig.proteins[index]) }
+    case 'grouped':
     case 'followup': {
+      const baseline = fig.kind === 'followup'
       const { count, observed, statistics: s } = fig.groups[index]
       return {
         index,
-        label: followupLabels[index],
+        label: boxLabel(fig, index),
         detail:
-          fig.baseline +
+          (baseline ? fig.baseline : fig.measure) +
           ' · ' +
           observed +
           ' of ' +
           count +
-          ' baseline values available' +
+          (baseline ? ' baseline values available' : ' values available') +
           (s
             ? ' · median ' +
               display(s.median) +
@@ -222,7 +267,9 @@ export function selectedValue(
               display(s.min) +
               ' to ' +
               display(s.max)
-            : ' · no baseline estimate'),
+            : baseline
+              ? ' · no baseline estimate'
+              : ' · no estimate'),
       }
     }
     case 'anndata': {

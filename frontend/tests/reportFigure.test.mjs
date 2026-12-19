@@ -4,12 +4,13 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import { parseTable, sampleTable } from '../src/dataset.ts'
+import { compare } from '../src/comparison.ts'
 import { correlate } from '../src/correlation.ts'
 import { cohortExample, cohortReview, exampleCohortPlan } from '../src/cohort.ts'
 import { initialExpression, analyzeExpression, expressionExample } from '../src/expression.ts'
 import { initialSurvival, survivalExample, survivalReport } from '../src/survival.ts'
 import { initialPlan, reviewStudies, exampleStudies, reportFor } from '../src/forest.ts'
-import { volcanoData, forestData, survivalData, scatterData } from '../src/chatFigures.ts'
+import { tableFigure, volcanoData, forestData, survivalData, scatterData } from '../src/chatFigures.ts'
 
 const table = (text) => ({
   ...parseTable(text, ','),
@@ -36,6 +37,7 @@ test('each report figure renders offline from the saved snapshot alone', async (
       forestData(reportFor(reviewStudies(study, initialPlan(study, true), true), [1])),
       survivalData(survivalReport(events, initialSurvival(events)), 12),
       scatterData(correlate(table(sampleTable), 1, 2, 'common', '', 'points')),
+      tableFigure(compare(table(sampleTable), 1, 3, 'common', 'points')),
       cohortReview(table(cohortExample), exampleCohortPlan),
       {
         kind: 'anndata',

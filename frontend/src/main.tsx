@@ -3622,6 +3622,7 @@ function App() {
                                 forest: 'forest_plot',
                                 scatter: undefined,
                                 cohort: undefined,
+                                grouped: undefined,
                                 followup: undefined,
                               } as const
                             )[kind]

@@ -5,7 +5,7 @@ import { BoxFigure } from './ComparisonView'
 import { ForestFigure } from './ForestFigure'
 import { SurvivalFigure } from './SurvivalFigure'
 import { VolcanoPlot } from './VolcanoPlot'
-import { followupLabels, type ChatFigure } from './chatFigures'
+import { boxReport, type ChatFigure } from './chatFigures'
 import { visitCounts, rowName, smd } from './cohort'
 import { distribution } from './anndataChart'
 
@@ -73,19 +73,9 @@ export function ReportFigure({ figure: f, synthetic }: { figure: ChatFigure; syn
       return <ForestFigure report={{ data: f, synthetic }} />
     case 'scatter':
       return <PairPlot figure={f} synthetic={synthetic} />
+    case 'grouped':
     case 'followup':
-      return (
-        <BoxFigure
-          report={{
-            version: 'solvio-followup-1',
-            missingRule: f.missingRule,
-            column: { name: f.baseline, unit: '' },
-            groupBy: { name: f.followup },
-            groups: f.groups.map((g, i) => ({ ...g, value: followupLabels[i] })),
-          }}
-          figure={{ width: 175, palette: 'teal' }}
-        />
-      )
+      return <BoxFigure report={boxReport(f)} figure={{ width: 175, palette: 'teal' }} />
     case 'cohort':
       return (
         <>

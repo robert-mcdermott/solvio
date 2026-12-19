@@ -112,11 +112,7 @@ export function AnalysisResults({
               })
             : undefined
         }
-        plot={
-          paired || report.version === 'solvio-followup-1'
-            ? () => tableFigure(analysis)!
-            : undefined
-        }
+        plot={paired || grouped ? () => tableFigure(analysis)! : undefined}
         build={() => tableSummary(analysis, isSample(table))}
       />
       {!paired && (

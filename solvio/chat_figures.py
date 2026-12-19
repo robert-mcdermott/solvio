@@ -332,6 +332,52 @@ class FollowupGroup(Data):
     statistics: BoxStats | None
 
 
+def validate_box_groups(groups: list[FollowupGroup]):
+    if sum(g.count for g in groups) > 10000 or not any(g.observed for g in groups):
+        raise ValueError("Invalid box plot totals.")
+    for group in groups:
+        stats = group.statistics
+        if (
+            not group.count
+            or group.observed > group.count
+            or bool(group.observed) != (stats is not None)
+        ):
+            raise ValueError("Inconsistent group counts.")
+        if stats and not stats.min <= stats.q1 <= stats.median <= stats.q3 <= stats.max:
+            raise ValueError("Invalid box plot statistics.")
+
+
+class NamedGroup(FollowupGroup):
+    value: Label | None
+
+
+class GroupedFigure(Data):
+    kind: Literal["grouped"]
+    measure: Label
+    groupBy: Label
+    missingRule: Literal["blank", "common"]
+    groups: list[NamedGroup] = Field(min_length=2, max_length=13)
+
+    @model_validator(mode="after")
+    def validate_groups(self):
+        validate_box_groups(self.groups)
+        labels = {group.value for group in self.groups}
+        if len(labels) != len(self.groups) or not 2 <= len(labels - {None}) <= 12:
+            raise ValueError("Expected two to twelve distinct group labels.")
+        return self
+
+    def select(self, index):
+        group = self.groups[index]
+        label = f"“{group.value}”" if group.value is not None else "Missing label"
+        detail = f"{self.measure} · {group.observed} of {group.count} values available"
+        stats = group.statistics
+        if stats:
+            detail += f" · median {stats.median} · Q1–Q3 {stats.q1} to {stats.q3} · range {stats.min} to {stats.max}"
+        else:
+            detail += " · no estimate"
+        return label, detail
+
+
 class FollowupFigure(Data):
     kind: Literal["followup"]
     baseline: Label
@@ -341,18 +387,7 @@ class FollowupFigure(Data):
 
     @model_validator(mode="after")
     def validate_groups(self):
-        if sum(g.count for g in self.groups) > 10000 or not any(g.observed for g in self.groups):
-            raise ValueError("Invalid follow-up totals.")
-        for group in self.groups:
-            stats = group.statistics
-            if (
-                not group.count
-                or group.observed > group.count
-                or bool(group.observed) != (stats is not None)
-            ):
-                raise ValueError("Inconsistent baseline counts.")
-            if stats and not stats.min <= stats.q1 <= stats.median <= stats.q3 <= stats.max:
-                raise ValueError("Invalid box plot statistics.")
+        validate_box_groups(self.groups)
         return self
 
     def select(self, index):
@@ -580,6 +615,7 @@ Figure = Annotated[
     | Survival
     | Scatter
     | AnnDataFigure
+    | GroupedFigure
     | FollowupFigure
     | CohortFigure,
     Field(discriminator="kind"),
