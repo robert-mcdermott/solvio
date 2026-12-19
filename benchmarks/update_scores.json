@@ -1,0 +1,280 @@
+{
+  "model": "claude-haiku-5-5",
+  "provider": "anthropic",
+  "questionsSha256": "d24a2d296319176d5a3a13e5a19c606c994a5d3e7453e475c90b758567c26589",
+  "referencesSha256": "d5a90a5cbfbbc500886b391fb1d0a68add253d15fa7119a45336328da6a03180",
+  "results": [
+    {
+      "case": "diarrhea",
+      "reportSha256": "91a61b33fcf2b51c2ab5b1767f21ec2bf80e4c544f0fa38ffa6c3f1bd3b26af4",
+      "complete": true,
+      "rounds": 2,
+      "searches": 6,
+      "failedSearches": 0,
+      "records": 18,
+      "repeats": 1,
+      "references": [
+        "26695080",
+        "31039287"
+      ],
+      "retrieved": [
+        "31039287"
+      ],
+      "cited": [
+        "31039287"
+      ],
+      "inFindings": [
+        "31039287"
+      ],
+      "missedInSearch": [
+        "26695080"
+      ],
+      "notCited": [],
+      "correctionHolds": [],
+      "heldForReview": [],
+      "numericWarnings": 4,
+      "citationLinks": {
+        "hits": 11,
+        "total": 11,
+        "rate": 1.0
+      },
+      "uncited": 7,
+      "omittedStatements": 0,
+      "citedStatements": 11,
+      "acceptedStatements": 4,
+      "run": "first",
+      "investigationCalls": 53,
+      "readerCalls": 1,
+      "unavailableReaderCalls": 0,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "fail",
+        "numbers": "fail",
+        "comparison": "fail",
+        "uncertainty": "fail"
+      },
+      "roundCoverage": [
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "26695080"
+          ],
+          "cited": []
+        },
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "26695080",
+            "31039287"
+          ],
+          "cited": [
+            "31039287"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "reread": {
+            "attempted": [
+              7
+            ],
+            "recovered": [],
+            "comparison": true
+          },
+          "audit": "checked",
+          "revision": "withheld",
+          "agreementCheck": true
+        },
+        {
+          "reread": null,
+          "audit": "checked",
+          "revision": "withheld",
+          "agreementCheck": true
+        }
+      ]
+    },
+    {
+      "case": "knee",
+      "reportSha256": "6f5de179fce8251db12c0f612a342b847e237b42b1520e7c53e82e8347638c6c",
+      "complete": true,
+      "rounds": 2,
+      "searches": 6,
+      "failedSearches": 0,
+      "records": 26,
+      "repeats": 2,
+      "references": [
+        "30285177",
+        "35802374"
+      ],
+      "retrieved": [
+        "35802374"
+      ],
+      "cited": [
+        "35802374"
+      ],
+      "inFindings": [
+        "35802374"
+      ],
+      "missedInSearch": [
+        "30285177"
+      ],
+      "notCited": [],
+      "correctionHolds": [],
+      "heldForReview": [],
+      "numericWarnings": 4,
+      "citationLinks": {
+        "hits": 8,
+        "total": 8,
+        "rate": 1.0
+      },
+      "uncited": 9,
+      "omittedStatements": 0,
+      "citedStatements": 8,
+      "acceptedStatements": 1,
+      "run": "structured retry",
+      "investigationCalls": 45,
+      "readerCalls": 1,
+      "unavailableReaderCalls": 0,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "fail",
+        "numbers": "fail",
+        "comparison": "fail",
+        "uncertainty": "pass"
+      },
+      "roundCoverage": [
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "30285177"
+          ],
+          "cited": []
+        },
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "30285177",
+            "35802374"
+          ],
+          "cited": [
+            "35802374"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "reread": {
+            "attempted": [
+              4
+            ],
+            "recovered": [
+              4
+            ],
+            "comparison": true
+          },
+          "audit": "checked",
+          "revision": "withheld",
+          "agreementCheck": true
+        },
+        {
+          "reread": null,
+          "audit": "checked",
+          "revision": "unavailable",
+          "agreementCheck": true
+        }
+      ]
+    }
+  ],
+  "failedPlanningAttempt": {
+    "knee": [
+      {
+        "status": "failed",
+        "stage": "Planning a research investigation",
+        "route": "default",
+        "model": "claude-haiku-5-5",
+        "calls": 1,
+        "searches": 0,
+        "errors": 0
+      }
+    ]
+  },
+  "retrievalOnlyRecheck": [
+    {
+      "case": "diarrhea",
+      "terms": [
+        "probiotics",
+        "antibiotic-associated diarrhea"
+      ],
+      "count": 627,
+      "found": [
+        "31039287"
+      ]
+    },
+    {
+      "case": "diarrhea",
+      "terms": [
+        "probiotics",
+        "pediatric antibiotic-associated diarrhea"
+      ],
+      "count": 164,
+      "found": [
+        "26695080",
+        "31039287"
+      ],
+      "matches": [
+        {
+          "kind": "update",
+          "pmids": [
+            "26695080",
+            "31039287"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "knee",
+      "terms": [
+        "meniscal tear",
+        "physical therapy"
+      ],
+      "count": 280,
+      "found": [
+        "30285177",
+        "35802374"
+      ]
+    },
+    {
+      "case": "knee",
+      "terms": [
+        "meniscal tear",
+        "ESCAPE"
+      ],
+      "count": 12,
+      "found": [
+        "30285177",
+        "35802374"
+      ],
+      "matches": [
+        {
+          "kind": "correction",
+          "pmids": [
+            "30285177",
+            "35802374"
+          ]
+        }
+      ]
+    }
+  ]
+}

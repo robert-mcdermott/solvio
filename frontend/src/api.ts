@@ -947,6 +947,7 @@ export type Turn = {
       excerpt?: string
     }[]
     studyFindings?: {
+      reportLinks?: ({ kind: 'update'; sources: [number, number] } | { kind: 'correction'; sources: [number, number] } | { kind: 'registration'; sources: number[]; registration: string })[]
       recovery?: { attempted: number[]; recovered: number[]; comparison?: boolean }
       sectionCandidates?: { source: number; text: string }[]
       omitted?: boolean
@@ -956,6 +957,7 @@ export type Turn = {
         context?: string
         results: string[]
         recoveredFrom?: number
+        scopeLabels?: string[]
         limitation?: string
         interpretationChecks?: { text: string; prompt: string }[]
       }[]
@@ -1373,11 +1375,18 @@ export function chatMarkdown(title: string, turns: Turn[]) {
           : '',
         t.plan.studyFindings ? '### Study findings before synthesis' : '',
         t.plan.studyFindings?.omitted ? 'Only the original excerpts fit in the synthesis context.' : '',
+        ...(t.plan.studyFindings?.reportLinks ?? []).map(pair =>
+          pair.kind === 'correction'
+            ? 'Matching trial label · [' + pair.sources[0] + '] and [' + pair.sources[1] + '] · Earlier report held for correction review.'
+            : pair.kind === 'update'
+            ? 'PubMed update · [' + pair.sources[0] + '] → [' + pair.sources[1] + '] · Earlier findings withheld.'
+            : 'Shared registration ' + pair.registration + ' · ' + pair.sources.map(n => '[' + n + ']').join(', ') + ' · Check for overlap.'),
         ...(t.plan.studyFindings?.papers ?? []).flatMap((paper) => [
           'Publication [' + paper.source + ']',
           paper.context ? '> Study context · ' + paper.context : '',
           ...paper.results.map((text, i) =>
-            (i >= (paper.recoveredFrom ?? paper.results.length) ? '> Result from rereading · ' : '> Result · ') + text),
+            (i >= (paper.recoveredFrom ?? paper.results.length) ? '> Result from rereading · ' : '> Result · ') +
+            (paper.scopeLabels?.[i] ? paper.scopeLabels[i] + ' · ' : '') + text),
           paper.results.length ? '' : 'No result passage selected.',
           paper.limitation ? '> Limitation · ' + paper.limitation : '',
           ...(paper.interpretationChecks ?? []).flatMap((check) => [

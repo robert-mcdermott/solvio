@@ -34,6 +34,7 @@ from . import (
     study_findings,
     study_map,
     study_review,
+    study_updates,
     topic_screen,
     trial_registry,
     variant_review,
@@ -793,7 +794,7 @@ async def screen_abstracts(turn, route, order):
             )
             yield turn
             return
-        chosen = abstract_batches.finish(trace, original, turn.question)
+        chosen = abstract_batches.finish(trace, original, turn.question, earlier=turn.sources)
         turn.retrieval[focus] = (attempts, chosen)
 
 
@@ -1482,7 +1483,7 @@ If definitions differ, name the specific difference with a citation per trial.""
     if turn.plan.get("verifyDiscovery") and (
         turn.plan.get("continuation") or turn.plan.get("recoverComparisons")
     ):
-        system += research_questions.COMPARISON_GUIDE
+        system += research_questions.COMPARISON_GUIDE + study_updates.GUIDE
         if turn.plan.get("comparisonScope", {}).get("withheldTitles"):
             system += """
 State which earlier publication is on hold. If an update could be that
@@ -1930,6 +1931,8 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                                 if turn.plan.get("namedStudy") and turn.searches
                                 else (),
                             )
+                        if turn.plan.get("verifyDiscovery"):
+                            study_updates.annotate(findings, turn.sources)
                         turn.plan["studyFindings"] = findings
                 async with aclosing(synthesize(turn, history, route)) as parts:
                     async for part in parts:

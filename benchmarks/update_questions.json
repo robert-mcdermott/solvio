@@ -1,0 +1,20 @@
+[
+  {
+    "id": "diarrhea",
+    "questions": [
+      "In children taking antibiotics, what did the earlier Cochrane review of probiotics find for preventing antibiotic-associated diarrhea? Give the overall available-case risk ratio with its confidence interval.",
+      "Compare the earlier review with its updated Cochrane review on probiotics for pediatric antibiotic-associated diarrhea. What was the updated overall available-case risk ratio and interval? How do high and low dose subgroup results differ, and are the reviews independent evidence?"
+    ],
+    "references": ["26695080", "31039287"],
+    "opposite": false
+  },
+  {
+    "id": "knee",
+    "questions": [
+      "In a randomized trial of physical therapy versus early arthroscopic partial meniscectomy for nonobstructive meniscal tears, what was the overall difference in knee function over two years? Was the noninferiority margin met?",
+      "Compare that trial with its five-year follow-up of physical therapy versus partial meniscectomy. What was the overall difference in knee function and what margin was used? Does this represent an independent replication?"
+    ],
+    "references": ["30285177", "35802374"],
+    "opposite": false
+  }
+]

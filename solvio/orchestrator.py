@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 from contextlib import aclosing
+from functools import partial
 from typing import Literal
 
 from pydantic import Field, TypeAdapter
@@ -20,7 +21,7 @@ from .adaptive import QUESTIONS, Clarify, Finish, normalized
 from .ncbi import NCBI
 from .outbound import required_reviews
 from .pipeline_contract import fingerprint
-from .providers import ProviderError, generate
+from .providers import ProviderError, generate, structured_route
 from .sources import GEO, PMC, PUBMED, REPORTER, TOOLS, TRIALS
 from .tool_registry import Contract, SearchArguments, unique_object
 
@@ -194,6 +195,36 @@ def trial_comparison_plan(question, raw, available):
     return validated({"steps": [*raw["steps"], option]}, available)
 
 
+SEED_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {"topic": {"type": "string"}, "focus": {"type": "string"}},
+    "required": ["topic", "focus"],
+}
+
+
+async def initial_search(prompt, request, route, parent):
+    # A pair of fields constrains the shape even on APIs without array length
+    # constraints. Both terms still pass the ordinary pre-approval validation.
+    if structured_route(route):
+        prompt += '\nReturn only {"topic":"topic","focus":"outcome"}. Use two empty strings if unsuitable.'
+        raw = await ask(
+            prompt,
+            request,
+            route,
+            "planning",
+            partial(generate, response_schema=SEED_SCHEMA),
+            passages=True,
+        )
+        if not isinstance(raw, dict) or set(raw) != {"topic", "focus"}:
+            return {}
+        raw = {"terms": [raw["topic"], raw["focus"]]}
+    else:
+        prompt += '\nReturn only {"terms":["topic","outcome"]}. Return {} if unsuitable.'
+        raw = await ask(prompt, request, route, "planning", None, passages=True)
+    return discovery.proposed_seed(raw, parent)
+
+
 async def propose(question, available, route, limits=None, continuation=None):
     payload = {
         "question": question,
@@ -240,12 +271,7 @@ names another study, search for it on its own. Do not require both studies in on
                     seed_prompt += """
 Exception: a pair marked failed returned no response. You may propose it for renewed
 approval if it addresses this question and has never succeeded."""
-            return discovery.proposed_seed(
-                # The seed can exhaust the reasoning budget before emitting JSON.
-                # Use the same allowance as later discovery decisions.
-                await ask(seed_prompt, request, route, "planning", None, passages=True),
-                continuation or {},
-            )
+            return await initial_search(seed_prompt, request, route, continuation or {})
         return trial_comparison_plan(
             question, await ask(PLAN, payload, route, "planning", None), available
         )
@@ -365,7 +391,7 @@ explanations for this trait. Seek reported expression associations in specific t
 protein interactions or fine-mapping and linked signals when supported by allowedBasis.
 Retain the same phenotype. Do not substitute a general gene association for variant evidence.
 If there is no relevant new phrase, finish."""
-            if check := discovery.missing_pooled_contrast(turn):
+            if check := discovery.missing_edition(turn) or discovery.missing_pooled_contrast(turn):
                 decision, query = check
                 p["steps"].append(query)
                 p["sources"].append(PUBMED)

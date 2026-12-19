@@ -2,7 +2,7 @@
 
 import re
 
-from . import research_questions, study_map, topic_screen
+from . import research_questions, study_map, study_updates, topic_screen
 from .providers import ProviderError
 from .publications import pmid
 from .sources import PUBMED, TOOLS
@@ -154,7 +154,7 @@ def prioritize_reviews(trace, question):
     values = research_questions.comparison_values(question)
 
     def priority(record):
-        review = research_questions.POOLED.search(record["title"])
+        review = research_questions.reported_design(record) == research_questions.POOLED
         return (not review, not research_questions.mentions_both(record["excerpt"], values))
 
     pool = trace["_pool"]
@@ -307,7 +307,47 @@ def shortlist(pool, ratings, original, fallback=()):
     return [candidates[k] for k in chosen] or original
 
 
-def finish(trace, original, question=""):
+def related_reports(question, chosen, pool, ratings, predecessors):
+    # Ordinary screening diversifies by trial. For longitudinal questions
+    # keep one matching follow-up alongside its earlier report, within the
+    # existing limit. Still reject duplicates and unrelated publications.
+    if study_updates.FOLLOW.search(question):
+        direct = [p for p in pool if ratings.get(pmid(p), {}).get("fit") == "direct"]
+        for link in study_updates.links(direct):
+            if link["kind"] != "registration":
+                continue
+            reports = [direct[n - 1] for n in link["sources"]]
+            earlier = [r for r in reports if not study_updates.FOLLOW.search(r["title"])]
+            later = [r for r in reports if r not in earlier]
+            if len(earlier) == len(later) == 1 and any(r in chosen for r in reports):
+                if earlier[0]["excerpt"] == later[0]["excerpt"]:
+                    continue
+                return [*earlier, *later, *(r for r in chosen if r not in reports)][
+                    : TOOLS[PUBMED].limit
+                ]
+    if predecessors and (
+        research_questions.TRIAL.search(question) or study_updates.FOLLOW.search(question)
+    ):
+        for i, new in enumerate(chosen):
+            if not study_updates.FOLLOW.search(new["title"]):
+                continue
+            match = study_updates.ACRONYM.search(new["title"])
+            if not match:
+                continue
+            prior = [r for r in predecessors if study_updates.corrected_original(r) == match[1]]
+            if len(prior) == 1 and study_updates.links([prior[0], new]):
+                return [new, prior[0], *chosen[:i], *chosen[i + 1 :]][: TOOLS[PUBMED].limit]
+    if predecessors and study_updates.UPDATE.search(question):
+        # Keep both ends, even if the new edition ranked last.
+        for i, new in enumerate(chosen):
+            prior = [r for r in predecessors if study_updates.update_target(r) == pmid(new)]
+            if len(prior) == 1 and study_updates.links([prior[0], new]):
+                chosen = [new, prior[0], *chosen[:i], *chosen[i + 1 :]][: TOOLS[PUBMED].limit]
+                break
+    return chosen
+
+
+def finish(trace, original, question="", *, earlier=()):
     pool = trace.pop("_pool")
     batches = trace.pop("_batches")
     ratings = {}
@@ -338,6 +378,26 @@ def finish(trace, original, question=""):
                 ):
                     leads.append(uid)
     chosen = keep_hold(shortlist(pool, ratings, original, leads), trace.pop("_heldReview", None))
+    predecessors = trace.pop("_predecessors", [])
+    if not any(paper.get("publicationAlerts") for paper in chosen):
+        # Repeated papers are excluded from the next screening pool. A
+        # follow-up may therefore bring back just the missing earlier edition.
+        predecessor = None
+        if predecessors and earlier and study_updates.UPDATE.search(question):
+            for row in earlier:
+                matched = [
+                    p
+                    for p in predecessors
+                    if row.get("updatesPmid") == pmid(p)
+                    and study_updates.update_target(p) == pmid(row)
+                ]
+                if len(matched) == 1 and study_updates.links([matched[0], row]):
+                    predecessor = matched[0]
+                    break
+        if predecessor:
+            chosen = keep_hold(chosen, predecessor)
+        else:
+            chosen = related_reports(question, chosen, pool, ratings, predecessors)
     trace["abstractScreen"] = {
         "attempted": len(pool),
         **({"expansion": expansion(batches)} if len(pool) > LIMIT else {}),

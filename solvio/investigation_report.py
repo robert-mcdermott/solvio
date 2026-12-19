@@ -29,6 +29,7 @@ from . import (
     study_comparison,
     study_findings,
     study_map,
+    study_updates,
 )
 from .access import error, workspace_transaction
 from .evidence import lookups
@@ -856,6 +857,23 @@ def history(rounds, mapping, entries):
                     )
                 )
         if findings := plan.get("studyFindings"):
+            if "reportLinks" in findings:
+                if findings["reportLinks"] != study_updates.links(r["sources"]):
+                    raise ValueError("Invalid study relationship")
+                for pair in findings["reportLinks"]:
+                    papers = [link(local[n]) for n in pair["sources"]]
+                    if pair["kind"] == "correction":
+                        lines.append(
+                            f"Matching trial label · {papers[0]} and {papers[1]} · Earlier report held for correction review."
+                        )
+                    elif pair["kind"] == "update":
+                        lines.append(
+                            f"PubMed update · {papers[0]} → {papers[1]} · Earlier findings withheld."
+                        )
+                    else:
+                        lines.append(
+                            f"Shared registration {pair['registration']} · {', '.join(papers)} · Check for overlap."
+                        )
             if recovery := findings.get("recovery"):
                 lines.append(
                     ("Comparison retry" if recovery.get("comparison") else "Primary paper retry")
@@ -891,8 +909,15 @@ def history(rounds, mapping, entries):
                         for text in row["results"][first:]
                     ):
                         raise ValueError("Invalid recovered passage")
+                scopes = row.get("scopeLabels")
+                if scopes is not None and scopes != [
+                    study_updates.scope(t) for t in row["results"]
+                ]:
+                    raise ValueError("Invalid population label")
                 for i, result in enumerate(row["results"]):
                     label = "Result from rereading" if i >= first else "Result"
+                    if scopes and scopes[i]:
+                        label += " · " + scopes[i]
                     lines.append(f"{label} · {cite} · {md(result)}")
                 if not row["results"]:
                     lines.append(f"No result passage selected · {cite}")

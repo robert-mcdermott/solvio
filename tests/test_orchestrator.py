@@ -2713,3 +2713,83 @@ def test_followup_discloses_uncited_review_alert_without_sending_held_results(
     assert state["answer"]["withheldTitles"] == [held["title"]]
     assert "An estimate that must be withheld" not in str(state["answer"])
     assert "Earlier publication alert" in client.get(report_url(next_turn)).json()["markdown"]
+
+
+def test_update_link_in_chat_and_report_rebinds_exact_papers_and_population(
+    client, start, monkeypatch
+):
+    selection = "The overall risk ratio was 0.95 (95% CI 0.85 to 1.05)."
+    earlier = dict(
+        article(1, "Historical estimate under review."),
+        publicationAlerts=[{"kind": "update", "pmid": "2"}],
+    )
+    update = dict(article(2, selection), title="Stroke rehabilitation systematic review")
+    turn, state = explore(
+        start,
+        question="Compare the earlier review and updated systematic review of stroke rehabilitation.",
+        batches=[[earlier, update]],
+        followup={"action": "finish"},
+    )
+
+    async def findings(*args):
+        return {"skipped": [], "papers": [{"source": 2, "results": [selection]}]}
+
+    monkeypatch.setattr(agent.study_findings, "extract", findings)
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert earlier["excerpt"] not in json.dumps(state["answer"])
+    links = [{"kind": "update", "sources": [1, 2]}]
+    assert state["answer"]["studyFindings"]["reportLinks"] == links
+    data = client.get(report_url(turn)).json()
+    assert "PubMed update" in data["markdown"]
+    assert "Overall population mentioned" in data["markdown"]
+    snapshot = data["replay"]["snapshot"]
+    assert investigation_report.package(snapshot)["replay"] == data["replay"]
+    saved = snapshot["rounds"][0]["plan"]["studyFindings"]
+    saved["reportLinks"][0]["sources"].reverse()
+    with pytest.raises(ValueError, match="Invalid study relationship"):
+        investigation_report.package(snapshot)
+    saved["reportLinks"] = links
+    saved["papers"][0]["scopeLabels"] = ["Subgroup"]
+    with pytest.raises(ValueError, match="Invalid population label"):
+        investigation_report.package(snapshot)
+
+
+@pytest.mark.parametrize("review", [True, False])
+@pytest.mark.parametrize("trial", [True, False])
+def test_earlier_report_lookup_uses_title_and_approved_budget(client, start, review, trial):
+    if trial:
+        q = "In a randomized trial what happened after two years?"
+        source = dict(
+            article(1, "Observed a difference in sleep."),
+            title="Sleep at five-year follow-up of the REST Randomized Clinical Trial",
+        )
+        term = "REST"
+    else:
+        q = "What did the earlier Cochrane review of sleep find?"
+        source = dict(
+            article(1, "Observed a difference in sleep."),
+            title="Sleep and daytime mobility",
+            updatesPmid="2",
+        )
+        term = "daytime mobility"
+    turn, state = explore(
+        start,
+        LIMITS | {"limit": 2, "review": review},
+        question=q,
+        planning={"terms": ["sleep", "mobility"]},
+        batches=[[source], [article(2, "An earlier publication on sleep and mobility.")]],
+        followup={"action": "finish"},
+    )
+    assert approve(client, turn).status_code == 200
+    if review:
+        advance(turn)
+        advance(turn)
+        assert turn.status == "awaiting" and len(turn.searches) == 1
+        assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert turn.plan["steps"][1]["terms"] == ["sleep", term]
+    assert turn.plan["decision"]["basisKey"] == "PMID 1"
+    assert len(turn.searches) == 2
+    assert "followup" not in state["calls"]
+    assert client.get(report_url(turn)).status_code == 200

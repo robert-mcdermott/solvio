@@ -39,3 +39,24 @@ test('transcripts distinguish support, counterevidence and missing support', () 
   delete conclusionAudit.claims
   assert.ok(chatMarkdown('Outcomes', [turn]).includes('Whole-answer check by the answer model'))
 })
+
+test('transcript keeps publication links and restricted results tied to local records', () => {
+  const studyFindings = {
+    reportLinks: [
+      { kind: 'update', sources: [2, 1] },
+      { kind: 'registration', sources: [3, 4], registration: 'NCT12345678' },
+    ],
+    papers: [{
+      source: 1, results: ['Full result.', 'Subset result.'],
+      scopeLabels: ['', 'Check subgroup or restricted analysis'],
+    }],
+  }
+  const text = chatMarkdown('Review', [{
+    question: 'Compare the reviews', answer: '', plan: { studyFindings },
+    review: [], searches: [], sources: [],
+  }])
+  assert.match(text, /PubMed update · \[2\] → \[1\] · Earlier findings withheld/)
+  assert.match(text, /Shared registration NCT12345678 · \[3\], \[4\]/)
+  assert.match(text, /Result · Full result\./)
+  assert.match(text, /Result · Check subgroup or restricted analysis · Subset result\./)
+})

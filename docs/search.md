@@ -531,6 +531,16 @@ The same two-paper retry can revisit a study or review for an overlooked interva
 
 For linked requests such as “Compare that evidence with a randomized trial,” Solvio checks for support from both the earlier papers and a new paper before marking the comparison answered. Recognized background quotations cannot establish a paper’s own result. A record awaiting review of a correction can remain visible even when its results are withheld.
 
+### Compare editions and follow-up reports
+
+Ask a question such as “Compare the earlier review with its update. What was the overall result and did the effect vary by subgroup?” If the first search finds only a later report, Solvio can use a more specific phrase or a trial acronym from its title within the approved PubMed search limit. Long structured abstracts may show an ellipsis between the introduction and the results to make room for findings.
+
+In **Study findings**, expand **Related reports** and select a title to inspect the record. A **PubMed update** follows a direct publication link. A **Matching trial label** flags an earlier report with a correction. A **Shared registration** suggests possible overlap. Check the participants, time point and outcome before treating reports as independent. Earlier results under a publication alert stay out of verified findings.
+
+The labels beside passages call attention to population, restricted analyses and interaction tests. They use wording in the source and can miss implicit groups. An explicit subgroup result alone can trigger a reread for a missing overall estimate or leave an overall question partially answered. Check the analysis set and look for a direct test of a subgroup difference.
+
+### Inspect missing study findings
+
 If extraction still fails for a paper, Solvio looks for quantitative sentences under explicit Results or Findings headings. **Results sections to check** shows up to four matches across the skipped papers. The model can use them to locate evidence in the original excerpts. These text matches do not count as successful extraction or citation support.
 
 Open **Claim review** and look for **What the paper reported**. A claim can join a measured result to an unsupported interpretation. If the extraction and the citation reviewer both selected the same complete result sentence, Solvio shows the sentence alongside the claim, with a link to inspect the source. The whole statement stays under review. The two selections can share a model and can both be mistaken. The Markdown transcript and Claim CSV preserve the distinction.

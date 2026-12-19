@@ -16,6 +16,14 @@ from .meter import Meter
 from .outbound import before_inference, before_request
 
 
+def structured_route(route):
+    return (
+        getattr(route, "provider", None) == "anthropic"
+        and route.base_url == "https://api.anthropic.com/v1"
+        and route.model in ("claude-haiku-5-5", "claude-sonnet-5-5")
+    )
+
+
 class ProviderError(Exception):
     pass
 

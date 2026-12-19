@@ -10,6 +10,7 @@ from . import (
     ratio_comparison,
     research_questions,
     study_findings,
+    study_updates,
 )
 from .budget import BudgetDenied
 from .claim_parts import complete_result
@@ -244,7 +245,7 @@ Check subgroup labels, exposure units, thresholds and the reference category."""
     if check_claims:
         unavailable["claims"] = []
     if turn.plan.get("recoverComparisons") or turn.plan.get("continuation"):
-        prompt += research_questions.COMPARISON_GUIDE
+        prompt += research_questions.COMPARISON_GUIDE + study_updates.GUIDE
     data = conclusion_check.packet(turn.question, turn.sources, comparisons=True)
     if not data["papers"]:
         return unavailable
@@ -253,6 +254,8 @@ Check subgroup labels, exposure units, thresholds and the reference category."""
         publications=study_findings.publication_details(turn.sources, data["papers"]),
         flagged=[i for i, s in enumerate(turn.sources, 1) if s.get("publicationAlerts")],
     )
+    if links := study_updates.links(turn.sources):
+        data["reportLinks"] = links
     if check_claims:
         items = claim_parts.split(turn.answer, turn.plan.get("claimVersion", 1))
         data["claims"] = claim_parts.request(items)
@@ -318,6 +321,7 @@ in responses. A description of only one side can earn at most partial credit."""
                 result["passageAgreement"] = True
                 if turn.plan.get("recoverComparisons") or turn.plan.get("continuation"):
                     result["directResults"] = True
+                    result["scopeCheck"] = True
             try:
                 result["claims"] = claim_parts.bind(items, evidence, data["papers"])
             except ValueError:

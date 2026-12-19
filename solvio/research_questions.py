@@ -2,7 +2,7 @@
 
 import re
 
-from . import claim_audit, claim_parts, study_map
+from . import claim_audit, claim_parts, study_map, study_updates
 
 # Keep shared objects (e.g. "hazard ratios and confidence intervals") together.
 # Group overflow in the last request so the reviewer still sees the entire question.
@@ -37,7 +37,7 @@ was omitted. Never list an already matched estimate as missing."""
 
 
 POOLED = re.compile(
-    r"\b(?:systematic reviews?|meta[- ]?analys[ie]s|pooled (?:analys[ie]s|(?:observational |cohort )?studies))\b",
+    r"\b(?:(?:systematic|cochrane) reviews?|meta[- ]?analys[ie]s|pooled (?:analys[ie]s|(?:observational |cohort )?studies))\b",
     re.I,
 )
 TRIAL = re.compile(r"\b(?:randomi[sz]ed (?:controlled |clinical )?trials?|RCTs?)\b", re.I)
@@ -69,7 +69,7 @@ def reported_design(source):
     label = source.get("title", "") + " " + source.get("type", "")
     if re.search(r"\b(?:editorial|protocol|comment|guideline|erratum)\b", label, re.I):
         return None
-    if POOLED.search(label):
+    if POOLED.search(label) or "cochrane database syst rev" in source.get("detail", "").lower():
         return POOLED
     if TRIAL.search(label) and not re.search(r"\breview\b", label, re.I):
         return TRIAL
@@ -226,6 +226,31 @@ def bind(requests, raw, audit, checks, sources, comparison=None):
             if 0 in ids:
                 refs.update(item["source"] for item in comparison["items"])
             if not (refs & prior and refs - prior):
+                status = "partial"
+        if status == "answered" and audit.get("scopeCheck"):
+            # Only passages selected by both checks count. An uncited second
+            # paper in the reader's notes cannot complete a comparison.
+            evidence = [
+                p
+                for i in ids
+                if i
+                for row in [rows[i - 1]]
+                for p in row["supporting"]
+                if p["source"] in row["citations"]
+                and not study_map.background_only(sources[p["source"] - 1], p["text"])
+                and any(
+                    c["source"] == p["source"]
+                    and c["claim"] == row["statement"]
+                    and " ".join(p["text"].split()) == " ".join(quote.split())
+                    for c in checks
+                    for quote in (c.get("passages") or [c.get("quote", "")])
+                )
+            ]
+            if 0 in ids:
+                evidence.extend(
+                    dict(source=item["source"], text=item["text"]) for item in comparison["items"]
+                )
+            if not study_updates.covers(text, evidence, sources):
                 status = "partial"
         results.append(dict(text=text, status=status, claims=ids))
     return results

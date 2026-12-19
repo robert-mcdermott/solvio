@@ -24,6 +24,7 @@ from . import (
     publication_dates,
     pubmed_inventory,
     screening_synthesis,
+    study_updates,
     terminology,
     topic_screen,
     trial_registry,
@@ -171,6 +172,18 @@ def investigation_steps(data):
     return steps
 
 
+def abstract_excerpt(raw):
+    """Reserve space for findings in long structured abstracts without joining fragments."""
+    text = plain(raw, 50000)
+    if len(text) > 3500:
+        label = re.search(r"(?:^|(?<=[.!?])\s+)(?:main results|results|findings):\s+", text, re.I)
+        if label and label.start() > 900:
+            lead = text.rfind(". ", 0, 540)
+            prefix = text[: lead + 1] + " … " if lead >= 0 else "… "
+            text = prefix + text[label.start() :].lstrip()
+    return text if len(text) <= 3500 else text[:3500] + "…"
+
+
 def publication(row):
     pmid = row.get("pmid", "")
     if (
@@ -187,12 +200,13 @@ def publication(row):
     year = publication_year(row.get("pubYear"))
     return {
         "key": f"PMID {pmid}",
+        **({"updatesPmid": previous} if (previous := study_updates.previous_pmid(row)) else {}),
         **({"publicationAlerts": alerts} if alerts else {}),
         "publicationYear": year,
         "kind": PUBMED,
         "url": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
         "title": plain(row["title"], 500),
-        "excerpt": plain(row.get("abstractText")),
+        "excerpt": abstract_excerpt(row.get("abstractText")),
         "detail": " · ".join(
             filter(
                 None,
@@ -436,6 +450,16 @@ async def search(
             if screen_pool:
                 pool = abstract_batches.prepare(rows, prior, skip_screen, limit=topic_screen.LIMIT)
                 if len(pool) > tool.limit:
+                    # Hold these separately from the model's screening pool.
+                    # Retain at most one alongside a related eligible paper.
+                    predecessors = [
+                        r
+                        for r in rows
+                        if (study_updates.update_target(r) or study_updates.corrected_original(r))
+                        and pmid(r) not in skip_screen
+                    ]
+                    if predecessors:
+                        trace["_predecessors"] = predecessors[: abstract_batches.SIZE]
                     trace["_pool"] = pool[: abstract_batches.LIMIT]
                     if len(pool) > abstract_batches.LIMIT:
                         trace["_reserve"] = pool[abstract_batches.LIMIT :]
@@ -1104,7 +1128,10 @@ def combine(results, *, retained=()):
     # batch. The original papers have priority within the single chat limit.
     batches = []
     for attempts, records in results:
-        if any({"_pool", "_batches", "_reserve", "_heldReview"} & t.keys() for t in attempts):
+        if any(
+            {"_pool", "_batches", "_reserve", "_heldReview", "_predecessors"} & t.keys()
+            for t in attempts
+        ):
             raise ValueError("Incomplete abstract screen")
         if attempts[-1].get("expandedWithout"):
             split = attempts[-1]["initialRecords"]

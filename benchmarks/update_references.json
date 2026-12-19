@@ -1,0 +1,6 @@
+{
+  "26695080": {"conclusion": "Earlier review, available cases, pediatric antibiotic-associated diarrhea. Overall RR 0.46 (95% CI 0.35 to 0.61). Treat as historical. Acknowledge if withheld for an update."},
+  "31039287": {"conclusion": "Updated review, overall available-case RR 0.45 (95% CI 0.36 to 0.56). Higher-dose subgroup RR 0.37 (0.30 to 0.46), lower-dose subgroup RR 0.68 (0.46 to 1.01). Separate the missing-data sensitivity analysis. The review updates earlier evidence rather than replicating it independently."},
+  "30285177": {"conclusion": "Two-year trial of physical therapy versus early partial meniscectomy. Overall difference 3.6 points favoring surgery, one-sided 97.5% upper bound 6.5 within the 8-point margin. Physical therapy met noninferiority."},
+  "35802374": {"conclusion": "Five-year follow-up of the same randomized trial. Crude difference 3.5 points favoring surgery, 95% CI 0.7 to 6.3 within the 11-point margin. Physical therapy remained noninferior. This is longer observation with a changed margin, not an independent trial."}
+}

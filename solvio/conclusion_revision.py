@@ -16,6 +16,7 @@ from . import (
     review,
     study_findings,
     study_map,
+    study_updates,
 )
 from . import statistical_support as stats
 from .budget import BudgetDenied
@@ -272,6 +273,8 @@ def packet(turn, reading):
         limit=claim_audit.LIMIT - len(extra) - len(fixed),
         held=sorted({c["source"] for c in plan.get("corrections", [])}),
     )
+    if links := study_updates.links(turn.sources):
+        data["reportLinks"] = links
     if changes:
         data["reattributed"] = changes
     if earlier := research_questions.earlier_papers(turn.question, plan):
@@ -768,7 +771,7 @@ async def revise(turn, route, reading, authorize, original_note):
             raw = await orchestrator.ask(
                 PROMPT
                 + (
-                    research_questions.COMPARISON_GUIDE
+                    research_questions.COMPARISON_GUIDE + study_updates.GUIDE
                     if turn.plan.get("recoverComparisons") or turn.plan.get("continuation")
                     else ""
                 )

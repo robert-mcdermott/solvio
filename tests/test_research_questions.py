@@ -262,3 +262,31 @@ def test_explicit_followup_requires_evidence_from_both_rounds(ids, status):
             research_questions.verify(
                 question, audit | dict(requests=answers), claims, [SOURCE, SOURCE], None
             )
+
+
+def test_subgroup_only_answer_cannot_claim_overall_coverage_with_uncited_result():
+    question = "What is the overall benefit? What about subgroups?"
+    result = "In a subgroup the RR was 0.77 (95% CI 0.60 to 0.99)."
+    claim = citation(result)
+    claim["quote"] = result
+    row = dict(
+        statement=claim["claim"],
+        citations=[1],
+        opposing=[],
+        supporting=[dict(source=1, text=result), dict(source=2, text="The overall RR was 1.00.")],
+    )
+    audit = dict(claims=[row], scopeCheck=True)
+    sources = [dict(SOURCE, excerpt=result), dict(SOURCE, key="PMID 456")]
+    args = (
+        research_questions.parts(question),
+        {"1": ["answered", [1]], "2": ["answered", [1]]},
+        audit,
+        [claim],
+        sources,
+    )
+    audit["requests"] = research_questions.bind(*args)
+    assert [q["status"] for q in audit["requests"]] == ["partial", "answered"]
+    research_questions.verify(question, audit, [claim], sources, None)
+    audit["requests"][0]["status"] = "answered"
+    with pytest.raises(ValueError, match="Unbound question coverage"):
+        research_questions.verify(question, audit, [claim], sources, None)

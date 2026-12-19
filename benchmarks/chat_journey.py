@@ -1549,7 +1549,7 @@ def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch):
     from solvio import claim_audit, completeness, conclusion_audit
 
     page, posts = chat
-    result = "The pooled risk ratio was 0.95 (95% CI 0.80 to 1.13)."
+    result = "The overall risk ratio was 0.95 (95% CI 0.80 to 1.13)."
     stages = []
 
     def allow(route):
@@ -1557,7 +1557,17 @@ def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch):
         route.continue_()
 
     async def lookup(self):
-        return 1, [dict(pmid="32", title="Exercise and sleep meta-analysis", abstractText=result)]
+        return 2, [
+            dict(pmid="32", title="Exercise and sleep meta-analysis", abstractText=result),
+            dict(
+                pmid="31",
+                title="Earlier exercise review",
+                abstractText="Prior sleep assessment.",
+                commentCorrectionList={
+                    "commentCorrection": [dict(type="UpdateIn", source="MED", id="32")]
+                },
+            ),
+        ]
 
     async def model(prompt, messages, *, stage="answer", **kwargs):
         stages.append(stage)
@@ -1612,5 +1622,10 @@ def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch):
     panel.locator("summary").first.click(timeout=15000)
     assert result in panel.inner_text()
     assert stages.count("primary") == 1 and len(posts) == 1
-    panel.get_by_role("button", name="[1] Exercise and sleep meta-analysis").click()
+    assert "Overall population mentioned" in panel.inner_text()
+    assert "PubMed update" in panel.inner_text()
+    panel.get_by_role("button", name="Earlier · [2] Earlier exercise review").click()
+    page.get_by_text("Prior sleep assessment.", exact=True).last.wait_for(timeout=5000)
+    page.get_by_title("Close sources").click()
+    panel.get_by_role("button", name="Update · [1] Exercise and sleep meta-analysis").click()
     page.get_by_text(result, exact=True).last.wait_for()

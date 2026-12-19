@@ -2017,11 +2017,29 @@ function StudyFindings({ findings, sources, inspect }: {
       <summary>
         Study findings · {matched} of {total} {total === 1 ? 'paper' : 'papers'} with selected results
         {findings.skipped.length > 0 && ' · Incomplete extraction'}
+        {!!findings.reportLinks?.length && ' · Related reports'}
       </summary>
       <p className="fine">
         Solvio matched these selections to source text before writing. Check the population, comparison and outcome.
         A missing passage does not mean the study found no effect.
       </p>
+      {findings.reportLinks?.map(pair => (
+        <blockquote key={pair.kind + pair.sources.join('-')}>
+          <strong>{pair.kind === 'registration' ? 'Shared registration · ' + pair.registration : pair.kind === 'update' ? 'PubMed update' : 'Matching trial label'}</strong>
+          <p>{pair.kind === 'correction'
+            ? 'The earlier report has a correction notice. Check it before comparing these results.'
+            : pair.kind === 'update'
+            ? 'PubMed links these editions. Earlier findings are withheld from the answer.'
+            : 'These reports mention the same trial. Check whether the participants overlap before counting separate studies.'}</p>
+          {pair.sources.map((n, i) => (
+            <p key={n}>
+              <button type="button" className="link" onClick={() => inspect(n - 1)}>
+                {pair.kind !== 'registration' && (i ? (pair.kind === 'update' ? 'Update · ' : 'Follow-up · ') : 'Earlier · ')}[{n}] {sources[n - 1]?.title}
+              </button>
+            </p>
+          ))}
+        </blockquote>
+      ))}
       {findings.recovery && (
         <p>{findings.recovery.comparison ? 'Comparison retry' : 'Primary paper retry'} · {findings.recovery.recovered.length} of {findings.recovery.attempted.length} papers yielded result passages.</p>
       )}
@@ -2034,7 +2052,7 @@ function StudyFindings({ findings, sources, inspect }: {
           {paper.context && <p><strong>Study context</strong> · {paper.context}</p>}
           {paper.results.map((text, i) => (
             <p key={text}>
-              <strong>{i >= (paper.recoveredFrom ?? paper.results.length) ? 'Result from rereading' : 'Result'}</strong> · {text}
+              <strong>{i >= (paper.recoveredFrom ?? paper.results.length) ? 'Result from rereading' : 'Result'}</strong> · {paper.scopeLabels?.[i] && <em>{paper.scopeLabels[i]} · </em>}{text}
             </p>
           ))}
           {!paper.results.length && <p>No result passage selected.</p>}

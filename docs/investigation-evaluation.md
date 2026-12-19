@@ -1172,3 +1172,33 @@ uv run -m benchmarks.followup_grading output/design-hearing --case hearing --sui
 ```
 
 Omit `--route default` from the last command for local scoring without a reader call.
+
+## Following an original report into an update
+
+Two [new investigations](../benchmarks/update_questions.json) asked about an earlier publication, then its update or longer follow-up. The questions omitted publication years, authors, trial names and identifiers. The [reference key](../benchmarks/update_references.json) was used only for grading. Both investigations used the direct Anthropic API with Haiku 5.5, up to three PubMed searches per round and one separate same-model reader call per completed report.
+
+| Investigation | Searches | Unique records | Reference papers retained | Cited statements accepted | Uncited statements | Reader checks passed |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Pediatric review and dose subgroups | 6 | 18 | 1/2 | 4/11 | 7 | None |
+| Knee function at two and five years | 6 | 26 | 1/2 | 1/8 | 9 | Uncertainty |
+
+All 19 links resolved. Five cited statements passed the report checks. Neither comparison passed the reader check or produced an accepted revision. Both reports reproduced byte for byte offline. These are development observations from two cases with a same-model grader. A failed check may reflect inadequate support or a verification failure. It does not establish that a statement is false.
+
+- **Review editions.** Solvio retrieved the [updated pediatric review](https://pubmed.ncbi.nlm.nih.gov/31039287/) and separated its overall result from dose subgroups. It missed the [earlier review](https://pubmed.ncbi.nlm.nih.gov/26695080/) and followed a different condition into another review series. The investigation took 53 model calls.
+- **Trial follow-up.** The first attempt stopped at planning after one call without sending a search. After a change to structured planning, the same question reached the [five-year report](https://pubmed.ncbi.nlm.nih.gov/35802374/). The [original trial](https://pubmed.ncbi.nlm.nih.gov/30285177/) had two linked correction notices. Screening excluded it before the answer could explain the gap. The two-year comparison remained incomplete. The retry took 45 model calls.
+
+**Retrieval recheck.** After the full runs, we repeated the initial PubMed queries and used the original first-search selections to derive focused searches from the titles. The pediatric search narrowed 627 matches to 164 and recovered the linked earlier edition. The trial search narrowed 280 matches to 12. We checked that the original trial could be paired with the follow-up for notice review. An alert still prevents its estimates from being used as verified findings. Counts can change with the index.
+
+The [saved scores](../benchmarks/update_scores.json) separate this retrieval check from the original answers. The recheck did not repeat model selection, synthesis or grading. The changes to preserve related reports across screening batches, redirect a search and check population scope need another end-to-end evaluation.
+
+### Repeat the update checks
+
+Configure the direct Haiku 5.5 route as `default`. Use a new directory and replace `knee` with `diarrhea` for the other case. The first and last commands using uv make paid model calls. Omit `--route default` from the last command to grade only the local retrieval and citation metrics.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1
+uv run -m benchmarks.run_reports --route default --case knee --manifest benchmarks/update_questions.json --output output/update-knee
+uv run manage.py replay_investigation output/update-knee/knee.json --output output/update-knee/rebuilt.md
+cmp output/update-knee/knee.md output/update-knee/rebuilt.md
+uv run -m benchmarks.followup_grading output/update-knee --case knee --suite update --route default
+```

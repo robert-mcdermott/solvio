@@ -3,8 +3,8 @@
 import re
 from functools import partial
 
-from . import abstract_batches, orchestrator
-from .providers import ProviderError, RateLimited, generate
+from . import abstract_batches, orchestrator, study_updates
+from .providers import ProviderError, RateLimited, generate, structured_route
 from .study_passages import split_passages
 
 FORMAT = """Return only one JSON object, keyed by every supplied paper number. Each value is
@@ -247,14 +247,6 @@ def unpack(raw):
     return choices
 
 
-def structured_route(route):
-    return (
-        getattr(route, "provider", None) == "anthropic"
-        and route.base_url == "https://api.anthropic.com/v1"
-        and route.model in ("claude-haiku-5-5", "claude-sonnet-5-5")
-    )
-
-
 def publication_details(sources, papers):
     return {
         n: {k: sources[n - 1][k][:500] for k in ("title", "type") if sources[n - 1].get(k)}
@@ -335,13 +327,21 @@ def comparison_gaps(question, sources, papers, existing):
     }
 
     def matches(text, signal):
+        if (
+            signal != "interaction"
+            and study_updates.OVERALL.search(question)
+            and study_updates.restricted(text)
+        ):
+            return False
+        if signal == "interaction":
+            return study_updates.INTERACTION.search(text) and re.search(r"\d", text)
         if signal in measures:
             return has_interval(text, signal)
         return re.search(signal, text, re.I) and re.search(r"\d", text)
 
     signals = sorted(measures) or [r"\b(?:CI|confidence interval|credible interval)s?\b"]
     if re.search(r"\b(?:subgroups?|interaction|differ\w* by|heterogeneity)\b", question, re.I):
-        signals.append(r"\binteraction\b")
+        signals.append("interaction")
     gaps = {}
     for n, parts in papers.items():
         source = sources[n - 1]

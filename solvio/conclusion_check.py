@@ -4,7 +4,7 @@ import re
 from functools import partial
 
 from . import claim_audit, orchestrator, statistical_support, study_findings
-from .providers import ProviderError, generate, interrupted
+from .providers import ProviderError, generate, interrupted, structured_route
 from .sources import PMC, PUBMED
 from .study_passages import split_passages
 
@@ -170,7 +170,7 @@ async def request(payload, route):
     try:
         model = (
             partial(generate, response_schema=READING_SCHEMA)
-            if study_findings.structured_route(route)
+            if structured_route(route)
             else generate
         )
         prompt = PROMPT

@@ -173,7 +173,7 @@ def test_review_reader_includes_distractor_and_never_counts_uncited_or_flagged_t
     assert set(packet["records"]) == {1, 2, 3}
 
 
-@pytest.mark.parametrize("suite", ["open", "design"])
+@pytest.mark.parametrize("suite", ["open", "design", "update"])
 def test_open_cases_exclude_bibliographic_hints(suite):
     manifest, references = grader.SUITES[suite]
     key = json.loads(references.read_bytes())
