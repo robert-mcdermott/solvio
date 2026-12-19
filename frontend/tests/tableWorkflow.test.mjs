@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readDataset, sampleTable } from '../src/dataset.ts'
 import { schema, projection, calculate } from '../src/dataPlans.ts'
 import {
+  directWorkflow,
   modelWorkflow,
   exampleQuestion,
   suggestsWorkflow,
@@ -131,4 +132,35 @@ test('save and reproduce every step, with only the selected chart in chat', asyn
     reproduce(table, { ...saved, text: saved.text.replace('14 observed', '15 observed') }),
     /differs/,
   )
+})
+
+test('draft explicit multi-step requests with oriented axes and no partial matches', () => {
+  const cols = [
+    { id: 'c1', label: 'Age', kind: 'number' },
+    { id: 'c2', label: 'HDL_level', kind: 'number' },
+    { id: 'c3', label: 'Arm', kind: 'label' },
+    { id: 'c4', label: 'patient_id', kind: 'number' },
+  ]
+  const question =
+    'Please count arm, summarize HDL level, compare HDL level by arm, then plot HDL level versus age in my CSV.'
+  const { plan } = directWorkflow(question, cols)
+  assert.equal(plan.focus, 3)
+  assert.deepEqual(plan.steps.map(({ operation, x, y }) => [operation, x, y]), [
+    ['counts', 'c3', null],
+    ['summary', 'c2', null],
+    ['groups', 'c2', 'c3'],
+    ['scatter', 'c1', 'c2'],
+  ])
+  assert.ok(directWorkflow('Summarise age and correlate age with HDL level', cols))
+  for (const text of [
+    'Summarize age and plot age versus HDL level for women only',
+    'Summarize age and plot age versus HDL level and calculate adjusted p-values',
+    'Summarize age, summarize age',
+    'Summarize arm and count age',
+    'Count patient id and summarize age',
+    'Summarize age and compare HDL level by age',
+    'Summarize age and plot HDL level versus itself',
+    'Summarize age, plot HDL level versus age, fit a model',
+  ]) assert.equal(directWorkflow(text, cols), undefined, text)
+  assert.equal(directWorkflow(question, [...cols, { ...cols[1], id: 'c5', label: 'HDL level' }]), undefined)
 })

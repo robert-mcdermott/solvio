@@ -20,6 +20,7 @@ import type { ReusedWorkflow } from './workflowHistory'
 import { PlanControls, WorkflowPanel } from './WorkflowPanel'
 import {
   exampleQuestion,
+  directWorkflow,
   modelWorkflow,
   suggestsWorkflow,
   startWorkflow,
@@ -448,7 +449,9 @@ function Conversation({
             plan: restoredChat.plan,
             completed: { results: restoredChat.results, checks: restoredChat.checks ?? [] },
           }
-        : undefined,
+        : guideEnabled && columnPlan === 'workflow'
+          ? directWorkflow(initial, fields)
+          : undefined,
   )
   const proposal = publicSession?.suggestion
   const [question, setQuestion] = useState(
@@ -522,7 +525,7 @@ function Conversation({
   const [fitDraft, setFitDraft] = useState<FitDraft>()
   const [panel, setPanel] = useState<
     'replay' | 'script' | 'model' | 'artifacts' | 'data' | 'python' | 'fit' | undefined
-  >(pairedSkill || script.interval ? 'script' : columnPlan && !draft ? 'model' : undefined)
+  >(pairedSkill || script.interval ? 'script' : columnPlan && !draft && !workflow ? 'model' : undefined)
   const [error, setError] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -626,7 +629,12 @@ function Conversation({
       setPanel('python')
       return
     }
-    if (model && suggestsWorkflow(text)) return setPanel('model')
+    if (suggestsWorkflow(text)) {
+      const matched = directWorkflow(text, fields)
+      if (matched) return setWorkflow(matched)
+      if (model) return setPanel('model')
+      return setWorkflow({ ...startWorkflow(false), question: text })
+    }
     const { plan, notice } = localPlan(text, fields, revision?.plan)
     review(text, plan, 'Browser suggestion', notice)
   }

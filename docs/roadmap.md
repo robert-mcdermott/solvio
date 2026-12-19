@@ -36,7 +36,8 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 - [x] Route direct mean and median interval requests to reviewed [browser Python runs](chat-analysis.md#browser-bootstrap). Test Pyodide in Chromium through summary save, including exclusions and seeded interval endpoints.
 - [x] [Verify a container result directly in the browser](bootstrap-pilot.md#test-the-complete-chat-workflow). Chromium exercised the approval, offline rootless Podman run and Pyodide replay with a synthetic table. Estimates, interval endpoints, exclusions and seed matched exactly. Docker remains unverified for this journey.
 - [x] Save aggregate bootstrap interval plots without the observation arrays. Select the estimate or sample details for follow-up, export print-width SVG and include the figure in analysis reports.
-- [ ] Next, turn a validated public-table analysis into a reusable project workflow from the chat request. Exercise input checks, approval and recovery without duplicate jobs.
+- [x] Draft [multi-step table workflows](chat-analysis.md#plan-a-table-workflow) from explicit column names in chat. Chromium tested review, calculation, project creation, workflow save and chart reload with a synthetic cohort.
+- [ ] Next, exercise project workflow reuse on a second cohort with changed columns and missing measurements. Check mapping, fresh approval and recovery without duplicate saves or jobs.
 - [x] Build the menu from enabled research sources and supported table methods. Validate the model’s selection, recheck policy, and exclude general web access, arbitrary code and job launches.
 - [x] Ask for missing information, explain the input requirements and hand off to the analysis in chat. Reject invalid steps before calculation and support manual recovery.
 - [x] Route focused searches and adaptive investigations through search review before any public lookup. Display proposals separately from results.

@@ -42,6 +42,14 @@ Use public, non-sensitive data only. In any new or existing chat, choose **Tools
 
 ### Plan a table workflow
 
+Try this in the main chat with a public or synthetic table containing numeric `cholesterol` and `age` columns and a categorical `arm` column.
+
+> Summarize cholesterol, compare cholesterol by arm, then plot cholesterol versus age in my CSV.
+
+Choose the table. Solvio can match two to four explicit instructions in the browser without sending column names to a model. Check the units, missing values and axes, then approve and choose **Run 3 steps**. The group comparison is descriptive. The scatter plot uses complete pairs across arms. If a step or column is unclear, review the labels before asking for help or build the steps manually.
+
+Choose **Save workflow to project** to keep the settings and aggregate results for [reuse](#reuse-a-workflow-across-tables). Keep the original file separately. Choose **Save chart and settings** to include the selected chart and all three summaries in the conversation. Review the chart for sensitive values before saving.
+
 Use **Tools → Data → Try sample data → Build workflow** to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, **Build workflow** starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons, baseline comparisons by follow-up status or scatter plots. Each step reads the same original table independently. A [follow-up check](#review-next-checks) can use earlier results to choose the next calculation. Each calculation still starts with the full table.
 
 For optional model assistance, select the sample question or type your own in Data Chat.

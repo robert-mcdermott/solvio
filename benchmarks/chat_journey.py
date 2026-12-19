@@ -1866,3 +1866,46 @@ def test_container_bootstrap_replay_in_chat(isolated_bootstrap, chat):
     assert replay["output"] == original["output"]
     assert replay["comparison"]["saved"]["key"] == original["key"]
     assert len(submissions) == 2 and not posts
+
+
+@pytest.mark.django_db(transaction=True)
+def test_direct_workflow_from_chat_to_project(chat):
+    page, posts = chat
+    calls = []
+    page.on("request", lambda req: calls.append(req.url) if "/analysis/plan" in req.url else None)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True)
+
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Summarize cholesterol, compare cholesterol by arm, "
+        "then plot cholesterol versus age in my CSV"
+    )
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(
+            name="cohort.csv",
+            mimeType="text/csv",
+            buffer=b"arm,cholesterol,age\nA,150,63\nA,162,42\nA,177,56\nB,166,39\nB,179,52\nB,182,71\n",
+        )
+    )
+    run = button("Run 3 steps")
+    run.wait_for()
+    assert run.is_disabled() and not calls and not posts
+    page.get_by_text("I reviewed all steps", exact=False).click()
+    run.click()
+    page.locator(".scatter-surface").first.wait_for()
+    button("Save workflow to project").click()
+    page.get_by_label("Project name").fill("Cohort pilot")
+    page.get_by_label("Workflow name").fill("Lipid review")
+    button("Create project and save").click()
+    page.get_by_text("Saved · Lipid review · v1", exact=False).wait_for()
+    button("Save chart and settings").click()
+    page.locator(".chat-figure").first.wait_for()
+    page.reload()
+    page.locator(".chat-figure").first.wait_for()
+    assert not calls and len(posts) == 1
+    plan = posts[0]["attachment"]["run"]["settings"]["plan"]
+    assert plan["focus"] == 2
+    assert [s["operation"] for s in plan["steps"]] == ["summary", "groups", "scatter"]

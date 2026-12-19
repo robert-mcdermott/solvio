@@ -261,7 +261,7 @@ export function ChatPlanner({
                   : plan.id === 'plan_browser'
                     ? 'Review the suggested calculation here. If the columns are unclear, you can review labels before asking the model. Rows stay in the browser.'
                     : plan.id === 'plan_workflow'
-                      ? 'Review the column labels and types before asking the model for specific steps. Rows stay in the browser.'
+                      ? 'Review the steps matched to your columns. If anything is unclear, review labels before asking the model for help. Rows stay in the browser.'
                       : 'Review the columns and analysis settings in this chat.'}
               </li>
               <li>
