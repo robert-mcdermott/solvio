@@ -318,6 +318,46 @@ class Survival(Data):
         )
 
 
+class CoverageStep(Data):
+    measure: Annotated[str, Field(min_length=1, max_length=400, pattern=r"\S")]
+    observed: Count
+
+
+class CoverageSeries(Data):
+    version: Annotated[str, Field(pattern=r"^(v[1-9][0-9]?|This run)$")]
+    total: Annotated[Count, Field(ge=1)]
+    synthetic: Annotated[bool, Field(strict=True)]
+    steps: list[CoverageStep] = Field(min_length=2, max_length=4)
+
+
+class CoverageFigure(Data):
+    kind: Literal["coverage"]
+    missing: Literal["blank", "common"]
+    series: tuple[CoverageSeries, CoverageSeries]
+
+    @model_validator(mode="after")
+    def check_steps(self):
+        a, b = self.series
+        if (
+            a.version == b.version
+            or a.version == "This run"
+            or len(a.steps) != len(b.steps)
+            or any(step.observed > s.total for s in self.series for step in s.steps)
+        ):
+            raise ValueError("Invalid coverage comparison.")
+        return self
+
+    def select(self, index):
+        step, run = divmod(index, 2)
+        s = self.series[run]
+        point = s.steps[step]
+        prefix = "Synthetic · " if s.synthetic else ""
+        return f"Step {step + 1} · {s.version}", (
+            f"{prefix}{point.measure} · {point.observed}/{s.total} observed · "
+            f"{s.total - point.observed} missing"
+        )
+
+
 class BootstrapFigure(Data):
     kind: Literal["bootstrap"]
     statistic: Literal["Mean", "Median", "Mean paired change"]
@@ -653,6 +693,7 @@ Figure = Annotated[
     | Survival
     | Scatter
     | AnnDataFigure
+    | CoverageFigure
     | BootstrapFigure
     | GroupedFigure
     | FollowupFigure

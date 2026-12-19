@@ -154,6 +154,10 @@ Suppose a second site sends a table with a different column order and calls the 
 4. Expand **Compare with v1** after running, or choose **Save version** and use **Compare with** when you reopen the workflow. Groups align by label. **Absent** means a label is missing from that run. **Unavailable** means a statistic could not be calculated. Neither means zero. Check denominators and cohort differences before interpreting the results. This comparison does not test for a difference between cohorts.
 5. Only the latest version can be extended. To branch from an earlier version, choose **Save as a separate analysis in this project**. Project permissions, deletion and the shared 50-version limit apply as [described below](#save-to-a-project).
 
+**Compare data coverage.** When the two inputs differ, the coverage plot shows the observed fraction of all rows at each step, with the numerator and denominator alongside each bar. Scatter steps require both values. Group comparisons and baseline-by-follow-up steps count recorded primary values even when a group label or follow-up is missing. The plot cannot establish why records are incomplete or whether two cohorts differ statistically.
+
+To keep this figure after a new run, select **Save coverage comparison instead of the selected step** and **Save chart to chat**. Choose **Inspect coverage** to focus a question on one step and version. Export **Figure SVG** at 85 or 175 mm or ask for a report with methods and figures. The chart retains measurement names, counts, missing-value settings and version labels. It omits raw pairs, group values and replay settings.
+
 Keep the source files. Workflow saves omit table rows, plotted pairs, unused headers, filenames and chat messages. Reusing the workflow makes no model request. Save a chart or summary in the transcript separately to discuss a run.
 
 ### Verify or reuse a workflow file

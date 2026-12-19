@@ -1,3 +1,4 @@
+import { coveragePoints } from './workflowCoverage.ts'
 import { intervalLabels } from './intervalFigure.ts'
 import { rowName } from './cohort.ts'
 import { plotNames, type SavedResult } from './chartRecall.ts'
@@ -47,6 +48,8 @@ export function resultDescription({ source, kind }: SavedResult) {
       return 'Survival curves · ' + f.curves.length + ' cohorts · ' + f.endpoint
     case 'anndata':
       return [f.metric, f.visits, f.rows.length + ' groups'].filter(Boolean).join(' · ')
+    case 'coverage':
+      return 'Observed rows · ' + f.series[0].steps.length + ' workflow steps'
     case 'bootstrap':
       return 'Bootstrap interval · ' + f.statistic + ' · ' + f.measure
     case 'grouped':
@@ -79,6 +82,8 @@ function pointLabels({ figure: f, chart }: Snapshot) {
       return followupTimes(f).map((t) => t + ' ' + f.unit)
     case 'bootstrap':
       return intervalLabels
+    case 'coverage':
+      return coveragePoints(f).map(p => p.label)
     case 'grouped':
       return f.groups.map((g) => g.value ?? 'Missing label')
     case 'followup':

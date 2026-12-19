@@ -199,8 +199,24 @@ class Attachment(BaseModel):
     text: str = Field(min_length=1, max_length=40000)
 
     @model_validator(mode="after")
-    def validate_interval(self):
+    def validate_aggregate_figure(self):
         f = self.figure
+        if f and f.kind == "coverage":
+            chart = self.chart
+            if (
+                self.run
+                or not chart
+                or chart.title != "Workflow coverage"
+                or chart.axis != "Observed rows (%)"
+                or chart.synthetic != any(s.synthetic for s in f.series)
+                or len(chart.rows) != len(f.series[0].steps) * 2
+            ):
+                raise ValueError("Invalid coverage summary.")
+            for i, row in enumerate(chart.rows):
+                s = f.series[i % 2]
+                percent = 100 * s.steps[i // 2].observed / s.total
+                if row.label != f.select(i)[0] or abs(row.value - percent) > 1e-10:
+                    raise ValueError("Coverage counts and summary disagree.")
         if f and f.kind == "bootstrap":
             chart = self.chart
             if (

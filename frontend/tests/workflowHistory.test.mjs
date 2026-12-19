@@ -113,3 +113,18 @@ test('keep counts separate from missing rows and undefined correlations distinct
   )
   assert.equal(compareMeasures(result, 3).find((row) => row.metric === 'Missing').current, 1)
 })
+
+test('coverage snapshots use step denominators and omit individual data and group values', async () => {
+  const { coverageFigure, coverageSummary, coveragePoints } = await import('../src/workflowCoverage.ts')
+  const next = await record(followUp, remapWorkflow(saved, followUp, mapped))
+  const figure = coverageFigure(saved, next, 'v1', 'This run')
+  const summary = coverageSummary(figure)
+  const points = coveragePoints(figure)
+  assert.equal(summary.chart.synthetic, true)
+  assert.equal(points.length, 6)
+  assert.equal(points[0].value, 100 * 14 / 16)
+  assert.equal(points[4].value, 100 * 13 / 16)
+  assert.equal(points[5].value, 80)
+  assert.match(summary.text, /4\/5 observed · 1 missing/)
+  assert.doesNotMatch(JSON.stringify({ summary, figure }), /North|South|private-name|sha256/)
+})

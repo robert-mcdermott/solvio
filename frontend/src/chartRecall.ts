@@ -47,6 +47,7 @@ export const plotNames = {
   scatter: 'scatter plot',
   followup: 'follow-up box plot',
   grouped: 'grouped box plot',
+  coverage: 'workflow coverage plot',
   bootstrap: 'bootstrap interval plot',
 }
 
@@ -67,6 +68,7 @@ export function plotRequest(text: string) {
   )
   if (!match) return
   const noun = match[1]
+  if (/^(?:workflow )?(?:coverage|missingness) (?:plot|chart)$/.test(noun)) return 'coverage'
   if (/^bootstrap (?:interval(?: plot)?|plot|chart)$/.test(noun)) return 'bootstrap'
   if (
     /^(?:manhattan(?: and q[-– ]?q)?|q[-– ]?q|gwas|association) (?:plots?|chart|figure)$/.test(noun)

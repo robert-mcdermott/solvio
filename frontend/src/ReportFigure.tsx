@@ -1,3 +1,4 @@
+import { CoveragePlot } from './CoveragePlot'
 import { IntervalPlot } from './IntervalPlot'
 import { AssociationPlots } from './AssociationPlots'
 import { ProteinPlots } from './ProteinPlots'
@@ -52,6 +53,8 @@ function Estimates({ axis, rows }: { axis: string; rows: Row[] }) {
 
 export function ReportFigure({ figure: f, synthetic }: { figure: ChatFigure; synthetic: boolean }) {
   switch (f.kind) {
+    case 'coverage':
+      return <CoveragePlot data={f} />
     case 'bootstrap':
       return <IntervalPlot data={f} synthetic={synthetic} />
     case 'association':

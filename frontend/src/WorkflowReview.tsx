@@ -1,3 +1,5 @@
+import { CoveragePlot } from './CoveragePlot'
+import { coverageFigure } from './workflowCoverage'
 import { expressionExample } from './expression'
 import { survivalExample, legacySurvivalExample } from './survival'
 import {
@@ -67,6 +69,9 @@ export function WorkflowEstimates({
             ? 'Same file fingerprint.'
             : 'Different files. Check the units, cohorts and category definitions before comparing estimates.'}
         </p>
+      )}
+      {prior && prior.input !== current.input && (
+        <CoveragePlot data={coverageFigure(prior, current, 'v' + previous!.item.version, currentLabel)} />
       )}
       {current.plan.steps.map((step, i) => {
         const title = description(step, current.labels)

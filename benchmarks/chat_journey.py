@@ -1869,7 +1869,7 @@ def test_container_bootstrap_replay_in_chat(isolated_bootstrap, chat):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("reuse", [False, True])
+@pytest.mark.parametrize("reuse", [False, True, "coverage"])
 def test_direct_workflow_from_chat_to_project(chat, reuse):
     page, posts = chat
     saves = []
@@ -1948,6 +1948,33 @@ def test_direct_workflow_from_chat_to_project(chat, reuse):
         assert len(saves) == 2 and saves[1]["parent"]
         assert saves[1]["snapshot"]["input"] != saves[0]["snapshot"]["input"]
         assert [e["n"] for e in saves[1]["snapshot"]["estimates"]] == [5, 5, 4]
+        if reuse == "coverage":
+            page.get_by_label("Save coverage comparison", exact=False).check()
+            button("Save chart to chat").click()
+            page.get_by_label("Inspect coverage").wait_for()
+            page.reload()
+            page.get_by_label("Inspect coverage").select_option("5")
+            page.locator(".chart-choice").get_by_text(
+                "4/6 observed · 2 missing", exact=False
+            ).wait_for()
+            assert not calls and len(posts) == 1
+            attachment = posts[0]["attachment"]
+            assert attachment["figure"]["kind"] == "coverage" and "run" not in attachment
+            assert attachment["chart"]["rows"][-1]["value"] == pytest.approx(100 * 4 / 6)
+            page.get_by_role("combobox", name="Print width").first.select_option("85")
+            with page.expect_download() as svg:
+                button("Figure SVG").click()
+            assert svg.value.suggested_filename == "workflow-coverage-85mm.svg"
+            assert "4/6 observed · 2 missing" in svg.value.path().read_text()
+            box.fill("Prepare a report with methods and figures from my analyses.")
+            page.get_by_title("Preview report from saved results").wait_for()
+            box.press("Enter")
+            preview = page.get_by_role("region", name="Report preview")
+            preview.locator(".sr-paper svg").first.wait_for()
+            html = download(page, "HTML")
+            assert "4/6 observed · 2 missing" in html and "Coverage is descriptive" in html
+            assert "replication.csv" not in html and "<script" not in html
+            return
     button("Save chart and settings").click()
     page.locator(".chat-figure").first.wait_for()
     page.reload()

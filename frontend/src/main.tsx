@@ -3666,6 +3666,7 @@ function App() {
                                 forest: 'forest_plot',
                                 scatter: undefined,
                                 cohort: undefined,
+                                coverage: undefined,
                                 bootstrap: undefined,
                                 grouped: undefined,
                                 followup: undefined,

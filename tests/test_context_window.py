@@ -727,3 +727,51 @@ def test_aggregate_bootstrap_figure_checks_summary_and_limits_context(client, me
             done(client, thread=str(snap.thread_id), analysisRef=str(snap.pk), analysisFocus=i)
             context = json.loads(messages[-1][-1]["content"])["attachment"]
             assert "figure" not in context and snippet in context["selection"]["detail"]
+
+
+def test_coverage_comparison_validates_denominators_and_projects_focus(client, messages):
+    from solvio.access import Attachment
+    from solvio.report_analysis import calculations
+
+    a = dict(
+        version="v1",
+        total=5,
+        synthetic=True,
+        steps=[dict(measure="Score", observed=4), dict(measure="Pairs", observed=3)],
+    )
+    b = dict(a, version="This run", total=6)
+    figure = dict(kind="coverage", missing="common", series=[a, b])
+    item = saved_chart(figure)
+    item["chart"].update(
+        title="Workflow coverage",
+        axis="Observed rows (%)",
+        rows=[
+            dict(
+                label=f"Step {i + 1} · {s['version']}",
+                value=100 * s["steps"][i]["observed"] / s["total"],
+            )
+            for i in range(2)
+            for s in (a, b)
+        ],
+    )
+    for patch in [
+        dict(total=0),
+        dict(total=2),
+        dict(steps=a["steps"][:1]),
+        dict(version="v1"),
+        dict(steps=a["steps"] * 2),
+        dict(total=7),
+        dict(raw=[1, 2]),
+    ]:
+        wrong = item | dict(figure=figure | dict(series=[a, b | patch]))
+        assert post(client, attachment=wrong).status_code == 400
+    for patch in [dict(synthetic=False), dict(rows=item["chart"]["rows"][::-1])]:
+        wrong = item | dict(chart=item["chart"] | patch)
+        assert post(client, attachment=wrong).status_code == 400
+    assert "3/6 observed · 3 missing" in calculations(Attachment.model_validate(item))[-1]
+    snap = done(client, attachment=item)
+    done(client, thread=str(snap.thread_id), analysisRef=str(snap.pk), analysisFocus=3)
+    context = json.loads(messages[-1][-1]["content"])["attachment"]
+    assert "figure" not in context
+    assert context["selection"]["label"] == "Step 2 · This run"
+    assert "3/6 observed · 3 missing" in context["selection"]["detail"]

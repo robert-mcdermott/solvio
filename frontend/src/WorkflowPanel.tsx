@@ -1,3 +1,4 @@
+import { coverageFigure, coverageSummary } from './workflowCoverage'
 import { ManifestReport, verifyManifestRun } from './WorkflowManifest'
 import { NextCheck } from './NextCheck'
 import type { ResearchModel } from './api'
@@ -179,6 +180,18 @@ export function WorkflowPanel({
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState(false)
   const base = projectWorkflow?.base
+  const [shareCoverage, setShareCoverage] = useState(false)
+  const currentLabel =
+    saved && saved.item.series === base?.item.series ? 'v' + saved.item.version : 'This run'
+  const comparison =
+    base && record && base.snapshot.input !== record.input
+      ? coverageFigure(
+          base.snapshot,
+          record,
+          'v' + base.item.version,
+          currentLabel,
+        )
+      : undefined
   const locked = !!base || !!draft.manifest
   const [checked, confirm] = useState(false)
   const plan = { steps, focus }
@@ -202,6 +215,7 @@ export function WorkflowPanel({
   }, [table, steps, scope])
   const invalid = checks.some((c) => c.error)
   function edit(next: Plan[], at = focus) {
+    setShareCoverage(false)
     setRecord(undefined)
     setSaved(undefined)
     setSteps(next)
@@ -401,7 +415,9 @@ export function WorkflowPanel({
               <div className="workflow-share">
                 <div>
                   <strong>
-                    All {steps.length} summaries · Chart from step {focus + 1}
+                    {shareCoverage && comparison
+                      ? 'Observed and missing rows across both files'
+                      : 'All ' + steps.length + ' summaries · Chart from step ' + (focus + 1)}
                   </strong>
                   <small>
                     Select a step to inspect its chart.{' '}
@@ -415,20 +431,38 @@ export function WorkflowPanel({
                     {base ? 'Save version' : 'Save workflow to project'}
                   </button>
                 )}
-                <BringToChat
-                  build={() => workflowSummary(table, results, focus, trace, !!investigation)}
-                  plot={activeFigure ? () => activeFigure : undefined}
-                  source={() => ({
-                    input: table.sha256,
-                    report: results.map((r) => r.report),
-                    settings: {
-                      kind: 'workflow',
-                      plan,
-                      ...(investigation ? { rowCoverage: true } : {}),
-                      ...(trace.length ? { checks: trace } : {}),
-                    },
-                  })}
-                />
+                {comparison && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={shareCoverage}
+                      onChange={(e) => setShareCoverage(e.target.checked)}
+                    />
+                    Save coverage comparison instead of the selected step
+                  </label>
+                )}
+                {comparison && shareCoverage ? (
+                  <BringToChat
+                    key="coverage"
+                    build={() => coverageSummary(comparison)}
+                    plot={() => comparison}
+                  />
+                ) : (
+                  <BringToChat
+                    build={() => workflowSummary(table, results, focus, trace, !!investigation)}
+                    plot={activeFigure ? () => activeFigure : undefined}
+                    source={() => ({
+                      input: table.sha256,
+                      report: results.map((r) => r.report),
+                      settings: {
+                        kind: 'workflow',
+                        plan,
+                        ...(investigation ? { rowCoverage: true } : {}),
+                        ...(trace.length ? { checks: trace } : {}),
+                      },
+                    })}
+                  />
+                )}
               </div>
               {error && (
                 <p role="alert" className="notice">
@@ -445,8 +479,8 @@ export function WorkflowPanel({
                     <details className="workflow-comparison">
                       <summary>Apply saved workflow to another table</summary>
                       <p>
-                        Reviewing the new steps replaces this preview. The saved estimates remain
-                        in the project. The current chart will not be added to chat.
+                        Reviewing the new steps replaces this preview. The saved estimates remain in
+                        the project. The current chart will not be added to chat.
                       </p>
                       <WorkflowReview
                         saved={saved}
@@ -460,13 +494,17 @@ export function WorkflowPanel({
                 </>
               )}
               {base && record && (
-                <details className="workflow-comparison">
+                <details className="workflow-comparison" open={shareCoverage || undefined}>
                   <summary>
                     {base.snapshot.input === record.input
                       ? 'Original result verified'
                       : 'Compare with v' + base.item.version}
                   </summary>
-                  <WorkflowEstimates current={record} previous={base} />
+                  <WorkflowEstimates
+                    current={record}
+                    previous={base}
+                    currentLabel={currentLabel}
+                  />
                 </details>
               )}
               {saving && record && saveOptions && (

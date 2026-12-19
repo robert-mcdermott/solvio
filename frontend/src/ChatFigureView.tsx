@@ -1,3 +1,4 @@
+import { CoveragePlot } from './CoveragePlot'
 import { IntervalPlot } from './IntervalPlot'
 import { AssociationPlots } from './AssociationPlots'
 import { ProteinPlots } from './ProteinPlots'
@@ -38,6 +39,7 @@ export const ChatFigureView = memo(function ChatFigureView({
     () => (figure.kind === 'volcano' ? figure.genes.map((gene, row) => ({ ...gene, row })) : []),
     [figure],
   )
+  if (figure.kind === 'coverage') return <CoveragePlot data={figure} index={index} select={select} />
   if (figure.kind === 'bootstrap')
     return <IntervalPlot data={figure} synthetic={synthetic} index={index} select={select} />
   if (figure.kind === 'association')

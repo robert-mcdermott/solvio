@@ -1,3 +1,4 @@
+import { coveragePoints, type CoverageFigure } from './workflowCoverage.ts'
 import { intervalFocus, type IntervalFigure } from './intervalFigure.ts'
 import { variantDetail, type AssociationFigure } from './association.ts'
 import { proteinDetail, type ProteinFigure } from './proteomics.ts'
@@ -54,6 +55,7 @@ export type ChatFigure =
   | Survival
   | Scatter
   | AnnDataFigure
+  | CoverageFigure
   | IntervalFigure
   | GroupedFigure
   | FollowupFigure
@@ -163,6 +165,8 @@ export function disclosure(fig: ChatFigure) {
       )
     case 'cohort':
       return 'Group and variable labels, baseline statistics and visit pattern counts. Small groups, rare patterns and categories may identify individuals.'
+    case 'coverage':
+      return 'Workflow labels, versions, observed counts and totals. Check for sensitive labels and small groups.'
     case 'bootstrap':
       return 'Measurement label, unit, estimate, interval, counts, missing rule, seed and engine. Small samples can reveal individual values.'
     case 'grouped':
@@ -200,6 +204,7 @@ export function disclosure(fig: ChatFigure) {
 }
 export function fitsChat(fig: ChatFigure) {
   if (
+    (fig.kind === 'coverage' && coveragePoints(fig).some(p => p.measure.length > 400)) ||
     (fig.kind === 'bootstrap' && (!fig.measure.trim() || fig.measure.length > 360)) ||
     (fig.kind === 'grouped' &&
       [fig.measure, fig.groupBy, ...fig.groups.map((g) => g.value)].some(
@@ -237,6 +242,10 @@ export function selectedValue(
     return { index, label, detail: chart.axis + ' = ' + display(value) }
   }
   switch (fig.kind) {
+    case 'coverage': {
+      const {label, detail} = coveragePoints(fig)[index]
+      return {index, label, detail}
+    }
     case 'bootstrap':
       return intervalFocus(fig, index)
     case 'cohort':
